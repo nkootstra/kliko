@@ -1,0 +1,21 @@
+{
+  "userMessage": {
+    "type": null,
+    "messageCode": 0,
+    "description": null
+  },
+  "ExtraOption": {
+    "$type": "System.Dynamic.ExpandoObject, System.Core"
+  },
+  "dataList": [],
+  "intDataList": null,
+  "data": null,
+  "status": true,
+  "messageCode": 107,
+  "pdfResponse": null,
+  "token": null,
+  "ID": null,
+  "invalidParameters": null,
+  "total": 0,
+  "messageToString": null
+}

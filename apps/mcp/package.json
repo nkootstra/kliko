@@ -1,0 +1,25 @@
+{
+  "name": "@kliko/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "bun ../../scripts/check-rules.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@kliko/core": "workspace:*",
+    "@kliko/twentemilieu": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261209.1",
+    "@effect/vitest": "4.2.1",
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2"
+  }
+}

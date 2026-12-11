@@ -1,0 +1,70 @@
+/**
+ * `POST /GetCalendar`.
+ */
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SchemaGetter from "effect/SchemaGetter"
+import type { Options } from "../Config.ts"
+import { type Address, InvalidParameters, PickupSchedule, PlainDate } from "@kliko/core"
+import type { UpstreamError } from "../errors.ts"
+import * as PickupType from "../schemas/PickupType.ts"
+import * as Wire from "../schemas/Wire.ts"
+import type { Caller } from "./request.ts"
+
+const PickupDataDecoded = Schema.Struct({
+  pickupDates: Schema.Array(PlainDate.PlainDateFromUpstream),
+  _pickupType: Schema.Number,
+  _pickupTypeText: Schema.String
+})
+
+/** Decodes one upstream entry: dates become {@link PlainDate}s, sorted and de-duplicated. */
+export const PickupScheduleFromWire = PickupDataDecoded.pipe(
+  Schema.decodeTo(PickupSchedule, {
+    decode: SchemaGetter.transform((data: typeof PickupDataDecoded.Type) => ({
+      type: PickupType.fromUpstream(data._pickupType, data._pickupTypeText),
+      dates: Arr.dedupe(Arr.sort(data.pickupDates, PlainDate.Order))
+    })),
+    encode: SchemaGetter.forbidden(() => "Schedules are not encoded back to the wire format")
+  })
+)
+
+
+const Response = Wire.envelope(PickupScheduleFromWire)
+
+export interface CalendarQuery {
+  readonly addressId: Address.AddressId
+  /** First day, inclusive. */
+  readonly from: PlainDate.PlainDate
+  /** Last day, inclusive (upstream includes the end date). */
+  readonly to: PlainDate.PlainDate
+}
+
+export type GetCalendarError = InvalidParameters | UpstreamError
+
+/**
+ * The pickups for an address between two dates, grouped by type as upstream
+ * groups them. An unknown address id yields an empty list, not an error: that
+ * is what upstream does and there is no way to tell the two apart.
+ */
+export const getCalendar = (caller: Caller, options: Options) =>
+  Effect.fn("TwenteMilieu.getCalendar")(function*(
+    query: CalendarQuery
+  ): Effect.fn.Return<ReadonlyArray<PickupSchedule>, GetCalendarError> {
+    yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
+    if (query.from > query.to) {
+      return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
+    }
+    return yield* caller({
+      operation: "getCalendar",
+      path: "GetCalendar",
+      request: Wire.GetCalendarRequest,
+      response: Response,
+      body: {
+        uniqueAddressID: query.addressId,
+        companyCode: options.companyCode,
+        startDate: query.from,
+        endDate: query.to
+      }
+    })
+  })

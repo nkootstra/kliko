@@ -1,0 +1,395 @@
+/**
+ * The SDK against recorded upstream responses (see test/fixtures; the address
+ * data in them is invented, the envelopes and error bodies are real).
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as Layer from "effect/Layer"
+import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
+import { Address, Calendar, PlainDate, ResponseCache } from "@kliko/core"
+import { collector, Retry, TwenteMilieu } from "../src/index.ts"
+import error102 from "./fixtures/error.102-missing-parameter.json" with { type: "json" }
+import error103 from "./fixtures/error.103-invalid-date.json" with { type: "json" }
+import error163 from "./fixtures/error.163-malformed-body.json" with { type: "json" }
+import error164 from "./fixtures/error.164-unknown-company.json" with { type: "json" }
+import error405 from "./fixtures/error.405.json" with { type: "json" }
+import addressLetterA from "./fixtures/fetch-address.letter-a.json" with { type: "json" }
+import addressMultiple from "./fixtures/fetch-address.multiple.json" with { type: "json" }
+import addressNotFound from "./fixtures/fetch-address.not-found.json" with { type: "json" }
+import addressOk from "./fixtures/fetch-address.ok.json" with { type: "json" }
+import calendarEmpty from "./fixtures/get-calendar.empty.json" with { type: "json" }
+import calendarOk from "./fixtures/get-calendar.ok.json" with { type: "json" }
+import calendarUnknown from "./fixtures/get-calendar.unknown-type.json" with { type: "json" }
+import { defaultCompanyCode, type Reply, scripted } from "./helpers.ts"
+
+const withReplies = <A, E>(
+  replies: ReadonlyArray<Reply>,
+  body: (sdk: TwenteMilieu["Service"]) => Effect.Effect<A, E>
+) =>
+  Effect.gen(function*() {
+    const { layer, requests } = yield* scripted(replies)
+    const result = yield* Effect.gen(function*() {
+      return yield* body(yield* TwenteMilieu)
+    }).pipe(Effect.provide(layer))
+    return { result, requests: yield* requests }
+  })
+
+/** The full path a consumer takes: the SDK's collector under an uncached `Calendar`. */
+const resolve = (input: Address.AddressInput) => (sdk: TwenteMilieu["Service"]) =>
+  Effect.gen(function*() {
+    const calendar = yield* Effect.service(Calendar.Calendar)
+    return (yield* calendar.resolve(input)).address
+  }).pipe(
+    Effect.provide(Calendar.layer(collector).pipe(Layer.provide(ResponseCache.layerNone))),
+    Effect.provideService(TwenteMilieu, sdk)
+  )
+
+/** Raw `FetchAdress` for a valid input. */
+const rawLookup = (input: Address.AddressInput) => (sdk: TwenteMilieu["Service"]) =>
+  Effect.flatMap(Effect.orDie(Address.toQuery(input)), sdk.fetchAddress)
+
+const addressId = Address.AddressId.make("1000000001")
+const d = (s: string) => PlainDate.PlainDate.make(s)
+
+describe("fetchAddress", () => {
+  it.effect("resolves an address and sends the documented request", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies([{ json: addressOk }], resolve({ postCode: "0000 zz", houseNumber: 1 }))
+      const plain: Record<string, unknown> = { ...result }
+      assert.deepStrictEqual(plain, {
+        id: "1000000001",
+        street: "Teststraat",
+        houseNumber: "1",
+        houseLetter: null,
+        addition: null,
+        postCode: "0000ZZ",
+        city: "Testdorp"
+      })
+      const [request] = requests
+      assert.strictEqual(request?.url, "https://twentemilieuapi.ximmio.com/api/FetchAdress")
+      assert.deepStrictEqual(JSON.parse(request?.body ?? ""), {
+        houseNumber: "1",
+        companyCode: defaultCompanyCode,
+        postCode: "0000ZZ",
+        houseLetter: ""
+      })
+      assert.match(request?.headers["user-agent"] ?? "", /^kliko-twentemilieu\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/nkootstra\/kliko\)$/)
+      assert.strictEqual(request?.headers["content-type"], "application/json")
+    }))
+
+  it.effect("turns an empty dataList into AddressNotFound", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: addressNotFound }],
+        (sdk) => resolve({ postCode: "0000ZZ", houseNumber: "9", houseLetter: "b" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "AddressNotFound")
+      assert.strictEqual(result.message, "No address found for 0000ZZ 9B")
+    }))
+
+  it.effect("picks the exact unit from a building's addresses", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: addressMultiple }],
+        resolve({ postCode: "0000ZZ", houseNumber: "1", houseLetter: "a", addition: "2" })
+      )
+      assert.strictEqual(result.id, "1000000003")
+      assert.strictEqual(Address.format(result), "Teststraat 1A-2, 0000ZZ Testdorp")
+    }))
+
+  it.effect("picks the base address when no letter is given and it exists", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies([{ json: addressMultiple }], resolve({ postCode: "0000ZZ", houseNumber: "1" }))
+      assert.strictEqual(result.id, "1000000001")
+    }))
+
+  it.effect("reports AmbiguousAddress with the candidates when nothing matches exactly", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: addressLetterA }],
+        (sdk) => resolve({ postCode: "0000ZZ", houseNumber: "1", houseLetter: "A" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "AmbiguousAddress")
+      if (result._tag === "AmbiguousAddress") assert.deepStrictEqual(result.candidates, ["1A-1", "1A-2"])
+    }))
+
+  it.effect("reports AddressNotFound for an addition that is not there", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: addressLetterA }],
+        (sdk) => resolve({ postCode: "0000ZZ", houseNumber: "1", houseLetter: "A", addition: "9" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "AddressNotFound")
+    }))
+
+  it.effect("rejects invalid input before calling upstream", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies(
+        [{ json: addressOk }],
+        (sdk) => resolve({ postCode: "00 00ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "InvalidParameters")
+      assert.strictEqual(requests.length, 0)
+    }))
+})
+
+describe("status:false with HTTP 200", () => {
+  it.effect.each([
+    [error102, 102, "a required parameter is missing"],
+    [error103, 103, "a date is not formatted as YYYY-MM-DD"],
+    [error163, 163, "the request body is malformed"],
+    [error164, 164, "the company code is unknown"]
+  ] as const)("maps code %#", ([fixture, code, meaning]) =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies(
+        [{ json: fixture }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "UpstreamRejected")
+      if (result._tag === "UpstreamRejected") {
+        assert.strictEqual(result.messageCode, code)
+        assert.strictEqual(result.meaning, meaning)
+        assert.strictEqual(result.description, null)
+      }
+      assert.strictEqual(requests.length, 1, "a rejection is an answer and is not retried")
+    }))
+})
+
+describe("getCalendar", () => {
+  it.effect("decodes, sorts and flattens pickups as Amsterdam calendar dates", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies(
+        [{ json: calendarOk }],
+        (sdk) => Effect.map(sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2027-01-10") }), Calendar.flatten)
+      )
+      assert.deepStrictEqual(JSON.parse(requests[0]?.body ?? ""), {
+        uniqueAddressID: "1000000001",
+        companyCode: defaultCompanyCode,
+        startDate: "2026-12-01",
+        endDate: "2027-01-10"
+      })
+      const firstWeeks = result.filter((p) => p.date <= "2026-12-16").map((p) => `${p.date} ${p.type._tag}`)
+      assert.deepStrictEqual(firstWeeks, [
+        "2026-12-04 Grey",
+        "2026-12-07 Green",
+        "2026-12-11 Packages",
+        "2026-12-16 Paper"
+      ])
+      assert.isTrue(result.some((p) => p.date === "2027-01-02" && p.type._tag === "Grey"), "holiday shift kept")
+      assert.isTrue(result.some((p) => p.date === "2027-01-09" && p.type._tag === "Tree"))
+    }))
+
+  it.effect("keeps an unknown pickup type", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: calendarUnknown }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2027-01-10") })
+      )
+      const unknown = result.find((s) => s.type._tag === "Unknown")
+      assert.deepStrictEqual(unknown?.type, { _tag: "Unknown", text: "TEXTILE" })
+    }))
+
+  it.effect("returns an empty list for an empty dataList", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ json: calendarEmpty }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2026-12-02") })
+      )
+      assert.deepStrictEqual(result, [])
+    }))
+
+  it.effect("refuses a range that ends before it starts", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies(
+        [{ json: calendarEmpty }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-02"), to: d("2026-12-01") }).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "InvalidParameters")
+      assert.strictEqual(requests.length, 0)
+    }))
+})
+
+describe("decode errors", () => {
+  it.effect("keeps the raw payload when the body is not JSON", () =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies(
+        [{ text: "<html>maintenance</html>" }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2026-12-02") }).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "UpstreamDecodeError")
+      if (result._tag === "UpstreamDecodeError") assert.strictEqual(result.payload, "<html>maintenance</html>")
+    }))
+
+  it.effect("fails when an item breaks the schema (pickup date in another format)", () =>
+    Effect.gen(function*() {
+      const broken = { ...calendarOk, dataList: [{ ...calendarOk.dataList[0], pickupDates: ["04-12-2026"] }] }
+      const { result } = yield* withReplies(
+        [{ json: broken }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2026-12-31") }).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "UpstreamDecodeError")
+      if (result._tag === "UpstreamDecodeError") {
+        assert.include(result.payload, "04-12-2026")
+        assert.include(result.issue, "pickupDates")
+      }
+    }))
+
+  it.effect("fails when an address lacks its UniqueId", () =>
+    Effect.gen(function*() {
+      const { UniqueId: _, ...withoutId } = addressOk.dataList[0]!
+      const { result } = yield* withReplies(
+        [{ json: { ...addressOk, dataList: [withoutId] } }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "UpstreamDecodeError")
+    }))
+})
+
+describe("HTTP errors and retries", () => {
+  it.effect("does not retry a 4xx", () =>
+    Effect.gen(function*() {
+      const { result, requests } = yield* withReplies(
+        [{ json: error405, status: 405 }],
+        (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2026-12-02") }).pipe(Effect.flip)
+      )
+      assert.strictEqual(result._tag, "UpstreamHttpError")
+      if (result._tag === "UpstreamHttpError") {
+        assert.strictEqual(result.status, 405)
+        assert.include(result.body, "does not support http method")
+      }
+      assert.strictEqual(requests.length, 1)
+    }))
+
+  it.effect("retries 503s with backoff and then succeeds", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ text: "busy", status: 503 }, { text: "busy", status: 503 }, { json: addressOk }],
+        rawLookup({ postCode: "0000ZZ", houseNumber: "1" })
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("200 millis")
+      assert.isUndefined(fiber.pollUnsafe(), "still waiting on the first backoff (>= 200 ms)")
+      yield* TestClock.adjust("10 seconds")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result[0].id, "1000000001")
+      assert.strictEqual(requests.length, 3)
+    }))
+
+  it.effect("gives up after three retries of a transient error", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ text: "bad gateway", status: 502 }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("1 minute")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result._tag, "UpstreamHttpError")
+      assert.strictEqual(requests.length, 4)
+    }))
+
+  it.effect("retries transport errors", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ transportError: true }, { json: addressOk }],
+        rawLookup({ postCode: "0000ZZ", houseNumber: "1" })
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("10 seconds")
+      const { requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(requests.length, 2)
+    }))
+
+  it.effect("times out a hanging request, then retries it", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ hang: true }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("9 seconds")
+      assert.isUndefined(fiber.pollUnsafe(), "still inside the 10 s timeout")
+      yield* TestClock.adjust("2 minutes")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result._tag, "TransportError")
+      if (result._tag === "TransportError") assert.strictEqual(result.reason, "timeout")
+      assert.strictEqual(requests.length, 4)
+    }))
+
+  it.effect("uses a retry policy provided under the SDK layer", () =>
+    Effect.gen(function*() {
+      const { layer, requests } = yield* scripted([{ text: "busy", status: 503 }, { json: addressOk }])
+      const result = yield* Effect.gen(function*() {
+        const sdk = yield* TwenteMilieu
+        return yield* Effect.flip(rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk))
+      }).pipe(Effect.provide(layer.pipe(Layer.provide(Retry.layer(Retry.noRetries)))))
+      assert.strictEqual(result._tag, "UpstreamHttpError")
+      assert.strictEqual((yield* requests).length, 1)
+    }))
+
+  it.effect("does not retry AddressNotFound", () =>
+    Effect.gen(function*() {
+      const { requests } = yield* withReplies(
+        [{ json: addressNotFound }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      )
+      assert.strictEqual(requests.length, 1)
+    }))
+})
+
+describe("raw operations", () => {
+  it.effect("fetchAddress returns every candidate", () =>
+    Effect.gen(function*() {
+      const query = Schema.decodeUnknownSync(Address.AddressQuery)({ postCode: "0000ZZ", houseNumber: "1" })
+      const { result } = yield* withReplies([{ json: addressMultiple }], (sdk) => sdk.fetchAddress(query))
+      assert.deepStrictEqual(result.map((a) => a.id), ["1000000001", "1000000002", "1000000003", "1000000004"])
+    }))
+})
+
+describe("layers", () => {
+  it.effect("layerTest needs nothing else", () =>
+    Effect.gen(function*() {
+      const [address] = yield* rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(yield* TwenteMilieu)
+      assert.strictEqual(address.street, "Teststraat")
+    }).pipe(Effect.provide(TwenteMilieu.layerTest())))
+})
+
+describe("the WasteCollector adapter", () => {
+  const viaCollector = (replies: ReadonlyArray<Reply>) =>
+    Effect.gen(function*() {
+      const { layer } = yield* scripted(replies)
+      return yield* Effect.gen(function*() {
+        const twente = yield* collector
+        const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
+        return yield* Effect.flip(twente.findAddresses(query))
+      }).pipe(Effect.provide(layer.pipe(Layer.provide(Retry.layer(Retry.noRetries)))))
+    })
+
+  it.effect("names itself; the id is part of every cache key", () =>
+    Effect.gen(function*() {
+      const twente = yield* collector
+      assert.deepStrictEqual([twente.id, twente.name], ["twentemilieu", "Twente Milieu"])
+    }).pipe(Effect.provide(TwenteMilieu.layerTest())))
+
+  it.effect.each([
+    [{ text: "busy", status: 503 }, true, "fetchAddress: HTTP 503"],
+    [{ transportError: true }, true, "fetchAddress: network"],
+    [{ json: error405, status: 405 }, false, "fetchAddress: HTTP 405"],
+    [{ json: error164 }, false, "fetchAddress: rejected (code 164, the company code is unknown)"],
+    [{ text: "<html>maintenance</html>" }, false, "fetchAddress: unreadable response"]
+  ] as const)("reports %o as CollectorUnavailable (transient: %s)", ([reply, transient, detail]) =>
+    Effect.gen(function*() {
+      const error = yield* viaCollector([reply])
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+      if (error._tag === "CollectorUnavailable") {
+        assert.strictEqual(error.collector, "Twente Milieu")
+        assert.strictEqual(error.transient, transient)
+        assert.isTrue(error.detail.startsWith(detail), error.detail)
+        assert.notInclude(error.detail, "0000ZZ", "never echoes the address")
+        assert.notInclude(error.detail, "maintenance", "never echoes the payload")
+      }
+    }))
+
+  it.effect("passes AddressNotFound through", () =>
+    Effect.gen(function*() {
+      assert.strictEqual((yield* viaCollector([{ json: addressNotFound }]))._tag, "AddressNotFound")
+    }))
+})

@@ -1,0 +1,174 @@
+/**
+ * The MCP tool surface: names, parameters (each with a description, since a
+ * model reads them), results and annotations. Handlers live in Handlers.ts.
+ */
+import { PickupType } from "@kliko/core"
+import { Tool, Toolkit } from "effect/ai"
+import * as Schema from "effect/Schema"
+import { CurrentCaller } from "./Caller.ts"
+
+const described = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
+
+/** Address parameters shared by every tool. All optional: the owner has a default. */
+export const AddressParams = {
+  postcode: Schema.optionalKey(
+    described(
+      Schema.String,
+      "Dutch postcode, e.g. \"1234AB\" (a space is fine). Required unless this connection has a default address."
+    )
+  ),
+  house_number: Schema.optionalKey(
+    described(Schema.Union([Schema.String, Schema.Number]), "House number, digits only, e.g. 12. Required with postcode.")
+  ),
+  house_letter: Schema.optionalKey(
+    described(Schema.String, "House letter if the address has one, e.g. \"A\" for 12A. Leave out otherwise.")
+  ),
+  addition: Schema.optionalKey(
+    described(Schema.String, "Unit addition after a dash, e.g. \"2\" for 12A-2. Only needed when asked to choose a unit.")
+  )
+}
+
+const PickupTypeKey = PickupType.KnownPickupTypeKey
+
+const ToolPickup = Schema.Struct({
+  date: described(Schema.String, "Collection day, YYYY-MM-DD, Europe/Amsterdam"),
+  weekday: Schema.String,
+  type: described(Schema.String, "GREY, GREEN, PAPER, TREE, PACKAGES, or the collector's own name for another type"),
+  label: described(Schema.String, "What goes in that collection, in English"),
+  dutch_name: described(
+    Schema.String,
+    "The Dutch term for this collection, e.g. restafval or gft. Quote it exactly; never translate or respell it"
+  ),
+  days_from_today: Schema.Int
+})
+export type ToolPickup = typeof ToolPickup.Type
+
+const ResolvedAddress = Schema.Struct({
+  formatted: Schema.String,
+  collector: described(Schema.String, "Who collects waste at this address, e.g. Twente Milieu"),
+  street: Schema.String,
+  house_number: Schema.String,
+  house_letter: Schema.NullOr(Schema.String),
+  addition: Schema.NullOr(Schema.String),
+  postcode: Schema.String,
+  city: Schema.String
+})
+export type ResolvedAddress = typeof ResolvedAddress.Type
+
+/** A tool failure the model can act on. Never contains upstream payloads. */
+export const ToolFailure = Schema.Struct({
+  error: Schema.String,
+  hint: Schema.optionalKey(Schema.String)
+})
+export type ToolFailure = typeof ToolFailure.Type
+
+const common = {
+  failure: ToolFailure,
+  failureMode: "error" as const,
+  dependencies: [CurrentCaller]
+}
+
+export const LookupAddress = Tool.make("lookup_address", {
+  description:
+    "Check that a supported waste collector serves an address, and return the address as that collector knows it. Use it to confirm an address before asking about pickups.",
+  parameters: Schema.Struct(AddressParams),
+  success: Schema.Struct({ address: ResolvedAddress, is_default: Schema.Boolean }),
+  ...common
+}).annotate(Tool.Title, "Look up address")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
+  description:
+    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\".",
+  parameters: Schema.Struct({
+    ...AddressParams,
+    days: Schema.optionalKey(
+      described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 366 }))), "How many days ahead, 0-366. Default 14.")
+    ),
+    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. Default: all."))
+  }),
+  success: Schema.Struct({ address: Schema.String, today: Schema.String, pickups: Schema.Array(ToolPickup) }),
+  ...common
+}).annotate(Tool.Title, "Upcoming pickups")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
+  description: "What is collected on one specific day.",
+  parameters: Schema.Struct({
+    ...AddressParams,
+    date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
+  }),
+  success: Schema.Struct({ address: Schema.String, date: Schema.String, pickups: Schema.Array(ToolPickup) }),
+  ...common
+}).annotate(Tool.Title, "Pickups on a date")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const GetNextPickup = Tool.make("get_next_pickup", {
+  description: "The next collection of one type (e.g. when does the grey bin go next), or of any type.",
+  parameters: Schema.Struct({
+    ...AddressParams,
+    type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons). Default: any."))
+  }),
+  success: Schema.Struct({ address: Schema.String, today: Schema.String, next: Schema.NullOr(ToolPickup) }),
+  ...common
+}).annotate(Tool.Title, "Next pickup")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
+  description: "The full collection calendar for the coming months, grouped by month.",
+  parameters: Schema.Struct({
+    ...AddressParams,
+    months: Schema.optionalKey(
+      described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 12 }))), "How many months ahead, 1-12. Default 3.")
+    )
+  }),
+  success: Schema.Struct({
+    address: Schema.String,
+    from: Schema.String,
+    to: Schema.String,
+    months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) }))
+  }),
+  ...common
+}).annotate(Tool.Title, "Pickup calendar")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
+  description:
+    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\".",
+  parameters: Schema.Struct(AddressParams),
+  success: Schema.Struct({
+    address: Schema.String,
+    today: Schema.String,
+    put_out_tonight: Schema.Array(ToolPickup),
+    collected_today: Schema.Array(ToolPickup)
+  }),
+  ...common
+}).annotate(Tool.Title, "Bins to put out")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true)
+
+export const KlikoTools = Toolkit.make(
+  LookupAddress,
+  GetUpcomingPickups,
+  GetPickupsOnDate,
+  GetNextPickup,
+  GetPickupCalendar,
+  GetBinsToPutOut
+)

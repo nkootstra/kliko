@@ -1,0 +1,61 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    "vitest.config.ts"
+  ],
+  "globalEnv": [
+    "KLIKO_LIVE",
+    "KLIKO_LIVE_POSTCODE",
+    "KLIKO_LIVE_HOUSE_NUMBER",
+    "KLIKO_LIVE_HOUSE_LETTER"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "src/**",
+        "package.json",
+        "tsconfig*.json"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "src/**",
+        "test/**",
+        "*.ts",
+        "package.json",
+        "tsconfig*.json"
+      ],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "src/**",
+        "test/**",
+        "*.ts",
+        "package.json",
+        "tsconfig*.json"
+      ],
+      "outputs": []
+    },
+    "lint": {
+      "inputs": [
+        "src/**",
+        "$TURBO_ROOT$/scripts/check-rules.ts"
+      ],
+      "outputs": []
+    }
+  }
+}

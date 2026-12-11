@@ -1,0 +1,245 @@
+/**
+ * Caches what collectors answer in a `KeyValueStore`, so repeated questions
+ * do not reach the provider. It wraps any {@link WasteCollector}, so every
+ * provider gets the same cache without knowing about it.
+ *
+ * - Addresses are cached per collector and normalized query (postcode,
+ *   number, letter) as the full candidate list, so unit selection still
+ *   happens per call. A "not found" is cached as well, for less time.
+ * - Schedules are cached per collector and address as one window: the first
+ *   of the current month through `windowDays` ahead. Any range inside the
+ *   window is answered from it; a range outside it goes to the collector.
+ * - Every entry records when it was fetched. Past `fresh` it is refetched; if
+ *   that refetch fails transiently, the entry is served until `staleFor`.
+ * - Nothing readable is stored: keys are HMACs and values are encrypted
+ *   (see `SealedStore.ts`), so the store never holds a postcode or address.
+ * - The cache never fails a request: store errors and undecodable entries
+ *   count as misses and are logged.
+ */
+import * as Arr from "effect/Array"
+import * as Context from "effect/Context"
+import * as DateTime from "effect/DateTime"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import { Aead, Mac, SecureRandom } from "effect/crypto"
+import * as Layer from "effect/Layer"
+import * as Match from "effect/Match"
+import * as Option from "effect/Option"
+import type { KeyValueStore } from "effect/persistence/KeyValueStore"
+import type * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import { Address, type AddressQuery } from "./Address.ts"
+import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
+import type { AddressNotFound, CollectorUnavailable } from "./errors.ts"
+import { PickupSchedule } from "./PickupSchedule.ts"
+import * as PlainDate from "./PlainDate.ts"
+import * as SealedStore from "./SealedStore.ts"
+
+export class ResponseCache extends Context.Service<ResponseCache, {
+  /** The same collector, answering from the cache where it can. */
+  readonly wrap: (collector: WasteCollector) => WasteCollector
+}>()("@kliko/core/ResponseCache") {}
+
+export interface Options {
+  /** Address answers are refetched after this. */
+  readonly addressFresh: Duration.Duration
+  /** A "not found" is believed for this long. */
+  readonly notFoundFresh: Duration.Duration
+  /** Schedules are refetched after this. */
+  readonly scheduleFresh: Duration.Duration
+  /** How long past `fresh` an entry may still be served when the collector is down. */
+  readonly staleFor: Duration.Duration
+  /** The schedule window, counted from the first of the current month. */
+  readonly windowDays: number
+  /** Bump to orphan every stored entry after a format change. */
+  readonly keyPrefix: string
+}
+
+/**
+ * Assumptions, not facts: addresses change rarely; collectors publish a year
+ * at a time and move dates for holidays, which they announce weeks ahead.
+ */
+export const defaults: Options = {
+  addressFresh: Duration.days(30),
+  notFoundFresh: Duration.hours(1),
+  scheduleFresh: Duration.hours(12),
+  staleFor: Duration.days(7),
+  windowDays: 430,
+  keyPrefix: "kliko:v2:"
+}
+
+const AddressEntry = Schema.Struct({
+  fetchedAt: Schema.DateTimeUtcFromMillis,
+  addresses: Schema.Array(Address)
+})
+
+const ScheduleEntry = Schema.Struct({
+  fetchedAt: Schema.DateTimeUtcFromMillis,
+  from: PlainDate.PlainDate,
+  to: PlainDate.PlainDate,
+  schedules: Schema.Array(PickupSchedule)
+})
+
+const AddressJson = Schema.fromJsonString(AddressEntry)
+const ScheduleJson = Schema.fromJsonString(ScheduleEntry)
+
+/** Keeps the dates of a cached window that fall inside `[from, to]`, dropping types left empty. */
+const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDate, to: PlainDate.PlainDate) =>
+  Arr.filter(
+    Arr.map(schedules, (schedule): PickupSchedule => ({
+      type: schedule.type,
+      dates: Arr.filter(schedule.dates, (date) => date >= from && date <= to)
+    })),
+    (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
+  )
+
+/** A cached value and when it was fetched. */
+interface Entry<A> {
+  readonly fetchedAt: DateTime.Utc
+  readonly value: A
+}
+
+export const make = Effect.fn("ResponseCache.make")(function*(
+  options: Partial<Options> & { readonly secret: Redacted.Redacted<SealedStore.CacheSecret> }
+) {
+  const settings = { ...defaults, ...options }
+  const store = yield* SealedStore.make({ secret: options.secret, prefix: settings.keyPrefix })
+
+  const read = <A>(key: string, codec: Schema.Codec<A, string, never, never>) =>
+    store.get(key).pipe(
+      Effect.flatMap((raw) =>
+        raw === undefined ? Effect.succeedNone : Effect.asSome(Schema.decodeEffect(codec)(raw))
+      ),
+      Effect.tapError((error) => Effect.logWarning("ResponseCache: ignoring unreadable entry", { reason: error._tag })),
+      Effect.orElseSucceed(() => Option.none<A>())
+    )
+
+  const write = <A>(key: string, codec: Schema.Codec<A, string, never, never>, value: A) =>
+    Schema.encodeEffect(codec)(value).pipe(
+      Effect.flatMap((raw) => store.set(key, raw)),
+      Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
+      Effect.ignore
+    )
+
+  /** Whether an entry fetched at `fetchedAt` is younger than `limit`. */
+  const within = (fetchedAt: DateTime.Utc, limit: Duration.Duration) =>
+    Effect.map(DateTime.now, (now) => Duration.isLessThanOrEqualTo(DateTime.distance(fetchedAt, now), limit))
+
+  /**
+   * Runs `fetch`. When the collector is down (a transient failure), serves
+   * `stale` instead if it is younger than `fresh + staleFor`; otherwise the
+   * failure stands.
+   */
+  const orStale = <A, E extends AddressNotFound | CollectorUnavailable>(
+    fetch: Effect.Effect<A, E>,
+    stale: Option.Option<Entry<A>>,
+    fresh: Duration.Duration
+  ): Effect.Effect<A, E> =>
+    Effect.catch(fetch, (error) =>
+      Effect.gen(function*() {
+        const usable = yield* Option.match(stale, {
+          onNone: () => Effect.succeedNone,
+          onSome: (entry) =>
+            isOutage(error)
+              ? Effect.map(within(entry.fetchedAt, Duration.sum(fresh, settings.staleFor)), (ok) =>
+                ok ? Option.some(entry.value) : Option.none())
+              : Effect.succeedNone
+        })
+        return yield* Option.match(usable, {
+          onNone: () => Effect.fail(error),
+          onSome: (value) =>
+            Effect.as(Effect.logWarning("ResponseCache: collector failed, serving a stale entry"), value)
+        })
+      }))
+
+  const wrap = (collector: WasteCollector): WasteCollector => {
+    const findAddresses = Effect.fn("ResponseCache.findAddresses")(function*(query: AddressQuery) {
+      const key = `${collector.id}:address:${query.postCode}:${query.houseNumber}:${query.houseLetter ?? ""}`
+      const cached = yield* read(key, AddressJson)
+      const hit = yield* Option.match(cached, {
+        onNone: () => Effect.succeedNone,
+        onSome: (entry) =>
+          Effect.map(
+            within(
+              entry.fetchedAt,
+              Arr.isReadonlyArrayNonEmpty(entry.addresses) ? settings.addressFresh : settings.notFoundFresh
+            ),
+            (ok) => ok ? Option.some(entry.addresses) : Option.none<ReadonlyArray<Address>>()
+          )
+      })
+      if (Option.isSome(hit)) {
+        const addresses = hit.value
+        return Arr.isReadonlyArrayNonEmpty(addresses) ? addresses : yield* notFoundFor(query)
+      }
+
+      const fetchedAt = yield* DateTime.now
+      return yield* collector.findAddresses(query).pipe(
+        Effect.tap((addresses) => write(key, AddressJson, { fetchedAt, addresses })),
+        Effect.tapErrorTag("AddressNotFound", () => write(key, AddressJson, { fetchedAt, addresses: [] })),
+        (fetch) =>
+          orStale(
+            fetch,
+            Option.flatMap(cached, (entry) =>
+              Arr.isReadonlyArrayNonEmpty(entry.addresses)
+                ? Option.some({ fetchedAt: entry.fetchedAt, value: entry.addresses })
+                : Option.none()),
+            settings.addressFresh
+          )
+      )
+    })
+
+    const schedules = Effect.fn("ResponseCache.schedules")(function*(query: ScheduleQuery) {
+      const today = yield* PlainDate.today()
+      const from = PlainDate.firstOfMonth(today)
+      const to = PlainDate.addDays(from, settings.windowDays)
+      if (query.from < from || query.to > to) return yield* collector.schedules(query)
+
+      const key = `${collector.id}:schedule:${query.addressId}`
+      const covering = Option.filter(
+        yield* read(key, ScheduleJson),
+        (entry) => entry.from <= query.from && entry.to >= query.to
+      )
+      const fresh = yield* Option.match(covering, {
+        onNone: () => Effect.succeedNone,
+        onSome: (entry) =>
+          Effect.map(within(entry.fetchedAt, settings.scheduleFresh), (ok) => ok ? Option.some(entry) : Option.none())
+      })
+      if (Option.isSome(fresh)) return slice(fresh.value.schedules, query.from, query.to)
+
+      const fetchedAt = yield* DateTime.now
+      const window = yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
+        Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
+        (fetch) =>
+          orStale(
+            fetch,
+            Option.map(covering, (entry) => ({ fetchedAt: entry.fetchedAt, value: entry.schedules })),
+            settings.scheduleFresh
+          )
+      )
+      return slice(window, query.from, query.to)
+    })
+
+    return { id: collector.id, name: collector.name, findAddresses, schedules }
+  }
+
+  return ResponseCache.of({ wrap })
+})
+
+/** Only an outage justifies stale data; an answer such as "not found" does not. */
+const isOutage = (error: AddressNotFound | CollectorUnavailable): boolean =>
+  Match.valueTags(error, {
+    AddressNotFound: () => false,
+    CollectorUnavailable: ({ transient }) => transient
+  })
+
+/** No caching: every question goes to the collector. */
+export const layerNone: Layer.Layer<ResponseCache> = Layer.succeed(ResponseCache, ResponseCache.of({ wrap: (c) => c }))
+
+/** A sealed cache over the `KeyValueStore` below it. */
+export const layer = (
+  options: Partial<Options> & { readonly secret: Redacted.Redacted<SealedStore.CacheSecret> }
+): Layer.Layer<ResponseCache, never, KeyValueStore> =>
+  Layer.effect(ResponseCache, make(options)).pipe(
+    Layer.provide(Layer.mergeAll(Mac.layerWebCrypto, Aead.layerWebCrypto)),
+    Layer.provide(SecureRandom.layerWebCrypto)
+  )

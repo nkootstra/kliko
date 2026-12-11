@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.turbo/
+.alchemy/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+coverage/
+.vitest/

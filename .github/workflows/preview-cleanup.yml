@@ -1,0 +1,33 @@
+# Destroys a PR's preview stage once the PR is closed or merged.
+name: Preview cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-${{ github.event.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
+      KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
+      KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
+      KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
+      KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run destroy --stage pr-${{ github.event.number }} --no-input --yes

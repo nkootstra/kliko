@@ -1,0 +1,66 @@
+/**
+ * The failures every collector shares. A provider keeps its own detailed
+ * errors internally and maps them onto these at its boundary, so consumers
+ * (the MCP server, the cache) handle one closed set whatever the provider.
+ */
+import * as Schema from "effect/Schema"
+
+/** No collector knows an address for this query. */
+export class AddressNotFound extends Schema.TaggedError<AddressNotFound>()("AddressNotFound", {
+  postCode: Schema.String,
+  houseNumber: Schema.String,
+  houseLetter: Schema.optionalKey(Schema.String),
+  addition: Schema.optionalKey(Schema.String)
+}) {
+  /** `0000ZZ 1A-2`: the query as a person would write it. */
+  get query(): string {
+    const letter = this.houseLetter ?? ""
+    const addition = this.addition === undefined ? "" : `-${this.addition}`
+    return `${this.postCode} ${this.houseNumber}${letter}${addition}`
+  }
+
+  override get message(): string {
+    return `No address found for ${this.query}`
+  }
+}
+
+/**
+ * The query matches several units (`12A-1`, `12A-2`, …) and none exactly.
+ * `candidates` lists them as `12A-1` style suffixes so a caller can ask which.
+ */
+export class AmbiguousAddress extends Schema.TaggedError<AmbiguousAddress>()("AmbiguousAddress", {
+  postCode: Schema.String,
+  houseNumber: Schema.String,
+  candidates: Schema.Array(Schema.String)
+}) {
+  override get message(): string {
+    return `${this.postCode} ${this.houseNumber} matches several addresses: ${this.candidates.join(", ")}`
+  }
+}
+
+/** Input failed validation before any provider was asked. */
+export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("InvalidParameters", {
+  message: Schema.String
+}) {}
+
+/**
+ * A collector could not answer. `transient` says whether asking again later
+ * may succeed (an outage or a timeout), which is when the cache may serve a
+ * stale answer instead. `detail` is for logs: it never contains an address.
+ */
+export class CollectorUnavailable extends Schema.TaggedError<CollectorUnavailable>()("CollectorUnavailable", {
+  /** The collector's display name, e.g. `Twente Milieu`. */
+  collector: Schema.String,
+  transient: Schema.Boolean,
+  detail: Schema.String
+}) {
+  override get message(): string {
+    return `${this.collector} could not answer: ${this.detail}`
+  }
+}
+
+/** Why an address could not be resolved. */
+export type ResolveError = InvalidParameters | AddressNotFound | AmbiguousAddress | CollectorUnavailable
+
+/** Why a calendar question could not be answered. */
+export type CalendarError = InvalidParameters | CollectorUnavailable

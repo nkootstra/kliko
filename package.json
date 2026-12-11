@@ -1,0 +1,38 @@
+{
+  "name": "kliko",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "bun": ">=1.4.4"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck && tsc -p tsconfig.json",
+    "test": "turbo run test",
+    "test:changed": "vitest run --since-last-run",
+    "lint": "turbo run lint",
+    "check-rules": "bun scripts/check-rules.ts",
+    "dev": "turbo run build && alchemy dev",
+    "deploy": "turbo run build && alchemy deploy",
+    "destroy": "alchemy destroy"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "@effect/vitest": "4.2.1",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.1",
+    "turbo": "2.11.14",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "patchedDependencies": {
+    "effect@4.2.1": "patches/effect@4.2.1.patch"
+  }
+}

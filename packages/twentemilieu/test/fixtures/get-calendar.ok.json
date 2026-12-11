@@ -1,0 +1,102 @@
+{
+  "userMessage": {
+    "type": null,
+    "messageCode": 0,
+    "description": null
+  },
+  "ExtraOption": {
+    "$type": "System.Dynamic.ExpandoObject, System.Core"
+  },
+  "dataList": [
+    {
+      "pickupDates": [
+        "2026-12-04T00:00:00",
+        "2027-01-02T00:00:00",
+        "2027-01-29T00:00:00",
+        "2027-02-26T00:00:00",
+        "2027-03-26T00:00:00",
+        "2027-04-23T00:00:00",
+        "2027-05-21T00:00:00",
+        "2027-06-18T00:00:00"
+      ],
+      "pickupType": 0,
+      "_pickupType": 0,
+      "_pickupTypeText": "GREY",
+      "description": null
+    },
+    {
+      "pickupDates": [
+        "2026-12-07T00:00:00",
+        "2026-12-21T00:00:00",
+        "2027-01-04T00:00:00",
+        "2027-01-18T00:00:00",
+        "2027-02-01T00:00:00",
+        "2027-02-15T00:00:00",
+        "2027-03-01T00:00:00",
+        "2027-03-15T00:00:00",
+        "2027-03-29T00:00:00",
+        "2027-04-12T00:00:00",
+        "2027-04-26T00:00:00",
+        "2027-05-10T00:00:00",
+        "2027-05-24T00:00:00",
+        "2027-06-07T00:00:00",
+        "2027-06-21T00:00:00"
+      ],
+      "pickupType": 1,
+      "_pickupType": 1,
+      "_pickupTypeText": "GREEN",
+      "description": null
+    },
+    {
+      "pickupDates": [
+        "2026-12-16T00:00:00",
+        "2027-01-13T00:00:00",
+        "2027-02-10T00:00:00",
+        "2027-03-10T00:00:00",
+        "2027-04-07T00:00:00",
+        "2027-05-05T00:00:00",
+        "2027-06-02T00:00:00",
+        "2027-06-30T00:00:00"
+      ],
+      "pickupType": 2,
+      "_pickupType": 2,
+      "_pickupTypeText": "PAPER",
+      "description": null
+    },
+    {
+      "pickupDates": [
+        "2027-01-09T00:00:00"
+      ],
+      "pickupType": 6,
+      "_pickupType": 6,
+      "_pickupTypeText": "TREE",
+      "description": null
+    },
+    {
+      "pickupDates": [
+        "2026-12-11T00:00:00",
+        "2027-01-08T00:00:00",
+        "2027-02-05T00:00:00",
+        "2027-03-05T00:00:00",
+        "2027-04-02T00:00:00",
+        "2027-04-30T00:00:00",
+        "2027-05-28T00:00:00",
+        "2027-06-25T00:00:00"
+      ],
+      "pickupType": 10,
+      "_pickupType": 10,
+      "_pickupTypeText": "PACKAGES",
+      "description": null
+    }
+  ],
+  "intDataList": null,
+  "data": null,
+  "status": true,
+  "messageCode": 107,
+  "pdfResponse": null,
+  "token": null,
+  "ID": null,
+  "invalidParameters": null,
+  "total": 0,
+  "messageToString": null
+}

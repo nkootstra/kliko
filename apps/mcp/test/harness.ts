@@ -1,0 +1,88 @@
+/**
+ * Serves the real HTTP application in-process and connects Effect's own
+ * `McpClient` to it, so tests speak the actual MCP wire protocol.
+ */
+import { Calendar, ResponseCache, SealedStore } from "@kliko/core"
+import { collector, TwenteMilieu } from "@kliko/twentemilieu"
+import { McpClient, McpProtocol } from "effect/ai"
+import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as HttpEffect from "effect/http/HttpEffect"
+import * as Layer from "effect/Layer"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import { GuestLimiter, makeHttpEffect } from "../src/Server.ts"
+import * as Settings from "../src/Settings.ts"
+
+export const OWNER_TOKEN = "owner-token-for-tests-0123456789abcdef"
+
+export const settings = (overrides: Partial<Settings.Shape> = {}): Settings.Shape => ({
+  cacheSecret: Redacted.make(SealedStore.CacheSecret.make("cache-secret-for-tests-0123456789abcdef")),
+  authToken: Option.some(Redacted.make(OWNER_TOKEN)),
+  defaultAddress: Option.some({ postCode: "0000ZZ", houseNumber: "1" }),
+  ...overrides
+})
+
+/**
+ * The production wiring from worker.ts (Calendar over the Twente Milieu
+ * collector, behind the sealed cache) with the in-memory Ximmio and KV.
+ */
+export const calendarTest = Calendar.layer(collector).pipe(
+  Layer.provide(TwenteMilieu.layerTest()),
+  Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+  Layer.provide(KeyValueStore.layerMemory)
+)
+
+/** Builds the served handler over the fake upstream and returns a raw `fetch`. */
+export const serve = (options: {
+  readonly settings?: Settings.Shape
+  readonly limiter?: Layer.Layer<GuestLimiter>
+  readonly calendar?: Layer.Layer<Calendar.Calendar>
+} = {}) =>
+  Effect.gen(function*() {
+    const handler = yield* makeHttpEffect.pipe(
+      Effect.provide(Layer.mergeAll(
+        options.calendar ?? calendarTest,
+        Settings.layerWith(options.settings ?? settings()),
+        options.limiter ?? GuestLimiter.unlimited
+      ))
+    )
+    // Serve it the way the Worker host does (`HttpEffect.toHandled`), so pre-response
+    // handlers such as the MCP session header apply.
+    const web = HttpEffect.toWebHandler(handler)
+    const context = yield* Effect.context<never>()
+    const fetch = (request: Request) => Effect.promise(() => web(request, context))
+    return fetch
+  })
+
+/** An HttpClient whose requests go straight to `fetch`. */
+export const inProcessClient = (fetch: (request: Request) => Effect.Effect<Response, unknown>) =>
+  HttpClient.make((request, url) =>
+    Effect.gen(function*() {
+      const body = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : undefined
+      const web = new Request(url, { method: request.method, headers: request.headers, ...(body === undefined ? {} : { body }) })
+      const response = yield* Effect.orDie(fetch(web))
+      return HttpClientResponse.fromWeb(request, response)
+    })
+  )
+
+/** An MCP client connected in-process, as the owner (with token) or a guest. */
+export const connect = (
+  fetch: (request: Request) => Effect.Effect<Response, unknown>,
+  as: { readonly token?: string; readonly ip?: string; readonly protocol?: McpProtocol.ProtocolAdapter<McpClient.ProtocolVersion> } = {}
+) =>
+  Layer.build(
+    McpClient.layerHttp({
+      name: "kliko-tests",
+      version: "0.0.0",
+      url: "http://kliko.test/mcp",
+      protocol: as.protocol ?? McpProtocol.v2026_07_28,
+      headers: {
+        ...(as.token === undefined ? {} : { authorization: `Bearer ${as.token}` }),
+        ...(as.ip === undefined ? {} : { "cf-connecting-ip": as.ip })
+      }
+    }).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, inProcessClient(fetch))))
+  ).pipe(Effect.map((context) => Context.get(context, McpClient.McpClient)))

@@ -1,0 +1,87 @@
+# Checks every push and PR, deploys `main` to production, and gives each PR from
+# this repository its own preview stage. Alchemy does the deploying; its state lives
+# in your Cloudflare account, so nothing is stored in the repo or between runs.
+#
+# Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and KLIKO_CACHE_SECRET
+# are required; KLIKO_DOMAIN, KLIKO_AUTH_TOKEN and KLIKO_DEFAULT_* are optional.
+# Unset optional secrets arrive as empty strings, which Kliko treats as unset.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # -eo pipefail, so a failed deploy piped through tee still fails the step
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run test
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
+      KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
+      KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
+      KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
+      KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+      KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run deploy --stage prod --no-input --yes | tee deploy.log
+      - run: |
+          echo "Deployed $(grep -oE "url: '[^']+'" deploy.log | tail -1)${KLIKO_DOMAIN:+, custom domain https://$KLIKO_DOMAIN}" >> "$GITHUB_STEP_SUMMARY"
+
+  preview:
+    # Secrets are not passed to PRs from forks, so only same-repo PRs get a preview.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: check
+    runs-on: ubuntu-latest
+    concurrency:
+      group: preview-${{ github.event.number }}
+      cancel-in-progress: true
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
+      KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
+      KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
+      KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
+      KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run deploy --stage pr-${{ github.event.number }} --no-input --yes | tee deploy.log
+      - run: |
+          echo "Preview $(grep -oE "url: '[^']+'" deploy.log | tail -1)" >> "$GITHUB_STEP_SUMMARY"

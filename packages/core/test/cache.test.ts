@@ -1,0 +1,379 @@
+/**
+ * ResponseCache: repeated questions must not reach the collector, the store
+ * must never learn an address, and an outage is bridged with recent data.
+ * Runs the Calendar over the fake collector, counting its calls, with "now"
+ * from TestClock and an in-memory KeyValueStore.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as KVS from "effect/persistence/KeyValueStore"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
+import {
+  Calendar,
+  type Collector,
+  CollectorUnavailable,
+  PickupType,
+  PlainDate,
+  ResponseCache,
+  SealedStore,
+  Testing
+} from "../src/index.ts"
+
+const secretOf = (text: string) => Redacted.make(SealedStore.CacheSecret.make(text))
+const secret = secretOf("a-test-secret-that-is-long-enough-1234")
+
+const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+
+/** Runs `body` against a cached Calendar over `collector`, with the store visible too. */
+const cached = <A, E>(
+  collector: Collector.WasteCollector,
+  body: Effect.Effect<A, E, Calendar.Calendar | KVS.KeyValueStore>,
+  options: { readonly store?: Layer.Layer<KVS.KeyValueStore>; readonly secret?: typeof secret } = {}
+) =>
+  body.pipe(
+    Effect.provide(
+      Calendar.layer(Effect.succeed(collector)).pipe(
+        Layer.provide(ResponseCache.layer({ secret: options.secret ?? secret })),
+        Layer.provideMerge(options.store ?? KVS.layerMemory)
+      )
+    )
+  )
+
+const ask = Effect.gen(function*() {
+  const calendar = yield* Calendar.Calendar
+  const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+  return { calendar, home }
+})
+
+const onNewYear = Effect.gen(function*() {
+  const { calendar, home } = yield* ask
+  return Arr.map(yield* calendar.on(home, PlainDate.PlainDate.make("2027-01-02")), PickupType.key)
+})
+
+describe("ResponseCache", () => {
+  it.effect("answers every question about an address from one schedule request", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          const again = yield* calendar.resolve({ postCode: "0000 zz", houseNumber: "1" })
+          assert.strictEqual(again.address.id, home.address.id)
+          const upcoming = yield* calendar.upcoming(home, { days: 14 })
+          assert.deepStrictEqual(Arr.map(upcoming, (p) => p.date), ["2026-12-11", "2026-12-16", "2026-12-21"])
+          assert.deepStrictEqual(Arr.map(yield* calendar.on(home, PlainDate.PlainDate.make("2027-01-02")), PickupType.key), ["GREY"])
+          const tree = yield* calendar.next(home, PickupType.Tree)
+          assert.deepStrictEqual(Option.map(tree, (p) => p.date), Option.some("2027-01-09"))
+        })
+      )
+      assert.deepStrictEqual(yield* fake.calls, { findAddresses: 1, schedules: 1 })
+    }))
+
+  it.effect("cached answers equal uncached ones", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const upcoming = Effect.flatMap(ask, ({ calendar, home }) => calendar.upcoming(home, { days: 200 }))
+      const uncached = yield* upcoming.pipe(
+        Effect.provide(Calendar.layer(Effect.succeed(fake)).pipe(Layer.provide(ResponseCache.layerNone)))
+      )
+      const [first, second] = yield* cached(fake, Effect.zip(upcoming, upcoming))
+      assert.deepStrictEqual(first, uncached)
+      assert.deepStrictEqual(second, uncached)
+    }))
+
+  it.effect("caches the candidate list, so each unit is still selected per query", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      const result = yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const calendar = yield* Calendar.Calendar
+          const one = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" })
+          const two = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "2" })
+          const ambiguous = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))
+          return [one.address.id, two.address.id, ambiguous._tag]
+        })
+      )
+      assert.deepStrictEqual(result, ["1000000002", "1000000003", "AmbiguousAddress"])
+      assert.strictEqual((yield* fake.calls).findAddresses, 1)
+    }))
+
+  it.effect("refetches a schedule after 12 hours", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          yield* calendar.upcoming(home, { days: 7 })
+          yield* TestClock.adjust("11 hours")
+          yield* calendar.upcoming(home, { days: 7 })
+          yield* TestClock.adjust("2 hours")
+          yield* calendar.upcoming(home, { days: 7 })
+        })
+      )
+      assert.strictEqual((yield* fake.calls).schedules, 2)
+    }))
+
+  it.effect("refetches an address after 30 days", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          yield* ask
+          yield* TestClock.adjust("29 days")
+          yield* ask
+          yield* TestClock.adjust("2 days")
+          yield* ask
+        })
+      )
+      assert.strictEqual((yield* fake.calls).findAddresses, 2)
+    }))
+
+  it.effect("remembers 'not found' for an hour", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const calendar = yield* Calendar.Calendar
+          const lookup = Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 999 }))
+          assert.strictEqual((yield* lookup)._tag, "AddressNotFound")
+          assert.strictEqual((yield* lookup)._tag, "AddressNotFound")
+          yield* TestClock.adjust("61 minutes")
+          assert.strictEqual((yield* lookup)._tag, "AddressNotFound")
+        })
+      )
+      assert.strictEqual((yield* fake.calls).findAddresses, 2)
+    }))
+
+  it.effect("asks the collector directly, uncached, for a range outside the window", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          const past = { from: PlainDate.PlainDate.make("2026-01-01"), to: PlainDate.PlainDate.make("2026-01-31") }
+          yield* calendar.pickups(home, past)
+          yield* calendar.pickups(home, past)
+        })
+      )
+      assert.strictEqual((yield* fake.calls).schedules, 2)
+    }))
+
+  it.effect("keeps collectors apart: the same address id at two collectors is two entries", () =>
+    Effect.gen(function*() {
+      const a = yield* Testing.makeFake({ id: "a" })
+      const b = yield* Testing.makeFake({ id: "b" })
+      const keys = yield* Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        yield* calendar.upcoming(home, { days: 7 })
+        // Same id, other collector: must not be answered from a's entry.
+        yield* calendar.upcoming({ ...home, collector: { id: "b", name: "b" } }, { days: 7 })
+        return yield* Effect.flatMap(Effect.service(KVS.KeyValueStore), (store) => store.keys)
+      }).pipe(
+        Effect.provide(
+          Calendar.layer(Effect.succeed<Collector.WasteCollector>(a), Effect.succeed<Collector.WasteCollector>(b)).pipe(
+            Layer.provide(ResponseCache.layer({ secret })),
+            Layer.provideMerge(KVS.layerMemory)
+          )
+        )
+      )
+      assert.strictEqual((yield* a.calls).schedules, 1)
+      assert.strictEqual((yield* b.calls).schedules, 1)
+      assert.strictEqual(keys.length, 3, "one address entry and two schedule entries")
+    }))
+})
+
+describe("ResponseCache with several collectors", () => {
+  it.effect("one collector's 'not found' never answers for another, on the first ask or from the cache", () =>
+    Effect.gen(function*() {
+      const first = yield* Testing.makeFake({ id: "first", entries: [Arr.headNonEmpty(Testing.sampleEntries)] })
+      const second = yield* Testing.makeFake({ id: "second", entries: [Arr.lastNonEmpty(Testing.sampleEntries)] })
+      const resolveTwoB = Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        return yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "B" })
+      })
+      const [once, twice] = yield* Effect.zip(resolveTwoB, resolveTwoB).pipe(
+        Effect.provide(
+          Calendar.layer(Effect.succeed<Collector.WasteCollector>(first), Effect.succeed<Collector.WasteCollector>(second)).pipe(
+            Layer.provide(ResponseCache.layer({ secret })),
+            Layer.provide(KVS.layerMemory)
+          )
+        )
+      )
+      assert.strictEqual(once.collector.id, "second")
+      assert.strictEqual(twice.collector.id, "second")
+      assert.deepStrictEqual(
+        [(yield* first.calls).findAddresses, (yield* second.calls).findAddresses],
+        [1, 1],
+        "the second ask is answered from both caches"
+      )
+    }))
+})
+
+describe("ResponseCache privacy", () => {
+  it.effect("stores no postcode, house number, street, address id or dates in keys or values", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const stored = yield* cached(
+        yield* Testing.makeFake(),
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          yield* calendar.upcoming(home, { days: 14 })
+          yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 999 }))
+          const store = yield* KVS.KeyValueStore
+          return yield* Effect.forEach(yield* store.keys, (key) => Effect.map(store.get(key), (value) => [key, value ?? ""] as const))
+        })
+      )
+      assert.strictEqual(stored.length, 3, "two addresses and one schedule")
+      for (const [key, value] of stored) {
+        assert.match(key, /^kliko:v2:[0-9a-f]{64}$/)
+        for (const plain of ["0000ZZ", "0000zz", "Teststraat", "Testdorp", "1000000001", "GREY", "2026-12", "fake"]) {
+          assert.notInclude(key, plain)
+          assert.notInclude(value, plain)
+        }
+      }
+    }))
+
+  it.effect("an entry sealed under another secret is a miss, not an error", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      const other = secretOf("other-secret-other-secret-other-secret")
+      yield* cached(fake, ask, { store })
+      yield* cached(fake, ask, { store, secret: other })
+      assert.strictEqual((yield* fake.calls).findAddresses, 2, "the second secret cannot read the first's entries")
+      // Tamper: put the first secret's sealed value where the second secret looks.
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const kv = yield* KVS.KeyValueStore
+          const [first, second] = yield* kv.keys
+          const value = first === undefined ? undefined : yield* kv.get(first)
+          if (second !== undefined && value !== undefined) yield* kv.set(second, value)
+        }),
+        { store }
+      )
+      const again = yield* cached(fake, ask, { store, secret: other })
+      assert.strictEqual(again.home.address.id, "1000000001")
+      assert.strictEqual((yield* fake.calls).findAddresses, 3, "the tampered entry did not open, so it was a miss")
+    }).pipe(Effect.scoped))
+
+  it.effect("refuses a secret shorter than 32 characters", () =>
+    Effect.gen(function*() {
+      const decode = Schema.decodeUnknownExit(SealedStore.RedactedCacheSecret)
+      const short = decode("short-but-secret-xyz")
+      assert.isTrue(Exit.isFailure(short))
+      assert.notInclude(String(short), "short-but-secret-xyz", "the error never echoes the secret")
+      assert.isTrue(Exit.isSuccess(decode("x".repeat(SealedStore.MIN_SECRET_LENGTH))))
+    }))
+})
+
+describe("ResponseCache under failure", () => {
+  it.effect("serves stale data during an outage, then gives up after 7 days", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"])
+          yield* fake.setDown(true)
+          yield* TestClock.adjust("1 day")
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"], "stale but served")
+          yield* TestClock.adjust("7 days")
+          assert.strictEqual((yield* Effect.flip(onNewYear))._tag, "CollectorUnavailable")
+          yield* fake.setDown(false)
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"])
+        })
+      )
+    }))
+
+  it.effect("serves a stale address during an outage", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { home } = yield* ask
+          yield* TestClock.adjust("31 days")
+          yield* fake.setDown(true)
+          assert.strictEqual((yield* ask).home.address.id, home.address.id)
+          yield* TestClock.adjust("8 days")
+          assert.strictEqual((yield* Effect.flip(ask))._tag, "CollectorUnavailable")
+        })
+      )
+    }))
+
+  it.effect("does not serve stale data when the failure is not an outage", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      const broken: Collector.WasteCollector = {
+        ...fake,
+        findAddresses: (query) =>
+          Effect.flatMap(fake.calls, (calls) =>
+            calls.findAddresses === 0
+              ? fake.findAddresses(query)
+              : Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "rejected" })))
+      }
+      yield* cached(
+        broken,
+        Effect.gen(function*() {
+          yield* ask
+          yield* TestClock.adjust("31 days")
+          assert.strictEqual((yield* Effect.flip(ask))._tag, "CollectorUnavailable")
+        })
+      )
+    }))
+
+  it.effect("treats an unreadable entry as a miss", () =>
+    Effect.gen(function*() {
+      const garbage = Layer.succeed(KVS.KeyValueStore, KVS.makeStringOnly({
+        get: () => Effect.succeed("{not json"),
+        set: () => Effect.void,
+        remove: () => Effect.void,
+        clear: Effect.void,
+        size: Effect.succeed(0),
+        keys: Effect.succeed([])
+      }))
+      const fake = yield* Testing.makeFake()
+      const { home } = yield* cached(fake, ask, { store: garbage })
+      assert.strictEqual(home.address.id, "1000000001")
+    }))
+
+  it.effect("keeps answering when the store fails", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fail = Effect.fail(new KVS.KeyValueStoreError({ method: "get", key: "x", message: "KV unavailable" }))
+      const broken = Layer.succeed(KVS.KeyValueStore, KVS.makeStringOnly({
+        get: () => fail,
+        set: () => fail,
+        remove: () => fail,
+        clear: fail,
+        size: fail,
+        keys: fail
+      }))
+      const pickups = yield* cached(
+        yield* Testing.makeFake(),
+        Effect.flatMap(ask, ({ calendar, home }) => calendar.upcoming(home, { days: 14 })),
+        { store: broken }
+      )
+      assert.strictEqual(pickups.length, 3)
+    }))
+})

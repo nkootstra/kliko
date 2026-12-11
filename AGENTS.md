@@ -1,0 +1,71 @@
+# AGENTS.md
+
+Kliko is a remote MCP server on Cloudflare Workers that answers questions about Dutch waste collection, currently from Twente Milieu. It is built so more collectors can be added: a provider-neutral core, one Effect SDK per provider, and the Worker on top.
+
+## Layout
+
+- `packages/core`: `@kliko/core`, the provider-neutral model (addresses, `PlainDate`, `PickupType`), the `WasteCollector` contract, the `Calendar` that routes questions across collectors, and the sealed `ResponseCache`. Its only dependency is `effect`.
+- `packages/twentemilieu`: `@kliko/twentemilieu`, the Effect-native SDK for the Ximmio API, and its `collector` adapter. It depends on `effect` and `@kliko/core`.
+- `apps/mcp`: the Worker, which serves the MCP server. It talks only to `Calendar`; `worker.ts` decides which collectors exist.
+- `alchemy.run.ts`: the Alchemy v2 stack, with the Worker, KV, rate limit, secrets and domain.
+- `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
+- `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup.
+- `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
+
+## Testing
+
+- After a change, run `vitest run --since-last-run` to test only what the change affects.
+- Test what a person sees, over the real layers: `@kliko/core`'s `Testing.makeFake()` for the calendar and the cache, the SDK's in-memory Ximmio (`TwenteMilieu.layerTest`) for the adapter, and the MCP client over HTTP for the server.
+- Use `TestClock` for "now", `it.effect.prop` with `effect/Arbitrary` for laws that must hold for every input, and add a provider's adapter tests next to its SDK.
+- A test that guards a rule (privacy, guests never get the default address, stale data only during outages) should fail when that rule is broken. Check it by breaking the rule once.
+- Before you finish, run `vitest run` once for the whole suite.
+
+Shortcuts from the repo root: `bun run test:changed` runs only the affected tests; `bun run test` runs the full suite through Turborepo. `bun run typecheck` and `bun run lint` must pass too.
+
+## Code rules (application code: `packages/*/src`, `apps/*/src`)
+
+- Use Effect v4 only (pinned at `effect@4.2.1`). The modules live at `effect/ai`, `effect/http` and `effect/http-api`; there is no `effect/unstable/*` any more.
+- Never write an Effect, Schema or Alchemy API from memory. Read the pinned source first (see Sources).
+- Don't use `async`/`await`, `try`/`catch`, raw `fetch`, Promises, `throw`, `any`, `as` casts, `process.env`, `new Date()` or `Date.now()`.
+  - The only exception is the Worker entrypoint boundary, and only if Alchemy requires it.
+  - `bun run lint` checks these rules. An exception needs a trailing `// rules-allow: <rule> (reason)`.
+- Use `Match` instead of `switch`, and the `.match` of a `Schema.TaggedUnion` for unions.
+- Use `Effect.catchTag`/`catchTags` or `Match.valueTags` for errors and unions, never a hand-written `._tag ===` comparison.
+- Typed errors are `Schema.TaggedError`, never `Data.TaggedError` or `Data.Error`.
+- No loops (`for`, `while`) and no `let`: use `effect/Array` (`Arr.map`, `Arr.reduce`, `Arr.groupBy`) and `effect/Record`.
+- No mutable `Map`, `Set` or `WeakMap`; state lives in a `Ref` or in a service.
+- Sort with `Arr.sort` and an `Order` (`Order.combine`, `Order.mapInput`), never `.sort()` or `.localeCompare()`.
+- `Effect.die` takes a typed error, never a string.
+- Use `Effect.gen` for workflows, and `Effect.fn("Domain.op")` for public and non-trivial functions.
+- Use `Schema` for every external shape: upstream payloads, tool parameters, config and stored state. Decode unknown input; never cast it.
+- Typed errors use `Schema.TaggedError`. Each operation's type lists exactly the errors it can fail with.
+- Read configuration through `Config`, and wrap secrets in `Redacted`.
+- Wire everything with `Layer`.
+- Take time from `Clock`/`DateTime`, and pickup days as `PlainDate`s in `Europe/Amsterdam`.
+- Use `HttpClient` from `effect/http`.
+- Keep code runtime-agnostic: no `Bun.*`, `node:` or platform packages in `src`. Bun-only code belongs in `scripts/`.
+- TypeScript runs with `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. `tsc --noEmit` must report zero errors.
+
+## Privacy
+
+- Never commit a real address. That covers tests, fixtures, docs and examples.
+- Use the postcode `0000ZZ` (real Dutch postcodes start at 1000) and "Teststraat, Testdorp".
+- The live contract test reads its address from `KLIKO_LIVE_POSTCODE`/`KLIKO_LIVE_HOUSE_NUMBER`; it runs only when `KLIKO_LIVE=1`.
+
+## Sources
+
+Clone these to a scratch directory; don't vendor them.
+
+- Effect: `github.com/Effect-TS/effect`. The package ships its own guides (`MCP.md`, `HTTPAPI.md`, `SCHEMA.md`) and `ai-docs/`.
+  - The installed source is at `node_modules/.bun/effect@4.2.1/node_modules/effect/src`.
+- distilled (the SDK shape): `github.com/alchemy-run/distilled`, in `packages/core` and any small provider.
+- Alchemy v2 (pinned `2.0.0-beta.88`): `github.com/alchemy-run/alchemy` and `https://alchemy.run/llms.txt`.
+  - The installed source is the authority: `node_modules/.bun/alchemy@2.0.0-beta.88*/node_modules/alchemy/src` and `node_modules/.bun/@alchemy.run+cloudflare@2.0.0-beta.88*/node_modules/@alchemy.run/cloudflare/src`. The repository's `main` is ahead of beta.88 and differs.
+  - `examples/` and `website/src/content/docs/cloudflare/` are the most useful.
+  - `packages/integration-tests/test/Pi/fixtures/McpWorker.ts` serves MCP from a Worker.
+- Upstream behaviour: see `packages/twentemilieu/README.md`, under "What the live API does".
+- Adding a provider: see `packages/core/README.md`, under "Adding a provider".
+
+## Commits
+
+Use Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).

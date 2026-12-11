@@ -1,0 +1,276 @@
+/**
+ * The MCP server over the real wire protocol (2026-07-28, Streamable HTTP),
+ * against the in-memory Ximmio. "Now" is TestClock.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import { TestClock } from "effect/testing"
+import { McpProtocol } from "effect/ai"
+import { Calendar, ResponseCache, Testing } from "@kliko/core"
+import * as Logger from "effect/Logger"
+import { GuestLimiter } from "../src/Server.ts"
+import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
+
+const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+
+const call = (client: Effect.Success<ReturnType<typeof connect>>, name: string, args: Record<string, unknown> = {}) =>
+  Effect.gen(function*() {
+    const tools = yield* client.listTools()
+    const tool = tools.find((t) => t.name === name)
+    assert.isDefined(tool, name)
+    return yield* client.callTool({ tool: tool!, arguments: args })
+  })
+
+const text = (result: { readonly content: ReadonlyArray<unknown> }) =>
+  JSON.stringify(result.content)
+
+describe("MCP server", () => {
+  it.effect("lists the six tools with descriptions and read-only annotations", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const tools = yield* client.listTools()
+      assert.deepStrictEqual(tools.map((t) => t.name).sort(), [
+        "get_bins_to_put_out",
+        "get_next_pickup",
+        "get_pickup_calendar",
+        "get_pickups_on_date",
+        "get_upcoming_pickups",
+        "lookup_address"
+      ])
+      for (const tool of tools) {
+        assert.isTrue((tool.description ?? "").length > 20, tool.name)
+        assert.strictEqual(tool.annotations?.readOnlyHint, true, tool.name)
+        const properties = Object.values((tool.inputSchema as { properties?: Record<string, { description?: string }> }).properties ?? {})
+        for (const property of properties) assert.isString(property.description, `${tool.name} parameter without description`)
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("a guest gets pickups for the address it names", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve())
+      const result = yield* call(client, "get_upcoming_pickups", { postcode: "0000 zz", house_number: 1, days: 14 })
+      assert.isFalse(result.isError ?? false)
+      assert.deepStrictEqual(result.structuredContent, {
+        address: "Teststraat 1, 0000ZZ Testdorp",
+        today: "2026-12-10",
+        pickups: [
+          { date: "2026-12-11", weekday: "Friday", type: "PACKAGES", label: "packaging (plastic, metal and drink cartons)", dutch_name: "verpakkingen", days_from_today: 1 },
+          { date: "2026-12-16", weekday: "Wednesday", type: "PAPER", label: "paper and cardboard", dutch_name: "papier", days_from_today: 6 },
+          { date: "2026-12-21", weekday: "Monday", type: "GREEN", label: "garden and food waste (green bin)", dutch_name: "gft", days_from_today: 11 }
+        ]
+      })
+    }).pipe(Effect.scoped))
+
+  it.effect("a guest without an address is asked for one and never gets the owner's", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const result = yield* call(client, "get_next_pickup")
+      assert.isTrue(result.isError)
+      assert.include(text(result), "Which address?")
+      assert.notInclude(text(result), "Teststraat")
+      assert.notInclude(text(result), "0000ZZ")
+      const resource = yield* client.readResource({ uri: "kliko://address/default" })
+      assert.include(JSON.stringify(resource), "No default address")
+      assert.notInclude(JSON.stringify(resource), "Teststraat")
+    }).pipe(Effect.scoped))
+
+  it.effect("the owner gets the default address", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { token: OWNER_TOKEN })
+      const result = yield* call(client, "get_next_pickup", { type: "GREY" })
+      assert.isFalse(result.isError ?? false)
+      assert.deepStrictEqual(result.structuredContent, {
+        address: "Teststraat 1, 0000ZZ Testdorp",
+        today: "2026-12-10",
+        next: { date: "2027-01-02", weekday: "Saturday", type: "GREY", label: "residual waste (grey bin)", dutch_name: "restafval", days_from_today: 23 }
+      })
+      const resource = yield* client.readResource({ uri: "kliko://address/default" })
+      assert.include(JSON.stringify(resource), "Teststraat 1, 0000ZZ Testdorp")
+    }).pipe(Effect.scoped))
+
+  it.effect("a wrong token is refused with 401 and WWW-Authenticate", () =>
+    Effect.gen(function*() {
+      const fetch = yield* serve()
+      const response = yield* fetch(new Request("http://kliko.test/mcp", {
+        method: "POST",
+        headers: { authorization: "Bearer wrong", "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })
+      }))
+      assert.strictEqual(response.status, 401)
+      assert.match(response.headers.get("www-authenticate") ?? "", /^Bearer realm="kliko", error="invalid_token"$/)
+    }).pipe(Effect.scoped))
+
+  it.effect("tells the agent which collectors it covers, and to quote Dutch names exactly", () =>
+    Effect.gen(function*() {
+      const fetch = yield* serve()
+      const response = yield* fetch(new Request("http://kliko.test/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } }
+        })
+      }))
+      const body = yield* Effect.promise(() => response.text())
+      assert.include(body, "from Twente Milieu")
+      assert.include(body, "English by default")
+      assert.include(body, "never translate, respell or invent them")
+    }).pipe(Effect.scoped))
+
+  it.effect("a token is refused when the server has no owner", () =>
+    Effect.gen(function*() {
+      const fetch = yield* serve({ settings: settings({ authToken: Option.none() }) })
+      const response = yield* fetch(new Request("http://kliko.test/mcp", {
+        method: "POST",
+        headers: { authorization: `Bearer ${OWNER_TOKEN}`, "content-type": "application/json" },
+        body: "{}"
+      }))
+      assert.strictEqual(response.status, 401)
+    }).pipe(Effect.scoped))
+
+  it.effect("an open server (no owner) serves guests", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve({ settings: settings({ authToken: Option.none() }) }))
+      const result = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: "1" })
+      assert.isFalse(result.isError ?? false)
+      assert.deepStrictEqual(result.structuredContent, {
+        address: { formatted: "Teststraat 1, 0000ZZ Testdorp", collector: "Twente Milieu", street: "Teststraat", house_number: "1", house_letter: null, addition: null, postcode: "0000ZZ", city: "Testdorp" },
+        is_default: false
+      })
+    }).pipe(Effect.scoped))
+
+  it.effect("explains errors without leaking upstream detail", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const notFound = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 999 })
+      assert.isTrue(notFound.isError)
+      assert.include(text(notFound), "No supported waste collector has an address for 0000ZZ 999")
+      assert.include(text(notFound), "Supported collectors: Twente Milieu")
+      const ambiguous = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 2, house_letter: "A" })
+      assert.include(text(ambiguous), "2A-1, 2A-2")
+      const badPostcode = yield* call(client, "lookup_address", { postcode: "nope", house_number: 1 })
+      assert.isTrue(badPostcode.isError)
+      const badDate = yield* call(client, "get_pickups_on_date", { postcode: "0000ZZ", house_number: 1, date: "02-01-2027" })
+      assert.include(text(badDate), "YYYY-MM-DD")
+      const missingNumber = yield* call(client, "get_next_pickup", { postcode: "0000ZZ" })
+      assert.include(text(missingNumber), "house number")
+    }).pipe(Effect.scoped))
+
+  it.effect("when a collector is down, tells the model to retry and logs why, without the address", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      yield* fake.setDown(true)
+      const logs: Array<string> = []
+      const capture = Logger.make((options) => logs.push(JSON.stringify([options.logLevel, options.message])))
+      const calendar = Calendar.layer(Effect.succeed(fake)).pipe(Layer.provide(ResponseCache.layerNone))
+      const result = yield* Effect.gen(function*() {
+        const client = yield* connect(yield* serve({ calendar }))
+        return yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 })
+      }).pipe(Effect.provide(Logger.layer([capture])))
+      assert.isTrue(result.isError)
+      assert.include(text(result), "Fake Afval's calendar service is not answering right now")
+      assert.notInclude(text(result), "switched off", "the detail is for logs, not the model")
+      const warning = logs.find((line) => line.includes("collector unavailable"))
+      assert.isDefined(warning)
+      assert.include(warning ?? "", "switched off by the test")
+      assert.notInclude(logs.join(), "0000ZZ")
+    }).pipe(Effect.scoped))
+
+  it.effect("answers the other tools", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T18:00:00Z") // 19:00 in Amsterdam, the evening before the shifted grey pickup
+      const client = yield* connect(yield* serve(), { token: OWNER_TOKEN })
+      const tonight = yield* call(client, "get_bins_to_put_out")
+      assert.deepStrictEqual(
+        (tonight.structuredContent as { put_out_tonight: Array<{ type: string }> }).put_out_tonight.map((p) => p.type),
+        ["GREY"]
+      )
+      const onDate = yield* call(client, "get_pickups_on_date", { date: "2027-01-09" })
+      assert.deepStrictEqual((onDate.structuredContent as { pickups: Array<{ type: string }> }).pickups.map((p) => p.type), ["TREE"])
+      const calendar = yield* call(client, "get_pickup_calendar", { months: 1 })
+      const months = (calendar.structuredContent as { months: Array<{ month: string }> }).months.map((m) => m.month)
+      assert.deepStrictEqual(months, ["2027-01", "2027-02"])
+    }).pipe(Effect.scoped))
+
+  it.effect("rate limits guests' tool calls but not the owner's", () =>
+    Effect.gen(function*() {
+      const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })
+      const fetch = yield* serve({ limiter })
+      const guest = yield* connect(fetch, { ip: "192.0.2.1" })
+      const refused = yield* Effect.flip(call(guest, "lookup_address", { postcode: "0000ZZ", house_number: 1 }))
+      assert.include(String(refused), "Too many requests")
+      const owner = yield* connect(fetch, { token: OWNER_TOKEN })
+      const allowed = yield* call(owner, "lookup_address")
+      assert.isFalse(allowed.isError ?? false)
+    }).pipe(Effect.scoped))
+
+  it.effect("serves the bins_tonight prompt and /healthz", () =>
+    Effect.gen(function*() {
+      const fetch = yield* serve()
+      const client = yield* connect(fetch)
+      const prompts = yield* client.listPrompts()
+      assert.deepStrictEqual(prompts.map((p) => p.name), ["bins_tonight"])
+      const health = yield* fetch(new Request("http://kliko.test/healthz"))
+      assert.strictEqual(health.status, 200)
+    }).pipe(Effect.scoped))
+
+  it.effect.each([
+    ["2025-11-25", McpProtocol.v2025_11_25],
+    ["2025-06-18", McpProtocol.v2025_06_18],
+    ["2025-03-26", McpProtocol.v2025_03_26]
+  ] as const)("speaks the sessionful %s protocol too", ([, protocol]) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { protocol, token: OWNER_TOKEN })
+      assert.strictEqual(client.protocolVersion, protocol.protocolVersion)
+      const result = yield* call(client, "get_next_pickup", { type: "TREE" })
+      // 2025-03-26 predates structuredContent; every revision carries the JSON as text.
+      assert.include(text(result), "2027-01-09")
+    }).pipe(Effect.scoped))
+
+  it.effect("is stateless for legacy clients: no session id, and every POST stands alone", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const post = (fetch: (request: Request) => Effect.Effect<Response>, body: unknown, headers: Record<string, string>) =>
+        fetch(new Request("http://kliko.test/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+          body: JSON.stringify(body)
+        }))
+      const legacy = { "mcp-protocol-version": "2025-06-18" }
+      const init = yield* post(yield* serve(), {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } }
+      }, {})
+      assert.strictEqual(init.status, 200)
+      assert.isNull(init.headers.get("mcp-session-id"))
+      // A fresh server stands in for another isolate, or the Worker after a deploy.
+      const elsewhere = yield* serve()
+      const owner = yield* post(elsewhere, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "get_next_pickup", arguments: { type: "TREE" } }
+      }, { ...legacy, authorization: `Bearer ${OWNER_TOKEN}` })
+      assert.strictEqual(owner.status, 200)
+      assert.include(yield* Effect.promise(() => owner.text()), "2027-01-09")
+      const guest = yield* post(elsewhere, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "lookup_address", arguments: {} }
+      }, legacy)
+      const body = yield* Effect.promise(() => guest.text())
+      assert.include(body, "Which address?")
+      assert.notInclude(body, "Teststraat")
+    }).pipe(Effect.scoped))
+})

@@ -1,0 +1,83 @@
+/**
+ * The contract a waste collection provider implements. It is deliberately
+ * small: find the addresses a query can mean, and list pickup schedules for
+ * one of them. Everything else (unit selection, "next pickup", caching,
+ * routing between providers) is built once on top, in `Calendar`.
+ *
+ * Adding a provider means writing a package that turns its API into a
+ * `WasteCollector` and registering it (see `Calendar.layer`).
+ */
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import type { Address, AddressId, AddressQuery } from "./Address.ts"
+import { AddressNotFound, AmbiguousAddress, type CollectorUnavailable } from "./errors.ts"
+import type { PickupSchedule } from "./PickupSchedule.ts"
+import type { PlainDate } from "./PlainDate.ts"
+
+/** A date range for one address. Both ends are inclusive and `from <= to`. */
+export interface ScheduleQuery {
+  readonly addressId: AddressId
+  readonly from: PlainDate
+  readonly to: PlainDate
+}
+
+export interface WasteCollector {
+  /** Stable machine id, e.g. `twentemilieu`. Part of every cache key, so never change it. */
+  readonly id: string
+  /** Display name, e.g. `Twente Milieu`. */
+  readonly name: string
+  /**
+   * Every address the query can mean: the building and, when the query omits
+   * them, its units. Never an empty success: no match is `AddressNotFound`.
+   */
+  readonly findAddresses: (
+    query: AddressQuery
+  ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
+  /** Pickups for one address, grouped by type. An unknown id may yield an empty list. */
+  readonly schedules: (query: ScheduleQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable>
+}
+
+/** The `AddressNotFound` for a query. */
+export const notFoundFor = (query: AddressQuery): AddressNotFound =>
+  new AddressNotFound({
+    postCode: query.postCode,
+    houseNumber: query.houseNumber,
+    ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
+    ...(query.addition === undefined ? {} : { addition: query.addition })
+  })
+
+const suffix = (address: Address): string =>
+  `${address.houseNumber}${address.houseLetter ?? ""}${address.addition === null ? "" : `-${address.addition}`}`
+
+/**
+ * Picks the address a query means from a collector's candidates: the one
+ * whose letter and addition match exactly. Without an exact match a single
+ * candidate is accepted, unless the query named an addition that does not
+ * exist; several candidates are {@link AmbiguousAddress}.
+ */
+export const selectAddress = (
+  query: AddressQuery,
+  candidates: Arr.NonEmptyReadonlyArray<Address>
+): Effect.Effect<Address, AddressNotFound | AmbiguousAddress> => {
+  const letter = query.houseLetter ?? null
+  const addition = query.addition ?? null
+  return Arr.findFirst(candidates, (candidate) => candidate.houseLetter === letter && candidate.addition === addition)
+    .pipe(
+      Option.match({
+        onSome: Effect.succeed,
+        onNone: () =>
+          addition !== null
+            ? Effect.fail(notFoundFor(query))
+            : Arr.isReadonlyArrayNonEmpty(Arr.drop(candidates, 1))
+            ? Effect.fail(
+              new AmbiguousAddress({
+                postCode: query.postCode,
+                houseNumber: query.houseNumber,
+                candidates: Arr.map(candidates, suffix)
+              })
+            )
+            : Effect.succeed(Arr.headNonEmpty(candidates))
+      })
+    )
+}
