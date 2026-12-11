@@ -11,6 +11,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
 - `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup.
 - `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
+- `INSTALL.md`: instructions an agent follows to connect a client to the public server. Keep its commands in step with "Connecting a client" in the README.
 
 ## Testing
 

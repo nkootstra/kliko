@@ -13,8 +13,19 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Ready for more collectors**: the tools ask a provider-neutral `Calendar`, so another collector is one more SDK, not a rewrite.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
+## Quick start
+
+A public Kliko runs at `https://kliko.kootstra.io/mcp`. It is free, read-only, needs no account and allows 30 tool calls a minute per IP. Paste this into your coding agent (Claude Code, Codex, Gemini CLI, opencode, Cursor and others):
+
+```text
+Read https://raw.githubusercontent.com/nkootstra/kliko/main/INSTALL.md and follow it to connect the Kliko MCP server.
+```
+
+[`INSTALL.md`](INSTALL.md) tells the agent which command its client needs and how to check the connection. To add it yourself, see [Connecting a client](#connecting-a-client). In Claude or ChatGPT, add a custom connector with that URL.
+
 ## Contents
 
+- [Quick start](#quick-start)
 - [How it works](#how-it-works)
 - [Tools](#tools)
 - [Connecting a client](#connecting-a-client)
@@ -90,25 +101,25 @@ Errors come back as a tool result with `isError: true` and a message the assista
 
 ## Connecting a client
 
-The server URL is `https://<your-host>/mcp`, for example `https://kliko.example.com/mcp`, or the `*.workers.dev` URL that the deploy prints.
+The public server is `https://kliko.kootstra.io/mcp`. A self-hosted copy is at `https://<your-host>/mcp`, or the `*.workers.dev` URL that the deploy prints. The examples below use the public server.
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http kliko https://kliko.example.com/mcp
-# With an owner token:
+claude mcp add --transport http kliko https://kliko.kootstra.io/mcp
+# A self-hosted copy with an owner token:
 claude mcp add --transport http kliko https://kliko.example.com/mcp \
   --header "Authorization: Bearer $KLIKO_AUTH_TOKEN"
 ```
 
 **Claude (web and desktop)**: Settings → Connectors → Add custom connector, and paste the URL.
 
-**Other assistants** (Grok, Dot and others): add a remote MCP server or custom connector, using the "Streamable HTTP" transport if asked, with the same URL. If the client lets you set headers, add `Authorization: Bearer <token>` to be the owner.
+**Other assistants** (ChatGPT, Grok, Dot and others): add a remote MCP server or custom connector, using the "Streamable HTTP" transport if asked, with the same URL. If the client lets you set headers, add `Authorization: Bearer <token>` to be the owner.
 
 **MCP Inspector**, for testing:
 
 ```bash
-npx @modelcontextprotocol/inspector --cli https://kliko.example.com/mcp \
+npx @modelcontextprotocol/inspector --cli https://kliko.kootstra.io/mcp \
   --transport http --method tools/list
 ```
 
