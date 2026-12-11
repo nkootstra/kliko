@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: "bun"
+    directories:
+      - "/"
+      - "/apps/mcp"
+      - "/packages/core"
+      - "/packages/twentemilieu"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # effect@4.2.1 carries patches/effect@4.2.1.patch, keyed to that exact
+      # version, and every effect package must move in lockstep. Upgrade them
+      # together by hand, and drop the patch when moving to Effect 4.3.
+      - dependency-name: "effect"
+      - dependency-name: "@effect/*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - "*"
