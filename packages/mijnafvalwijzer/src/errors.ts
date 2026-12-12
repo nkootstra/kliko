@@ -11,14 +11,13 @@ import * as Schema from "effect/Schema"
 
 /**
  * A non-2xx HTTP status, or a redirect other than the site's own "unknown
- * address" page (the SDK never follows one). `body` is truncated; it can echo
- * the request (an address), so never log it whole.
+ * address" page (the SDK never follows one). No body is kept: it can echo
+ * the request (an address).
  * `retryAfterSeconds` is the `Retry-After` header, when it was a number.
  */
 export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("UpstreamHttpError", {
   operation: Schema.String,
   status: Schema.Number,
-  body: Schema.String,
   retryAfterSeconds: Schema.NullOr(Schema.Number)
 }) {
   override get message(): string {

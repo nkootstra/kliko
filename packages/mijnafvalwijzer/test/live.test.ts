@@ -174,6 +174,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => classify(deployment, s, seen), { concurrency: 2 })
     return {
       tried: outcomes.length,
+      withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),

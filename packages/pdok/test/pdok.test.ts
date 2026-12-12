@@ -4,7 +4,9 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Municipality, PostCode } from "@kliko/core"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
@@ -22,15 +24,20 @@ const found = {
 interface Seen {
   readonly url: string
   readonly inspected: string
+  readonly redirect: string
 }
 
 /** A locator whose HTTP answers come from `answer`, recording what was sent. */
 const locatorAnswering = (answer: (attempt: number) => { readonly status: number; readonly body: string }) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
-    const client = HttpClient.make((request, url) =>
+    const client = HttpClient.make((request, url, _signal, fiber) =>
       Effect.gen(function*() {
-        const before = yield* Ref.getAndUpdate(seen, (all) => [...all, { url: url.href, inspected: JSON.stringify(request.toJSON()) }])
+        const before = yield* Ref.getAndUpdate(seen, (all) => [...all, {
+          url: url.href,
+          inspected: JSON.stringify(request.toJSON()),
+          redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow"
+        }])
         const { status, body } = answer(before.length + 1)
         return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
       })
@@ -57,6 +64,7 @@ describe("Pdok", () => {
       const [request] = yield* seen
       assert.include(request?.url ?? "", "0000ZZ", "the postcode is sent")
       assert.notInclude(request?.inspected ?? "0000ZZ", "0000ZZ", "but the request's inspectable form redacts it")
+      assert.strictEqual(request?.redirect, "manual", "and a redirect cannot carry it to another host")
     }))
 
   it.effect("an unknown postcode has no municipality", () =>

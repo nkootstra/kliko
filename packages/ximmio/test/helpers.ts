@@ -1,4 +1,6 @@
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -19,6 +21,8 @@ export interface Recorded {
   readonly url: string
   readonly headers: Readonly<Record<string, string>>
   readonly body: string
+  /** The redirect mode a fetch-based client would use. */
+  readonly redirect: string
 }
 
 /**
@@ -28,14 +32,15 @@ export interface Recorded {
 export const scripted = (replies: ReadonlyArray<Reply>) =>
   Effect.gen(function*() {
     const requests = yield* Ref.make<ReadonlyArray<Recorded>>([])
-    const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url) =>
+    const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url, _signal, fiber) =>
       Effect.gen(function*() {
         const seen = yield* Ref.updateAndGet(requests, (all) => [
           ...all,
           {
             url: url.toString(),
             headers: request.headers,
-            body: request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+            body: request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+            redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow"
           }
         ])
         const reply = replies[Math.min(seen.length, replies.length) - 1] ?? { json: null }

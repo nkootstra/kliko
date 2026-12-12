@@ -10,6 +10,7 @@
  * with `PageFromHtml`. Transient failures are retried by the policy.
  */
 import * as Arr from "effect/Array"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -50,7 +51,7 @@ export const calendarHtml = (
   operation: string,
   body: Stream.Stream<Uint8Array, unknown>,
   maxBytes: number
-): Effect.Effect<string, UpstreamDecodeError> =>
+): Effect.Effect<string, TransportError> =>
   Stream.decodeText(body).pipe(
     // Carry the last few characters, so the marker is found across chunk boundaries.
     Stream.mapAccum(
@@ -64,7 +65,8 @@ export const calendarHtml = (
     Stream.takeUntil((part) => part.ended || part.size >= maxBytes),
     Stream.runCollect,
     Effect.map((parts) => Arr.map(parts, (part) => part.chunk).join("")),
-    Effect.mapError(() => new UpstreamDecodeError({ operation, issue: "the page body could not be read" }))
+    // The connection broke mid-page: asking again may help.
+    Effect.mapError(() => new TransportError({ operation, reason: "network", detail: "the page body broke off" }))
   )
 
 const decodePage = (operation: string) => (html: string) =>
@@ -86,23 +88,29 @@ const accept = (operation: string) =>
       new UpstreamHttpError({
         operation,
         status: response.status,
-        body: "",
         retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
       })
     )
 
-/** The page in an accepted response. */
-const pageOf = (operation: string, maxBytes: number) =>
+/** What an attempt fetched: the page's HTML up to the end of its calendar, or the site's "unknown address". */
+type Fetched = Data.TaggedEnum<{
+  Html: { readonly html: string }
+  Unknown: {}
+}>
+const Fetched = Data.taggedEnum<Fetched>()
+
+/** The calendar part of an accepted response, read to the end of the calendar. */
+const fetched = (operation: string, maxBytes: number) =>
 (
   response: HttpClientResponse.HttpClientResponse
-): Effect.Effect<Page, PageNotFound | UpstreamDecodeError> =>
+): Effect.Effect<Fetched, UpstreamError> =>
   Match.value(response).pipe(
-    Match.when(isUnknownAddress, () => Effect.fail(new PageNotFound({ operation }))),
+    Match.when(isUnknownAddress, () => Effect.succeed(Fetched.Unknown())),
     Match.when(
       (r) => !(r.headers["content-type"] ?? "").startsWith("text/html"),
       () => Effect.fail(new UpstreamDecodeError({ operation, issue: "not an HTML page" }))
     ),
-    Match.orElse((r) => calendarHtml(operation, r.stream, maxBytes).pipe(Effect.flatMap(decodePage(operation))))
+    Match.orElse((r) => Effect.map(calendarHtml(operation, r.stream, maxBytes), (html) => Fetched.Html({ html })))
   )
 
 /** Builds the page reader once per layer. */
@@ -122,13 +130,14 @@ export const makeReader = (client: HttpClient.HttpClient, options: Options, poli
   const operation = "page"
   const timedOut = () =>
     new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-  // Retried: getting an understood response. Not retried: reading and
-  // decoding it, which gives the same answer twice.
-  const respond = (path: string): Effect.Effect<HttpClientResponse.HttpClientResponse, UpstreamError> =>
+  // Retried, as one attempt: getting an understood response and reading its
+  // body. Not retried: decoding it, which gives the same answer twice.
+  const attempt = (path: string): Effect.Effect<Fetched, UpstreamError> =>
     site.get(path).pipe(
       Effect.catchTag("HttpClientError", (error) =>
         Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
       Effect.flatMap(accept(operation)),
+      Effect.flatMap(fetched(operation, options.maxBytes)),
       Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
       Effect.tapError((error) =>
         Effect.logDebug("mijnafvalwijzer page request failed").pipe(Effect.annotateLogs({ error: error._tag }))
@@ -136,12 +145,11 @@ export const makeReader = (client: HttpClient.HttpClient, options: Options, poli
       Effect.retry({ schedule: policy, while: isRetryable })
     )
   return (path) =>
-    respond(path).pipe(
-      Effect.flatMap((response) =>
-        pageOf(operation, options.maxBytes)(response).pipe(
-          Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) })
-        )
-      ),
+    attempt(path).pipe(
+      Effect.flatMap(Fetched.$match({
+        Html: ({ html }) => decodePage(operation)(html),
+        Unknown: () => Effect.fail(new PageNotFound({ operation }))
+      })),
       Effect.withSpan("MijnAfvalwijzer.http.page")
     )
 }

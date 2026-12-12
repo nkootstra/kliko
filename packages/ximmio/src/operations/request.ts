@@ -3,10 +3,13 @@
  * status, decode the envelope, check `status`, retry what is transient.
  * Internal to the SDK.
  */
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
+import * as SchemaIssue from "effect/SchemaIssue"
 import type { Options } from "../Config.ts"
 import {
   describeMessageCode,
@@ -19,8 +22,6 @@ import {
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 
-const MAX_ERROR_BODY = 500
-const MAX_DEBUG_PAYLOAD = 4_000
 
 interface Envelope<Item> {
   readonly status: boolean
@@ -41,6 +42,18 @@ export interface Call<Req, Item> {
   readonly body: Req
 }
 
+
+/**
+ * Where a decoded response broke the schema, without any value from it: the
+ * schema's own messages quote the input, which can be an address.
+ */
+const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: (issue) => issue._tag,
+  checkHook: () => "failed a check"
+})
+const issueOf = (error: Schema.SchemaError): string =>
+  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`).join("; ")
+
 /**
  * Builds the caller once per layer: the `HttpClient` and options are fixed,
  * the retry policy is fixed when the client is built (see `Retry.layer`).
@@ -59,10 +72,13 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
 
       const { status, text } = yield* client.execute(request).pipe(
         Effect.flatMap((response) => Effect.map(response.text, (text) => ({ status: response.status, text }))),
+        // Never follow a redirect: a 307/308 would re-send the address to whatever host it names,
+        // past the tenant allowlist.
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
         Effect.timeout(options.requestTimeout),
         Effect.catchTags({
           HttpClientError: (error) =>
-            Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.message })),
+            Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.reason._tag })),
           TimeoutError: () =>
             Effect.fail(
               new TransportError({
@@ -75,15 +91,14 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
       )
 
       if (status < 200 || status >= 300) {
-        return yield* new UpstreamHttpError({ operation: call.operation, status, body: text.slice(0, MAX_ERROR_BODY) })
+        return yield* new UpstreamHttpError({ operation: call.operation, status })
       }
 
       const envelope = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
         Effect.mapError((error) =>
           new UpstreamDecodeError({
             operation: call.operation,
-            issue: error.message,
-            payload: text.slice(0, MAX_DEBUG_PAYLOAD)
+            issue: issueOf(error)
           })
         )
       )

@@ -239,3 +239,20 @@ describe("schedules", () => {
       assert.strictEqual(urls.length, 2)
     }))
 })
+
+describe("errors carry no address", () => {
+  const raw = (input: Address.AddressInput) => (api: DeploymentApi) =>
+    Effect.flatMap(query(input), (q) => Effect.flip(api.findAddresses(q)))
+
+  it.effect.each([
+    ["a network failure", { transportError: true }],
+    ["an HTTP error", { text: "Teststraat 1, 0000ZZ not allowed", status: 403 }],
+    ["an unreadable body", { json: [{ bagid: 1, postcode: "0000ZZ" }] }]
+  ] as const)("%s keeps neither the URL nor the body", ([, reply]) =>
+    Effect.gen(function*() {
+      const { result } = yield* withReplies([reply], raw({ postCode: "0000ZZ", houseNumber: 1 }), Retry.noRetries)
+      const seen = JSON.stringify(result) + result.message
+      assert.notInclude(seen, "0000ZZ")
+      assert.notInclude(seen, "Teststraat")
+    }))
+})

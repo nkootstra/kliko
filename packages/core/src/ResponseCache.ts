@@ -6,8 +6,10 @@
  * - Postcode-to-municipality answers from the `Locator` are cached per
  *   postcode, like addresses, and served stale while the register is down.
  * - Addresses are cached per collector and normalized query (postcode,
- *   number, letter) as the full candidate list, so unit selection still
- *   happens per call. A "not found" is cached as well, for less time.
+ *   number, letter, addition), as the collector answered; unit selection
+ *   still happens per call. A collector may answer per unit, so one unit's
+ *   answer never stands in for another's. A "not found" is cached as well,
+ *   for less time.
  * - Schedules are cached per collector and address as one window: the first
  *   of the current month through `windowDays` ahead. Any range inside the
  *   window is answered from it; a range outside it goes to the collector.
@@ -167,7 +169,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
   const wrap = (collector: WasteCollector): WasteCollector => {
     const findAddresses = Effect.fn("ResponseCache.findAddresses")(function*(query: AddressQuery) {
-      const key = `${collector.id}:address:${query.postCode}:${query.houseNumber}:${query.houseLetter ?? ""}`
+      // Every part of the query, addition included: a collector may answer per unit, so one
+      // unit's "not found" must never answer for the bare number or another unit.
+      const key =
+        `${collector.id}:address:${query.postCode}:${query.houseNumber}:${query.houseLetter ?? ""}:${query.addition ?? ""}`
       const cached = yield* read(key, AddressJson)
       const hit = yield* Option.match(cached, {
         onNone: () => Effect.succeedNone,
