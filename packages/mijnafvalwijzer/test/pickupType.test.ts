@@ -22,7 +22,7 @@ describe("fromEntry", () => {
   it("reads one code by its label: takken is branches, a drop-off truck, or unknown", () => {
     assert.strictEqual(key("takken", "Takken"), "BRANCHES")
     assert.strictEqual(key("takken", "Mobiel Scheidingsstation"), "MOBILE_DROP_OFF")
-    assert.strictEqual(key("takken", "KCA Wagen"), "KCA Wagen")
+    assert.strictEqual(key("takken", "KCA Wagen"), "MOBILE_DROP_OFF") // the chemical-waste truck: brought, not put out
     assert.strictEqual(key("takken", "Tuinafval"), "Tuinafval")
   })
 

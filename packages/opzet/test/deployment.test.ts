@@ -6,11 +6,23 @@ import { assert, describe, it } from "@effect/vitest"
 import { PickupType } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { Deployment, OpzetPickupType } from "../src/index.ts"
 
 const all = Deployment.deployments
+
+/** The type a stream gets; a test fails if the stream is skipped instead. */
+const typeOf = (
+  stream: { readonly id: number; readonly title: string; readonly icon: string },
+  icons: OpzetPickupType.IconMapping,
+  titles: ReadonlyArray<OpzetPickupType.TitleRule> = []
+): PickupType.PickupType =>
+  Option.getOrElse(OpzetPickupType.fromStream(stream, icons, titles), () => assert.fail(`${stream.title} was skipped`))
+
+const deploymentOf = (id: string) =>
+  Option.getOrElse(Arr.findFirst(all, (d) => d.id === id), () => assert.fail(`no ${id}`))
 
 describe("the deployment registry", () => {
   it.effect("gives every deployment its own id and its own host", () =>
@@ -45,24 +57,48 @@ describe("stream icons", () => {
     Effect.sync(() => {
       const keys = [...Record.keys(OpzetPickupType.sharedIcons), ...Arr.flatMap(all, (d) => Record.keys(d.icons))]
       assert.deepStrictEqual(Arr.filter(keys, (k) => k !== k.toLowerCase()), [])
-      assert.strictEqual(PickupType.key(OpzetPickupType.fromStream(stream("GFT"), {})), "GREEN")
+      assert.strictEqual(PickupType.key(typeOf(stream("GFT"), {})), "GREEN")
     }))
 
   it.effect("keep the collector's own title when unknown, and never become a bin", () =>
     Effect.sync(() => {
-      // Seen live and left unknown on purpose: not one household bin, or bring-it-yourself.
+      // Mapped only by the deployments that use them (each from its own stream text), never shared.
       const unknown = ["container-ondergronds-rest", "duocontainer-line", "kliko gft rest", "gpem-kerstboom", "kca"]
       Arr.forEach(unknown, (icon) => {
-        const type = OpzetPickupType.fromStream(stream(icon, "Zelf wegbrengen"), {})
+        const type = typeOf(stream(icon, "Zelf wegbrengen"), {})
         assert.strictEqual(PickupType.key(type), "Zelf wegbrengen", icon)
+        assert.isFalse(PickupType.isKerbside(type), icon)
+        assert.isTrue(PickupType.isUnverified(type), icon)
       })
+    }))
+
+  it.effect("KERBSIDE puts a stream out under its own title, SKIP leaves it out", () =>
+    Effect.sync(() => {
+      const icons: OpzetPickupType.IconMapping = { duo: "KERBSIDE", repair: "SKIP" }
+      const duo = typeOf(stream("duo", "Plastic, blik, drinkpakken & papier (duobak)"), icons)
+      assert.strictEqual(PickupType.key(duo), "Plastic, blik, drinkpakken & papier (duobak)")
+      assert.isTrue(PickupType.isKerbside(duo))
+      assert.isTrue(Option.isNone(OpzetPickupType.fromStream(stream("repair", "Repair Café"), icons)))
+    }))
+
+  it.effect("fall back to title rules, case ignored, after every icon", () =>
+    Effect.sync(() => {
+      const titles: ReadonlyArray<OpzetPickupType.TitleRule> = [
+        { startsWith: "Oud papier huis aan huis", rule: "PAPER" },
+        { startsWith: "Oud papier brengcontainer", rule: "MOBILE_DROP_OFF" }
+      ]
+      const key = (icon: string, title: string) => PickupType.key(typeOf(stream(icon, title), {}, titles))
+      assert.strictEqual(key("club-a", "Oud papier Huis aan Huis inzameling muziekkorpsen"), "PAPER")
+      assert.strictEqual(key("club-b", "Oud papier brengcontainer OBS"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("gft", "Oud papier huis aan huis"), "GREEN")
+      assert.strictEqual(key("club-c", "Inzameling oud papier"), "Inzameling oud papier")
     }))
 })
 
 describe("PreZero", () => {
-  const prezero = Arr.findFirst(all, (d) => d.id === "prezero").pipe((o) => o._tag === "Some" ? o.value : assert.fail("no prezero"))
+  const prezero = deploymentOf("prezero")
   const type = (icon: string, title: string, icons = prezero.icons) =>
-    PickupType.key(OpzetPickupType.fromStream({ id: 1, title, icon }, icons))
+    PickupType.key(typeOf({ id: 1, title, icon }, icons))
 
   it.effect("maps its bins, and its drop-offs never as a bin to put out", () =>
     Effect.sync(() => {
@@ -75,7 +111,8 @@ describe("PreZero", () => {
       assert.strictEqual(type("suez-transport", "De Milieubak"), "MOBILE_DROP_OFF")
       // The old citybin goes out at the road to be taken away: shown under PreZero's name, as something to put out.
       assert.strictEqual(type("kca-logo", "Inleveren citybin"), "Inleveren citybin")
-      assert.isTrue(PickupType.isKerbside(OpzetPickupType.fromStream({ id: 1, title: "Inleveren citybin", icon: "kca-logo" }, prezero.icons)))
+      assert.isTrue(PickupType.isKerbside(typeOf({ id: 1, title: "Inleveren citybin", icon: "kca-logo" }, prezero.icons)))
+      assert.isFalse(PickupType.isUnverified(typeOf({ id: 1, title: "Inleveren citybin", icon: "kca-logo" }, prezero.icons)))
       assert.isFalse(PickupType.isKerbside(PickupType.fromKey("MOBILE_DROP_OFF")))
     }))
 
@@ -91,5 +128,28 @@ describe("PreZero", () => {
         Arr.map(prezero.handovers, (h) => `${h.municipality.code} ${h.lastDay} ${h.to}`),
         ["0202 2027-06-30 ROVA"]
       )
+    }))
+})
+
+describe("streams mapped from their own texts", () => {
+  const key = (id: string, icon: string, title: string) => {
+    const d = deploymentOf(id)
+    return Option.match(OpzetPickupType.fromStream({ id: 1, title, icon }, d.icons, d.titles), {
+      onNone: () => "SKIP",
+      onSome: (type) => PickupType.isKerbside(type) ? `out:${PickupType.key(type)}` : PickupType.key(type)
+    })
+  }
+
+  it.effect("bins go out, bring-in services are drop-offs, a repair café is no collection", () =>
+    Effect.sync(() => {
+      assert.strictEqual(key("cranendonck", "doos-karton-papier-1800", "Papier door Stichting om 18.00 uur"), "out:PAPER")
+      assert.strictEqual(key("peelenmaas", "gpem-kca", "KCA"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("peelenmaas", "gpem-kerstboom", "Kerstbomen zelf wegbrengen"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("peelenmaas", "gpem-ijzer", "Oud ijzer"), "Oud ijzer")
+      assert.strictEqual(key("spaarnelanden", "duocontainer-line", "Plastic, blik, drinkpakken & papier (duobak)"), "out:Plastic, blik, drinkpakken & papier (duobak)")
+      assert.strictEqual(key("zrd", "kliko gft rest", "Buitengebied Rest en GFT+E"), "out:Buitengebied Rest en GFT+E")
+      assert.strictEqual(key("geertruidenberg", "geertruidenberg-repairshop", "Repair Café"), "SKIP")
+      assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_x", "Oud papier huis aan huis inzameling X"), "out:PAPER")
+      assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_y", "Oud papier brengcontainer Y"), "MOBILE_DROP_OFF")
     }))
 })

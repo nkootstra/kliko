@@ -222,3 +222,25 @@ Arnhem and Teylingen, 30 random addresses each: no failure, none resolved elsewh
 
 **Waste types.** Every dated PreZero stream maps to a bin, a Christmas-tree round or a drop-off. Arnhem's "De Milieubak" (`suez-transport`) was `Unknown`, which counts as a bin to put out; PreZero's own stream text describes a vehicle residents bring small bulky waste to, three or four times a year per neighbourhood, so it is now `MOBILE_DROP_OFF`, for PreZero only. "Inleveren citybin" (`kca-logo`) stays `Unknown` on purpose: PreZero's text tells residents to put their old 40-litre citybin out at the road on that day to be taken away, so "put it out" is right.
 
+
+## Every deployment, reverified 12 December 2026: days and stream types
+
+The live test now compares every sampled home's days with the deployment's own API, read without the SDK (less streams the registry marks `SKIP` and days after a handover). In a run of 6 homes per municipality, all 144 tests passed and 497 of 497 homes showed exactly the days the deployment publishes, none missing and none extra.
+
+It also fails on any dated stream no rule covers. Each rule below was decided from the stream's own description (`content`), sampled across every deployment:
+
+| Deployment | Stream | Rule | From its own text |
+| --- | --- | --- | --- |
+| Alphen aan den Rijn | `busje` "Mobiele Milieu straat" | `MOBILE_DROP_OFF` | A truck in Benthuizen each first Friday where residents bring small bulky waste |
+| Alphen aan den Rijn | `container-ondergronds-rest` "Restafval" | `SKIP` | The underground residual-waste container's emptying days: nothing for the resident to put out |
+| Cranendonck | "Papier door <club> om <time>" | `PAPER` (title rule) | Paper collected at the door in the resident's area from that time |
+| Geertruidenberg | `geertruidenberg-repairshop` "Repair Café" | `SKIP` | A repair café, not a collection |
+| Ôffalkalinder | "Oud papier huis aan huis …" | `PAPER` (title rule) | Put paper out at the street on the day |
+| Ôffalkalinder | "Oud papier brengcontainer …" | `MOBILE_DROP_OFF` (title rule) | A container residents bring paper to on the listed days |
+| Peel en Maas | `gpem-kca` "KCA" | `MOBILE_DROP_OFF` | Chemical waste goes to the milieupark or the chemokar |
+| Peel en Maas | `gpem-kerstboom` "Kerstbomen zelf wegbrengen" | `MOBILE_DROP_OFF` | Trees are brought to collection points |
+| PreZero | `kca-logo` "Inleveren citybin" | `KERBSIDE` | The old citybin is put out at the road to be taken away |
+| Spaarnelanden | `duocontainer-line` "… (duobak)" | `KERBSIDE` | One bin at the door with two compartments (no description; the title names the bin) |
+| ZRD | `kliko gft papier`, `kliko gft plastic`, `kliko gft rest` | `KERBSIDE` | Outside the towns, a side-loader empties a two-compartment bin |
+
+Left as "check with your collector" (`KNOWN_UNMAPPED` in the live test): Peel en Maas's "Oud ijzer", whose text says only that clubs may collect it.

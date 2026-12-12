@@ -100,7 +100,7 @@ export const sharedLabels: Rules = {
   ...pairs("gkbp", "PACKAGES", ["Plastic, Metaal (blik) en Drankkarton"]),
   ...pairs("kerstbomen", "TREE", ["Kerstbomen", "Kerstboom"]),
   ...pairs("takken", "BRANCHES", ["Takken", "Snoeihout en takken"]),
-  ...pairs("takken", "MOBILE_DROP_OFF", ["Mobiel Scheidingsstation"]),
+  ...pairs("takken", "MOBILE_DROP_OFF", ["Mobiel Scheidingsstation", "KCA Wagen"]),
   ...pairs("milieubus", "MOBILE_DROP_OFF", ["Milieuboer"]),
   ...pairs("textiel", "TEXTILE", ["Textiel"]),
   // a day to bring garden waste to a site, not a collection at the address

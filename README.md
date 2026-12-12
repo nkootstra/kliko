@@ -72,7 +72,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 189 municipalities through 69 collectors on 4 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1), last verified on 2026-12-11, 2026-12-12.
+Kliko answers for 185 municipalities through 68 collectors on 4 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1), last verified on 2026-12-11, 2026-12-12.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -123,7 +123,6 @@ Kliko answers for 189 municipalities through 69 collectors on 4 platforms (Ximmi
 | Eersel | [Gemeente Eersel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Eindhoven | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Enkhuizen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Etten-Leur | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
 | Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
@@ -133,13 +132,11 @@ Kliko answers for 189 municipalities through 69 collectors on 4 platforms (Ximmi
 | Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Gouda | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Haarlem | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
-| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Halderberge | [Saver](https://saver.nl) | Opzet |
 | Hardenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Hattem | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Heerde | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -164,7 +161,6 @@ Kliko answers for 189 municipalities through 69 collectors on 4 platforms (Ximmi
 | Krimpen aan den IJssel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Krimpenerwaard | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Lelystad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Leudal | [Gemeente Leudal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
@@ -275,13 +271,17 @@ Left out, though the collector uses the same system:
 | Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
 | Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu has published the 2027 Enschede calendar for only some addresses in its API (checked 2026-12-12). See https://www.twentemilieu.nl/afvalkalender. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |
+| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden has published the 2027 Haarlemmermeer calendar for only some addresses in its API (checked 2026-12-12). See https://meerlanden.nl/afvalkalender. |
+| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden has published the 2027 Heemstede calendar for only some addresses in its API (checked 2026-12-12). See https://meerlanden.nl/afvalkalender. |
 | Helmond | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. Helmond has its own calendar at https://www.helmond.nl. |
 | Hilversum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Huizen | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Laren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | The municipality of Middelburg has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalwijzer.middelburgvlissingen.nl. |
 | Middelburg | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. See https://afvalwijzer.middelburgvlissingen.nl. |
 | Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalstoffendienst.nl. |
@@ -321,7 +321,7 @@ Every tool takes an address: `postcode` (`0000ZZ` or `0000 zz`), `house_number`,
 | `get_pickups_on_date` | What is collected on one day | `date` (`YYYY-MM-DD`) |
 | `get_next_pickup` | The next collection of one type, or of any type | `type` |
 | `get_pickup_calendar` | The full calendar for the coming months, grouped by month | `months` (1–12, default 3) |
-| `get_bins_to_put_out` | What goes to the curb tonight, and what is collected today | none |
+| `get_bins_to_put_out` | What goes to the curb tonight, and what is collected today. Drop-off trucks and types Kliko can't classify are listed apart (`mobile_drop_off`, `check_with_collector`), never as bins | none |
 
 The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons), `TREE` (Christmas trees), `GREY_PACKAGES` (residual waste and packaging in one bin, as in Almere), `BRANCHES`, `TEXTILE` and `MOBILE_DROP_OFF` (a truck parked nearby where you bring waste yourself; nothing is picked up at the door). A type Kliko doesn't know comes back under the collector's own code, with `dutch_name: null`.
 
