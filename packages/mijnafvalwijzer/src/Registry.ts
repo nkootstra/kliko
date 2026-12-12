@@ -77,8 +77,9 @@ const municipality = (fields: {
   })
 
 /**
- * A municipality on the site that failed the proof: some addresses have
- * pickups this year but none next year (counts in `VERIFICATION.md`).
+ * A municipality on the site that failed the proof: more than about 1 in 30
+ * sampled homes have pickups this year but none next year (counts in
+ * `VERIFICATION.md`).
  */
 const notYetPublished = (fields: { readonly id: string; readonly code: string; readonly name: string }) =>
   entry({
@@ -116,8 +117,8 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "dronten", code: "0303", name: "Dronten" }),
   municipality({ id: "eersel", code: "0770", name: "Eersel" }),
   municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
-  notYetPublished({ id: "horstaandemaas", code: "1507", name: "Horst aan de Maas" }),
-  municipality({ id: "kampen", code: "0166", name: "Kampen", website: "https://www.kampen.nl/ophaaldagen-afval-afvalwijzer" }),
+  municipality({ id: "horstaandemaas", code: "1507", name: "Horst aan de Maas" }),
+  municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
   municipality({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
   municipality({ id: "leudal", code: "1640", name: "Leudal" }),
@@ -135,10 +136,23 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
   municipality({ id: "rijssenholten", code: "1742", name: "Rijssen-Holten" }),
   municipality({ id: "roerdalen", code: "1669", name: "Roerdalen" }),
-  municipality({ id: "rotterdam", code: "0599", name: "Rotterdam" }),
+  entry({
+    id: "rotterdam",
+    name: "Gemeente Rotterdam",
+    website: HOST,
+    verifiedAt: VERIFIED,
+    served: [],
+    excluded: [{
+      municipality: m("0599", "Rotterdam"),
+      reason:
+        `MijnAfvalwijzer does not know many Rotterdam addresses, so Kliko leaves Rotterdam out (checked ${VERIFIED}). See ${HOST}.`
+    }],
+    types: {},
+    sources: [APP_LISTING]
+  }),
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
-  notYetPublished({ id: "waalwijk", code: "0867", name: "Waalwijk" }),
+  municipality({ id: "waalwijk", code: "0867", name: "Waalwijk", website: "https://www.waalwijk.nl/afvalwijzer" }),
   municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),
   municipality({ id: "zoeterwoude", code: "0638", name: "Zoeterwoude" })
 ]
