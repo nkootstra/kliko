@@ -15,7 +15,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { appendFileSync } from "node:fs"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache } from "@kliko/core"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
@@ -114,7 +114,8 @@ type Outcome =
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
-  | `failed:${string}` // anything else, by error tag
+  | `failed:${string}` // anything else, by error tag, twice in a row
+  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
@@ -174,7 +175,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const seen: Array<string> = []
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => classify(deployment, s, seen), { concurrency: 2 })
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
@@ -185,6 +186,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownPairs: Arr.dedupe(seen)
     }
   })

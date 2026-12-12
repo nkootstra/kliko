@@ -41,7 +41,8 @@ if (reports.length > 0) {
   out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
   for (const r of reports) {
     const notFound = ["missed", "missedPlain", "missedSuffix"].reduce((n, k) => n + (typeof r[k] === "number" ? (r[k] as number) : 0), 0)
-    const failures = Array.isArray(r["failed"]) ? r["failed"].map((f) => scrub(String(f))).join(", ") : ""
+    // A flaky lookup failed once and answered when asked again: listed, but it doesn't fail the run.
+    const failures = ["failed", "flaky"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))).join(", ")
     out.push(`| ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))} | ${String(r["code"] ?? "")} | ${count(r, "tried")} | ${count(r, "nextYear")} | ${count(r, "thisYearOnly")} | ${count(r, "noSchedule")} | ${notFound} | ${count(r, "elsewhere")} | ${failures} |`)
   }
 }

@@ -183,3 +183,18 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
 export const layerLocator = (
   postCodes?: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>>
 ): Layer.Layer<Locator> => Layer.effect(Locator, makeLocator(postCodes))
+
+/**
+ * For live checks: asks once more when a lookup failed. A failure that doesn't
+ * repeat comes back as `flaky:<reason>`, to count and report without failing the
+ * check; one that repeats stays `failed:<reason>`. A real change upstream (new
+ * markup, a new field) fails both times, a one-off bad answer doesn't.
+ */
+export const retryFailedOnce = <O extends string, R>(
+  attempt: Effect.Effect<O, never, R>
+): Effect.Effect<O | `flaky:${string}`, never, R> =>
+  Effect.flatMap(attempt, (first): Effect.Effect<O | `flaky:${string}`, never, R> =>
+    first.startsWith("failed:")
+      ? Effect.map(Effect.delay(attempt, "2 seconds"), (second): O | `flaky:${string}` =>
+        second.startsWith("failed:") ? second : `flaky:${first.slice("failed:".length)}`)
+      : Effect.succeed(first))
