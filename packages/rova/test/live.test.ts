@@ -108,6 +108,9 @@ type Outcome =
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
+/** Streams no rule maps, seen and accepted as shown under ROVA's own name (see VERIFICATION.md). */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = ["Medisch afval"]
+
 const classify = (sampled: Sampled, seen: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -173,6 +176,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+      // An unmapped stream counts as a bin to put out: a new one (say, the GRIP-wagen under a new
+      // name) must be looked at, not passed quietly. ROVA's names only; never an address.
+      assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every stream ROVA lists is mapped or known")
     }).pipe(Effect.provide(stack)), 180_000)
 })
 
