@@ -593,7 +593,7 @@ bunx vitest run packages/core/test/cache.test.ts
     bunx vitest run packages/ximmio/test/live.test.ts
   ```
 
-- **The nightly live check** (`.github/workflows/live.yml`) runs those tests every night at 03:17 UTC, and on demand from the Actions tab. The repository's logs are public, so the job throws away all test output: a failure message could quote an address. Only pass or fail per municipality and the counts (`scripts/live-summary.ts`) reach the log and the job summary. It uses no secrets and never your own address. GitHub emails you when a scheduled run fails. Scheduled runs start once the workflow is on `main`.
+- **The nightly live check** (`.github/workflows/live.yml`) runs those tests every night at 03:17 UTC, and on demand from the Actions tab. The repository's logs are public, so the job throws away all test output: a failure message could quote an address. Only pass or fail per municipality and the counts (`scripts/live-summary.ts`) reach the log and the job summary. It uses no secrets and never your own address. A failing run opens one issue labelled `live-check` (updated while it keeps failing, closed when it passes); [`.github/live-check.md`](.github/live-check.md) is the brief for the person or bot that fixes it. Scheduled runs start once the workflow is on `main`.
 
 ## Troubleshooting
 
