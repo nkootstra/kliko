@@ -665,7 +665,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
 - **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, which may stop at the end of June 2027 (`calendar_known_until` says so).
-- **ROVA's GRIP-wagen.** ROVA shows the stops of its drop-off truck in the calendar from 1 January 2027. Kliko lists them as a mobile drop-off, never as a bin to put out.
+- **ROVA's GRIP-wagen.** Kliko lists the days ROVA's drop-off truck stops near an address (only the few weeks ROVA lists) as a mobile drop-off, never as a bin to put out. Where it stops is not shown yet.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.

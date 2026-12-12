@@ -50,7 +50,7 @@ export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
 
 /** The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle). */
 export const rovaData: RovaTesting.FakeRova = {
-  "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries }
+  "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries, grip: RovaTesting.defaultGrip }
 }
 const zwolle = RovaRegistry.registry.served.find((s) => s.rovaId === 21)!.municipality
 

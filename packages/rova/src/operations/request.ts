@@ -6,8 +6,9 @@
  * never followed, and the client's own tracing is off (its spans would record
  * the URL, whose query is the address). The SDK's span records no address.
  *
- * A response is accepted only as JSON with status 200, or as the address
- * endpoint's own "unknown address" 404; anything else is an upstream error.
+ * A response is accepted only as JSON with status 200, an empty 204, or an
+ * endpoint's own "unknown address" answer (the address endpoint's 404, the
+ * GRIP endpoint's 500 `ADDRESS_INVALID`); anything else is an upstream error.
  * Transient failures are retried by the policy, as a whole: request and body.
  */
 import * as Arr from "effect/Array"
@@ -23,7 +24,7 @@ import * as SchemaIssue from "effect/SchemaIssue"
 import { HOST, type Options } from "../Config.ts"
 import { isRetryable, TransportError, UnknownAddress, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
-import { UnknownAddressBody } from "../schemas/Wire.ts"
+import { GripInvalidAddressBody, UnknownAddressBody } from "../schemas/Wire.ts"
 
 /**
  * Where a decoded response broke the schema, without any value from it: the
@@ -37,9 +38,10 @@ export const issueOf = (error: Schema.SchemaError): string =>
   Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`)
     .join("; ")
 
-/** What an accepted response held: JSON, or the address endpoint's "unknown address". */
+/** What an accepted response held: JSON, nothing (204), or an endpoint's "unknown address". */
 export type Answer = Data.TaggedEnum<{
   Json: { readonly body: unknown }
+  NoContent: {}
   Unknown: {}
 }>
 export const Answer = Data.taggedEnum<Answer>()
@@ -74,13 +76,13 @@ const answer = (operation: string) =>
       ? Effect.map(Effect.mapError(response.json, notJson(operation)), (body) => Answer.Json({ body }))
       : Effect.fail(notJson(operation)())
   }
-  if (response.status === 404 && isJson(response)) {
-    // Only ROVA's own "adres_niet_gevonden" means unknown; any other 404 is an error.
+  if (response.status === 204) return Effect.succeed(Answer.NoContent())
+  if ((response.status === 404 || response.status === 500) && isJson(response)) {
+    // Only ROVA's own "unknown address" answers mean unknown; any other 404 or 500 is an error.
+    const unknown = response.status === 404 ? Schema.is(UnknownAddressBody) : Schema.is(GripInvalidAddressBody)
     return response.json.pipe(
       Effect.mapError(notJson(operation)),
-      Effect.flatMap((body) =>
-        Schema.is(UnknownAddressBody)(body) ? Effect.succeed(Answer.Unknown()) : Effect.fail(httpError)
-      )
+      Effect.flatMap((body) => unknown(body) ? Effect.succeed(Answer.Unknown()) : Effect.fail(httpError))
     )
   }
   return Effect.fail(httpError)
@@ -123,9 +125,10 @@ export const decode = <A>(schema: Schema.Decoder<A>, operation: string) =>
     Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
   )
 
-/** The JSON of an answer that must not be "unknown address" (the calendar endpoint never says it). */
+/** The JSON of an answer that must hold JSON: "unknown address" is its own error, an empty answer unreadable. */
 export const jsonOf = (operation: string) => (answered: Answer): Effect.Effect<unknown, UpstreamDecodeError | UnknownAddress> =>
   Answer.$match(answered, {
     Json: ({ body }) => Effect.succeed(body),
+    NoContent: () => Effect.fail(new UpstreamDecodeError({ operation, issue: "an empty answer" })),
     Unknown: () => Effect.fail(new UnknownAddress({ operation }))
   })
