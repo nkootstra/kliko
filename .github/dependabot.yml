@@ -6,6 +6,7 @@ updates:
       - "/apps/mcp"
       - "/packages/core"
       - "/packages/pdok"
+      - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
       interval: "weekly"

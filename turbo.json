@@ -8,7 +8,9 @@
     "KLIKO_LIVE",
     "KLIKO_LIVE_POSTCODE",
     "KLIKO_LIVE_HOUSE_NUMBER",
-    "KLIKO_LIVE_HOUSE_LETTER"
+    "KLIKO_LIVE_HOUSE_LETTER",
+    "KLIKO_LIVE_SAMPLES",
+    "KLIKO_LIVE_REPORT"
   ],
   "tasks": {
     "build": {

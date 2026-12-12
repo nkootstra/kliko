@@ -122,7 +122,9 @@ export const AppLayer = Layer.mergeAll(
       // drop the patch once effect 4.3 ships).
       Layer.unwrap(Effect.gen(function*() {
         const calendar = yield* Calendar.Calendar
-        const collectors = Arr.join(Arr.map(calendar.collectors, (c) => c.name), ", ")
+        // Only collectors that answer somewhere; one whose every municipality is left out is not a source.
+        const serving = Arr.filter(calendar.collectors, (c) => Arr.isReadonlyArrayNonEmpty(c.coverage.served))
+        const collectors = Arr.join(Arr.map(serving, (c) => c.name), ", ")
         return McpServer.layerHttpRequestScoped({
           name: SERVER_NAME,
           version: SERVER_VERSION,

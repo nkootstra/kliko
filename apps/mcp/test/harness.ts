@@ -3,7 +3,8 @@
  * `McpClient` to it, so tests speak the actual MCP wire protocol.
  */
 import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
-import { collectors, Tenant, Ximmio } from "@kliko/ximmio"
+import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
+import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -14,6 +15,7 @@ import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
+import * as Collectors from "../src/Collectors.ts"
 import { GuestLimiter, makeHttpEffect } from "../src/Server.ts"
 import * as Settings from "../src/Settings.ts"
 
@@ -28,22 +30,34 @@ export const settings = (overrides: Partial<Settings.Shape> = {}): Settings.Shap
 
 const twenteMilieu = Tenant.tenants[0]
 
+const hvc = Deployment.deployments[0]
+const hvcMunicipality = hvc.served[0]!
+
+/** HVC's in-memory Opzet, with its addresses at `0004ZZ` (an Opzet-backed address for the tools). */
+export const opzetData: OpzetTesting.FakeDeployment = {
+  ...OpzetTesting.defaultData,
+  addresses: OpzetTesting.defaultData.addresses.map((a) => ({ ...a, postcode: "0004ZZ" }))
+}
+
 /**
- * The fake register: `0000ZZ` is in a municipality Twente Milieu serves,
- * `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves.
+ * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
+ * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
+ * `0004ZZ` in one HVC (Opzet) serves.
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
+  "0004ZZ": [hvcMunicipality],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
 
 /**
- * The production wiring from worker.ts (Calendar over every Ximmio
- * collector, behind the sealed cache) with the in-memory Ximmio, register and KV.
+ * The production wiring from worker.ts (Calendar over every collector of every
+ * platform, behind the sealed cache) with the in-memory Ximmio and Opzet,
+ * register and KV.
  */
-export const calendarTest = Calendar.layer(collectors).pipe(
-  Layer.provide(Ximmio.layerTest()),
+export const calendarTest = Calendar.layer(Collectors.all).pipe(
+  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(opzetData))),
   Layer.provide(Testing.layerLocator(register)),
   Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
   Layer.provide(KeyValueStore.layerMemory)

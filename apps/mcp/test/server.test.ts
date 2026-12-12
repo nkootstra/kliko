@@ -257,6 +257,47 @@ describe("MCP server", () => {
       assert.deepStrictEqual(months, ["2027-01", "2027-02"])
     }).pipe(Effect.scoped))
 
+  it.effect("answers every tool for an Opzet address the same way, without being told the platform", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T18:00:00Z") // 19:00 in Amsterdam, the evening before HVC's residual pickup
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0004ZZ", house_number: 1 }
+      const lookup = yield* call(client, "lookup_address", address)
+      assert.deepStrictEqual(lookup.structuredContent, {
+        address: {
+          formatted: "Teststraat 1, 0004ZZ Testdorp",
+          street: "Teststraat",
+          house_number: "1",
+          house_letter: null,
+          addition: null,
+          postcode: "0004ZZ",
+          city: "Testdorp",
+          collector: "HVC"
+        },
+        is_default: false
+      })
+      const upcoming = yield* call(client, "get_upcoming_pickups", { ...address, days: 15 })
+      const types = (r: typeof upcoming) => (r.structuredContent as { pickups: Array<{ date: string; type: string }> }).pickups
+      assert.deepStrictEqual(types(upcoming).map((p) => `${p.date} ${p.type}`), [
+        "2026-12-15 GREY",
+        "2026-12-22 GREEN",
+        "2026-12-29 PACKAGES"
+      ])
+      assert.strictEqual((upcoming.structuredContent as { calendar_known_until: string }).calendar_known_until, "2027-12-14")
+      const next = yield* call(client, "get_next_pickup", { ...address, type: "PAPER" })
+      assert.strictEqual((next.structuredContent as { next: { date: string } }).next.date, "2027-01-07")
+      const onDate = yield* call(client, "get_pickups_on_date", { ...address, date: "2027-01-05" })
+      assert.deepStrictEqual(types(onDate).map((p) => p.type), ["GREEN"])
+      const calendar = yield* call(client, "get_pickup_calendar", { ...address, months: 1 })
+      const months = (calendar.structuredContent as { months: Array<{ month: string }> }).months.map((m) => m.month)
+      assert.deepStrictEqual(months, ["2026-12", "2027-01"])
+      const tonight = yield* call(client, "get_bins_to_put_out", address)
+      assert.deepStrictEqual(
+        (tonight.structuredContent as { put_out_tonight: Array<{ type: string }> }).put_out_tonight.map((p) => p.type),
+        ["GREY"]
+      )
+    }).pipe(Effect.scoped))
+
   it.effect("rate limits guests' tool calls but not the owner's", () =>
     Effect.gen(function*() {
       const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })

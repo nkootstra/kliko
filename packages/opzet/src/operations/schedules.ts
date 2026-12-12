@@ -1,0 +1,117 @@
+/**
+ * `GET /rest/adressen/{bagid}/afvalstromen` and
+ * `GET /rest/adressen/{bagid}/kalender/{year}`, joined into pickup schedules
+ * for a date range.
+ *
+ * Opzet publishes a calendar per year; Kliko asks for date ranges. The
+ * bridge lives here:
+ *
+ * 1. Every calendar year the range touches is fetched (December to January
+ *    takes two), alongside the address's waste streams, all at once.
+ * 2. A year's calendar spills a few days into its neighbours (2027's starts
+ *    in the last week of 2026), so the years overlap: entries are merged and
+ *    de-duplicated by stream and day.
+ * 3. Each entry is joined with its stream and mapped to a `PickupType`. An
+ *    entry whose stream is missing is kept as `Unknown`, never guessed.
+ * 4. Only days inside the range remain, grouped by type and sorted.
+ *
+ * A year upstream has not published is `[]`: it adds nothing, and nothing is
+ * extrapolated. So the last date returned is the last date published, which
+ * is what `Calendar.knownUntil` reports.
+ */
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Record from "effect/Record"
+import * as Schema from "effect/Schema"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import type { UpstreamError } from "../errors.ts"
+import * as OpzetPickupType from "../schemas/PickupType.ts"
+import * as Wire from "../schemas/Wire.ts"
+import type { Caller } from "./request.ts"
+
+export interface ScheduleTarget {
+  readonly host: string
+  /** This deployment's own icon mappings, over the shared ones. */
+  readonly icons: OpzetPickupType.IconMapping
+}
+
+export type SchedulesError = InvalidParameters | UpstreamError
+
+const isPlainDate = Schema.is(PlainDate.PlainDate)
+
+/** The calendar years from `from` through `to`. */
+export const yearsOf = (from: PlainDate.PlainDate, to: PlainDate.PlainDate): Arr.NonEmptyReadonlyArray<number> =>
+  Arr.range(PlainDate.toParts(from).year, PlainDate.toParts(to).year)
+
+interface Entry {
+  readonly streamId: number
+  readonly date: PlainDate.PlainDate
+}
+
+/**
+ * Joins entries with their streams, keeps the range, merges duplicates and
+ * groups by type. Pure, so the year-merging rules are tested without HTTP.
+ */
+export const toSchedules = (
+  streams: ReadonlyArray<Wire.Stream>,
+  entries: ReadonlyArray<Entry>,
+  range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
+  icons: OpzetPickupType.IconMapping
+): ReadonlyArray<PickupSchedule> => {
+  const typeOf = (streamId: number): PickupType.PickupType =>
+    Option.match(Arr.findFirst(streams, (stream) => stream.id === streamId), {
+      onSome: (stream) => OpzetPickupType.fromStream(stream, icons),
+      onNone: () => OpzetPickupType.missingStream(streamId)
+    })
+  const inRange = Arr.filter(entries, (entry) => entry.date >= range.from && entry.date <= range.to)
+  const pickups = Arr.map(inRange, (entry) => ({ type: typeOf(entry.streamId), date: entry.date }))
+  const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
+  return Arr.sort(
+    Arr.map(Record.values(byType), (group): PickupSchedule => ({
+      type: Arr.headNonEmpty(group).type,
+      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
+    })),
+    OpzetPickupType.ScheduleOrder
+  )
+}
+
+/** Calendar entries with a date upstream wrote as a real day; others are dropped (and logged by the caller). */
+const readEntries = (list: ReadonlyArray<Wire.CalendarEntry>): ReadonlyArray<Entry> =>
+  Arr.flatMap(list, (entry): ReadonlyArray<Entry> => {
+    const date = entry.ophaaldatum.slice(0, 10)
+    return isPlainDate(date) ? [{ streamId: entry.afvalstroom_id, date }] : []
+  })
+
+/**
+ * The pickups for an address between two dates (inclusive), grouped by type.
+ * An unknown BAG id yields an empty list, as upstream answers `[]` for it.
+ */
+export const schedules = (caller: Caller, target: ScheduleTarget) =>
+  Effect.fn("Opzet.schedules")(function*(
+    query: Collector.ScheduleQuery
+  ): Effect.fn.Return<ReadonlyArray<PickupSchedule>, SchedulesError> {
+    yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
+    if (query.from > query.to) {
+      return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
+    }
+    const address = `/rest/adressen/${encodeURIComponent(query.addressId)}`
+    const [streams, years] = yield* Effect.all([
+      caller({ operation: "streams", host: target.host, path: `${address}/afvalstromen`, response: Wire.StreamList }),
+      Effect.forEach(
+        yearsOf(query.from, query.to),
+        (year) =>
+          caller({ operation: "calendar", host: target.host, path: `${address}/kalender/${year}`, response: Wire.CalendarList }),
+        { concurrency: "unbounded" }
+      )
+    ], { concurrency: "unbounded" })
+    const raw = Arr.flatten(years)
+    const entries = readEntries(raw)
+    if (entries.length < raw.length) {
+      // Visible, never fatal: one malformed day must not cost the rest of the calendar.
+      yield* Effect.logWarning("opzet calendar entries with an unreadable date were skipped").pipe(
+        Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
+      )
+    }
+    return toSchedules(streams, entries, query, target.icons)
+  })

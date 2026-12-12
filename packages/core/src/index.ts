@@ -6,6 +6,7 @@
 export * as Address from "./Address.ts"
 export * as Calendar from "./Calendar.ts"
 export * as Collector from "./Collector.ts"
+export * as CoverageReport from "./CoverageReport.ts"
 export {
   AddressNotFound,
   AmbiguousAddress,
