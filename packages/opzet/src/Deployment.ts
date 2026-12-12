@@ -1,0 +1,378 @@
+/**
+ * The Opzet deployments Kliko answers for, and the municipalities each serves.
+ *
+ * Opzet builds one waste calendar platform that many Dutch collectors and
+ * municipalities run, each on its own host with the same API. A deployment is
+ * identified by its host alone: no company code or key is needed. This
+ * registry is an allowlist, the only place hosts come from: a municipality is
+ * listed under `served` only after random addresses there resolved at that
+ * deployment and had pickups in the next calendar year (see
+ * `VERIFICATION.md`). Municipalities a deployment answers for but that failed
+ * that check are under `excluded`, with the reason shown to people.
+ *
+ * Every entry is decoded with {@link Deployment} when this module loads, so a
+ * typo in a host, code or date fails at startup and in the tests, never per
+ * request.
+ */
+import { Municipality, PlainDate } from "@kliko/core"
+import type * as Arr from "effect/Array"
+import * as Schema from "effect/Schema"
+import { IconMapping } from "./schemas/PickupType.ts"
+
+/** An https origin: scheme and host, no path, no trailing slash. */
+export const Host = Schema.String.check(
+  Schema.isPattern(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/, { expected: "an https origin like https://example.nl" })
+).pipe(Schema.brand("OpzetHost"))
+export type Host = typeof Host.Type
+
+/** The collector id: part of every cache key, so never change one. */
+export const DeploymentId = Schema.String.check(Schema.isPattern(/^[a-z]+$/, { expected: "lower-case letters" }))
+
+const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
+
+export const Deployment = Schema.Struct({
+  id: DeploymentId,
+  /** The collector or municipality as residents know it. */
+  name: Schema.NonEmptyString,
+  host: Host,
+  /** Where residents find the calendar themselves. */
+  website: HttpsUrl,
+  /** The day the served list was last proven against the live API. */
+  verifiedAt: PlainDate.PlainDate,
+  /** May be empty: a deployment whose every municipality is excluded still explains why. */
+  served: Schema.Array(Municipality.Municipality),
+  excluded: Schema.Array(Municipality.Exclusion),
+  /** This deployment's own stream icons, over the shared table in `schemas/PickupType.ts`. */
+  icons: IconMapping,
+  /** Public pages that show this deployment's calendar at this host. */
+  sources: Schema.NonEmptyArray(HttpsUrl)
+})
+export interface Deployment extends Schema.Schema.Type<typeof Deployment> {}
+
+const deployment = Schema.decodeSync(Deployment)
+
+const VERIFIED = "2026-12-12"
+
+const m = (code: string, name: string) => ({ code, name })
+
+const notPublished = (name: string, website: string) =>
+  `${name} has not published its 2027 calendar in its API yet (checked ${VERIFIED}). See ${website}.`
+
+const partlyPublished = (name: string, municipality: string, website: string) =>
+  `${name} has published the 2027 ${municipality} calendar for only some addresses in its API (checked ${VERIFIED}). See ${website}.`
+
+const noCalendars = (name: string) => `${name}'s API knows these addresses but has no pickup calendar for them.`
+
+/** A deployment on its own host whose website is that host. */
+const own = (fields: {
+  readonly id: string
+  readonly name: string
+  readonly host: string
+  readonly served: ReadonlyArray<{ readonly code: string; readonly name: string }>
+  readonly excluded?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly reason: string }>
+  readonly icons?: IconMapping
+  readonly website?: string
+}) =>
+  deployment({
+    id: fields.id,
+    name: fields.name,
+    host: fields.host,
+    website: fields.website ?? fields.host,
+    verifiedAt: VERIFIED,
+    served: fields.served,
+    excluded: fields.excluded ?? [],
+    icons: fields.icons ?? {},
+    sources: [fields.website ?? fields.host]
+  })
+
+export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
+  own({
+    id: "hvc",
+    name: "HVC",
+    host: "https://inzamelkalender.hvcgroep.nl",
+    website: "https://www.hvcgroep.nl/afval/afvalkalender",
+    served: [
+      m("0482", "Alblasserdam"),
+      m("0361", "Alkmaar"),
+      m("0375", "Beverwijk"),
+      m("0400", "Den Helder"),
+      m("0505", "Dordrecht"),
+      m("0498", "Drechterland"),
+      m("0388", "Enkhuizen"),
+      m("0396", "Heemskerk"),
+      m("0531", "Hendrik-Ido-Ambacht"),
+      m("1911", "Hollands Kroon"),
+      m("0405", "Hoorn"),
+      m("1598", "Koggenland"),
+      m("0995", "Lelystad"),
+      m("0420", "Medemblik"),
+      m("0171", "Noordoostpolder"),
+      m("0432", "Opmeer"),
+      m("0590", "Papendrecht"),
+      m("0441", "Schagen"),
+      m("0532", "Stede Broec"),
+      m("0453", "Velsen"),
+      m("0852", "Waterland"),
+      m("1783", "Westland"),
+      m("0880", "Wormerland"),
+      m("0479", "Zaanstad"),
+      m("0050", "Zeewolde"),
+      m("0642", "Zwijndrecht")
+    ],
+    excluded: [
+      { municipality: m("0448", "Texel"), reason: `${noCalendars("HVC")} Ask the municipality of Texel.` },
+      { municipality: m("0597", "Ridderkerk"), reason: `${noCalendars("HVC")} Ask the municipality of Ridderkerk.` }
+    ]
+  }),
+  own({
+    id: "dar",
+    name: "Dar",
+    host: "https://afvalkalender.dar.nl",
+    served: [
+      m("1945", "Berg en Dal"),
+      m("0209", "Beuningen"),
+      m("0225", "Druten"),
+      m("0907", "Gennep"),
+      m("0252", "Heumen"),
+      m("0944", "Mook en Middelaar"),
+      m("0268", "Nijmegen"),
+      m("1734", "Overbetuwe"),
+      m("0296", "Wijchen")
+    ]
+  }),
+  own({
+    id: "cyclus",
+    name: "Cyclus",
+    host: "https://cyclusnv.nl",
+    website: "https://cyclusnv.nl/afvalkalender",
+    served: [
+      m("1901", "Bodegraven-Reeuwijk"),
+      m("0736", "De Ronde Venen"),
+      m("0513", "Gouda"),
+      m("1884", "Kaag en Braassem"),
+      m("0542", "Krimpen aan den IJssel"),
+      m("1931", "Krimpenerwaard"),
+      m("0335", "Montfoort"),
+      m("0569", "Nieuwkoop"),
+      m("1904", "Stichtse Vecht"),
+      m("0451", "Uithoorn"),
+      m("0627", "Waddinxveen"),
+      m("1892", "Zuidplas")
+    ],
+    excluded: [{
+      municipality: m("0589", "Oudewater"),
+      reason: "Cyclus's calendar for Oudewater ends in 2026; the Woerden calendar covers Oudewater from 2027."
+    }, {
+      municipality: m("0437", "Ouder-Amstel"),
+      reason: `Cyclus's API has no calendar for most addresses in Duivendrecht (checked ${VERIFIED}), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender.`
+    }]
+  }),
+  own({
+    id: "gad",
+    name: "GAD",
+    host: "https://inzamelkalender.gad.nl",
+    served: [],
+    excluded: [
+      m("0376", "Blaricum"),
+      m("0317", "Eemnes"),
+      m("1942", "Gooise Meren"),
+      m("0402", "Hilversum"),
+      m("0406", "Huizen"),
+      m("0417", "Laren"),
+      m("1696", "Wijdemeren")
+    ].map((municipality) => ({ municipality, reason: notPublished("GAD", "https://inzamelkalender.gad.nl") }))
+  }),
+  own({
+    id: "denhaag",
+    name: "Gemeente Den Haag",
+    host: "https://huisvuilkalender.denhaag.nl",
+    served: [m("0518", "'s-Gravenhage")]
+  }),
+  own({
+    id: "alphenaandenrijn",
+    name: "Gemeente Alphen aan den Rijn",
+    host: "https://afvalkalender.alphenaandenrijn.nl",
+    served: [m("0484", "Alphen aan den Rijn")]
+  }),
+  own({
+    id: "cranendonck",
+    name: "Gemeente Cranendonck",
+    host: "https://afvalkalender.cranendonck.nl",
+    served: [m("1706", "Cranendonck")]
+  }),
+  own({
+    id: "lingewaard",
+    name: "Gemeente Lingewaard",
+    host: "https://afvalwijzer.lingewaard.nl",
+    served: [m("1705", "Lingewaard")]
+  }),
+  own({
+    id: "middelburgvlissingen",
+    name: "Gemeenten Middelburg en Vlissingen",
+    host: "https://afvalwijzer.middelburgvlissingen.nl",
+    served: [m("0718", "Vlissingen")],
+    excluded: [{
+      municipality: m("0687", "Middelburg"),
+      reason: notPublished("The municipality of Middelburg", "https://afvalwijzer.middelburgvlissingen.nl")
+    }]
+  }),
+  own({
+    id: "peelenmaas",
+    name: "Gemeente Peel en Maas",
+    host: "https://afvalkalender.peelenmaas.nl",
+    served: [m("1894", "Peel en Maas")]
+  }),
+  own({
+    id: "prezero",
+    name: "PreZero",
+    host: "https://inzamelwijzer.prezero.nl",
+    served: [m("0202", "Arnhem"), m("1525", "Teylingen")],
+    excluded: [
+      { municipality: m("0352", "Wijk bij Duurstede"), reason: notPublished("PreZero", "https://inzamelwijzer.prezero.nl") },
+      { municipality: m("1734", "Overbetuwe"), reason: `${noCalendars("PreZero")} Dar collects in Overbetuwe.` }
+    ]
+  }),
+  own({
+    id: "purmerend",
+    name: "Gemeente Purmerend",
+    host: "https://afvalkalender.purmerend.nl",
+    served: [m("0439", "Purmerend")]
+  }),
+  own({
+    id: "schouwenduiveland",
+    name: "Gemeente Schouwen-Duiveland",
+    host: "https://afvalkalender.schouwen-duiveland.nl",
+    served: [m("1676", "Schouwen-Duiveland")]
+  }),
+  own({
+    id: "sliedrecht",
+    name: "Gemeente Sliedrecht",
+    host: "https://afvalkalender.sliedrecht.nl",
+    served: [m("0610", "Sliedrecht")]
+  }),
+  own({
+    id: "spaarnelanden",
+    name: "Spaarnelanden",
+    host: "https://afvalwijzer.spaarnelanden.nl",
+    served: [m("0392", "Haarlem"), m("0473", "Zandvoort")]
+  }),
+  own({
+    id: "sudwestfryslan",
+    name: "Gemeente Súdwest-Fryslân",
+    host: "https://afvalkalender.sudwestfryslan.nl",
+    served: [m("1900", "Súdwest-Fryslân")]
+  }),
+  own({
+    id: "venray",
+    name: "Gemeente Venray",
+    host: "https://afvalkalender.venray.nl",
+    served: [],
+    excluded: [{
+      municipality: m("0984", "Venray"),
+      reason: notPublished("The municipality of Venray", "https://afvalkalender.venray.nl")
+    }]
+  }),
+  own({
+    id: "voorschoten",
+    name: "Gemeente Voorschoten",
+    host: "https://afvalkalender.voorschoten.nl",
+    served: [m("0626", "Voorschoten")],
+    // Voorschoten's residual stream ("Restafval") uses the orange-bag icon,
+    // because packaging goes in with it; elsewhere that icon means packaging.
+    icons: { "blik-metaal-melkpak-drankpak-zak-oranje-plastic": "GREY" }
+  }),
+  own({
+    id: "waalre",
+    name: "Gemeente Waalre",
+    host: "https://afvalkalender.waalre.nl",
+    served: [],
+    excluded: [{
+      municipality: m("0866", "Waalre"),
+      reason: notPublished("The municipality of Waalre", "https://afvalkalender.waalre.nl")
+    }]
+  }),
+  own({
+    id: "mijnafvalzaken",
+    name: "Mijn Afval Zaken (BUCH)",
+    host: "https://www.mijnafvalzaken.nl",
+    served: [m("0373", "Bergen (NH)"), m("0383", "Castricum"), m("0399", "Heiloo"), m("0450", "Uitgeest")]
+  }),
+  own({
+    id: "rwm",
+    name: "RWM",
+    host: "https://rwm.nl",
+    served: [m("0888", "Beek"), m("1711", "Echt-Susteren"), m("1883", "Sittard-Geleen"), m("0971", "Stein")]
+  }),
+  own({
+    id: "zrd",
+    name: "ZRD",
+    host: "https://zrd.nl",
+    served: [
+      m("0677", "Hulst"),
+      m("0678", "Kapelle"),
+      m("1695", "Noord-Beveland"),
+      m("0703", "Reimerswaal"),
+      m("1714", "Sluis"),
+      m("0716", "Tholen")
+    ],
+    excluded: [
+      { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
+      { municipality: m("0654", "Borsele"), reason: `${noCalendars("ZRD")} Ask the municipality of Borsele.` },
+      { municipality: m("0664", "Goes"), reason: `${noCalendars("ZRD")} Ask the municipality of Goes.` },
+      { municipality: m("0715", "Terneuzen"), reason: `${noCalendars("ZRD")} Ask the municipality of Terneuzen.` },
+      { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
+      { municipality: m("0718", "Vlissingen"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
+      { municipality: m("1676", "Schouwen-Duiveland"), reason: `${noCalendars("ZRD")} See https://afvalkalender.schouwen-duiveland.nl.` }
+    ]
+  }),
+  own({
+    id: "afvaldriexbeter",
+    name: "Afval3xBeter",
+    host: "https://afval3xbeter.nl",
+    served: [m("0777", "Etten-Leur")]
+  }),
+  own({
+    id: "afvalstoffendienst",
+    name: "Afvalstoffendienst",
+    host: "https://afvalstoffendienst.nl",
+    served: [m("1721", "Bernheze"), m("0797", "Heusden"), m("0796", "'s-Hertogenbosch"), m("0865", "Vught")],
+    excluded: [{
+      municipality: m("0824", "Oisterwijk"),
+      reason: notPublished("Afvalstoffendienst", "https://afvalstoffendienst.nl")
+    }]
+  }),
+  own({
+    id: "defryskemarren",
+    name: "Gemeente De Fryske Marren",
+    host: "https://afvalkalender.defryskemarren.nl",
+    served: [m("1940", "De Fryske Marren")]
+  }),
+  own({
+    id: "geertruidenberg",
+    name: "Gemeente Geertruidenberg",
+    host: "https://afval.geertruidenberg.nl",
+    served: [m("0779", "Geertruidenberg")]
+  }),
+  own({
+    id: "offalkalinder",
+    name: "Ôffalkalinder",
+    host: "https://offalkalinder.nl",
+    served: [m("1891", "Dantumadiel"), m("1970", "Noardeast-Fryslân")]
+  }),
+  own({
+    id: "saver",
+    name: "Saver",
+    host: "https://saver.nl",
+    served: [
+      m("0748", "Bergen op Zoom"),
+      m("1655", "Halderberge"),
+      m("1674", "Roosendaal"),
+      m("0840", "Rucphen"),
+      m("0873", "Woensdrecht")
+    ],
+    excluded: [
+      { municipality: m("0851", "Steenbergen"), reason: partlyPublished("Saver", "Steenbergen", "https://saver.nl") },
+      { municipality: m("0879", "Zundert"), reason: partlyPublished("Saver", "Zundert", "https://saver.nl") }
+    ]
+  })
+]

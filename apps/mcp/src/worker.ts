@@ -6,7 +6,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Calendar, ResponseCache } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import * as Ximmio from "@kliko/ximmio"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import { Stage } from "alchemy/Stage"
 import * as Deferred from "effect/Deferred"
@@ -15,6 +14,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { KeyValueStore } from "effect/persistence/KeyValueStore"
+import * as Collectors from "./Collectors.ts"
 import { fromKv } from "./KvStore.ts"
 import { GuestLimiter, makeHttpEffect } from "./Server.ts"
 import * as Settings from "./Settings.ts"
@@ -68,11 +68,10 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
         )
     })
 
-    // Every collector Kliko knows; PDOK says which municipality a postcode is in,
-    // and only the collector serving it is asked. A new provider is one more
-    // entry in the collector list.
-    const Collectors = Calendar.layer(Ximmio.collectors).pipe(
-      Layer.provide(Ximmio.Ximmio.layer),
+    // Every collector Kliko knows (see Collectors.ts); PDOK says which
+    // municipality a postcode is in, and only the collector serving it is asked.
+    const Answers = Calendar.layer(Collectors.all).pipe(
+      Layer.provide(Collectors.sdks),
       Layer.provide(Pdok.layer()),
       Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret })),
       Layer.provide(Layer.succeed(KeyValueStore, store)),
@@ -80,7 +79,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     )
 
     const app = yield* makeHttpEffect.pipe(
-      Effect.provide(Layer.mergeAll(Collectors, Settings.layerWith(settings), Layer.succeed(GuestLimiter, limiter))),
+      Effect.provide(Layer.mergeAll(Answers, Settings.layerWith(settings), Layer.succeed(GuestLimiter, limiter))),
       Effect.orDie
     )
 

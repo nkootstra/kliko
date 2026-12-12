@@ -1,0 +1,194 @@
+# Verification
+
+How each municipality in `src/Deployment.ts` was proven, and why the others are left out. No address and no upstream id appears here: the checks pick random addresses at run time and record counts only.
+
+## The rule
+
+A municipality is listed under a deployment's `served` only when, against the live APIs:
+
+1. random addresses in it (picked from PDOK's address register) resolve at that deployment,
+2. the deployment reports them in that municipality (`gemeenteId` is the CBS code) and none resolves elsewhere through the `Calendar`, and
+3. addresses that have regular bin pickups have them **after January** of the next calendar year (2027), and none has regular pickups that stop in January. Opzet's year calendars run about a week into the next year, so a pickup in early January proves nothing. Christmas-tree and branch rounds, textile runs and mobile drop-off trucks are not regular bins: an address with only those has no kerbside collection of its own.
+
+Addresses without any schedule are counted separately. They are addresses without kerbside pickups (flats with shared containers, offices, holiday homes), and they are normal, unless they cluster in one part of a municipality.
+
+**Detection limit.** Most municipalities were sampled with 6 to 12 addresses. A collector that left 2027 out for a small share of addresses (say under 20%) could be missed; Steenbergen's was caught at 6 samples partly by luck and confirmed at 25. Re-run the live test with a higher `KLIKO_LIVE_SAMPLES` for more certainty. A municipality is left out if its collector has published 2027 for only some addresses: a person there could get an empty calendar that is wrong rather than true.
+
+## How it was checked (2026-12-11 and 2026-12-12)
+
+- **Finding the deployments.** Opzet runs one copy per collector or municipality, each on its own host. Candidate hosts came from public sources (collector websites, and the open-source Home Assistant integrations that list Opzet hosts, read for facts only). Each was probed with the test postcode `0000ZZ` and kept if it answered the Opzet address endpoint with a JSON array.
+- **Which municipalities each host knows.** All 342 Dutch municipalities, two random PDOK addresses each, asked of all 28 live hosts directly (not through the `Calendar`): 112 municipalities answered somewhere. Every address answered matched exactly (no plain lookup was ambiguous), and every `gemeenteId` matched PDOK's municipality code.
+- **The shape of each reply.** Six random addresses per (host, municipality) pair: field types, unknown stream references, duplicates, how a year's calendar overlaps its neighbours, and whether 2027 is published. No pair broke the decoder. These findings are in the README under "What the live API does".
+- **Contested and doubtful municipalities**, asked of every candidate host. The sample size is the sum of each line's counts (25 asked; a few PDOK lookups fail):
+  - Kaag en Braassem: Cyclus answered 45 of 50 with a schedule and 3 with none; Meerlanden (Ximmio) answered none. Served by Cyclus.
+  - Overbetuwe: Dar has 2027 pickups for 24 of 30, PreZero has calendars for none. Served by Dar; left out at PreZero.
+  - Druten (Dar): 22 with 2027, 8 with no schedule. Served.
+  - Veere (ZRD): 28 with 2027, 1 with no schedule. Served.
+  - Alblasserdam (HVC): 24 with 2027, 5 with no schedule. Served.
+  - Texel (HVC, 14 of 14 without a calendar) and Ridderkerk (HVC, 12 of 12): left out.
+  - Zundert (Saver): 19 with 2026 pickups but none in 2027, 7 with 2027. Left out.
+  - Steenbergen (Saver): 4 with 2026 only, 17 with 2027, 3 with none. Left out. The other Saver municipalities had no 2026-only address in 25 (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht).
+  - Rechecked because the live run had more addresses without a schedule than with one: Alkmaar (HVC) 19 with 2027 / 6 none; Den Helder (HVC) 19 / 6; De Ronde Venen (Cyclus) 19 / 4; Stichtse Vecht (Cyclus) 21 / 1; Sliedrecht 18 / 5; Sluis (ZRD) 20 / 4; De Fryske Marren 12 / 11. None had an address with pickups this year only.
+- **Where the addresses without a calendar are.** Counted per town (town names only), 40 random addresses each, plus which streams those addresses list:
+  - Ouder-Amstel (Cyclus): Ouderkerk aan de Amstel 12 with 2027 and 3 without; Duivendrecht 3 and 12; the Amsterdam-Duivendrecht part 0 and 4 (a second run: 0 and 6). Addresses without a calendar get the deployment's generic list of streams, with no dates, so the API cannot say whether an address has no kerbside pickups or is missing. Because they cluster in one part of the municipality, Ouder-Amstel is **left out**.
+  - De Fryske Marren: spread over 14 towns, heaviest in the watersport villages (holiday parks), and no town with none at all. It stays served.
+- **The years production asks for.** The cache asks each collector for the first of the month plus 430 days, which today is 2026 to 2028. One random address on each serving host was asked for `kalender/2028`: all 25 answered HTTP 200 with a JSON array, empty or not (De Fryske Marren on a second try; its 39 addresses in the town check all did too). None failed, so a year not yet published does not break the calendar.
+- **The full stack.** `test/live.test.ts` with `KLIKO_LIVE_SAMPLES=8` asks PDOK and the SDK, through the `Calendar`, about eight random addresses per served municipality, sent exactly as Kliko sends them; then checks that every left-out municipality never reaches the deployment that leaves it out, and that `0000ZZ` is not found at every host.
+
+## Results of the full-stack run
+
+The first run (6 samples per municipality) counted any 2027 pickup, which the January overlap could satisfy. It was replaced by the strict rule above and run again with `KLIKO_LIVE_SAMPLES=8` on 2026-12-12.
+
+Totals: 684 addresses tried, 535 with regular pickups after January 2027, **2 with regular pickups that stop in January**, 147 without regular bin pickups, 0 not found, 0 resolved at another collector.
+
+- Veere (ZRD) had one of the two. Asked again with 20 addresses: 6 of the 15 with a calendar stop in January 2027, so ZRD has published 2027 for only part of Veere. **Left out.** The other six ZRD municipalities, 20 addresses each, had none stopping in January.
+- Peel en Maas had the other, which was a test mistake: its Christmas-tree drop-off stream is unmapped on purpose and was counted as a bin. With 25 addresses, 22 have pickups after January (Peel en Maas has published into 2029) and 3 have none. Served; the test now ignores that stream too.
+
+Every left-out municipality's check passed: its addresses never reach the deployment that leaves it out, and a municipality nobody serves answers "not covered".
+
+| Municipality | CBS | Deployment | Tried | After Jan 2027 | Stops in Jan | No regular pickups | Not found (plain) | Not found (letter/addition) | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Alblasserdam | 0482 | hvc | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Alkmaar | 0361 | hvc | 7 | 4 | 0 | 3 | 0 | 0 | served |
+| Beverwijk | 0375 | hvc | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Den Helder | 0400 | hvc | 8 | 4 | 0 | 4 | 0 | 0 | served |
+| Dordrecht | 0505 | hvc | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Drechterland | 0498 | hvc | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Enkhuizen | 0388 | hvc | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Heemskerk | 0396 | hvc | 7 | 4 | 0 | 3 | 0 | 0 | served |
+| Hendrik-Ido-Ambacht | 0531 | hvc | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Hollands Kroon | 1911 | hvc | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Hoorn | 0405 | hvc | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Koggenland | 1598 | hvc | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Lelystad | 0995 | hvc | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Medemblik | 0420 | hvc | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Noordoostpolder | 0171 | hvc | 8 | 4 | 0 | 4 | 0 | 0 | served |
+| Opmeer | 0432 | hvc | 7 | 7 | 0 | 0 | 0 | 0 | served |
+| Papendrecht | 0590 | hvc | 6 | 3 | 0 | 3 | 0 | 0 | served |
+| Schagen | 0441 | hvc | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Stede Broec | 0532 | hvc | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Velsen | 0453 | hvc | 6 | 6 | 0 | 0 | 0 | 0 | served |
+| Waterland | 0852 | hvc | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Westland | 1783 | hvc | 7 | 7 | 0 | 0 | 0 | 0 | served |
+| Wormerland | 0880 | hvc | 6 | 3 | 0 | 3 | 0 | 0 | served |
+| Zaanstad | 0479 | hvc | 8 | 4 | 0 | 4 | 0 | 0 | served |
+| Zeewolde | 0050 | hvc | 8 | 4 | 0 | 4 | 0 | 0 | served |
+| Zwijndrecht | 0642 | hvc | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Berg en Dal | 1945 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Beuningen | 0209 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Druten | 0225 | dar | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Gennep | 0907 | dar | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Heumen | 0252 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Mook en Middelaar | 0944 | dar | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Nijmegen | 0268 | dar | 6 | 6 | 0 | 0 | 0 | 0 | served |
+| Overbetuwe | 1734 | dar | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Wijchen | 0296 | dar | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Bodegraven-Reeuwijk | 1901 | cyclus | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| De Ronde Venen | 0736 | cyclus | 5 | 5 | 0 | 0 | 0 | 0 | served |
+| Gouda | 0513 | cyclus | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Kaag en Braassem | 1884 | cyclus | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Krimpen aan den IJssel | 0542 | cyclus | 6 | 2 | 0 | 4 | 0 | 0 | served |
+| Krimpenerwaard | 1931 | cyclus | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Montfoort | 0335 | cyclus | 8 | 3 | 0 | 5 | 0 | 0 | served |
+| Nieuwkoop | 0569 | cyclus | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Stichtse Vecht | 1904 | cyclus | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Uithoorn | 0451 | cyclus | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Waddinxveen | 0627 | cyclus | 6 | 5 | 0 | 1 | 0 | 0 | served |
+| Zuidplas | 1892 | cyclus | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| 's-Gravenhage | 0518 | denhaag | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Alphen aan den Rijn | 0484 | alphenaandenrijn | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Cranendonck | 1706 | cranendonck | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Lingewaard | 1705 | lingewaard | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Vlissingen | 0718 | middelburgvlissingen | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Peel en Maas | 1894 | peelenmaas | 8 | 6 | 1 | 1 | 0 | 0 | served |
+| Arnhem | 0202 | prezero | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Teylingen | 1525 | prezero | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Purmerend | 0439 | purmerend | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Schouwen-Duiveland | 1676 | schouwenduiveland | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Sliedrecht | 0610 | sliedrecht | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Haarlem | 0392 | spaarnelanden | 6 | 3 | 0 | 3 | 0 | 0 | served |
+| Zandvoort | 0473 | spaarnelanden | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Súdwest-Fryslân | 1900 | sudwestfryslan | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Voorschoten | 0626 | voorschoten | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Bergen (NH) | 0373 | mijnafvalzaken | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Castricum | 0383 | mijnafvalzaken | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Heiloo | 0399 | mijnafvalzaken | 8 | 4 | 0 | 4 | 0 | 0 | served |
+| Uitgeest | 0450 | mijnafvalzaken | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Beek | 0888 | rwm | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Echt-Susteren | 1711 | rwm | 6 | 6 | 0 | 0 | 0 | 0 | served |
+| Sittard-Geleen | 1883 | rwm | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Stein | 0971 | rwm | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Hulst | 0677 | zrd | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Kapelle | 0678 | zrd | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Noord-Beveland | 1695 | zrd | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Reimerswaal | 0703 | zrd | 7 | 7 | 0 | 0 | 0 | 0 | served |
+| Sluis | 1714 | zrd | 7 | 5 | 0 | 2 | 0 | 0 | served |
+| Tholen | 0716 | zrd | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Veere | 0717 | zrd | 8 | 6 | 1 | 1 | 0 | 0 | left out |
+| Etten-Leur | 0777 | afvaldriexbeter | 8 | 6 | 0 | 2 | 0 | 0 | served |
+| Bernheze | 1721 | afvalstoffendienst | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Heusden | 0797 | afvalstoffendienst | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| 's-Hertogenbosch | 0796 | afvalstoffendienst | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Vught | 0865 | afvalstoffendienst | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| De Fryske Marren | 1940 | defryskemarren | 7 | 2 | 0 | 5 | 0 | 0 | served |
+| Geertruidenberg | 0779 | geertruidenberg | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Dantumadiel | 1891 | offalkalinder | 7 | 7 | 0 | 0 | 0 | 0 | served |
+| Noardeast-Fryslân | 1970 | offalkalinder | 7 | 7 | 0 | 0 | 0 | 0 | served |
+| Bergen op Zoom | 0748 | saver | 5 | 2 | 0 | 3 | 0 | 0 | served |
+| Halderberge | 1655 | saver | 8 | 7 | 0 | 1 | 0 | 0 | served |
+| Roosendaal | 1674 | saver | 8 | 5 | 0 | 3 | 0 | 0 | served |
+| Rucphen | 0840 | saver | 8 | 8 | 0 | 0 | 0 | 0 | served |
+| Woensdrecht | 0873 | saver | 8 | 7 | 0 | 1 | 0 | 0 | served |
+
+## How far 2027 is published
+
+Every served municipality was also checked for how far its calendar reaches (8 addresses each; last date per bin type):
+
+- 77 publish through December 2027 or later.
+- **Dar (all 9 municipalities) and Saver (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht) publish only through March 2027**, for every bin type. They stay served: what they publish is right, every answer carries `calendar_known_until` (the end of March), and the cache picks up later quarters within 12 hours of publication. If they stop publishing, take them out.
+
+## Why some addresses have no calendar
+
+Addresses without regular pickups were looked up in BAG, the national building register (use, status, building), in the 31 municipalities with the most of them, 15 random addresses each. Of 127 such addresses:
+
+| Reason | Count |
+| --- | --- |
+| Not a home (industry 23, hotel/holiday 8, shop 7, office 5, meeting place 4, other 2) | 49 |
+| A flat in a building with 5 or more units (shared containers) | 33 |
+| Not built yet (BAG status "gevormd") | 17 |
+| A mooring or caravan pitch, not a building | 11 |
+| Under renovation | 1 |
+| A house (10) or a building with 2 to 4 units (6) | 16 |
+
+Of the addresses *with* a calendar, 85% are single houses. The 16 houses without one cluster in a few neighbourhoods (Beverwijk's Broekpolder, Alkmaar's historic centre, IJmuiden-Noord) rather than spreading over a municipality, which fits areas served by underground containers. The collectors' own web calendars use the same API, so they show the same. Kliko describes an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)". No municipality was left out for this, except Ouder-Amstel, where the gaps fill one part of the municipality (see above).
+
+## Deployment status
+
+| Status | Deployments |
+| --- | --- |
+| Verified active, serving | 25 (90 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
+| Active, 2027 not yet published (registered, serving nothing) | 3: gad (7 municipalities), venray, waalre |
+| Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
+| Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
+
+## Left out
+
+| Municipality | CBS | Deployment | Why |
+| --- | --- | --- | --- |
+| Texel | 0448 | hvc | No address has a calendar. |
+| Ridderkerk | 0597 | hvc | No address has a calendar. |
+| Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
+| Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
+| Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | | gad | 2027 not published. |
+| Middelburg | 0687 | middelburgvlissingen | 2027 not published. |
+| Wijk bij Duurstede | 0352 | prezero | 2027 not published. |
+| Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
+| Venray | 0984 | venray | 2027 not published. |
+| Waalre | 0866 | waalre | 2027 not published. |
+| Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
+| Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (Vlissingen and Schouwen-Duiveland are served there). |
+| Oisterwijk | 0824 | afvalstoffendienst | 2027 not published. |
+| Steenbergen, Zundert | 0851, 0879 | saver | 2027 published for only some addresses. |
+| Veere | 0717 | zrd | 2027 published for only some addresses. |
+
+Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.

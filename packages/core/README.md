@@ -35,10 +35,11 @@ interface WasteCollector {
 
 ### Adding a provider
 
-1. Write an SDK package (see `packages/ximmio` for the shape). It depends on `effect` and `@kliko/core`, and exports its collectors as `Effect<NonEmptyReadonlyArray<WasteCollector>, never, YourService>`, each with its coverage. (A collector on Ximmio needs no new package: add a tenant to `packages/ximmio/src/Tenant.ts`.)
-2. Map its pickup types onto `PickupType`. `PickupType.fromText` covers the usual names; anything else becomes `Unknown` with its text.
-3. Test it against `Testing.makeFake` behaviour: the adapter tests in `packages/ximmio/test/http.test.ts` show what to check.
-4. Add its collectors to the list given to `Calendar.layer` in `apps/mcp/src/worker.ts`. The `Calendar` refuses to start if two collectors claim one municipality.
+1. Write an SDK package (see `packages/ximmio` and `packages/opzet` for the shape). It depends on `effect` and `@kliko/core`, and exports its collectors as `Effect<NonEmptyReadonlyArray<WasteCollector>, never, YourService>`, each with its coverage. (A collector on Ximmio or Opzet needs no new package: add a tenant to `packages/ximmio/src/Tenant.ts` or a deployment to `packages/opzet/src/Deployment.ts`.)
+2. Map its pickup types onto `PickupType`. `PickupType.fromText` covers the usual names; anything else becomes `Unknown` with its text. Never force a stream you are unsure of into a bin type.
+3. Bridge its calendar to date ranges inside the SDK: `schedules` gets any range, so a provider that publishes per year (like Opzet) fetches every year the range touches and filters. Return only published dates; `knownUntil` relies on it.
+4. Test it against `Testing.makeFake` behaviour: the adapter tests in `packages/ximmio/test/http.test.ts` and `packages/opzet/test/client.test.ts` show what to check.
+5. Export its registry as `CoverageReport.Entry`s (a `Coverage` module), add its collectors and SDK layer to `apps/mcp/src/Collectors.ts`, and its entries to `scripts/coverage.ts`. The `Calendar` refuses to start if two collectors claim one municipality or one id.
 
 ## The Calendar
 

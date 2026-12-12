@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for 43 Dutch municipalities served by 11 waste collectors (Twente Milieu, Meerlanden, Blink, Avalex, Waardlanden and others; see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 130 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the one collector that serves its municipality.
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Ready for more collectors**: the tools ask a provider-neutral `Calendar`. Another collector on the same Ximmio platform is one registry entry; another platform is one more SDK.
+- **Two platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on either platform is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -60,76 +60,186 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                                          ├─ KV cache (hashed keys, encrypted values)
                                          ├─ PDOK (@kliko/pdok): postcode → municipality
                                          └─ the one collector serving that municipality
-                                              └─ 11 Ximmio tenants (@kliko/ximmio)
+                                              ├─ Ximmio tenants (@kliko/ximmio)
+                                              └─ Opzet deployments (@kliko/opzet)
 ```
 
-A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
+A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality, on whichever platform it runs. The tools never take a provider parameter. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
 
 ## Coverage
 
-<!-- coverage:start (generated from packages/ximmio/src/Tenant.ts; run `bun run coverage`) -->
+<!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 43 municipalities through 11 collectors, last verified on 2026-12-11.
+Kliko answers for 133 municipalities through 36 collectors on 2 platforms (Ximmio: 11, Opzet: 25), last verified on 2026-12-11, 2026-12-12.
 
-| Municipality | Collector |
-| --- | --- |
-| Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) |
-| Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Berkelland | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Delft | [Avalex](https://www.avalex.nl/kalender/) |
-| Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Diemen | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) |
-| Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
-| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
-| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Hellendoorn | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) |
-| Hengelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Hillegom | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Hoeksche Waard | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) |
-| Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) |
-| Lisse | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Losser | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) |
-| Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
-| Noordwijk | [Meerlanden](https://meerlanden.nl/afvalkalender) |
-| Nuenen, Gerwen en Nederwetten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) |
-| Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) |
-| Pijnacker-Nootdorp | [Avalex](https://www.avalex.nl/kalender/) |
-| Rijswijk | [Avalex](https://www.avalex.nl/kalender/) |
-| Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
-| Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) |
-| Vijfheerenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
-| Wassenaar | [Avalex](https://www.avalex.nl/kalender/) |
-| Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
-| Woerden | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) |
+| Municipality | Collector | Platform |
+| --- | --- | --- |
+| 's-Gravenhage | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |
+| 's-Hertogenbosch | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Alblasserdam | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Alkmaar | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) | Ximmio |
+| Alphen aan den Rijn | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
+| Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
+| Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Beek | [RWM](https://rwm.nl) | Opzet |
+| Berg en Dal | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Bergen (NH) | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Bergen op Zoom | [Saver](https://saver.nl) | Opzet |
+| Berkelland | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Bernheze | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Beuningen | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Beverwijk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
+| Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
+| De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
+| De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Delft | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Den Helder | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Diemen | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Dordrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Drechterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Druten | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Echt-Susteren | [RWM](https://rwm.nl) | Opzet |
+| Enkhuizen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Etten-Leur | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
+| Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
+| Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Gennep | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
+| Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Gouda | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Haarlem | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
+| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Halderberge | [Saver](https://saver.nl) | Opzet |
+| Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Hellendoorn | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) | Ximmio |
+| Hendrik-Ido-Ambacht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hengelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Heumen | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Heusden | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Hillegom | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Hoeksche Waard | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
+| Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hulst | [ZRD](https://zrd.nl) | Opzet |
+| Kaag en Braassem | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Kapelle | [ZRD](https://zrd.nl) | Opzet |
+| Koggenland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Krimpen aan den IJssel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Krimpenerwaard | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Lelystad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Lingewaard | [Gemeente Lingewaard](https://afvalwijzer.lingewaard.nl) | Opzet |
+| Lisse | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Losser | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Medemblik | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Montfoort | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Mook en Middelaar | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Nieuwkoop | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Nijmegen | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Noardeast-Fryslân | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
+| Noord-Beveland | [ZRD](https://zrd.nl) | Opzet |
+| Noordoostpolder | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Noordwijk | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Nuenen, Gerwen en Nederwetten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
+| Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
+| Overbetuwe | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Papendrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Peel en Maas | [Gemeente Peel en Maas](https://afvalkalender.peelenmaas.nl) | Opzet |
+| Pijnacker-Nootdorp | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Purmerend | [Gemeente Purmerend](https://afvalkalender.purmerend.nl) | Opzet |
+| Reimerswaal | [ZRD](https://zrd.nl) | Opzet |
+| Rijswijk | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Roosendaal | [Saver](https://saver.nl) | Opzet |
+| Rucphen | [Saver](https://saver.nl) | Opzet |
+| Schagen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Schouwen-Duiveland | [Gemeente Schouwen-Duiveland](https://afvalkalender.schouwen-duiveland.nl) | Opzet |
+| Sittard-Geleen | [RWM](https://rwm.nl) | Opzet |
+| Sliedrecht | [Gemeente Sliedrecht](https://afvalkalender.sliedrecht.nl) | Opzet |
+| Sluis | [ZRD](https://zrd.nl) | Opzet |
+| Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Stede Broec | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Stein | [RWM](https://rwm.nl) | Opzet |
+| Stichtse Vecht | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Súdwest-Fryslân | [Gemeente Súdwest-Fryslân](https://afvalkalender.sudwestfryslan.nl) | Opzet |
+| Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
+| Tholen | [ZRD](https://zrd.nl) | Opzet |
+| Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Uithoorn | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Velsen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) | Ximmio |
+| Vijfheerenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Vlissingen | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | Opzet |
+| Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
+| Vught | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Waterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Westland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Wijchen | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Woensdrecht | [Saver](https://saver.nl) | Opzet |
+| Woerden | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
+| Wormerland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zaanstad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
+| Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Zwijndrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 
 Left out, though the collector uses the same system:
 
 | Municipality | Collector | Why |
 | --- | --- | --- |
+| Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
+| Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
+| Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |
 | Helmond | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. Helmond has its own calendar at https://www.helmond.nl. |
-| Kaag en Braassem | [Meerlanden](https://meerlanden.nl/afvalkalender) | Cyclus, not Meerlanden, collects in most of Kaag en Braassem. See https://www.cyclusnv.nl. |
-| Voorschoten | [Avalex](https://www.avalex.nl/kalender/) | The municipality of Voorschoten collects its own waste and has its own app. See https://www.voorschoten.nl. |
-| Zandvoort | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden's API has no calendar for Zandvoort. Ask the municipality of Zandvoort. |
+| Hilversum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Huizen | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Laren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | The municipality of Middelburg has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalwijzer.middelburgvlissingen.nl. |
+| Middelburg | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. See https://afvalwijzer.middelburgvlissingen.nl. |
+| Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalstoffendienst.nl. |
+| Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Cyclus's API has no calendar for most addresses in Duivendrecht (checked 2026-12-12), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender. |
+| Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Ridderkerk. |
+| Steenbergen | [Saver](https://saver.nl) | Saver has published the 2027 Steenbergen calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
+| Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
+| Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
+| Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
+| Venray | [Gemeente Venray](https://afvalkalender.venray.nl) | The municipality of Venray has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.venray.nl. |
+| Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | The municipality of Waalre has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.waalre.nl. |
+| Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelwijzer.prezero.nl. |
+| Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
 
 <!-- coverage:end -->
 
-How a municipality gets on this list: for each one, random addresses picked from PDOK at run time (never stored) must resolve at its collector, no address may be answered by another collector, and the collector must have pickups for the next calendar year. Addresses without kerbside pickups (flats with shared containers) are normal and return an empty calendar. [`packages/ximmio/VERIFICATION.md`](packages/ximmio/VERIFICATION.md) has the results; the opt-in live test (see [Testing](#testing)) repeats the check.
+How a municipality gets on this list: for each one, random addresses picked from PDOK at run time (never stored) must resolve at its collector, no address may be answered by another collector, and the collector must have pickups for the next calendar year. Addresses without kerbside pickups (flats with shared containers) are normal and return an empty calendar. [`packages/ximmio/VERIFICATION.md`](packages/ximmio/VERIFICATION.md) and [`packages/opzet/VERIFICATION.md`](packages/opzet/VERIFICATION.md) have the results; the opt-in live tests (see [Testing](#testing)) repeat the check.
 
 ## Tools
 
@@ -327,7 +437,7 @@ A wrong token, or any token when no `KLIKO_AUTH_TOKEN` is configured, gets `401`
 
 ## Caching and privacy
 
-The collectors' API and PDOK are free and unauthenticated, so Kliko caches aggressively to keep their load low.
+The collectors' APIs (Ximmio and the Opzet hosts) and PDOK are free and unauthenticated, so Kliko caches aggressively to keep their load low.
 
 | What | Fresh for | Notes |
 |---|---|---|
@@ -344,7 +454,7 @@ The cache is Cloudflare KV, and entries expire on their own after 40 days. What 
 
 The cache lives in `@kliko/core` (`packages/core/src/ResponseCache.ts`, `SealedStore.ts`), so every collector gets it, and it works on any Effect `KeyValueStore`. The Worker plugs in KV through `apps/mcp/src/KvStore.ts`. `KLIKO_CACHE_SECRET` must be at least 32 characters; a shorter one stops the Worker at startup.
 
-**Who sees what.** PDOK receives the postcode only, never the house number; the postcode is sent as a redacted parameter, so it doesn't appear in traces or logs. The collector that serves the municipality receives the postcode and house number, as its own app would. No other collector hears of the address.
+**Who sees what.** PDOK receives the postcode only, never the house number; the postcode is sent as a redacted parameter, so it doesn't appear in traces or logs. The collector that serves the municipality receives the postcode and house number, as its own app would: on Ximmio, at Ximmio's API; on Opzet, at that collector's own calendar host, from a fixed list (redirects are never followed). No other collector hears of the address.
 
 The Worker never logs addresses. Errors that might contain upstream payloads are mapped to generic messages before they reach a client or a log.
 
@@ -359,6 +469,7 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 ├── alchemy.run.ts                 # The Alchemy stack: Worker, KV, rate limit, domain
 ├── apps/mcp/                      # @kliko/mcp: the Worker
 │   ├── src/worker.ts              #   Worker entry: bindings, settings, layers
+│   ├── src/Collectors.ts          #   Every collector of every platform, and their SDKs
 │   ├── src/Server.ts              #   MCP server: middleware, resource, prompt, /healthz
 │   ├── src/Tools.ts               #   Tool definitions (schemas, descriptions, annotations)
 │   ├── src/Handlers.ts            #   Tool handlers and error messages
@@ -371,6 +482,7 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 │   ├── src/Locator.ts             #   The postcode → municipality contract (PDOK implements it)
 │   ├── src/Collector.ts           #   The WasteCollector contract a provider implements
 │   ├── src/ResponseCache.ts       #   Sealed cache in front of every collector
+│   ├── src/CoverageReport.ts      #   The README coverage list, from every registry
 │   ├── src/Testing.ts             #   An in-memory collector for tests
 │   ├── test/                      #   Calendar, routing, cache and property tests
 │   └── README.md                  #   The model, the cache, and how to add a provider
@@ -381,9 +493,16 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 │   ├── test/                      #   Wire, fixture, registry, adapter and live contract tests
 │   ├── VERIFICATION.md            #   How each municipality was proven
 │   └── README.md                  #   SDK docs, including how the live API behaves
+├── packages/opzet/                # @kliko/opzet: Effect SDK for the Opzet calendar API, run on many hosts
+│   ├── src/Deployment.ts          #   The deployment registry: hosts, served and left-out municipalities, icons
+│   ├── src/Client.ts              #   The raw API and one WasteCollector per deployment
+│   ├── src/schemas/PickupType.ts  #   Stream icons → waste types
+│   ├── test/                      #   Wire, adapter, property, registry and live contract tests
+│   ├── VERIFICATION.md            #   How each municipality was proven
+│   └── README.md                  #   SDK docs, including how the live API behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/check-rules.ts         # Enforces the code rules in AGENTS.md
-├── scripts/coverage.ts            # Rewrites the README coverage list from the registry
+├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
 └── .github/workflows/             # CI, deploy, PR previews and cleanup
 ```
 
@@ -391,7 +510,7 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 
 **Request flow.** `worker.ts` turns the Cloudflare request into an Effect HTTP request. The MCP middleware authenticates the caller and rate-limits guests. The tool handler then asks the `Calendar`, which looks up the municipality (cached), and answers from KV or asks the collector that serves the municipality. The result is encoded against the tool's schema.
 
-**Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts` with the municipalities you proved (see `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage, and add them to the list in `apps/mcp/src/worker.ts`. The `Calendar` refuses to start if two collectors claim one municipality. `packages/core/README.md` has the details.
+**Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts`. On Opzet: add a deployment (its host) to `packages/opzet/src/Deployment.ts`. Either way, list only the municipalities the live test proved (see that package's `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage and its registry as coverage entries, and add both to `apps/mcp/src/Collectors.ts` and `scripts/coverage.ts`. The `Calendar` refuses to start if two collectors claim one municipality. `packages/core/README.md` has the details.
 
 **Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.1.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
 
@@ -411,7 +530,7 @@ Run these from the repository root.
 | `bun run lint` | Check the code rules |
 | `bun run test` | All tests, through Turborepo |
 | `bun run test:changed` | Only the tests affected since the last run |
-| `bun run coverage` | Rewrite the README coverage list from the tenant registry |
+| `bun run coverage` | Rewrite the README coverage list from the provider registries |
 
 ## Testing
 
@@ -423,12 +542,14 @@ bunx vitest run packages/core/test/cache.test.ts
 
 - **Server tests** (`apps/mcp/test/server.test.ts`) drive the real MCP HTTP endpoint with Effect's MCP client, in every supported protocol revision. They cover the tools, error messages, owner/guest separation, `401`s, rate limiting, and statelessness (a call served by a fresh server instance).
 - **Core tests** run the `Calendar` and the cache over an in-memory collector and register with Effect's `TestClock`: routing by municipality (an address never reaches a collector that doesn't serve it, and none is asked when the register is down), outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
-- **SDK tests** use recorded fixtures under `packages/ximmio/test/fixtures`: the wire format, retries and timeouts, how each upstream failure reaches the `Calendar`, that each tenant is asked on its own host, and that the README coverage list matches the registry. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
-- **The live contract test** asks the real PDOK and Ximmio APIs about random addresses in every covered and left-out municipality, picked at run time and never stored. It is skipped unless you opt in, and takes a few minutes:
+- **SDK tests** check each platform's wire format, retries and timeouts, how each upstream failure reaches the `Calendar` (an outage is never "not found" or "no pickups"), and that each collector is asked on its own host. Ximmio's use recorded fixtures under `packages/ximmio/test/fixtures`; Opzet's run the real SDK over an in-memory Opzet and also cover address matching, merging calendar years into a date range, and stream names. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
+- **Coverage tests** (`apps/mcp/test/coverage.test.ts`) check that the README coverage list matches the registries, that counts cannot be inflated, and that the production calendar refuses a municipality claimed twice.
+- **The live contract tests** ask the real PDOK, Ximmio and Opzet APIs about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
 
   ```bash
   KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
-  # Also check one address of your own (kept in your environment):
+  KLIKO_LIVE=1 bunx vitest run packages/opzet/test/live.test.ts
+  # Also check one address of your own in a Ximmio municipality (kept in your environment):
   KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
     bunx vitest run packages/ximmio/test/live.test.ts
   ```
@@ -449,12 +570,15 @@ bunx vitest run packages/core/test/cache.test.ts
 
 **A tool says the calendar service is not answering.** The collector (or PDOK) is down or slow, and nothing usable is cached for that address. Try again later.
 
-**A tool says Kliko does not cover a municipality.** It isn't in [Coverage](#coverage). If the collector uses Ximmio and you can prove the municipality works, add it to the registry.
+**A tool says Kliko does not cover a municipality.** It isn't in [Coverage](#coverage). If the collector uses Ximmio or Opzet and you can prove the municipality works, add it to that registry.
 
 ## Limitations
 
-- **43 municipalities, for now.** Only collectors on Ximmio are wired up, and only municipalities that passed the check. Avri's region is left out until it publishes its 2027 calendar.
-- **Unofficial.** Kliko uses the API behind the collectors' own apps. It isn't affiliated with Ximmio, any collector or PDOK, and can break if they change their APIs.
+- **Two platforms, for now.** Only collectors on Ximmio and Opzet are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Venray, Waalre and others; see [Coverage](#coverage)).
+- **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
+- **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
+- **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
+- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, any collector or PDOK, and can break if they change their APIs.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.
