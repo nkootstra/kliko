@@ -7,6 +7,7 @@ updates:
       - "/packages/core"
       - "/packages/mijnafvalwijzer"
       - "/packages/pdok"
+      - "/packages/rova"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

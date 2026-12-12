@@ -7,6 +7,7 @@
 import type { Collector } from "@kliko/core"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
+import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
@@ -18,15 +19,16 @@ import * as Layer from "effect/Layer"
 export const all: Effect.Effect<
   Arr.NonEmptyReadonlyArray<Collector.WasteCollector>,
   never,
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer
+  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova
 > = Effect.map(
-  Effect.all([Ximmio.collectors, Opzet.collectors, MijnAfvalwijzer.collectors]),
-  ([ximmio, opzet, mijnafvalwijzer]) => Arr.appendAll(Arr.appendAll(ximmio, opzet), mijnafvalwijzer)
+  Effect.all([Ximmio.collectors, Opzet.collectors, MijnAfvalwijzer.collectors, Rova.collectors]),
+  ([ximmio, opzet, mijnafvalwijzer, rova]) =>
+    Arr.appendAll(Arr.appendAll(Arr.appendAll(ximmio, opzet), mijnafvalwijzer), rova)
 )
 
 /** The live SDKs behind {@link all}. */
 export const sdks: Layer.Layer<
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer,
+  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova,
   Config.ConfigError,
   HttpClient.HttpClient
-> = Layer.mergeAll(Ximmio.Ximmio.layer, Opzet.Opzet.layer, MijnAfvalwijzer.MijnAfvalwijzer.layer)
+> = Layer.mergeAll(Ximmio.Ximmio.layer, Opzet.Opzet.layer, MijnAfvalwijzer.MijnAfvalwijzer.layer, Rova.Rova.layer)

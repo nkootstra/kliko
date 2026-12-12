@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 160 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 180 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the one collector that serves its municipality.
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Three platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, and many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl). Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **Four platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), and [ROVA](https://www.rova.nl) runs its own for 22 municipalities. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -62,7 +62,8 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                                          └─ the one collector serving that municipality
                                               ├─ Ximmio tenants (@kliko/ximmio)
                                               ├─ Opzet deployments (@kliko/opzet)
-                                              └─ MijnAfvalwijzer pages (@kliko/mijnafvalwijzer)
+                                              ├─ MijnAfvalwijzer pages (@kliko/mijnafvalwijzer)
+                                              └─ ROVA's calendar API (@kliko/rova)
 ```
 
 A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality, on whichever platform it runs. The tools never take a provider parameter. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
@@ -71,18 +72,20 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32), last verified on 2026-12-11, 2026-12-12.
+Kliko answers for 189 municipalities through 69 collectors on 4 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1), last verified on 2026-12-11, 2026-12-12.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
 | 's-Gravenhage | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |
 | 's-Hertogenbosch | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
 | Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Aalten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Alblasserdam | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Alkmaar | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) | Ximmio |
 | Alphen aan den Rijn | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
+| Amersfoort | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Amstelveen | [Gemeente Amstelveen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
 | Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
@@ -98,8 +101,10 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
+| Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
 | De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
 | De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
@@ -108,6 +113,7 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Diemen | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Dijk en Waard | [Gemeente Dijk en Waard](https://www.dijkenwaard.nl/afval/afvalwijzer) | MijnAfvalwijzer |
+| Dinkelland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dongen | [Gemeente Dongen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Dordrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Drechterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -129,9 +135,12 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Haarlem | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Halderberge | [Saver](https://saver.nl) | Opzet |
+| Hardenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Hattem | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Heerde | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Hellendoorn | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) | Ximmio |
@@ -184,6 +193,9 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Oirschot | [Gemeente Oirschot](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Oldambt | [Gemeente Oldambt](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Olst-Wijhe | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Ommen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
 | Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
@@ -193,6 +205,7 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Pijnacker-Nootdorp | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Purmerend | [Gemeente Purmerend](https://afvalkalender.purmerend.nl) | Opzet |
 | Putten | [Gemeente Putten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Raalte | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Reimerswaal | [ZRD](https://zrd.nl) | Opzet |
 | Reusel-De Mierden | [Gemeente Reusel-De Mierden](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Rhenen | [Gemeente Rhenen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
@@ -209,14 +222,19 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Smallingerland | [Gemeente Smallingerland](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Stede Broec | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Steenwijkerland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Stein | [RWM](https://rwm.nl) | Opzet |
 | Stichtse Vecht | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Súdwest-Fryslân | [Gemeente Súdwest-Fryslân](https://afvalkalender.sudwestfryslan.nl) | Opzet |
 | Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
 | Tholen | [ZRD](https://zrd.nl) | Opzet |
+| Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Twenterand | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Uithoorn | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Urk | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Valkenswaard | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Veldhoven | [Gemeente Veldhoven](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Velsen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -230,18 +248,23 @@ Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmi
 | Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Waterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Westerkwartier | [Gemeente Westerkwartier](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Westerveld | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Westland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Wijchen | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Winterswijk | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Woensdrecht | [Saver](https://saver.nl) | Opzet |
 | Woerden | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
 | Wormerland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Woudenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Zaanstad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Zwartewaterland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Zwijndrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zwolle | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 
 Left out, though the collector uses the same system:
 
@@ -274,6 +297,14 @@ Left out, though the collector uses the same system:
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelwijzer.prezero.nl. |
 | Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
+
+Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:
+
+| Municipality | From | Collector | Until then |
+| --- | --- | --- | --- |
+| De Bilt | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero |
+| Leusden | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | Remondis |
+| Arnhem | 2027-07-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero (served by Kliko through Opzet until then) |
 
 <!-- coverage:end -->
 
@@ -538,6 +569,16 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 │   ├── test/                      #   Wire, adapter, property, registry and live contract tests
 │   ├── VERIFICATION.md            #   How each municipality was proven
 │   └── README.md                  #   SDK docs, including how the live API behaves
+├── packages/mijnafvalwijzer/      # @kliko/mijnafvalwijzer: Effect SDK for the public MijnAfvalwijzer calendar pages
+│   ├── src/Registry.ts            #   Who publishes each proven municipality, and waste-type rules
+│   ├── src/schemas/Page.ts        #   The page Schema: HTML in, calendar out, failing closed
+│   ├── VERIFICATION.md            #   How each municipality was proven
+│   └── README.md                  #   SDK docs, the transport decision, how the live site behaves
+├── packages/rova/                 # @kliko/rova: Effect SDK for ROVA's public calendar API
+│   ├── src/Registry.ts            #   Served, left-out and upcoming municipalities, with ROVA's own numbers
+│   ├── src/schemas/PickupType.ts  #   ROVA streams → waste types (the GRIP-wagen is a drop-off, never a bin)
+│   ├── VERIFICATION.md            #   How each municipality was proven
+│   └── README.md                  #   SDK docs, including how the live API behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/check-rules.ts         # Enforces the code rules in AGENTS.md
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
@@ -582,12 +623,13 @@ bunx vitest run packages/core/test/cache.test.ts
 - **Core tests** run the `Calendar` and the cache over an in-memory collector and register with Effect's `TestClock`: routing by municipality (an address never reaches a collector that doesn't serve it, and none is asked when the register is down), outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
 - **SDK tests** check each platform's wire format, retries and timeouts, how each upstream failure reaches the `Calendar` (an outage is never "not found" or "no pickups"), and that each collector is asked on its own host. Ximmio's use recorded fixtures under `packages/ximmio/test/fixtures`; Opzet's run the real SDK over an in-memory Opzet and also cover address matching, merging calendar years into a date range, and stream names. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
 - **Coverage tests** (`apps/mcp/test/coverage.test.ts`) check that the README coverage list matches the registries, that counts cannot be inflated, and that the production calendar refuses a municipality claimed twice.
-- **The live contract tests** ask the real PDOK, Ximmio, Opzet and MijnAfvalwijzer services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
+- **The live contract tests** ask the real PDOK, Ximmio, Opzet, MijnAfvalwijzer and ROVA services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
 
   ```bash
   KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/opzet/test/live.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/mijnafvalwijzer/test/live.test.ts
+  KLIKO_LIVE=1 bunx vitest run packages/rova/test/live.test.ts
   # Also check one address of your own in a Ximmio municipality (kept in your environment):
   KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
     bunx vitest run packages/ximmio/test/live.test.ts
@@ -615,13 +657,15 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Three platforms, for now.** Only collectors on Ximmio, Opzet and MijnAfvalwijzer are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Venray, Waalre and others; see [Coverage](#coverage)).
+- **Four platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer and ROVA are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Venray, Waalre and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
-- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, any collector or PDOK, and can break if they change their APIs.
+- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, any collector or PDOK, and can break if they change their APIs.
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
+- **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, which may stop at the end of June 2027 (`calendar_known_until` says so).
+- **ROVA's GRIP-wagen.** ROVA shows the stops of its drop-off truck in the calendar from 1 January 2027. Kliko lists them as a mobile drop-off, never as a bin to put out.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.

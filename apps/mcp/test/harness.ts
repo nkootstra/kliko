@@ -5,6 +5,7 @@
 import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
 import { MijnAfvalwijzer, Registry, Testing as MawTesting } from "@kliko/mijnafvalwijzer"
 import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
+import { Registry as RovaRegistry, Rova, Testing as RovaTesting } from "@kliko/rova"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -47,27 +48,40 @@ export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
   "/nl/0005ZZ/1/": { street: "Teststraat", town: "TESTDORP", entries: MawTesting.defaultEntries }
 }
 
+/** The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle). */
+export const rovaData: RovaTesting.FakeRova = {
+  "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries }
+}
+const zwolle = RovaRegistry.registry.served.find((s) => s.rovaId === 21)!.municipality
+
 /**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
- * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves.
+ * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
+ * `0006ZZ` in one ROVA serves.
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
   "0004ZZ": [hvcMunicipality],
   "0005ZZ": [cure.served[0]!],
+  "0006ZZ": [zwolle],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
 
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
- * platform, behind the sealed cache) with the in-memory Ximmio, Opzet and MijnAfvalwijzer,
+ * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer and ROVA,
  * register and KV.
  */
 export const calendarTest = Calendar.layer(Collectors.all).pipe(
   Layer.provide(
-    Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(opzetData), MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite))
+    Layer.mergeAll(
+      Ximmio.layerTest(),
+      Opzet.layerTest(opzetData),
+      MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
+      Rova.layerTest(rovaData)
+    )
   ),
   Layer.provide(Testing.layerLocator(register)),
   Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),

@@ -26,6 +26,24 @@ export interface Entry {
   readonly verifiedAt: string
   readonly served: ReadonlyArray<Municipality>
   readonly excluded: ReadonlyArray<Exclusion>
+  /**
+   * Municipalities announced to move to this collector. Listed as coming,
+   * never counted or routed until they are verified and served.
+   */
+  readonly upcoming?: ReadonlyArray<Upcoming> | undefined
+}
+
+/** A municipality announced to move to a collector. */
+export interface Upcoming {
+  readonly municipality: Municipality
+  /** `YYYY-MM-DD`: the first day the new collector collects there. */
+  readonly from: string
+  /** Who collects until then. */
+  readonly until: string
+}
+
+interface UpcomingRow extends Upcoming {
+  readonly entry: Entry
 }
 
 interface Row {
@@ -60,6 +78,13 @@ export const markdown = (entries: ReadonlyArray<Entry>): string => {
       )),
     byName
   )
+  const upcoming = Arr.sort(
+    Arr.flatMap(entries, (entry) => Arr.map(entry.upcoming ?? [], (u) => ({ ...u, entry }))),
+    Order.combine(
+      Order.mapInput(Order.String, (row: UpcomingRow) => row.from),
+      Order.mapInput(Order.String, (row: UpcomingRow) => row.municipality.name)
+    )
+  )
   // A collector whose every municipality is left out appears only in the second table.
   const serving = Arr.filter(entries, (entry) => Arr.isReadonlyArrayNonEmpty(entry.served))
   const platforms = Arr.dedupe(Arr.map(serving, (entry) => entry.platform))
@@ -81,6 +106,16 @@ export const markdown = (entries: ReadonlyArray<Entry>): string => {
     "| Municipality | Collector | Why |",
     "| --- | --- | --- |",
     ...Arr.map(excluded, (row) => `| ${row.municipality.name} | ${link(row.entry)} | ${row.reason} |`),
+    ...(Arr.isReadonlyArrayNonEmpty(upcoming)
+      ? [
+        "",
+        "Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:",
+        "",
+        "| Municipality | From | Collector | Until then |",
+        "| --- | --- | --- | --- |",
+        ...Arr.map(upcoming, (row) => `| ${row.municipality.name} | ${row.from} | ${link(row.entry)} | ${row.until} |`)
+      ]
+      : []),
     "",
     END
   ].join("\n")

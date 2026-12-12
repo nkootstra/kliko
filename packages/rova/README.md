@@ -1,0 +1,91 @@
+# @kliko/rova
+
+An Effect-native SDK for [ROVA](https://www.rova.nl)'s public waste calendar API, and the ROVA `WasteCollector` for `@kliko/core`. ROVA collects household waste for 22 municipalities in Overijssel, Gelderland, Utrecht, Flevoland and Drenthe.
+
+```ts
+import { Rova } from "@kliko/rova"
+
+const program = Effect.gen(function*() {
+  const rova = yield* Rova
+  const { address } = yield* rova.findAddresses(query) // query from Address.toQuery
+  return yield* rova.schedules({ addressId: address.id, from, to })
+}).pipe(Effect.provide(Rova.layer), Effect.provide(FetchHttpClient.layer))
+```
+
+In Kliko the Worker never calls this directly: `collectors` is registered in `apps/mcp/src/Collectors.ts`, and the `Calendar` sends an address here only when PDOK puts it in a municipality ROVA serves.
+
+## Transport
+
+ROVA's own calendar page (`https://www.rova.nl/inzamelkalender`, an Angular app under `/mijn-rova/`) reads a JSON API on the same host. It needs no key, cookie or header. The SDK uses two of its endpoints, both `GET`:
+
+| Endpoint | Parameters (exact casing) | Answer |
+| --- | --- | --- |
+| `/api/address` | `postalCode`, `housenumber`, `addition` | The address, ROVA's number for its municipality (`municipalityId`) and its own address id (`koad`, never kept). Unknown: `404 {"error":"adres_niet_gevonden"}` |
+| `/api/waste-calendar/year` | `postalcode`, `houseNumber`, `addition`, `year` | `[{ date, wasteType: { code, title }, isIrregular }]`. Unknown address: `200 []` |
+
+The same API was used, until 2024, at `api.inzamelkalender.rova.nl`, which ROVA said "was never intended for public use" and took down. The current endpoints are the ones ROVA's own site calls today, and the ones the open-source Home Assistant integrations switched to (mampfes, MIT; xirixiz, MIT; pippyn, Apache-2.0; trashchecker and GarbageCalendar, GPL-3.0). No code was copied from them; the contract here was observed directly. `robots.txt` allows everything; ROVA publishes no API terms. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
+
+**Safeguards.**
+
+- **One host.** Every request goes to `https://www.rova.nl` (`Config.HOST`). No host or URL ever comes from a caller or a response, and redirects are never followed.
+- **No address in traces or logs.** The query string is the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name where a response broke without quoting it.
+- **Timeouts and retries.** 10 s per attempt; 3 retries with jittered backoff from 250 ms for network errors, timeouts, 408, 429 and 5xx; `Retry-After` honoured up to 3 s, never waited out longer.
+- **Fails closed.** An outage, an unexpected status or an unreadable response is `CollectorUnavailable`, never "not found" and never "no pickups".
+
+## Addresses
+
+ROVA knows a unit by postcode, house number and one `addition` holding the house letter and the addition together, in capitals: `A`, `2`, `A2`. The SDK sends exactly what the person typed and never drops a letter or addition to find a calendar. ROVA refuses additions it does not know (64 of 64 made-up additions at real numbers were refused), so a found address is real.
+
+`/api/address` is the lookup. Its answer must name the address asked for (postcode, number and addition), or the response is unreadable. ROVA also says which of its municipalities the address is in: the collector accepts the address only if `Registry.ts` serves that municipality, so an address ROVA knows elsewhere (Leusden, before it is added) is not this collector's.
+
+The address id Kliko keeps is `postcode:number:addition` (`0000ZZ:1:A2`). It is an address: never log it.
+
+## Calendar
+
+- **A year at a time.** `year=2026` returns 2026 and, once published, 2027; `year=2027` returns 2027 only. The SDK asks for every year the range touches and merges entries per type and day.
+- **Publication.** ROVA publishes a whole year at once: the 2027 calendars went online on 9 December 2026 for every address. A year not yet published is an empty list, and the SDK reports exactly the days ROVA lists, never extending a pattern. `calendar_known_until` in the core is the last listed pickup.
+- **Empty is not "no pickups" on its own.** ROVA answers `[]` for an address it does not know too. When every year comes back empty, the SDK asks `/api/address` again: if ROVA no longer knows the address, the calendar is unavailable, not empty.
+- **Days.** A day is written `2027-01-13T00:00:00Z`. Despite the `Z` it is the local calendar day (weekly pickups keep their weekday all year), so the SDK takes the date part. Any other time fails to decode, rather than risk a shifted day.
+- **Holidays.** Moved pickups are already on their new day in the list (`isIrregular: true` marks them; the SDK does not need it).
+
+## Waste types
+
+`schemas/PickupType.ts` maps a code together with the name it was seen with in the live calendars (December 2026, all 22 municipalities):
+
+| Code | ROVA's name | Kliko |
+| --- | --- | --- |
+| `RST` | Restafval | `GREY` |
+| `GFT`, `GFT-EM` | Gft, Gft in emmers | `GREEN` |
+| `PMD`, `PMDZAK` | Pmd, Pmd in zakken | `PACKAGES` |
+| `PAP`, `LOSPAP` | Oud papier en karton, Los papier | `PAPER` |
+| anything with `GRIP` | GRIP-wagen | `MOBILE_DROP_OFF` |
+
+Everything else is `Unknown` with ROVA's own name, shown as ROVA names it. "Medisch afval" (Westerveld) is the one such stream seen so far. No Christmas tree, branch or textile round appeared in any sampled calendar; if one appears it is shown under ROVA's name until its code is mapped.
+
+**The GRIP-wagen** ("Grondstoffen Inleverpunt") is a truck that parks nearby for residents to bring small electrical appliances, chemical waste, hard plastics and the like, in 14 of ROVA's municipalities. ROVA shows its stops in the address calendar from 1 January 2027, under a code not seen yet. An unknown type counts as a bin to put out, so the SDK recognises the GRIP-wagen by name as well as code and makes it a `MOBILE_DROP_OFF`: `get_bins_to_put_out` lists it apart and never says to put a bin out for it.
+
+## Registry
+
+`src/Registry.ts` lists the served municipalities with ROVA's own number for each (from `/api/address` and `/api/municipalities`), the exclusions with their reason, and `upcoming`: municipalities announced to move to ROVA, with their date. `VERIFICATION.md` has the proof.
+
+- **Kampen** is excluded. ROVA lists it, but the municipality collects household waste itself; ROVA collects only glass and chemical waste there. Kliko answers for Kampen through MijnAfvalwijzer.
+- **Upcoming:** Leusden and De Bilt from 1 January 2027, Arnhem from 1 July 2027. They are not routed to ROVA and not counted. From its date on, the live test samples each one at ROVA and fails with "due", so the nightly check opens an issue to verify it and move it to `served` (for Arnhem, also taking it off PreZero in `packages/opzet/src/Deployment.ts`).
+
+To add a municipality: find ROVA's number for it (`GET /api/municipalities`), add it to `served`, run `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bunx vitest run --project rova test/live.test.ts`, record the counts in `VERIFICATION.md`, and run `bun run coverage`.
+
+## What the live API does
+
+- Unknown address: `/api/address` answers `404 {"status":404,"error":"adres_niet_gevonden"}`; the calendar answers `200 []`.
+- A letter must be in capitals and joined to the addition: `addition=A2`. A lower-case letter is not found.
+- The address answer's `postalCodeFull` has no space; `city` is in capitals (`ZWOLLE`); `addition` is `null` without one.
+- The calendar for the current year includes next year's entries once they are published.
+- Leusden (25) and De Bilt (26) are in ROVA's API with 2027 calendars ahead of their move; Arnhem is not yet.
+
+## Layers
+
+| Layer | Use |
+| --- | --- |
+| `Rova.layer` | Live. Needs an `HttpClient`. Reads `ROVA_USER_AGENT` and `ROVA_REQUEST_TIMEOUT` from `Config`. |
+| `Rova.layerWith(options)` | Live with fixed options. |
+| `Rova.layerTest(addresses?)` | The real SDK over an in-memory ROVA (`Testing.ts`), at the postcode `0000ZZ`. |
+| `Retry.layer(policy)` | Replaces the retry policy (`Retry.noRetries` in tests). |

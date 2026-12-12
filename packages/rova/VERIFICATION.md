@@ -1,0 +1,95 @@
+# Verification
+
+How each municipality in `src/Registry.ts` was proven, as counts only. No address, address id (`koad` or Kliko's `postcode:number:addition`) or response is recorded here or anywhere else. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`), on 12 December 2026, three days after ROVA published its 2027 calendars.
+
+## The rule
+
+The same rule as Ximmio and Opzet, with no allowance. A municipality is served only when, for random addresses there (from PDOK at run time):
+
+- addresses resolve at ROVA and the routing sends them to ROVA, never to another collector, and no lookup fails;
+- addresses with regular bins have pickups after January 2027 (a calendar showing only the first days of next year proves nothing);
+- **no** sampled home has pickups in 2026 but none in 2027.
+
+Only mapped bins count as regular. The GRIP-wagen (a drop-off truck) and every `Unknown` type don't.
+
+**Detection limit.** With about 57 samples per municipality, a problem affecting fewer than about 1 in 20 addresses may go unseen. The nightly live check samples 4 more per municipality every night.
+
+## How it was checked
+
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_REPORT=… bunx vitest run --project rova test/live.test.ts`, twice, through the full stack: the PDOK locator, the `Calendar` and the ROVA collector. Each run also checks the exclusions and ROVA's own answers (below).
+
+Before that, a survey asked ROVA about 4 random addresses in each of the 23 municipalities in ROVA's 2025 annual report, in Leusden, De Bilt and Arnhem, and in 35 neighbouring municipalities.
+
+## Served municipalities (22), both runs
+
+| | Count |
+| --- | --- |
+| Addresses tried | 1,261 |
+| With a house letter or addition | 226 |
+| Regular pickups after January 2027 | 1,025 |
+| Pickups in 2026 but none in 2027 | **0** |
+| No regular pickups (no kerbside collection, such as flats with shared containers) | 49 |
+| Not found, no letter or addition | 86 |
+| Not found, with a letter or addition | 101 |
+| Resolved at another collector | 0 |
+| Lookups failed (outage, unreadable answer) | 0 |
+
+"Not found" is an address PDOK lists that ROVA doesn't know as typed: mostly units known by another letter or addition, garages, sheds and new builds. Kliko never drops a letter or addition to find a calendar, so these are honest "not found" answers.
+
+| CBS | Municipality | ROVA | Tried | 2027 | 2026 only | None | Not found | Suffix |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0197 | Aalten | 1 | 58 | 50 | 0 | 1 | 7 | 14 |
+| 0307 | Amersfoort | 2 | 54 | 42 | 0 | 7 | 5 | 10 |
+| 0313 | Bunschoten | 3 | 59 | 40 | 0 | 8 | 11 | 10 |
+| 0148 | Dalfsen | 4 | 57 | 50 | 0 | 1 | 6 | 11 |
+| 1774 | Dinkelland | 22 | 60 | 50 | 0 | 0 | 10 | 10 |
+| 0160 | Hardenberg | 5 | 60 | 43 | 0 | 1 | 16 | 12 |
+| 0244 | Hattem | 6 | 57 | 41 | 0 | 5 | 11 | 14 |
+| 0246 | Heerde | 7 | 58 | 53 | 0 | 0 | 5 | 8 |
+| 1773 | Olst-Wijhe | 10 | 54 | 48 | 0 | 3 | 3 | 10 |
+| 0175 | Ommen | 11 | 55 | 45 | 0 | 0 | 10 | 15 |
+| 1586 | Oost Gelre | 12 | 56 | 50 | 0 | 1 | 5 | 11 |
+| 0177 | Raalte | 13 | 60 | 50 | 0 | 2 | 8 | 11 |
+| 0180 | Staphorst | 14 | 57 | 50 | 0 | 0 | 7 | 9 |
+| 1708 | Steenwijkerland | 15 | 58 | 47 | 0 | 0 | 11 | 11 |
+| 0183 | Tubbergen | 23 | 59 | 52 | 0 | 1 | 6 | 3 |
+| 1700 | Twenterand | 16 | 58 | 43 | 0 | 5 | 10 | 10 |
+| 0184 | Urk | 17 | 58 | 51 | 0 | 2 | 5 | 6 |
+| 1701 | Westerveld | 18 | 56 | 45 | 0 | 0 | 11 | 12 |
+| 0294 | Winterswijk | 19 | 58 | 44 | 0 | 4 | 10 | 9 |
+| 0351 | Woudenberg | 24 | 55 | 47 | 0 | 2 | 6 | 5 |
+| 1896 | Zwartewaterland | 20 | 57 | 48 | 0 | 1 | 8 | 7 |
+| 0193 | Zwolle | 21 | 57 | 36 | 0 | 5 | 16 | 18 |
+
+"Suffix" counts sampled addresses with a house letter or addition, found or not.
+
+**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. No GRIP-wagen stop appeared in the sampled ranges yet; ROVA shows them from 1 January 2027, and any stream named after it is a drop-off, never a bin.
+
+## ROVA's own answers
+
+Checked on every run:
+
+- `0000ZZ 1` is not found.
+- A random Zwolle address with the made-up addition `ZZ9` is not found, never answered with the bare number's calendar. In the survey, 64 of 64 made-up additions at real numbers were refused.
+
+## Excluded
+
+| Municipality | Why | Evidence |
+| --- | --- | --- |
+| Kampen | The municipality collects household waste itself (Afvalstoffenverordening Kampen 2023, art. 3). ROVA collects only glass and chemical waste there. Answered through MijnAfvalwijzer. | ROVA knew none of the survey's 4 addresses and none of 4 per run since. |
+
+## Upcoming
+
+Announced moves to ROVA. They are not routed or counted until verified; from their date, the live test samples them and fails with "due".
+
+| Municipality | From | Until then | State on 12 December 2026 |
+| --- | --- | --- | --- |
+| Leusden | 2027-01-01 | Remondis | ROVA has 2027 calendars (municipality 25). Trial sample: 18 of 29 with 2027 pickups, 9 without regular bins. That is more empty calendars than any served municipality, so verify again in January. |
+| De Bilt | 2027-01-01 | PreZero | ROVA has 2027 calendars (municipality 26). Trial sample: 21 of 26 with 2027 pickups. |
+| Arnhem | 2027-07-01 | PreZero, through Kliko's Opzet collector | ROVA doesn't know Arnhem addresses yet. |
+
+Sources: [ROVA annual report 2025](https://jaarverslag.rova.nl/jaarverslag-rova-2025/over-rova#kerncijfers-rova-gemeenten), [Leusden](https://www.leusden.nl/rova), [De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova), [Kampen's regulation](https://lokaleregelgeving.overheid.nl/CVDR691575/1).
+
+## Not ROVA
+
+None of 4 random addresses in each of 35 neighbouring municipalities was known at ROVA.
