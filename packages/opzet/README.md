@@ -66,6 +66,8 @@ These are notes from live calls made in December 2026, across all 28 deployments
 - **Some collectors publish a quarter at a time.** In December 2026, Dar and Saver had published only through March 2027; `knownUntil` reports it, and later quarters reach Kliko through the cache's 12-hour refresh.
 - **Addresses without kerbside pickups** get no calendar entries. In some municipalities that is close to half of the addresses sampled.
 - **Some deployments list municipalities they no longer serve, or not yet.** ZRD knows addresses in Middelburg, Vlissingen and Schouwen-Duiveland that have no calendars there; PreZero knows Overbetuwe, which Dar collects. `VERIFICATION.md` lists every such case.
+- **`GET /rest/gemeentesettings/{CBS code}` says which municipalities a deployment is set up for**, with no address involved: JSON such as `{"id":"0202","name":"Arnhem","kalender":true,"services":{…}}`, or an empty `200` for one it is not. It is configuration, not proof of service: PreZero's host still lists 14 municipalities, of which only Arnhem and Teylingen have addresses with calendars (see `VERIFICATION.md`). Kliko uses it only for research, never for routing.
+- **Calendars can run past a contract.** PreZero lists Arnhem pickups into January 2028, but ROVA collects in Arnhem from 1 July 2027. A deployment's `handovers` names such a municipality and the collector's last day there; the core `Calendar` never shows later pickups (see `packages/core/README.md`). The test in `apps/mcp/test/coverage.test.ts` requires a handover for every municipality ROVA's registry announces while another collector serves it.
 
 ## Layers
 

@@ -21,7 +21,7 @@ A collector is anything that implements `Collector.WasteCollector`:
 interface WasteCollector {
   readonly id: string    // stable: part of every cache key
   readonly name: string  // shown to people, e.g. "Twente Milieu"
-  readonly coverage: { served: Municipality[]; excluded: Exclusion[] }  // an allowlist
+  readonly coverage: { served: Municipality[]; excluded: Exclusion[]; handovers?: Handover[] }  // an allowlist
   readonly findAddresses: (query: AddressQuery) =>
     Effect<NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
   readonly schedules: (query: { addressId; from; to }) =>
@@ -30,6 +30,7 @@ interface WasteCollector {
 ```
 
 - `coverage` lists the municipalities (CBS codes) the collector answers for, and the ones it works in but Kliko leaves out, with a reason shown to people. List only municipalities you have proven.
+- `handovers` names served municipalities the collector stops serving on a known date (a contract ends), with its last day and who follows. The `Calendar` never shows that collector's pickups there after the last day, even if its API lists them, so `calendar_known_until` ends there. Routing does not change: the municipality moves to the next collector only once that one is verified (for ROVA, see its `upcoming` list).
 - `findAddresses` returns every address the provider has for the query, including every unit behind a house letter. The `Calendar` picks the one the person means.
 - A provider maps its own failures to `CollectorUnavailable`. It sets `transient` when asking again later may help (timeouts, 5xx), which is what lets the cache serve stale data. `detail` is for logs, and must never contain an address or a response body.
 

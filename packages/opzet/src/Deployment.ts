@@ -28,6 +28,16 @@ export type Host = typeof Host.Type
 /** The collector id: part of every cache key, so never change one. */
 export const DeploymentId = Schema.String.check(Schema.isPattern(/^[a-z]+$/, { expected: "lower-case letters" }))
 
+/** A served municipality this deployment hands over on a known date (see `Collector.Handover` in the core). */
+export const Handover = Schema.Struct({
+  municipality: Municipality.Municipality,
+  /** The last day this collector collects there; later pickups are never shown. */
+  lastDay: PlainDate.PlainDate,
+  /** Who collects from the day after. */
+  to: Schema.NonEmptyString
+})
+export interface Handover extends Schema.Schema.Type<typeof Handover> {}
+
 const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
 
 export const Deployment = Schema.Struct({
@@ -42,6 +52,8 @@ export const Deployment = Schema.Struct({
   /** May be empty: a deployment whose every municipality is excluded still explains why. */
   served: Schema.Array(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /** Served municipalities it hands over to another collector on a known date. */
+  handovers: Schema.Array(Handover),
   /** This deployment's own stream icons, over the shared table in `schemas/PickupType.ts`. */
   icons: IconMapping,
   /** Public pages that show this deployment's calendar at this host. */
@@ -70,6 +82,7 @@ const own = (fields: {
   readonly host: string
   readonly served: ReadonlyArray<{ readonly code: string; readonly name: string }>
   readonly excluded?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly reason: string }>
+  readonly handovers?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly lastDay: string; readonly to: string }>
   readonly icons?: IconMapping
   readonly website?: string
 }) =>
@@ -81,6 +94,7 @@ const own = (fields: {
     verifiedAt: VERIFIED,
     served: fields.served,
     excluded: fields.excluded ?? [],
+    handovers: fields.handovers ?? [],
     icons: fields.icons ?? {},
     sources: [fields.website ?? fields.host]
   })
@@ -227,9 +241,19 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     name: "PreZero",
     host: "https://inzamelwijzer.prezero.nl",
     served: [m("0202", "Arnhem"), m("1525", "Teylingen")],
+    // Arnhem moves to ROVA on 1 July 2027 (see packages/rova/src/Registry.ts, `upcoming`). PreZero
+    // lists Arnhem pickups past that day; they are not the days residents will get, so none are shown.
+    handovers: [{ municipality: m("0202", "Arnhem"), lastDay: "2027-06-30", to: "ROVA" }],
+    // Arnhem's "De Milieubak" is a vehicle that parks in each neighbourhood a few times a year for
+    // residents to bring small bulky waste, and "Inleveren citybin" is handing in chemical waste, which
+    // may never go out at the curb: drop-offs, not bins (checked 2026-12-12).
+    icons: { "suez-transport": "MOBILE_DROP_OFF", "kca-logo": "MOBILE_DROP_OFF" },
     excluded: [
-      { municipality: m("0352", "Wijk bij Duurstede"), reason: notPublished("PreZero", "https://inzamelwijzer.prezero.nl") },
-      { municipality: m("1734", "Overbetuwe"), reason: `${noCalendars("PreZero")} Dar collects in Overbetuwe.` }
+      {
+        municipality: m("0352", "Wijk bij Duurstede"),
+        reason: `PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar; ACV collects from 1 January 2027 and has not published its calendar yet (checked ${VERIFIED}). See https://www.wijkbijduurstede.nl/afval/afvalwijzer.`
+      },
+      { municipality: m("1734", "Overbetuwe"), reason: `${noCalendars("PreZero")} Dar collects in Overbetuwe since 2026.` }
     ]
   }),
   own({
