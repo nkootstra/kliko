@@ -58,11 +58,6 @@ const B = "https://wasteprod2api.ximmio.com"
 
 const m = (code: string, name: string) => ({ code, name })
 
-/** Some homes' calendars stop in early January: next year isn't published for every address yet. */
-const partlyPublished = (collector: string, municipality: string, website: string) =>
-  `${collector} has published the 2027 ${municipality} calendar for only some addresses in its API ` +
-  `(checked 2026-12-12). See ${website}.`
-
 export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
   tenant({
     id: "twentemilieu",
@@ -75,23 +70,18 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
       m("0141", "Almelo"),
       m("1859", "Berkelland"),
       m("0147", "Borne"),
+      m("0153", "Enschede"),
       m("0164", "Hengelo"),
       m("1735", "Hof van Twente"),
       m("0168", "Losser"),
       m("0173", "Oldenzaal"),
       m("0189", "Wierden")
     ],
-    excluded: [
-      {
-        municipality: m("0158", "Haaksbergen"),
-        reason: "Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, " +
-          "at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen."
-      },
-      {
-        municipality: m("0153", "Enschede"),
-        reason: partlyPublished("Twente Milieu", "Enschede", "https://www.twentemilieu.nl/afvalkalender")
-      }
-    ],
+    excluded: [{
+      municipality: m("0158", "Haaksbergen"),
+      reason: "Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, " +
+        "at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen."
+    }],
     sources: ["https://www.twentemilieu.nl/afvalkalender"]
   }),
   tenant({
@@ -105,6 +95,8 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
       m("0358", "Aalsmeer"),
       m("0377", "Bloemendaal"),
       m("0384", "Diemen"),
+      m("0394", "Haarlemmermeer"),
+      m("0397", "Heemstede"),
       m("0534", "Hillegom"),
       m("0553", "Lisse"),
       m("0575", "Noordwijk")
@@ -113,14 +105,6 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
       {
         municipality: m("0473", "Zandvoort"),
         reason: "Meerlanden's API has no calendar for Zandvoort. Ask the municipality of Zandvoort."
-      },
-      {
-        municipality: m("0394", "Haarlemmermeer"),
-        reason: partlyPublished("Meerlanden", "Haarlemmermeer", "https://meerlanden.nl/afvalkalender")
-      },
-      {
-        municipality: m("0397", "Heemstede"),
-        reason: partlyPublished("Meerlanden", "Heemstede", "https://meerlanden.nl/afvalkalender")
       },
       {
         municipality: m("1884", "Kaag en Braassem"),

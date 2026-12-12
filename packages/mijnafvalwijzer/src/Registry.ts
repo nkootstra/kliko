@@ -117,7 +117,14 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "dronten", code: "0303", name: "Dronten" }),
   municipality({ id: "eersel", code: "0770", name: "Eersel" }),
   municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
-  municipality({ id: "horstaandemaas", code: "1507", name: "Horst aan de Maas" }),
+  municipality({
+    id: "horstaandemaas",
+    code: "1507",
+    name: "Horst aan de Maas",
+    // The page's own waste guide (checked 2026-12-12): kitchen waste is collected at home weekly in its
+    // own container; chemical waste is handed in at the village in May and November.
+    types: { "keukenafval|keukenafval": "KERBSIDE", "kca|kca / dorp": "MOBILE_DROP_OFF" }
+  }),
   municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
   notYetPublished({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
@@ -130,7 +137,13 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "nederweert", code: "0946", name: "Nederweert" }),
   municipality({ id: "noordenveld", code: "1699", name: "Noordenveld", website: "https://www.noordenveld.nl/ophaaldagen-afval" }),
   municipality({ id: "oirschot", code: "0823", name: "Oirschot" }),
-  municipality({ id: "oldambt", code: "1895", name: "Oldambt" }),
+  municipality({
+    id: "oldambt",
+    code: "1895",
+    name: "Oldambt",
+    // The page's own waste guide (checked 2026-12-12): "Retourstoffen" are put out at home on the day.
+    types: { "dhm|retourstoffen": "KERBSIDE" }
+  }),
   municipality({ id: "putten", code: "0273", name: "Putten" }),
   municipality({ id: "reuseldemierden", code: "1667", name: "Reusel-De Mierden" }),
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
@@ -154,5 +167,11 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
   municipality({ id: "waalwijk", code: "0867", name: "Waalwijk", website: "https://www.waalwijk.nl/afvalwijzer" }),
   municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),
-  municipality({ id: "zoeterwoude", code: "0638", name: "Zoeterwoude" })
+  municipality({
+    id: "zoeterwoude",
+    code: "0638",
+    name: "Zoeterwoude",
+    // The page's own waste guide (checked 2026-12-12): chemical waste is handed in on set Wednesdays.
+    types: { "kca|klein chemisch afval": "MOBILE_DROP_OFF" }
+  })
 ]

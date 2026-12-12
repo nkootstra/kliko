@@ -121,27 +121,23 @@ type Outcome =
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
 /**
- * Dated types seen live and left unmapped on purpose: their labels don't say whether they are
- * collected at the door or brought in (chemical waste is a door-to-door box in some towns and a truck
- * in others). Kliko shows them as "check with your collector", never as a bin. Anything new fails the
- * check until it is mapped from the collector's own text or added here.
+ * Dated types seen live and left unmapped on purpose, each after reading the page's own waste guide
+ * (checked 2026-12-12). Kliko shows them as "check with your collector", never as a bin. Anything new
+ * fails the check until it is mapped from that text or added here with the reason.
  */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = [
-  "kca|Klein chemisch afval",
-  "kca|KCA / dorp",
-  "keukenafval|Keukenafval",
-  "keukenafval|GFT buitengebied (afroep)",
-  "keukenafval|VET-goed",
-  "metaal|Metaal",
-  "blik|Oud ijzer",
-  "dhm|Retourstoffen",
-  "takken|Tuinafval",
-  "grofvuil|Grofvuil",
-  "tuinafval|Grof Tuinafval",
-  "reinigencontainers|Bladafval",
-  "papiercont|Papiercontainer",
-  "metaal|Oud IJzer",
-  "restgft|GFE"
+  "kca|Klein chemisch afval", // Leudal, Maasgouw, Roerdalen: the guide lists what, not how; Oldambt: a depot
+  "metaal|Metaal", // Horst aan de Maas: a bring point in some villages, a door-to-door round in others
+  "metaal|Oud IJzer", // Maasgouw: the guide lists what, not how
+  "blik|Oud ijzer", // Roerdalen: the guide lists what, not how
+  "keukenafval|GFT buitengebied (afroep)", // Meierijstad: emptied only on request
+  "keukenafval|VET-goed", // Meppel: the guide lists what, not how
+  "takken|Tuinafval", // Roerdalen: the guide lists what, not how
+  "grofvuil|Grofvuil", // Zoeterwoude: brought, or collected after booking
+  "tuinafval|Grof Tuinafval", // Zoeterwoude: collected only after registering
+  "reinigencontainers|Bladafval", // Zoeterwoude: collected only after registering
+  "papiercont|Papiercontainer", // Leudal: no guide entry
+  "restgft|GFE" // no guide entry
 ]
 
 /**

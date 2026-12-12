@@ -72,7 +72,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 185 municipalities through 68 collectors on 4 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1), last verified on 2026-12-11, 2026-12-12.
+Kliko answers for 188 municipalities through 68 collectors on 4 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1), last verified on 2026-12-11, 2026-12-12.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -123,6 +123,7 @@ Kliko answers for 185 municipalities through 68 collectors on 4 platforms (Ximmi
 | Eersel | [Gemeente Eersel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Eindhoven | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Enkhuizen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Etten-Leur | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
 | Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
@@ -132,11 +133,13 @@ Kliko answers for 185 municipalities through 68 collectors on 4 platforms (Ximmi
 | Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Gouda | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Haarlem | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
+| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Halderberge | [Saver](https://saver.nl) | Opzet |
 | Hardenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Hattem | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Heerde | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -271,12 +274,9 @@ Left out, though the collector uses the same system:
 | Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
 | Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
-| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu has published the 2027 Enschede calendar for only some addresses in its API (checked 2026-12-12). See https://www.twentemilieu.nl/afvalkalender. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |
-| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden has published the 2027 Haarlemmermeer calendar for only some addresses in its API (checked 2026-12-12). See https://meerlanden.nl/afvalkalender. |
-| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden has published the 2027 Heemstede calendar for only some addresses in its API (checked 2026-12-12). See https://meerlanden.nl/afvalkalender. |
 | Helmond | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. Helmond has its own calendar at https://www.helmond.nl. |
 | Hilversum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Huizen | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
@@ -517,7 +517,7 @@ The collectors' APIs (Ximmio and the Opzet hosts) and PDOK are free and unauthen
 
 The cache is Cloudflare KV, and entries expire on their own after 40 days. What is stored:
 
-- **Keys** are `kliko:v2:` plus an HMAC-SHA256 of the collector and the query, so no postcode or house number is ever written in plain text.
+- **Keys** are `kliko:v3:` plus an HMAC-SHA256 of the collector and the query, so no postcode or house number is ever written in plain text.
 - **Values** are encrypted with AES-256-GCM, with the key as associated data. An entry copied to another key doesn't decrypt.
 - Both keys are derived from `KLIKO_CACHE_SECRET`. Without it, the KV contents are unreadable and unlinkable.
 
@@ -665,6 +665,8 @@ bunx vitest run packages/core/test/cache.test.ts
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
 - **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, and only up to 30 June 2027: PreZero lists later days too, but they are not the ones ROVA will collect on, so Kliko never shows them (`calendar_known_until` ends there).
+- **Types Kliko can't classify.** A collection a collector lists under a name no rule maps is never called a bin to put out: `get_bins_to_put_out` lists it under `check_with_collector`, and elsewhere its label says Kliko doesn't know whether to put it out or bring it in. The live checks fail on any new one, so each is decided from the collector's own description.
+- **How far a calendar is known.** Every calendar answer gives `calendar_known_until`: a day after it is not published yet, which is not the same as no pickup.
 - **ROVA's GRIP-wagen.** Kliko lists the days ROVA's drop-off truck stops near an address (only the few weeks ROVA lists) as a mobile drop-off, never as a bin to put out. Where it stops is not shown yet.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.

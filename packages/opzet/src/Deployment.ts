@@ -211,10 +211,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     name: "Gemeente Alphen aan den Rijn",
     host: "https://afvalkalender.alphenaandenrijn.nl",
     served: [m("0484", "Alphen aan den Rijn")],
-    // Each stream's own text, checked 2026-12-12: the Mobiele Milieustraat is a truck residents bring
-    // small bulky waste to; an underground residual-waste container is emptied on its days, but there is
-    // nothing for the resident to put out, so those days are left out.
-    icons: { "busje": "MOBILE_DROP_OFF", "container-ondergronds-rest": "SKIP" }
+    // The Mobiele Milieustraat is a truck residents bring small bulky waste to (its own text, checked
+    // 2026-12-12). "Restafval" under the underground-container icon stays unmapped: its text covers both
+    // the underground container and a resident's own bin put out on the day, so Kliko can't tell which.
+    icons: { "busje": "MOBILE_DROP_OFF" }
   }),
   own({
     id: "cranendonck",

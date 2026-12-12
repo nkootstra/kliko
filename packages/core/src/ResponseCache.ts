@@ -74,7 +74,8 @@ export const defaults: Options = {
   scheduleFresh: Duration.hours(12),
   staleFor: Duration.days(7),
   windowDays: 430,
-  keyPrefix: "kliko:v2:"
+  // Bumped when what a stored entry means changes (v3: waste-type mappings), so old entries become misses.
+  keyPrefix: "kliko:v3:"
 }
 
 const AddressEntry = Schema.Struct({

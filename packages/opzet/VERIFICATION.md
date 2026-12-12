@@ -232,7 +232,6 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | Deployment | Stream | Rule | From its own text |
 | --- | --- | --- | --- |
 | Alphen aan den Rijn | `busje` "Mobiele Milieu straat" | `MOBILE_DROP_OFF` | A truck in Benthuizen each first Friday where residents bring small bulky waste |
-| Alphen aan den Rijn | `container-ondergronds-rest` "Restafval" | `SKIP` | The underground residual-waste container's emptying days: nothing for the resident to put out |
 | Cranendonck | "Papier door <club> om <time>" | `PAPER` (title rule) | Paper collected at the door in the resident's area from that time |
 | Geertruidenberg | `geertruidenberg-repairshop` "Repair Café" | `SKIP` | A repair café, not a collection |
 | Ôffalkalinder | "Oud papier huis aan huis …" | `PAPER` (title rule) | Put paper out at the street on the day |
@@ -243,4 +242,6 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | Spaarnelanden | `duocontainer-line` "… (duobak)" | `KERBSIDE` | One bin at the door with two compartments (no description; the title names the bin) |
 | ZRD | `kliko gft papier`, `kliko gft plastic`, `kliko gft rest` | `KERBSIDE` | Outside the towns, a side-loader empties a two-compartment bin |
 
-Left as "check with your collector" (`KNOWN_UNMAPPED` in the live test): Peel en Maas's "Oud ijzer", whose text says only that clubs may collect it.
+Left as "check with your collector" (`KNOWN_UNMAPPED` in the live test, per deployment): Peel en Maas's "Oud ijzer", whose text says only that clubs may collect it, and Alphen aan den Rijn's "Restafval" under the underground-container icon, whose text covers both the underground container and a resident's own bin put out on the day.
+
+What the day comparison proves: Kliko shows the set of dates the deployment's API publishes, read with a separate minimal reader. It does not check the types, and it is not a second source.

@@ -162,7 +162,10 @@ const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, 
  * put out or brought in. Kliko shows them as "check with your collector", never as a bin. Anything new
  * fails the check until a rule in `Deployment.ts` covers it, decided from the stream's own text.
  */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = ["Oud ijzer"]
+const KNOWN_UNMAPPED: ReadonlyArray<string> = [
+  "peelenmaas:Oud ijzer", // clubs may collect it; the text doesn't say at the door
+  "alphenaandenrijn:Restafval" // the underground-container icon, but its text also covers a bin put out
+]
 
 const classify = (
   deployment: Deployment.Deployment,
@@ -183,7 +186,7 @@ const classify = (
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, today, to), shown))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
-    unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // An unmapped stream is never proof of a collection either.
