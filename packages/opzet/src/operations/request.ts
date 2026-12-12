@@ -3,17 +3,17 @@
  * classify the status, decode the JSON body, retry what is transient.
  * Internal to the SDK.
  */
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
+import * as SchemaIssue from "effect/SchemaIssue"
 import type { Options } from "../Config.ts"
 import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 
-const MAX_ERROR_BODY = 500
-const MAX_DEBUG_PAYLOAD = 4_000
 
 export interface Call<A> {
   /** Span and error label, e.g. `findAddresses`. */
@@ -24,6 +24,18 @@ export interface Call<A> {
   readonly path: string
   readonly response: Schema.Decoder<A>
 }
+
+
+/**
+ * Where a decoded response broke the schema, without any value from it: the
+ * schema's own messages quote the input, which can be an address.
+ */
+const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
+  leafHook: (issue) => issue._tag,
+  checkHook: () => "failed a check"
+})
+const issueOf = (error: Schema.SchemaError): string =>
+  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`).join("; ")
 
 /** `Retry-After` in whole seconds, when upstream sent a number. */
 const retryAfterSeconds = (headers: Readonly<Record<string, string>>): number | null => {
@@ -55,7 +67,7 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         Effect.timeout(options.requestTimeout),
         Effect.catchTags({
           HttpClientError: (error) =>
-            Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.message })),
+            Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.reason._tag })),
           TimeoutError: () =>
             Effect.fail(
               new TransportError({
@@ -71,7 +83,6 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         return yield* new UpstreamHttpError({
           operation: call.operation,
           status,
-          body: text.slice(0, MAX_ERROR_BODY),
           retryAfterSeconds: retryAfterSeconds(headers)
         })
       }
@@ -80,8 +91,7 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         Effect.mapError((error) =>
           new UpstreamDecodeError({
             operation: call.operation,
-            issue: error.message,
-            payload: text.slice(0, MAX_DEBUG_PAYLOAD)
+            issue: issueOf(error)
           })
         )
       )

@@ -83,6 +83,8 @@ describe("fetchAddress", () => {
         houseLetter: ""
       })
       assert.match(request?.headers["user-agent"] ?? "", /^kliko-ximmio\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/nkootstra\/kliko\)$/)
+      // The address is in the body: a 307/308 must never re-send it to another host.
+      assert.strictEqual(request?.redirect, "manual")
       assert.strictEqual(request?.headers["content-type"], "application/json")
     }))
 
@@ -230,14 +232,14 @@ describe("getCalendar", () => {
 })
 
 describe("decode errors", () => {
-  it.effect("keeps the raw payload when the body is not JSON", () =>
+  it.effect("keeps no raw payload when the body is not JSON", () =>
     Effect.gen(function*() {
       const { result } = yield* withReplies(
         [{ text: "<html>maintenance</html>" }],
         (sdk) => sdk.getCalendar({ addressId, from: d("2026-12-01"), to: d("2026-12-02") }).pipe(Effect.flip)
       )
       assert.strictEqual(result._tag, "UpstreamDecodeError")
-      if (result._tag === "UpstreamDecodeError") assert.strictEqual(result.payload, "<html>maintenance</html>")
+      if (result._tag === "UpstreamDecodeError") assert.notInclude(JSON.stringify(result), "maintenance")
     }))
 
   it.effect("fails when an item breaks the schema (pickup date in another format)", () =>
@@ -249,8 +251,9 @@ describe("decode errors", () => {
       )
       assert.strictEqual(result._tag, "UpstreamDecodeError")
       if (result._tag === "UpstreamDecodeError") {
-        assert.include(result.payload, "04-12-2026")
+        // Where it broke, but never the value: a response can echo an address.
         assert.include(result.issue, "pickupDates")
+        assert.notInclude(JSON.stringify(result), "04-12-2026")
       }
     }))
 
@@ -275,7 +278,7 @@ describe("HTTP errors and retries", () => {
       assert.strictEqual(result._tag, "UpstreamHttpError")
       if (result._tag === "UpstreamHttpError") {
         assert.strictEqual(result.status, 405)
-        assert.include(result.body, "does not support http method")
+        assert.notInclude(JSON.stringify(result), "does not support http method")
       }
       assert.strictEqual(requests.length, 1)
     }))

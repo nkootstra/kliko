@@ -79,6 +79,25 @@ describe("requests", () => {
       assert.strictEqual(broken.seen.length, 1)
     }))
 
+  it.effect("a page that breaks off mid-download is asked for again", () =>
+    Effect.gen(function*() {
+      const broken = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("<html><title>De Afvalwijzer"))
+          controller.error(new Error("connection reset"))
+        }
+      })
+      const once = yield* outcome([{ body: broken }])
+      assert.strictEqual(once.result, "unavailable(transient): page: network")
+      const retried = yield* outcome([{ body: new ReadableStream({ start: (c) => c.error(new Error("reset")) }) }, { page: testPage }], Retry.defaultPolicy).pipe(
+        Effect.forkChild,
+        Effect.tap(() => TestClock.adjust("10 seconds")),
+        Effect.flatMap(Fiber.join)
+      )
+      assert.strictEqual(retried.result, "found")
+      assert.strictEqual(retried.seen.length, 2)
+    }))
+
   it.effect("gives up on a page that does not come, as a transient failure", () =>
     Effect.gen(function*() {
       const fiber = yield* Effect.forkChild(outcome([{ hang: true }]))

@@ -10,14 +10,12 @@ import * as Schema from "effect/Schema"
 
 /**
  * A non-2xx HTTP status, or a redirect (the SDK never follows one: a
- * deployment that moved must be re-verified, not trusted). `body` is
- * truncated; it can echo the request (an address), so never log it whole.
- * `retryAfterSeconds` is the `Retry-After` header, when it was a number.
+ * deployment that moved must be re-verified, not trusted). No body is
+ * kept: it can echo the request (an address). `retryAfterSeconds` is the `Retry-After` header, when it was a number.
  */
 export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("UpstreamHttpError", {
   operation: Schema.String,
   status: Schema.Number,
-  body: Schema.String,
   retryAfterSeconds: Schema.NullOr(Schema.Number)
 }) {
   override get message(): string {
@@ -27,13 +25,12 @@ export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("
 
 /**
  * The body was not JSON (an HTML error page, say) or did not match the
- * schema. `payload` keeps it for debugging; it can contain an address, so
- * never log or return it whole.
+ * schema. `issue` says where, without any value from the response; the
+ * response itself is never kept, because it can contain an address.
  */
 export class UpstreamDecodeError extends Schema.TaggedError<UpstreamDecodeError>()("UpstreamDecodeError", {
   operation: Schema.String,
-  issue: Schema.String,
-  payload: Schema.String
+  issue: Schema.String
 }) {
   override get message(): string {
     return `${this.operation} returned a response the SDK could not read: ${this.issue}`

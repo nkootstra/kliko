@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import {
   Calendar,
-  type Collector,
+  Collector,
   CollectorUnavailable,
   Locator,
   Municipality,
@@ -99,7 +99,7 @@ describe("ResponseCache", () => {
       assert.deepStrictEqual(second, uncached)
     }))
 
-  it.effect("caches the candidate list, so each unit is still selected per query", () =>
+  it.effect("caches each query on its own, so every unit is still selected exactly", () =>
     Effect.gen(function*() {
       const fake = yield* Testing.makeFake()
       const result = yield* cached(
@@ -109,11 +109,13 @@ describe("ResponseCache", () => {
           const one = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" })
           const two = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "2" })
           const ambiguous = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))
-          return [one.address.id, two.address.id, ambiguous._tag]
+          const again = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" })
+          return [one.address.id, two.address.id, ambiguous._tag, again.address.id]
         })
       )
-      assert.deepStrictEqual(result, ["1000000002", "1000000003", "AmbiguousAddress"])
-      assert.strictEqual((yield* fake.calls).findAddresses, 1)
+      assert.deepStrictEqual(result, ["1000000002", "1000000003", "AmbiguousAddress", "1000000002"])
+      // One lookup per distinct query; asking again is answered from the cache.
+      assert.strictEqual((yield* fake.calls).findAddresses, 3)
     }))
 
   it.effect("refetches a schedule after 12 hours", () =>
@@ -165,6 +167,27 @@ describe("ResponseCache", () => {
         })
       )
       assert.strictEqual((yield* fake.calls).findAddresses, 2)
+    }))
+
+  it.effect("keeps units apart: a unit's 'not found' never answers for the bare number", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      // A collector that knows `0000ZZ 1` but not `0000ZZ 1-2`, the way MijnAfvalwijzer answers per unit.
+      const perUnit: Collector.WasteCollector = {
+        ...fake,
+        findAddresses: (query) =>
+          query.addition === undefined ? fake.findAddresses(query) : Effect.fail(Collector.notFoundFor(query))
+      }
+      yield* cached(
+        perUnit,
+        Effect.gen(function*() {
+          const calendar = yield* Calendar.Calendar
+          const unit = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1, addition: "2" }))
+          assert.strictEqual(unit._tag, "AddressNotFound")
+          const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+          assert.strictEqual(home.address.houseNumber, "1")
+        })
+      )
     }))
 
   it.effect("asks the collector directly, uncached, for a range outside the window", () =>

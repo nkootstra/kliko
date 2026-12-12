@@ -15,6 +15,7 @@ import { LocatorUnavailable, Locator, Municipality, type PostCode } from "@kliko
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
@@ -85,6 +86,8 @@ export const make = (options: Partial<Options> = {}) =>
         )
         const { status, text } = yield* client.execute(request).pipe(
           Effect.flatMap((response) => Effect.map(response.text, (body) => ({ status: response.status, text: body }))),
+          // Never follow a redirect: the postcode goes to PDOK's host and nowhere else.
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
           Effect.timeout(settings.requestTimeout),
           Effect.catchTags({
             HttpClientError: () => Effect.fail(failure(true, "network")),

@@ -24,13 +24,12 @@ export class UpstreamRejected extends Schema.TaggedError<UpstreamRejected>()("Up
 }
 
 /**
- * A non-2xx HTTP status. `body` is truncated to keep logs small. It can echo
- * the request (an address), so never log or return it to end users whole.
+ * A non-2xx HTTP status, or a redirect (never followed). No body is kept: it
+ * can echo the request (an address).
  */
 export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("UpstreamHttpError", {
   operation: Schema.String,
-  status: Schema.Number,
-  body: Schema.String
+  status: Schema.Number
 }) {
   override get message(): string {
     return `${this.operation} failed with HTTP ${this.status}`
@@ -38,13 +37,13 @@ export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("
 }
 
 /**
- * The body was not JSON or did not match the schema. `payload` keeps it for
- * debugging; it can contain an address, so never log or return it whole.
+ * The body was not JSON or did not match the schema. `issue` says where,
+ * without any value from the response; the response itself is never kept,
+ * because it can contain an address.
  */
 export class UpstreamDecodeError extends Schema.TaggedError<UpstreamDecodeError>()("UpstreamDecodeError", {
   operation: Schema.String,
-  issue: Schema.String,
-  payload: Schema.String
+  issue: Schema.String
 }) {
   override get message(): string {
     return `${this.operation} returned a response the SDK could not read: ${this.issue}`
