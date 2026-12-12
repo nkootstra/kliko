@@ -33,15 +33,25 @@ const PickupTypeKey = PickupType.KnownPickupTypeKey
 const ToolPickup = Schema.Struct({
   date: described(Schema.String, "Collection day, YYYY-MM-DD, Europe/Amsterdam"),
   weekday: Schema.String,
-  type: described(Schema.String, "GREY, GREEN, PAPER, TREE, PACKAGES, or the collector's own name for another type"),
+  type: described(
+    Schema.String,
+    "GREY, GREEN, PAPER, TREE, PACKAGES, GREY_PACKAGES, BRANCHES, TEXTILE, MOBILE_DROP_OFF, or the collector's own name for another type"
+  ),
   label: described(Schema.String, "What goes in that collection, in English"),
   dutch_name: described(
-    Schema.String,
-    "The Dutch term for this collection, e.g. restafval or gft. Quote it exactly; never translate or respell it"
+    Schema.NullOr(Schema.String),
+    "The Dutch term for this collection, e.g. restafval or gft. Quote it exactly; never translate or respell it. " +
+      "null for a type Kliko does not know"
   ),
   days_from_today: Schema.Int
 })
 export type ToolPickup = typeof ToolPickup.Type
+
+const KnownUntil = described(
+  Schema.NullOr(Schema.String),
+  "The last day (YYYY-MM-DD) the collector has published pickups for, within a year. Nothing after it is known yet. " +
+    "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
+)
 
 const ResolvedAddress = Schema.Struct({
   formatted: Schema.String,
@@ -90,7 +100,12 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     ),
     types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. Default: all."))
   }),
-  success: Schema.Struct({ address: Schema.String, today: Schema.String, pickups: Schema.Array(ToolPickup) }),
+  success: Schema.Struct({
+    address: Schema.String,
+    today: Schema.String,
+    pickups: Schema.Array(ToolPickup),
+    calendar_known_until: KnownUntil
+  }),
   ...common
 }).annotate(Tool.Title, "Upcoming pickups")
   .annotate(Tool.Readonly, true)
@@ -116,9 +131,15 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
   description: "The next collection of one type (e.g. when does the grey bin go next), or of any type.",
   parameters: Schema.Struct({
     ...AddressParams,
-    type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons). Default: any."))
+    type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons), " +
+          "GREY_PACKAGES (residual and packaging in one bin), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
   }),
-  success: Schema.Struct({ address: Schema.String, today: Schema.String, next: Schema.NullOr(ToolPickup) }),
+  success: Schema.Struct({
+    address: Schema.String,
+    today: Schema.String,
+    next: Schema.NullOr(ToolPickup),
+    calendar_known_until: KnownUntil
+  }),
   ...common
 }).annotate(Tool.Title, "Next pickup")
   .annotate(Tool.Readonly, true)
@@ -155,7 +176,11 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
     address: Schema.String,
     today: Schema.String,
     put_out_tonight: Schema.Array(ToolPickup),
-    collected_today: Schema.Array(ToolPickup)
+    collected_today: Schema.Array(ToolPickup),
+    mobile_drop_off: described(
+      Schema.Array(ToolPickup),
+      "Today or tomorrow, a truck parks nearby where the resident can bring waste. Not a bin to put out"
+    )
   }),
   ...common
 }).annotate(Tool.Title, "Bins to put out")

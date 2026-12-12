@@ -1,10 +1,14 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { toToolFailure } from "../src/Handlers.ts"
 
-const explain = toToolFailure([{ name: "Twente Milieu" }, { name: "Elsewhere Afval" }])
+const coverage = { served: [Testing.testMunicipality], excluded: [] }
+const explain = toToolFailure([
+  { id: "twentemilieu", name: "Twente Milieu", coverage },
+  { id: "elsewhere", name: "Elsewhere Afval", coverage }
+])
 
 describe("toToolFailure", () => {
   it.effect("names the collector that is down, and says to try again", () =>
@@ -16,11 +20,10 @@ describe("toToolFailure", () => {
       })
     }))
 
-  it.effect("lists every supported collector when no one knows the address", () =>
+  it.effect("says which address was not found", () =>
     Effect.sync(() => {
       const failure = explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "9", houseLetter: "C" }))
-      assert.strictEqual(failure.error, "No supported waste collector has an address for 0000ZZ 9C.")
-      assert.include(failure.hint ?? "", "Twente Milieu, Elsewhere Afval")
+      assert.strictEqual(failure.error, "No address found for 0000ZZ 9C.")
     }))
 
   it.effect("lists the candidates of an ambiguous address", () =>

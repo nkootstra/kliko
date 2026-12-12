@@ -6,12 +6,18 @@
  *
  * Adding a provider means writing a package that turns its API into a
  * `WasteCollector` and registering it (see `Calendar.layer`).
+ *
+ * A collector also says where it answers (`coverage`). The `Calendar` only
+ * sends an address to a collector that serves its municipality, so coverage
+ * is an allowlist: a municipality is listed once its addresses and schedules
+ * have been checked against the live provider.
  */
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { AddressNotFound, AmbiguousAddress, type CollectorUnavailable } from "./errors.ts"
+import type { Exclusion, Municipality } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -22,11 +28,24 @@ export interface ScheduleQuery {
   readonly to: PlainDate
 }
 
+/** Where a collector answers. */
+export interface Coverage {
+  /** Municipalities whose addresses this collector answers for. */
+  readonly served: ReadonlyArray<Municipality>
+  /**
+   * Municipalities this collector works in but Kliko leaves out on purpose,
+   * with the reason people are told (e.g. the schedule is only a PDF).
+   */
+  readonly excluded: ReadonlyArray<Exclusion>
+}
+
 export interface WasteCollector {
   /** Stable machine id, e.g. `twentemilieu`. Part of every cache key, so never change it. */
   readonly id: string
   /** Display name, e.g. `Twente Milieu`. */
   readonly name: string
+  /** Where this collector answers. */
+  readonly coverage: Coverage
   /**
    * Every address the query can mean: the building and, when the query omits
    * them, its units. Never an empty success: no match is `AddressNotFound`.

@@ -1,0 +1,126 @@
+/**
+ * The `Ximmio` service: Ximmio's two operations for any tenant, with every
+ * upstream failure typed; and `collectors`, one `WasteCollector` per tenant in
+ * the registry, for `@kliko/core`'s `Calendar`.
+ */
+import { type Address, type Collector, CollectorUnavailable, type PickupSchedule } from "@kliko/core"
+import * as Arr from "effect/Array"
+import type * as Config from "effect/Config"
+import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
+import * as Match from "effect/Match"
+import { layer as configLayer, layerConfig, type Options, XimmioConfig } from "./Config.ts"
+import { isTransient, type UpstreamError } from "./errors.ts"
+import { fetchAddress, type FetchAddressError } from "./operations/fetchAddress.ts"
+import { type CalendarQuery, getCalendar, type GetCalendarError } from "./operations/getCalendar.ts"
+import { makeCaller } from "./operations/request.ts"
+import * as Retry from "./Retry.ts"
+import { type Tenant, tenants } from "./Tenant.ts"
+import { type FakeData, fakeHttpClient } from "./Testing.ts"
+
+/** Where a call goes: a company code on a host. */
+export type Target = Pick<Tenant, "host" | "companyCode">
+
+/** Ximmio's operations for one tenant. */
+export interface TenantApi {
+  /** Raw `FetchAdress`: every matching address (building plus units). */
+  readonly fetchAddress: (
+    query: Address.AddressQuery
+  ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address.Address>, FetchAddressError>
+  /** Raw `GetCalendar`: schedules grouped by type. */
+  readonly getCalendar: (query: CalendarQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, GetCalendarError>
+}
+
+export interface Interface {
+  readonly forTenant: (target: Target) => TenantApi
+}
+
+export class Ximmio extends Context.Service<Ximmio, Interface>()("@kliko/ximmio/Ximmio") {
+  /** Live: needs an `HttpClient`; options from `Config` (`XIMMIO_*`) with defaults. */
+  static get layer(): Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient> {
+    return layer
+  }
+  /** Live with fixed options merged over the defaults. */
+  static layerWith(options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient> {
+    return layerWith(options)
+  }
+  /** The real SDK over an in-memory Ximmio with these tenants' data (see `Testing.ts`). */
+  static layerTest(...data: ReadonlyArray<FakeData>): Layer.Layer<Ximmio> {
+    return layerTest(...data)
+  }
+}
+
+export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | XimmioConfig> = Effect.gen(function*() {
+  const client = yield* HttpClient.HttpClient
+  const options = yield* XimmioConfig
+  const caller = makeCaller(client, options, yield* Retry.Retry)
+  return Ximmio.of({
+    forTenant: (target) => ({
+      fetchAddress: fetchAddress(caller, target),
+      getCalendar: getCalendar(caller, target)
+    })
+  })
+})
+
+/**
+ * What a consumer of `@kliko/core` sees when Ximmio fails: whether asking
+ * again may help, and a reason without the payload (which can echo an address).
+ */
+export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
+  new CollectorUnavailable({
+    collector,
+    transient: isTransient(error),
+    detail: Match.valueTags(error, {
+      TransportError: (e) => `${e.operation}: ${e.reason}`,
+      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
+      UpstreamRejected: (e) => `${e.operation}: rejected (code ${e.messageCode}, ${e.meaning})`,
+      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`
+    })
+  })
+
+/** One tenant as a `WasteCollector`: its id, name and coverage come from the registry. */
+export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteCollector => {
+  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
+  const upstream = {
+    TransportError: unavailable,
+    UpstreamHttpError: unavailable,
+    UpstreamRejected: unavailable,
+    UpstreamDecodeError: unavailable
+  }
+  return {
+    id: tenant.id,
+    name: tenant.name,
+    coverage: { served: tenant.served, excluded: tenant.excluded },
+    findAddresses: (query) => api.fetchAddress(query).pipe(Effect.catchTags(upstream)),
+    schedules: (query) =>
+      api.getCalendar(query).pipe(
+        Effect.catchTags({
+          ...upstream,
+          // The Calendar checks the range before asking, so this would be a bug.
+          InvalidParameters: (e) => Effect.die(e)
+        })
+      )
+  }
+}
+
+/** The given tenants as collectors. */
+export const collectorsFor = (
+  list: Arr.NonEmptyReadonlyArray<Tenant>
+): Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Ximmio> =>
+  Effect.map(Effect.service(Ximmio), (sdk) => Arr.map(list, (tenant) => toCollector(tenant, sdk.forTenant(tenant))))
+
+/** Every tenant in the registry, as collectors for `Calendar.layer`. */
+export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Ximmio> =
+  collectorsFor(tenants)
+
+export const layer: Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Ximmio, make).pipe(
+  Layer.provide(layerConfig)
+)
+
+export const layerWith = (options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient> =>
+  Layer.effect(Ximmio, make).pipe(Layer.provide(configLayer(options)))
+
+export const layerTest = (...data: ReadonlyArray<FakeData>): Layer.Layer<Ximmio> =>
+  layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(...data))))

@@ -1,6 +1,6 @@
 # @kliko/core
 
-The provider-neutral part of Kliko: what an address, a pickup type and a pickup day are, what a waste collector must answer, the `Calendar` that answers people's questions over any number of collectors, and the encrypted cache in front of them. Its only dependency is `effect` (a peer dependency). Provider SDKs such as [`@kliko/twentemilieu`](../twentemilieu) depend on it, not the other way round.
+The provider-neutral part of Kliko: what an address, a pickup type and a pickup day are, what a waste collector must answer, the `Calendar` that answers people's questions over any number of collectors, and the encrypted cache in front of them. Its only dependency is `effect` (a peer dependency). Provider SDKs such as [`@kliko/ximmio`](../ximmio) and the [`@kliko/pdok`](../pdok) locator depend on it, not the other way round.
 
 ## The model
 
@@ -21,6 +21,7 @@ A collector is anything that implements `Collector.WasteCollector`:
 interface WasteCollector {
   readonly id: string    // stable: part of every cache key
   readonly name: string  // shown to people, e.g. "Twente Milieu"
+  readonly coverage: { served: Municipality[]; excluded: Exclusion[] }  // an allowlist
   readonly findAddresses: (query: AddressQuery) =>
     Effect<NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
   readonly schedules: (query: { addressId; from; to }) =>
@@ -28,15 +29,16 @@ interface WasteCollector {
 }
 ```
 
+- `coverage` lists the municipalities (CBS codes) the collector answers for, and the ones it works in but Kliko leaves out, with a reason shown to people. List only municipalities you have proven.
 - `findAddresses` returns every address the provider has for the query, including every unit behind a house letter. The `Calendar` picks the one the person means.
 - A provider maps its own failures to `CollectorUnavailable`. It sets `transient` when asking again later may help (timeouts, 5xx), which is what lets the cache serve stale data. `detail` is for logs, and must never contain an address or a response body.
 
 ### Adding a provider
 
-1. Write an SDK package (see `packages/twentemilieu` for the shape). It depends on `effect` and `@kliko/core`, and exports a `collector: Effect<WasteCollector, never, YourService>`.
+1. Write an SDK package (see `packages/ximmio` for the shape). It depends on `effect` and `@kliko/core`, and exports its collectors as `Effect<NonEmptyReadonlyArray<WasteCollector>, never, YourService>`, each with its coverage. (A collector on Ximmio needs no new package: add a tenant to `packages/ximmio/src/Tenant.ts`.)
 2. Map its pickup types onto `PickupType`. `PickupType.fromText` covers the usual names; anything else becomes `Unknown` with its text.
-3. Test it against `Testing.makeFake` behaviour: the adapter tests in `packages/twentemilieu/test/http.test.ts` show what to check.
-4. Pass it to `Calendar.layer` in `apps/mcp/src/worker.ts`, next to Twente Milieu.
+3. Test it against `Testing.makeFake` behaviour: the adapter tests in `packages/ximmio/test/http.test.ts` show what to check.
+4. Add its collectors to the list given to `Calendar.layer` in `apps/mcp/src/worker.ts`. The `Calendar` refuses to start if two collectors claim one municipality.
 
 ## The Calendar
 
@@ -49,12 +51,15 @@ yield* calendar.next(home, PickupType.Grey)           // Option
 yield* calendar.pickups(home, { from, to })           // any range up to 366 days
 ```
 
-`Calendar.layer(first, ...rest)` asks the collectors in that order:
+`Calendar.layer(collectors)` needs a `Locator`, which says which municipality a postcode is in (`@kliko/pdok` is one). `resolve` then:
 
-- The first collector that knows the address serves it. Later collectors aren't asked.
-- A collector that is down doesn't stop the search.
-- If nobody knows the address and one was down, the answer is `CollectorUnavailable`, not `AddressNotFound`: the collector that was down may serve it.
-- `resolve` picks the exact unit (`12A-2`), or fails with `AmbiguousAddress` and the candidates.
+- asks the locator (cached). An unknown postcode is `AddressNotFound`.
+- sends the address only to the collector(s) whose coverage serves that municipality. Nobody else hears of it.
+- answers `NotCovered` when no collector serves the municipality, with the collector and reason if one leaves it out.
+- answers `LocatorUnavailable` when the locator is down: it never falls back to asking every collector.
+- picks the exact unit (`12A-2`), or fails with `AmbiguousAddress` and the candidates.
+
+`knownUntil(at)` is the last published pickup within a year, or none for an address without kerbside pickups.
 
 ## Caching
 
@@ -62,16 +67,19 @@ yield* calendar.pickups(home, { from, to })           // any range up to 366 day
 
 ```ts
 import { Calendar, ResponseCache } from "@kliko/core"
-import * as TwenteMilieu from "@kliko/twentemilieu"
+import { Pdok } from "@kliko/pdok"
+import * as Ximmio from "@kliko/ximmio"
 
-const Live = Calendar.layer(TwenteMilieu.collector).pipe(
-  Layer.provide(TwenteMilieu.TwenteMilieu.layer),
+const Live = Calendar.layer(Ximmio.collectors).pipe(
+  Layer.provide(Ximmio.Ximmio.layer),
+  Layer.provide(Pdok.layer()),
   Layer.provide(ResponseCache.layer({ secret })),  // a Redacted<CacheSecret>, 32+ characters
   Layer.provide(myKeyValueStore),
   Layer.provide(FetchHttpClient.layer)
 )
 ```
 
+- **Municipalities:** one entry per locator and postcode. Fresh for 30 days; an unknown postcode for 1 hour. Served stale during a locator outage, like the rest.
 - **Addresses:** one entry per collector, postcode, number and letter, holding every unit, so unit selection still happens per question. Fresh for 30 days. A "not found" is fresh for 1 hour.
 - **Schedules:** one entry per collector and address, covering the first of this month through 430 days ahead. Every range inside it, and so every question, is answered from that one entry. Fresh for 12 hours. Ranges outside the window go to the collector uncached.
 - **Outages:** when a collector fails with a transient `CollectorUnavailable`, an expired entry is served for up to 7 more days. Answers like "not found", and failures that aren't transient, are never covered up.
@@ -84,4 +92,4 @@ The secret is a `SealedStore.CacheSecret`. Read it with `Config.schema(SealedSto
 
 ## Testing
 
-`Testing.makeFake()` is an in-memory collector over the sample data (postcode `0000ZZ`, which no real address has). It counts calls and can be switched into an outage with `setDown(true)`. The core tests use it for the `Calendar`, the cache and routing, and `effect/Arbitrary` for the laws that must hold for every input (`test/properties.test.ts`).
+`Testing.makeFake()` is an in-memory collector over the sample data (postcode `0000ZZ`, which no real address has), serving the made-up municipality `Testing.testMunicipality`. `Testing.makeLocator()` is an in-memory register that puts `0000ZZ` there. Both count calls and can be switched into an outage with `setDown(true)`. The core tests use it for the `Calendar`, the cache and routing, and `effect/Arbitrary` for the laws that must hold for every input (`test/properties.test.ts`).

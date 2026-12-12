@@ -1,0 +1,13 @@
+import { fileURLToPath } from "node:url"
+import { defineProject } from "vitest/config"
+
+export default defineProject({
+  resolve: {
+    // Test against core's source, so core edits mark these tests as affected.
+    alias: { "@kliko/core": fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) }
+  },
+  test: {
+    name: "pdok",
+    include: ["test/**/*.test.ts"]
+  }
+})

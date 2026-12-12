@@ -12,13 +12,37 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
-import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, Testing } from "../src/index.ts"
+import * as Exit from "effect/Exit"
+import {
+  Address,
+  Calendar,
+  type Collector,
+  Locator,
+  Municipality,
+  PickupType,
+  PlainDate,
+  ResponseCache,
+  Testing
+} from "../src/index.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
-/** A Calendar over the given collectors, uncached. */
+/** A Calendar over the given collectors, uncached, with `0000ZZ` in Testgemeente. */
 const calendarOver = (...collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>) =>
-  Effect.provide(Effect.service(Calendar.Calendar), Calendar.layer(...Arr.map(collectors, Effect.succeed)).pipe(Layer.provide(ResponseCache.layerNone)))
+  calendarWith(Testing.makeLocator(), ...collectors)
+
+const calendarWith = (
+  locator: Effect.Effect<Locator.Interface>,
+  ...collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>
+) =>
+  Effect.flatMap(locator, (register) =>
+    Effect.provide(
+      Effect.service(Calendar.Calendar),
+      Calendar.layerOf(...collectors).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Layer.succeed(Locator.Locator, register))
+      )
+    ))
 
 const home = Effect.gen(function*() {
   const fake = yield* Testing.makeFake()
@@ -70,58 +94,104 @@ describe("Calendar.resolve", () => {
     }))
 })
 
-describe("Calendar routing across collectors", () => {
-  const elsewhere = Testing.makeFake({
+describe("Calendar routing by municipality", () => {
+  const elsewhere = Municipality.make("9998", "Andergemeente")
+  const excludedHere = Municipality.make("9997", "Pdfdorp")
+  /** `0001ZZ 7` in Andergemeente, served by its own collector. */
+  const other = Testing.makeFake({
     id: "elsewhere",
     name: "Elsewhere Afval",
+    coverage: { served: [elsewhere], excluded: [{ municipality: excludedHere, reason: "the schedule is only a PDF" }] },
     entries: [{
       address: Address.Address.make({
         ...Arr.headNonEmpty(Testing.sampleEntries).address,
         id: Address.Address.fields.id.make("2000000001"),
+        postCode: "0001ZZ",
         houseNumber: "7"
       }),
       schedules: [{ type: PickupType.Paper, dates: [PlainDate.PlainDate.make("2026-12-14")] }]
     }]
   })
+  const register = Testing.makeLocator({
+    "0000ZZ": [Testing.testMunicipality],
+    "0001ZZ": [elsewhere],
+    "0002ZZ": [excludedHere],
+    "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
+  })
 
-  it.effect("asks collectors in order; the first that knows the address serves it", () =>
+  it.effect("sends an address only to the collector that serves its municipality", () =>
     Effect.gen(function*() {
       const first = yield* Testing.makeFake()
-      const second = yield* elsewhere
-      const calendar = yield* calendarOver(first, second)
+      const second = yield* other
+      const calendar = yield* calendarWith(register, first, second)
       const one = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
       assert.strictEqual(one.collector.id, "fake")
-      assert.strictEqual((yield* second.calls).findAddresses, 0, "never asked once the first answered")
-      const seven = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 7 })
+      const seven = yield* calendar.resolve({ postCode: "0001ZZ", houseNumber: 7 })
       assert.strictEqual(seven.collector.name, "Elsewhere Afval")
       const types = yield* calendar.on(seven, PlainDate.PlainDate.make("2026-12-14"))
       assert.deepStrictEqual(Arr.map(types, PickupType.key), ["PAPER"])
-      assert.strictEqual((yield* first.calls).schedules, 0, "schedules come from the collector that serves the address")
+      assert.deepStrictEqual(yield* first.calls, { findAddresses: 1, schedules: 0 }, "never asked about 0001ZZ")
+      assert.deepStrictEqual(yield* second.calls, { findAddresses: 1, schedules: 1 }, "never asked about 0000ZZ")
     }))
 
-  it.effect("skips a collector that is down when another serves the address", () =>
+  it.effect("does not try another collector when the right one is down", () =>
     Effect.gen(function*() {
       const first = yield* Testing.makeFake()
+      const second = yield* other
       yield* first.setDown(true)
-      const calendar = yield* calendarOver(first, yield* elsewhere)
-      const seven = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 7 })
-      assert.strictEqual(seven.collector.id, "elsewhere")
-    }))
-
-  it.effect("reports the outage, not 'not found', when nobody else knows the address", () =>
-    Effect.gen(function*() {
-      const first = yield* Testing.makeFake()
-      yield* first.setDown(true)
-      const calendar = yield* calendarOver(first, yield* elsewhere)
+      const calendar = yield* calendarWith(register, first, second)
       const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }))
       assert.strictEqual(error._tag, "CollectorUnavailable")
+      assert.strictEqual((yield* second.calls).findAddresses, 0)
     }))
 
-  it.effect("is not found only when every collector answered", () =>
+  it.effect("an unknown postcode is not found, and no collector hears of it", () =>
     Effect.gen(function*() {
-      const calendar = yield* calendarOver(yield* Testing.makeFake(), yield* elsewhere)
-      const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 999 }))
+      const first = yield* Testing.makeFake()
+      const calendar = yield* calendarWith(register, first, yield* other)
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0009ZZ", houseNumber: 1 }))
       assert.strictEqual(error._tag, "AddressNotFound")
+      assert.strictEqual((yield* first.calls).findAddresses, 0)
+    }))
+
+  it.effect("a municipality nobody serves is NotCovered, and no collector hears of it", () =>
+    Effect.gen(function*() {
+      const first = yield* Testing.makeFake()
+      const second = yield* other
+      const calendar = yield* calendarWith(register, first, second)
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0003ZZ", houseNumber: 1 }))
+      assert.strictEqual(error._tag, "NotCovered")
+      assert.strictEqual(error._tag === "NotCovered" ? error.municipality : "", "Nergenshuizen")
+      assert.deepStrictEqual([(yield* first.calls).findAddresses, (yield* second.calls).findAddresses], [0, 0])
+    }))
+
+  it.effect("an excluded municipality says who collects there and why it is left out", () =>
+    Effect.gen(function*() {
+      const second = yield* other
+      const calendar = yield* calendarWith(register, yield* Testing.makeFake(), second)
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0002ZZ", houseNumber: 1 }))
+      assert.deepStrictEqual(
+        error._tag === "NotCovered" ? [error.municipality, error.collector, error.reason] : [],
+        ["Pdfdorp", "Elsewhere Afval", "the schedule is only a PDF"]
+      )
+      assert.strictEqual((yield* second.calls).findAddresses, 0)
+    }))
+
+  it.effect("when the register is down, no collector is asked", () =>
+    Effect.gen(function*() {
+      const locator = yield* register
+      yield* locator.setDown(true)
+      const first = yield* Testing.makeFake()
+      const calendar = yield* calendarWith(Effect.succeed(locator), first, yield* other)
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }))
+      assert.strictEqual(error._tag, "LocatorUnavailable")
+      assert.strictEqual((yield* first.calls).findAddresses, 0)
+    }))
+
+  it.effect("refuses to build when two collectors claim one municipality", () =>
+    Effect.gen(function*() {
+      const exit = yield* Effect.exit(calendarOver(yield* Testing.makeFake(), yield* Testing.makeFake({ id: "twin" })))
+      assert.isTrue(Exit.hasDies(exit))
     }))
 
   it.effect("refuses an address from a collector it does not have, instead of asking another", () =>
@@ -133,11 +203,25 @@ describe("Calendar routing across collectors", () => {
       assert.strictEqual(error._tag, "InvalidParameters")
       assert.strictEqual((yield* fake.calls).schedules, 0)
     }))
+})
 
-  it.effect("lists the collectors in the order they are asked", () =>
+describe("Calendar.knownUntil", () => {
+  it.effect("is the last published pickup within a year, and none for an address without kerbside pickups", () =>
     Effect.gen(function*() {
-      const calendar = yield* calendarOver(yield* Testing.makeFake(), yield* elsewhere)
-      assert.deepStrictEqual(Arr.map(calendar.collectors, (c) => c.id), ["fake", "elsewhere"])
+      yield* at("2026-12-10T12:00:00Z")
+      const flat = Address.Address.make({
+        ...Arr.headNonEmpty(Testing.sampleEntries).address,
+        id: Address.Address.fields.id.make("3000000001"),
+        houseNumber: "50"
+      })
+      const fake = yield* Testing.makeFake({ entries: [...Testing.sampleEntries, { address: flat, schedules: [] }] })
+      const calendar = yield* calendarOver(fake)
+      const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      const last = yield* calendar.knownUntil(house)
+      const all = yield* calendar.upcoming(house, { days: Calendar.MAX_RANGE_DAYS })
+      assert.deepStrictEqual(last, Option.some(Arr.lastNonEmpty(Arr.isReadonlyArrayNonEmpty(all) ? all : assert.fail("no pickups")).date))
+      const flatAt = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 50 })
+      assert.deepStrictEqual(yield* calendar.knownUntil(flatAt), Option.none())
     }))
 })
 

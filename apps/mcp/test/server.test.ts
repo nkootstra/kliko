@@ -9,7 +9,8 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { McpProtocol } from "effect/ai"
-import { Calendar, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
 import { GuestLimiter } from "../src/Server.ts"
 import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
@@ -61,7 +62,8 @@ describe("MCP server", () => {
           { date: "2026-12-11", weekday: "Friday", type: "PACKAGES", label: "packaging (plastic, metal and drink cartons)", dutch_name: "verpakkingen", days_from_today: 1 },
           { date: "2026-12-16", weekday: "Wednesday", type: "PAPER", label: "paper and cardboard", dutch_name: "papier", days_from_today: 6 },
           { date: "2026-12-21", weekday: "Monday", type: "GREEN", label: "garden and food waste (green bin)", dutch_name: "gft", days_from_today: 11 }
-        ]
+        ],
+        calendar_known_until: "2027-06-30"
       })
     }).pipe(Effect.scoped))
 
@@ -87,7 +89,8 @@ describe("MCP server", () => {
       assert.deepStrictEqual(result.structuredContent, {
         address: "Teststraat 1, 0000ZZ Testdorp",
         today: "2026-12-10",
-        next: { date: "2027-01-02", weekday: "Saturday", type: "GREY", label: "residual waste (grey bin)", dutch_name: "restafval", days_from_today: 23 }
+        next: { date: "2027-01-02", weekday: "Saturday", type: "GREY", label: "residual waste (grey bin)", dutch_name: "restafval", days_from_today: 23 },
+        calendar_known_until: "2027-06-30"
       })
       const resource = yield* client.readResource({ uri: "kliko://address/default" })
       assert.include(JSON.stringify(resource), "Teststraat 1, 0000ZZ Testdorp")
@@ -151,8 +154,7 @@ describe("MCP server", () => {
       const client = yield* connect(yield* serve())
       const notFound = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 999 })
       assert.isTrue(notFound.isError)
-      assert.include(text(notFound), "No supported waste collector has an address for 0000ZZ 999")
-      assert.include(text(notFound), "Supported collectors: Twente Milieu")
+      assert.include(text(notFound), "No address found for 0000ZZ 999")
       const ambiguous = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 2, house_letter: "A" })
       assert.include(text(ambiguous), "2A-1, 2A-2")
       const badPostcode = yield* call(client, "lookup_address", { postcode: "nope", house_number: 1 })
@@ -169,7 +171,7 @@ describe("MCP server", () => {
       yield* fake.setDown(true)
       const logs: Array<string> = []
       const capture = Logger.make((options) => logs.push(JSON.stringify([options.logLevel, options.message])))
-      const calendar = Calendar.layer(Effect.succeed(fake)).pipe(Layer.provide(ResponseCache.layerNone))
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
       const result = yield* Effect.gen(function*() {
         const client = yield* connect(yield* serve({ calendar }))
         return yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 })
@@ -181,6 +183,62 @@ describe("MCP server", () => {
       assert.isDefined(warning)
       assert.include(warning ?? "", "switched off by the test")
       assert.notInclude(logs.join(), "0000ZZ")
+    }).pipe(Effect.scoped))
+
+  it.effect("says why a municipality is left out, and where to look instead", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const excluded = yield* call(client, "get_next_pickup", { postcode: "0002ZZ", house_number: 1 })
+      assert.isTrue(excluded.isError)
+      assert.include(text(excluded), "Twente Milieu collects in Haaksbergen, but Kliko does not answer for it")
+      assert.include(text(excluded), "https://www.twentemilieu.nl/haaksbergen")
+      const nobody = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 1 })
+      assert.include(text(nobody), "Kliko does not cover Nergenshuizen")
+      assert.include(text(nobody), "https://github.com/nkootstra/kliko#coverage")
+    }).pipe(Effect.scoped))
+
+  it.effect("when the address register is down, tells the model to retry and logs why", () =>
+    Effect.gen(function*() {
+      const register = yield* Testing.makeLocator()
+      yield* register.setDown(true)
+      const logs: Array<string> = []
+      const capture = Logger.make((options) => logs.push(JSON.stringify([options.logLevel, options.message])))
+      const calendar = Calendar.layerOf(yield* Testing.makeFake()).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Layer.succeed(Locator.Locator, register))
+      )
+      const result = yield* Effect.gen(function*() {
+        const client = yield* connect(yield* serve({ calendar }))
+        return yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 })
+      }).pipe(Effect.provide(Logger.layer([capture])))
+      assert.include(text(result), "address register (PDOK) is not answering")
+      assert.isDefined(logs.find((line) => line.includes("locator unavailable")))
+      assert.notInclude(logs.join(), "0000ZZ")
+    }).pipe(Effect.scoped))
+
+  it.effect("never tells a resident to put out a mobile drop-off truck", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T18:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [
+            { type: PickupType.MobileDropOff, dates: [PlainDate.PlainDate.make("2026-12-11")] },
+            { type: PickupType.Paper, dates: [PlainDate.PlainDate.make("2026-12-14")] }
+          ]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      const tonight = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<unknown>
+        mobile_drop_off: Array<{ type: string }>
+      }
+      assert.deepStrictEqual(tonight.put_out_tonight, [])
+      assert.deepStrictEqual(tonight.mobile_drop_off.map((p) => p.type), ["MOBILE_DROP_OFF"])
+      const next = (yield* call(client, "get_next_pickup", address)).structuredContent as { next: { type: string } }
+      assert.strictEqual(next.next.type, "PAPER", "the next pickup is the next bin, not the truck")
     }).pipe(Effect.scoped))
 
   it.effect("answers the other tools", () =>

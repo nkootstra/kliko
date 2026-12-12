@@ -5,7 +5,8 @@
  */
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Calendar, ResponseCache } from "@kliko/core"
-import * as TwenteMilieu from "@kliko/twentemilieu"
+import { Pdok } from "@kliko/pdok"
+import * as Ximmio from "@kliko/ximmio"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import { Stage } from "alchemy/Stage"
 import * as Deferred from "effect/Deferred"
@@ -67,9 +68,12 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
         )
     })
 
-    // Every collector Kliko asks, in order. A new provider is one more argument here.
-    const Collectors = Calendar.layer(TwenteMilieu.collector).pipe(
-      Layer.provide(TwenteMilieu.TwenteMilieu.layer),
+    // Every collector Kliko knows; PDOK says which municipality a postcode is in,
+    // and only the collector serving it is asked. A new provider is one more
+    // entry in the collector list.
+    const Collectors = Calendar.layer(Ximmio.collectors).pipe(
+      Layer.provide(Ximmio.Ximmio.layer),
+      Layer.provide(Pdok.layer()),
       Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret })),
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)

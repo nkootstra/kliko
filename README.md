@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when [Twente Milieu](https://www.twentemilieu.nl) collects your bins. Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the official collection calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for 43 Dutch municipalities served by 11 waste collectors (Twente Milieu, Meerlanden, Blink, Avalex, Waardlanden and others; see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -8,9 +8,10 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 
 - **Six read-only tools**: upcoming pickups, pickups on a date, the next pickup of a type, a monthly calendar, address lookup, and "which bins go out tonight".
 - **Works with any client**: every MCP protocol revision from 2025-03-26 to 2026-07-28, served statelessly. Requests can land on any Cloudflare location and keep working across deploys.
-- **Polite to Twente Milieu**: answers come from an encrypted KV cache, so a repeated question doesn't reach the upstream API.
+- **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the one collector that serves its municipality.
+- **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Ready for more collectors**: the tools ask a provider-neutral `Calendar`, so another collector is one more SDK, not a rewrite.
+- **Ready for more collectors**: the tools ask a provider-neutral `Calendar`. Another collector on the same Ximmio platform is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -27,6 +28,7 @@ Read https://raw.githubusercontent.com/nkootstra/kliko/main/INSTALL.md and follo
 
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
+- [Coverage](#coverage)
 - [Tools](#tools)
 - [Connecting a client](#connecting-a-client)
 - [Self-hosting](#self-hosting)
@@ -55,13 +57,79 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                          │  bearer check, guest rate limit
                          ▼
                       Tool handler ──▶ Calendar (@kliko/core)
-                                         │  routes the address to the collector that serves it
                                          ├─ KV cache (hashed keys, encrypted values)
-                                         └─ collectors, on a cache miss
-                                              └─ Twente Milieu (@kliko/twentemilieu)
+                                         ├─ PDOK (@kliko/pdok): postcode → municipality
+                                         └─ the one collector serving that municipality
+                                              └─ 11 Ximmio tenants (@kliko/ximmio)
 ```
 
-A tool call carries an address (postcode and house number). The `Calendar` asks each registered collector in turn until one knows the address, fetches that collector's calendar, and the Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, and which collector serves the address. Twente Milieu is the only collector today.
+A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
+
+## Coverage
+
+<!-- coverage:start (generated from packages/ximmio/src/Tenant.ts; run `bun run coverage`) -->
+
+Kliko answers for 43 municipalities through 11 collectors, last verified on 2026-12-11.
+
+| Municipality | Collector |
+| --- | --- |
+| Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) |
+| Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Berkelland | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Delft | [Avalex](https://www.avalex.nl/kalender/) |
+| Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Diemen | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) |
+| Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
+| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
+| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Hellendoorn | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) |
+| Hengelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Hillegom | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Hoeksche Waard | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) |
+| Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) |
+| Lisse | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Losser | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) |
+| Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
+| Noordwijk | [Meerlanden](https://meerlanden.nl/afvalkalender) |
+| Nuenen, Gerwen en Nederwetten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) |
+| Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) |
+| Pijnacker-Nootdorp | [Avalex](https://www.avalex.nl/kalender/) |
+| Rijswijk | [Avalex](https://www.avalex.nl/kalender/) |
+| Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) |
+| Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) |
+| Vijfheerenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) |
+| Wassenaar | [Avalex](https://www.avalex.nl/kalender/) |
+| Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) |
+| Woerden | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) |
+
+Left out, though the collector uses the same system:
+
+| Municipality | Collector | Why |
+| --- | --- | --- |
+| Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |
+| Helmond | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. Helmond has its own calendar at https://www.helmond.nl. |
+| Kaag en Braassem | [Meerlanden](https://meerlanden.nl/afvalkalender) | Cyclus, not Meerlanden, collects in most of Kaag en Braassem. See https://www.cyclusnv.nl. |
+| Voorschoten | [Avalex](https://www.avalex.nl/kalender/) | The municipality of Voorschoten collects its own waste and has its own app. See https://www.voorschoten.nl. |
+| Zandvoort | [Meerlanden](https://meerlanden.nl/afvalkalender) | Meerlanden's API has no calendar for Zandvoort. Ask the municipality of Zandvoort. |
+
+<!-- coverage:end -->
+
+How a municipality gets on this list: for each one, random addresses picked from PDOK at run time (never stored) must resolve at its collector, no address may be answered by another collector, and the collector must have pickups for the next calendar year. Addresses without kerbside pickups (flats with shared containers) are normal and return an empty calendar. [`packages/ximmio/VERIFICATION.md`](packages/ximmio/VERIFICATION.md) has the results; the opt-in live test (see [Testing](#testing)) repeats the check.
 
 ## Tools
 
@@ -76,7 +144,7 @@ Every tool takes an address: `postcode` (`0000ZZ` or `0000 zz`), `house_number`,
 | `get_pickup_calendar` | The full calendar for the coming months, grouped by month | `months` (1–12, default 3) |
 | `get_bins_to_put_out` | What goes to the curb tonight, and what is collected today | none |
 
-The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons) and `TREE` (Christmas trees).
+The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons), `TREE` (Christmas trees), `GREY_PACKAGES` (residual waste and packaging in one bin, as in Almere), `BRANCHES`, `TEXTILE` and `MOBILE_DROP_OFF` (a truck parked nearby where you bring waste yourself; nothing is picked up at the door). A type Kliko doesn't know comes back under the collector's own code, with `dutch_name: null`.
 
 There is also a prompt, `bins_tonight`, and a resource, `kliko://address/default`, which shows the owner's default address. Guests get no address from it.
 
@@ -93,11 +161,12 @@ Example result of `get_next_pickup` with `{ "postcode": "0000ZZ", "house_number"
     "label": "residual waste (grey bin)",
     "dutch_name": "restafval",
     "days_from_today": 23
-  }
+  },
+  "calendar_known_until": "2027-06-30"
 }
 ```
 
-Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, or "Twente Milieu's calendar service is not answering right now".
+Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, a municipality Kliko doesn't cover (with the reason and where to look instead), or a collector or PDOK that is not answering right now.
 
 ## Connecting a client
 
@@ -258,13 +327,14 @@ A wrong token, or any token when no `KLIKO_AUTH_TOKEN` is configured, gets `401`
 
 ## Caching and privacy
 
-Twente Milieu's API is free and unauthenticated, so Kliko caches aggressively to keep its load low.
+The collectors' API and PDOK are free and unauthenticated, so Kliko caches aggressively to keep their load low.
 
 | What | Fresh for | Notes |
 |---|---|---|
+| Postcode → municipality | 30 days | From PDOK; unknown postcodes are kept for 1 hour |
 | Address lookups | 30 days | Not-found answers are kept for 1 hour |
 | Calendars | 12 hours | One fetch covers a window of about 14 months; narrower questions are answered from it |
-| Stale fallback | up to 7 days | Served only when Twente Milieu is down or times out, never for real errors |
+| Stale fallback | up to 7 days | Served only when a collector or PDOK is down or times out, never for real errors |
 
 The cache is Cloudflare KV, and entries expire on their own after 40 days. What is stored:
 
@@ -273,6 +343,8 @@ The cache is Cloudflare KV, and entries expire on their own after 40 days. What 
 - Both keys are derived from `KLIKO_CACHE_SECRET`. Without it, the KV contents are unreadable and unlinkable.
 
 The cache lives in `@kliko/core` (`packages/core/src/ResponseCache.ts`, `SealedStore.ts`), so every collector gets it, and it works on any Effect `KeyValueStore`. The Worker plugs in KV through `apps/mcp/src/KvStore.ts`. `KLIKO_CACHE_SECRET` must be at least 32 characters; a shorter one stops the Worker at startup.
+
+**Who sees what.** PDOK receives the postcode only, never the house number; the postcode is sent as a redacted parameter, so it doesn't appear in traces or logs. The collector that serves the municipality receives the postcode and house number, as its own app would. No other collector hears of the address.
 
 The Worker never logs addresses. Errors that might contain upstream payloads are mapped to generic messages before they reach a client or a log.
 
@@ -295,26 +367,31 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 │   ├── src/KvStore.ts             #   Cloudflare KV as an Effect KeyValueStore
 │   └── test/                      #   Protocol-level tests over real MCP HTTP
 ├── packages/core/                 # @kliko/core: provider-neutral model, Calendar and cache
-│   ├── src/Calendar.ts            #   The questions, routed across collectors
+│   ├── src/Calendar.ts            #   The questions, routed by municipality
+│   ├── src/Locator.ts             #   The postcode → municipality contract (PDOK implements it)
 │   ├── src/Collector.ts           #   The WasteCollector contract a provider implements
 │   ├── src/ResponseCache.ts       #   Sealed cache in front of every collector
 │   ├── src/Testing.ts             #   An in-memory collector for tests
 │   ├── test/                      #   Calendar, routing, cache and property tests
 │   └── README.md                  #   The model, the cache, and how to add a provider
-├── packages/twentemilieu/         # @kliko/twentemilieu: Effect SDK for the Twente Milieu API
-│   ├── src/Client.ts              #   The raw API and its WasteCollector adapter
-│   ├── test/                      #   Wire, fixture, adapter and live contract tests
+├── packages/pdok/                 # @kliko/pdok: postcode → municipality from PDOK's Locatieserver
+├── packages/ximmio/               # @kliko/ximmio: Effect SDK for the Ximmio API, shared by many collectors
+│   ├── src/Tenant.ts              #   The tenant registry: codes, hosts, served and left-out municipalities
+│   ├── src/Client.ts              #   The raw API and one WasteCollector per tenant
+│   ├── test/                      #   Wire, fixture, registry, adapter and live contract tests
+│   ├── VERIFICATION.md            #   How each municipality was proven
 │   └── README.md                  #   SDK docs, including how the live API behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/check-rules.ts         # Enforces the code rules in AGENTS.md
+├── scripts/coverage.ts            # Rewrites the README coverage list from the registry
 └── .github/workflows/             # CI, deploy, PR previews and cleanup
 ```
 
 **Stack.** TypeScript on [Effect](https://effect.website) v4 (`effect@4.2.1`) for everything: schemas, typed errors, HTTP client, MCP server and configuration. Bun workspaces and Turborepo run the tasks; vitest with `@effect/vitest` runs the tests; Alchemy v2 deploys to Cloudflare Workers.
 
-**Request flow.** `worker.ts` turns the Cloudflare request into an Effect HTTP request. The MCP middleware authenticates the caller and rate-limits guests. The tool handler then asks the `Calendar`, which answers from KV or asks the collector that serves the address, and the result is encoded against the tool's schema.
+**Request flow.** `worker.ts` turns the Cloudflare request into an Effect HTTP request. The MCP middleware authenticates the caller and rate-limits guests. The tool handler then asks the `Calendar`, which looks up the municipality (cached), and answers from KV or asks the collector that serves the municipality. The result is encoded against the tool's schema.
 
-**Adding a collector.** Write an SDK package that exports a `WasteCollector` (see `packages/twentemilieu/src/Client.ts`), and pass it to `Calendar.layer` in `apps/mcp/src/worker.ts`. The tools, the cache, the error messages and the tests of everything above the collector stay as they are. `packages/core/README.md` has the details.
+**Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts` with the municipalities you proved (see `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage, and add them to the list in `apps/mcp/src/worker.ts`. The `Calendar` refuses to start if two collectors claim one municipality. `packages/core/README.md` has the details.
 
 **Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.1.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
 
@@ -334,6 +411,7 @@ Run these from the repository root.
 | `bun run lint` | Check the code rules |
 | `bun run test` | All tests, through Turborepo |
 | `bun run test:changed` | Only the tests affected since the last run |
+| `bun run coverage` | Rewrite the README coverage list from the tenant registry |
 
 ## Testing
 
@@ -344,13 +422,15 @@ bunx vitest run packages/core/test/cache.test.ts
 ```
 
 - **Server tests** (`apps/mcp/test/server.test.ts`) drive the real MCP HTTP endpoint with Effect's MCP client, in every supported protocol revision. They cover the tools, error messages, owner/guest separation, `401`s, rate limiting, and statelessness (a call served by a fresh server instance).
-- **Core tests** run the `Calendar` and the cache over an in-memory collector with Effect's `TestClock`: routing across collectors, outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
-- **SDK tests** use recorded fixtures under `packages/twentemilieu/test/fixtures`: the wire format, retries and timeouts, and how each upstream failure reaches the `Calendar`.
-- **The live contract test** calls the real Twente Milieu API. It is skipped unless you opt in:
+- **Core tests** run the `Calendar` and the cache over an in-memory collector and register with Effect's `TestClock`: routing by municipality (an address never reaches a collector that doesn't serve it, and none is asked when the register is down), outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
+- **SDK tests** use recorded fixtures under `packages/ximmio/test/fixtures`: the wire format, retries and timeouts, how each upstream failure reaches the `Calendar`, that each tenant is asked on its own host, and that the README coverage list matches the registry. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
+- **The live contract test** asks the real PDOK and Ximmio APIs about random addresses in every covered and left-out municipality, picked at run time and never stored. It is skipped unless you opt in, and takes a few minutes:
 
   ```bash
-  KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<your postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
-    bunx vitest run packages/twentemilieu/test/live.test.ts
+  KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
+  # Also check one address of your own (kept in your environment):
+  KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
+    bunx vitest run packages/ximmio/test/live.test.ts
   ```
 
 ## Troubleshooting
@@ -367,12 +447,14 @@ bunx vitest run packages/core/test/cache.test.ts
 
 **A client says "unsupported protocol version".** Kliko supports 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28. The 2024-11-05 revision isn't supported.
 
-**A tool says the calendar service is not answering.** Twente Milieu is down or slow, and nothing usable is cached for that address. Try again later.
+**A tool says the calendar service is not answering.** The collector (or PDOK) is down or slow, and nothing usable is cached for that address. Try again later.
+
+**A tool says Kliko does not cover a municipality.** It isn't in [Coverage](#coverage). If the collector uses Ximmio and you can prove the municipality works, add it to the registry.
 
 ## Limitations
 
-- **Twente Milieu only, for now.** The `Calendar` can ask several collectors, but Twente Milieu is the only one written. Other Ximmio-based collectors use the same API with a different company code, and they aren't wired up.
-- **Unofficial.** Kliko uses the API behind Twente Milieu's own app. It isn't affiliated with Twente Milieu and can break if they change that API.
+- **43 municipalities, for now.** Only collectors on Ximmio are wired up, and only municipalities that passed the check. Avri's region is left out until it publishes its 2027 calendar.
+- **Unofficial.** Kliko uses the API behind the collectors' own apps. It isn't affiliated with Ximmio, any collector or PDOK, and can break if they change their APIs.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.

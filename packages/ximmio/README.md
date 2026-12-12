@@ -1,0 +1,92 @@
+# @kliko/ximmio
+
+An Effect-native SDK for the Ximmio waste collection API. Ximmio runs one API for many Dutch collectors (Twente Milieu, Meerlanden, Blink, Avalex and others); each is a *tenant*, a company code on one of Ximmio's hosts. Inputs are validated, outputs are decoded, failures are typed and transient errors are retried. It runs on Cloudflare Workers, Node and Bun. Its peer dependencies are `effect` and [`@kliko/core`](../core), which holds the provider-neutral model: addresses, pickup types, `PlainDate` and the `Calendar`.
+
+The SDK does two things:
+
+- `Ximmio` is the raw API: Ximmio's two endpoints for any tenant (`sdk.forTenant(tenant)`), every upstream failure typed.
+- `collectors` is one `WasteCollector` per tenant in the registry (`Tenant.ts`), with the municipalities it serves, which is what `@kliko/core`'s `Calendar` asks. That is how you ask questions such as "what is collected in the next two weeks".
+
+```ts
+import { Calendar, PickupType, ResponseCache } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import { collectors, Ximmio } from "@kliko/ximmio"
+import { Effect, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+
+const program = Effect.gen(function*() {
+  const calendar = yield* Calendar.Calendar
+  const home = yield* calendar.resolve({ postCode: "0000 zz", houseNumber: 1 })
+  const pickups = yield* calendar.upcoming(home, { days: 14 })
+  for (const pickup of pickups) {
+    yield* Effect.log(`${pickup.date} (+${pickup.daysFromToday}): ${PickupType.label(pickup.type).en}`)
+  }
+}).pipe(
+  Effect.catchTag("AddressNotFound", (error) => Effect.logWarning(error.message)),
+  Effect.catchTag("AmbiguousAddress", (error) => Effect.logWarning(`Which one? ${error.candidates.join(", ")}`)),
+  Effect.catchTag("NotCovered", (error) => Effect.logWarning(error.message)),
+  Effect.catchTag("CollectorUnavailable", (error) => Effect.logWarning(`${error.collector} is not answering`))
+)
+
+const Live = Calendar.layer(collectors).pipe(
+  Layer.provide(Ximmio.layer),
+  Layer.provide(Pdok.layer()), // which municipality a postcode is in
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(FetchHttpClient.layer)
+)
+
+program.pipe(Effect.provide(Live), Effect.runPromise)
+```
+
+## Operations
+
+The raw operations mirror the two upstream endpoints:
+
+| Method | Upstream | Fails with |
+|---|---|---|
+| `fetchAddress(query)` | `POST /FetchAdress` (the typo is upstream's) | `AddressNotFound`, upstream errors |
+| `getCalendar({ addressId, from, to })` | `POST /GetCalendar` | `InvalidParameters`, upstream errors |
+
+"Upstream errors" are `UpstreamRejected`, `UpstreamHttpError`, `UpstreamDecodeError` and `TransportError`. Each method's type lists exactly the errors it can fail with.
+
+Each collector turns every upstream error into `CollectorUnavailable` from `@kliko/core`. It keeps whether asking again may help (`transient`), and a short `detail` such as `fetchAddress: HTTP 503`, which never contains the address or the response body.
+
+## Dates
+
+Pickup days are `PlainDate`s: branded `YYYY-MM-DD` strings with no time and no zone, so they can't be mistaken for an instant. "Today" is read from Effect's `Clock` in `Europe/Amsterdam`, which means `TestClock` controls it in tests. `PlainDate.atLocalTime(date, { hours, minutes })` gives you the instant, DST included.
+
+## Tenants
+
+`Tenant.ts` is the registry: per tenant its id (part of cache keys, never changed), name, company code, host, website, the municipalities it serves and the ones it leaves out with the reason, the day it was verified and the public pages that show the code. It is an allowlist: a municipality is listed only after it passed the check in [`VERIFICATION.md`](VERIFICATION.md). Every entry is decoded with Schema when the module loads, and the tests check that no company code or municipality appears twice.
+
+To add a tenant or municipality: find the company code in the collector's own web calendar (it embeds `modules.ximmio.com?companyCode=…`), prove it with the live test, add the entry, and run `bun run coverage` to update the root README.
+
+## What the live API does
+
+These are notes from live calls made in December 2026.
+
+- **Two hosts.** `wasteapi.ximmio.com` (alias `twentemilieuapi.ximmio.com`) and `wasteprod2api.ximmio.com` (alias `wasteapi2.ximmio.com`). A tenant answers only on its own host; elsewhere its code is "unknown" (164).
+- **A dead tenant is code 164 everywhere.** ACV, Area Reiniging, BAR, Meppel and Reinis moved to other systems.
+
+- **Failures look like successes at the HTTP level.** Every failure is HTTP 200 with `status: false`, `dataList: null` and no description. The SDK raises `UpstreamRejected` with the `messageCode` and its own reading of the code:
+  - 102: missing parameter
+  - 103: invalid date
+  - 163: malformed body
+  - 164: unknown company code
+- **`messageCode` is 107 on success and on "not found" alike**, and `total` is always 0. An empty `dataList` from `FetchAdress` becomes `AddressNotFound`.
+- **Postcodes must be compact.** A postcode with a space is "not found", so the SDK normalizes `1234 ab` to `1234AB` before sending it.
+- **The house letter is a prefix filter.** Asking for house number 12 returns the house and every unit (`12A-1`, `12B-3`, …). `Calendar.resolve` in `@kliko/core` picks the exact match. If several units match and none exactly, it fails with `AmbiguousAddress` and lists them.
+- **An unknown address id gets an empty calendar**, not an error.
+- **An address without kerbside pickups gets an empty calendar**, for every year. These are mostly flats that use shared containers.
+- **Pickup types seen:** `GREY` (0), `GREEN` (1), `PAPER` (2), `TEXTILE` (4), `TREE` (6), `PACKAGES` (10), `BRANCHES` (29), `BULKYRESTWASTE` (36, Almere's rest+pmd bin), `MOBILETRANSFERPOINT` (51, a mobile drop-off truck) and `PACKAGESBAG` (56). `schemas/PickupType.ts` maps them, by text first and code second. Any other type decodes to `PickupType.Unknown` with its text, instead of failing.
+
+## Layers
+
+- `Ximmio.layer` needs an `HttpClient`. It reads `XIMMIO_USER_AGENT` and `XIMMIO_REQUEST_TIMEOUT` through `Config`, falling back to defaults.
+- `Ximmio.layerWith(options)` takes fixed options instead.
+- `Ximmio.layerTest(...data)` runs the real SDK against an in-memory Ximmio (`Testing.ts`) holding these tenants. The default is Twente Milieu with the postcode `0000ZZ`, which no real address has.
+- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. The default is three jittered retries, starting at 250 ms. Only transient failures are retried: network errors, timeouts, 5xx, 408 and 429.
+
+## Caching
+
+Caching lives in `@kliko/core`, so it works the same for every collector: provide `ResponseCache.layer({ secret })` instead of `ResponseCache.layerNone`, over any `KeyValueStore`. See the [core README](../core/README.md) for lifetimes, outage handling and how entries are sealed.

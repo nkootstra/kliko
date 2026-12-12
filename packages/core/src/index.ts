@@ -12,8 +12,12 @@ export {
   type CalendarError,
   CollectorUnavailable,
   InvalidParameters,
+  LocatorUnavailable,
+  NotCovered,
   type ResolveError
 } from "./errors.ts"
+export * as Locator from "./Locator.ts"
+export * as Municipality from "./Municipality.ts"
 export { HouseLetter, HouseNumber, HouseNumberAddition } from "./HouseNumber.ts"
 export { Pickup, PickupSchedule, UpcomingPickup } from "./PickupSchedule.ts"
 export * as PickupType from "./PickupType.ts"

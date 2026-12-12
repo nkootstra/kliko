@@ -22,7 +22,8 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@kliko/core": "workspace:*",
-        "@kliko/twentemilieu": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@kliko/ximmio": "workspace:*",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.1",
       },
@@ -46,12 +47,28 @@
         "effect": "4.2.1",
       },
     },
-    "packages/twentemilieu": {
-      "name": "@kliko/twentemilieu",
+    "packages/pdok": {
+      "name": "@kliko/pdok",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
         "@kliko/core": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/ximmio": {
+      "name": "@kliko/ximmio",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
         "@types/node": "26.6.12",
         "effect": "4.2.1",
         "vitest": "5.1.2",
@@ -184,7 +201,9 @@
 
     "@kliko/mcp": ["@kliko/mcp@workspace:apps/mcp"],
 
-    "@kliko/twentemilieu": ["@kliko/twentemilieu@workspace:packages/twentemilieu"],
+    "@kliko/pdok": ["@kliko/pdok@workspace:packages/pdok"],
+
+    "@kliko/ximmio": ["@kliko/ximmio@workspace:packages/ximmio"],
 
     "@oxc-project/types": ["@oxc-project/types@0.156.0", "", {}, "sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw=="],
 

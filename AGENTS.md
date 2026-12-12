@@ -1,22 +1,24 @@
 # AGENTS.md
 
-Kliko is a remote MCP server on Cloudflare Workers that answers questions about Dutch waste collection, currently from Twente Milieu. It is built so more collectors can be added: a provider-neutral core, one Effect SDK per provider, and the Worker on top.
+Kliko is a remote MCP server on Cloudflare Workers that answers questions about Dutch waste collection, for the municipalities served by the Ximmio tenants in `packages/ximmio/src/Tenant.ts`. It is built so more collectors can be added: a provider-neutral core, one Effect SDK per provider platform, a postcode-to-municipality locator, and the Worker on top.
 
 ## Layout
 
-- `packages/core`: `@kliko/core`, the provider-neutral model (addresses, `PlainDate`, `PickupType`), the `WasteCollector` contract, the `Calendar` that routes questions across collectors, and the sealed `ResponseCache`. Its only dependency is `effect`.
-- `packages/twentemilieu`: `@kliko/twentemilieu`, the Effect-native SDK for the Ximmio API, and its `collector` adapter. It depends on `effect` and `@kliko/core`.
+- `packages/core`: `@kliko/core`, the provider-neutral model (addresses, municipalities, `PlainDate`, `PickupType`), the `WasteCollector` and `Locator` contracts, the `Calendar` that routes each address to the collector serving its municipality, and the sealed `ResponseCache`. Its only dependency is `effect`.
+- `packages/pdok`: `@kliko/pdok`, the `Locator` over PDOK's Locatieserver. It sends only the postcode, redacted.
+- `packages/ximmio`: `@kliko/ximmio`, the Effect-native SDK for the Ximmio API, the tenant registry (`Tenant.ts`, an allowlist of proven municipalities) and one collector per tenant. `VERIFICATION.md` records how each municipality was proven. It depends on `effect` and `@kliko/core`.
 - `apps/mcp`: the Worker, which serves the MCP server. It talks only to `Calendar`; `worker.ts` decides which collectors exist.
 - `alchemy.run.ts`: the Alchemy v2 stack, with the Worker, KV, rate limit, secrets and domain.
 - `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
 - `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup.
 - `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
+- `scripts/coverage.ts`: rewrites the README coverage list from the registry (`bun run coverage`); a test fails when they differ.
 - `INSTALL.md`: instructions an agent follows to connect a client to the public server. Keep its commands in step with "Connecting a client" in the README.
 
 ## Testing
 
 - After a change, run `vitest run --since-last-run` to test only what the change affects.
-- Test what a person sees, over the real layers: `@kliko/core`'s `Testing.makeFake()` for the calendar and the cache, the SDK's in-memory Ximmio (`TwenteMilieu.layerTest`) for the adapter, and the MCP client over HTTP for the server.
+- Test what a person sees, over the real layers: `@kliko/core`'s `Testing.makeFake()` for the calendar and the cache, `Testing.makeLocator()` for the register, the SDK's in-memory Ximmio (`Ximmio.layerTest`) for the adapter, and the MCP client over HTTP for the server.
 - Use `TestClock` for "now", `it.effect.prop` with `effect/Arbitrary` for laws that must hold for every input, and add a provider's adapter tests next to its SDK.
 - A test that guards a rule (privacy, guests never get the default address, stale data only during outages) should fail when that rule is broken. Check it by breaking the rule once.
 - Before you finish, run `vitest run` once for the whole suite.
@@ -51,7 +53,9 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 
 - Never commit a real address. That covers tests, fixtures, docs and examples.
 - Use the postcode `0000ZZ` (real Dutch postcodes start at 1000) and "Teststraat, Testdorp".
-- The live contract test reads its address from `KLIKO_LIVE_POSTCODE`/`KLIKO_LIVE_HOUSE_NUMBER`; it runs only when `KLIKO_LIVE=1`.
+- The live contract test (`packages/ximmio/test/live.test.ts`) runs only when `KLIKO_LIVE=1`. It picks random addresses per municipality from PDOK at run time and logs only counts. An extra address of your own comes from `KLIKO_LIVE_POSTCODE`/`KLIKO_LIVE_HOUSE_NUMBER`.
+- Never write a sampled or personal address into a file, a log, a fixture or a commit, including verification notes: record counts only.
+- Add a municipality to the registry only after the live test proves it: random addresses resolve at that tenant, none at another, and there are pickups next calendar year.
 
 ## Sources
 
@@ -64,7 +68,7 @@ Clone these to a scratch directory; don't vendor them.
   - The installed source is the authority: `node_modules/.bun/alchemy@2.0.0-beta.88*/node_modules/alchemy/src` and `node_modules/.bun/@alchemy.run+cloudflare@2.0.0-beta.88*/node_modules/@alchemy.run/cloudflare/src`. The repository's `main` is ahead of beta.88 and differs.
   - `examples/` and `website/src/content/docs/cloudflare/` are the most useful.
   - `packages/integration-tests/test/Pi/fixtures/McpWorker.ts` serves MCP from a Worker.
-- Upstream behaviour: see `packages/twentemilieu/README.md`, under "What the live API does".
+- Upstream behaviour: see `packages/ximmio/README.md`, under "What the live API does".
 - Adding a provider: see `packages/core/README.md`, under "Adding a provider".
 
 ## Commits

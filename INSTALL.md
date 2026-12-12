@@ -2,7 +2,7 @@
 
 These instructions are for an AI agent that a person asked to connect Kliko. Follow them in order.
 
-Kliko is a remote MCP server that answers questions about household waste collection in the Netherlands. It currently covers the area served by Twente Milieu. It is read-only, needs no account and no API key, and uses the Streamable HTTP transport.
+Kliko is a remote MCP server that answers questions about household waste collection in the Netherlands. It covers 43 municipalities served by Twente Milieu, Meerlanden, Blink, Avalex, Waardlanden and other collectors; the full list is under "Coverage" in https://github.com/nkootstra/kliko#coverage. It is read-only, needs no account and no API key, and uses the Streamable HTTP transport.
 
 - Server URL: `https://kliko.kootstra.io/mcp`
 - Server name to register: `kliko`
@@ -69,7 +69,7 @@ Restart or reload MCP servers if your client needs that, then confirm that these
 
 `lookup_address`, `get_upcoming_pickups`, `get_pickups_on_date`, `get_next_pickup`, `get_pickup_calendar`, `get_bins_to_put_out`
 
-If the person gives you their address, call `lookup_address` with their `postcode` and `house_number` to confirm that Kliko serves it. An "address not found" answer means the address is outside the area Kliko covers.
+If the person gives you their address, call `lookup_address` with their `postcode` and `house_number` to confirm that Kliko serves it. A "does not cover" answer means the address is in a municipality Kliko doesn't serve; it says why and, where it knows, where the person can look instead. "No address found" means the postcode and house number don't match an address.
 
 ## 4. Tell the person how to use it
 

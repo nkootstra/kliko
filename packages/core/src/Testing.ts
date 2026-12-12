@@ -5,15 +5,21 @@
  * unit selection and ambiguity are exercised for real.
  *
  * The sample data uses postcode `0000ZZ`, which no Dutch address has (real
- * postcodes start at 1000), so no real address is ever involved.
+ * postcodes start at 1000), so no real address is ever involved. It lies in
+ * `Testgemeente` (code `9999`, which no municipality has), according to the
+ * in-memory {@link makeLocator}.
  */
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Address, type AddressId, type AddressQuery } from "./Address.ts"
+import type * as Collector from "./Collector.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
-import { CollectorUnavailable } from "./errors.ts"
+import { CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
+import { type Interface as LocatorInterface, Locator } from "./Locator.ts"
+import * as Municipality from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import * as PickupType from "./PickupType.ts"
 import * as PlainDate from "./PlainDate.ts"
@@ -22,6 +28,9 @@ export interface FakeEntry {
   readonly address: Address
   readonly schedules: ReadonlyArray<PickupSchedule>
 }
+
+/** The municipality the sample postcode `0000ZZ` lies in. */
+export const testMunicipality: Municipality.Municipality = Municipality.make("9999", "Testgemeente")
 
 export interface FakeCollector extends WasteCollector {
   /** How often each operation reached this collector. */
@@ -93,9 +102,12 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   readonly id?: string | undefined
   readonly name?: string | undefined
   readonly entries?: ReadonlyArray<FakeEntry> | undefined
+  /** Default: {@link testMunicipality}, served; nothing excluded. */
+  readonly coverage?: Collector.Coverage | undefined
 } = {}) {
   const id = options.id ?? "fake"
   const name = options.name ?? "Fake Collector"
+  const coverage = options.coverage ?? { served: [testMunicipality], excluded: [] }
   const entries = options.entries ?? sampleEntries
   const counts = yield* Ref.make({ findAddresses: 0, schedules: 0 })
   const down = yield* Ref.make(false)
@@ -111,6 +123,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   const collector: FakeCollector = {
     id,
     name,
+    coverage,
     findAddresses: (query) =>
       Effect.gen(function*() {
         yield* guard("findAddresses")
@@ -133,3 +146,40 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
 
 /** The id the sample data uses for `0000ZZ 1`. */
 export const sampleAddressId: AddressId = Address.fields.id.make("1000000001")
+
+export interface FakeLocator extends LocatorInterface {
+  /** How often the register was asked. */
+  readonly calls: Effect.Effect<number>
+  /** While down, every lookup fails with a transient `LocatorUnavailable`. */
+  readonly setDown: (down: boolean) => Effect.Effect<void>
+}
+
+/**
+ * An in-memory address register. By default `0000ZZ` lies in
+ * {@link testMunicipality} and every other postcode is unknown.
+ */
+export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
+  postCodes: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>> = { "0000ZZ": [testMunicipality] }
+) {
+  const calls = yield* Ref.make(0)
+  const down = yield* Ref.make(false)
+  const locator: FakeLocator = {
+    name: "fake-register",
+    municipalities: (postCode) =>
+      Effect.gen(function*() {
+        yield* Ref.update(calls, (n) => n + 1)
+        if (yield* Ref.get(down)) {
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+        }
+        return postCodes[postCode] ?? []
+      }),
+    calls: Ref.get(calls),
+    setDown: (value) => Ref.set(down, value)
+  }
+  return locator
+})
+
+/** The in-memory register as a layer, for tests that do not inspect it. */
+export const layerLocator = (
+  postCodes?: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>>
+): Layer.Layer<Locator> => Layer.effect(Locator, makeLocator(postCodes))

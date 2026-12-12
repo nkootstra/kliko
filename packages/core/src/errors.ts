@@ -59,8 +59,48 @@ export class CollectorUnavailable extends Schema.TaggedError<CollectorUnavailabl
   }
 }
 
+/**
+ * The address exists, but no registered collector answers for its
+ * municipality. `reason` is set when Kliko knows the municipality and left it
+ * out on purpose (for example: the schedule is only published as a PDF).
+ */
+export class NotCovered extends Schema.TaggedError<NotCovered>()("NotCovered", {
+  postCode: Schema.String,
+  /** The municipality's name, e.g. `Haaksbergen`. */
+  municipality: Schema.String,
+  /** Who collects there, when known. */
+  collector: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(Schema.String)
+}) {
+  override get message(): string {
+    return `Kliko does not cover ${this.municipality} (${this.postCode})${this.reason === undefined ? "" : `: ${this.reason}`}`
+  }
+}
+
+/**
+ * The address register that tells which municipality a postcode is in could
+ * not answer. Without it Kliko does not know which collector to ask, and it
+ * never guesses by asking them all. `detail` never contains an address.
+ */
+export class LocatorUnavailable extends Schema.TaggedError<LocatorUnavailable>()("LocatorUnavailable", {
+  /** The register's display name, e.g. `PDOK`. */
+  locator: Schema.String,
+  transient: Schema.Boolean,
+  detail: Schema.String
+}) {
+  override get message(): string {
+    return `${this.locator} could not answer: ${this.detail}`
+  }
+}
+
 /** Why an address could not be resolved. */
-export type ResolveError = InvalidParameters | AddressNotFound | AmbiguousAddress | CollectorUnavailable
+export type ResolveError =
+  | InvalidParameters
+  | AddressNotFound
+  | AmbiguousAddress
+  | NotCovered
+  | CollectorUnavailable
+  | LocatorUnavailable
 
 /** Why a calendar question could not be answered. */
 export type CalendarError = InvalidParameters | CollectorUnavailable

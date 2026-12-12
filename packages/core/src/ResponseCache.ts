@@ -3,6 +3,8 @@
  * do not reach the provider. It wraps any {@link WasteCollector}, so every
  * provider gets the same cache without knowing about it.
  *
+ * - Postcode-to-municipality answers from the `Locator` are cached per
+ *   postcode, like addresses, and served stale while the register is down.
  * - Addresses are cached per collector and normalized query (postcode,
  *   number, letter) as the full candidate list, so unit selection still
  *   happens per call. A "not found" is cached as well, for less time.
@@ -30,7 +32,10 @@ import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Address, type AddressQuery } from "./Address.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
-import type { AddressNotFound, CollectorUnavailable } from "./errors.ts"
+import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
+import type * as Locator from "./Locator.ts"
+import { Municipality } from "./Municipality.ts"
+import type { PostCode } from "./PostCode.ts"
 import { PickupSchedule } from "./PickupSchedule.ts"
 import * as PlainDate from "./PlainDate.ts"
 import * as SealedStore from "./SealedStore.ts"
@@ -38,6 +43,8 @@ import * as SealedStore from "./SealedStore.ts"
 export class ResponseCache extends Context.Service<ResponseCache, {
   /** The same collector, answering from the cache where it can. */
   readonly wrap: (collector: WasteCollector) => WasteCollector
+  /** The same locator, answering from the cache where it can. */
+  readonly wrapLocator: (locator: Locator.Interface) => Locator.Interface
 }>()("@kliko/core/ResponseCache") {}
 
 export interface Options {
@@ -80,7 +87,13 @@ const ScheduleEntry = Schema.Struct({
   schedules: Schema.Array(PickupSchedule)
 })
 
+const MunicipalityEntry = Schema.Struct({
+  fetchedAt: Schema.DateTimeUtcFromMillis,
+  municipalities: Schema.Array(Municipality)
+})
+
 const AddressJson = Schema.fromJsonString(AddressEntry)
+const MunicipalityJson = Schema.fromJsonString(MunicipalityEntry)
 const ScheduleJson = Schema.fromJsonString(ScheduleEntry)
 
 /** Keeps the dates of a cached window that fall inside `[from, to]`, dropping types left empty. */
@@ -130,7 +143,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
    * `stale` instead if it is younger than `fresh + staleFor`; otherwise the
    * failure stands.
    */
-  const orStale = <A, E extends AddressNotFound | CollectorUnavailable>(
+  const orStale = <A, E extends AddressNotFound | CollectorUnavailable | LocatorUnavailable>(
     fetch: Effect.Effect<A, E>,
     stale: Option.Option<Entry<A>>,
     fresh: Duration.Duration
@@ -219,21 +232,59 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       return slice(window, query.from, query.to)
     })
 
-    return { id: collector.id, name: collector.name, findAddresses, schedules }
+    return { id: collector.id, name: collector.name, coverage: collector.coverage, findAddresses, schedules }
   }
 
-  return ResponseCache.of({ wrap })
+  const wrapLocator = (locator: Locator.Interface): Locator.Interface => {
+    const municipalities = Effect.fn("ResponseCache.municipalities")(function*(postCode: PostCode) {
+      const key = `locator:${locator.name}:${postCode}`
+      const cached = yield* read(key, MunicipalityJson)
+      const hit = yield* Option.match(cached, {
+        onNone: () => Effect.succeedNone,
+        onSome: (entry) =>
+          Effect.map(
+            within(
+              entry.fetchedAt,
+              Arr.isReadonlyArrayNonEmpty(entry.municipalities) ? settings.addressFresh : settings.notFoundFresh
+            ),
+            (ok) => ok ? Option.some(entry.municipalities) : Option.none<ReadonlyArray<Municipality>>()
+          )
+      })
+      if (Option.isSome(hit)) return hit.value
+
+      const fetchedAt = yield* DateTime.now
+      return yield* locator.municipalities(postCode).pipe(
+        Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
+        (fetch) =>
+          orStale(
+            fetch,
+            Option.flatMap(cached, (entry) =>
+              Arr.isReadonlyArrayNonEmpty(entry.municipalities)
+                ? Option.some({ fetchedAt: entry.fetchedAt, value: entry.municipalities })
+                : Option.none()),
+            settings.addressFresh
+          )
+      )
+    })
+    return { name: locator.name, municipalities }
+  }
+
+  return ResponseCache.of({ wrap, wrapLocator })
 })
 
 /** Only an outage justifies stale data; an answer such as "not found" does not. */
-const isOutage = (error: AddressNotFound | CollectorUnavailable): boolean =>
+const isOutage = (error: AddressNotFound | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {
     AddressNotFound: () => false,
-    CollectorUnavailable: ({ transient }) => transient
+    CollectorUnavailable: ({ transient }) => transient,
+    LocatorUnavailable: ({ transient }) => transient
   })
 
 /** No caching: every question goes to the collector. */
-export const layerNone: Layer.Layer<ResponseCache> = Layer.succeed(ResponseCache, ResponseCache.of({ wrap: (c) => c }))
+export const layerNone: Layer.Layer<ResponseCache> = Layer.succeed(
+  ResponseCache,
+  ResponseCache.of({ wrap: (c) => c, wrapLocator: (l) => l })
+)
 
 /** A sealed cache over the `KeyValueStore` below it. */
 export const layer = (

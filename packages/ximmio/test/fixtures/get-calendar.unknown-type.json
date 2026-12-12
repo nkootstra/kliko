@@ -1,0 +1,47 @@
+{
+  "userMessage": {
+    "type": null,
+    "messageCode": 0,
+    "description": null
+  },
+  "ExtraOption": {
+    "$type": "System.Dynamic.ExpandoObject, System.Core"
+  },
+  "dataList": [
+    {
+      "pickupDates": [
+        "2026-12-04T00:00:00",
+        "2027-01-02T00:00:00",
+        "2027-01-29T00:00:00",
+        "2027-02-26T00:00:00",
+        "2027-03-26T00:00:00",
+        "2027-04-23T00:00:00",
+        "2027-05-21T00:00:00",
+        "2027-06-18T00:00:00"
+      ],
+      "pickupType": 0,
+      "_pickupType": 0,
+      "_pickupTypeText": "GREY",
+      "description": null
+    },
+    {
+      "pickupDates": [
+        "2026-12-18T00:00:00"
+      ],
+      "pickupType": 99,
+      "_pickupType": 99,
+      "_pickupTypeText": "BULKLITTER",
+      "description": null
+    }
+  ],
+  "intDataList": null,
+  "data": null,
+  "status": true,
+  "messageCode": 107,
+  "pdfResponse": null,
+  "token": null,
+  "ID": null,
+  "invalidParameters": null,
+  "total": 0,
+  "messageToString": null
+}

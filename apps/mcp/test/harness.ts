@@ -2,8 +2,8 @@
  * Serves the real HTTP application in-process and connects Effect's own
  * `McpClient` to it, so tests speak the actual MCP wire protocol.
  */
-import { Calendar, ResponseCache, SealedStore } from "@kliko/core"
-import { collector, TwenteMilieu } from "@kliko/twentemilieu"
+import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
+import { collectors, Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -26,12 +26,25 @@ export const settings = (overrides: Partial<Settings.Shape> = {}): Settings.Shap
   ...overrides
 })
 
+const twenteMilieu = Tenant.tenants[0]
+
 /**
- * The production wiring from worker.ts (Calendar over the Twente Milieu
- * collector, behind the sealed cache) with the in-memory Ximmio and KV.
+ * The fake register: `0000ZZ` is in a municipality Twente Milieu serves,
+ * `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves.
  */
-export const calendarTest = Calendar.layer(collector).pipe(
-  Layer.provide(TwenteMilieu.layerTest()),
+export const register = {
+  "0000ZZ": [twenteMilieu.served[0]],
+  "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
+  "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
+}
+
+/**
+ * The production wiring from worker.ts (Calendar over every Ximmio
+ * collector, behind the sealed cache) with the in-memory Ximmio, register and KV.
+ */
+export const calendarTest = Calendar.layer(collectors).pipe(
+  Layer.provide(Ximmio.layerTest()),
+  Layer.provide(Testing.layerLocator(register)),
   Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
   Layer.provide(KeyValueStore.layerMemory)
 )

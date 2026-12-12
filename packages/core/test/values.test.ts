@@ -163,10 +163,10 @@ describe("PickupType", () => {
 
   it.effect("keeps unknown types instead of failing", () =>
     Effect.gen(function*() {
-      const type = PickupType.fromText("Textile ")
-      assert.deepStrictEqual(type, PickupType.PickupType.cases.Unknown.make({ text: "TEXTILE" }))
-      assert.strictEqual(PickupType.key(type), "TEXTILE")
-      assert.strictEqual(PickupType.label(type).nl, "textile")
+      const type = PickupType.fromText("Bulklitter ")
+      assert.deepStrictEqual(type, PickupType.PickupType.cases.Unknown.make({ text: "BULKLITTER" }))
+      assert.strictEqual(PickupType.key(type), "BULKLITTER")
+      assert.isNull(PickupType.label(type).nl, "a raw code is not a Dutch word to quote")
     }))
 
   it.effect("labels every known type in Dutch and English", () =>
@@ -174,7 +174,7 @@ describe("PickupType", () => {
       for (const key of PickupType.KnownPickupTypeKey.literals) {
         const label = PickupType.label(PickupType.fromKey(key))
         assert.strictEqual(label.key, key)
-        assert.isTrue(label.nl.length > 0 && label.en.length > 0)
+        assert.isTrue((label.nl ?? "").length > 0 && label.en.length > 0)
       }
       assert.strictEqual(PickupType.label(PickupType.Grey).nl, "restafval")
     }))

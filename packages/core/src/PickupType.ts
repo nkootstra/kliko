@@ -1,10 +1,10 @@
 /**
- * What gets collected, in provider-neutral terms. The five known kinds cover
- * Dutch household collection; anything else a provider reports is `Unknown`
- * with the provider's own text, so a new kind never fails a request.
+ * What gets collected, in provider-neutral terms. The known kinds cover what
+ * the supported collectors schedule; anything else a provider reports is
+ * `Unknown` with the provider's own text, so a new kind never fails a request.
  *
  * Providers map their own codes onto these (see `fromUpstream` in
- * `@kliko/twentemilieu`).
+ * `@kliko/ximmio`).
  */
 import * as Ord from "effect/Order"
 import * as Schema from "effect/Schema"
@@ -15,12 +15,28 @@ export const PickupType = Schema.TaggedUnion({
   Paper: {},
   Tree: {},
   Packages: {},
+  /** One bin for residual waste and packaging together (Almere's rest+pmd). */
+  ResidualAndPackages: {},
+  Branches: {},
+  Textile: {},
+  /** Not a bin: a truck that parks nearby on this day, where you bring waste yourself. */
+  MobileDropOff: {},
   Unknown: { text: Schema.String }
 })
 export type PickupType = typeof PickupType.Type
 
 /** Stable keys for the known types, as the API spells them. */
-export const KnownPickupTypeKey = Schema.Literals(["GREY", "GREEN", "PAPER", "TREE", "PACKAGES"])
+export const KnownPickupTypeKey = Schema.Literals([
+  "GREY",
+  "GREEN",
+  "PAPER",
+  "TREE",
+  "PACKAGES",
+  "GREY_PACKAGES",
+  "BRANCHES",
+  "TEXTILE",
+  "MOBILE_DROP_OFF"
+])
 export type KnownPickupTypeKey = typeof KnownPickupTypeKey.Type
 
 export const Grey: PickupType = PickupType.cases.Grey.make({})
@@ -28,13 +44,21 @@ export const Green: PickupType = PickupType.cases.Green.make({})
 export const Paper: PickupType = PickupType.cases.Paper.make({})
 export const Tree: PickupType = PickupType.cases.Tree.make({})
 export const Packages: PickupType = PickupType.cases.Packages.make({})
+export const ResidualAndPackages: PickupType = PickupType.cases.ResidualAndPackages.make({})
+export const Branches: PickupType = PickupType.cases.Branches.make({})
+export const Textile: PickupType = PickupType.cases.Textile.make({})
+export const MobileDropOff: PickupType = PickupType.cases.MobileDropOff.make({})
 
 const byText: Record<KnownPickupTypeKey, PickupType> = {
   GREY: Grey,
   GREEN: Green,
   PAPER: Paper,
   TREE: Tree,
-  PACKAGES: Packages
+  PACKAGES: Packages,
+  GREY_PACKAGES: ResidualAndPackages,
+  BRANCHES: Branches,
+  TEXTILE: Textile,
+  MOBILE_DROP_OFF: MobileDropOff
 }
 
 const isKnownKey = Schema.is(KnownPickupTypeKey)
@@ -49,26 +73,18 @@ export const fromText = (text: string): PickupType => {
 export const fromKey = (key: KnownPickupTypeKey): PickupType => byText[key]
 
 /** The key the API uses: `GREY`, …, or the raw text of an unknown type. */
-export const key = (type: PickupType): string =>
-  PickupType.match(type, {
-    Grey: () => "GREY",
-    Green: () => "GREEN",
-    Paper: () => "PAPER",
-    Tree: () => "TREE",
-    Packages: () => "PACKAGES",
-    Unknown: ({ text }) => text
-  })
+export const key = (type: PickupType): string => label(type).key
 
 export interface PickupTypeLabel {
   readonly key: string
   /** What it is, in English: the default for answers. */
   readonly en: string
   /**
-   * The short Dutch term the collector uses (Twente Milieu's app: Restafval,
-   * Gft, Papier, Verpakkingen, Kerstboom). An agent quotes it as is, instead
-   * of translating English back into Dutch.
+   * The short Dutch term collectors use (Restafval, Gft, Papier, Verpakkingen,
+   * Kerstboom). An agent quotes it as is, instead of translating English back
+   * into Dutch. `null` for an unknown type: its raw code is not Dutch.
    */
-  readonly nl: string
+  readonly nl: string | null
 }
 
 /**
@@ -82,8 +98,26 @@ export const label = (type: PickupType): PickupTypeLabel =>
     Paper: () => ({ key: "PAPER", en: "paper and cardboard", nl: "papier" }),
     Tree: () => ({ key: "TREE", en: "Christmas trees", nl: "kerstboom" }),
     Packages: () => ({ key: "PACKAGES", en: "packaging (plastic, metal and drink cartons)", nl: "verpakkingen" }),
-    Unknown: ({ text }) => ({ key: text, nl: text.toLowerCase(), en: text.toLowerCase() })
+    ResidualAndPackages: () => ({
+      key: "GREY_PACKAGES",
+      en: "residual waste and packaging together (one bin)",
+      nl: "restafval en pmd"
+    }),
+    Branches: () => ({ key: "BRANCHES", en: "pruned branches", nl: "snoeiafval" }),
+    Textile: () => ({ key: "TEXTILE", en: "textiles and clothing", nl: "textiel" }),
+    MobileDropOff: () => ({
+      key: "MOBILE_DROP_OFF",
+      en: "mobile drop-off point nearby: bring your waste to the truck, nothing is picked up at the door",
+      nl: "mobiel inzamelpunt"
+    }),
+    Unknown: ({ text }) => ({ key: text, en: `another collection (the collector calls it ${text})`, nl: null })
   })
+
+/**
+ * Whether the type is a kerbside collection: something you put out at the
+ * door. A mobile drop-off point is not; you take your waste to it.
+ */
+export const isKerbside = (type: PickupType): boolean => !PickupType.guards.MobileDropOff(type)
 
 /** Whether two types are the same kind (unknown types compare by text). */
 export const equals = (a: PickupType, b: PickupType): boolean => key(a) === key(b)

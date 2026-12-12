@@ -53,27 +53,39 @@ export const toResolvedAddress = (at: Calendar.Located): ResolvedAddress => ({
   city: at.address.city
 })
 
+const COVERAGE_URL = "https://github.com/nkootstra/kliko#coverage"
+
 const failure = (error: string, hint?: string): ToolFailure => (hint === undefined ? { error } : { error, hint })
 
 /**
  * Maps a calendar error to what the model sees. Exhaustive: a new error in
  * `@kliko/core` fails to compile here until it has a message.
  */
-export const toToolFailure = (collectors: ReadonlyArray<{ readonly name: string }>) => (error: ResolveError): ToolFailure =>
-  Match.valueTags(error, {
-    InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
-    AddressNotFound: (e) =>
-      failure(
-        `No supported waste collector has an address for ${e.query}.`,
-        `Check the postcode and house number. Supported collectors: ${Arr.join(Arr.map(collectors, (c) => c.name), ", ")}.`
-      ),
+export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>) => {
+  const municipalities = Arr.reduce(collectors, 0, (n, c) => n + c.coverage.served.length)
+  const coverage = `Kliko covers ${municipalities} municipalities, listed at ${COVERAGE_URL}.`
+  return (error: ResolveError): ToolFailure =>
+    Match.valueTags(error, {
+      InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
+      AddressNotFound: (e) => failure(`No address found for ${e.query}.`, "Check the postcode and house number."),
+      NotCovered: (e) =>
+        e.collector === undefined
+          ? failure(`Kliko does not cover ${e.municipality} (yet).`, `${coverage} Elsewhere, ask the municipality.`)
+          : failure(
+            `${e.collector} collects in ${e.municipality}, but Kliko does not answer for it: ${e.reason ?? "not verified"}`,
+            "Point the user to the collector's own calendar."
+          ),
+      LocatorUnavailable: () =>
+        failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes."),
     AmbiguousAddress: (e) =>
       failure(
         `Several addresses match: ${Arr.join(e.candidates, ", ")}.`,
         "Ask which one is meant and pass house_letter and/or addition (e.g. 12A-2 is house_letter A, addition 2)."
       ),
-    CollectorUnavailable: (e) => failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
-  })
+      CollectorUnavailable: (e) =>
+        failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
+    })
+}
 
 const addressInputOf = (args: AddressArgs): Option.Option<Address.AddressInput> =>
   args.postcode === undefined || args.house_number === undefined
@@ -111,6 +123,9 @@ export const chooseAddress = (
         })
     })
 
+/** A drop-off truck is not a bin to put out. */
+const DROP_OFF = PickupType.key(PickupType.MobileDropOff)
+
 const decodeDate = Schema.decodeUnknownEffect(PlainDate.PlainDate)
 
 export const HandlersLive = KlikoTools.toLayer(
@@ -126,9 +141,12 @@ export const HandlersLive = KlikoTools.toLayer(
       Match.valueTags(error, {
         CollectorUnavailable: (e) =>
           Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, detail: e.detail }),
+        LocatorUnavailable: (e) =>
+          Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, detail: e.detail }),
         AddressNotFound: () => Effect.void,
         AmbiguousAddress: () => Effect.void,
-        InvalidParameters: () => Effect.void
+        InvalidParameters: () => Effect.void,
+        NotCovered: () => Effect.void
       }).pipe(Effect.andThen(Effect.fail(explain(error))))
 
     const resolve = Effect.fn("Handlers.resolve")(function*(args: AddressArgs) {
@@ -137,6 +155,9 @@ export const HandlersLive = KlikoTools.toLayer(
       const at = yield* calendar.resolve(chosen.input).pipe(Effect.catch(toFailure))
       return { at, isDefault: chosen.isDefault, label: Address.format(at.address) }
     })
+
+    const knownUntil = (at: Calendar.Located) =>
+      calendar.knownUntil(at).pipe(Effect.map(Option.getOrNull), Effect.catch(toFailure))
 
     const upcoming = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       calendar.upcoming(at, { days, types: types === undefined ? undefined : Arr.map(types, PickupType.fromKey) }).pipe(
@@ -153,7 +174,7 @@ export const HandlersLive = KlikoTools.toLayer(
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const pickups = yield* upcoming(at, args.days ?? 14, args.types)
-        return { address: label, today: yield* PlainDate.today(), pickups }
+        return { address: label, today: yield* PlainDate.today(), pickups, calendar_known_until: yield* knownUntil(at) }
       }),
 
       get_pickups_on_date: Effect.fn("Tools.get_pickups_on_date")(function*(args) {
@@ -172,7 +193,12 @@ export const HandlersLive = KlikoTools.toLayer(
         const next = yield* calendar.next(at, args.type === undefined ? undefined : PickupType.fromKey(args.type)).pipe(
           Effect.catch(toFailure)
         )
-        return { address: label, today: yield* PlainDate.today(), next: Option.getOrNull(Option.map(next, toToolPickup)) }
+        return {
+          address: label,
+          today: yield* PlainDate.today(),
+          next: Option.getOrNull(Option.map(next, toToolPickup)),
+          calendar_known_until: yield* knownUntil(at)
+        }
       }),
 
       get_pickup_calendar: Effect.fn("Tools.get_pickup_calendar")(function*(args) {
@@ -193,11 +219,13 @@ export const HandlersLive = KlikoTools.toLayer(
       get_bins_to_put_out: Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
         const { at, label } = yield* resolve(args)
         const pickups = yield* upcoming(at, 1)
+        const kerbside = Arr.filter(pickups, (p) => p.type !== DROP_OFF)
         return {
           address: label,
           today: yield* PlainDate.today(),
-          put_out_tonight: Arr.filter(pickups, (p) => p.days_from_today === 1),
-          collected_today: Arr.filter(pickups, (p) => p.days_from_today === 0)
+          put_out_tonight: Arr.filter(kerbside, (p) => p.days_from_today === 1),
+          collected_today: Arr.filter(kerbside, (p) => p.days_from_today === 0),
+          mobile_drop_off: Arr.filter(pickups, (p) => p.type === DROP_OFF)
         }
       })
     }

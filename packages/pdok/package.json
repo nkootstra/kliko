@@ -1,0 +1,42 @@
+{
+  "name": "@kliko/pdok",
+  "version": "0.1.0",
+  "description": "Postcode to municipality via PDOK's Locatieserver, as a Locator for @kliko/core",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nkootstra/kliko.git",
+    "directory": "packages/pdok"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "bun ../../scripts/check-rules.ts"
+  },
+  "peerDependencies": {
+    "@kliko/core": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "@types/node": "26.6.12",
+    "effect": "4.2.1",
+    "vitest": "5.1.2",
+    "@kliko/core": "workspace:*"
+  }
+}
