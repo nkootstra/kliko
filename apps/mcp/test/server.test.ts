@@ -298,6 +298,47 @@ describe("MCP server", () => {
       )
     }).pipe(Effect.scoped))
 
+  it.effect("answers every tool for a MijnAfvalwijzer address, read from its calendar page", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T18:00:00Z") // 19:00 in Amsterdam, the evening before Cure's residual and packaging pickups
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0005ZZ", house_number: 1 }
+      const lookup = yield* call(client, "lookup_address", address)
+      assert.deepStrictEqual(lookup.structuredContent, {
+        address: {
+          formatted: "Teststraat 1, 0005ZZ Testdorp",
+          street: "Teststraat",
+          house_number: "1",
+          house_letter: null,
+          addition: null,
+          postcode: "0005ZZ",
+          city: "Testdorp",
+          collector: "Cure"
+        },
+        is_default: false
+      })
+      const upcoming = yield* call(client, "get_upcoming_pickups", { ...address, days: 15 })
+      const types = (r: typeof upcoming) => (r.structuredContent as { pickups: Array<{ date: string; type: string }> }).pickups
+      assert.deepStrictEqual(types(upcoming).map((p) => `${p.date} ${p.type}`), [
+        "2026-12-15 GREY",
+        "2026-12-15 PACKAGES",
+        "2026-12-22 GREEN",
+        "2026-12-29 GREY",
+        "2026-12-29 PACKAGES"
+      ])
+      assert.strictEqual((upcoming.structuredContent as { calendar_known_until: string }).calendar_known_until, "2027-12-14")
+      const next = yield* call(client, "get_next_pickup", { ...address, type: "TREE" })
+      assert.strictEqual((next.structuredContent as { next: { date: string } }).next.date, "2027-01-12")
+      const tonight = yield* call(client, "get_bins_to_put_out", address)
+      assert.deepStrictEqual(
+        (tonight.structuredContent as { put_out_tonight: Array<{ type: string }> }).put_out_tonight.map((p) => p.type),
+        ["GREY", "PACKAGES"]
+      )
+      // A letter the site does not know is not found, never answered with the bare number's calendar.
+      const lettered = yield* call(client, "lookup_address", { ...address, house_letter: "B" })
+      assert.isTrue(lettered.isError ?? false)
+    }).pipe(Effect.scoped))
+
   it.effect("rate limits guests' tool calls but not the owner's", () =>
     Effect.gen(function*() {
       const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })

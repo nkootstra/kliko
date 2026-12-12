@@ -3,6 +3,7 @@
  * `McpClient` to it, so tests speak the actual MCP wire protocol.
  */
 import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
+import { MijnAfvalwijzer, Registry, Testing as MawTesting } from "@kliko/mijnafvalwijzer"
 import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -39,25 +40,35 @@ export const opzetData: OpzetTesting.FakeDeployment = {
   addresses: OpzetTesting.defaultData.addresses.map((a) => ({ ...a, postcode: "0004ZZ" }))
 }
 
+const cure = Registry.entries[0]
+
+/** The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools). */
+export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
+  "/nl/0005ZZ/1/": { street: "Teststraat", town: "TESTDORP", entries: MawTesting.defaultEntries }
+}
+
 /**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
- * `0004ZZ` in one HVC (Opzet) serves.
+ * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves.
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
   "0004ZZ": [hvcMunicipality],
+  "0005ZZ": [cure.served[0]!],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
 
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
- * platform, behind the sealed cache) with the in-memory Ximmio and Opzet,
+ * platform, behind the sealed cache) with the in-memory Ximmio, Opzet and MijnAfvalwijzer,
  * register and KV.
  */
 export const calendarTest = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(opzetData))),
+  Layer.provide(
+    Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(opzetData), MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite))
+  ),
   Layer.provide(Testing.layerLocator(register)),
   Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
   Layer.provide(KeyValueStore.layerMemory)

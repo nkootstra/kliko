@@ -6,6 +6,7 @@ export default defineProject({
     // Test against the packages' source, so their edits mark these tests as affected.
     alias: {
       "@kliko/core": fileURLToPath(new URL("../../packages/core/src/index.ts", import.meta.url)),
+      "@kliko/mijnafvalwijzer": fileURLToPath(new URL("../../packages/mijnafvalwijzer/src/index.ts", import.meta.url)),
       "@kliko/opzet": fileURLToPath(new URL("../../packages/opzet/src/index.ts", import.meta.url)),
       "@kliko/pdok": fileURLToPath(new URL("../../packages/pdok/src/index.ts", import.meta.url)),
       "@kliko/ximmio": fileURLToPath(new URL("../../packages/ximmio/src/index.ts", import.meta.url))

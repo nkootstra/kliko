@@ -1,0 +1,82 @@
+# @kliko/mijnafvalwijzer
+
+An Effect-native SDK for MijnAfvalwijzer (AfvalWijzer, by MV Infoprojects B.V.): one public website on which many Dutch municipalities publish their waste calendar. It reads an address's public calendar page, checks it and decodes it, types every failure and retries what is transient. It runs on Cloudflare Workers, Node and Bun. Its peer dependencies are `effect` and [`@kliko/core`](../core).
+
+- `MijnAfvalwijzer` is the raw SDK: an address lookup and its calendar (`sdk.forEntry(entry)`).
+- `collectors` is one `WasteCollector` per entry in the registry (`Registry.ts`), with the municipalities it serves, which is what `@kliko/core`'s `Calendar` asks.
+
+```ts
+import { Calendar, ResponseCache } from "@kliko/core"
+import { collectors, MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
+import { Pdok } from "@kliko/pdok"
+import { Effect, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+
+const Live = Calendar.layer(collectors).pipe(
+  Layer.provide(MijnAfvalwijzer.layer),
+  Layer.provide(Pdok.layer()),
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(FetchHttpClient.layer)
+)
+
+const program = Effect.gen(function*() {
+  const calendar = yield* Calendar.Calendar
+  const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+  return yield* calendar.upcoming(home, { days: 14 })
+})
+```
+
+## Transport decision (ADR)
+
+**Status:** accepted, December 2026.
+
+**Context.** MijnAfvalwijzer offers three possible transports:
+
+| Transport | What it is | Verdict |
+| --- | --- | --- |
+| JSON API (`api.mijnafvalwijzer.nl/webservices/appsinput/`) | The API behind the AfvalWijzer app | **Not used.** It needs an API key; without one it answers "API KEY doesn't exist". A key that circulates in public integrations belongs to MV Infoprojects' own app. Kliko does not use credentials it was not given. |
+| iCalendar | An export on the site | **Not available.** The page has an empty placeholder; the site builds the export with its own script. |
+| HTML calendar page (`www.mijnafvalwijzer.nl/nl/{postcode}/{number}/{suffix}`) | The public page residents open in a browser | **Used.** No login or key; it is what the site shows anyone. The site has no `robots.txt` and no terms of use; the [Home Assistant integration by mampfes](https://github.com/mampfes/hacs_waste_collection_schedule) (MIT) reads the same page. |
+
+**Decision.** Read the public HTML page, as little of it as needed, with the safeguards below. If MV Infoprojects grants Kliko its own API key, switch to the JSON API: only `operations/request.ts` and `schemas/Page.ts` change.
+
+**Consequences.**
+
+- *A markup change breaks reading.* The parser relies on four anchors: the `<title>`, the `id="jaar-YYYY"` year sections, the `#waste-{code}` entry links, and the `span-line-break` date spans. Attribute order, quotes, extra classes and attributes don't matter (tested). Anything else fails the page with `UpstreamDecodeError`, which reaches people as "MijnAfvalwijzer can't be read right now". Wrong dates never reach them: every date's weekday must agree with its year, every date in a section must belong to an entry the parser read, and the heading must name the requested postcode and number. During an outage the core's `ResponseCache` keeps serving the last good calendar. The live test (`test/live.test.ts`) catches a change; run it on a schedule.
+- *Pages are large* (0.3 to 7.7 MB). The calendar ends within the first ~650 KB, so the body is streamed and reading stops at the first waste-guide anchor (`id="waste-`), or at 2,000,000 characters at most. A year section cut off by that cap fails to decode.
+- *The URL is the address.* The HTTP client's own tracing is off for these requests (its spans would record the URL). Logs carry error tags only, and errors carry no page content.
+- *Units.* The site knows addresses by postcode and number, with the letter or addition as typed (`12A`, `12-2`, `12A-2`). It cannot list the units at a number, and its heading never repeats the letter or addition. The SDK asks for exactly what the person typed: the site answers for that address or redirects to its `/error` page (`AddressNotFound`). It never drops a letter or addition to find a calendar. Addresses with a letter or addition are not found more often than others (see `VERIFICATION.md`).
+
+## Operations
+
+| | Request | Notes |
+| --- | --- | --- |
+| `findAddresses(query)` | `GET /nl/{postcode}/{number}/{suffix}` | One address, as typed. Its id is the page path. A redirect to `/error` is `AddressNotFound`; any other redirect is an `UpstreamHttpError`, never followed. |
+| `schedules({ addressId, from, to })` | The same page | The year sections on the page (this year's remaining dates and next year's, as far as published), grouped by type within the range. An id the SDK did not build is `InvalidParameters`. A page that is now unknown is unavailable, never "no pickups". |
+
+A lookup and the calendar that follows it share one request: decoded pages are kept for 30 seconds in the Worker's memory (`PAGE_TTL`), never in a store, and failures are never kept.
+
+## Registry
+
+`Registry.ts` lists who publishes each municipality's calendar on the site. The address alone selects the calendar, so an entry configures nothing about the platform: it records a municipality that the live test proved, the collector residents know (Cure for Eindhoven, Geldrop-Mierlo and Valkenswaard; otherwise the municipality itself), where residents can check, and any waste-type rules only that municipality needs. Municipalities on the site that failed the proof are under `excluded`, with the reason. See `VERIFICATION.md`.
+
+## Waste types
+
+`schemas/PickupType.ts` maps an entry by its code **and** label, never by the code alone: `takken` is branches in one municipality and a drop-off truck ("Mobiel Scheidingsstation") or a chemical-waste truck ("KCA Wagen") in others. Only pairs seen in live calendars and checked by hand are mapped. Anything else is `Unknown` with the collector's own label, so it is shown as the collector names it. A few entries are not collections at the address and are left out: a chemical-waste depot (`kcalocatie`), a closed recycling centre (`milieustraat_gesloten`), and days to bring garden waste somewhere.
+
+## What the live site does
+
+- An unknown postcode and number: `302` to `https://www.mijnafvalwijzer.nl/error`.
+- Dates are written `donderdag 10 december` without a year; the year comes from the section.
+- Each date appears twice: in the year sections and in a month grid outside them.
+- Some municipalities trim this year's past dates; others show the whole year.
+- The heading names the town in capitals (some show the municipality instead), and never the letter or addition.
+
+## Layers
+
+| | |
+| --- | --- |
+| `MijnAfvalwijzer.layer` | Live; needs an `HttpClient`. `MIJNAFVALWIJZER_USER_AGENT` and `MIJNAFVALWIJZER_REQUEST_TIMEOUT` (default 10 s) from `Config`. No credential. |
+| `MijnAfvalwijzer.layerWith(options)` | Live with fixed options. |
+| `MijnAfvalwijzer.layerTest(site?)` | The real SDK over an in-memory site (`Testing.ts`), with pages in the live markup at `0000ZZ`. |
+| `Retry.layer(policy)` | Replaces the retry policy (default: exponential from 250 ms, 3 retries, honouring a short `Retry-After`). |
