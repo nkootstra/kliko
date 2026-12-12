@@ -17,11 +17,13 @@
  * Collections on request are `Unknown` with Circulus's name: Kliko says to
  * check with Circulus, never to put something out. `BESTAFR`, "BEST-tas op
  * afroep", comes only after the resident books it. `GFTAFR` and `RESTAFR`,
- * "GFT op maat" and "Restafval op maat", are Circulus's "Inzamelen op maat":
- * at selected addresses the green and grey containers are emptied only after
- * the resident registers them for a round, up to two working days ahead
- * (www.circulus.nl/bronckhorst/iom/); the calendar day is a possible day, not
- * a collection. A code not listed here is `Unknown`
+ * "GFT op maat" and "Restafval op maat", read as Circulus's "Inzamelen op
+ * maat": at selected addresses in Bronckhorst's outlying area the green and
+ * grey containers are emptied only after the resident registers them for a
+ * round, up to two working days ahead (www.circulus.nl/bronckhorst/iom/). The
+ * codes also appear in Apeldoorn and Lochem, where Circulus describes no such
+ * scheme: the same reading there is an inference, and either way Kliko cannot
+ * tell whether the resident registered. A code not listed here is `Unknown`
  * under its code.
  */
 import { PickupType } from "@kliko/core"

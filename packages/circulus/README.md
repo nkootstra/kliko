@@ -24,8 +24,9 @@ Circulus's calendar page (`https://www.circulus.nl/afvalkalender/`) sends reside
 | Choose a unit (several only) | `GET` the unit's `authenticationUrl`, a path on the same host | `302` to a page on `www.circulus.nl`. Not followed: the session already holds the unit |
 | Confirm the address | `GET /afvalkalender/` | HTML whose heading names the address in the session (`Kalender: <span>Teststraat 1 A, 0000ZZ Testdorp</span>`) and `data-municipality-id` on the calendar element |
 | Read the calendar | `GET /afvalkalender.json?from=YYYY-MM-DD&till=YYYY-MM-DD` | `{ success: true, customData: { response: { garbage: [{ code, dates }], … } } }` |
+| Is a later year published? | `GET /afvalkalender.ics?year=YYYY` | `text/calendar`. An unpublished year answers with the rest of the current year instead. Only whether it holds a day in the year asked is read |
 
-The site also offers residents the calendar as a file to import (`/afvalkalender.ics`, "Importeer afvalkalender") and as a PDF. The SDK reads the JSON; the live test reads the calendar file as its oracle (see "Trusting the data").
+The site also offers residents the calendar as a file to import (`/afvalkalender.ics`, "Importeer afvalkalender") and as a PDF. The SDK reads its days from the JSON, and from the file only whether a later year is published; the live test reads the file's days as its oracle (see "Trusting the data").
 
 No code was copied from anyone; the contract here was observed directly in December 2026. Circulus publishes no API terms. Its only terms (`Algemene voorwaarden digitale verkoop`) cover distance sales; the site has no disclaimer or terms of use. `robots.txt` on `www.circulus.nl` disallows only `/icontent/`, and `mijn.circulus.nl` has none. The calendar page says the calendar is put together with care but gives no rights ("kunnen hieraan geen rechten worden ontleend"). The owner decided (December 2026) to use the public calendar as Circulus's own site does. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
 
@@ -41,7 +42,7 @@ No code was copied from anyone; the contract here was observed directly in Decem
 
 Circulus knows a home by postcode and house number. It takes no letter or addition: a number with several units answers with the list of units, and the SDK chooses the one whose letter and addition (compared together in capitals: `A2`) are exactly the ones asked for. None or several is not found. Every unit label must be written for the postcode and number asked for, or the list is unreadable.
 
-Then the calendar page must name exactly the address asked for, letter and addition included. This matters: for most addresses PDOK lists with a letter or addition, Circulus holds the bare number as one unit (in the survey, 4 of 5 with a letter and 2 of 2 with an addition), and its page then names the number without the letter. Kliko never drops a letter or addition to find a calendar, so such an address is not found. Asking for the bare number finds it.
+Then the calendar page must name exactly the address asked for, letter and addition included. This matters: Circulus sometimes holds a number PDOK lists with a letter or addition as one bare unit, and its page then names the number without the letter. In the final verification run, 27 of 61 random addresses with a letter or addition were found as typed and 34 were not (an earlier run: 41 and 20). Kliko never drops a letter or addition to find a calendar, so such an address is not found. Asking for the bare number finds it.
 
 The page also gives Circulus's number for the municipality. The collector accepts an address only if `Registry.ts` serves that municipality.
 
@@ -50,7 +51,7 @@ The address id Kliko keeps is `postcode:number:suffix` (`0000ZZ:1:A2`), built by
 ## Calendar
 
 - **Any range at once.** `from` and `till` take any dates; the answer lists the days in that range per code. Each call to `schedules` registers and confirms the address again in a new session before reading it, so the days are always those of the address asked for.
-- **Publication.** The 2027 calendars were online in December 2026. The calendar reaches into early January of the year after next. The SDK reports exactly the days Circulus lists and never extends a pattern; `calendar_known_until` in the core is the last listed pickup.
+- **Publication.** Circulus publishes a year as a whole, as the calendar file residents import (`/afvalkalender.ics?year=`); the 2027 files were online in December 2026. Its JSON runs ahead of that: in December 2026 it listed days in January 2028 for every home, and paper collections through 2029 for some, while the 2028 file was still empty. So for each year after the current one that a range touches, the SDK asks that year's file in the same session, and shows the year's days only if the file holds a day in that year. For a year it has not published, Circulus's file holds the rest of the current year instead, so any event would not do. A file that is not a calendar, or a session lost there, makes the calendar unavailable. The SDK never extends a pattern; `calendar_known_until` in the core is the last pickup shown.
 - **No `garbage`.** A home with only shared (underground) containers is answered without a `garbage` list. The session was confirmed first, so this is "no kerbside pickups", not a lost session. The nearby containers (`dumpLocations`) are not pickup days and are ignored.
 - **No session.** Without an address in the session the calendar answers `200 { success: false, flashMessage: "Er heeft zich een onverwachte fout voorgedaan" }`. That is unavailable, never an empty calendar.
 
@@ -67,13 +68,13 @@ The calendar gives only a code per stream. Each code was matched to Circulus's o
 | `KERST` | Kerstboom | `TREE` |
 | `BEST` | BEST-tas | Put out, under Circulus's name: the bag for books, electronics, toys and textiles, at the road before 7.30 ([circulus.nl/best-tas](https://www.circulus.nl/best-tas)) |
 | `BESTAFR` | BEST-tas op afroep | Check with Circulus: collected only after the resident books it |
-| `GFTAFR`, `RESTAFR` | GFT op maat, Restafval op maat | Check with Circulus: "Inzamelen op maat", where the green or grey container is emptied only after the resident registers it for a round, up to two working days ahead ([circulus.nl/bronckhorst/iom](https://www.circulus.nl/bronckhorst/iom/)) |
+| `GFTAFR`, `RESTAFR` | GFT op maat, Restafval op maat | Check with Circulus. Circulus's Bronckhorst page describes "Inzamelen op maat": at selected addresses in the outlying area the green and grey containers are emptied only after the resident registers them for a round, up to two working days ahead ([circulus.nl/bronckhorst/iom](https://www.circulus.nl/bronckhorst/iom/)). These codes were also seen in Apeldoorn and Lochem, where Circulus publishes no description; reading them the same way there is an inference |
 
 Any other code is `Unknown` under its code: Kliko says to check with Circulus and never to put something out. The live test fails on any name not mapped or listed in `KNOWN_UNMAPPED`.
 
 ## Trusting the data
 
-The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) compares every sampled home with Circulus's calendar file (`/afvalkalender.ics?year=…`), read with nothing of the SDK's: its own session, its own reading of the unit list, another endpoint and another format. Every day Kliko shows must be in the file under the name Circulus gives it, and the file must hold no other day; a file with repeat rules (`RRULE`, `EXDATE`) or an event it cannot read fails the test. This checks both the days and the code-to-type rules. Its limit: the file comes from the same collector, so it is not a second source.
+The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) compares every sampled home with Circulus's calendar file (`/afvalkalender.ics?year=…`), read with nothing of the SDK's: its own session, its own reading of the unit list, another endpoint and another format. Every day Kliko shows must be in the file under the name Circulus gives it, and the file must hold no other day; a file with repeat rules (`RRULE`, `EXDATE`) or an event it cannot read fails the test. This checks both the days and the code-to-type rules. Its limits: the file comes from the same collector, so it is not a second source; and the SDK also asks it whether a later year is published, so for that one question the two are not independent. The days themselves come from the JSON and are compared one by one.
 
 ## Registry
 

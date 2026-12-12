@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Address, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as TestClock from "effect/testing/TestClock"
 import { Circulus, collectors, Registry, Testing, toCollector } from "../src/index.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -96,6 +97,25 @@ describe("schedules", () => {
       assert.deepStrictEqual(keys(b), ["GREY"])
     }))
 
+  it.effect("shows a later year only once Circulus has published its calendar file, never the days it lists ahead", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2027, 5, 1, 10))
+      const withStreams = (streams: Readonly<Record<string, ReadonlyArray<string>>>, unpublished: ReadonlyArray<number> = [2028]) =>
+        Effect.gen(function*() {
+          const homes: Testing.FakeCirculus = [{ ...Testing.defaultHomes[0]!, streams, unpublished }]
+          const c = toCollector(Registry.registry, yield* Effect.provide(Effect.service(Circulus), Circulus.layerTest(homes)))
+          const got = yield* c.schedules({ addressId: id("0000ZZ:2:"), ...range("2027-12-01", "2028-01-31") })
+          return Arr.flatMap(got, (s) => [...s.dates])
+        })
+      // The JSON lists 2028 days, even past January, but the 2028 file is empty: only 2027 shows.
+      assert.deepStrictEqual(yield* withStreams({ GFT: ["2027-12-27", "2028-01-03", "2028-01-17"], PAP: ["2028-01-20"] }), ["2027-12-27"])
+      // Once the 2028 file is published, its days show.
+      assert.deepStrictEqual(yield* withStreams({ GFT: ["2027-12-27", "2028-01-03"] }, []), ["2027-12-27", "2028-01-03"])
+      // The current year always shows.
+      yield* TestClock.setTime(Date.UTC(2028, 0, 2, 10))
+      assert.deepStrictEqual(yield* withStreams({ GFT: ["2028-01-03"] }), ["2028-01-03"])
+    }))
+
   it.effect("a home with only shared containers has no pickups, not an error", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:4:"), ...range("2026-12-01", "2027-12-31") })
@@ -110,6 +130,7 @@ describe("schedules", () => {
 
   it.effect("keeps two households apart when asked about at once", () =>
     Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2027, 0, 1, 10))
       const homes: Testing.FakeCirculus = Arr.map(Arr.range(10, 29), (n) => ({
         postCode: "0000ZZ",
         houseNumber: n,

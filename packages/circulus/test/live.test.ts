@@ -154,7 +154,15 @@ const exportedDays = (id: string, from: string, to: string) =>
         return after.replace(/\s/g, "").toUpperCase().startsWith(postCode) && at > 0 &&
           tokens.slice(at + 1).join("").toUpperCase() === suffix
       })
-      assert.strictEqual(mine.length, 1, "the oracle finds the unit once")
+      // On failure, how many matched and the labels' shapes (letters a, digits 9): never a label.
+      const shape = (label: string) => label.replace(/[A-Za-z\u00C0-\u00FF]+/g, "a").replace(/[0-9]+/g, "9")
+      assert.strictEqual(
+        mine.length,
+        1,
+        `the oracle finds the unit once (${mine.length} of ${units.value.customData.addresses.length}: ${
+          Arr.dedupe(Arr.map(units.value.customData.addresses, (u) => shape(u.address))).slice(0, 4).join(" / ")
+        })`
+      )
       yield* client.get(`${HOST}${mine[0]?.authenticationUrl ?? ""}`)
     }
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
@@ -180,14 +188,14 @@ const exportedDays = (id: string, from: string, to: string) =>
     return Arr.dedupe(Arr.sort(Arr.filter(events, (e) => (e.split("|")[1] ?? "") >= from && (e.split("|")[1] ?? "") <= to), Order.String))
   })
 
-const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>) =>
+const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>, api: Circulus["Service"]) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== "circulus") return "elsewhere" satisfies Outcome
-    // Up to the end of next year: what the export holds.
-    const to = PlainDate.PlainDate.make(`${Number(today.slice(0, 4)) + 1}-12-31`)
+    // Past the turn of next year, where Circulus's JSON lists days its files don't hold yet.
+    const to = PlainDate.addDays(today, 400)
     const pickups = yield* calendar.pickups(at, { from: today, to })
     const shown = Arr.dedupe(Arr.sort(
       Arr.map(pickups, (p) => `${EXPORT_NAME[PickupType.key(p.type)] ?? PickupType.key(p.type)}|${p.date}`),
@@ -199,7 +207,10 @@ const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>
     const names = (pairs: ReadonlyArray<string>) => Arr.dedupe(Arr.map(pairs, (p) => p.split("|")[0] ?? ""))
     unmatched.push(
       ...Arr.map(Arr.difference(names(exported), names(shown)), (n) => `export:${n}`),
-      ...Arr.map(Arr.difference(names(shown), names(exported)), (n) => `kliko:${n}`)
+      ...Arr.map(Arr.difference(names(shown), names(exported)), (n) => `kliko:${n}`),
+      // A day that differs, as its name and year only.
+      ...Arr.map(Arr.difference(shown, exported), (p) => `extra:${p.slice(0, p.indexOf("|") + 5)}`),
+      ...Arr.map(Arr.difference(exported, shown), (p) => `missing:${p.slice(0, p.indexOf("|") + 5)}`)
     )
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const containers = Arr.filter(pickups, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
@@ -209,7 +220,14 @@ const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>
     return (Arr.some(containers, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") {
+        // The SDK's own wording of where the answer broke: fixed text, never response content.
+        return Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
+          Effect.map(() => `failed:${error.detail}`),
+          Effect.catch((e) => Effect.succeed(`failed:${error.detail} (${"issue" in e ? e.issue : e._tag})`)),
+          Effect.map((o): Outcome => `failed:${o.slice("failed:".length)}`)
+        )
+      }
       const missed: Outcome = sampled.hasSuffix ? "missedSuffix" : "missedPlain"
       return Effect.succeed<Outcome>(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : `failed:${error._tag}`)
     }),
@@ -225,9 +243,10 @@ const sample = (code: string, samples: number) =>
     const seen: Array<string> = []
     const fidelity: Array<string> = []
     const unmatched: Array<string> = []
+    const api = yield* Circulus
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched)), { concurrency: 2 })
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, api)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,

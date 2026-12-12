@@ -53,6 +53,14 @@ export interface Session {
   readonly page: Effect.Effect<string, UpstreamError>
   /** `GET /afvalkalender.json`: the session's address's days in the range. */
   readonly calendar: (from: PlainDate.PlainDate, till: PlainDate.PlainDate) => Effect.Effect<CalendarResponse, UpstreamError>
+  /**
+   * `GET /afvalkalender.ics?year=`: whether Circulus has published that year for
+   * the session's address, as its calendar file for residents to import: whether
+   * the file holds a whole day in that year. For a year it has not published,
+   * Circulus answers with the rest of the current year instead, so any event is
+   * not enough. Nothing else in the file is read.
+   */
+  readonly published: (year: number) => Effect.Effect<boolean, UpstreamError>
 }
 
 /** Opens a new session. Each call has its own cookie jar. */
@@ -171,7 +179,23 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
           "calendar",
           http.get("/afvalkalender.json", { urlParams: { from, till }, headers: { Accept: "application/json" } }),
           json(CalendarResponse, "calendar")
-        )
+        ),
+      published: (year) =>
+        run("published", http.get("/afvalkalender.ics", { urlParams: { year: String(year) }, headers: { Accept: "text/calendar" } }), (response) =>
+          response.status === 302
+            ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the session holds no address" }))
+            : response.status !== 200
+            ? Effect.fail(httpError("published", response))
+            : !contentType(response).startsWith("text/calendar")
+            ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the body is not a calendar" }))
+            : response.text.pipe(
+              Effect.mapError(() => new UpstreamDecodeError({ operation: "published", issue: "the body could not be read" })),
+              Effect.flatMap((text) =>
+                text.startsWith("BEGIN:VCALENDAR")
+                  ? Effect.succeed(text.includes(`\nDTSTART;VALUE=DATE:${year}`))
+                  : Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the body is not a calendar" }))
+              )
+            ))
     }
   })
 }
