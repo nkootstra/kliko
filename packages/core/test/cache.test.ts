@@ -136,6 +136,37 @@ describe("ResponseCache", () => {
       assert.strictEqual((yield* fake.calls).schedules, 2)
     }))
 
+  it.effect("shows a day the collector moves within 12 hours of it publishing the change", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const home = Arr.headNonEmpty(Testing.sampleEntries)
+      // The collector moves the 2027-01-02 grey pickup (a holiday shift) to 2027-01-04.
+      const moved = Arr.map(home.schedules, (s) =>
+        PickupType.key(s.type) === "GREY"
+          ? { ...s, dates: Arr.map(s.dates, (d) => d === "2027-01-02" ? PlainDate.PlainDate.make("2027-01-04") : d) }
+          : s)
+      const greyDays = yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home: at } = yield* ask
+          const grey = calendar.upcoming(at, { days: 60, types: [PickupType.Grey] }).pipe(
+            Effect.map(Arr.map((p): string => p.date))
+          )
+          const before = yield* grey
+          yield* fake.setEntries([{ ...home, schedules: moved }, ...Arr.tailNonEmpty(Testing.sampleEntries)])
+          yield* TestClock.adjust("11 hours")
+          const cachedStill = yield* grey
+          yield* TestClock.adjust("2 hours")
+          return { before, cachedStill, after: yield* grey }
+        })
+      )
+      assert.include(greyDays.before, "2027-01-02")
+      assert.include(greyDays.cachedStill, "2027-01-02")
+      assert.notInclude(greyDays.after, "2027-01-02")
+      assert.include(greyDays.after, "2027-01-04")
+    }))
+
   it.effect("refetches an address after 30 days", () =>
     Effect.gen(function*() {
       const fake = yield* Testing.makeFake()

@@ -37,6 +37,8 @@ export interface FakeCollector extends WasteCollector {
   readonly calls: Effect.Effect<{ readonly findAddresses: number; readonly schedules: number }>
   /** While down, every call fails with a transient `CollectorUnavailable`. */
   readonly setDown: (down: boolean) => Effect.Effect<void>
+  /** Publishes a new calendar, as a collector does when it moves a day for a holiday. */
+  readonly setEntries: (entries: ReadonlyArray<FakeEntry>) => Effect.Effect<void>
 }
 
 /** Every `stepDays` days from `start` through `end`. */
@@ -108,7 +110,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   const id = options.id ?? "fake"
   const name = options.name ?? "Fake Collector"
   const coverage = options.coverage ?? { served: [testMunicipality], excluded: [] }
-  const entries = options.entries ?? sampleEntries
+  const entries = yield* Ref.make(options.entries ?? sampleEntries)
   const counts = yield* Ref.make({ findAddresses: 0, schedules: 0 })
   const down = yield* Ref.make(false)
 
@@ -127,19 +129,20 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
     findAddresses: (query) =>
       Effect.gen(function*() {
         yield* guard("findAddresses")
-        const found = Arr.filter(Arr.map(entries, (entry) => entry.address), matches(query))
+        const found = Arr.filter(Arr.map(yield* Ref.get(entries), (entry) => entry.address), matches(query))
         return Arr.isReadonlyArrayNonEmpty(found) ? found : yield* notFoundFor(query)
       }),
     schedules: (query) =>
       Effect.gen(function*() {
         yield* guard("schedules")
-        return Arr.findFirst(entries, (entry) => entry.address.id === query.addressId).pipe(
+        return Arr.findFirst(yield* Ref.get(entries), (entry) => entry.address.id === query.addressId).pipe(
           Option.map((entry) => inRange(query, entry.schedules)),
           Option.getOrElse((): ReadonlyArray<PickupSchedule> => [])
         )
       }),
     calls: Ref.get(counts),
-    setDown: (value) => Ref.set(down, value)
+    setDown: (value) => Ref.set(down, value),
+    setEntries: (value) => Ref.set(entries, value)
   }
   return collector
 })
@@ -198,3 +201,14 @@ export const retryFailedOnce = <O extends string, R>(
       ? Effect.map(Effect.delay(attempt, "2 seconds"), (second): O | `flaky:${string}` =>
         second.startsWith("failed:") ? second : `flaky:${first.slice("failed:".length)}`)
       : Effect.succeed(first))
+
+/**
+ * For live checks: whether Kliko shows exactly the days a collector publishes,
+ * as `same` or `differs:<n> missing, <n> extra`. Counts only, so neither the
+ * address nor its days end up in a log.
+ */
+export const compareDays = (published: ReadonlyArray<string>, shown: ReadonlyArray<string>): string => {
+  const missing = Arr.difference(published, shown).length
+  const extra = Arr.difference(shown, published).length
+  return missing === 0 && extra === 0 ? "same" : `differs:${missing} missing, ${extra} extra`
+}

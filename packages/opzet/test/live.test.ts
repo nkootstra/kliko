@@ -27,6 +27,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet } from "../src/index.ts"
@@ -124,20 +125,70 @@ type Outcome =
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
-const classify = (deployment: Deployment.Deployment, sampled: Sampled, last: Array<string>, unknown: Array<string>, thisYear: Array<number>) =>
+const RawStream = Schema.Struct({
+  id: Schema.Number,
+  title: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  icon: Schema.optionalKey(Schema.NullOr(Schema.String))
+})
+const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldatum: Schema.String })
+
+/**
+ * The oracle: the days a deployment publishes for an address between two dates, read straight
+ * from its API with nothing of the SDK's, less the streams the registry says are no collection and
+ * any day after the deployment hands the municipality over. Kliko must show exactly these days.
+ */
+const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, from: string, to: string) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const get = <S extends Schema.Top>(path: string, schema: S) =>
+      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
+      )
+    const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
+    const isSkipped = (stream: typeof RawStream.Type) =>
+      deployment.icons[(stream.icon ?? "").trim().toLowerCase()] === "SKIP" ||
+      Arr.some(deployment.titles, (t) => t.rule === "SKIP" && (stream.title ?? "").trim().toLowerCase().startsWith(t.startsWith.toLowerCase()))
+    const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
+    const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
+    const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
+    const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
+    const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
+    const days = Arr.map(Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id)), (e) => e.ophaaldatum.slice(0, 10))
+    return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
+  })
+
+/**
+ * Dated streams seen live and left unmapped on purpose: their own text doesn't say whether they are
+ * put out or brought in. Kliko shows them as "check with your collector", never as a bin. Anything new
+ * fails the check until a rule in `Deployment.ts` covers it, decided from the stream's own text.
+ */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = ["Oud ijzer"]
+
+const classify = (
+  deployment: Deployment.Deployment,
+  sampled: Sampled,
+  last: Array<string>,
+  unknown: Array<string>,
+  thisYear: Array<number>,
+  fidelity: Array<string>
+) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // Every day the deployment publishes, and no other: compared with its raw API.
+    const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, today, to), shown))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
-    // Peel en Maas's Christmas-tree drop-off stays Unknown on purpose; it isn't a bin either.
+    // An unmapped stream is never proof of a collection either.
     const regular = Arr.filter(pickups, (p) =>
-      !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !/kerst/i.test(PickupType.key(p.type)))
+      !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
     // The last regular pickup listed: how far the calendar reaches (a date, never an address).
     last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
@@ -168,7 +219,11 @@ const sample = (deployment: Deployment.Deployment, code: string, samples: number
     const last: Array<string> = []
     const unknown: Array<string> = []
     const thisYear: Array<number> = []
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, last, unknown, thisYear)))
+    const fidelity: Array<string> = []
+    const outcomes = yield* Effect.forEach(
+      Arr.getSomes(sampled),
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, s, last, unknown, thisYear, fidelity))
+    )
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
@@ -181,6 +236,8 @@ const sample = (deployment: Deployment.Deployment, code: string, samples: number
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(unknown),
       withPickupsThisYear: thisYear.length,
+      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
       // The range of "last listed pickup" across homes: shows a calendar that stops early.
       lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
     }
@@ -199,6 +256,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
         appendFileSync(report, `${JSON.stringify({ deployment: deployment.id, code: municipality.code, ...tally })}\n`)
       }
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
+      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
     }).pipe(Effect.provide(stack)), 180_000)

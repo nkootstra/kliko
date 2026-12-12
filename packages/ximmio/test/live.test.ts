@@ -15,7 +15,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { appendFileSync } from "node:fs"
-import { Address, Calendar, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
@@ -26,6 +26,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
@@ -103,14 +104,48 @@ type Outcome =
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
-const classify = (tenant: Tenant.Tenant, sampled: Sampled) =>
+/**
+ * Dated types seen live and left unmapped on purpose: Ximmio gives no description to decide from.
+ * Avalex's GREENBASKET is probably Delft's small city-centre GFT bin, but that is not proven, so it is
+ * shown as "check with your collector". Anything new fails the check until it is mapped or added here.
+ */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = ["GREENBASKET"]
+
+const RawCalendar = Schema.Struct({
+  dataList: Schema.NullOr(Schema.Array(Schema.Struct({ pickupDates: Schema.Array(Schema.String) })))
+})
+
+/**
+ * The oracle: every day the tenant publishes for an address between two dates, read straight from
+ * Ximmio's API with nothing of the SDK's. Kliko must show exactly these days.
+ */
+const publishedDays = (tenant: Tenant.Tenant, at: Calendar.Located, from: string, to: string) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const request = yield* HttpClientRequest.post(`${tenant.host}/api/GetCalendar`).pipe(
+      HttpClientRequest.bodyJson({ companyCode: tenant.companyCode, uniqueAddressID: at.address.id, startDate: from, endDate: to })
+    )
+    const body = yield* Effect.flatMap(client.execute(request), HttpClientResponse.schemaBodyJson(RawCalendar))
+    const days = Arr.flatMap(body.dataList ?? [], (entry) => Arr.map(entry.pickupDates, (d) => d.slice(0, 10)))
+    return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
+  })
+
+const classify = (tenant: Tenant.Tenant, sampled: Sampled, unknown: Array<string>, last: Array<string>, fidelity: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== tenant.id) return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // Every day the tenant publishes, and no other: compared with its raw API.
+    const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, today, to), shown))
+    // Dated types no rule maps: Kliko can't say whether each is a bin to put out, so each must be looked at.
+    unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     if (pickups.length === 0) return "noSchedule" satisfies Outcome
+    // The last pickup listed: how far the calendar reaches (a date, never an address).
+    last.push(Arr.reduce(pickups, "", (max, p) => p.date > max ? p.date : max))
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     const year = Number(today.slice(0, 4))
@@ -131,7 +166,10 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
   Effect.gen(function*() {
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(tenant, s)))
+    const unknown: Array<string> = []
+    const last: Array<string> = []
+    const fidelity: Array<string> = []
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity)))
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
@@ -141,7 +179,11 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:"))
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(unknown),
+      lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : [],
+      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
   })
 
@@ -158,6 +200,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
         appendFileSync(report, `${JSON.stringify({ tenant: tenant.id, code: municipality.code, ...tally })}\n`)
       }
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the tenant publishes")
+      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this tenant with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
     }).pipe(Effect.provide(stack)), 180_000)

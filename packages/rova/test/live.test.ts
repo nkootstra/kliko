@@ -29,6 +29,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
@@ -112,13 +113,49 @@ const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBI
 /** Streams no rule maps, seen and accepted as shown under ROVA's own name (see VERIFICATION.md). */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = ["Medisch afval"]
 
-const classify = (sampled: Sampled, seen: Array<string>) =>
+const RawDay = Schema.Struct({ date: Schema.String })
+const RawGrip = Schema.Struct({
+  nextDate: Schema.NullOr(Schema.Struct({ date: Schema.String })),
+  fullSchedule: Schema.Array(Schema.String)
+})
+
+/**
+ * The oracle: every day ROVA publishes for an address between two dates, calendar and GRIP-wagen,
+ * read straight from its API with nothing of the SDK's. Kliko must show exactly these days.
+ */
+const publishedDays = (at: Calendar.Located, from: string, to: string) =>
+  Effect.gen(function*() {
+    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/json"))
+    )
+    const json = <S extends Schema.Top>(path: string, params: Record<string, string>, schema: S) =>
+      client.get(`https://www.rova.nl${path}`, { urlParams: params }).pipe(
+        Effect.flatMap((response) => response.status === 204 ? Effect.succeed(Option.none()) : Effect.map(HttpClientResponse.schemaBodyJson(schema)(response), Option.some))
+      )
+    const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
+    const calendarDays = yield* Effect.forEach(years, (year) =>
+      json("/api/waste-calendar/year", { postalcode: postalCode, houseNumber, addition, year: String(year) }, Schema.Array(RawDay)))
+    const grip = yield* json("/api/my-rova/grip/location", { postalCode, housenumber: houseNumber, addition, token: "" }, RawGrip)
+    const gripDays = Option.match(grip, {
+      onNone: () => [],
+      onSome: (g) => [...g.fullSchedule, ...(g.nextDate === null ? [] : [g.nextDate.date])]
+    })
+    const days = [...Arr.flatMap(Arr.getSomes(calendarDays), Arr.map((d) => d.date)), ...gripDays]
+    return Arr.dedupe(Arr.sort(Arr.filter(Arr.map(days, (d) => d.slice(0, 10)), (d) => d >= from && d <= to), Order.String))
+  })
+
+const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== "rova") return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // Every day ROVA publishes, and no other: compared with its raw API.
+    const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(at, today, to), shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only mapped bins count: a drop-off truck or an unknown stream is never proof of a collection.
     const regular = Arr.filter(pickups, (p) =>
@@ -146,9 +183,10 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 const sample = (code: string, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
+    const fidelity: Array<string> = []
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen)), { concurrency: 2 })
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
@@ -160,7 +198,9 @@ const sample = (code: string, samples: number) =>
       missedSuffix: count(outcomes, "missedSuffix"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen)
+      unknownPairs: Arr.dedupe(seen),
+      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
   })
 
@@ -178,6 +218,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const tally = yield* sample(municipality.code, yield* samplesWanted)
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days ROVA publishes")
       assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
