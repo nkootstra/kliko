@@ -57,7 +57,16 @@ A BAG check of 3 such addresses (Barneveld 2, Aa en Hunze 1) found ordinary home
 | --- | --- | --- |
 | Barneveld | 0203 | 6 of 58 sampled homes with a calendar lack 2027 (about 1 in 10) |
 | Aa en Hunze | 1680 | 2 of 54 lack 2027 (about 1 in 27) |
+| Leiderdorp | 0547 | Reverified 12 December 2026: 1 of 19 in a run of 30, then 4 of 39 in a run of 60 sampled homes with a calendar lack 2027 (about 1 in 10) |
 | Rotterdam | 0599 | Many addresses unknown to the site: 16 of 40 plain addresses not found; 21 of 49 tried had a calendar. Excluded on the owner's decision |
+
+## Reverified 12 December 2026: days and types
+
+Every served municipality, 30 homes each, then 60 for the four with one home lacking 2027: Eindhoven 0 of 35, Maasgouw 0 of 50 and Roerdalen 0 of 51 lacked it (kept); Leiderdorp 4 of 39 (left out, above).
+
+The live test now compares every sampled home's days with the page itself, read from its month sections (a different part of the page from the year lists the SDK parses) with plain regular expressions and nothing of the SDK's. Across a run of 60 homes in four municipalities and a run of 6 in all of them, 360 of 360 homes showed exactly the days on the page.
+
+It also fails on any dated `code|label` no rule covers. "KCA Wagen" (Veldhoven) is now a drop-off: the chemical-waste truck. Left as "check with your collector" because their labels don't say whether they are put out or brought in (`KNOWN_UNMAPPED` in the live test): chemical waste ("Klein chemisch afval", "KCA / dorp": a door-to-door box in some towns, a truck in others), scrap metal ("Metaal", "Oud ijzer", "Oud IJzer"), "Keukenafval", "GFT buitengebied (afroep)", "VET-goed", "Retourstoffen", "Tuinafval", "Grofvuil", "Grof Tuinafval", "Bladafval", "Papiercontainer" and "GFE".
 
 ## Candidates not added
 

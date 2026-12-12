@@ -241,6 +241,60 @@ describe("MCP server", () => {
       assert.strictEqual(next.next.type, "PAPER", "the next pickup is the next bin, not the truck")
     }).pipe(Effect.scoped))
 
+  it.effect("never tells a resident to put out a type Kliko can't classify, but does put out a declared one", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T18:00:00Z")
+      const tomorrow = [PlainDate.PlainDate.make("2026-12-11")]
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [
+            { type: PickupType.PickupType.cases.Unknown.make({ text: "Oud ijzer" }), dates: tomorrow },
+            { type: PickupType.otherKerbside("Duobak"), dates: tomorrow },
+            { type: PickupType.Paper, dates: [PlainDate.PlainDate.make("2026-12-14")] }
+          ]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      const tonight = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; dutch_name: string | null }>
+        mobile_drop_off: Array<unknown>
+        check_with_collector: Array<{ type: string; dutch_name: string | null }>
+      }
+      assert.deepStrictEqual(tonight.put_out_tonight.map((p) => [p.type, p.dutch_name]), [["Duobak", "Duobak"]])
+      assert.deepStrictEqual(tonight.check_with_collector.map((p) => [p.type, p.dutch_name]), [["Oud ijzer", null]])
+      assert.deepStrictEqual(tonight.mobile_drop_off, [])
+      const next = (yield* call(client, "get_next_pickup", address)).structuredContent as { next: { type: string } }
+      assert.strictEqual(next.next.type, "Duobak", "the next pickup is a known collection, never an unclassified one")
+    }).pipe(Effect.scoped))
+
+  it.effect("says how far a calendar is known when asked about a day past it, never that nothing is collected", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      // A collector that publishes a quarter at a time: its calendar stops at the end of March.
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [{ type: PickupType.Grey, dates: Testing.every("2026-12-11", 14, "2027-03-26") }]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      const onDate = (yield* call(client, "get_pickups_on_date", { ...address, date: "2027-04-09" })).structuredContent as {
+        pickups: Array<unknown>
+        calendar_known_until: string | null
+      }
+      assert.deepStrictEqual(onDate.pickups, [])
+      assert.strictEqual(onDate.calendar_known_until, "2027-03-19")
+      const months = (yield* call(client, "get_pickup_calendar", { ...address, months: 6 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.strictEqual(months.calendar_known_until, "2027-03-19")
+    }).pipe(Effect.scoped))
+
   it.effect("answers the other tools", () =>
     Effect.gen(function*() {
       yield* at("2027-01-01T18:00:00Z") // 19:00 in Amsterdam, the evening before the shifted grey pickup

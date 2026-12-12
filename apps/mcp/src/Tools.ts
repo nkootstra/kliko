@@ -35,7 +35,8 @@ const ToolPickup = Schema.Struct({
   weekday: Schema.String,
   type: described(
     Schema.String,
-    "GREY, GREEN, PAPER, TREE, PACKAGES, GREY_PACKAGES, BRANCHES, TEXTILE, MOBILE_DROP_OFF, or the collector's own name for another type"
+    "GREY, GREEN, PAPER, TREE, PACKAGES, GREY_PACKAGES, BRANCHES, TEXTILE, MOBILE_DROP_OFF, or the collector's own name " +
+      "for another type (a kerbside collection when dutch_name is set, otherwise one Kliko can't classify)"
   ),
   label: described(Schema.String, "What goes in that collection, in English"),
   dutch_name: described(
@@ -114,12 +115,19 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
   .annotate(Tool.OpenWorld, true)
 
 export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
-  description: "What is collected on one specific day.",
+  description:
+    "What is collected on one specific day. A day after calendar_known_until is not published yet: " +
+    "say it isn't known, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
   }),
-  success: Schema.Struct({ address: Schema.String, date: Schema.String, pickups: Schema.Array(ToolPickup) }),
+  success: Schema.Struct({
+    address: Schema.String,
+    date: Schema.String,
+    pickups: Schema.Array(ToolPickup),
+    calendar_known_until: KnownUntil
+  }),
   ...common
 }).annotate(Tool.Title, "Pickups on a date")
   .annotate(Tool.Readonly, true)
@@ -148,7 +156,9 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
   .annotate(Tool.OpenWorld, true)
 
 export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
-  description: "The full collection calendar for the coming months, grouped by month.",
+  description:
+    "The full collection calendar for the coming months, grouped by month. Months after calendar_known_until " +
+    "are not published yet, not free of pickups.",
   parameters: Schema.Struct({
     ...AddressParams,
     months: Schema.optionalKey(
@@ -159,7 +169,8 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     address: Schema.String,
     from: Schema.String,
     to: Schema.String,
-    months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) }))
+    months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) })),
+    calendar_known_until: KnownUntil
   }),
   ...common
 }).annotate(Tool.Title, "Pickup calendar")
@@ -180,6 +191,11 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
     mobile_drop_off: described(
       Schema.Array(ToolPickup),
       "Today or tomorrow, a truck parks nearby where the resident can bring waste. Not a bin to put out"
+    ),
+    check_with_collector: described(
+      Schema.Array(ToolPickup),
+      "Today or tomorrow, something the collector lists under its own name that Kliko can't classify: it may be a " +
+        "bin to put out or something to bring in. Name it as the collector does and tell the resident to check with the collector"
     )
   }),
   ...common

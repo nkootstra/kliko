@@ -9,22 +9,38 @@
  * icon differently, or one of its own, says so in its registry entry
  * (`icons`), which wins.
  *
- * A stream whose icon is in neither is `Unknown` with the stream's own title,
- * so it is shown as the collector names it, never forced into a bin type.
- * Left `Unknown` on purpose, though seen: streams that are not one household
- * bin (underground containers, two-compartment bins, the paper-and-packaging
- * "duobak"), bring-it-yourself services (Christmas trees, chemical waste,
- * scrap metal), and collections by local clubs.
+ * Besides a known type, a registry entry can say `KERBSIDE`: put out at the
+ * door, under the stream's own title, for a bin Kliko has no word for (a
+ * two-compartment bin, an old bin taken back); or `SKIP`: not a collection at
+ * all (a repair café), so it is left out. Each is decided from the stream's own
+ * description, never from its title alone.
+ *
+ * A stream whose icon is in neither table is `Unknown` with the stream's own
+ * title: shown as the collector names it, never as a bin to put out, and the
+ * live check fails until a rule covers it.
  */
 import { PickupType } from "@kliko/core"
+import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import type * as Wire from "./Wire.ts"
 
-/** Icon slug to the key of a known type. */
-export const IconMapping = Schema.Record(Schema.String, PickupType.KnownPickupTypeKey)
+/** What an icon means: a known type, a kerbside collection under its own title, or not a collection. */
+export const IconRule = Schema.Union([PickupType.KnownPickupTypeKey, Schema.Literal("KERBSIDE"), Schema.Literal("SKIP")])
+export type IconRule = typeof IconRule.Type
+
+/**
+ * A rule by the start of a stream's title (case ignored), for a deployment
+ * that gives each local club its own icon but names their streams the same
+ * way ("Oud papier huis aan huis inzameling <club>"). Icons win.
+ */
+export const TitleRule = Schema.Struct({ startsWith: Schema.NonEmptyString, rule: IconRule })
+export interface TitleRule extends Schema.Schema.Type<typeof TitleRule> {}
+
+/** Icon slug to its rule. */
+export const IconMapping = Schema.Record(Schema.String, IconRule)
 export type IconMapping = typeof IconMapping.Type
 
 /**
@@ -113,15 +129,35 @@ export const sharedIcons: IconMapping = {
   "geertruidenberg-mobiele-milieustraat": "MOBILE_DROP_OFF"
 }
 
-const known = (mapping: IconMapping, icon: string): Option.Option<PickupType.PickupType> =>
-  Option.map(Record.get(mapping, icon), PickupType.fromKey)
+const isKnownKey = Schema.is(PickupType.KnownPickupTypeKey)
 
-/** The type of a stream: its deployment's mapping, then the shared one, else `Unknown` with its title. */
-export const fromStream = (stream: Wire.Stream, icons: IconMapping): PickupType.PickupType => {
+const nameOf = (stream: Wire.Stream, icon: string): string => stream.title.trim() || icon || `stream ${stream.id}`
+
+/**
+ * The type of a stream: its deployment's rule, then the shared one, else
+ * `Unknown` with its title. `None` for a stream that is not a collection.
+ */
+export const fromStream = (
+  stream: Wire.Stream,
+  icons: IconMapping,
+  titles: ReadonlyArray<TitleRule> = []
+): Option.Option<PickupType.PickupType> => {
   const icon = (stream.icon ?? "").trim().toLowerCase()
-  return known(icons, icon).pipe(
-    Option.orElse(() => known(sharedIcons, icon)),
-    Option.getOrElse(() => PickupType.PickupType.cases.Unknown.make({ text: stream.title.trim() || icon || `stream ${stream.id}` }))
+  const title = stream.title.trim().toLowerCase()
+  return Record.get(icons, icon).pipe(
+    Option.orElse(() => Record.get(sharedIcons, icon)),
+    Option.orElse(() =>
+      Option.map(Arr.findFirst(titles, (t) => title.startsWith(t.startsWith.toLowerCase())), (t) => t.rule)
+    ),
+    Option.match({
+      onNone: () => Option.some(PickupType.PickupType.cases.Unknown.make({ text: nameOf(stream, icon) })),
+      onSome: (rule) =>
+        isKnownKey(rule)
+          ? Option.some(PickupType.fromKey(rule))
+          : rule === "KERBSIDE"
+          ? Option.some(PickupType.otherKerbside(nameOf(stream, icon)))
+          : Option.none()
+    })
   )
 }
 

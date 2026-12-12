@@ -120,7 +120,7 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "horstaandemaas", code: "1507", name: "Horst aan de Maas" }),
   municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
-  municipality({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
+  notYetPublished({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
   municipality({ id: "leudal", code: "1640", name: "Leudal" }),
   municipality({ id: "loonopzand", code: "0809", name: "Loon op Zand", website: "https://www.loonopzand.nl/afval/afvalwijzer" }),
   municipality({ id: "maasgouw", code: "1641", name: "Maasgouw" }),

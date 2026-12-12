@@ -34,6 +34,8 @@ export interface ScheduleTarget {
   readonly host: string
   /** This deployment's own icon mappings, over the shared ones. */
   readonly icons: OpzetPickupType.IconMapping
+  /** Its rules by stream title, after the icons. */
+  readonly titles: ReadonlyArray<OpzetPickupType.TitleRule>
 }
 
 export type SchedulesError = InvalidParameters | UpstreamError
@@ -57,15 +59,19 @@ export const toSchedules = (
   streams: ReadonlyArray<Wire.Stream>,
   entries: ReadonlyArray<Entry>,
   range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
-  icons: OpzetPickupType.IconMapping
+  icons: OpzetPickupType.IconMapping,
+  titles: ReadonlyArray<OpzetPickupType.TitleRule> = []
 ): ReadonlyArray<PickupSchedule> => {
-  const typeOf = (streamId: number): PickupType.PickupType =>
+  // None: a stream the registry says is not a collection (a repair café); its days are left out.
+  const typeOf = (streamId: number): Option.Option<PickupType.PickupType> =>
     Option.match(Arr.findFirst(streams, (stream) => stream.id === streamId), {
-      onSome: (stream) => OpzetPickupType.fromStream(stream, icons),
-      onNone: () => OpzetPickupType.missingStream(streamId)
+      onSome: (stream) => OpzetPickupType.fromStream(stream, icons, titles),
+      onNone: () => Option.some(OpzetPickupType.missingStream(streamId))
     })
   const inRange = Arr.filter(entries, (entry) => entry.date >= range.from && entry.date <= range.to)
-  const pickups = Arr.map(inRange, (entry) => ({ type: typeOf(entry.streamId), date: entry.date }))
+  const pickups = Arr.getSomes(
+    Arr.map(inRange, (entry) => Option.map(typeOf(entry.streamId), (type) => ({ type, date: entry.date })))
+  )
   const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
   return Arr.sort(
     Arr.map(Record.values(byType), (group): PickupSchedule => ({
@@ -113,5 +119,5 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
       )
     }
-    return toSchedules(streams, entries, query, target.icons)
+    return toSchedules(streams, entries, query, target.icons, target.titles)
   })

@@ -70,6 +70,14 @@ Totals: 328 addresses tried, 264 with 2027 pickups, **0 with pickups this year b
 
 "No schedule" means the address resolved but has no pickups at all, this year or next: no kerbside collection. It is high in Rijswijk (6 of 7), Pijnacker-Nootdorp (5 of 8), Leidschendam-Voorburg and Noordwijk (3 of 8 each). For those addresses Kliko answers "no kerbside pickups scheduled" (`calendar_known_until: null`); whether they are all flats with shared containers is not verified.
 
+## Reverified 12 December 2026
+
+Every served municipality, 30 random homes each. Besides the rule above, the live test now compares every sampled home's days with Ximmio's own answer, read with nothing of the SDK's: in a 6-home run, 193 of 193 homes showed exactly the days Ximmio publishes, none missing and none extra. It also fails on any dated type no rule maps (only Avalex's `GREENBASKET` is known and left as "check with your collector": Ximmio describes none of its types, and it is not proven to be Delft's small city-centre GFT bin).
+
+- Enschede, Haarlemmermeer and Heemstede: left out, below.
+- Oldenzaal (0173): 1 of 25 homes without 2027 in the first run; 0 of 32 in a second run of 40. Kept.
+- Leidschendam-Voorburg (1916): 1 of 19 homes, its calendar ending 28 December 2026; 0 of 19 in a second run of 40. Kept.
+
 ## Left out
 
 | Municipality | Tenant | Why |
@@ -80,6 +88,9 @@ Totals: 328 addresses tried, 264 with 2027 pickups, **0 with pickups this year b
 | Helmond (0794) | Blink | Ximmio returns every waste type on every day (over 1,100 entries per address). Helmond uses its own app. |
 | Voorschoten (0626) | Avalex | The municipality collects its own waste and has its own app. |
 | Westland (1783) | own tenant | Moved to HVC; Ximmio holds stale addresses. |
+| Enschede (0153) | Twente Milieu | 2027 published for only some addresses (12 December 2026, three runs of 30 homes: 7 of 26, 1 of 25 and 7 of 24 homes with a calendar stop around 7 January 2027). Add back once every home has 2027. |
+| Haarlemmermeer (0394) | Meerlanden | 2027 published for only some addresses (12 December 2026, 30 homes, three runs: 13 of 25, 8 of 21 and 8 of 23 stop around 12 January 2027). |
+| Heemstede (0397) | Meerlanden | 2027 published for only some addresses (12 December 2026, 30 homes: 4 of 26 stop around 15 January 2027). |
 | Buren, Culemborg, Maasdriel, Neder-Betuwe, Tiel, West Betuwe, West Maas en Waal, Zaltbommel | Avri | Data for 2025 and 2026, nothing yet for 2027. Add them back once Avri publishes 2027. |
 
 Tenants whose codes are dead everywhere (code 164): ACV, Area Reiniging, BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system). The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.

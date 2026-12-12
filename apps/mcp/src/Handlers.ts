@@ -123,9 +123,6 @@ export const chooseAddress = (
         })
     })
 
-/** A drop-off truck is not a bin to put out. */
-const DROP_OFF = PickupType.key(PickupType.MobileDropOff)
-
 const decodeDate = Schema.decodeUnknownEffect(PlainDate.PlainDate)
 
 export const HandlersLive = KlikoTools.toLayer(
@@ -159,11 +156,13 @@ export const HandlersLive = KlikoTools.toLayer(
     const knownUntil = (at: Calendar.Located) =>
       calendar.knownUntil(at).pipe(Effect.map(Option.getOrNull), Effect.catch(toFailure))
 
-    const upcoming = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
+    const upcomingTyped = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       calendar.upcoming(at, { days, types: types === undefined ? undefined : Arr.map(types, PickupType.fromKey) }).pipe(
-        Effect.map(Arr.map(toToolPickup)),
         Effect.catch(toFailure)
       )
+
+    const upcoming = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
+      Effect.map(upcomingTyped(at, days, types), Arr.map(toToolPickup))
 
     return {
       lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
@@ -185,7 +184,12 @@ export const HandlersLive = KlikoTools.toLayer(
         const today = yield* PlainDate.today()
         const types = yield* calendar.on(at, date).pipe(Effect.catch(toFailure))
         const daysFromToday = PlainDate.daysBetween(today, date)
-        return { address: label, date, pickups: Arr.map(types, (type) => toToolPickup({ date, type, daysFromToday })) }
+        return {
+          address: label,
+          date,
+          pickups: Arr.map(types, (type) => toToolPickup({ date, type, daysFromToday })),
+          calendar_known_until: yield* knownUntil(at)
+        }
       }),
 
       get_next_pickup: Effect.fn("Tools.get_next_pickup")(function*(args) {
@@ -212,20 +216,27 @@ export const HandlersLive = KlikoTools.toLayer(
           address: label,
           from: today,
           to: PlainDate.addDays(today, days),
-          months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list }))
+          months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
+          calendar_known_until: yield* knownUntil(at)
         }
       }),
 
       get_bins_to_put_out: Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
         const { at, label } = yield* resolve(args)
-        const pickups = yield* upcoming(at, 1)
-        const kerbside = Arr.filter(pickups, (p) => p.type !== DROP_OFF)
+        const pickups = yield* upcomingTyped(at, 1)
+        const where = (keep: (type: PickupType.PickupType) => boolean, day?: number) =>
+          Arr.map(
+            Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
+            toToolPickup
+          )
         return {
           address: label,
           today: yield* PlainDate.today(),
-          put_out_tonight: Arr.filter(kerbside, (p) => p.days_from_today === 1),
-          collected_today: Arr.filter(kerbside, (p) => p.days_from_today === 0),
-          mobile_drop_off: Arr.filter(pickups, (p) => p.type === DROP_OFF)
+          // Only what is known to go out at the door: never a drop-off truck, never an unmapped type.
+          put_out_tonight: where(PickupType.isKerbside, 1),
+          collected_today: where(PickupType.isKerbside, 0),
+          mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
+          check_with_collector: where(PickupType.isUnverified)
         }
       })
     }

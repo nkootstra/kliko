@@ -17,7 +17,7 @@
 import { Municipality, PlainDate } from "@kliko/core"
 import type * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
-import { IconMapping } from "./schemas/PickupType.ts"
+import { IconMapping, TitleRule } from "./schemas/PickupType.ts"
 
 /** An https origin: scheme and host, no path, no trailing slash. */
 export const Host = Schema.String.check(
@@ -56,6 +56,8 @@ export const Deployment = Schema.Struct({
   handovers: Schema.Array(Handover),
   /** This deployment's own stream icons, over the shared table in `schemas/PickupType.ts`. */
   icons: IconMapping,
+  /** Its rules by stream title, after the icons (see `TitleRule`). */
+  titles: Schema.Array(TitleRule),
   /** Public pages that show this deployment's calendar at this host. */
   sources: Schema.NonEmptyArray(HttpsUrl)
 })
@@ -84,6 +86,7 @@ const own = (fields: {
   readonly excluded?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly reason: string }>
   readonly handovers?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly lastDay: string; readonly to: string }>
   readonly icons?: IconMapping
+  readonly titles?: ReadonlyArray<TitleRule>
   readonly website?: string
 }) =>
   deployment({
@@ -96,6 +99,7 @@ const own = (fields: {
     excluded: fields.excluded ?? [],
     handovers: fields.handovers ?? [],
     icons: fields.icons ?? {},
+    titles: fields.titles ?? [],
     sources: [fields.website ?? fields.host]
   })
 
@@ -206,13 +210,20 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "alphenaandenrijn",
     name: "Gemeente Alphen aan den Rijn",
     host: "https://afvalkalender.alphenaandenrijn.nl",
-    served: [m("0484", "Alphen aan den Rijn")]
+    served: [m("0484", "Alphen aan den Rijn")],
+    // Each stream's own text, checked 2026-12-12: the Mobiele Milieustraat is a truck residents bring
+    // small bulky waste to; an underground residual-waste container is emptied on its days, but there is
+    // nothing for the resident to put out, so those days are left out.
+    icons: { "busje": "MOBILE_DROP_OFF", "container-ondergronds-rest": "SKIP" }
   }),
   own({
     id: "cranendonck",
     name: "Gemeente Cranendonck",
     host: "https://afvalkalender.cranendonck.nl",
-    served: [m("1706", "Cranendonck")]
+    served: [m("1706", "Cranendonck")],
+    // "Papier door <club> om 18.00 uur": paper collected at the door in the resident's area from that
+    // hour (each stream's own text, checked 2026-12-12); one icon per start time.
+    titles: [{ startsWith: "Papier door ", rule: "PAPER" }]
   }),
   own({
     id: "lingewaard",
@@ -234,7 +245,11 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "peelenmaas",
     name: "Gemeente Peel en Maas",
     host: "https://afvalkalender.peelenmaas.nl",
-    served: [m("1894", "Peel en Maas")]
+    served: [m("1894", "Peel en Maas")],
+    // Each stream's own text, checked 2026-12-12: chemical waste goes to the chemokar on its days, and
+    // Christmas trees to collection points; both are brought, not put out. "Oud ijzer" (icon `gpem-ijzer`)
+    // stays unmapped: its text doesn't say whether clubs collect it at the door.
+    icons: { "gpem-kca": "MOBILE_DROP_OFF", "gpem-kerstboom": "MOBILE_DROP_OFF" }
   }),
   own({
     id: "prezero",
@@ -246,9 +261,9 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     handovers: [{ municipality: m("0202", "Arnhem"), lastDay: "2027-06-30", to: "ROVA" }],
     // Arnhem's "De Milieubak" is a vehicle that parks in each neighbourhood a few times a year for
     // residents to bring small bulky waste: a drop-off, not a bin (PreZero's own stream text, checked
-    // 2026-12-12). "Inleveren citybin" (icon `kca-logo`) stays unmapped on purpose: residents put their
-    // old 40-litre citybin out at the road on that day to be taken away, so it is something to put out.
-    icons: { "suez-transport": "MOBILE_DROP_OFF" },
+    // 2026-12-12). "Inleveren citybin" (icon `kca-logo`): residents put their old 40-litre citybin out at
+    // the road on that day to be taken away, so it is put out, under PreZero's own name.
+    icons: { "suez-transport": "MOBILE_DROP_OFF", "kca-logo": "KERBSIDE" },
     excluded: [
       {
         municipality: m("0352", "Wijk bij Duurstede"),
@@ -279,7 +294,9 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "spaarnelanden",
     name: "Spaarnelanden",
     host: "https://afvalwijzer.spaarnelanden.nl",
-    served: [m("0392", "Haarlem"), m("0473", "Zandvoort")]
+    served: [m("0392", "Haarlem"), m("0473", "Zandvoort")],
+    // The duobak: one bin at the door with two compartments, packaging and paper. Put out, under its own name.
+    icons: { "duocontainer-line": "KERBSIDE" }
   }),
   own({
     id: "sudwestfryslan",
@@ -340,6 +357,9 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1714", "Sluis"),
       m("0716", "Tholen")
     ],
+    // Outside the towns, one side-loader empties a two-compartment bin: GFT+E with paper, packaging or
+    // residual waste (each stream's own text, checked 2026-12-12). Put out, under ZRD's own name.
+    icons: { "kliko gft papier": "KERBSIDE", "kliko gft plastic": "KERBSIDE", "kliko gft rest": "KERBSIDE" },
     excluded: [
       { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
       { municipality: m("0654", "Borsele"), reason: `${noCalendars("ZRD")} Ask the municipality of Borsele.` },
@@ -376,13 +396,22 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "geertruidenberg",
     name: "Gemeente Geertruidenberg",
     host: "https://afval.geertruidenberg.nl",
-    served: [m("0779", "Geertruidenberg")]
+    served: [m("0779", "Geertruidenberg")],
+    // The Repair Café's monthly Saturday is listed with the collections; it isn't one.
+    icons: { "geertruidenberg-repairshop": "SKIP" }
   }),
   own({
     id: "offalkalinder",
     name: "Ôffalkalinder",
     host: "https://offalkalinder.nl",
-    served: [m("1891", "Dantumadiel"), m("1970", "Noardeast-Fryslân")]
+    served: [m("1891", "Dantumadiel"), m("1970", "Noardeast-Fryslân")],
+    // Local clubs collect paper, each under its own icon but named the same way (their own texts, checked
+    // 2026-12-12): "huis aan huis" puts it out at the street on the day; "brengcontainer" is a container
+    // residents bring it to on the listed days.
+    titles: [
+      { startsWith: "Oud papier huis aan huis", rule: "PAPER" },
+      { startsWith: "Oud papier brengcontainer", rule: "MOBILE_DROP_OFF" }
+    ]
   }),
   own({
     id: "saver",

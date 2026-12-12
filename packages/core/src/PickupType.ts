@@ -21,6 +21,13 @@ export const PickupType = Schema.TaggedUnion({
   Textile: {},
   /** Not a bin: a truck that parks nearby on this day, where you bring waste yourself. */
   MobileDropOff: {},
+  /**
+   * Collected at the door under the collector's own name, for a kind Kliko has
+   * no word for (a two-compartment bin, an old bin taken back). Only a registry
+   * declares one, from the collector's own description; it is never guessed.
+   */
+  OtherKerbside: { text: Schema.String },
+  /** Not mapped: Kliko doesn't know whether it is put out or brought in. */
   Unknown: { text: Schema.String }
 })
 export type PickupType = typeof PickupType.Type
@@ -69,6 +76,9 @@ export const fromText = (text: string): PickupType => {
   return isKnownKey(normalized) ? byText[normalized] : PickupType.cases.Unknown.make({ text: normalized })
 }
 
+/** A kerbside collection under the collector's own name (see `OtherKerbside`). */
+export const otherKerbside = (text: string): PickupType => PickupType.cases.OtherKerbside.make({ text })
+
 /** The known type for a key. */
 export const fromKey = (key: KnownPickupTypeKey): PickupType => byText[key]
 
@@ -110,14 +120,24 @@ export const label = (type: PickupType): PickupTypeLabel =>
       en: "mobile drop-off point nearby: bring your waste to the truck, nothing is picked up at the door",
       nl: "mobiel inzamelpunt"
     }),
-    Unknown: ({ text }) => ({ key: text, en: `another collection (the collector calls it ${text})`, nl: null })
+    OtherKerbside: ({ text }) => ({ key: text, en: `${text}: collected at the door, put it out like a bin`, nl: text }),
+    Unknown: ({ text }) => ({
+      key: text,
+      en: `another collection the collector calls ${text}: Kliko doesn't know whether to put it out or bring it in`,
+      nl: null
+    })
   })
 
 /**
  * Whether the type is a kerbside collection: something you put out at the
- * door. A mobile drop-off point is not; you take your waste to it.
+ * door. A mobile drop-off point is not; you take your waste to it. Neither is
+ * an unmapped type: Kliko doesn't know, so it never says to put one out.
  */
-export const isKerbside = (type: PickupType): boolean => !PickupType.guards.MobileDropOff(type)
+export const isKerbside = (type: PickupType): boolean =>
+  !PickupType.guards.MobileDropOff(type) && !PickupType.guards.Unknown(type)
+
+/** Unmapped: neither a bin nor a drop-off as far as Kliko knows, so never "put it out". */
+export const isUnverified = (type: PickupType): boolean => PickupType.guards.Unknown(type)
 
 /** Whether two types are the same kind (unknown types compare by text). */
 export const equals = (a: PickupType, b: PickupType): boolean => key(a) === key(b)

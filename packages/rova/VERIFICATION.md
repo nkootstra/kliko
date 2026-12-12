@@ -93,3 +93,7 @@ Sources: [ROVA annual report 2025](https://jaarverslag.rova.nl/jaarverslag-rova-
 ## Not ROVA
 
 None of 4 random addresses in each of 35 neighbouring municipalities was known at ROVA.
+
+## Days, compared with ROVA's own answer (12 December 2026)
+
+The live test now compares every sampled home's days with ROVA's calendar and GRIP endpoints, read without the SDK. In a run of 6 homes per municipality, all 28 tests passed and 102 of 102 homes showed exactly the days ROVA publishes, GRIP-wagen stops included.
