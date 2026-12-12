@@ -26,6 +26,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
@@ -120,30 +121,88 @@ type Outcome =
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
 /**
+ * Dated types seen live and left unmapped on purpose: their labels don't say whether they are
+ * collected at the door or brought in (chemical waste is a door-to-door box in some towns and a truck
+ * in others). Kliko shows them as "check with your collector", never as a bin. Anything new fails the
+ * check until it is mapped from the collector's own text or added here.
+ */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = [
+  "kca|Klein chemisch afval",
+  "kca|KCA / dorp",
+  "keukenafval|Keukenafval",
+  "keukenafval|GFT buitengebied (afroep)",
+  "keukenafval|VET-goed",
+  "metaal|Metaal",
+  "blik|Oud ijzer",
+  "dhm|Retourstoffen",
+  "takken|Tuinafval",
+  "grofvuil|Grofvuil",
+  "tuinafval|Grof Tuinafval",
+  "reinigencontainers|Bladafval",
+  "papiercont|Papiercontainer",
+  "metaal|Oud IJzer",
+  "restgft|GFE"
+]
+
+/**
  * The `code|label` pairs on an address's page that no rule covers. The id is
  * the page path; the page is read again here (test only) because the
  * calendar keeps the label, not the code.
  */
-const unknownPairs = (entry: Registry.Entry, id: string) =>
-  Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const html = yield* Effect.flatMap(client.get(`${MijnAfvalwijzerConfig.HOST}${id}`), (r) => r.text)
-    const page = yield* Schema.decodeEffect(Page.PageFromHtml)(html)
-    return Arr.dedupe(Arr.flatMap(page.entries, (e) =>
-      Option.match(MawPickupType.fromEntry(e, entry.types), {
-        onNone: () => [],
-        onSome: (type) => PickupType.PickupType.guards.Unknown(type) ? [`${e.code}|${e.label}`] : []
-      })))
-  }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+const unknownPairs = (entry: Registry.Entry, html: string) =>
+  Schema.decodeEffect(Page.PageFromHtml)(html).pipe(
+    Effect.map((page) =>
+      Arr.dedupe(Arr.flatMap(page.entries, (e) =>
+        Option.match(MawPickupType.fromEntry(e, entry.types), {
+          onNone: () => [],
+          onSome: (type) => PickupType.PickupType.guards.Unknown(type) ? [`${e.code}|${e.label}`] : []
+        })))
+    ),
+    Effect.orElseSucceed((): ReadonlyArray<string> => [])
+  )
 
-const classify = (deployment: Registry.Entry, sampled: Sampled, seen: Array<string>) =>
+const MONTH_NUMBER: Readonly<Record<string, string>> = {
+  januari: "01", februari: "02", maart: "03", april: "04", mei: "05", juni: "06",
+  juli: "07", augustus: "08", september: "09", oktober: "10", november: "11", december: "12"
+}
+
+const unescape = (text: string) => text.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/&quot;/g, "\"")
+
+/**
+ * The oracle: every day the page shows, read from its month sections (`id="january-2027"`), a
+ * different part of the page from the year lists the SDK parses, with plain regular expressions and
+ * nothing of the SDK's. Entries the registry says are no collection are left out. Kliko must show
+ * exactly these days.
+ */
+const pageDays = (entry: Registry.Entry, html: string, from: string, to: string): ReadonlyArray<string> => {
+  const sections = html.split(/<div id="[a-z]+-(?=\d{4}")/).slice(1)
+  const days = Arr.flatMap(sections, (section) => {
+    const year = section.slice(0, 4)
+    const items = [...section.matchAll(/href="#waste-([^"]*)"[^>]*?title="([^"]*)"[\s\S]*?class="span-line-break">\s*[a-z]+\s+(\d{1,2})\s+([a-z]+)\s*</g)]
+    return Arr.flatMap(items, ([, code = "", label = "", day = "", month = ""]) => {
+      const skipped = Option.getOrUndefined(MawPickupType.ruleFor({ code, label: unescape(label) }, entry.types)) === "SKIP"
+      const number = MONTH_NUMBER[month]
+      return skipped || number === undefined ? [] : [`${year}-${number}-${day.padStart(2, "0")}`]
+    })
+  })
+  return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
+}
+
+const classify = (deployment: Registry.Entry, sampled: Sampled, seen: Array<string>, fidelity: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
-    seen.push(...(yield* unknownPairs(deployment, at.address.id)))
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // The page is read again here (test only): for the codes no rule covers, and as the oracle.
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const html = yield* Effect.flatMap(client.get(`${MijnAfvalwijzerConfig.HOST}${at.address.id}`), (r) => r.text)
+    seen.push(...(yield* unknownPairs(deployment, html)))
+    // Every day the page shows, and no other.
+    const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
+    fidelity.push(CoreTesting.compareDays(pageDays(deployment, html, today, to), shown))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // An Unknown type is never proof of a collection: only mapped bins count.
@@ -175,7 +234,8 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const seen: Array<string> = []
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen)), { concurrency: 2 })
+    const fidelity: Array<string> = []
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
@@ -187,7 +247,9 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       missedSuffix: count(outcomes, "missedSuffix"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen)
+      unknownPairs: Arr.dedupe(seen),
+      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
   })
 
@@ -204,6 +266,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
         appendFileSync(report, `${JSON.stringify({ entry: deployment.id, code: municipality.code, ...tally })}\n`)
       }
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
+      assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
