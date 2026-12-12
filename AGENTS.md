@@ -12,7 +12,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - `apps/mcp`: the Worker, which serves the MCP server. It talks only to `Calendar`; `Collectors.ts` lists every platform's collectors and SDK layers.
 - `alchemy.run.ts`: the Alchemy v2 stack, with the Worker, KV, rate limit, secrets and domain.
 - `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
-- `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup.
+- `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup, and the nightly live check (`live.yml`), whose public log shows only pass/fail per municipality and counts (`scripts/live-summary.ts`).
 - `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
 - `scripts/coverage.ts`: rewrites the README coverage list from every provider registry (`bun run coverage`); `apps/mcp/test/coverage.test.ts` fails when they differ.
 - `INSTALL.md`: instructions an agent follows to connect a client to the public server. Keep its commands in step with "Connecting a client" in the README.

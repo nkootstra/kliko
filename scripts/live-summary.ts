@@ -1,0 +1,49 @@
+/**
+ * Summarises a nightly live run for a public log: which municipalities passed,
+ * and per municipality only counts. Reads vitest's JSON results and the live
+ * tests' `KLIKO_LIVE_REPORT` lines; never prints a failure message, because one
+ * could quote an address.
+ *
+ *   bun scripts/live-summary.ts <vitest-results.json> <report.jsonl>
+ *
+ * Writes Markdown to stdout and exits 1 when any live test failed or none ran.
+ */
+import { existsSync, readFileSync } from "node:fs"
+
+const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
+
+interface Assertion { readonly fullName: string; readonly status: string }
+interface Results { readonly testResults?: ReadonlyArray<{ readonly name: string; readonly assertionResults: ReadonlyArray<Assertion> }> }
+
+/** Anything that could be part of an address goes: digits and postcode-like runs. */
+const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
+
+const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}
+const tests = (results.testResults ?? [])
+  .filter((file) => file.name.endsWith("live.test.ts"))
+  .flatMap((file) => file.assertionResults.map((a) => ({ package: file.name.split("/packages/")[1]?.split("/")[0] ?? "?", ...a })))
+const ran = tests.filter((t) => t.status === "passed" || t.status === "failed")
+const failed = ran.filter((t) => t.status === "failed")
+
+const lines = existsSync(reportPath) ? readFileSync(reportPath, "utf8").split("\n").filter((l) => l.trim() !== "") : []
+const reports = lines.map((l) => JSON.parse(l) as Record<string, unknown>)
+const count = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? String(r[k]) : "")
+
+const out: Array<string> = []
+out.push(`# Live check: ${failed.length === 0 && ran.length > 0 ? "passed" : "FAILED"}`, "")
+out.push(`${ran.length - failed.length} of ${ran.length} live tests passed. Counts only; no address is ever printed.`, "")
+if (failed.length > 0) {
+  out.push("## Failed", "", ...failed.map((t) => `- ${t.package}: ${scrub(t.fullName)}`), "")
+}
+if (reports.length > 0) {
+  out.push("## Counts per municipality", "")
+  out.push("| Entry | CBS | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Failures |")
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+  for (const r of reports) {
+    const notFound = ["missed", "missedPlain", "missedSuffix"].reduce((n, k) => n + (typeof r[k] === "number" ? (r[k] as number) : 0), 0)
+    const failures = Array.isArray(r["failed"]) ? r["failed"].map((f) => scrub(String(f))).join(", ") : ""
+    out.push(`| ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))} | ${String(r["code"] ?? "")} | ${count(r, "tried")} | ${count(r, "nextYear")} | ${count(r, "thisYearOnly")} | ${count(r, "noSchedule")} | ${notFound} | ${count(r, "elsewhere")} | ${failures} |`)
+  }
+}
+console.log(out.join("\n"))
+process.exit(failed.length === 0 && ran.length > 0 ? 0 : 1)

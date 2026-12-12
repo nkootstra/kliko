@@ -1,0 +1,48 @@
+# Nightly canary: asks every provider about random addresses in each served
+# municipality, so an upstream change (MijnAfvalwijzer's page markup above all)
+# shows up here before users notice it.
+#
+# Privacy: this repository and its logs are public. Addresses are drawn at random
+# from PDOK's public register at run time and never stored or uploaded. All test
+# output goes to /dev/null, since a failure message could quote an address; the
+# log and job summary show only which municipalities passed, and counts. No
+# secrets are used, and KLIKO_LIVE_POSTCODE (a personal address) is never set.
+name: Live check
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC, quiet for the upstream sites
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Run the live tests (output discarded)
+        env:
+          KLIKO_LIVE: "1"
+          KLIKO_LIVE_SAMPLES: "6"
+          KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
+        # Failures are reported by the next step; this one must never print.
+        run: |
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer \
+            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
+      - name: Summarise (counts only)
+        run: |
+          bun scripts/live-summary.ts "$RUNNER_TEMP/live-results.json" "$RUNNER_TEMP/live-report.jsonl" > "$RUNNER_TEMP/summary.md" && status=0 || status=$?
+          cat "$RUNNER_TEMP/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $status
