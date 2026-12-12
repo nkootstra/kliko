@@ -5,6 +5,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
+import { Circulus, Coverage as CirculusCoverage } from "@kliko/circulus"
 import { Calendar, CoverageReport, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import { Coverage as MawCoverage, MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
 import { Coverage as OpzetCoverage, Opzet } from "@kliko/opzet"
@@ -16,10 +17,10 @@ import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Collectors from "../src/Collectors.ts"
 
-const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries]
+const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries, ...CirculusCoverage.entries]
 
 const production = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest())),
+  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest())),
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Testing.layerLocator())
 )

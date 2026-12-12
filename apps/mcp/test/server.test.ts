@@ -425,6 +425,36 @@ describe("MCP server", () => {
       )
     }).pipe(Effect.scoped))
 
+  it.effect("answers every tool for a Circulus address, and says to check with Circulus for a collection on request", () =>
+    Effect.gen(function*() {
+      yield* at("2027-02-09T18:00:00Z") // 19:00 in Amsterdam, the evening before a BEST-tas on request
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0008ZZ", house_number: 1 }
+      const lookup = yield* call(client, "lookup_address", address)
+      assert.strictEqual((lookup.structuredContent as { address: { collector: string } }).address.collector, "Circulus")
+      const tonight = yield* call(client, "get_bins_to_put_out", address)
+      const bins = tonight.structuredContent as { put_out_tonight: Array<{ type: string }>; check_with_collector: Array<{ type: string }> }
+      // Tomorrow only the bag on request is listed: nothing goes out tonight, and Circulus is the one to ask.
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.check_with_collector.map((p) => p.type), ["BEST-tas op afroep"])
+      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_upcoming_pickups"]) {
+        assert.isFalse((yield* call(client, tool, address)).isError ?? false, tool)
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("shows each Circulus unit its own calendar, and refuses the bare number of a building with units", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const client = yield* connect(yield* serve())
+      const days = (input: object) =>
+        Effect.map(call(client, "get_upcoming_pickups", { postcode: "0008ZZ", house_number: 2, days: 30, ...input }), (r) =>
+          (r.structuredContent as { pickups: Array<{ date: string; type: string }> }).pickups.map((p) => `${p.date} ${p.type}`))
+      assert.deepStrictEqual(yield* days({ house_letter: "A" }), ["2027-01-11 GREEN"])
+      assert.deepStrictEqual(yield* days({ house_letter: "b" }), ["2027-01-12 GREY"])
+      const bare = yield* call(client, "lookup_address", { postcode: "0008ZZ", house_number: 2 })
+      assert.isTrue(bare.isError ?? false)
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")

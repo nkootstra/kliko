@@ -8,6 +8,7 @@ updates:
       - "/packages/mijnafvalwijzer"
       - "/packages/pdok"
       - "/packages/rova"
+      - "/packages/circulus"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
