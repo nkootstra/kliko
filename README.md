@@ -71,7 +71,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 166 municipalities through 67 collectors on 3 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31), last verified on 2026-12-11, 2026-12-12.
+Kliko answers for 167 municipalities through 68 collectors on 3 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32), last verified on 2026-12-11, 2026-12-12.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -145,9 +145,10 @@ Kliko answers for 166 municipalities through 67 collectors on 3 platforms (Ximmi
 | Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Hulst | [ZRD](https://zrd.nl) | Opzet |
 | Kaag en Braassem | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Kampen | [Gemeente Kampen](https://www.kampen.nl/ophaaldagen-afval-afvalwijzer) | MijnAfvalwijzer |
+| Kampen | [Gemeente Kampen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Kapelle | [ZRD](https://zrd.nl) | Opzet |
 | Katwijk | [Gemeente Katwijk](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Koggenland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -199,7 +200,6 @@ Kliko answers for 166 municipalities through 67 collectors on 3 platforms (Ximmi
 | Rijswijk | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Roerdalen | [Gemeente Roerdalen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Roosendaal | [Saver](https://saver.nl) | Opzet |
-| Rotterdam | [Gemeente Rotterdam](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Rucphen | [Saver](https://saver.nl) | Opzet |
 | Schagen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Schouwen-Duiveland | [Gemeente Schouwen-Duiveland](https://afvalkalender.schouwen-duiveland.nl) | Opzet |
@@ -225,6 +225,7 @@ Kliko answers for 166 municipalities through 67 collectors on 3 platforms (Ximmi
 | Vlissingen | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | Opzet |
 | Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
 | Vught | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Waalwijk | [Gemeente Waalwijk](https://www.waalwijk.nl/afvalwijzer) | MijnAfvalwijzer |
 | Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Waterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -256,7 +257,6 @@ Left out, though the collector uses the same system:
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |
 | Helmond | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. Helmond has its own calendar at https://www.helmond.nl. |
 | Hilversum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
-| Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | Horst aan de Maas has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Huizen | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Laren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | The municipality of Middelburg has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalwijzer.middelburgvlissingen.nl. |
@@ -264,13 +264,13 @@ Left out, though the collector uses the same system:
 | Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalstoffendienst.nl. |
 | Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Cyclus's API has no calendar for most addresses in Duivendrecht (checked 2026-12-12), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender. |
 | Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Ridderkerk. |
+| Rotterdam | [Gemeente Rotterdam](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer does not know many Rotterdam addresses, so Kliko leaves Rotterdam out (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Steenbergen | [Saver](https://saver.nl) | Saver has published the 2027 Steenbergen calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
 | Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
 | Venray | [Gemeente Venray](https://afvalkalender.venray.nl) | The municipality of Venray has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.venray.nl. |
 | Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | The municipality of Waalre has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.waalre.nl. |
-| Waalwijk | [Gemeente Waalwijk](https://www.mijnafvalwijzer.nl) | Waalwijk has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelwijzer.prezero.nl. |
 | Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
@@ -618,7 +618,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
 - **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, any collector or PDOK, and can break if they change their APIs.
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
-- **House letters and additions on MijnAfvalwijzer.** The site doesn't know every unit by its letter or addition, and Kliko never drops one to find a calendar, so such addresses are more often "not found" there.
+- **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.

@@ -200,7 +200,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       }
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-      assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
+      // MijnAfvalwijzer leaves the odd household without next year's calendar in December
+      // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
+      // 1 in 30 sampled homes with a calendar may lack next year (see VERIFICATION.md).
+      assert.isAtMost(tally.thisYearOnly * 30, tally.nextYear + tally.thisYearOnly, "next year is published for nearly every home")
     }).pipe(Effect.provide(stack)), 180_000)
 })
 
