@@ -150,7 +150,8 @@ const exportedDays = (id: string, from: string, to: string) =>
       const mine = Arr.filter(units.value.customData.addresses, (u) => {
         const [before = "", after = ""] = u.address.split(",")
         const tokens = before.trim().split(/\s+/)
-        const at = tokens.lastIndexOf(houseNumber)
+        // The first such token after the street: an addition can repeat the number ("Teststraat 12 A 12").
+        const at = tokens.indexOf(houseNumber, 1)
         return after.replace(/\s/g, "").toUpperCase().startsWith(postCode) && at > 0 &&
           tokens.slice(at + 1).join("").toUpperCase() === suffix
       })
@@ -233,7 +234,7 @@ const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>
     }),
     // An assertion in the oracle is a defect: counted by its own message, never the address.
     Effect.catchDefect((defect): Effect.Effect<Outcome> =>
-      Effect.succeed<Outcome>(`failed:oracle ${defect instanceof Error ? defect.message.split(":")[0] ?? "" : "defect"}`))
+      Effect.succeed<Outcome>(`failed:oracle ${defect instanceof Error ? defect.message.split(": expected")[0] ?? "" : "defect"}`))
   )
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length

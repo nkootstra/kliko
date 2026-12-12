@@ -20,7 +20,9 @@ import type * as Cookies from "effect/http/Cookies"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import type * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
@@ -124,19 +126,17 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
   /** One request: transport failures typed, a timeout per attempt, transient failures retried. */
   const run = <A>(
     operation: string,
-    send: Effect.Effect<HttpClientResponse.HttpClientResponse, unknown>,
+    send: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError | HttpBody.HttpBodyError>,
     read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, UpstreamError>
   ): Effect.Effect<A, UpstreamError> => {
     const timedOut = () =>
       new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
     return send.pipe(
-      Effect.mapError((error) =>
-        new TransportError({
-          operation,
-          reason: "network",
-          detail: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "request failed"
-        })
-      ),
+      Effect.catchTags({
+        HttpClientError: (error) => Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag })),
+        // The SDK's own body (postcode and number) could not be encoded: never sent, nothing to retry.
+        HttpBodyError: () => Effect.fail(new UpstreamDecodeError({ operation, issue: "the request body could not be encoded" }))
+      }),
       Effect.flatMap(read),
       Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
       Effect.tapError((error) =>

@@ -24,6 +24,8 @@ export interface Unit extends Schema.Schema.Type<typeof Unit> {}
 
 /** The number has several units: the session holds none until one is chosen. */
 export const Several = Schema.Struct({
+  /** Not on the wire: filled in on decoding, so the answer is a tagged union. */
+  _tag: Schema.tagDefaultOmit("Several"),
   success: Schema.Literal(true),
   customData: Schema.Struct({ addresses: Schema.NonEmptyArray(Unit) })
 })
@@ -31,23 +33,27 @@ export interface Several extends Schema.Schema.Type<typeof Several> {}
 
 /** The number has one unit, now in the session. Its letter or addition is never given here. */
 export const One = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("One"),
   success: Schema.Literal(true),
   customData: Schema.Struct({
     /** The municipality's name, as Circulus writes it. */
-    municipality: Schema.String
+    municipality: Schema.String,
+    /** The street, which the calendar page must name too. */
+    street: Schema.String
   })
 })
 export interface One extends Schema.Schema.Type<typeof One> {}
 
 /** Not found, or anything else Circulus refused. Only {@link UNKNOWN_ADDRESS_MESSAGE} means not found. */
 export const Refused = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("Refused"),
   success: Schema.Literal(false),
   flashMessage: Schema.String
 })
 export interface Refused extends Schema.Schema.Type<typeof Refused> {}
 
 /** `POST /register/zipcode.json`: several units first, as their answer also succeeds. */
-export const RegisterResponse = Schema.Union([Several, One, Refused])
+export const RegisterResponse = Schema.Union([Several, One, Refused]).pipe(Schema.toTaggedUnion("_tag"))
 export type RegisterResponse = typeof RegisterResponse.Type
 
 /** One stream of the calendar: Circulus's code (`REST`, `GFT`) and its days. No name is given. */

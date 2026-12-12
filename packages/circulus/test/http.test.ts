@@ -102,7 +102,7 @@ const run = (
 
 const page = (heading: string, municipalityId = 2) =>
   `<h3>Kalender: <span>${heading}</span></h3><div id="waste-calendar" data-municipality-id="${municipalityId}"></div>`
-const one = { success: true, flashMessage: "", customData: { municipality: "Apeldoorn", arisId: "secret-aris" } }
+const one = { success: true, flashMessage: "", customData: { municipality: "Apeldoorn", street: "Teststraat", arisId: "secret-aris" } }
 
 describe("requests", () => {
   it.effect("go only to the fixed host, with the SDK's user agent, no redirects and no tracing", () =>
@@ -174,7 +174,15 @@ describe("answers", () => {
 
   it.effect("a page naming another address, or none, is unavailable, never another home's calendar", () =>
     Effect.gen(function*() {
-      for (const body of [page("Anderestraat 7, 0000ZZ Testdorp"), page("Teststraat 2, 0000ZY Testdorp"), "<html>Log in</html>"]) {
+      for (
+        const body of [
+          page("Anderestraat 7, 0000ZZ Testdorp"),
+          page("Teststraat 2, 0000ZY Testdorp"),
+          // Number 1 with addition 2 reads as number 2 on "Teststraat 1": the street gives it away.
+          page("Teststraat 1 2, 0000ZZ Testdorp"),
+          "<html>Log in</html>"
+        ]
+      ) {
         const { result } = yield* run((n) => n === 1 ? { json: one } : { text: body })
         assert.match(result, /^unavailable\(lasting\): page: unreadable response/)
       }
