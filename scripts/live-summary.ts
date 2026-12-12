@@ -45,5 +45,16 @@ if (reports.length > 0) {
     out.push(`| ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))} | ${String(r["code"] ?? "")} | ${count(r, "tried")} | ${count(r, "nextYear")} | ${count(r, "thisYearOnly")} | ${count(r, "noSchedule")} | ${notFound} | ${count(r, "elsewhere")} | ${failures} |`)
   }
 }
+const unmapped = new Map<string, number>()
+for (const r of reports) {
+  for (const pair of Array.isArray(r["unknownPairs"]) ? r["unknownPairs"] : []) {
+    unmapped.set(String(pair), (unmapped.get(String(pair)) ?? 0) + 1)
+  }
+}
+if (unmapped.size > 0) {
+  out.push("", "## Waste types without a mapping", "", "Shown to users under the collector's own label. Map one in `packages/mijnafvalwijzer/src/schemas/PickupType.ts` once its meaning is clear.", "")
+  out.push("| Code and label | Municipalities |", "| --- | --- |")
+  for (const [pair, n] of [...unmapped].sort((a, b) => b[1] - a[1])) out.push(`| ${scrub(pair).replace(/\|/g, " / ")} | ${n} |`)
+}
 console.log(out.join("\n"))
 process.exit(failed.length === 0 && ran.length > 0 ? 0 : 1)

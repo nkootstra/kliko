@@ -7,6 +7,10 @@
 # output goes to /dev/null, since a failure message could quote an address; the
 # log and job summary show only which municipalities passed, and counts. No
 # secrets are used, and KLIKO_LIVE_POSTCODE (a personal address) is never set.
+#
+# A failing run opens (or updates) one issue labelled `live-check`, for a person
+# or a bot to pick up; `.github/live-check.md` is the brief. A passing run
+# closes it.
 name: Live check
 
 on:
@@ -16,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  issues: write # to open, update and close the "live-check" issue
 
 concurrency:
   group: live-check
@@ -46,3 +51,27 @@ jobs:
           bun scripts/live-summary.ts "$RUNNER_TEMP/live-results.json" "$RUNNER_TEMP/live-report.jsonl" > "$RUNNER_TEMP/summary.md" && status=0 || status=$?
           cat "$RUNNER_TEMP/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Open, update or close the live-check issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          summary="$RUNNER_TEMP/summary.md"
+          [ -s "$summary" ] || echo "# Live check: FAILED (no summary was written)" > "$summary"
+          issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty')
+          if head -1 "$summary" | grep -q 'passed'; then
+            [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
+            exit 0
+          fi
+          { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
+          gh label create live-check --color B60205 --description "The nightly live check is failing" --force >/dev/null
+          if [ -z "$issue" ]; then
+            gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
+          else
+            # A new comment only when the set of failures changed, so a long outage stays one quiet issue.
+            before=$(gh issue view "$issue" --json body --jq .body | sed -n '/^## Failed/,/^## /p')
+            after=$(sed -n '/^## Failed/,/^## /p' "$summary")
+            gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
+            [ "$before" != "$after" ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+          fi
