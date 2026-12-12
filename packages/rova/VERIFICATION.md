@@ -63,7 +63,7 @@ Before that, a survey asked ROVA about 4 random addresses in each of the 23 muni
 
 "Suffix" counts sampled addresses with a house letter or addition, found or not.
 
-**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. GRIP-wagen days come from a separate endpoint (see the README); a further live run of 6 addresses per municipality with them included passed for all 22.
+**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. GRIP-wagen days come from a separate endpoint (see the README). A third run of 30 addresses per municipality, with them included: 632 tried, 534 with 2027 pickups, none with 2026 only, none elsewhere; one lookup failed (Olst-Wijhe, the GRIP answer could not be read), which neither 49 more GRIP answers there nor a rerun of 30 reproduced. Any GRIP failure makes that address's calendar unavailable, never a calendar without the truck. Lettered homes and additions: the GRIP endpoint refused exactly the 13 of 31 that `/api/address` did not know either.
 
 ## ROVA's own answers
 
