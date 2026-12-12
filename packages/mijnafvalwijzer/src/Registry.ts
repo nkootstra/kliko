@@ -1,0 +1,144 @@
+/**
+ * The municipalities Kliko answers for through MijnAfvalwijzer, grouped by
+ * who publishes their calendar there.
+ *
+ * MijnAfvalwijzer (AfvalWijzer, by MV Infoprojects B.V.) is one website for
+ * many municipalities: the address alone selects the calendar, with no
+ * per-municipality key or host. So an entry is not a configuration of the
+ * platform but the record of a proven municipality: who residents know as
+ * their collector, where to check, and the waste-type rules only that
+ * municipality needs. A municipality is listed under `served` only after the
+ * live test proved it (see `VERIFICATION.md`); municipalities on the
+ * platform that failed it are under `excluded`, with the reason shown to
+ * people.
+ *
+ * Where the company that drives the trucks could not be verified, the entry
+ * is the municipality itself ("Gemeente X"): it is responsible for household
+ * collection and publishes the calendar.
+ *
+ * Every entry is decoded with {@link Entry} when this module loads, so a typo
+ * fails at startup and in the tests, never per request.
+ */
+import { Municipality, PlainDate } from "@kliko/core"
+import type * as Arr from "effect/Array"
+import * as Schema from "effect/Schema"
+import { HOST } from "./Config.ts"
+import { Rules } from "./schemas/PickupType.ts"
+
+/** The collector id: part of every cache key, so never change one. */
+export const EntryId = Schema.String.check(Schema.isPattern(/^[a-z]+$/, { expected: "lower-case letters" }))
+
+const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
+
+export const Entry = Schema.Struct({
+  id: EntryId,
+  /** The collector, or the municipality where the collector is not verified. */
+  name: Schema.NonEmptyString,
+  /** Where residents find the calendar themselves. */
+  website: HttpsUrl,
+  /** The day the served list was last proven against the live site. */
+  verifiedAt: PlainDate.PlainDate,
+  /** May be empty: an entry whose every municipality is excluded still explains why. */
+  served: Schema.Array(Municipality.Municipality),
+  excluded: Schema.Array(Municipality.Exclusion),
+  /** This entry's own waste-type rules, over the shared ones in `schemas/PickupType.ts`. */
+  types: Rules,
+  /** Public pages that show this municipality uses MijnAfvalwijzer. */
+  sources: Schema.NonEmptyArray(HttpsUrl)
+})
+export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+
+const entry = Schema.decodeSync(Entry)
+
+const VERIFIED = "2026-12-12"
+
+/** The App Store listing of the AfvalWijzer app, which names the municipalities that use it. */
+const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
+
+const m = (code: string, name: string) => ({ code, name })
+
+/** A municipality that publishes its own calendar on MijnAfvalwijzer. */
+const municipality = (fields: {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly website?: string
+  readonly types?: Rules
+}) =>
+  entry({
+    id: fields.id,
+    name: `Gemeente ${fields.name}`,
+    website: fields.website ?? HOST,
+    verifiedAt: VERIFIED,
+    served: [m(fields.code, fields.name)],
+    excluded: [],
+    types: fields.types ?? {},
+    sources: [APP_LISTING, ...(fields.website === undefined ? [] : [fields.website])]
+  })
+
+/**
+ * A municipality on the site that failed the proof: some addresses have
+ * pickups this year but none next year (counts in `VERIFICATION.md`).
+ */
+const notYetPublished = (fields: { readonly id: string; readonly code: string; readonly name: string }) =>
+  entry({
+    id: fields.id,
+    name: `Gemeente ${fields.name}`,
+    website: HOST,
+    verifiedAt: VERIFIED,
+    served: [],
+    excluded: [{
+      municipality: m(fields.code, fields.name),
+      reason:
+        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${VERIFIED}). See ${HOST}.`
+    }],
+    types: {},
+    sources: [APP_LISTING]
+  })
+
+export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
+  entry({
+    id: "cure",
+    name: "Cure",
+    website: "https://www.cure-afvalbeheer.nl",
+    verifiedAt: VERIFIED,
+    served: [m("0772", "Eindhoven"), m("1771", "Geldrop-Mierlo"), m("0858", "Valkenswaard")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.cure-afvalbeheer.nl", HOST]
+  }),
+  notYetPublished({ id: "aaenhunze", code: "1680", name: "Aa en Hunze" }),
+  municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
+  notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
+  municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
+  municipality({ id: "dijkenwaard", code: "1980", name: "Dijk en Waard", website: "https://www.dijkenwaard.nl/afval/afvalwijzer" }),
+  municipality({ id: "dongen", code: "0766", name: "Dongen" }),
+  municipality({ id: "dronten", code: "0303", name: "Dronten" }),
+  municipality({ id: "eersel", code: "0770", name: "Eersel" }),
+  municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
+  notYetPublished({ id: "horstaandemaas", code: "1507", name: "Horst aan de Maas" }),
+  municipality({ id: "kampen", code: "0166", name: "Kampen", website: "https://www.kampen.nl/ophaaldagen-afval-afvalwijzer" }),
+  municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
+  municipality({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
+  municipality({ id: "leudal", code: "1640", name: "Leudal" }),
+  municipality({ id: "loonopzand", code: "0809", name: "Loon op Zand", website: "https://www.loonopzand.nl/afval/afvalwijzer" }),
+  municipality({ id: "maasgouw", code: "1641", name: "Maasgouw" }),
+  municipality({ id: "meierijstad", code: "1948", name: "Meierijstad" }),
+  municipality({ id: "meppel", code: "0119", name: "Meppel" }),
+  municipality({ id: "middendrenthe", code: "1731", name: "Midden-Drenthe", website: "https://www.middendrenthe.nl/afval/ophaaldagen-afval" }),
+  municipality({ id: "nederweert", code: "0946", name: "Nederweert" }),
+  municipality({ id: "noordenveld", code: "1699", name: "Noordenveld", website: "https://www.noordenveld.nl/ophaaldagen-afval" }),
+  municipality({ id: "oirschot", code: "0823", name: "Oirschot" }),
+  municipality({ id: "oldambt", code: "1895", name: "Oldambt" }),
+  municipality({ id: "putten", code: "0273", name: "Putten" }),
+  municipality({ id: "reuseldemierden", code: "1667", name: "Reusel-De Mierden" }),
+  municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
+  municipality({ id: "rijssenholten", code: "1742", name: "Rijssen-Holten" }),
+  municipality({ id: "roerdalen", code: "1669", name: "Roerdalen" }),
+  municipality({ id: "rotterdam", code: "0599", name: "Rotterdam" }),
+  municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
+  municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
+  notYetPublished({ id: "waalwijk", code: "0867", name: "Waalwijk" }),
+  municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),
+  municipality({ id: "zoeterwoude", code: "0638", name: "Zoeterwoude" })
+]

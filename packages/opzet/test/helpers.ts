@@ -25,11 +25,13 @@ export const scripted = (replies: ReadonlyArray<Reply>) =>
   Effect.gen(function*() {
     const urls = yield* Ref.make<ReadonlyArray<string>>([])
     const redirects = yield* Ref.make<ReadonlyArray<string>>([])
+    const traced = yield* Ref.make<ReadonlyArray<boolean>>([])
     const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url, _signal, fiber) =>
       Effect.gen(function*() {
         // The redirect mode a fetch-based client would use for this request.
         const init = Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)
         yield* Ref.update(redirects, (all) => [...all, init?.redirect ?? "follow"])
+        yield* Ref.update(traced, (all) => [...all, !fiber.getRef(HttpClient.TracerDisabledWhen)(request)])
         const seen = yield* Ref.updateAndGet(urls, (all) => [...all, url.toString()])
         const reply = replies[Math.min(seen.length, replies.length) - 1] ?? { json: [] }
         if ("transportError" in reply) {
@@ -45,7 +47,7 @@ export const scripted = (replies: ReadonlyArray<Reply>) =>
       })
     )
     const layer = Opzet.layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
-    return { layer, urls: Ref.get(urls), redirects: Ref.get(redirects) }
+    return { layer, urls: Ref.get(urls), redirects: Ref.get(redirects), traced: Ref.get(traced) }
   })
 
 const byId = (id: string): Deployment.Deployment => {

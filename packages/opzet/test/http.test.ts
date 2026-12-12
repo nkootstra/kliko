@@ -19,10 +19,10 @@ const withReplies = <A, E>(
   policy?: Retry.Policy
 ) =>
   Effect.gen(function*() {
-    const { layer, urls, redirects } = yield* scripted(replies)
+    const { layer, urls, redirects, traced } = yield* scripted(replies)
     const sdk = policy === undefined ? layer : layer.pipe(Layer.provide(Retry.layer(policy)))
     const result = yield* Effect.flatMap(hvcApi, body).pipe(Effect.provide(sdk))
-    return { result, urls: yield* urls, redirects: yield* redirects }
+    return { result, urls: yield* urls, redirects: yield* redirects, traced: yield* traced }
   })
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -147,8 +147,10 @@ describe("upstream failures", () => {
 
   it.effect("never follows a redirect: the host is re-verified, not trusted", () =>
     Effect.gen(function*() {
-      const { redirects } = yield* withReplies([{ json: [address] }], find({ postCode: "0000ZZ", houseNumber: 1 }))
+      const { redirects, traced } = yield* withReplies([{ json: [address] }], find({ postCode: "0000ZZ", houseNumber: 1 }))
       assert.deepStrictEqual(redirects, ["manual"], "fetch is told not to follow")
+      // The URL carries the postcode and number: the client's spans must not record it.
+      assert.deepStrictEqual(traced, [false], "the HTTP client does not trace the request")
       const { error, requests } = yield* failure(
         [{ text: "", status: 301, headers: { location: "https://elsewhere.example/adressen/0000ZZ:1" } }],
         Retry.defaultPolicy

@@ -35,7 +35,7 @@ interface WasteCollector {
 
 ### Adding a provider
 
-1. Write an SDK package (see `packages/ximmio` and `packages/opzet` for the shape). It depends on `effect` and `@kliko/core`, and exports its collectors as `Effect<NonEmptyReadonlyArray<WasteCollector>, never, YourService>`, each with its coverage. (A collector on Ximmio or Opzet needs no new package: add a tenant to `packages/ximmio/src/Tenant.ts` or a deployment to `packages/opzet/src/Deployment.ts`.)
+1. Write an SDK package (see `packages/ximmio`, `packages/opzet` and `packages/mijnafvalwijzer` for the shape). It depends on `effect` and `@kliko/core`, and exports its collectors as `Effect<NonEmptyReadonlyArray<WasteCollector>, never, YourService>`, each with its coverage. (A collector on Ximmio or Opzet needs no new package: add a tenant to `packages/ximmio/src/Tenant.ts`, a deployment to `packages/opzet/src/Deployment.ts` or an entry to `packages/mijnafvalwijzer/src/Registry.ts`.)
 2. Map its pickup types onto `PickupType`. `PickupType.fromText` covers the usual names; anything else becomes `Unknown` with its text. Never force a stream you are unsure of into a bin type.
 3. Bridge its calendar to date ranges inside the SDK: `schedules` gets any range, so a provider that publishes per year (like Opzet) fetches every year the range touches and filters. Return only published dates; `knownUntil` relies on it.
 4. Test it against `Testing.makeFake` behaviour: the adapter tests in `packages/ximmio/test/http.test.ts` and `packages/opzet/test/client.test.ts` show what to check.

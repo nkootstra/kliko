@@ -1,0 +1,154 @@
+/**
+ * The SDK and its collectors over the in-memory site: what a person sees for
+ * an address, with letters and additions, and across the turn of the year.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, PickupType, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import { collectors, MijnAfvalwijzer, Registry, toCollector } from "../src/index.ts"
+import { scripted, testPage } from "./helpers.ts"
+
+const cure = Arr.headNonEmpty(Registry.entries)
+const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
+const id = (path: string) => Address.AddressId.make(path)
+const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
+
+describe("findAddresses", () => {
+  it.effect("finds the address the site knows, as typed, with its street and town", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      const [address] = yield* api.findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
+      assert.deepStrictEqual(address, {
+        id: id("/nl/0000ZZ/1/"),
+        street: "Teststraat",
+        houseNumber: "1",
+        houseLetter: null,
+        addition: null,
+        postCode: "0000ZZ",
+        city: "Testdorp"
+      })
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("asks for exactly the letter typed, and never drops it to find a calendar", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      const [lettered] = yield* api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
+      assert.strictEqual(lettered.id, "/nl/0000ZZ/2/A")
+      assert.strictEqual(lettered.houseLetter, "A")
+      // Only 2A exists: the bare number and another letter are unknown.
+      const bare = yield* Effect.flip(api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2 })))
+      const other = yield* Effect.flip(api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "B" })))
+      assert.strictEqual(bare._tag, "AddressNotFound")
+      assert.strictEqual(other._tag, "AddressNotFound")
+      // And 1 exists, but 1-2 does not.
+      const unit = yield* Effect.flip(api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1, addition: "2" })))
+      assert.strictEqual(unit._tag, "AddressNotFound")
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("writes a letter with an addition as the site does: A-2", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([{ page: testPage, path: "/nl/0000ZZ/5/A-2" }])
+      yield* Effect.gen(function*() {
+        const api = (yield* MijnAfvalwijzer).forEntry(cure)
+        const [address] = yield* api.findAddresses(
+          yield* query({ postCode: "0000ZZ", houseNumber: 5, houseLetter: "A", addition: "2" })
+        )
+        assert.strictEqual(address.addition, "2")
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(Arr.map(yield* seen, (s) => s.url), ["https://www.mijnafvalwijzer.nl/nl/0000ZZ/5/A-2"])
+    }))
+
+  it.effect("a page that names another address is unreadable, never a substitute", () =>
+    Effect.gen(function*() {
+      const { layer } = yield* scripted([{ page: testPage, path: "/nl/0000ZZ/9/" }])
+      const error = yield* Effect.gen(function*() {
+        const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure))
+        return yield* Effect.flip(collector.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
+      }).pipe(Effect.provide(layer))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+    }))
+})
+
+describe("schedules", () => {
+  it.effect("groups the page's dates by type within the range, across the turn of the year", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      const result = yield* api.schedules({ addressId: id("/nl/0000ZZ/1/"), ...range("2026-12-28", "2027-01-20") })
+      assert.deepStrictEqual(Arr.map(result, (s) => `${PickupType.key(s.type)} ${s.dates.join(",")}`), [
+        "GREEN 2027-01-05,2027-01-19",
+        "GREY 2026-12-29,2027-01-12",
+        "PACKAGES 2026-12-29,2027-01-12",
+        "PAPER 2027-01-07",
+        "TREE 2027-01-12"
+      ])
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("fills the cache window with every published date, not a truncated list", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      const result = yield* api.schedules({ addressId: id("/nl/0000ZZ/1/"), ...range("2026-12-01", "2028-02-04") })
+      const grey = Arr.findFirst(result, (s) => PickupType.key(s.type) === "GREY")
+      assert.strictEqual(grey._tag, "Some")
+      if (grey._tag === "Some") {
+        assert.strictEqual(grey.value.dates.length, 28)
+        assert.strictEqual(grey.value.dates.at(-1), "2027-12-28")
+      }
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("an address without a calendar has no pickups", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      assert.deepStrictEqual(yield* api.schedules({ addressId: id("/nl/0000ZZ/3/"), ...range("2026-12-01", "2027-12-31") }), [])
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("an address the site no longer knows is unavailable, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure))
+      const error = yield* Effect.flip(collector.schedules({ addressId: id("/nl/0000ZZ/7/"), ...range("2026-12-01", "2027-12-31") }))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+      assert.isFalse(error.transient)
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("refuses an address id it did not make", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      for (const bad of ["https://evil.example/nl/0000ZZ/1/", "/nl/0000ZZ/1/../../x", "/error", "0000ZZ"]) {
+        const error = yield* Effect.flip(api.schedules({ addressId: id(bad), ...range("2026-12-01", "2027-12-31") }))
+        assert.strictEqual(error._tag, "InvalidParameters")
+      }
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+
+  it.effect("a lookup and the calendar after it share one request", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([{ page: testPage }])
+      yield* Effect.gen(function*() {
+        const api = (yield* MijnAfvalwijzer).forEntry(cure)
+        const [address] = yield* api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 }))
+        yield* api.schedules({ addressId: address.id, ...range("2026-12-01", "2027-12-31") })
+      }).pipe(Effect.provide(layer))
+      assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("a failed read is not reused", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([{ text: "", status: 404 }, { page: testPage }])
+      const exits = yield* Effect.gen(function*() {
+        const api = (yield* MijnAfvalwijzer).forEntry(cure)
+        const q = yield* query({ postCode: "0000ZZ", houseNumber: 1 })
+        return [yield* Effect.exit(api.findAddresses(q)), yield* Effect.exit(api.findAddresses(q))]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(Arr.map(exits, Exit.isSuccess), [false, true])
+      assert.strictEqual((yield* seen).length, 2)
+    }))
+})
+
+describe("collectors", () => {
+  it.effect("one per registry entry, with its id, name and coverage", () =>
+    Effect.gen(function*() {
+      const list = yield* collectors
+      assert.deepStrictEqual(Arr.map(list, (c) => c.id), Arr.map(Registry.entries, (e) => e.id))
+      assert.deepStrictEqual(Arr.headNonEmpty(list).coverage.served, cure.served)
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
+})

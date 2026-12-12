@@ -2,7 +2,7 @@
 
 These instructions are for an AI agent that a person asked to connect Kliko. Follow them in order.
 
-Kliko is a remote MCP server that answers questions about household waste collection in the Netherlands. It covers more than 130 municipalities served by HVC, Dar, Cyclus, Twente Milieu, Meerlanden, Avalex and other collectors; the full list is under "Coverage" in https://github.com/nkootstra/kliko#coverage. It is read-only, needs no account and no API key, and uses the Streamable HTTP transport.
+Kliko is a remote MCP server that answers questions about household waste collection in the Netherlands. It covers more than 160 municipalities served by HVC, Dar, Cyclus, Twente Milieu, Meerlanden, Avalex and other collectors; the full list is under "Coverage" in https://github.com/nkootstra/kliko#coverage. It is read-only, needs no account and no API key, and uses the Streamable HTTP transport.
 
 - Server URL: `https://kliko.kootstra.io/mcp`
 - Server name to register: `kliko`

@@ -50,6 +50,8 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         // Never follow a redirect: the hosts are an allowlist, and a deployment
         // that moved must be verified again before addresses go to it.
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+        // The path carries the postcode and number: the HTTP client's own spans would record it.
+        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
         Effect.timeout(options.requestTimeout),
         Effect.catchTags({
           HttpClientError: (error) =>

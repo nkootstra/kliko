@@ -10,7 +10,8 @@
     "KLIKO_LIVE_HOUSE_NUMBER",
     "KLIKO_LIVE_HOUSE_LETTER",
     "KLIKO_LIVE_SAMPLES",
-    "KLIKO_LIVE_REPORT"
+    "KLIKO_LIVE_REPORT",
+    "KLIKO_LIVE_CODES"
   ],
   "tasks": {
     "build": {

@@ -5,6 +5,7 @@ updates:
       - "/"
       - "/apps/mcp"
       - "/packages/core"
+      - "/packages/mijnafvalwijzer"
       - "/packages/pdok"
       - "/packages/opzet"
       - "/packages/ximmio"
