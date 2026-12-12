@@ -62,7 +62,7 @@ A BAG check of 3 such addresses (Barneveld 2, Aa en Hunze 1) found ordinary home
 
 ## Reverified 12 December 2026: days and types
 
-Every served municipality, 30 homes each, then 60 for the four with one home lacking 2027: Eindhoven 0 of 35, Maasgouw 0 of 50 and Roerdalen 0 of 51 lacked it (kept); Leiderdorp 4 of 39 (left out, above).
+Every served municipality, 30 homes each, then 60 for the four with one home lacking 2027: Eindhoven 0 of 35, Maasgouw 0 of 50 and Roerdalen 0 of 51 lacked it (kept); Leiderdorp 4 of 39 (left out, above). A final run of 6 homes everywhere had one Horst aan de Maas home without 2027 (1 of 5, over the 1-in-30 allowance at that sample size); 60 more homes there found 1 of 45, a home whose paper, packaging and kitchen-waste calendar all stop in 2026, so it is kept (2 of about 75 across all runs).
 
 The live test now compares every sampled home's days with the page itself, read by a separate parser (plain regular expressions over the page's month sections, sharing no code with the SDK's reader). Across a run of 60 homes in four municipalities and a run of 6 in all of them, 360 of 360 homes showed exactly the dates on the page. This proves Kliko passes on the dates the page shows. It does not check the types or compare with a second source.
 

@@ -184,7 +184,13 @@ const pageDays = (entry: Registry.Entry, html: string, from: string, to: string)
   return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
 }
 
-const classify = (deployment: Registry.Entry, sampled: Sampled, seen: Array<string>, fidelity: Array<string>) =>
+const classify = (
+  deployment: Registry.Entry,
+  sampled: Sampled,
+  seen: Array<string>,
+  fidelity: Array<string>,
+  shortTypes: Array<string>
+) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -211,7 +217,10 @@ const classify = (deployment: Registry.Entry, sampled: Sampled, seen: Array<stri
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     const year = Number(today.slice(0, 4))
     const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
+    shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
+    return "thisYearOnly" satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never page content: safe to count.
@@ -231,7 +240,8 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
     const fidelity: Array<string> = []
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity)), { concurrency: 2 })
+    const shortTypes: Array<string> = []
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
@@ -244,6 +254,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownPairs: Arr.dedupe(seen),
+      thisYearOnlyTypes: Arr.dedupe(shortTypes),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
