@@ -64,9 +64,13 @@ A BAG check of 3 such addresses (Barneveld 2, Aa en Hunze 1) found ordinary home
 
 Every served municipality, 30 homes each, then 60 for the four with one home lacking 2027: Eindhoven 0 of 35, Maasgouw 0 of 50 and Roerdalen 0 of 51 lacked it (kept); Leiderdorp 4 of 39 (left out, above).
 
-The live test now compares every sampled home's days with the page itself, read from its month sections (a different part of the page from the year lists the SDK parses) with plain regular expressions and nothing of the SDK's. Across a run of 60 homes in four municipalities and a run of 6 in all of them, 360 of 360 homes showed exactly the days on the page.
+The live test now compares every sampled home's days with the page itself, read by a separate parser (plain regular expressions over the page's month sections, sharing no code with the SDK's reader). Across a run of 60 homes in four municipalities and a run of 6 in all of them, 360 of 360 homes showed exactly the dates on the page. This proves Kliko passes on the dates the page shows. It does not check the types or compare with a second source.
 
-It also fails on any dated `code|label` no rule covers. "KCA Wagen" (Veldhoven) is now a drop-off: the chemical-waste truck. Left as "check with your collector" because their labels don't say whether they are put out or brought in (`KNOWN_UNMAPPED` in the live test): chemical waste ("Klein chemisch afval", "KCA / dorp": a door-to-door box in some towns, a truck in others), scrap metal ("Metaal", "Oud ijzer", "Oud IJzer"), "Keukenafval", "GFT buitengebied (afroep)", "VET-goed", "Retourstoffen", "Tuinafval", "Grofvuil", "Grof Tuinafval", "Bladafval", "Papiercontainer" and "GFE".
+It also fails on any dated `code|label` no rule covers. Each one found was decided from the page's own waste guide (its `#waste-<code>` section, the collector's text):
+
+- **Put out, under the collector's own name (`KERBSIDE`):** Horst aan de Maas's "Keukenafval" (collected weekly at home in its own container) and Oldambt's "Retourstoffen" (put out at home on the day).
+- **Drop-off:** Veldhoven's "KCA Wagen" (the chemical-waste truck's schedule), Horst aan de Maas's "KCA / dorp" (handed in at the village in May and November) and Zoeterwoude's chemical waste (handed in on set Wednesdays).
+- **Left as "check with your collector"** (`KNOWN_UNMAPPED` in the live test, each with its reason): chemical waste elsewhere and scrap metal (the guide lists what, not how); Meierijstad's GFT outside the towns (emptied only on request); Zoeterwoude's bulky, coarse garden and leaf waste (collected only after booking); Meppel's "VET-goed" and Roerdalen's "Tuinafval" (what, not how); Leudal's "Papiercontainer" and a "GFE" entry (no guide entry at all).
 
 ## Candidates not added
 

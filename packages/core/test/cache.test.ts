@@ -312,7 +312,7 @@ describe("ResponseCache privacy", () => {
       )
       assert.strictEqual(stored.length, 4, "one municipality, two addresses and one schedule")
       for (const [key, value] of stored) {
-        assert.match(key, /^kliko:v2:[0-9a-f]{64}$/)
+        assert.match(key, /^kliko:v3:[0-9a-f]{64}$/)
         for (const plain of ["0000ZZ", "0000zz", "Teststraat", "Testdorp", "Testgemeente", "9999", "1000000001", "GREY", "2026-12", "fake"]) {
           assert.notInclude(key, plain)
           assert.notInclude(value, plain)

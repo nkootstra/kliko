@@ -96,4 +96,4 @@ None of 4 random addresses in each of 35 neighbouring municipalities was known a
 
 ## Days, compared with ROVA's own answer (12 December 2026)
 
-The live test now compares every sampled home's days with ROVA's calendar and GRIP endpoints, read without the SDK. In a run of 6 homes per municipality, all 28 tests passed and 102 of 102 homes showed exactly the days ROVA publishes, GRIP-wagen stops included.
+The live test now compares every sampled home's days with ROVA's calendar and GRIP endpoints, read without the SDK. In a run of 6 homes per municipality, all 28 tests passed and 102 of 102 homes showed exactly the dates ROVA publishes, GRIP-wagen stops included. This proves Kliko passes on the dates ROVA's API publishes; it does not check the types or compare with a second source.

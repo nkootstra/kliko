@@ -130,7 +130,17 @@ const publishedDays = (tenant: Tenant.Tenant, at: Calendar.Located, from: string
     return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
   })
 
-const classify = (tenant: Tenant.Tenant, sampled: Sampled, unknown: Array<string>, last: Array<string>, fidelity: Array<string>) =>
+/** Not a household's own bin: a home with only these has no kerbside collection of its own. */
+const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
+
+const classify = (
+  tenant: Tenant.Tenant,
+  sampled: Sampled,
+  unknown: Array<string>,
+  last: Array<string>,
+  fidelity: Array<string>,
+  shortTypes: Array<string>
+) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -143,14 +153,21 @@ const classify = (tenant: Tenant.Tenant, sampled: Sampled, unknown: Array<string
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, today, to), shown))
     // Dated types no rule maps: Kliko can't say whether each is a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    if (pickups.length === 0) return "noSchedule" satisfies Outcome
-    // The last pickup listed: how far the calendar reaches (a date, never an address).
-    last.push(Arr.reduce(pickups, "", (max, p) => p.date > max ? p.date : max))
+    // Only regular bins count, as in the other platforms' checks: a home whose only entries are a
+    // Christmas-tree round, branches, textiles or a drop-off truck has no kerbside collection of its own.
+    const regular = Arr.filter(pickups, (p) =>
+      !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
+    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    // The last regular pickup listed: how far the calendar reaches (a date, never an address).
+    last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     const year = Number(today.slice(0, 4))
     const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
-    return (Arr.some(pickups, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
+    shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
+    return "thisYearOnly" satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
@@ -169,7 +186,8 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
     const unknown: Array<string> = []
     const last: Array<string> = []
     const fidelity: Array<string> = []
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity)))
+    const shortTypes: Array<string> = []
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes)))
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
@@ -182,6 +200,7 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(unknown),
       lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : [],
+      thisYearOnlyTypes: Arr.dedupe(shortTypes),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }

@@ -11,6 +11,17 @@ const key = (code: string, label: string, own: MawPickupType.Rules = {}) =>
   Option.match(MawPickupType.fromEntry({ code, label }, own), { onNone: () => "SKIP", onSome: PickupType.key })
 
 describe("fromEntry", () => {
+  it("puts out a KERBSIDE entry under the collector's own label, and never an unmapped one", () => {
+    const own: MawPickupType.Rules = { "keukenafval|keukenafval": "KERBSIDE" }
+    const kitchen = Option.getOrThrow(MawPickupType.fromEntry({ code: "keukenafval", label: "Keukenafval" }, own))
+    assert.strictEqual(PickupType.key(kitchen), "Keukenafval")
+    assert.isTrue(PickupType.isKerbside(kitchen))
+    const unmapped = Option.getOrThrow(MawPickupType.fromEntry({ code: "keukenafval", label: "Keukenafval" }, {}))
+    assert.isFalse(PickupType.isKerbside(unmapped))
+    assert.isTrue(PickupType.isUnverified(unmapped))
+  })
+
+
   it("maps reviewed code-and-label pairs, whatever the spacing and case", () => {
     assert.strictEqual(key("restafval", "Restafval"), "GREY")
     assert.strictEqual(key("gft", "  Groente, fruit en tuinafval "), "GREEN")

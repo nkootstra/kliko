@@ -28,8 +28,11 @@ import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 
-/** A known type, or `SKIP` for an entry that is not a collection at the address. */
-export const Rule = Schema.Union([PickupType.KnownPickupTypeKey, Schema.Literal("SKIP")])
+/**
+ * A known type; `KERBSIDE` for a collection at the door Kliko has no word for, shown under the
+ * collector's label; or `SKIP` for an entry that is not a collection at the address.
+ */
+export const Rule = Schema.Union([PickupType.KnownPickupTypeKey, Schema.Literal("KERBSIDE"), Schema.Literal("SKIP")])
 export type Rule = typeof Rule.Type
 
 /** `code|label` (label lower-cased, spaces collapsed), or a bare code in `sharedCodes`, to a rule. */
@@ -125,7 +128,12 @@ export const fromEntry = (
   Option.match(ruleFor(entry, own), {
     onNone: () =>
       Option.some(PickupType.PickupType.cases.Unknown.make({ text: entry.label.trim() || entry.code })),
-    onSome: (rule) => rule === "SKIP" ? Option.none() : Option.some(PickupType.fromKey(rule))
+    onSome: (rule) =>
+      rule === "SKIP"
+        ? Option.none()
+        : rule === "KERBSIDE"
+        ? Option.some(PickupType.otherKerbside(entry.label.trim() || entry.code))
+        : Option.some(PickupType.fromKey(rule))
   })
 
 /** Schedules in `PickupType.Order`: known types in a fixed order, then unknown ones by name. */
