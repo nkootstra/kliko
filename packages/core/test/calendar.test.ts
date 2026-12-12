@@ -253,6 +253,26 @@ describe("Calendar handovers", () => {
       )
     }))
 
+  it.effect("after the last day, says who collects now instead of showing an empty calendar", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-06T08:00:00Z")
+      const calendar = yield* calendarOver(yield* handingOver("2027-01-05"))
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }))
+      assert.strictEqual(error._tag, "NotCovered")
+      if (error._tag === "NotCovered") {
+        assert.strictEqual(error.collector, "Next collector")
+        assert.include(error.reason ?? "", "until 2027-01-05")
+      }
+    }))
+
+  it.effect("still answers on the last day itself", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-05T20:00:00Z")
+      const calendar = yield* calendarOver(yield* handingOver("2027-01-05"))
+      const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      assert.deepStrictEqual(yield* calendar.on(house, PlainDate.PlainDate.make("2027-01-04")), [PickupType.Green])
+    }))
+
   it.effect("refuses a handover of a municipality the collector does not serve", () =>
     Effect.gen(function*() {
       const exit = yield* Effect.exit(calendarOver(yield* handingOver("2027-01-05", Municipality.make("9998", "Elders"))))

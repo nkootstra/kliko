@@ -47,12 +47,13 @@ if (reports.length > 0) {
 }
 const unmapped = new Map<string, number>()
 for (const r of reports) {
-  for (const pair of Array.isArray(r["unknownPairs"]) ? r["unknownPairs"] : []) {
+  const labels = [...(Array.isArray(r["unknownPairs"]) ? r["unknownPairs"] : []), ...(Array.isArray(r["unknownTypes"]) ? r["unknownTypes"] : [])]
+  for (const pair of labels) {
     unmapped.set(String(pair), (unmapped.get(String(pair)) ?? 0) + 1)
   }
 }
 if (unmapped.size > 0) {
-  out.push("", "## Waste types without a mapping", "", "Shown to users under the collector's own label. Map one in `packages/mijnafvalwijzer/src/schemas/PickupType.ts` once its meaning is clear.", "")
+  out.push("", "## Waste types without a mapping", "", "Shown to users under the collector's own label, and counted as something to put out. Map one in its package's `schemas/PickupType.ts` (or a deployment's `icons`) once its meaning is clear; a drop-off must become `MOBILE_DROP_OFF`.", "")
   out.push("| Code and label | Municipalities |", "| --- | --- |")
   for (const [pair, n] of [...unmapped].sort((a, b) => b[1] - a[1])) out.push(`| ${scrub(pair).replace(/\|/g, " / ")} | ${n} |`)
 }

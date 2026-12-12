@@ -382,6 +382,23 @@ describe("MCP server", () => {
       )
     }).pipe(Effect.scoped))
 
+  it.effect("never shows PreZero's Arnhem days after its handover to ROVA, then says ROVA collects", () =>
+    Effect.gen(function*() {
+      const address = { postcode: "0007ZZ", house_number: 1 }
+      yield* at("2027-06-10T08:00:00Z")
+      const before = yield* connect(yield* serve())
+      const upcoming = yield* call(before, "get_upcoming_pickups", { ...address, days: 60 })
+      const body = upcoming.structuredContent as { pickups: Array<{ date: string }>; calendar_known_until: string }
+      assert.deepStrictEqual(body.pickups.map((p) => p.date), ["2027-06-16", "2027-06-30"])
+      assert.strictEqual(body.calendar_known_until, "2027-06-30")
+      yield* at("2027-07-02T08:00:00Z")
+      const after = yield* connect(yield* serve())
+      const lookup = yield* call(after, "lookup_address", address)
+      assert.isTrue(lookup.isError ?? false)
+      assert.include(text(lookup), "ROVA")
+      assert.notInclude(text(lookup), "Teststraat")
+    }).pipe(Effect.scoped))
+
   it.effect("rate limits guests' tool calls but not the owner's", () =>
     Effect.gen(function*() {
       const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })

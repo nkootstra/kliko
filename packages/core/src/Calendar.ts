@@ -121,6 +121,10 @@ const findAcross = (
 const servedOf = (coverage: Coverage, municipalities: ReadonlyArray<Municipality>): Option.Option<Municipality> =>
   Arr.findFirst(coverage.served, (served) => Arr.some(municipalities, (m) => m.code === served.code))
 
+/** The handover of a municipality whose last day is before today: the collector no longer serves it. */
+const handedOver = (coverage: Coverage, municipality: Municipality, today: PlainDate.PlainDate) =>
+  Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code && h.lastDay < today)
+
 /** The last day a collector collects in a municipality, if it hands it over. */
 const lastDayOf = (coverage: Coverage, municipality: Municipality): Option.Option<PlainDate.PlainDate> =>
   Option.map(Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code), (h) => h.lastDay)
@@ -185,9 +189,23 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const query = yield* toQuery(input)
     const municipalities = yield* locator.municipalities(query.postCode)
     if (!Arr.isReadonlyArrayNonEmpty(municipalities)) return yield* notFoundFor(query)
-    const serving = Arr.getSomes(Arr.map(cached, (collector) =>
+    const today = yield* PlainDate.today()
+    const routes = Arr.getSomes(Arr.map(cached, (collector) =>
       Option.map(servedOf(collector.coverage, municipalities), (m) => [collector, m] as const)))
-    if (!Arr.isReadonlyArrayNonEmpty(serving)) return yield* notCovered(collectors, query.postCode, municipalities)
+    // A collector past its last day in a municipality no longer answers there: say who does, never "no pickups".
+    const serving = Arr.filter(routes, ([collector, m]) => Option.isNone(handedOver(collector.coverage, m, today)))
+    if (!Arr.isReadonlyArrayNonEmpty(serving)) {
+      const gone = Arr.findFirst(routes, ([collector, m]) =>
+        Option.map(handedOver(collector.coverage, m, today), (h) =>
+          new NotCovered({
+            postCode: query.postCode,
+            municipality: m.name,
+            collector: h.to,
+            reason: `${collector.name} collected in ${m.name} until ${h.lastDay}; ${h.to} collects there now. ` +
+              `Kliko answers for ${m.name} again once ${h.to}'s calendar there is verified.`
+          })))
+      return yield* Option.getOrElse(gone, () => notCovered(collectors, query.postCode, municipalities))
+    }
     return yield* findAcross(serving, query)
   })
 

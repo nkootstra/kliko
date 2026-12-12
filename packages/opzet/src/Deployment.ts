@@ -245,9 +245,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     // lists Arnhem pickups past that day; they are not the days residents will get, so none are shown.
     handovers: [{ municipality: m("0202", "Arnhem"), lastDay: "2027-06-30", to: "ROVA" }],
     // Arnhem's "De Milieubak" is a vehicle that parks in each neighbourhood a few times a year for
-    // residents to bring small bulky waste, and "Inleveren citybin" is handing in chemical waste, which
-    // may never go out at the curb: drop-offs, not bins (checked 2026-12-12).
-    icons: { "suez-transport": "MOBILE_DROP_OFF", "kca-logo": "MOBILE_DROP_OFF" },
+    // residents to bring small bulky waste: a drop-off, not a bin (PreZero's own stream text, checked
+    // 2026-12-12). "Inleveren citybin" (icon `kca-logo`) stays unmapped on purpose: residents put their
+    // old 40-litre citybin out at the road on that day to be taken away, so it is something to put out.
+    icons: { "suez-transport": "MOBILE_DROP_OFF" },
     excluded: [
       {
         municipality: m("0352", "Wijk bij Duurstede"),

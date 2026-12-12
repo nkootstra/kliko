@@ -110,7 +110,11 @@ const classify = (tenant: Tenant.Tenant, sampled: Sampled) =>
     if (at.collector.id !== tenant.id) return "elsewhere" satisfies Outcome
     const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
     if (pickups.length === 0) return "noSchedule" satisfies Outcome
-    return (Arr.some(pickups, (p) => p.date.slice(0, 4) > today.slice(0, 4)) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    // In December, next year must be published: a pickup after January. The rest of the year the
+    // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
+    const year = Number(today.slice(0, 4))
+    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    return (Arr.some(pickups, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
