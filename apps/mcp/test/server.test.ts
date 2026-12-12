@@ -339,6 +339,49 @@ describe("MCP server", () => {
       assert.isTrue(lettered.isError ?? false)
     }).pipe(Effect.scoped))
 
+  it.effect("answers every tool for a ROVA address, and never puts a bin out for the GRIP-wagen", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-08T18:00:00Z") // 19:00 in Amsterdam, the evening before the GRIP-wagen's stop
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0006ZZ", house_number: 1 }
+      const lookup = yield* call(client, "lookup_address", address)
+      assert.strictEqual((lookup.structuredContent as { address: { collector: string } }).address.collector, "ROVA")
+      const onDay = yield* call(client, "get_pickups_on_date", { ...address, date: "2027-01-09" })
+      assert.include(JSON.stringify(onDay.structuredContent), "MOBILE_DROP_OFF")
+      // Tomorrow only the drop-off truck comes: nothing goes to the curb tonight.
+      const tonight = yield* call(client, "get_bins_to_put_out", address)
+      const bins = tonight.structuredContent as {
+        put_out_tonight: Array<{ type: string }>
+        mobile_drop_off: Array<{ type: string; date: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.mobile_drop_off.map((p) => `${p.date} ${p.type}`), ["2027-01-09 MOBILE_DROP_OFF"])
+      // The next pickup is the next bin, not the truck.
+      const next = yield* call(client, "get_next_pickup", address)
+      assert.deepStrictEqual(
+        (next.structuredContent as { next: { date: string; type: string } }).next,
+        { ...(next.structuredContent as { next: object }).next, date: "2027-01-11", type: "GREEN" }
+      )
+      const calendar = yield* call(client, "get_pickup_calendar", { ...address, months: 1 })
+      assert.isFalse(calendar.isError ?? false)
+      const upcoming = yield* call(client, "get_upcoming_pickups", { ...address, days: 7 })
+      assert.deepStrictEqual(
+        (upcoming.structuredContent as { pickups: Array<{ date: string; type: string }> }).pickups.map((p) => `${p.date} ${p.type}`),
+        ["2027-01-09 MOBILE_DROP_OFF", "2027-01-11 GREEN", "2027-01-12 PACKAGES", "2027-01-14 GREY"]
+      )
+    }).pipe(Effect.scoped))
+
+  it.effect("puts the bin out the evening before a ROVA collection", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const tonight = yield* call(client, "get_bins_to_put_out", { postcode: "0006ZZ", house_number: 1 })
+      assert.deepStrictEqual(
+        (tonight.structuredContent as { put_out_tonight: Array<{ type: string }> }).put_out_tonight.map((p) => p.type),
+        ["GREEN"]
+      )
+    }).pipe(Effect.scoped))
+
   it.effect("rate limits guests' tool calls but not the owner's", () =>
     Effect.gen(function*() {
       const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })

@@ -8,16 +8,17 @@ import { readFileSync } from "node:fs"
 import { Calendar, CoverageReport, Municipality, ResponseCache, Testing } from "@kliko/core"
 import { Coverage as MawCoverage, MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
 import { Coverage as OpzetCoverage, Opzet } from "@kliko/opzet"
+import { Coverage as RovaCoverage, Rova } from "@kliko/rova"
 import { Coverage as XimmioCoverage, Ximmio } from "@kliko/ximmio"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Collectors from "../src/Collectors.ts"
 
-const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries]
+const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries]
 
 const production = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest())),
+  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest())),
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Testing.layerLocator())
 )
@@ -51,5 +52,19 @@ describe("coverage", () => {
       ])
       assert.include(markdown, "| Zandvoort | [Serves](https://b.example) | B |")
       assert.notInclude(markdown, "no calendar")
+    }))
+
+  it.effect("lists an upcoming municipality as coming, never as served or counted", () =>
+    Effect.sync(() => {
+      const testdorp = Municipality.make("9995", "Testdorp")
+      const entry: CoverageReport.Entry = {
+        platform: "A", name: "Next", website: "https://a.example", verifiedAt: "2026-12-12", served: [], excluded: [],
+        upcoming: [{ municipality: testdorp, from: "2027-07-01", until: "Old collector" }]
+      }
+      const markdown = CoverageReport.markdown([entry])
+      assert.include(markdown, "| Testdorp | 2027-07-01 | [Next](https://a.example) | Old collector |")
+      assert.strictEqual(CoverageReport.municipalityCount([entry]), 0)
+      assert.strictEqual(CoverageReport.servedRows([entry]).length, 0)
+      assert.notInclude(CoverageReport.markdown([{ ...entry, upcoming: [] }]), "Coming")
     }))
 })

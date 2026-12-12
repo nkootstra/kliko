@@ -44,7 +44,7 @@ jobs:
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
         # Failures are reported by the next step; this one must never print.
         run: |
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |
