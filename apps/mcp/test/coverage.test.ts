@@ -5,11 +5,12 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
-import { Calendar, CoverageReport, Municipality, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, CoverageReport, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import { Coverage as MawCoverage, MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
 import { Coverage as OpzetCoverage, Opzet } from "@kliko/opzet"
-import { Coverage as RovaCoverage, Rova } from "@kliko/rova"
+import { Coverage as RovaCoverage, Registry as RovaRegistry, Rova } from "@kliko/rova"
 import { Coverage as XimmioCoverage, Ximmio } from "@kliko/ximmio"
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
@@ -35,6 +36,21 @@ describe("coverage", () => {
     Effect.gen(function*() {
       const exit = yield* Effect.exit(Effect.service(Calendar.Calendar).pipe(Effect.provide(production)))
       assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? String(exit.cause) : "")
+    }))
+
+  it.effect("a collector that serves a municipality moving to ROVA hands it over the day before the move", () =>
+    Effect.gen(function*() {
+      const calendar = yield* Effect.service(Calendar.Calendar).pipe(Effect.provide(production))
+      Arr.forEach(RovaRegistry.registry.upcoming, (move) => {
+        const current = Arr.findFirst(calendar.collectors, (c) => Arr.some(c.coverage.served, (m) => m.code === move.municipality.code))
+        if (current._tag === "None") return
+        const handover = Arr.findFirst(current.value.coverage.handovers ?? [], (h) => h.municipality.code === move.municipality.code)
+        assert.isTrue(handover._tag === "Some", `${current.value.id} serves ${move.municipality.name} but declares no handover`)
+        if (handover._tag === "Some") {
+          assert.strictEqual(handover.value.lastDay, PlainDate.addDays(move.from, -1), `${move.municipality.name}'s last day`)
+          assert.strictEqual(handover.value.to, "ROVA")
+        }
+      })
     }))
 
   it.effect("counts a municipality once, even when two collectors list it", () =>

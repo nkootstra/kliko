@@ -9,13 +9,14 @@
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bun run test     # more addresses per municipality
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/opzet.jsonl ... # counts per municipality, one JSON line each
+ *   KLIKO_LIVE=1 KLIKO_LIVE_CANDIDATES=prezero:0226,0275 ... # survey candidate municipalities at a deployment
  *
  * Your own address is checked by the Ximmio live test only when it is in a
  * Ximmio municipality; this stack answers for Opzet municipalities alone.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { appendFileSync } from "node:fs"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache } from "@kliko/core"
+import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
@@ -28,15 +29,33 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
-import { collectors, Deployment, Opzet } from "../src/index.ts"
+import { collectors, collectorsFor, Deployment, Opzet } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
-const stack = Calendar.layer(collectors).pipe(
-  Layer.provide(ResponseCache.layerNone),
-  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
-  Layer.provideMerge(sdk),
-  Layer.provideMerge(http)
+const stackOver = (over: typeof collectors) =>
+  Calendar.layer(over).pipe(
+    Layer.provide(ResponseCache.layerNone),
+    Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+    Layer.provideMerge(sdk),
+    Layer.provideMerge(http)
+  )
+const stack = stackOver(collectors)
+
+/**
+ * Candidates to survey, `deployment:code,code;deployment:code`: each is asked
+ * at that deployment alone (so a municipality another collector serves can be
+ * compared), and reported like a served one. Never a proof of "elsewhere".
+ */
+const candidates: ReadonlyArray<readonly [Deployment.Deployment, string]> = Arr.flatMap(
+  (process.env["KLIKO_LIVE_CANDIDATES"] ?? "").split(";"),
+  (group) => {
+    const [id = "", codes = ""] = group.split(":")
+    const deployment = Arr.findFirst(Deployment.deployments, (d) => d.id === id)
+    return deployment._tag === "None"
+      ? []
+      : Arr.map(Arr.filter(codes.split(","), (c) => /^\d{4}$/.test(c)), (code) => [deployment.value, code] as const)
+  }
 )
 
 const AddressDocs = Schema.Struct({
@@ -104,19 +123,25 @@ type Outcome =
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
-const classify = (deployment: Deployment.Deployment, sampled: Sampled) =>
+const classify = (deployment: Deployment.Deployment, sampled: Sampled, last: Array<string>, unknown: Array<string>, thisYear: Array<number>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
     const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
+    unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // Peel en Maas's Christmas-tree drop-off stays Unknown on purpose; it isn't a bin either.
     const regular = Arr.filter(pickups, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !/kerst/i.test(PickupType.key(p.type)))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
+    // The last regular pickup listed: how far the calendar reaches (a date, never an address).
+    last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
+    // Homes with a regular pickup still this year: a collector that takes over only next year has none.
+    if (Arr.some(regular, (p) => p.date.slice(0, 4) === today.slice(0, 4))) thisYear.push(1)
     // Opzet's year calendars run about a week into the next year, so a pickup in early January
     // proves nothing: next year counts as published only with a pickup after January.
     const nextYear = Number(today.slice(0, 4)) + 1
@@ -136,7 +161,10 @@ const sample = (deployment: Deployment.Deployment, code: string, samples: number
   Effect.gen(function*() {
     const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
       randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => classify(deployment, s))
+    const last: Array<string> = []
+    const unknown: Array<string> = []
+    const thisYear: Array<number> = []
+    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => classify(deployment, s, last, unknown, thisYear))
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
@@ -145,7 +173,11 @@ const sample = (deployment: Deployment.Deployment, code: string, samples: number
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:"))
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      unknownTypes: Arr.dedupe(unknown),
+      withPickupsThisYear: thisYear.length,
+      // The range of "last listed pickup" across homes: shows a calendar that stops early.
+      lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
     }
   })
 
@@ -165,6 +197,20 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
     }).pipe(Effect.provide(stack)), 180_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("live: candidate municipalities", () => {
+  it.live.each(candidates)("%s: candidate %s", ([deployment, code]) => {
+    const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [] }
+    return Effect.gen(function*() {
+      const samples = yield* Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
+      const tally = yield* sample(candidate, code, samples)
+      const report = process.env["KLIKO_LIVE_REPORT"]
+      if (report !== undefined) {
+        appendFileSync(report, `${JSON.stringify({ deployment: deployment.id, code, candidate: true, ...tally })}\n`)
+      }
+    }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
+  }, 180_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

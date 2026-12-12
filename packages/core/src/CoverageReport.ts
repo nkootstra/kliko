@@ -9,6 +9,7 @@
  * listed only as served.
  */
 import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import type { Exclusion, Municipality } from "./Municipality.ts"
 
@@ -31,6 +32,8 @@ export interface Entry {
    * never counted or routed until they are verified and served.
    */
   readonly upcoming?: ReadonlyArray<Upcoming> | undefined
+  /** Served municipalities this collector hands over on a known date: shown as served "until" then. */
+  readonly handovers?: ReadonlyArray<{ readonly municipality: Municipality; readonly lastDay: string; readonly to: string }> | undefined
 }
 
 /** A municipality announced to move to a collector. */
@@ -57,6 +60,13 @@ const byName: Order.Order<Row> = Order.combine(
 )
 
 const link = (entry: Entry) => `[${entry.name}](${entry.website})`
+
+/** " (until …, then …)" for a municipality the collector hands over, else nothing. */
+const untilOf = (row: Row): string =>
+  Option.match(Arr.findFirst(row.entry.handovers ?? [], (h) => h.municipality.code === row.municipality.code), {
+    onNone: () => "",
+    onSome: (h) => ` (until ${h.lastDay}, then ${h.to})`
+  })
 
 /** The served rows, one per collector and municipality, sorted by municipality. */
 export const servedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
@@ -99,7 +109,7 @@ export const markdown = (entries: ReadonlyArray<Entry>): string => {
     "",
     "| Municipality | Collector | Platform |",
     "| --- | --- | --- |",
-    ...Arr.map(served, (row) => `| ${row.municipality.name} | ${link(row.entry)} | ${row.entry.platform} |`),
+    ...Arr.map(served, (row) => `| ${row.municipality.name} | ${link(row.entry)}${untilOf(row)} | ${row.entry.platform} |`),
     "",
     "Left out, though the collector uses the same system:",
     "",

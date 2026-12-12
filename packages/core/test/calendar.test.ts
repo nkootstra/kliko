@@ -225,6 +225,41 @@ describe("Calendar.knownUntil", () => {
     }))
 })
 
+describe("Calendar handovers", () => {
+  const handingOver = (lastDay: string, municipality = Testing.testMunicipality) =>
+    Testing.makeFake({
+      coverage: {
+        served: [Testing.testMunicipality],
+        excluded: [],
+        handovers: [{ municipality, lastDay: PlainDate.PlainDate.make(lastDay), to: "Next collector" }]
+      }
+    })
+
+  it.effect("never shows the old collector's pickups after its last day, and the calendar ends there", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const calendar = yield* calendarOver(yield* handingOver("2027-01-05"))
+      const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      assert.deepStrictEqual(house.municipality, Testing.testMunicipality)
+      const all = yield* calendar.upcoming(house, { days: 90 })
+      assert.isTrue(Arr.isReadonlyArrayNonEmpty(all))
+      assert.isTrue(Arr.every(all, (p) => p.date <= "2027-01-05"))
+      assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(PlainDate.PlainDate.make("2027-01-04")))
+      assert.deepStrictEqual(yield* calendar.on(house, PlainDate.PlainDate.make("2027-01-08")), [])
+      // A range wholly after the handover asks the collector nothing and finds nothing.
+      assert.deepStrictEqual(
+        yield* calendar.pickups(house, { from: PlainDate.PlainDate.make("2027-02-01"), to: PlainDate.PlainDate.make("2027-03-01") }),
+        []
+      )
+    }))
+
+  it.effect("refuses a handover of a municipality the collector does not serve", () =>
+    Effect.gen(function*() {
+      const exit = yield* Effect.exit(calendarOver(yield* handingOver("2027-01-05", Municipality.make("9998", "Elders"))))
+      assert.isTrue(Exit.isFailure(exit))
+    }))
+})
+
 describe("Calendar questions", () => {
   it.effect("upcoming lists the next two weeks from today in Amsterdam", () =>
     Effect.gen(function*() {

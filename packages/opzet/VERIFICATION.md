@@ -192,3 +192,33 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
 
 Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.
+
+## PreZero, reverified 12 December 2026
+
+PreZero said in March 2024 that it would stop collecting household waste for municipalities; it honours running contracts but does not extend them ([Teylingen council letter](https://teylingen.bestuurlijkeinformatie.nl/Document/View/177752d9-6af5-4601-bc20-d58342b37b17), [Arnhem council letter](https://arnhem.bestuurlijkeinformatie.nl/Document/View/cc88cd81-82df-4cd2-9da5-4b93aeb35d39)). Its one Dutch calendar host is `inzamelwijzer.prezero.nl`; the legacy SUEZ hosts no longer resolve.
+
+**Which municipalities the host is set up for.** `GET /rest/gemeentesettings/{code}` for all 342 municipality codes (no address sent) answered for 14. Random addresses from PDOK, asked at PreZero alone (`KLIKO_LIVE_CANDIDATES`, 12 per municipality):
+
+| CBS | Municipality | `kalender` | Known at PreZero | With a calendar | Who collects (source) | Kliko |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0202 | Arnhem | true | 28 of 28 | 23 with 2027 | PreZero until 30 June 2027, then ROVA | served by PreZero, handed over after 2027-06-30 |
+| 1525 | Teylingen | true | 27 of 28 | 22 with 2027 | PreZero, to December 2029 | served by PreZero |
+| 0352 | Wijk bij Duurstede | false | 28 of 28 | 25 with 2026 only, 3 none | PreZero until 31 December 2026, then ACV ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1), [ACV](https://acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op)) | excluded: no 2027 at PreZero, nor on MijnAfvalwijzer (29 of 29 sampled homes 2026 only) |
+| 1734 | Overbetuwe | true | 12 of 12 | 0 | Dar since 2026 | served by Dar; excluded at PreZero |
+| 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | served by Dar |
+| 0317 | Eemnes | true | 0 of 11 | 0 | GAD since 1 July 2026 | excluded at GAD (no 2027) |
+| 0226 | Duiven | true | 0 of 12 | 0 | Circulus since 2025 | not covered |
+| 0275 | Rheden | true | 0 of 12 | 0 | Circulus since 2026 | not covered |
+| 0889 | Beesel | true | 0 of 12 | 0 | RDM since March 2025 | not covered |
+| 0893 | Bergen (L) | true | 0 of 11 | 0 | Remondis since March 2025; PreZero only chemical waste ([CVDR735871](https://lokaleregelgeving.overheid.nl/CVDR735871/1)) | not covered |
+| 0293 | Westervoort | false | 0 of 12 | 0 | Circulus since 2025 | not covered |
+| 1581 | Utrechtse Heuvelrug | false | 0 of 11 | 0 | Remondis | not covered |
+| 1705 | Lingewaard | false | 0 of 12 | 0 | Remondis (its own Opzet host) | served by Gemeente Lingewaard |
+| 0431 | Oostzaan | false | 0 of 11 | 0 | GP Groot | served by Ximmio |
+
+Arnhem and Teylingen, 30 random addresses each: no failure, none resolved elsewhere, none with 2026 pickups only; every listed calendar runs to 10 to 14 January 2028.
+
+**Other municipalities PreZero collects in today**, found in municipal regulations and news, not on its host: De Bilt (ROVA from 2027), Stichtse Vecht and De Ronde Venen (Cyclus from 2027; Kliko already serves both through Cyclus, whose API has their December 2026 and 2027 pickups: 11 of 12 and 9 of 11 sampled homes), and Borger-Odoorn (Area from 2027; not covered). PreZero collects only single streams (glass, paper, chemical waste) in a few more; those are not household calendars.
+
+**Waste types.** Every dated PreZero stream maps to a bin, a Christmas-tree round or a drop-off. Arnhem's "De Milieubak" (`suez-transport`, a vehicle residents bring small bulky waste to, three or four times a year per neighbourhood) and "Inleveren citybin" (`kca-logo`, handing in chemical waste, which may never go out at the curb) were `Unknown` before, which counts as a bin to put out; they are now `MOBILE_DROP_OFF` for PreZero only.
+

@@ -58,3 +58,37 @@ describe("stream icons", () => {
       })
     }))
 })
+
+describe("PreZero", () => {
+  const prezero = Arr.findFirst(all, (d) => d.id === "prezero").pipe((o) => o._tag === "Some" ? o.value : assert.fail("no prezero"))
+  const type = (icon: string, title: string, icons = prezero.icons) =>
+    PickupType.key(OpzetPickupType.fromStream({ id: 1, title, icon }, icons))
+
+  it.effect("maps its bins, and its drop-offs never as a bin to put out", () =>
+    Effect.sync(() => {
+      assert.strictEqual(type("suez-container", "Restafval Teylingen"), "GREY")
+      assert.strictEqual(type("suez-gft", "Groente-, fruit en tuinafval"), "GREEN")
+      assert.strictEqual(type("suez-pbd", "Plastic, blik & drinkpakken Arnhem"), "PACKAGES")
+      assert.strictEqual(type("suez-papier-en-karton-avond", "Papier en karton (avond inzameling)"), "PAPER")
+      assert.strictEqual(type("suez-kerstbomen", "Kerstbomen"), "TREE")
+      // Arnhem's Milieubak (a vehicle residents bring waste to) and handing in chemical waste.
+      assert.strictEqual(type("suez-transport", "De Milieubak"), "MOBILE_DROP_OFF")
+      assert.strictEqual(type("kca-logo", "Inleveren citybin"), "MOBILE_DROP_OFF")
+      assert.isFalse(PickupType.isKerbside(PickupType.fromKey("MOBILE_DROP_OFF")))
+    }))
+
+  it.effect("keeps those two icons PreZero's own: elsewhere they stay under the collector's name", () =>
+    Effect.sync(() => {
+      assert.strictEqual(type("suez-transport", "De Milieubak", {}), "De Milieubak")
+      assert.strictEqual(type("kca-logo", "Inleveren citybin", {}), "Inleveren citybin")
+    }))
+
+  it.effect("hands Arnhem over to ROVA after 30 June 2027 and serves Teylingen", () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(Arr.map(prezero.served, (m) => m.code), ["0202", "1525"])
+      assert.deepStrictEqual(
+        Arr.map(prezero.handovers, (h) => `${h.municipality.code} ${h.lastDay} ${h.to}`),
+        ["0202 2027-06-30 ROVA"]
+      )
+    }))
+})

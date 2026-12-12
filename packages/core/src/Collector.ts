@@ -28,6 +28,19 @@ export interface ScheduleQuery {
   readonly to: PlainDate
 }
 
+/**
+ * A served municipality the collector hands over to another on a known date
+ * (a contract ends). Its pickups after `lastDay` are never shown: the old
+ * collector's calendar for those days is not the one residents will get.
+ */
+export interface Handover {
+  readonly municipality: Municipality
+  /** The last day this collector collects there. */
+  readonly lastDay: PlainDate
+  /** Who collects from the day after, as residents know them. */
+  readonly to: string
+}
+
 /** Where a collector answers. */
 export interface Coverage {
   /** Municipalities whose addresses this collector answers for. */
@@ -37,6 +50,8 @@ export interface Coverage {
    * with the reason people are told (e.g. the schedule is only a PDF).
    */
   readonly excluded: ReadonlyArray<Exclusion>
+  /** Served municipalities this collector stops serving on a known date. */
+  readonly handovers?: ReadonlyArray<Handover> | undefined
 }
 
 export interface WasteCollector {

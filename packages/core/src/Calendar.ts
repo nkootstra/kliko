@@ -29,10 +29,11 @@ import { ResponseCache } from "./ResponseCache.ts"
 /** The most days any range question accepts (a year and a day, for leap years). */
 export const MAX_RANGE_DAYS = 366
 
-/** An address and the collector that serves it. */
+/** An address, the collector that serves it, and the served municipality it was found under. */
 export interface Located {
   readonly collector: Pick<WasteCollector, "id" | "name">
   readonly address: Address
+  readonly municipality: Municipality
 }
 
 /** A registered collector as consumers see it: who, and where. */
@@ -98,13 +99,13 @@ const checkDays = (days: number): Effect.Effect<number, InvalidParameters> =>
  * the collector that was down may serve the address.
  */
 const findAcross = (
-  collectors: Arr.NonEmptyReadonlyArray<WasteCollector>,
+  collectors: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
   query: AddressQuery
 ): Effect.Effect<Located, ResolveError> => {
-  const attempt = (collector: WasteCollector): Effect.Effect<Located, ResolveError> =>
+  const attempt = ([collector, municipality]: readonly [WasteCollector, Municipality]): Effect.Effect<Located, ResolveError> =>
     collector.findAddresses(query).pipe(
       Effect.flatMap((candidates) => selectAddress(query, candidates)),
-      Effect.map((address): Located => ({ collector: { id: collector.id, name: collector.name }, address }))
+      Effect.map((address): Located => ({ collector: { id: collector.id, name: collector.name }, address, municipality }))
     )
   const [first, ...rest] = collectors
   return Arr.reduce(rest, attempt(first), (previous, collector) =>
@@ -116,8 +117,13 @@ const findAcross = (
     ))
 }
 
-const servesAny = (coverage: Coverage, municipalities: ReadonlyArray<Municipality>): boolean =>
-  Arr.some(coverage.served, (served) => Arr.some(municipalities, (m) => m.code === served.code))
+/** The first of the municipalities the coverage serves. */
+const servedOf = (coverage: Coverage, municipalities: ReadonlyArray<Municipality>): Option.Option<Municipality> =>
+  Arr.findFirst(coverage.served, (served) => Arr.some(municipalities, (m) => m.code === served.code))
+
+/** The last day a collector collects in a municipality, if it hands it over. */
+const lastDayOf = (coverage: Coverage, municipality: Municipality): Option.Option<PlainDate.PlainDate> =>
+  Option.map(Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code), (h) => h.lastDay)
 
 /**
  * Why no collector answers for these municipalities: the reason a collector
@@ -149,9 +155,15 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
   const codes = Arr.flatMap(collectors, (c) => Arr.map(c.coverage.served, (m) => m.code))
   const duplicates = (values: ReadonlyArray<string>) =>
     Record.keys(Record.filter(Arr.groupBy(values, (value) => value), (group) => group.length > 1))
+  const strayHandovers = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.handovers ?? [], (h) => !Arr.some(c.coverage.served, (m) => m.code === h.municipality.code)),
+      (h) => `"${c.id}" hands over ${h.municipality.code}, which it does not serve`
+    ))
   const problems = [
     ...Arr.map(duplicates(ids), (id) => `collector id "${id}" is registered twice`),
-    ...Arr.map(duplicates(codes), (code) => `municipality ${code} is served by two collectors`)
+    ...Arr.map(duplicates(codes), (code) => `municipality ${code} is served by two collectors`),
+    ...strayHandovers
   ]
   return Arr.isReadonlyArrayNonEmpty(problems)
     ? Effect.die(new InvalidParameters({ message: `Calendar registry: ${Arr.join(problems, "; ")}` }))
@@ -173,7 +185,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const query = yield* toQuery(input)
     const municipalities = yield* locator.municipalities(query.postCode)
     if (!Arr.isReadonlyArrayNonEmpty(municipalities)) return yield* notFoundFor(query)
-    const serving = Arr.filter(cached, (collector) => servesAny(collector.coverage, municipalities))
+    const serving = Arr.getSomes(Arr.map(cached, (collector) =>
+      Option.map(servedOf(collector.coverage, municipalities), (m) => [collector, m] as const)))
     if (!Arr.isReadonlyArrayNonEmpty(serving)) return yield* notCovered(collectors, query.postCode, municipalities)
     return yield* findAcross(serving, query)
   })
@@ -186,8 +199,12 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       return yield* new InvalidParameters({ message: `The range starts (${range.from}) after it ends (${range.to})` })
     }
     const collector = yield* byId(at.collector.id)
-    const schedules = yield* collector.schedules({ addressId: at.address.id, ...range })
-    return flatten(schedules)
+    // After a handover the old collector's days are not the ones residents get: none are shown.
+    const lastDay = lastDayOf(collector.coverage, at.municipality)
+    const to = Option.match(lastDay, { onNone: () => range.to, onSome: (last) => last < range.to ? last : range.to })
+    if (range.from > to) return []
+    const schedules = yield* collector.schedules({ addressId: at.address.id, from: range.from, to })
+    return Arr.filter(flatten(schedules), (pickup) => pickup.date <= to)
   })
 
   const upcoming = Effect.fn("Calendar.upcoming")(function*(
