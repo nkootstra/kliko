@@ -2,8 +2,8 @@
  * An in-memory Circulus calendar site for tests: the real SDK runs against
  * it, so tests see what the live site does (the session cookie, the unit
  * list of a number with several, the redirect after choosing one, the
- * calendar page's heading, the failed answer without a session) without the
- * network.
+ * calendar page's heading, the failed answer without a session, the
+ * calendar file per year) without the network.
  *
  * It keeps no state: the session cookie holds the address it was given, so
  * two sessions never meet, as on the live site.
@@ -36,6 +36,11 @@ export interface FakeHome {
   readonly municipality: string
   /** Days per Circulus code. Absent: a home with shared containers only, answered without `garbage`. */
   readonly streams?: Readonly<Record<string, ReadonlyArray<string>>>
+  /**
+   * Years Circulus has not published, though the JSON lists days in them. As on
+   * the live site, their calendar file holds another year's days instead.
+   */
+  readonly unpublished?: ReadonlyArray<number>
 }
 
 /** Every `step` days from `start` through `until`. */
@@ -186,6 +191,29 @@ const calendar = (homes: ReadonlyArray<FakeHome>, request: HttpClientRequest.Htt
     }
   })
 
+const exported = (homes: ReadonlyArray<FakeHome>, request: HttpClientRequest.HttpClientRequest, url: URL) =>
+  Option.match(sessionHome(homes, request), {
+    onNone: () => redirect(request, "/login"),
+    onSome: (h) => {
+      const asked = url.searchParams.get("year") ?? ""
+      // An unpublished year falls back to another year's days, as the live site does.
+      const year = Arr.contains(h.unpublished ?? [], Number(asked)) ? String(Number(asked) - 1) : asked
+      const days = Arr.flatMap(
+        Record.toEntries(h.streams ?? {}),
+        ([code, dates]) => Arr.map(Arr.filter(dates, (d) => d.startsWith(`${year}-`)), (d) => ({ code, d }))
+      )
+      const events = Arr.map(days, ({ code, d }) =>
+        `BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${d.replace(/-/g, "")}\r\nSUMMARY:${code} wordt opgehaald\r\nEND:VEVENT\r\n`).join("")
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${events}END:VCALENDAR\r\n`, {
+          status: 200,
+          headers: { "content-type": "text/calendar; charset=utf-8" }
+        })
+      )
+    }
+  })
+
 /** Answers like the live site; anything else is a 404 page. */
 export const respond = (homes: ReadonlyArray<FakeHome>) => (request: HttpClientRequest.HttpClientRequest, url: URL) =>
   Effect.succeed(
@@ -199,6 +227,8 @@ export const respond = (homes: ReadonlyArray<FakeHome>) => (request: HttpClientR
       ? page(homes, request)
       : url.pathname === "/afvalkalender.json"
       ? calendar(homes, request, url)
+      : url.pathname === "/afvalkalender.ics"
+      ? exported(homes, request, url)
       : html(request, 404, "not found")
   )
 

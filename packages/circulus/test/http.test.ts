@@ -231,6 +231,27 @@ describe("answers", () => {
       assert.strictEqual(error.detail, "calendar: unreadable response")
     }))
 
+  it.effect("a later year's calendar file that is not a calendar, or a lost session there, is unavailable", () =>
+    Effect.gen(function*() {
+      const calendarOk = { success: true, customData: { response: { garbage: [{ code: "GFT", dates: ["2027-01-11"] }] } } }
+      for (const file of [{ text: "<html>Log in</html>" }, { text: "", status: 302, headers: { location: "/login" } }]) {
+        const { layer, seen } = yield* scripted((n) =>
+          n === 1 ? { json: one } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : n === 3 ? { json: calendarOk } : file
+        )
+        const error = yield* Effect.gen(function*() {
+          const c = toCollector(Registry.registry, yield* Circulus)
+          return yield* Effect.flip(c.schedules({
+            addressId: Address.AddressId.make("0000ZZ:2:"),
+            from: PlainDate.PlainDate.make("2027-01-01"),
+            to: PlainDate.PlainDate.make("2027-01-31")
+          }))
+        }).pipe(Effect.provide(layer))
+        assert.strictEqual(error._tag, "CollectorUnavailable")
+        assert.strictEqual(error.detail, "published: unreadable response")
+        assert.strictEqual((yield* seen)[3]?.url, "https://mijn.circulus.nl/afvalkalender.ics?year=2027")
+      }
+    }))
+
   it.effect("errors never carry the address, a cookie or Circulus's own ids", () =>
     Effect.gen(function*() {
       const outcomes = yield* Effect.forEach([
