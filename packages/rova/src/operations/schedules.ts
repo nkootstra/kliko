@@ -1,6 +1,9 @@
 /**
  * `GET /api/waste-calendar/year?postalcode=&houseNumber=&addition=&year=`:
- * the calendar, one year per request.
+ * the calendar, one year per request. And
+ * `GET /api/my-rova/grip/location?postalCode=&housenumber=&addition=&token=`:
+ * the days the GRIP-wagen (a drop-off truck) stops near the address, which
+ * ROVA's own site adds to the calendar the same way.
  *
  * Asking for the current year also returns next year's entries once they are
  * published, so years overlap; entries are merged per type and day. ROVA
@@ -14,9 +17,9 @@ import * as Effect from "effect/Effect"
 import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as RovaPickupType from "../schemas/PickupType.ts"
-import { CalendarResponse, type CalendarEntry } from "../schemas/Wire.ts"
+import { CalendarResponse, type CalendarEntry, GripLocation } from "../schemas/Wire.ts"
 import { type Key, keyFromId, stillKnown } from "./findAddresses.ts"
-import { decode, jsonOf, type Requester } from "./request.ts"
+import { Answer, decode, jsonOf, type Requester } from "./request.ts"
 
 export type SchedulesError = InvalidParameters | UpstreamError
 
@@ -60,8 +63,43 @@ const yearOf = (request: Requester, key: Key) => (year: number) =>
     Effect.flatMap(decode(CalendarResponse, "calendar"))
   )
 
+/** The GRIP-wagen as ROVA's own site names it in the calendar: a drop-off, never a bin (see `PickupType.ts`). */
+const GRIP_WAGEN = { code: "grip", title: "GRIP-wagen" }
+
 /**
- * The pickups for an address between two dates (inclusive), grouped by type.
+ * The days the GRIP-wagen stops near the address, as calendar entries: only
+ * the days ROVA lists, never a day worked out from its schedule text. None
+ * when the municipality has no GRIP-wagen (204). The token is the app's push
+ * token, which Kliko does not have: ROVA's site sends it empty too.
+ */
+export const gripOf = (request: Requester, key: Key) =>
+  request("grip", "/api/my-rova/grip/location", {
+    postalCode: key.postCode,
+    housenumber: key.houseNumber,
+    addition: key.addition,
+    token: ""
+  }).pipe(
+    Effect.flatMap((answered) =>
+      Answer.$is("NoContent")(answered)
+        ? Effect.succeed<ReadonlyArray<CalendarEntry>>([])
+        : jsonOf("grip")(answered).pipe(
+          // Asked only about an address ROVA knew: if it no longer does, the calendar can't be trusted.
+          Effect.catchTag("UnknownAddress", () =>
+            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address" }))),
+          Effect.flatMap(decode(GripLocation, "grip")),
+          Effect.map((grip) =>
+            Arr.map(
+              Arr.dedupe([...grip.fullSchedule, ...(grip.nextDate === null ? [] : [grip.nextDate.date])]),
+              (date): CalendarEntry => ({ date, wasteType: GRIP_WAGEN })
+            )
+          )
+        )
+    )
+  )
+
+/**
+ * The pickups for an address between two dates (inclusive), grouped by type,
+ * with the GRIP-wagen's days as a mobile drop-off.
  * Days ROVA has not published are simply absent; `knownUntil` in the core
  * says how far the calendar reaches.
  */
@@ -74,14 +112,17 @@ export const schedules = (request: Requester) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
-    const years = yield* Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 2 })
+    const [years, grip] = yield* Effect.all([
+      Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 2 }),
+      gripOf(request, key)
+    ], { concurrency: 2 })
     const entries = Arr.flatten(years)
     // ROVA answers an empty list for an address it no longer knows too: that is
     // not "no pickups", so check before saying so.
     if (!Arr.isReadonlyArrayNonEmpty(entries) && !(yield* stillKnown(request)(key))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "ROVA no longer knows this address" })
     }
-    const result = toSchedules(entries, query)
+    const result = toSchedules([...entries, ...grip], query)
     const unknown = Arr.filter(result, (s) => PickupType.PickupType.guards.Unknown(s.type))
     if (Arr.isReadonlyArrayNonEmpty(unknown)) {
       yield* Effect.logDebug("rova entries with an unmapped type").pipe(

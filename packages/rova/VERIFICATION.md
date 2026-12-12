@@ -63,7 +63,7 @@ Before that, a survey asked ROVA about 4 random addresses in each of the 23 muni
 
 "Suffix" counts sampled addresses with a house letter or addition, found or not.
 
-**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. No GRIP-wagen stop appeared: ROVA's site adds those from a separate endpoint (see the README), not from the calendar API.
+**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. GRIP-wagen days come from a separate endpoint (see the README); a further live run of 6 addresses per municipality with them included passed for all 22.
 
 ## ROVA's own answers
 

@@ -22,8 +22,9 @@ ROVA's own calendar page (`https://www.rova.nl/inzamelkalender`, an Angular app 
 | --- | --- | --- |
 | `/api/address` | `postalCode`, `housenumber`, `addition` | The address, ROVA's number for its municipality (`municipalityId`) and its own address id (`koad`, never kept). Unknown: `404 {"error":"adres_niet_gevonden"}` |
 | `/api/waste-calendar/year` | `postalcode`, `houseNumber`, `addition`, `year` | `[{ date, wasteType: { code, title }, isIrregular }]`. Unknown address: `200 []` |
+| `/api/my-rova/grip/location` | `postalCode`, `housenumber`, `addition`, `token` (empty) | The nearest GRIP-wagen stop: `{ nextDate: { date }, fullSchedule: [date], … }`. No GRIP-wagen in the municipality: `204`. Unknown address: `500 {"code":"ADDRESS_INVALID"}` |
 
-An older API at `api.inzamelkalender.rova.nl`, which ROVA called "never intended for public use" (pippyn's integration, issue #501), is not used. The current endpoints are the ones ROVA's own public site calls today, and the ones the open-source Home Assistant integrations switched to (mampfes, MIT; xirixiz, MIT; pippyn, Apache-2.0; trashchecker and GarbageCalendar, GPL-3.0). No code was copied from them; the contract here was observed directly. `robots.txt` allows everything; ROVA publishes no API terms. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
+An older API at `api.inzamelkalender.rova.nl`, which ROVA called "never intended for public use" (pippyn's integration, issue #501), is not used. The current endpoints are the ones ROVA's own public site calls today, and the ones the open-source Home Assistant integrations switched to (mampfes, MIT; xirixiz, MIT; pippyn, Apache-2.0; trashchecker and GarbageCalendar, GPL-3.0). No code was copied from them; the contract here was observed directly. `robots.txt` allows everything; ROVA publishes no API terms. The owner decided (December 2026) to use these public endpoints as ROVA's own site does. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
 
 **Safeguards.**
 
@@ -62,7 +63,14 @@ The address id Kliko keeps is `postcode:number:addition` (`0000ZZ:1:A2`). It is 
 
 Everything else is `Unknown` with ROVA's own name, shown as ROVA names it. "Medisch afval" (Westerveld) is the one such stream seen so far. No Christmas tree, branch or textile round appeared in any sampled calendar; if one appears it is shown under ROVA's name until its code is mapped.
 
-**The GRIP-wagen** ("Grondstoffen Inleverpunt") is a truck that parks nearby for residents to bring small electrical appliances, chemical waste, hard plastics and the like, in 14 of ROVA's municipalities. ROVA's site shows its stops in the address calendar from 1 January 2027, but they do not come from the calendar API: the site's own code builds them from a separate GRIP-location endpoint (`/api/my-rova/grip/location`) and adds them as `{ code: "grip", title: "GRIP-wagen" }`. Kliko does not read that endpoint, so it does not list GRIP stops today. If ROVA ever puts them in the calendar API, any stream whose code or name contains GRIP is a `MOBILE_DROP_OFF`: `get_bins_to_put_out` lists it apart and never says to put a bin out for it. An unknown type would count as a bin, so the live test fails on any stream no rule maps.
+**The GRIP-wagen** ("Grondstoffen Inleverpunt") is a truck that parks nearby for residents to bring small electrical appliances, chemical waste, hard plastics and the like, in 14 of ROVA's municipalities. Its stops do not come from the calendar API: ROVA's own site asks the GRIP endpoint for the stop nearest the address and adds its days to the calendar as `{ code: "grip", title: "GRIP-wagen" }`. Kliko does the same:
+
+- It lists only the days ROVA lists (`fullSchedule`, a few weeks ahead, and `nextDate`), never days worked out from the schedule text ("Zaterdag (oneven weken)").
+- They are a `MOBILE_DROP_OFF`: `get_bins_to_put_out` lists them apart and never says to put a bin out for them. Any stream whose code or name contains GRIP is one, wherever it comes from.
+- The stop's name, place and hours are not passed on: the tools have no field for them yet.
+- A municipality without a GRIP-wagen answers 204: no drop-off days. Any failure of the endpoint makes the whole calendar unavailable, never a calendar that silently lacks the truck.
+
+An unknown type would count as a bin, so the live test fails on any stream no rule maps.
 
 ## Registry
 
@@ -79,6 +87,7 @@ To add a municipality: find ROVA's number for it (`GET /api/municipalities`), ad
 - A letter must be in capitals and joined to the addition: `addition=A2`. A lower-case letter is not found.
 - The address answer's `postalCodeFull` has no space; `city` is in capitals (`ZWOLLE`); `addition` is `null` without one.
 - The calendar for the current year includes next year's entries once they are published.
+- The GRIP endpoint answered 200 for homes in Zwolle, Hardenberg and Steenwijkerland, 204 in Amersfoort and Raalte, and `500 ADDRESS_INVALID` only for addresses `/api/address` did not know either (39 sampled addresses).
 - Leusden (25) and De Bilt (26) are in ROVA's API with 2027 calendars ahead of their move; Arnhem is not yet.
 
 ## Layers

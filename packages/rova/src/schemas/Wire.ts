@@ -26,6 +26,22 @@ export const AddressResponse = Schema.Struct({
 })
 export interface AddressResponse extends Schema.Schema.Type<typeof AddressResponse> {}
 
+/** `GET /api/my-rova/grip/location`'s 500 for an address it does not know. Any other 500 is an error. */
+export const GripInvalidAddressBody = Schema.Struct({ code: Schema.Literal("ADDRESS_INVALID") })
+
+/**
+ * `GET /api/my-rova/grip/location`: the GRIP-wagen stop nearest the address,
+ * and the days it is there. ROVA lists only the next few weeks of days
+ * (`fullSchedule`) and the next visit (`nextDate`, which can lie past them).
+ * The stop's name, place and hours are ignored: Kliko reports the days only.
+ * A municipality without a GRIP-wagen answers 204 with no body.
+ */
+export const GripLocation = Schema.Struct({
+  nextDate: Schema.NullOr(Schema.Struct({ date: PlainDate.PlainDate })),
+  fullSchedule: Schema.Array(PlainDate.PlainDate)
+})
+export interface GripLocation extends Schema.Schema.Type<typeof GripLocation> {}
+
 /** `GET /api/address`'s 404 for an address it does not know. Any other 404 is an error. */
 export const UnknownAddressBody = Schema.Struct({ error: Schema.Literal("adres_niet_gevonden") })
 

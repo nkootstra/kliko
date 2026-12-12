@@ -30,6 +30,8 @@ export interface FakeAddress {
   /** ROVA's number for the municipality (see `Registry.ts`). */
   readonly rovaId: number
   readonly entries: ReadonlyArray<FakeEntry>
+  /** The GRIP-wagen's listed days near the address; absent where the municipality has none (204). */
+  readonly grip?: ReadonlyArray<string>
 }
 
 /** Addresses by `postcode:number:addition`, ROVA's addition being the letter and addition together (`A2`). */
@@ -47,21 +49,22 @@ const entries = (code: string, title: string, dates: ReadonlyArray<string>): Rea
 
 /**
  * A calendar from December 2026 through 2027, as ROVA publishes them: residual
- * waste every 4 weeks, garden waste every 2, PMD every 2, paper every 4, and
- * the GRIP-wagen (a drop-off truck, not a bin) once.
+ * waste every 4 weeks, garden waste every 2, PMD every 2 and paper every 4.
  */
 export const defaultEntries: ReadonlyArray<FakeEntry> = [
   ...entries("RST", "Restafval", every("2026-12-17", 28, "2027-12-31")),
   ...entries("GFT", "Gft", every("2026-12-14", 14, "2027-12-31")),
   ...entries("PMD", "Pmd", every("2026-12-15", 14, "2027-12-31")),
-  ...entries("PAP", "Oud papier en karton", every("2026-12-22", 28, "2027-12-31")),
-  ...entries("GRIP", "GRIP-wagen", ["2027-01-09"])
+  ...entries("PAP", "Oud papier en karton", every("2026-12-22", 28, "2027-12-31"))
 ]
+
+/** The GRIP-wagen's days near the default homes: the drop-off truck, not a bin. */
+export const defaultGrip: ReadonlyArray<string> = ["2027-01-09"]
 
 /** The default: two homes and a flat with shared containers in Zwolle, and a home in Kampen (not served through ROVA). */
 export const defaultRova: FakeRova = {
-  "0000ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: defaultEntries },
-  "0000ZZ:2:A": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: defaultEntries },
+  "0000ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: defaultEntries, grip: defaultGrip },
+  "0000ZZ:2:A": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: defaultEntries, grip: defaultGrip },
   "0000ZZ:3:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: [] },
   "0000ZZ:4:": { street: "Teststraat", city: "TESTDORP", rovaId: 8, entries: defaultEntries }
 }
@@ -115,7 +118,31 @@ const calendar = (rova: FakeRova, request: HttpClientRequest.HttpClientRequest, 
   )
 }
 
-/** Answers like the live API; anything off the two endpoints is a 404 that is not "unknown address". */
+/**
+ * `/api/my-rova/grip/location`: the listed days as `fullSchedule`, the first
+ * as `nextDate`; 204 where there is no GRIP-wagen; 500 `ADDRESS_INVALID` for
+ * an unknown address.
+ */
+const grip = (rova: FakeRova, request: HttpClientRequest.HttpClientRequest, url: URL) => {
+  const key = `${param(url, "postalCode")}:${param(url, "housenumber")}:${param(url, "addition").toUpperCase()}`
+  return Option.match(Record.get(rova, key), {
+    onNone: () => jsonResponse(request, 500, { error: "Invalid address", code: "ADDRESS_INVALID" }),
+    onSome: (found) =>
+      found.grip === undefined
+        ? HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
+        : jsonResponse(request, 200, {
+          id: 1,
+          title: "Testplein",
+          municipalityId: found.rovaId,
+          location: { lat: 0, lng: 0 },
+          scheduleText: "Zaterdag (oneven weken) 13:00 - 16:00",
+          nextDate: found.grip[0] === undefined ? null : { date: found.grip[0], openingHours: "13:00 - 16:00" },
+          fullSchedule: found.grip
+        })
+  })
+}
+
+/** Answers like the live API; anything off the three endpoints is a 404 that is not "unknown address". */
 export const respond = (rova: FakeRova) => (request: HttpClientRequest.HttpClientRequest, url: URL) =>
   Effect.succeed(
     url.origin !== HOST
@@ -124,6 +151,8 @@ export const respond = (rova: FakeRova) => (request: HttpClientRequest.HttpClien
       ? address(rova, request, url)
       : url.pathname === "/api/waste-calendar/year"
       ? calendar(rova, request, url)
+      : url.pathname === "/api/my-rova/grip/location"
+      ? grip(rova, request, url)
       : jsonResponse(request, 404, { status: 404 })
   )
 

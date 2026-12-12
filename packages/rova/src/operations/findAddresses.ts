@@ -15,7 +15,7 @@ import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kl
 import * as Effect from "effect/Effect"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { AddressResponse } from "../schemas/Wire.ts"
-import { Answer, decode, type Requester } from "./request.ts"
+import { Answer, decode, jsonOf, type Requester } from "./request.ts"
 
 /** The letter and addition as ROVA takes them: `A`, `2`, `A2`. Already upper-case. */
 export const additionOf = (query: Address.AddressQuery): string => `${query.houseLetter ?? ""}${query.addition ?? ""}`
@@ -77,7 +77,8 @@ export const findAddresses = (request: Requester) =>
   ): Effect.fn.Return<Found, FindAddressesError> {
     const answer = yield* request("address", "/api/address", addressParams(query))
     if (Answer.$is("Unknown")(answer)) return yield* Collector.notFoundFor(query)
-    const found = yield* decode(AddressResponse, "address")(answer.body)
+    const body = yield* Effect.catchTag(jsonOf("address")(answer), "UnknownAddress", () => Collector.notFoundFor(query))
+    const found = yield* decode(AddressResponse, "address")(body)
     const key = { postCode: query.postCode, houseNumber: query.houseNumber, addition: additionOf(query) }
     if (!names(found, key)) {
       return yield* new UpstreamDecodeError({ operation: "address", issue: "the answer names another address" })
