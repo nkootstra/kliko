@@ -144,8 +144,11 @@ const classify = (deployment: Deployment.Deployment, sampled: Sampled, last: Arr
     if (Arr.some(regular, (p) => p.date.slice(0, 4) === today.slice(0, 4))) thisYear.push(1)
     // Opzet's year calendars run about a week into the next year, so a pickup in early January
     // proves nothing: next year counts as published only with a pickup after January.
-    const nextYear = Number(today.slice(0, 4)) + 1
-    return (Arr.some(regular, (p) => p.date > `${nextYear}-01-31`) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    // In December, next year must be published: a pickup after January. The rest of the year the
+    // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
+    const year = Number(today.slice(0, 4))
+    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"

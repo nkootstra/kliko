@@ -41,6 +41,20 @@ export const opzetData: OpzetTesting.FakeDeployment = {
   addresses: OpzetTesting.defaultData.addresses.map((a) => ({ ...a, postcode: "0004ZZ" }))
 }
 
+const prezero = Deployment.deployments.find((d) => d.id === "prezero")!
+const arnhem = prezero.served.find((m) => m.code === "0202")!
+
+/**
+ * PreZero's in-memory Opzet, with one home at `0007ZZ 1` in Arnhem, which PreZero hands over to
+ * ROVA after 30 June 2027. Like the live calendar, it lists pickups past that day.
+ */
+export const prezeroData: OpzetTesting.FakeDeployment = {
+  host: prezero.host,
+  addresses: [{ bagid: "0000070000000001", postcode: "0007ZZ", huisnummer: 1, straat: "Teststraat", woonplaats: "Testdorp", gemeenteId: 202 }],
+  streams: { "0000070000000001": [{ id: 1, title: "Restafval", icon: "suez-container" }] },
+  calendar: { "0000070000000001": OpzetTesting.every("2027-06-02", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
+}
+
 const cure = Registry.entries[0]
 
 /** The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools). */
@@ -58,13 +72,14 @@ const zwolle = RovaRegistry.registry.served.find((s) => s.rovaId === 21)!.munici
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
- * `0006ZZ` in one ROVA serves.
+ * `0006ZZ` in one ROVA serves, `0007ZZ` in Arnhem (PreZero, handed over to ROVA after 30 June 2027).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
   "0004ZZ": [hvcMunicipality],
   "0005ZZ": [cure.served[0]!],
   "0006ZZ": [zwolle],
+  "0007ZZ": [arnhem],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -78,7 +93,7 @@ export const calendarTest = Calendar.layer(Collectors.all).pipe(
   Layer.provide(
     Layer.mergeAll(
       Ximmio.layerTest(),
-      Opzet.layerTest(opzetData),
+      Opzet.layerTest(opzetData, prezeroData),
       MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
       Rova.layerTest(rovaData)
     )

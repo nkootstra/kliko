@@ -124,8 +124,11 @@ const classify = (sampled: Sampled, seen: Array<string>) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
     // Next year counts as published only with a pickup after January.
-    const nextYear = Number(today.slice(0, 4)) + 1
-    return (Arr.some(regular, (p) => p.date > `${nextYear}-01-31`) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    // In December, next year must be published: a pickup after January. The rest of the year the
+    // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
+    const year = Number(today.slice(0, 4))
+    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never response content: safe to count.

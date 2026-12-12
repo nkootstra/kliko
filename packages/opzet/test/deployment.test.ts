@@ -71,16 +71,17 @@ describe("PreZero", () => {
       assert.strictEqual(type("suez-pbd", "Plastic, blik & drinkpakken Arnhem"), "PACKAGES")
       assert.strictEqual(type("suez-papier-en-karton-avond", "Papier en karton (avond inzameling)"), "PAPER")
       assert.strictEqual(type("suez-kerstbomen", "Kerstbomen"), "TREE")
-      // Arnhem's Milieubak (a vehicle residents bring waste to) and handing in chemical waste.
+      // Arnhem's Milieubak: a vehicle residents bring waste to.
       assert.strictEqual(type("suez-transport", "De Milieubak"), "MOBILE_DROP_OFF")
-      assert.strictEqual(type("kca-logo", "Inleveren citybin"), "MOBILE_DROP_OFF")
+      // The old citybin goes out at the road to be taken away: shown under PreZero's name, as something to put out.
+      assert.strictEqual(type("kca-logo", "Inleveren citybin"), "Inleveren citybin")
+      assert.isTrue(PickupType.isKerbside(OpzetPickupType.fromStream({ id: 1, title: "Inleveren citybin", icon: "kca-logo" }, prezero.icons)))
       assert.isFalse(PickupType.isKerbside(PickupType.fromKey("MOBILE_DROP_OFF")))
     }))
 
-  it.effect("keeps those two icons PreZero's own: elsewhere they stay under the collector's name", () =>
+  it.effect("keeps the Milieubak icon PreZero's own: elsewhere it stays under the collector's name", () =>
     Effect.sync(() => {
       assert.strictEqual(type("suez-transport", "De Milieubak", {}), "De Milieubak")
-      assert.strictEqual(type("kca-logo", "Inleveren citybin", {}), "Inleveren citybin")
     }))
 
   it.effect("hands Arnhem over to ROVA after 30 June 2027 and serves Teylingen", () =>
