@@ -35,7 +35,7 @@ const program = Effect.gen(function*() {
 | Transport | What it is | Verdict |
 | --- | --- | --- |
 | JSON API (`api.mijnafvalwijzer.nl/webservices/appsinput/`) | The API behind the AfvalWijzer app | **Not used.** It needs an API key; without one it answers "API KEY doesn't exist". A key that circulates in public integrations belongs to MV Infoprojects' own app. Kliko does not use credentials it was not given. |
-| iCalendar | An export on the site | **Not available.** The page has an empty placeholder; the site builds the export with its own script. |
+| iCalendar (`POST /site/getcalendar`, then a feed on the API host) | The page's "add to your calendar" button: the site mints a feed URL for the address in the visitor's session | **Not used: incomplete.** Checked 12 December 2026 against the page for random addresses: in Veldhoven the feed held only 2026 while the page already showed 2027 (none of 2027's dates in the feed); in Meppel 52 of 176 dates were missing; in Amstelveen 7 of 96. The feed never had a date the page lacked. It also takes a session and two extra requests, and creates a feed on the server for every address asked about. |
 | HTML calendar page (`www.mijnafvalwijzer.nl/nl/{postcode}/{number}/{suffix}`) | The public page residents open in a browser | **Used.** No login or key; it is what the site shows anyone. The site has no `robots.txt` and no terms of use; the [Home Assistant integration by mampfes](https://github.com/mampfes/hacs_waste_collection_schedule) (MIT) reads the same page. |
 
 **Decision.** Read the public HTML page, as little of it as needed, with the safeguards below. If MV Infoprojects grants Kliko its own API key, switch to the JSON API: only `operations/request.ts` and `schemas/Page.ts` change.
