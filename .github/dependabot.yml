@@ -5,7 +5,8 @@ updates:
       - "/"
       - "/apps/mcp"
       - "/packages/core"
-      - "/packages/twentemilieu"
+      - "/packages/pdok"
+      - "/packages/ximmio"
     schedule:
       interval: "weekly"
       day: "monday"
