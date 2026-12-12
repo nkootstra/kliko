@@ -31,7 +31,7 @@ Before that, a survey asked ROVA about 4 random addresses in each of the 23 muni
 | No regular pickups (no kerbside collection, such as flats with shared containers) | 49 |
 | Not found, no letter or addition | 86 |
 | Not found, with a letter or addition | 101 |
-| Resolved at another collector | 0 |
+| Resolved at another collector | 0 (the live stack holds only ROVA; that no municipality is claimed twice across platforms is proven by the production calendar build in `apps/mcp/test/coverage.test.ts`) |
 | Lookups failed (outage, unreadable answer) | 0 |
 
 "Not found" is an address PDOK lists that ROVA doesn't know as typed: mostly units known by another letter or addition, garages, sheds and new builds. Kliko never drops a letter or addition to find a calendar, so these are honest "not found" answers.
@@ -63,7 +63,7 @@ Before that, a survey asked ROVA about 4 random addresses in each of the 23 muni
 
 "Suffix" counts sampled addresses with a house letter or addition, found or not.
 
-**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. No GRIP-wagen stop appeared in the sampled ranges yet; ROVA shows them from 1 January 2027, and any stream named after it is a drop-off, never a bin.
+**Waste types.** Every stream seen maps to a bin (table in the README), except one stream ROVA calls "Medisch afval", seen in Westerveld. It is shown under ROVA's own name. No GRIP-wagen stop appeared: ROVA's site adds those from a separate endpoint (see the README), not from the calendar API.
 
 ## ROVA's own answers
 
@@ -76,7 +76,7 @@ Checked on every run:
 
 | Municipality | Why | Evidence |
 | --- | --- | --- |
-| Kampen | The municipality collects household waste itself (Afvalstoffenverordening Kampen 2023, art. 3). ROVA collects only glass and chemical waste there. Answered through MijnAfvalwijzer. | ROVA knew none of the survey's 4 addresses and none of 4 per run since. |
+| Kampen | The municipality collects household waste itself (Afvalstoffenverordening Kampen 2023, art. 3). ROVA collects only glass and chemical waste there. Answered through MijnAfvalwijzer. | ROVA knew none of the survey's 4 random addresses (all `adres_niet_gevonden`). The live test checks on every run that the ROVA collector never accepts a Kampen address. |
 
 ## Upcoming
 

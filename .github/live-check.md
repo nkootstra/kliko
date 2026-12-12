@@ -27,6 +27,7 @@ KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 KLIKO_LIVE_REPORT=/tmp/live.jsonl \
 | One municipality: `elsewhere` above 0 | It moved to another collector or platform | Move it in the registries; one municipality, one collector |
 | One municipality: `nextYear` 0 or `thisYearOnly` too high | Next year's calendar isn't published yet, or the municipality left | Re-run with more samples. If confirmed, move it to `excluded` with the reason and counts in `VERIFICATION.md`, then run `bun run coverage` |
 | A "municipalities moving to ROVA, due once their date passes" test fails | Its move date has passed (Leusden, De Bilt, Arnhem) | Re-run it with `KLIKO_LIVE_SAMPLES=30`. If it passes the usual rule, move it from `upcoming` to `served` in `packages/rova/src/Registry.ts` with ROVA's number, record the counts in `packages/rova/VERIFICATION.md`, and run `bun run coverage`. For Arnhem, take it off PreZero in `packages/opzet/src/Deployment.ts` in the same PR (one municipality, one collector). If ROVA has no calendar for it yet, say so in the issue and leave it |
+| A ROVA test fails on "every stream ROVA lists is mapped or known" | ROVA lists a stream no rule in `packages/rova/src/schemas/PickupType.ts` maps | Map it if it is a bin; if it is the GRIP-wagen or another drop-off, make sure it becomes `MOBILE_DROP_OFF`; if it should stay under ROVA's name, add it to `KNOWN_UNMAPPED` in the live test |
 | "Waste types without a mapping" lists a pair | A new stream | Map it in `PickupType.ts` only when its meaning is clear; otherwise leave it `Unknown` |
 
 ## Before opening the PR

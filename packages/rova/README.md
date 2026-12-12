@@ -23,7 +23,7 @@ ROVA's own calendar page (`https://www.rova.nl/inzamelkalender`, an Angular app 
 | `/api/address` | `postalCode`, `housenumber`, `addition` | The address, ROVA's number for its municipality (`municipalityId`) and its own address id (`koad`, never kept). Unknown: `404 {"error":"adres_niet_gevonden"}` |
 | `/api/waste-calendar/year` | `postalcode`, `houseNumber`, `addition`, `year` | `[{ date, wasteType: { code, title }, isIrregular }]`. Unknown address: `200 []` |
 
-The same API was used, until 2024, at `api.inzamelkalender.rova.nl`, which ROVA said "was never intended for public use" and took down. The current endpoints are the ones ROVA's own site calls today, and the ones the open-source Home Assistant integrations switched to (mampfes, MIT; xirixiz, MIT; pippyn, Apache-2.0; trashchecker and GarbageCalendar, GPL-3.0). No code was copied from them; the contract here was observed directly. `robots.txt` allows everything; ROVA publishes no API terms. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
+An older API at `api.inzamelkalender.rova.nl`, which ROVA called "never intended for public use" (pippyn's integration, issue #501), is not used. The current endpoints are the ones ROVA's own public site calls today, and the ones the open-source Home Assistant integrations switched to (mampfes, MIT; xirixiz, MIT; pippyn, Apache-2.0; trashchecker and GarbageCalendar, GPL-3.0). No code was copied from them; the contract here was observed directly. `robots.txt` allows everything; ROVA publishes no API terms. Kliko asks only about the address a person asked about, behind its encrypted cache, with its own user agent.
 
 **Safeguards.**
 
@@ -62,7 +62,7 @@ The address id Kliko keeps is `postcode:number:addition` (`0000ZZ:1:A2`). It is 
 
 Everything else is `Unknown` with ROVA's own name, shown as ROVA names it. "Medisch afval" (Westerveld) is the one such stream seen so far. No Christmas tree, branch or textile round appeared in any sampled calendar; if one appears it is shown under ROVA's name until its code is mapped.
 
-**The GRIP-wagen** ("Grondstoffen Inleverpunt") is a truck that parks nearby for residents to bring small electrical appliances, chemical waste, hard plastics and the like, in 14 of ROVA's municipalities. ROVA shows its stops in the address calendar from 1 January 2027, under a code not seen yet. An unknown type counts as a bin to put out, so the SDK recognises the GRIP-wagen by name as well as code and makes it a `MOBILE_DROP_OFF`: `get_bins_to_put_out` lists it apart and never says to put a bin out for it.
+**The GRIP-wagen** ("Grondstoffen Inleverpunt") is a truck that parks nearby for residents to bring small electrical appliances, chemical waste, hard plastics and the like, in 14 of ROVA's municipalities. ROVA's site shows its stops in the address calendar from 1 January 2027, but they do not come from the calendar API: the site's own code builds them from a separate GRIP-location endpoint (`/api/my-rova/grip/location`) and adds them as `{ code: "grip", title: "GRIP-wagen" }`. Kliko does not read that endpoint, so it does not list GRIP stops today. If ROVA ever puts them in the calendar API, any stream whose code or name contains GRIP is a `MOBILE_DROP_OFF`: `get_bins_to_put_out` lists it apart and never says to put a bin out for it. An unknown type would count as a bin, so the live test fails on any stream no rule maps.
 
 ## Registry
 
