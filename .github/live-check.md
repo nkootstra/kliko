@@ -23,6 +23,7 @@ KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 KLIKO_LIVE_REPORT=/tmp/live.jsonl \
 | --- | --- | --- |
 | Every municipality on one platform fails, with `failed:` outcomes | The site or API is down, or blocks the runner | Wait one night. If it persists, check the README's "What the live site does" for that package |
 | MijnAfvalwijzer fails everywhere with decode failures ("not in the expected form", "cut off", "has no heading") | The page markup changed | Update `packages/mijnafvalwijzer/src/schemas/Page.ts` and the renderer in `Testing.ts` together, and keep the parser failing closed |
+| `flaky:` in the Failures column, the run otherwise passing | One lookup failed and answered when asked again two seconds later: a one-off bad upstream answer | Nothing to fix. If the same municipality is flaky several nights running, investigate it like a failure |
 | Ximmio or Opzet fails everywhere with decode failures | The API payload changed | Update that package's schemas and the wire tests |
 | One municipality: `elsewhere` above 0 | It moved to another collector or platform | Move it in the registries; one municipality, one collector |
 | One municipality: `nextYear` 0 or `thisYearOnly` too high | Next year's calendar isn't published yet, or the municipality left | Re-run with more samples. If confirmed, move it to `excluded` with the reason and counts in `VERIFICATION.md`, then run `bun run coverage` |
