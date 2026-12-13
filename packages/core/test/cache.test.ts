@@ -21,6 +21,7 @@ import {
   CollectorUnavailable,
   Locator,
   Municipality,
+  outTheEveningBefore,
   PickupType,
   PlainDate,
   ResponseCache,
@@ -64,6 +65,35 @@ const onNewYear = Effect.gen(function*() {
 })
 
 describe("ResponseCache", () => {
+  it.effect("keeps the collector's put-out moment and instruction, cached or not", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T19:00:00Z")
+      const bags = {
+        type: PickupType.Grey,
+        dates: [PlainDate.PlainDate.make("2026-12-15")] as const,
+        putOut: { from: "SameDay" as const, instruction: "Tussen 06.00 en 07.30 uur" }
+      }
+      const fake = yield* Testing.makeFake({
+        entries: [{ address: Testing.testAddress("1000000001", "1", null, null), schedules: [bags, { type: PickupType.Paper, dates: [PlainDate.PlainDate.make("2026-12-15")] }] }]
+      })
+      const seen = yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          const first = yield* calendar.upcoming(home, { days: 7 })
+          const second = yield* calendar.upcoming(home, { days: 7 })
+          return [first, second]
+        })
+      )
+      assert.deepStrictEqual(yield* fake.calls, { findAddresses: 1, schedules: 1 })
+      for (const pickups of seen) {
+        assert.deepStrictEqual(Arr.map(pickups, (p) => [PickupType.key(p.type), p.putOut, outTheEveningBefore(p)]), [
+          ["GREY", bags.putOut, false],
+          ["PAPER", undefined, true]
+        ])
+      }
+    }))
+
   it.effect("answers every question about an address from one schedule request", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")

@@ -65,7 +65,7 @@ export const sampleSchedules: ReadonlyArray<PickupSchedule> = [
   { type: PickupType.Packages, dates: every("2026-12-11", 28, "2027-06-30") }
 ]
 
-const testAddress = (id: string, houseNumber: string, houseLetter: string | null, addition: string | null) =>
+export const testAddress = (id: string, houseNumber: string, houseLetter: string | null, addition: string | null) =>
   Address.make({
     id: Address.fields.id.make(id),
     street: "Teststraat",
@@ -94,7 +94,7 @@ const matches = (query: AddressQuery) => (address: Address): boolean =>
 const inRange = (query: ScheduleQuery, schedules: ReadonlyArray<PickupSchedule>): ReadonlyArray<PickupSchedule> =>
   Arr.filter(
     Arr.map(schedules, (schedule): PickupSchedule => ({
-      type: schedule.type,
+      ...schedule,
       dates: Arr.filter(schedule.dates, (date) => date >= query.from && date <= query.to)
     })),
     (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)

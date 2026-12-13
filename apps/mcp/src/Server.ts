@@ -100,6 +100,7 @@ const BinsTonightPrompt = McpServer.prompt({
     Effect.succeed(
       "Which bins should I put out tonight for tomorrow's waste collection? Call get_bins_to_put_out " +
         "(with my postcode and house number if you know them), then answer in one or two short sentences. " +
+        "Anything under put_out_tomorrow goes out tomorrow, not tonight: say when, quoting put_out. " +
         "If nothing is collected tomorrow, say so and mention the next pickup from get_next_pickup. " +
         "Anything under check_with_collector is not a bin to put out as far as Kliko knows: name it as the " +
         "collector does and suggest checking with the collector."

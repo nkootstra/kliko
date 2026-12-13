@@ -103,7 +103,7 @@ const ScheduleJson = Schema.fromJsonString(ScheduleEntry)
 const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDate, to: PlainDate.PlainDate) =>
   Arr.filter(
     Arr.map(schedules, (schedule): PickupSchedule => ({
-      type: schedule.type,
+      ...schedule,
       dates: Arr.filter(schedule.dates, (date) => date >= from && date <= to)
     })),
     (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
@@ -238,7 +238,14 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       return slice(window, query.from, query.to)
     })
 
-    return { id: collector.id, name: collector.name, coverage: collector.coverage, findAddresses, schedules }
+    return {
+      id: collector.id,
+      name: collector.name,
+      coverage: collector.coverage,
+      ...(collector.attribution === undefined ? {} : { attribution: collector.attribution }),
+      findAddresses,
+      schedules
+    }
   }
 
   const wrapLocator = (locator: Locator.Interface): Locator.Interface => {

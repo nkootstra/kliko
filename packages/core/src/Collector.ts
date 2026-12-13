@@ -62,6 +62,11 @@ export interface WasteCollector {
   /** Where this collector answers. */
   readonly coverage: Coverage
   /**
+   * The credit the data's licence asks for, shown with every answer from this
+   * collector (e.g. a CC BY source line). Absent for collectors that need none.
+   */
+  readonly attribution?: string
+  /**
    * Every address the query can mean: the building and, when the query omits
    * them, its units. Never an empty success: no match is `AddressNotFound`.
    */

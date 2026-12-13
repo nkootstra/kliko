@@ -44,7 +44,12 @@ const ToolPickup = Schema.Struct({
     "The Dutch term for this collection, e.g. restafval or gft. Quote it exactly; never translate or respell it. " +
       "null for a type Kliko does not know"
   ),
-  days_from_today: Schema.Int
+  days_from_today: Schema.Int,
+  put_out: Schema.optionalKey(described(
+    Schema.String,
+    "The collector's own instruction for putting this collection out (Dutch), e.g. when and where. Quote it as is. " +
+      "Absent when the collector gives none: then it goes out the evening before, as usual"
+  ))
 })
 export type ToolPickup = typeof ToolPickup.Type
 
@@ -57,6 +62,9 @@ const KnownUntil = described(
 const ResolvedAddress = Schema.Struct({
   formatted: Schema.String,
   collector: described(Schema.String, "Who collects waste at this address, e.g. Twente Milieu"),
+  source: Schema.optionalKey(
+    described(Schema.String, "Where the data comes from, as its licence asks to be credited. Mention it when you show the dates")
+  ),
   street: Schema.String,
   house_number: Schema.String,
   house_letter: Schema.NullOr(Schema.String),
@@ -187,6 +195,11 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
     address: Schema.String,
     today: Schema.String,
     put_out_tonight: Schema.Array(ToolPickup),
+    put_out_tomorrow: described(
+      Schema.Array(ToolPickup),
+      "Collected tomorrow, but the collector allows it out only on the day itself (bags in the morning, say): not " +
+        "tonight. Tell the resident to put it out tomorrow as put_out says"
+    ),
     collected_today: Schema.Array(ToolPickup),
     mobile_drop_off: described(
       Schema.Array(ToolPickup),

@@ -31,7 +31,7 @@ export const MAX_RANGE_DAYS = 366
 
 /** An address, the collector that serves it, and the served municipality it was found under. */
 export interface Located {
-  readonly collector: Pick<WasteCollector, "id" | "name">
+  readonly collector: Pick<WasteCollector, "id" | "name" | "attribution">
   readonly address: Address
   readonly municipality: Municipality
 }
@@ -82,7 +82,12 @@ const byDateThenType: Order.Order<Pickup> = Order.combine(
 /** Flattens grouped schedules into single pickups, sorted by date then type. */
 export const flatten = (schedules: ReadonlyArray<PickupSchedule>): ReadonlyArray<Pickup> =>
   Arr.sort(
-    Arr.flatMap(schedules, (schedule) => Arr.map(schedule.dates, (date): Pickup => ({ date, type: schedule.type }))),
+    Arr.flatMap(schedules, (schedule) =>
+      Arr.map(schedule.dates, (date): Pickup => ({
+        date,
+        type: schedule.type,
+        ...(schedule.putOut === undefined ? {} : { putOut: schedule.putOut })
+      }))),
     byDateThenType
   )
 
@@ -105,7 +110,15 @@ const findAcross = (
   const attempt = ([collector, municipality]: readonly [WasteCollector, Municipality]): Effect.Effect<Located, ResolveError> =>
     collector.findAddresses(query).pipe(
       Effect.flatMap((candidates) => selectAddress(query, candidates)),
-      Effect.map((address): Located => ({ collector: { id: collector.id, name: collector.name }, address, municipality }))
+      Effect.map((address): Located => ({
+        collector: {
+          id: collector.id,
+          name: collector.name,
+          ...(collector.attribution === undefined ? {} : { attribution: collector.attribution })
+        },
+        address,
+        municipality
+      }))
     )
   const [first, ...rest] = collectors
   return Arr.reduce(rest, attempt(first), (previous, collector) =>
