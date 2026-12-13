@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 200 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 200 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag and Amsterdam (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the one collector that serves its municipality.
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Five platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, and [Circulus](https://www.circulus.nl) its own for 13. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **Six platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, and Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html). Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -64,7 +64,8 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                                               ├─ Opzet deployments (@kliko/opzet)
                                               ├─ MijnAfvalwijzer pages (@kliko/mijnafvalwijzer)
                                               ├─ ROVA's calendar API (@kliko/rova)
-                                              └─ Circulus's calendar site (@kliko/circulus)
+                                              ├─ Circulus's calendar site (@kliko/circulus)
+                                              └─ Amsterdam's open data (@kliko/amsterdam)
 ```
 
 A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality, on whichever platform it runs. The tools never take a provider parameter. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
@@ -73,7 +74,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 201 municipalities through 69 collectors on 5 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1, Circulus: 1), last verified on 2026-12-11, 2026-12-12.
+Kliko answers for 202 municipalities through 70 collectors on 6 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1, Circulus: 1, Amsterdam open data: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -88,6 +89,7 @@ Kliko answers for 201 municipalities through 69 collectors on 5 platforms (Ximmi
 | Alphen aan den Rijn | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
 | Amersfoort | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Amstelveen | [Gemeente Amstelveen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Amsterdam | [Gemeente Amsterdam](https://www.amsterdam.nl/afval/afvalwijzer/) | Amsterdam open data |
 | Apeldoorn | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
 | Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
@@ -335,7 +337,7 @@ Every tool takes an address: `postcode` (`0000ZZ` or `0000 zz`), `house_number`,
 | `get_pickups_on_date` | What is collected on one day | `date` (`YYYY-MM-DD`) |
 | `get_next_pickup` | The next collection of one type, or of any type | `type` |
 | `get_pickup_calendar` | The full calendar for the coming months, grouped by month | `months` (1–12, default 3) |
-| `get_bins_to_put_out` | What goes to the curb tonight, and what is collected today. Drop-off trucks and types Kliko can't classify are listed apart (`mobile_drop_off`, `check_with_collector`), never as bins | none |
+| `get_bins_to_put_out` | What goes to the curb tonight, what goes out tomorrow on the day itself (`put_out_tomorrow`, Amsterdam's bags), and what is collected today. Drop-off trucks and types Kliko can't classify are listed apart (`mobile_drop_off`, `check_with_collector`), never as bins | none |
 
 The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons), `TREE` (Christmas trees), `GREY_PACKAGES` (residual waste and packaging in one bin, as in Almere), `BRANCHES`, `TEXTILE` and `MOBILE_DROP_OFF` (a truck parked nearby where you bring waste yourself; nothing is picked up at the door). A type Kliko doesn't know comes back under the collector's own code, with `dutch_name: null`.
 
@@ -431,6 +433,7 @@ gh secret set KLIKO_DOMAIN --body "kliko.example.com"
 gh secret set KLIKO_AUTH_TOKEN --body "$(openssl rand -hex 32)"     # keep a copy: your clients need it
 gh secret set KLIKO_DEFAULT_POSTCODE --body "0000ZZ"
 gh secret set KLIKO_DEFAULT_HOUSE_NUMBER --body "1"
+gh secret set AMSTERDAM_API_KEY                                     # Amsterdam's data API key, if you have one
 ```
 
 [Configuration reference](#configuration-reference) explains what each one does. Your address goes only into secrets, never into the repository.
@@ -481,6 +484,7 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |
+| `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
 
 ## Local development
 
@@ -599,6 +603,11 @@ Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate l
 │   ├── src/schemas/PickupType.ts  #   Circulus codes → waste types (collections on request: check with Circulus)
 │   ├── VERIFICATION.md            #   How each municipality was proven
 │   └── README.md                  #   SDK docs, the transport decision, how the live site behaves
+├── packages/amsterdam/            # @kliko/amsterdam: Effect SDK for Amsterdam's open waste data (rules, not dates)
+│   ├── src/Registry.ts            #   Amsterdam, attribution, and how even/odd weeks continue after week 53
+│   ├── src/schemas/Rule.ts        #   Rows → days: weekly, even/odd, nth weekday, every 4 weeks, date lists
+│   ├── VERIFICATION.md            #   How it was proven, against a separate reading of the rules
+│   └── README.md                  #   SDK docs, the rules, what Kliko does not date
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/check-rules.ts         # Enforces the code rules in AGENTS.md
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
@@ -643,7 +652,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **Core tests** run the `Calendar` and the cache over an in-memory collector and register with Effect's `TestClock`: routing by municipality (an address never reaches a collector that doesn't serve it, and none is asked when the register is down), outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
 - **SDK tests** check each platform's wire format, retries and timeouts, how each upstream failure reaches the `Calendar` (an outage is never "not found" or "no pickups"), and that each collector is asked on its own host. Ximmio's use recorded fixtures under `packages/ximmio/test/fixtures`; Opzet's run the real SDK over an in-memory Opzet and also cover address matching, merging calendar years into a date range, and stream names. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
 - **Coverage tests** (`apps/mcp/test/coverage.test.ts`) check that the README coverage list matches the registries, that counts cannot be inflated, and that the production calendar refuses a municipality claimed twice.
-- **The live contract tests** ask the real PDOK, Ximmio, Opzet, MijnAfvalwijzer, ROVA and Circulus services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
+- **The live contract tests** ask the real PDOK, Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus and Amsterdam services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
 
   ```bash
   KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
@@ -651,12 +660,13 @@ bunx vitest run packages/core/test/cache.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/mijnafvalwijzer/test/live.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/rova/test/live.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/circulus/test/live.test.ts
+  KLIKO_LIVE=1 bunx vitest run packages/amsterdam/test/live.test.ts   # AMSTERDAM_API_KEY optional
   # Also check one address of your own in a Ximmio municipality (kept in your environment):
   KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
     bunx vitest run packages/ximmio/test/live.test.ts
   ```
 
-- **The nightly live check** (`.github/workflows/live.yml`) runs those tests every night at 03:17 UTC, and on demand from the Actions tab. The repository's logs are public, so the job throws away all test output: a failure message could quote an address. Only pass or fail per municipality and the counts (`scripts/live-summary.ts`) reach the log and the job summary. It uses no secrets and never your own address. A failing run opens one issue labelled `live-check` (updated while it keeps failing, closed when it passes); [`.github/live-check.md`](.github/live-check.md) is the brief for the person or bot that fixes it. Scheduled runs start once the workflow is on `main`.
+- **The nightly live check** (`.github/workflows/live.yml`) runs those tests every night at 03:17 UTC, and on demand from the Actions tab. The repository's logs are public, so the job throws away all test output: a failure message could quote an address. Only pass or fail per municipality and the counts (`scripts/live-summary.ts`) reach the log and the job summary. Its one secret is `AMSTERDAM_API_KEY`, sent only to Amsterdam's API; it never uses your own address. A failing run opens one issue labelled `live-check` (updated while it keeps failing, closed when it passes); [`.github/live-check.md`](.github/live-check.md) is the brief for the person or bot that fixes it. Scheduled runs start once the workflow is on `main`.
 
 ## Troubleshooting
 
@@ -678,17 +688,18 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Five platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA and Circulus are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Venray, Waalre and others; see [Coverage](#coverage)).
+- **Six platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus and Amsterdam's open data are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Venray, Waalre and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
-- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, any collector or PDOK, and can break if they change their APIs.
+- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, the Gemeente Amsterdam, any collector or PDOK, and can break if they change their APIs.
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
 - **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, and only up to 30 June 2027: PreZero lists later days too, but they are not the ones ROVA will collect on, so Kliko never shows them (`calendar_known_until` ends there).
 - **Types Kliko can't classify.** A collection a collector lists under a name no rule maps is never called a bin to put out: `get_bins_to_put_out` lists it under `check_with_collector`, and elsewhere its label says Kliko doesn't know whether to put it out or bring it in. The live checks fail on any new one, so each is decided from the collector's own description.
 - **How far a calendar is known.** Every calendar answer gives `calendar_known_until`: a day after it is not published yet, which is not the same as no pickup.
 - **ROVA's GRIP-wagen.** Kliko lists the days ROVA's drop-off truck stops near an address (only the few weeks ROVA lists) as a mobile drop-off, never as a bin to put out. Where it stops is not shown yet.
+- **Amsterdam's days are worked out, not published.** Amsterdam publishes rules ("odd weeks", "2nd Monday of the month"), and Kliko turns them into dates (source: Gemeente Amsterdam, Afval en Grondstoffen, open data, CC BY 4.0). Homes with an even/odd-week bin get no days after week 53 of 2026 (3 January 2027) until it is known how Amsterdam numbers the weeks after it (`calendar_known_until` says so). Two kinds of schedule are not dated at all rather than guessed: residual waste every 4 weeks in Weesp, and the centre's paper route (`PKPAKKET`); those homes see their other bins only. Bags and some paper routes go out on the day itself, not the evening before: `get_bins_to_put_out` lists them under `put_out_tomorrow`, with Amsterdam's own instruction (`put_out`).
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.

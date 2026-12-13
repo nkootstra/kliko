@@ -1,0 +1,104 @@
+/**
+ * The calendar for one unit: its Afvalwijzer rows, read as rules
+ * (`schemas/Rule.ts`) and turned into dates.
+ *
+ * The unit's calendar is known as far as its least-known collection: every
+ * dated collection stops at the earliest `knownUntil` among them. So if the
+ * green bin's even/odd weeks are known only until 3 January, the calendar
+ * ends there for the bulky waste too, and `calendar_known_until` says how far
+ * the whole calendar goes, never that one bin silently stopped. A collection
+ * Kliko can't date (`Unresolved`) gets no dates and is counted in the log by
+ * reason.
+ */
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import type * as Data from "effect/Data"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { datesOf, knownUntil, type ParitySettings, read, Reading } from "../schemas/Rule.ts"
+import { RULE_FIELDS, RuleRow } from "../schemas/Wire.ts"
+import { filtersOf, keyFromId, keyOf } from "./findAddresses.ts"
+import type { Rows } from "./request.ts"
+
+export type SchedulesError = InvalidParameters | UpstreamError
+
+/** Schedules in `PickupType.Order`: known types in a fixed order, then the rest by name. */
+export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
+  PickupType.Order,
+  (schedule) => schedule.type
+)
+
+type Dated = Data.TaggedEnum.Value<Reading, "Dated">
+
+/**
+ * The schedules a unit's readings give in a range, seen from `today`. Pure.
+ * Every collection stops at the earliest `knownUntil` (see the module
+ * comment); with nothing known, there are none.
+ */
+export const toSchedules = (
+  readings: ReadonlyArray<Reading>,
+  range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
+  today: PlainDate.PlainDate,
+  parity: ParitySettings
+): ReadonlyArray<PickupSchedule> => {
+  const dated = Arr.filter(readings, Reading.$is("Dated"))
+  const horizons = Arr.map(dated, (d) => knownUntil(d.recurrence, today, parity))
+  const known = Option.all(horizons)
+  return Option.match(known, {
+    onNone: () => [],
+    onSome: (ends) => {
+      const end = Arr.reduce(ends, range.to, (min, e) => (e < min ? e : min))
+      const to = end < range.to ? end : range.to
+      const schedules = Arr.filter(
+        Arr.map(dated, (d: Dated): PickupSchedule => ({ type: d.type, dates: datesOf(d, { from: range.from, to }, parity), putOut: d.putOut })),
+        (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
+      )
+      return Arr.sort(schedules, ScheduleOrder)
+    }
+  })
+}
+
+/** The unit's rows, read as rules. Rows about another unit are an unreadable answer; none at all, an address Amsterdam no longer knows. */
+export const readings = (rows: Rows) =>
+  Effect.fn("Amsterdam.readings")(function*(
+    addressId: string
+  ): Effect.fn.Return<ReadonlyArray<Reading>, InvalidParameters | UpstreamError> {
+    const key = yield* keyFromId(addressId)
+    const all = yield* rows("calendar", filtersOf(key), RULE_FIELDS, RuleRow)
+    const units = Arr.dedupe(Arr.map(all, (row) => row.bagNummeraanduidingId))
+    const same = (a: ReturnType<typeof keyOf>) =>
+      a.postCode === key.postCode && a.houseNumber === key.houseNumber && a.letter === key.letter &&
+      a.addition === key.addition
+    if (!Arr.isReadonlyArrayNonEmpty(all)) {
+      // Not "no pickups": an address Amsterdam listed a moment ago has gone.
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Amsterdam no longer knows this address" })
+    }
+    if (units.length !== 1 || !Arr.every(all, (row) => same(keyOf(row)))) {
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the answer names another address" })
+    }
+    const today = yield* PlainDate.today()
+    return Arr.map(all, (row) => read(row, today))
+  })
+
+/** The pickups for an address between two dates (inclusive), grouped by type. */
+export const schedules = (rows: Rows, parity: ParitySettings) => {
+  const readingsOf = readings(rows)
+  return Effect.fn("Amsterdam.schedules")(function*(
+    query: Collector.ScheduleQuery
+  ): Effect.fn.Return<ReadonlyArray<PickupSchedule>, SchedulesError> {
+    yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
+    if (query.from > query.to) {
+      return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
+    }
+    const list = yield* readingsOf(query.addressId)
+    const unresolved = Arr.filter(list, Reading.$is("Unresolved"))
+    if (Arr.isReadonlyArrayNonEmpty(unresolved)) {
+      yield* Effect.logDebug("amsterdam collections without dates").pipe(
+        Effect.annotateLogs({ reasons: Arr.map(unresolved, (u) => `${u.fraction}: ${u.reason}`).join(", ") })
+      )
+    }
+    return toSchedules(list, query, yield* PlainDate.today(), parity)
+  })
+}

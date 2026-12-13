@@ -1,0 +1,206 @@
+/**
+ * Reading Amsterdam's rules: every shape seen in the live table, the rows
+ * that are not collections, the ones Kliko refuses to date, and turning rules
+ * into dates across week 53, the turn of the year and holidays.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { PickupType, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
+import { IsoWeek, Rule, Testing, type Wire } from "../src/index.ts"
+
+const d = (value: string) => PlainDate.PlainDate.make(value)
+const TODAY = d("2026-12-13")
+const KNOWN_2026: Rule.ParitySettings = { from: 2026, turns: [] }
+
+/** A row with these waste fields, at a made-up home. */
+const row = (rule: Testing.FakeRule): Wire.RuleRow => {
+  const [first] = Testing.rowsOf("0000ZZ:1::", { street: "Teststraat", city: "Testdorp", bagId: "0000000000000001", rules: [rule] })
+  return Object.assign({
+    bagNummeraanduidingId: "",
+    straatnaam: null,
+    huisnummer: 1,
+    huisletter: null,
+    huisnummertoevoeging: null,
+    postcode: null,
+    woonplaatsnaam: null,
+    gebruiksdoelWoonfunctie: null,
+    afvalwijzerFractieCode: null,
+    afvalwijzerFractieNaam: null,
+    afvalwijzerBasisroutetypeCode: null,
+    afvalwijzerRoutenaam: null,
+    afvalwijzerPerXWeken: null,
+    afvalwijzerAfvalkalenderFrequentie: null,
+    afvalwijzerOphaaldagen: null,
+    afvalwijzerBuitenzettenVanafTot: null,
+    afvalwijzerWaar: null,
+    afvalwijzerAfvalkalenderMelding: null,
+    afvalwijzerAfvalkalenderVan: null,
+    afvalwijzerAfvalkalenderTot: null
+  }, first)
+}
+
+const bin = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+  fraction: "GFT",
+  route: "ROLCONTAIN",
+  interval: "1",
+  days: "donderdag",
+  putOut: "Woensdag vanaf 21.00 tot donderdag 07.00 uur",
+  where: "Aan de rand van de stoep of op de vaste plek",
+  ...fields
+})
+
+const readAs = (rule: Testing.FakeRule) => Rule.read(row(rule), TODAY)
+const tagOf = (reading: Rule.Reading) => Rule.Reading.$match(reading, {
+  NoPickup: ({ reason }) => `NoPickup(${reason})`,
+  Dated: ({ recurrence }) => `Dated(${recurrence._tag})`,
+  Unresolved: ({ reason }) => `Unresolved(${reason})`
+})
+
+describe("reading a row", () => {
+  it.each([
+    ["no route: neighbourhood containers", { fraction: "Glas" }, "NoPickup(containers)"],
+    ["bulky waste by appointment", { fraction: "GA", route: "GROFAFSPR", interval: "1", days: "dinsdag, vrijdag" }, "NoPickup(on request)"],
+    ["garden waste with the residual waste, listed every day", { fraction: "GFT", route: "BIJREST", interval: "1", days: "maandag, dinsdag, woensdag, donderdag, vrijdag, zaterdag, zondag" }, "NoPickup(not a collection)"],
+    ["paper in a container, listed every day", { fraction: "Papier", route: "OGRSTAT", interval: "1", days: "maandag, dinsdag" }, "NoPickup(not a collection)"],
+    ["weekly bins, no frequency text", bin({ fraction: "Rest", frequency: "" }), "Dated(Weekly)"],
+    ["weekly bins, frequency null", bin({ fraction: "Rest" }), "Dated(Weekly)"],
+    ["even weeks", bin({ frequency: "even weken" }), "Dated(Parity)"],
+    ["odd weeks", bin({ frequency: "oneven weken" }), "Dated(Parity)"],
+    ["'oneven week'", bin({ fraction: "Rest", frequency: "oneven week" }), "Dated(Parity)"],
+    ["'op de even weken.'", bin({ fraction: "Rest", frequency: "op de even weken." }), "Dated(Parity)"],
+    ["the 2nd Monday of the month", bin({ fraction: "Papier", frequency: "2e van de maand", days: "maandag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur" }), "Dated(NthOfMonth)"],
+    ["every 4 weeks from the route name's start date", bin({ fraction: "Papier", routeName: "Papier240l_X_vrijdag_om_de_4_weken_vanaf_27januari_2023_omde4weken", frequency: "om de 4 weken", days: "vrijdag", putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur" }), "Dated(EveryFourWeeks)"],
+    ["a day-month list for this year", bin({ fraction: "Papier", interval: "4", frequency: "2-1 / 30-1 / 27-2 / 27-3 / 24-4 / 22-5 / 19-6 / 17-7 / 14-8 / 11-9 / 9-10 / 6-11 / 4-12", days: "vrijdag", putOut: "Donderdag 21.00 tot vrijdag 07.00 uur" }), "Dated(Listed)"],
+    ["bags in the morning", { fraction: "Rest", route: "ZAKKENRT", interval: "1", frequency: "", days: "dinsdag, vrijdag", putOut: "Tussen 06.00 en 07.30 uur" }, "Dated(Weekly)"],
+    ["bulky waste on a fixed day", { fraction: "GA", route: "GROFVAST", interval: "1", days: "maandag, vrijdag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur en donderdag vanaf 21.00 tot vrijdag 07.00 uur" }, "Dated(Weekly)"],
+    ["the informational notice", bin({ fraction: "Rest", frequency: "oneven week", notice: "Gebruik 1 rolcontainer voor restafval. " }), "Dated(Parity)"]
+  ] as const)("%s", (_, rule, expected) => {
+    assert.strictEqual(tagOf(readAs(rule)), expected)
+  })
+
+  it.each([
+    ["every 4 weeks in odd weeks: which odd weeks is not said", bin({ fraction: "Rest", interval: "4", frequency: "oneven week", days: "dinsdag", putOut: "Maandag vanaf 21.00 tot dinsdag 07.00" }), "Unresolved(4-weekly without a start date)"],
+    ["every 4 weeks without a start date", bin({ fraction: "Papier", frequency: "om de 4 weken", days: "vrijdag", putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur" }), "Unresolved(4-weekly without a start date)"],
+    ["a start date on another weekday", bin({ fraction: "Papier", routeName: "x_vanaf_26januari_2023", frequency: "om de 4 weken", days: "vrijdag", putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur" }), "Unresolved(4-weekly start date on another weekday)"],
+    ["a date list for last year", bin({ fraction: "Papier", interval: "4", frequency: "3-1 / 31-1", days: "vrijdag", putOut: "Donderdag 21.00 tot vrijdag 07.00 uur" }), "Unresolved(date list for no current year)"],
+    ["a frequency never seen", bin({ frequency: "om de week" }), "Unresolved(frequency)"],
+    ["an interval never seen", bin({ interval: "2" }), "Unresolved(interval)"],
+    ["a weekday it can't read", bin({ days: "dondrdag" }), "Unresolved(weekday)"],
+    ["no put-out time", bin({ putOut: "" }), "Unresolved(put-out time)"],
+    ["a put-out time that starts on the collection day", bin({ putOut: "Donderdag vanaf 21.00" }), "Unresolved(put-out time)"],
+    ["a notice it hasn't seen", bin({ notice: "Deze week geen inzameling" }), "Unresolved(notice)"],
+    ["a kerbside route for another waste type", { fraction: "Textiel", route: "ROLCONTAIN", interval: "1", days: "maandag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur" }, "Unresolved(fraction and route type)"],
+    ["paper bundles whose route names contradict the blank frequency", { fraction: "Papier", route: "PKPAKKET", interval: "1", routeName: "PapierCentrum_wo_EVEN", days: "woensdag", putOut: "Tussen 16.00 en 17.00 uur" }, "Unresolved(paper route without a stated frequency)"],
+    ["a route type never seen", { fraction: "Rest", route: "NIEUW", interval: "1", days: "maandag" }, "Unresolved(fraction and route type)"]
+  ] as const)("refuses to date %s", (_, rule, expected) => {
+    assert.strictEqual(tagOf(readAs(rule)), expected)
+  })
+
+  it("maps waste types and keeps Amsterdam's put-out instruction", () => {
+    const reading = readAs({ fraction: "Rest", route: "ZAKKENRT", interval: "1", frequency: "", days: "dinsdag", putOut: "Tussen 06.00 en 07.30 uur", where: "Aan de rand van de stoep of op de vaste plek" })
+    assert.isTrue(Rule.Reading.$is("Dated")(reading))
+    if (!Rule.Reading.$is("Dated")(reading)) return
+    assert.strictEqual(PickupType.key(reading.type), "GREY")
+    assert.deepStrictEqual(reading.putOut, {
+      from: "SameDay",
+      instruction: "In afvalzak; Tussen 06.00 en 07.30 uur; Aan de rand van de stoep of op de vaste plek"
+    })
+    const bulky = readAs({ fraction: "GA", route: "GROFVAST", interval: "1", days: "vrijdag", putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur" })
+    assert.isTrue(Rule.Reading.$is("Dated")(bulky) && PickupType.isKerbside(bulky.type) && bulky.skipsHolidays)
+  })
+
+  it.each([
+    ["Tussen 06.00 en 07.30 uur", [2], "SameDay"],
+    ["Tussenf 17.30 en 20.00 uur", [1, 2, 3, 4, 5, 6], "SameDay"],
+    ["Donderdag vanaf 21:00 tot vrijdag 07:00 uur", [5], "EveningBefore"],
+    ["Zondag vanaf 21.00 Maandag 07.00", [1], "EveningBefore"],
+    ["Dinsdag vanaf 22.00 tot woensdag 07.30  en vrijdag vanaf 22.00 tot zaterdag 07.30 uur", [3, 6], "EveningBefore"],
+    ["Maandag vanaf 21.00 tot dinsdag 07.00 uur", [5], null],
+    ["Vanaf 21.00", [5], null]
+  ] as const)("reads the put-out time %j", (text, days, expected) => {
+    assert.deepStrictEqual(Option.getOrNull(Rule.readPutOutFrom(text, days)), expected)
+  })
+})
+
+describe("ISO weeks", () => {
+  it("knows 2026 has 53 weeks and where they turn", () => {
+    assert.strictEqual(IsoWeek.weeksIn(2025), 52)
+    assert.strictEqual(IsoWeek.weeksIn(2026), 53)
+    assert.deepStrictEqual(IsoWeek.weekOf(d("2026-12-28")), { year: 2026, week: 53 })
+    assert.deepStrictEqual(IsoWeek.weekOf(d("2027-01-03")), { year: 2026, week: 53 })
+    assert.deepStrictEqual(IsoWeek.weekOf(d("2027-01-04")), { year: 2027, week: 1 })
+    assert.deepStrictEqual(IsoWeek.weekOf(d("2025-12-29")), { year: 2026, week: 1 })
+    assert.strictEqual(IsoWeek.lastDayOf(2026), "2027-01-03")
+  })
+})
+
+describe("dates", () => {
+  const odd = Rule.Recurrence.Parity({ days: [4], even: false })
+  const even = Rule.Recurrence.Parity({ days: [4], even: true })
+  const datesOf = (recurrence: Rule.Recurrence, from: string, to: string, parity: Rule.ParitySettings = KNOWN_2026, skipsHolidays = false) =>
+    Arr.map(Rule.datesOf({ recurrence, skipsHolidays }, { from: d(from), to: d(to) }, parity), String)
+
+  it("even/odd weeks hold until the end of the 53-week year, and no further until the turn is known", () => {
+    assert.deepStrictEqual(datesOf(odd, "2026-12-01", "2027-01-31"), ["2026-12-03", "2026-12-17", "2026-12-31"])
+    assert.deepStrictEqual(datesOf(even, "2026-12-01", "2027-01-31"), ["2026-12-10", "2026-12-24"])
+    assert.deepStrictEqual(Option.getOrNull(Rule.knownUntil(odd, TODAY, KNOWN_2026)), "2027-01-03")
+    assert.isTrue(Option.isNone(Rule.knownUntil(odd, d("2027-01-04"), KNOWN_2026)))
+  })
+
+  it("after the turn, follows the reading the registry records", () => {
+    const iso: Rule.ParitySettings = { from: 2026, turns: [{ isoYear: 2027, parity: "iso" }] }
+    const alternating: Rule.ParitySettings = { from: 2026, turns: [{ isoYear: 2027, parity: "alternating" }] }
+    assert.deepStrictEqual(datesOf(odd, "2026-12-25", "2027-01-31", iso), ["2026-12-31", "2027-01-07", "2027-01-21"])
+    assert.deepStrictEqual(datesOf(odd, "2026-12-25", "2027-01-31", alternating), ["2026-12-31", "2027-01-14", "2027-01-28"])
+    // 2027 has 52 weeks, so 2028 follows from 2027 without another entry.
+    assert.deepStrictEqual(Option.getOrNull(Rule.knownUntil(odd, TODAY, iso)), IsoWeek.lastDayOf(2028))
+  })
+
+  it("an unproven start year gives no even/odd dates at all", () => {
+    assert.deepStrictEqual(datesOf(odd, "2025-12-01", "2025-12-31", { from: 2026, turns: [] }), [])
+  })
+
+  it("the nth weekday of the month crosses the year", () => {
+    assert.deepStrictEqual(
+      datesOf(Rule.Recurrence.NthOfMonth({ day: 1, n: 2 }), "2026-12-01", "2027-03-31"),
+      ["2026-12-14", "2027-01-11", "2027-02-08", "2027-03-08"]
+    )
+  })
+
+  it("every 4 weeks runs on from its start date through week 53", () => {
+    assert.deepStrictEqual(
+      datesOf(Rule.Recurrence.EveryFourWeeks({ anchor: d("2023-01-27") }), "2026-11-01", "2027-02-28"),
+      ["2026-11-27", "2026-12-25", "2027-01-22", "2027-02-19"]
+    )
+  })
+
+  it("a list is exactly its days, known until the end of its year", () => {
+    const listed = Rule.listYear("2-1 / 30-1 / 4-12", [5], TODAY)
+    assert.deepStrictEqual(Option.getOrNull(Option.map(listed, Arr.map(String))), ["2026-01-02", "2026-01-30", "2026-12-04"])
+    if (Option.isNone(listed)) return
+    const recurrence = Rule.Recurrence.Listed({ dates: listed.value })
+    assert.deepStrictEqual(datesOf(recurrence, "2026-01-01", "2027-12-31"), ["2026-01-02", "2026-01-30", "2026-12-04"])
+    assert.strictEqual(Option.getOrNull(Rule.knownUntil(recurrence, TODAY, KNOWN_2026)), "2026-12-31")
+  })
+
+  it("weekly rules are known until the end of next year", () => {
+    assert.strictEqual(Option.getOrNull(Rule.knownUntil(Rule.Recurrence.Weekly({ days: [3] }), TODAY, KNOWN_2026)), "2027-12-31")
+  })
+
+  it("bulky waste skips Christmas, Boxing Day and New Year's Day; bins don't", () => {
+    const fridays = Rule.Recurrence.Weekly({ days: [5, 6] })
+    assert.deepStrictEqual(datesOf(fridays, "2026-12-24", "2027-01-02", KNOWN_2026, true), ["2027-01-02"])
+    assert.deepStrictEqual(datesOf(fridays, "2026-12-24", "2027-01-02"), ["2026-12-25", "2026-12-26", "2027-01-01", "2027-01-02"])
+  })
+
+  it("handles 29 February", () => {
+    assert.deepStrictEqual(datesOf(Rule.Recurrence.Weekly({ days: [2] }), "2028-02-27", "2028-03-01"), ["2028-02-29"])
+  })
+
+  it("reads the start date in a route name", () => {
+    assert.strictEqual(Option.getOrNull(Rule.anchorOf("Papier240l_Nieuwwest_vrijdag_om_de_4_weken_vanaf_27januari_2023_omde4weken._Donderdagvanaf21.00")), "2023-01-27")
+    assert.isTrue(Option.isNone(Rule.anchorOf("Papier_Weesp_1e_Vrijdag_V/d_Maand240L")))
+    assert.isTrue(Option.isNone(Rule.anchorOf("x_vanaf_31februari_2023")))
+  })
+})

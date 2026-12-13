@@ -50,6 +50,7 @@ jobs:
       KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
       KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
       KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
+      AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -76,6 +77,7 @@ jobs:
       KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
       KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
       KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+      AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

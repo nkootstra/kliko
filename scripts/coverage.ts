@@ -2,7 +2,7 @@
  * Rewrites the coverage section of README.md from every provider registry
  * (`packages/ximmio/src/Tenant.ts`, `packages/opzet/src/Deployment.ts`,
  * `packages/mijnafvalwijzer/src/Registry.ts`, `packages/rova/src/Registry.ts`,
- * `packages/circulus/src/Registry.ts`).
+ * `packages/circulus/src/Registry.ts`, `packages/amsterdam/src/Registry.ts`).
  * Run with `bun run coverage`.
  */
 import { BunRuntime, BunServices } from "@effect/platform-bun"
@@ -12,6 +12,7 @@ import * as FileSystem from "effect/FileSystem"
 import { CoverageReport } from "../packages/core/src/index.ts"
 import { Coverage as MawCoverage } from "../packages/mijnafvalwijzer/src/index.ts"
 import { Coverage as OpzetCoverage } from "../packages/opzet/src/index.ts"
+import { Coverage as AmsterdamCoverage } from "../packages/amsterdam/src/index.ts"
 import { Coverage as CirculusCoverage } from "../packages/circulus/src/index.ts"
 import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
 import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
@@ -24,7 +25,8 @@ const program = Effect.gen(function*() {
     ...OpzetCoverage.entries,
     ...MawCoverage.entries,
     ...RovaCoverage.entries,
-    ...CirculusCoverage.entries
+    ...CirculusCoverage.entries,
+    ...AmsterdamCoverage.entries
   ])
   if (next === readme) return yield* Console.log("README.md coverage is up to date")
   yield* fs.writeFileString("README.md", next)

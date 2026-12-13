@@ -1,0 +1,399 @@
+/**
+ * Amsterdam's collection rules, read into something Kliko can turn into
+ * dates, and turned into dates. Pure, so every rule is tested without HTTP.
+ *
+ * A row of the Afvalwijzer table says how one waste type is collected at one
+ * address (see `Wire.ts`). Kliko reads a row as one of three things:
+ *
+ * - `NoPickup`: nothing is collected at the door on a schedule. Neighbourhood
+ *   containers (no route), bulky waste by appointment (`GROFAFSPR`), and two
+ *   route types that list every day of the week but are not collections
+ *   (`BIJREST`: garden waste goes with the residual waste; `OGRSTAT`: paper
+ *   goes in a container). A home with only these is a valid address with no
+ *   kerbside pickups.
+ * - `Dated`: a kerbside collection on a schedule Kliko can turn into dates.
+ * - `Unresolved`: a kerbside collection whose dates Kliko cannot work out
+ *   for sure (an every-4-weeks schedule without a start date, a frequency in
+ *   words it has not seen, an unknown put-out time). It gets no dates, and
+ *   the live check counts it by reason, never with the address.
+ *
+ * The schedules, as found in every row of the table (December 2026):
+ *
+ * | Frequency text                    | Interval | Read as                                        |
+ * |-----------------------------------|----------|------------------------------------------------|
+ * | none                              | 1        | every week on the listed days                  |
+ * | `even weken`, `op de even weken.` | 1        | every other week, in even ISO weeks            |
+ * | `oneven weken`, `oneven week`     | 1        | every other week, in odd ISO weeks             |
+ * | `1e`/`2e`/`3e van de maand`       | 1        | the first/second/third such weekday of a month |
+ * | `om de 4 weken`                   | 1        | every 28 days from the start date in the route |
+ * |                                   |          | name (`..._vanaf_27januari_2023_...`)          |
+ * | `2-1 / 30-1 / ...` (day-month)    | 4        | exactly those days, in the one year (this or   |
+ * |                                   |          | next) where every date falls on the weekday    |
+ * | `oneven week`                     | 4        | Unresolved: which odd weeks is not said        |
+ *
+ * Even and odd weeks are ISO week numbers, the Dutch standard. They are
+ * certain within a week-year, and across the turn into a year after a
+ * 52-week year (week 52 is even, week 1 odd: the alternation holds). After a
+ * 53-week year (2026) week 53 and week 1 are both odd, and nothing Amsterdam
+ * publishes says whether its even/odd schedules restart on the week number
+ * or keep alternating. So a year after a 53-week year is known only once the
+ * registry records which (`parityTurns`), and until then no even/odd dates
+ * are given past the end of the 53-week year. The nightly live check fails
+ * with "due" from the day after week 53 starts, as a reminder to check.
+ */
+import { type PutOut, PickupType, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Data from "effect/Data"
+import * as Option from "effect/Option"
+import * as IsoWeek from "../IsoWeek.ts"
+import { clean, type RuleRow } from "./Wire.ts"
+
+export type Weekday = PlainDate.IsoWeekday
+
+/** Dutch weekday names, as the table writes them (lower-cased). */
+export const WEEKDAYS: Readonly<Record<string, Weekday>> = {
+  maandag: 1,
+  dinsdag: 2,
+  woensdag: 3,
+  donderdag: 4,
+  vrijdag: 5,
+  zaterdag: 6,
+  zondag: 7
+}
+
+const MONTHS: Readonly<Record<string, number>> = {
+  januari: 1,
+  februari: 2,
+  maart: 3,
+  april: 4,
+  mei: 5,
+  juni: 6,
+  juli: 7,
+  augustus: 8,
+  september: 9,
+  oktober: 10,
+  november: 11,
+  december: 12
+}
+
+export type Recurrence = Data.TaggedEnum<{
+  Weekly: { readonly days: Arr.NonEmptyReadonlyArray<Weekday> }
+  Parity: { readonly days: Arr.NonEmptyReadonlyArray<Weekday>; readonly even: boolean }
+  NthOfMonth: { readonly day: Weekday; readonly n: number }
+  EveryFourWeeks: { readonly anchor: PlainDate.PlainDate }
+  Listed: { readonly dates: Arr.NonEmptyReadonlyArray<PlainDate.PlainDate> }
+}>
+export const Recurrence = Data.taggedEnum<Recurrence>()
+
+/** Why a row has no pickups at the door. */
+export type NoPickupReason = "containers" | "on request" | "not a collection"
+
+export type Reading = Data.TaggedEnum<{
+  NoPickup: { readonly fraction: string; readonly reason: NoPickupReason }
+  Dated: {
+    readonly fraction: string
+    readonly type: PickupType.PickupType
+    readonly recurrence: Recurrence
+    readonly putOut: PutOut
+    /** Bulky waste is not collected on Christmas Day, Boxing Day and New Year's Day. */
+    readonly skipsHolidays: boolean
+  }
+  /** `reason` is a fixed label, never upstream text. */
+  Unresolved: { readonly fraction: string; readonly reason: string }
+}>
+export const Reading = Data.taggedEnum<Reading>()
+
+/** The kerbside types, by fraction code and route type code. Anything else with a schedule is unresolved. */
+const KERBSIDE: Readonly<Record<string, { readonly type: PickupType.PickupType; readonly skipsHolidays: boolean }>> = {
+  "Rest|ROLCONTAIN": { type: PickupType.Grey, skipsHolidays: false },
+  "Rest|ZAKKENRT": { type: PickupType.Grey, skipsHolidays: false },
+  "GFT|ROLCONTAIN": { type: PickupType.Green, skipsHolidays: false },
+  "Papier|ROLCONTAIN": { type: PickupType.Paper, skipsHolidays: false },
+  "GA|GROFVAST": { type: PickupType.otherKerbside("grof afval"), skipsHolidays: true }
+}
+
+/** Route types that are not collections at the door. */
+const NO_PICKUP: Readonly<Record<string, NoPickupReason>> = {
+  GROFAFSPR: "on request",
+  BIJREST: "not a collection",
+  OGRSTAT: "not a collection"
+}
+
+/**
+ * Kerbside route types seen in the table whose days the row does not state
+ * reliably, each with its fixed reason. `PKPAKKET` (paper and cardboard,
+ * mostly in the centre) leaves the frequency blank, which elsewhere means
+ * every week, while its route names say "EVEN": Kliko does not guess.
+ */
+const UNDATED: Readonly<Record<string, string>> = {
+  PKPAKKET: "paper route without a stated frequency"
+}
+
+/** Notices seen in the table that change nothing about the days. Any other notice is unresolved. */
+const INFORMATIONAL_NOTICES: ReadonlyArray<string> = ["gebruik 1 rolcontainer voor restafval."]
+
+/** The days of the week a row lists, or `None` if any is not a weekday. */
+export const readDays = (text: string | null): Option.Option<Arr.NonEmptyReadonlyArray<Weekday>> => {
+  const names = Arr.map((text ?? "").split(","), (name) => name.trim().toLowerCase())
+  const days = Arr.getSomes(Arr.map(names, (name) => Option.fromNullishOr(WEEKDAYS[name])))
+  return days.length === names.length
+    ? Arr.match(Arr.dedupe(days), {
+      onEmpty: () => Option.none<Arr.NonEmptyReadonlyArray<Weekday>>(),
+      onNonEmpty: (list) => Option.some(list)
+    })
+    : Option.none()
+}
+
+const BEFORE: Readonly<Record<Weekday, Weekday>> = { 1: 7, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6 }
+const weekdayBefore = (day: Weekday): Weekday => BEFORE[day]
+
+/**
+ * When the row's put-out text allows the waste out: `SameDay` for "Tussen
+ * 06.00 en 07.30 uur" (and the typo "Tussenf"), `EveningBefore` when the text
+ * starts at a weekday that is the day before a collection day ("Donderdag
+ * vanaf 21.00 tot vrijdag 07.00 uur"). Every weekday the text names must be a
+ * collection day or the day before one; anything else is `None`.
+ */
+export const readPutOutFrom = (
+  text: string,
+  days: Arr.NonEmptyReadonlyArray<Weekday>
+): Option.Option<PutOut["from"]> => {
+  const lower = text.toLowerCase()
+  if (/^tussenf?\s/.test(lower)) return Option.some("SameDay")
+  const named = Arr.getSomes(Arr.map(lower.match(/\p{L}+/gu) ?? [], (word) => Option.fromNullishOr(WEEKDAYS[word])))
+  const allowed = [...days, ...Arr.map(days, weekdayBefore)]
+  return Arr.match(named, {
+    onEmpty: () => Option.none(),
+    onNonEmpty: (list) =>
+      Arr.contains(Arr.map(days, weekdayBefore), Arr.headNonEmpty(list)) && Arr.every(list, (day) => Arr.contains(allowed, day))
+        ? Option.some("EveningBefore")
+        : Option.none()
+  })
+}
+
+/** The frequency text, lower-cased, with runs of whitespace as one space and no trailing full stop. */
+export const normalizeFrequency = (text: string | null): string =>
+  (clean(text) ?? "").toLowerCase().replace(/\.$/, "")
+
+const EVEN = ["even weken", "even week", "op de even weken", "op de even week"]
+const ODD = ["oneven weken", "oneven week", "op de oneven weken", "op de oneven week"]
+const DATE_LIST = /^\d{1,2}-\d{1,2}( \/ \d{1,2}-\d{1,2})*$/
+
+/** The start date in a route name such as `..._vanaf_27januari_2023_...`, if there is one. */
+export const anchorOf = (routeName: string | null): Option.Option<PlainDate.PlainDate> => {
+  const match = /vanaf_?(\d{1,2})_?([a-z]+)_?(\d{4})/i.exec(routeName ?? "")
+  if (match === null) return Option.none()
+  const month = MONTHS[(match[2] ?? "").toLowerCase()]
+  return month === undefined
+    ? Option.none()
+    : PlainDate.fromParts({ year: Number(match[3]), month, day: Number(match[1]) })
+}
+
+/**
+ * A day-month list in the one year (this one or the next) where every date
+ * is a real day on a listed weekday, in order. `None` if no year or both fit.
+ */
+export const listYear = (
+  text: string,
+  days: Arr.NonEmptyReadonlyArray<Weekday>,
+  today: PlainDate.PlainDate
+): Option.Option<Arr.NonEmptyReadonlyArray<PlainDate.PlainDate>> => {
+  const parts = Arr.map(text.split("/"), (item) => Arr.map(item.trim().split("-"), Number))
+  const inYear = (year: number) => {
+    const dates = Arr.map(parts, ([day, month]) => PlainDate.fromParts({ year, month: month ?? 0, day: day ?? 0 }))
+    const all = Arr.getSomes(dates)
+    return all.length === dates.length &&
+        Arr.every(all, (date) => Arr.contains(days, PlainDate.isoWeekday(date))) &&
+        Arr.every(Arr.zip(all, Arr.drop(all, 1)), ([a, b]) => a < b)
+      ? Arr.match(all, { onEmpty: () => Option.none(), onNonEmpty: Option.some })
+      : Option.none()
+  }
+  const year = PlainDate.toParts(today).year
+  const fits = Arr.getSomes([inYear(year), inYear(year + 1)])
+  return fits.length === 1 ? Option.fromNullishOr(fits[0]) : Option.none()
+}
+
+/** The recurrence a row's frequency describes, or the fixed reason it can't be read. */
+export const readRecurrence = (
+  row: RuleRow,
+  days: Arr.NonEmptyReadonlyArray<Weekday>,
+  today: PlainDate.PlainDate
+): Recurrence | string => {
+  const frequency = normalizeFrequency(row.afvalwijzerAfvalkalenderFrequentie)
+  const interval = clean(row.afvalwijzerPerXWeken)
+  const nth = /^([1-4])e van de maand$/.exec(frequency)
+  if (interval === "1") {
+    if (frequency === "") return Recurrence.Weekly({ days })
+    if (EVEN.includes(frequency)) return Recurrence.Parity({ days, even: true })
+    if (ODD.includes(frequency)) return Recurrence.Parity({ days, even: false })
+    if (nth !== null) {
+      return days.length === 1
+        ? Recurrence.NthOfMonth({ day: days[0], n: Number(nth[1]) })
+        : "nth weekday with several days"
+    }
+    if (frequency === "om de 4 weken") {
+      return Option.match(anchorOf(row.afvalwijzerRoutenaam), {
+        onNone: (): Recurrence | string => "4-weekly without a start date",
+        onSome: (anchor) =>
+          days.length === 1 && PlainDate.isoWeekday(anchor) === days[0]
+            ? Recurrence.EveryFourWeeks({ anchor })
+            : "4-weekly start date on another weekday"
+      })
+    }
+    return "frequency"
+  }
+  if (interval === "4") {
+    if (DATE_LIST.test(frequency)) {
+      return Option.match(listYear(frequency, days, today), {
+        onNone: (): Recurrence | string => "date list for no current year",
+        onSome: (dates): Recurrence | string => Recurrence.Listed({ dates })
+      })
+    }
+    return ODD.includes(frequency) || EVEN.includes(frequency) ? "4-weekly without a start date" : "frequency"
+  }
+  return "interval"
+}
+
+const instructionOf = (row: RuleRow, route: string): string =>
+  Arr.join(
+    Arr.getSomes(Arr.map([
+      route === "ZAKKENRT" ? "In afvalzak" : null,
+      row.afvalwijzerBuitenzettenVanafTot,
+      row.afvalwijzerWaar
+    ], (part) => Option.fromNullishOr(clean(part)))),
+    "; "
+  )
+
+/** What a row means for the calendar. `today` decides which year a day-month list is for. */
+export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
+  const fraction = clean(row.afvalwijzerFractieCode) ?? "(none)"
+  const route = clean(row.afvalwijzerBasisroutetypeCode)
+  if (route === null) return Reading.NoPickup({ fraction, reason: "containers" })
+  const noPickup = NO_PICKUP[route]
+  if (noPickup !== undefined) return Reading.NoPickup({ fraction, reason: noPickup })
+  const undated = UNDATED[route]
+  if (undated !== undefined) return Reading.Unresolved({ fraction, reason: undated })
+  const kerbside = KERBSIDE[`${fraction}|${route}`]
+  if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type" })
+  if (clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null) {
+    return Reading.Unresolved({ fraction, reason: "dated notice" })
+  }
+  const notice = clean(row.afvalwijzerAfvalkalenderMelding)
+  if (notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
+    return Reading.Unresolved({ fraction, reason: "notice" })
+  }
+  return Option.match(readDays(row.afvalwijzerOphaaldagen), {
+    onNone: () => Reading.Unresolved({ fraction, reason: "weekday" }),
+    onSome: (days) => {
+      const recurrence = readRecurrence(row, days, today)
+      if (typeof recurrence === "string") return Reading.Unresolved({ fraction, reason: recurrence })
+      const putOutText = clean(row.afvalwijzerBuitenzettenVanafTot)
+      const from = putOutText === null ? Option.none() : readPutOutFrom(putOutText, days)
+      return Option.match(from, {
+        onNone: () => Reading.Unresolved({ fraction, reason: "put-out time" }),
+        onSome: (f) =>
+          Reading.Dated({
+            fraction,
+            type: kerbside.type,
+            recurrence,
+            putOut: { from: f, instruction: instructionOf(row, route) },
+            skipsHolidays: kerbside.skipsHolidays
+          })
+      })
+    }
+  })
+}
+
+/** Which even/odd reading holds in ISO week-years after a 53-week year (see the module comment). */
+export interface ParityTurn {
+  /** The ISO week-year that follows a 53-week year. */
+  readonly isoYear: number
+  /** `iso`: even/odd by week number again; `alternating`: the alternation continues, so the labels swap. */
+  readonly parity: "iso" | "alternating"
+}
+
+export interface ParitySettings {
+  /** The first ISO week-year whose even/odd weeks are proven (the week number's parity). */
+  readonly from: number
+  readonly turns: ReadonlyArray<ParityTurn>
+}
+
+/** 0 when even/odd means the week number's parity in an ISO week-year, 1 when the labels swap; `None` when not known. */
+export const parityOffset = (settings: ParitySettings, year: number): Option.Option<number> => {
+  if (year < settings.from) return Option.none()
+  if (year === settings.from) return Option.some(0)
+  return Option.flatMap(parityOffset(settings, year - 1), (previous) => {
+    if (IsoWeek.weeksIn(year - 1) === 52) return Option.some(previous)
+    return Option.map(
+      Arr.findFirst(settings.turns, (turn) => turn.isoYear === year),
+      (turn) => (previous + (turn.parity === "alternating" ? 1 : 0)) % 2
+    )
+  })
+}
+
+/** The last ISO week-year from `year` on (at most two ahead) whose even/odd weeks are known. */
+const lastKnownParityYear = (settings: ParitySettings, year: number): Option.Option<number> =>
+  Option.isNone(parityOffset(settings, year))
+    ? Option.none()
+    : Option.some(Option.isSome(parityOffset(settings, year + 1))
+      ? (Option.isSome(parityOffset(settings, year + 2)) ? year + 2 : year + 1)
+      : year)
+
+/**
+ * The last day a recurrence is known for, seen from `today`: the end of next
+ * year for rules that hold until Amsterdam changes them (the live check reads
+ * the table every night), the end of the list's year for a date list, and the
+ * end of the last ISO week-year whose even/odd weeks are known. `None` when
+ * nothing is known (even/odd weeks in an unconfirmed year).
+ */
+export const knownUntil = (
+  recurrence: Recurrence,
+  today: PlainDate.PlainDate,
+  parity: ParitySettings
+): Option.Option<PlainDate.PlainDate> => {
+  const endOfNextYear = PlainDate.fromParts({ year: PlainDate.toParts(today).year + 1, month: 12, day: 31 })
+  return Recurrence.$match(recurrence, {
+    Weekly: () => endOfNextYear,
+    NthOfMonth: () => endOfNextYear,
+    EveryFourWeeks: () => endOfNextYear,
+    Listed: ({ dates }) => PlainDate.fromParts({ year: PlainDate.toParts(Arr.lastNonEmpty(dates)).year, month: 12, day: 31 }),
+    Parity: () => Option.map(lastKnownParityYear(parity, IsoWeek.weekOf(today).year), IsoWeek.lastDayOf)
+  })
+}
+
+/** Whether a recurrence collects on a day. Even/odd days in a week-year whose parity is not known never do. */
+export const collectsOn = (recurrence: Recurrence, parity: ParitySettings) => (date: PlainDate.PlainDate): boolean => {
+  const weekday = PlainDate.isoWeekday(date)
+  return Recurrence.$match(recurrence, {
+    Weekly: ({ days }) => Arr.contains(days, weekday),
+    Parity: ({ days, even }) => {
+      if (!Arr.contains(days, weekday)) return false
+      const { week, year } = IsoWeek.weekOf(date)
+      return Option.match(parityOffset(parity, year), {
+        onNone: () => false,
+        onSome: (offset) => (week + offset) % 2 === (even ? 0 : 1)
+      })
+    },
+    NthOfMonth: ({ day, n }) => weekday === day && Math.ceil(PlainDate.toParts(date).day / 7) === n,
+    EveryFourWeeks: ({ anchor }) => {
+      const days = PlainDate.daysBetween(anchor, date)
+      return days >= 0 && days % 28 === 0
+    },
+    Listed: ({ dates }) => Arr.contains(dates, date)
+  })
+}
+
+/** Christmas Day, Boxing Day and New Year's Day, when bulky waste is not collected. */
+export const isHoliday = (date: PlainDate.PlainDate): boolean => ["12-25", "12-26", "01-01"].includes(date.slice(5))
+
+/** The days in `[from, to]` (inclusive, at most a few hundred) a dated reading collects on. */
+export const datesOf = (
+  reading: { readonly recurrence: Recurrence; readonly skipsHolidays: boolean },
+  range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
+  parity: ParitySettings
+): ReadonlyArray<PlainDate.PlainDate> => {
+  const count = PlainDate.daysBetween(range.from, range.to) + 1
+  const days = Arr.makeBy(Math.max(count, 0), (i) => PlainDate.addDays(range.from, i))
+  const collects = collectsOn(reading.recurrence, parity)
+  return Arr.filter(days, (date) => collects(date) && !(reading.skipsHolidays && isHoliday(date)))
+}

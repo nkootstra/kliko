@@ -5,8 +5,9 @@
 # Privacy: this repository and its logs are public. Addresses are drawn at random
 # from PDOK's public register at run time and never stored or uploaded. All test
 # output goes to /dev/null, since a failure message could quote an address; the
-# log and job summary show only which municipalities passed, and counts. No
-# secrets are used, and KLIKO_LIVE_POSTCODE (a personal address) is never set.
+# log and job summary show only which municipalities passed, and counts. The one
+# secret is AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
+# expiry date, never printed); KLIKO_LIVE_POSTCODE (a personal address) is never set.
 #
 # A failing run opens (or updates) one issue labelled `live-check`, for a person
 # or a bot to pick up; `.github/live-check.md` is the brief. A passing run
@@ -42,9 +43,10 @@ jobs:
           KLIKO_LIVE: "1"
           KLIKO_LIVE_SAMPLES: "6"
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
+          AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
         # Failures are reported by the next step; this one must never print.
         run: |
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |
