@@ -83,7 +83,7 @@ const Live = Calendar.layer(Ximmio.collectors).pipe(
 ```
 
 - **Municipalities:** one entry per locator and postcode. Fresh for 30 days; an unknown postcode for 1 hour. Served stale during a locator outage, like the rest.
-- **Addresses:** one entry per collector, postcode, number and letter, holding every unit, so unit selection still happens per question. Fresh for 30 days. A "not found" is fresh for 1 hour.
+- **Addresses:** one entry per collector, postcode, number, letter and addition, so one unit's "not found" never answers for the bare number or another unit. Fresh for 30 days. A "not found" is fresh for 1 hour.
 - **Schedules:** one entry per collector and address, covering the first of this month through 430 days ahead. Every range inside it, and so every question, is answered from that one entry. Fresh for 12 hours. Ranges outside the window go to the collector uncached.
 - **Outages:** when a collector fails with a transient `CollectorUnavailable`, an expired entry is served for up to 7 more days. Answers like "not found", and failures that aren't transient, are never covered up.
 - **Privacy:** nothing readable is stored. Keys are `kliko:v3:` plus `HMAC-SHA256(secret, …)`, so a key doesn't reveal a postcode. A plain hash would not be enough, because there are only a few million postcode and number pairs to try. Values are AES-256-GCM encrypted, with the stored key as associated data, so an entry copied to another key doesn't open. Rotating the secret turns every entry into a miss.

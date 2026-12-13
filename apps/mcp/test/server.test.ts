@@ -576,6 +576,54 @@ describe("MCP server", () => {
       assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "Andere buurten: De avond vóór de ophaaldag vanaf 19.00 uur")
     }).pipe(Effect.scoped))
 
+  it.effect("answers for a Helmond home with the register's street, credits DeAfvalApp, and quotes Helmond's PMD rule", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z") // Sunday 19:00 in Helmond; GFT and PMD go Monday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0012ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.collector, found.street, found.city], ["Blink", "Teststraat", "Testdorp"])
+      assert.include(found.source ?? "", "DeAfvalApp")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREEN", "PACKAGES"])
+      assert.include(bins.put_out_tonight[1]?.put_out ?? "", "vóór 7.30 uur")
+      // An address the national register does not list is not found, whatever DeAfvalApp would say.
+      const missing = yield* call(client, "lookup_address", { postcode: "0012ZZ", house_number: 9 })
+      assert.isTrue(missing.isError)
+    }).pipe(Effect.scoped))
+
+  it.effect("a DeAfvalApp unit's 'not found' never answers for its bare number or another unit, through the cache", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const lookup = (input: Record<string, unknown>) => call(client, "lookup_address", { postcode: "0012ZZ", ...input })
+      // 2A: listed in the register, no days, while 2 has days: not found, before and after asking for 2.
+      assert.isTrue((yield* lookup({ house_number: 2, house_letter: "A" })).isError)
+      assert.isNotTrue((yield* lookup({ house_number: 2 })).isError)
+      assert.isTrue((yield* lookup({ house_number: 2, house_letter: "A" })).isError)
+      // 4A-2 is listed (no days for it or for 4): found; 4A is not listed: not found, even after 4A-2.
+      const unit = (yield* lookup({ house_number: 4, house_letter: "A", addition: "2" })).structuredContent as { address: { formatted: string } }
+      assert.include(unit.address.formatted, "4A")
+      assert.isTrue((yield* lookup({ house_number: 4, house_letter: "A" })).isError)
+    }).pipe(Effect.scoped))
+
+  it.effect("quotes Land van Cuijk's put-out rule for its blue bag, and says Kliko leaves Maashorst out", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-04T18:00:00Z") // Monday 19:00; the blue bag goes Tuesday
+      const client = yield* connect(yield* serve())
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0013ZZ", house_number: 1 })).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREY"])
+      assert.include(bins.put_out_tonight[0]?.put_out ?? "", "op zijn vroegst ná 22.00 uur")
+      const maashorst = yield* call(client, "get_next_pickup", { postcode: "0014ZZ", house_number: 1 })
+      assert.include(text(maashorst), "Gemeente Maashorst collects in Maashorst, but Kliko does not answer for it")
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")

@@ -7,8 +7,10 @@
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
 import type { Collector } from "@kliko/core"
+import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
+import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
 import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
@@ -22,7 +24,14 @@ import * as Layer from "effect/Layer"
 export const all: Effect.Effect<
   Arr.NonEmptyReadonlyArray<Collector.WasteCollector>,
   never,
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus | Amsterdam.Amsterdam | Rd4.Rd4
+  | Ximmio.Ximmio
+  | Opzet.Opzet
+  | MijnAfvalwijzer.MijnAfvalwijzer
+  | Rova.Rova
+  | Circulus.Circulus
+  | Amsterdam.Amsterdam
+  | Rd4.Rd4
+  | DeAfvalApp.DeAfvalApp
 > = Effect.map(
   Effect.all([
     Ximmio.collectors,
@@ -31,15 +40,27 @@ export const all: Effect.Effect<
     Rova.collectors,
     Circulus.collectors,
     Amsterdam.collectors,
-    Rd4.collectors
+    Rd4.collectors,
+    DeAfvalApp.collectors
   ]),
-  ([ximmio, opzet, mijnafvalwijzer, rova, circulus, amsterdam, rd4]) =>
-    Arr.appendAll(ximmio, [...opzet, ...mijnafvalwijzer, ...rova, ...circulus, ...amsterdam, ...rd4])
+  ([ximmio, opzet, mijnafvalwijzer, rova, circulus, amsterdam, rd4, deafvalapp]) =>
+    Arr.appendAll(ximmio, [...opzet, ...mijnafvalwijzer, ...rova, ...circulus, ...amsterdam, ...rd4, ...deafvalapp])
 )
 
-/** The live SDKs behind {@link all}. */
+/**
+ * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address
+ * from a made-up one, so its SDK checks each address against PDOK's address
+ * register, asked by postcode alone.
+ */
 export const sdks: Layer.Layer<
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus | Amsterdam.Amsterdam | Rd4.Rd4,
+  | Ximmio.Ximmio
+  | Opzet.Opzet
+  | MijnAfvalwijzer.MijnAfvalwijzer
+  | Rova.Rova
+  | Circulus.Circulus
+  | Amsterdam.Amsterdam
+  | Rd4.Rd4
+  | DeAfvalApp.DeAfvalApp,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -49,5 +70,6 @@ export const sdks: Layer.Layer<
   Rova.Rova.layer,
   Circulus.Circulus.layer,
   Amsterdam.Amsterdam.layer,
-  Rd4.Rd4.layer
+  Rd4.Rd4.layer,
+  DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()))
 )
