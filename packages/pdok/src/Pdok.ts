@@ -16,7 +16,7 @@
  *   rows a page; `start` pages on.
  * - The service is free and needs no key.
  */
-import { AddressRegister, LocatorUnavailable, Locator, Municipality, type PostCode } from "@kliko/core"
+import { AddressRegister, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -24,6 +24,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
+import * as Match from "effect/Match"
 import * as Redacted from "effect/Redacted"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
@@ -118,18 +119,25 @@ const build = (options: Partial<Options> = {}) =>
           HttpClientRequest.appendUrlParam("rows", String(rows)),
           HttpClientRequest.appendUrlParam("start", String(start))
         )
-        const { status, text } = yield* client.execute(request).pipe(
-          Effect.flatMap((response) => Effect.map(response.text, (body) => ({ status: response.status, text: body }))),
+        return yield* client.execute(request).pipe(
+          Effect.mapError(() => failure(true, "network")),
+          Effect.flatMap((response) =>
+            response.status < 200 || response.status >= 300
+              ? Effect.fail(failure(isTransientStatus(response.status), `HTTP ${response.status}`))
+              // At most 1,000 addresses of a few fields: far below the cap.
+              : Upstream.readText("pdok.search", response).pipe(
+                Effect.mapError((error) =>
+                  Match.valueTags(error, {
+                    TransportError: () => failure(true, "network"),
+                    UpstreamDecodeError: () => failure(false, "response too large")
+                  })
+                )
+              )
+          ),
           // Never follow a redirect: the postcode goes to PDOK's host and nowhere else.
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-          Effect.timeout(settings.requestTimeout),
-          Effect.catchTags({
-            HttpClientError: () => Effect.fail(failure(true, "network")),
-            TimeoutError: () => Effect.fail(failure(true, "timeout"))
-          })
+          Effect.timeoutOrElse({ duration: settings.requestTimeout, orElse: () => Effect.fail(failure(true, "timeout")) })
         )
-        if (status < 200 || status >= 300) return yield* failure(isTransientStatus(status), `HTTP ${status}`)
-        return text
       })
 
     const attempt = (postCode: PostCode): Effect.Effect<ReadonlyArray<Municipality.Municipality>, Failure> =>

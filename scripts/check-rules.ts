@@ -37,6 +37,11 @@ const rules: ReadonlyArray<Rule> = [
   { id: "loop", pattern: /\b(for|while)\s*\(/, why: "use effect/Array combinators or Effect.forEach" },
   { id: "let", pattern: /(^|[^.\w$])let\s/, why: "bind once with const" },
   { id: "native-sort", pattern: /(?<!\b(?:Arr|Array|Chunk))\.sort\(|\.localeCompare\(/, why: "sort with Arr.sort and an Order" },
+  {
+    id: "unbounded-body",
+    pattern: /\b(response|res|r)\.(text|json|arrayBuffer)\b/,
+    why: "read upstream bodies with Upstream.readText/readJson (a size cap), or a streamed read with its own cap"
+  },
   { id: "die-message", pattern: /Effect\.die\(\s*["'`]/, why: "fail with a typed error, or die with an Error built for it" }
 ]
 
