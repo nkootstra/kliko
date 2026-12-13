@@ -91,7 +91,7 @@ The handlers decode the input, call the `Calendar`, and translate the result. Th
 | The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it. |
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
-| Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off for every upstream call (`Upstream.guard`), because their attributes would hold the URL. |
+| Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK keeps them, because its postcode is a `Redacted` URL parameter, which Effect redacts in span attributes. |
 | Provider session state | Circulus only: one cookie jar per lookup, never shared, stored or logged. |
 | Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. The owner token and cache secret never leave the Worker. |
 
@@ -131,7 +131,7 @@ Every SDK keeps its own request lifecycle, because what an answer means differs 
 
 What every SDK shares lives in `@kliko/core`'s `Upstream`:
 
-- `guard(client, { host, headers })` fixes the host and refuses to follow redirects. A 307/308 would re-send the address elsewhere. It also turns off client spans.
+- `guard(client, { host, headers })` fixes the host and refuses to follow redirects. A 307/308 would re-send the address elsewhere. It also turns off client spans. Opzet guards once per call, with the deployment's host. Ximmio (a host per tenant, address in the body) and PDOK (redacted parameter) keep their own redirect refusal instead.
 - `readText` and `readJson` read a body up to a cap (2 MiB by default) and stop the download past it. MijnAfvalwijzer streams its large HTML page with its own cap and stops at the end of the calendar.
 - The failures `UpstreamHttpError`, `UpstreamDecodeError` and `TransportError` never carry a body, URL or address.
 - `isTransient` covers network errors, timeouts, 5xx, 408 and 429. `isRetryable` adds that `Retry-After` must be at most 3 s.
@@ -160,7 +160,7 @@ graph LR
 ```
 
 - **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups".
-- **Defects.** A defect, such as a registry mistake at startup or a broken platform crypto, stays a defect.
+- **Defects.** A defect, such as a registry mistake or a cache key that cannot be derived at startup, stays a defect. A crypto failure while reading or writing one cache entry is a typed failure, which the cache treats like a store that is down: it never fails a request.
 - **Lasting failures.** A lasting failure (`transient: false`) tells the model to point the person to the collector's own calendar.
 
 ## The calendar's limits

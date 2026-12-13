@@ -15,14 +15,18 @@ import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { Aead, Mac, SecureRandom } from "effect/crypto"
+import { Aead, type CryptoError, Mac, SecureRandom } from "effect/crypto"
 import { Base64Url, Hex } from "effect/encoding"
 import { KeyValueStore, type KeyValueStoreError } from "effect/persistence/KeyValueStore"
 
+/**
+ * A failing platform crypto (`CryptoError`) is a failure, not a defect: the
+ * cache treats it like a store that is down, so it never fails a request.
+ */
 export interface SealedStore {
   /** The decrypted value, or `undefined` when missing or not decryptable with this secret. */
-  readonly get: (key: string) => Effect.Effect<string | undefined, KeyValueStoreError>
-  readonly set: (key: string, value: string) => Effect.Effect<void, KeyValueStoreError>
+  readonly get: (key: string) => Effect.Effect<string | undefined, KeyValueStoreError | CryptoError.CryptoError>
+  readonly set: (key: string, value: string) => Effect.Effect<void, KeyValueStoreError | CryptoError.CryptoError>
 }
 
 export const MIN_SECRET_LENGTH = 32
@@ -62,7 +66,7 @@ export const make = (options: { readonly secret: Redacted.Redacted<CacheSecret>;
         const nonce = yield* random.randomBytes(NONCE_BYTES)
         const sealed = yield* aead.encrypt(sealingKey, encoder.encode(value), { nonce, aad: encoder.encode(name) })
         yield* store.set(name, `${Base64Url.encode(nonce)}.${Base64Url.encode(sealed)}`)
-      }).pipe(Effect.catchTag("CryptoError", (error) => Effect.die(error)))
+      })
 
     const open = (name: string, raw: string): Effect.Effect<string | undefined> => {
       const [nonceText, sealedText, extra] = raw.split(".")
@@ -83,7 +87,7 @@ export const make = (options: { readonly secret: Redacted.Redacted<CacheSecret>;
         const name = yield* storedKey(key)
         const raw = yield* store.get(name)
         return raw === undefined ? undefined : yield* open(name, raw)
-      }).pipe(Effect.catchTag("CryptoError", (error) => Effect.die(error)))
+      })
 
     const sealedStore: SealedStore = { get, set }
     return sealedStore

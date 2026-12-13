@@ -53,7 +53,7 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - Read configuration through `Config`, and wrap secrets in `Redacted`.
 - Wire everything with `Layer`.
 - Take time from `Clock`/`DateTime`, and pickup days as `PlainDate`s in `Europe/Amsterdam`.
-- Use `HttpClient` from `effect/http`, narrowed with `Upstream.guard`, every attempt under a timeout, and bodies read with `Upstream.readText`/`readJson` (or a streamed read with its own cap).
+- Use `HttpClient` from `effect/http`, narrowed with `Upstream.guard` (or, where it cannot apply, the same refusal of redirects and no client spans while a URL holds an address), every attempt under a timeout, and bodies read with `Upstream.readText`/`readJson` (or a streamed read with its own cap).
 - Keep code runtime-agnostic: no `Bun.*`, `node:` or platform packages in `src`. Bun-only code belongs in `scripts/`.
 - TypeScript runs with `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. `tsc --noEmit` must report zero errors.
 
