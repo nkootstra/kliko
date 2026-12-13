@@ -95,6 +95,13 @@ The Gemeente Amsterdam publishes the code of the Amsterdam App backend (`github.
 
 The 37,133 bulky-waste rows with `afvalwijzerOphaaldagen` but no `afvalwijzerOphaaldagen2` are all businesses ("Laat uw grof afval ophalen door een erkend afvalbedrijf"): 0 homes.
 
+### Kept up to date
+
+Every Monday the nightly job also runs two weekly checks (`KLIKO_LIVE_WEEKLY=1`):
+
+- a survey of the whole table: every value of every rule field among homes with days listed, about 75 values in some 120 small requests, each read by Kliko through one example row (never logged). It fails on any value Kliko does not read, even if no sampled address had it. First run, December 2026: 73 dated, 2 left out as `4-weekly without a start date`.
+- a watch on the four files of the Amsterdam App backend listed above (`AMSTERDAM_APP_READING` in the live test, with the content hash compared): it fails with "due" when Amsterdam changes one, so the comparison is made again.
+
 ## Addresses listed twice
 
 The odd address is in the table twice, under two BAG ids, with the same six rows. Kliko reads it once; if the two listings ever disagree, the calendar is unavailable rather than guessed. Seen in about 1 in 60 sampled addresses, every time with identical rows.

@@ -45,8 +45,11 @@ import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
+import { RULE_FIELDS, RuleRow } from "../src/schemas/Wire.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
+/** The weekly checks (the whole-table survey, Amsterdam's app code): the nightly job sets this once a week. */
+const WEEKLY = LIVE && process.env["KLIKO_LIVE_WEEKLY"] === "1"
 const TABLE = "https://api.data.amsterdam.nl/v1/afvalwijzer/afvalwijzer/"
 const http = FetchHttpClient.layer
 const sdk = Amsterdam.layer.pipe(Layer.provide(http))
@@ -546,4 +549,129 @@ describe.skipIf(!LIVE)("live: reminders", () => {
       const daysLeft = Math.floor((payload.value.exp * 1000 - now) / DAY)
       assert.isAbove(daysLeft, 30, `due: the Amsterdam API key expires in ${daysLeft} days. Request a new one and replace the AMSTERDAM_API_KEY secret.`)
     }), 10_000)
+})
+
+/** The rule fields whose every value, among homes with days listed, the weekly survey reads. */
+const SURVEYED: ReadonlyArray<string> = [
+  "afvalwijzerBasisroutetypeCode",
+  "afvalwijzerFractieCode",
+  "afvalwijzerAfvalkalenderFrequentie",
+  "afvalwijzerPerXWeken",
+  "afvalwijzerOphaaldagen2",
+  "afvalwijzerBuitenzettenVanafTot",
+  "afvalwijzerAfvalkalenderMelding",
+  "afvalwijzerAfvalkalenderVan",
+  "afvalwijzerAfvalkalenderTot"
+]
+const HOMES_WITH_DAYS: ReadonlyArray<readonly [string, string]> = [["gebruiksdoelWoonfunctie", "true"], ["afvalwijzerOphaaldagen2[isnull]", "false"]]
+
+const ValuesPage = Schema.Struct({
+  _embedded: Schema.Struct({ afvalwijzer: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) })
+})
+const RulePage = Schema.Struct({ _embedded: Schema.Struct({ afvalwijzer: Schema.Array(RuleRow) }) })
+
+/**
+ * The files of the Amsterdam App backend (github.com/Amsterdam/aapp_api_services, MPL-2.0) that decide how
+ * it reads this table, with the content hash (git blob) of the version Kliko was compared with in December
+ * 2026 (VERIFICATION.md, "Compared with Amsterdam's own apps"). A change means: read the diff, compare again,
+ * then update the hash here.
+ */
+const AMSTERDAM_APP_READING: ReadonlyArray<readonly [string, string]> = [
+  ["waste/interpret_frequencies.py", "f836d41615f6b720d08eef22d3a40adf8b3c6cdf"],
+  ["waste/services/waste_collection_abstract.py", "ce63ccaa812064e4a25afea6b0d9201b3a6961d6"],
+  ["waste/services/waste_collection.py", "ba30623d5a955de1b8f3b803b4bd2f2943742064"],
+  ["waste/constants.py", "54c40090a06a504db8521640dece883af8a691ff"]
+]
+
+describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
+  it.live("every rule value in the whole table, among homes, is one Kliko reads or knowingly leaves out", () =>
+    Effect.gen(function*() {
+      const client = yield* raw
+      const get = <S extends Schema.Top>(schema: S, params: ReadonlyArray<readonly [string, string]>) =>
+        Effect.flatMap(client.get(TABLE, { urlParams: params }), HttpClientResponse.schemaBodyJson(schema))
+      const today = yield* PlainDate.today()
+      const requests = { count: 0 }
+      // Every value of a field, a page at a time: each page leaves out the values already seen.
+      const valuesOf = (field: string, within: ReadonlyArray<readonly [string, string]>) =>
+        Effect.gen(function*() {
+          const seen: Array<string> = []
+          for (let page = 0; page < 30; page++) {
+            requests.count++
+            const rows = (yield* get(ValuesPage, [
+              ...HOMES_WITH_DAYS,
+              ...within,
+              [`${field}[isnull]`, "false"],
+              ["_pageSize", "1000"],
+              ["_fields", field],
+              ...seen.map((v): readonly [string, string] => [`${field}[not]`, v])
+            ]))._embedded.afvalwijzer
+            const fresh = Arr.dedupe(rows.map((r) => String(r[field])))
+            if (fresh.length === 0) return seen
+            seen.push(...fresh)
+          }
+          return yield* Effect.die(new Error(`${field}: more values than the survey reads`))
+        })
+      // One home's row with that value, read by the SDK: its reading, or the reason it is left out.
+      const readingOf = (filters: ReadonlyArray<readonly [string, string]>) =>
+        Effect.gen(function*() {
+          requests.count++
+          const [row] = (yield* get(RulePage, [...HOMES_WITH_DAYS, ...filters, ["_pageSize", "1"], ["_fields", RULE_FIELDS]]))._embedded.afvalwijzer
+          return row === undefined ? "none" : Rule.Reading.$match(Rule.read(row, today), {
+            NoPickup: () => "no pickup",
+            Dated: () => "dated",
+            Unresolved: ({ reason }) => `unresolved: ${reason}`
+          })
+        })
+      const outcomes: Array<{ readonly what: string; readonly reading: string }> = []
+      for (const field of SURVEYED) {
+        for (const value of yield* valuesOf(field, [])) {
+          outcomes.push({ what: field, reading: yield* readingOf([[field, value]]) })
+        }
+      }
+      // Waste type and route type together: a known route with a new waste type is a new shape.
+      for (const route of yield* valuesOf("afvalwijzerBasisroutetypeCode", [])) {
+        for (const fraction of yield* valuesOf("afvalwijzerFractieCode", [["afvalwijzerBasisroutetypeCode", route]])) {
+          outcomes.push({ what: "route and waste type", reading: yield* readingOf([["afvalwijzerBasisroutetypeCode", route], ["afvalwijzerFractieCode", fraction]]) })
+        }
+      }
+      const unknown = outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12)))
+      // Counts and fixed reasons only: the example rows are homes, never logged.
+      report({
+        code: "0363",
+        stratum: "weekly survey",
+        values: outcomes.length,
+        requests: requests.count,
+        readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length]))
+      })
+      assert.deepStrictEqual(
+        Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`)),
+        [],
+        "a rule value Kliko does not read: rerun locally with KLIKO_LIVE_WEEKLY=1 to see it, then map it or add the reason (see VERIFICATION.md)"
+      )
+    }).pipe(Effect.provide(http)), 600_000)
+
+  it.live("Amsterdam's own app still reads the table the way Kliko was compared with", () =>
+    Effect.gen(function*() {
+      const token = (process.env["GITHUB_TOKEN"] ?? "").trim()
+      const client = (yield* HttpClient.HttpClient).pipe(
+        HttpClient.filterStatusOk,
+        HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/vnd.github+json")),
+        HttpClient.mapRequest((request) => token === "" ? request : HttpClientRequest.bearerToken(request, token))
+      )
+      const changed: Array<string> = []
+      for (const [path, hash] of AMSTERDAM_APP_READING) {
+        const file = yield* Effect.flatMap(
+          client.get(`https://api.github.com/repos/Amsterdam/aapp_api_services/contents/${path}`),
+          HttpClientResponse.schemaBodyJson(Schema.Struct({ sha: Schema.String }))
+        )
+        if (file.sha !== hash) changed.push(path)
+      }
+      report({ code: "0363", stratum: "Amsterdam app code", files: AMSTERDAM_APP_READING.length, changed: changed.length })
+      assert.deepStrictEqual(
+        changed,
+        [],
+        "due: Amsterdam changed how its own app reads the table. Read the diff on github.com/Amsterdam/aapp_api_services, " +
+          "compare with Rule.ts and the live oracle, then update AMSTERDAM_APP_READING and VERIFICATION.md"
+      )
+    }).pipe(Effect.provide(http)), 60_000)
 })

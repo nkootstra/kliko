@@ -18,6 +18,11 @@ on:
   schedule:
     - cron: "17 3 * * *" # 03:17 UTC, quiet for the upstream sites
   workflow_dispatch:
+    inputs:
+      weekly:
+        description: "Also run the weekly checks (Amsterdam's whole-table survey and app-code watch)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,8 +49,13 @@ jobs:
           KLIKO_LIVE_SAMPLES: "6"
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
           AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+          # Read-only, for the GitHub API in the weekly app-code watch.
+          GITHUB_TOKEN: ${{ github.token }}
+          WEEKLY_INPUT: ${{ inputs.weekly }}
         # Failures are reported by the next step; this one must never print.
+        # The weekly checks run on Mondays' run, or when asked for.
         run: |
+          if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
           bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
