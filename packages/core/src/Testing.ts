@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Address, type AddressId, type AddressQuery } from "./Address.ts"
+import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
 import type * as Collector from "./Collector.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
 import { CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
@@ -186,6 +187,46 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
 export const layerLocator = (
   postCodes?: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>>
 ): Layer.Layer<Locator> => Layer.effect(Locator, makeLocator(postCodes))
+
+export interface FakeRegister extends RegisterInterface {
+  /** How often the register was asked. */
+  readonly calls: Effect.Effect<number>
+  /** While down, every lookup fails with a transient `LocatorUnavailable`. */
+  readonly setDown: (down: boolean) => Effect.Effect<void>
+}
+
+/** `Teststraat` in `Testdorp`, under `0000ZZ`: the default {@link makeRegister} lists numbers 1 to 4, `2A` and `4A-2`. */
+export const testAddresses: ReadonlyArray<RegisteredAddress> = Arr.map(
+  [["1", "", ""], ["2", "", ""], ["2", "A", ""], ["3", "", ""], ["4", "", ""], ["4", "A", "2"]] as const,
+  ([houseNumber, houseLetter, addition]) => ({ houseNumber, houseLetter, addition, street: "Teststraat", city: "Testdorp" })
+)
+
+/** An in-memory address register (the BAG, by postcode). By default `0000ZZ` holds {@link testAddresses}. */
+export const makeRegister = Effect.fn("Testing.makeRegister")(function*(
+  postCodes: Readonly<Record<string, ReadonlyArray<RegisteredAddress>>> = { "0000ZZ": testAddresses }
+) {
+  const calls = yield* Ref.make(0)
+  const down = yield* Ref.make(false)
+  const register: FakeRegister = {
+    name: "fake-register",
+    addresses: (postCode) =>
+      Effect.gen(function*() {
+        yield* Ref.update(calls, (n) => n + 1)
+        if (yield* Ref.get(down)) {
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+        }
+        return postCodes[postCode] ?? []
+      }),
+    calls: Ref.get(calls),
+    setDown: (value) => Ref.set(down, value)
+  }
+  return register
+})
+
+/** The in-memory address register as a layer. */
+export const layerRegister = (
+  postCodes?: Readonly<Record<string, ReadonlyArray<RegisteredAddress>>>
+): Layer.Layer<AddressRegister> => Layer.effect(AddressRegister, makeRegister(postCodes))
 
 /**
  * For live checks: asks once more when a lookup failed. A failure that doesn't

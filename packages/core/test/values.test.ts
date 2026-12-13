@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { Address, HouseLetter, HouseNumber, HouseNumberAddition, PickupType, PlainDate, PostCode } from "../src/index.ts"
+import { Address, HouseLetter, HouseNumber, HouseNumberAddition, PickupType, PlainDate, PostCode, AddressRegister, Testing } from "../src/index.ts"
 
 const decode = <S extends Schema.Decoder<unknown>>(schema: S) => (input: unknown) =>
   Schema.decodeUnknownEffect(schema)(input)
@@ -199,4 +199,30 @@ describe("PickupType", () => {
       }
       assert.strictEqual(PickupType.label(PickupType.Grey).nl, "restafval")
     }))
+})
+
+describe("AddressRegister.exactMatch", () => {
+  const query = (houseNumber: string, houseLetter?: string, addition?: string) =>
+    Schema.decodeUnknownSync(Address.AddressQuery)({
+      postCode: "0000ZZ",
+      houseNumber,
+      ...(houseLetter === undefined ? {} : { houseLetter }),
+      ...(addition === undefined ? {} : { addition })
+    })
+  const found = (q: Address.AddressQuery) =>
+    Option.map(AddressRegister.exactMatch(Testing.testAddresses, q), (a) => `${a.houseNumber}${a.houseLetter}-${a.addition}`)
+
+  it("finds exactly the unit asked for", () => {
+    assert.deepStrictEqual(found(query("2")), Option.some("2-"))
+    assert.deepStrictEqual(found(query("2", "a")), Option.some("2A-"))
+    assert.deepStrictEqual(found(query("4", "A", "2")), Option.some("4A-2"))
+  })
+
+  it("never drops or adds a letter or addition to find one", () => {
+    assert.isTrue(Option.isNone(found(query("4", "A"))), "4A is not listed, only 4 and 4A-2")
+    assert.isTrue(Option.isNone(found(query("4", undefined, "2"))), "4-2 is not 4A-2")
+    assert.isTrue(Option.isNone(found(query("1", "B"))), "1B is not 1")
+    assert.isTrue(Option.isNone(found(query("2", undefined, "1"))), "2-1 is not 2")
+    assert.isTrue(Option.isNone(found(query("9"))))
+  })
 })

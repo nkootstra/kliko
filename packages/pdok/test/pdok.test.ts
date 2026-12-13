@@ -27,8 +27,8 @@ interface Seen {
   readonly redirect: string
 }
 
-/** A locator whose HTTP answers come from `answer`, recording what was sent. */
-const locatorAnswering = (answer: (attempt: number) => { readonly status: number; readonly body: string }) =>
+/** A client whose HTTP answers come from `answer`, recording what was sent. */
+const clientAnswering = (answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string }) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
     const client = HttpClient.make((request, url, _signal, fiber) =>
@@ -38,12 +38,36 @@ const locatorAnswering = (answer: (attempt: number) => { readonly status: number
           inspected: JSON.stringify(request.toJSON()),
           redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow"
         }])
-        const { status, body } = answer(before.length + 1)
+        const { status, body } = answer(before.length + 1, url)
         return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
       })
     )
+    return { client, seen: Ref.get(seen) }
+  })
+
+/** A locator whose HTTP answers come from `answer`, recording what was sent. */
+const locatorAnswering = (answer: (attempt: number) => { readonly status: number; readonly body: string }) =>
+  Effect.gen(function*() {
+    const { client, seen } = yield* clientAnswering(answer)
     const locator = yield* Pdok.make({ retry: Schedule.recurs(2) }).pipe(Effect.provideService(HttpClient.HttpClient, client))
-    return { locator, seen: Ref.get(seen) }
+    return { locator, seen }
+  })
+
+/** `count` addresses under the fake postcode, paged as PDOK pages them (100 a page). */
+const addressPages = (count: number, extra: ReadonlyArray<Record<string, unknown>> = []) => (_: number, url: URL) => {
+  const all = [
+    ...extra,
+    ...Array.from({ length: count - extra.length }, (_, i) => ({ huisnummer: i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }))
+  ]
+  const start = Number(url.searchParams.get("start") ?? "0")
+  return { status: 200, body: JSON.stringify({ response: { numFound: count, start, docs: all.slice(start, start + 100) } }) }
+}
+
+const registerAnswering = (answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string }) =>
+  Effect.gen(function*() {
+    const { client, seen } = yield* clientAnswering(answer)
+    const register = yield* Pdok.makeRegister({ retry: Schedule.recurs(2) }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+    return { register, seen }
   })
 
 describe("Pdok", () => {
@@ -87,5 +111,58 @@ describe("Pdok", () => {
       const down = yield* locatorAnswering(() => ({ status: 503, body: "busy" }))
       const error = yield* Effect.flip(down.locator.municipalities(postCode))
       assert.deepStrictEqual([error._tag, error.transient, error.detail], ["LocatorUnavailable", true, "HTTP 503"])
+    }))
+})
+
+describe("Pdok as the address register", () => {
+  it.effect("asks for the addresses under the postcode alone, never a house number, and reads every page", () =>
+    Effect.gen(function*() {
+      const { register, seen } = yield* registerAnswering(addressPages(230, [
+        { huisnummer: 4, huisletter: "a", huisnummertoevoeging: "2", straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }
+      ]))
+      const listed = yield* register.addresses(postCode)
+      assert.strictEqual(listed.length, 230)
+      assert.deepStrictEqual(listed[0], { houseNumber: "4", houseLetter: "A", addition: "2", street: "Teststraat", city: "Testdorp" })
+      assert.deepStrictEqual(listed[1], { houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp" })
+      const requests = yield* seen
+      assert.deepStrictEqual(requests.map((r) => new URL(r.url).searchParams.get("start")), ["0", "100", "200"])
+      for (const request of requests) {
+        const params = new URL(request.url).searchParams
+        assert.deepStrictEqual(params.getAll("fq"), ["type:adres", "postcode:0000ZZ"])
+        assert.notInclude(request.inspected, "0000ZZ", "the postcode is redacted")
+        assert.strictEqual(request.redirect, "manual")
+      }
+    }))
+
+  it.effect("an unknown postcode lists no addresses", () =>
+    Effect.gen(function*() {
+      const { register } = yield* registerAnswering(addressPages(0))
+      assert.deepStrictEqual(yield* register.addresses(postCode), [])
+    }))
+
+  it.effect("refuses a postcode with more addresses than it reads, rather than cutting the list short", () =>
+    Effect.gen(function*() {
+      const { register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES + 1))
+      const error = yield* Effect.flip(register.addresses(postCode))
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", false])
+      assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("a page that comes back short is an error, never a shorter list", () =>
+    Effect.gen(function*() {
+      const { register } = yield* registerAnswering((_, url) => {
+        const start = Number(url.searchParams.get("start") ?? "0")
+        const docs = start === 0 ? Array.from({ length: 100 }, (_, i) => ({ huisnummer: i + 1, straatnaam: "T", woonplaatsnaam: "T" })) : []
+        return { status: 200, body: JSON.stringify({ response: { numFound: 150, start, docs } }) }
+      })
+      const error = yield* Effect.flip(register.addresses(postCode))
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+    }))
+
+  it.effect("an outage is LocatorUnavailable, never an empty list", () =>
+    Effect.gen(function*() {
+      const { register } = yield* registerAnswering(() => ({ status: 503, body: "busy" }))
+      const error = yield* Effect.flip(register.addresses(postCode))
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
     }))
 })
