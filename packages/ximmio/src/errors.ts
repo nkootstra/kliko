@@ -1,10 +1,18 @@
 /**
- * How a call to Ximmio can fail. These stay inside the SDK's raw operations;
+ * How a call to Ximmio can fail: the shared upstream failures from
+ * `@kliko/core`'s `Upstream` (no body, URL or address is ever kept), plus
+ * Ximmio's own `UpstreamRejected`. They stay inside the SDK's raw operations;
  * the `WasteCollector` adapter maps them onto `CollectorUnavailable` from
  * `@kliko/core`. Address and input errors come from `@kliko/core` directly.
  */
+import { Upstream } from "@kliko/core"
 import * as Match from "effect/Match"
 import * as Schema from "effect/Schema"
+
+export const { issueOf, retryAfterSeconds, TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
+export type TransportError = Upstream.TransportError
+export type UpstreamDecodeError = Upstream.UpstreamDecodeError
+export type UpstreamHttpError = Upstream.UpstreamHttpError
 
 /**
  * Upstream answered `status: false`. Upstream sends no description, so
@@ -23,54 +31,19 @@ export class UpstreamRejected extends Schema.TaggedError<UpstreamRejected>()("Up
   }
 }
 
-/**
- * A non-2xx HTTP status, or a redirect (never followed). No body is kept: it
- * can echo the request (an address).
- */
-export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("UpstreamHttpError", {
-  operation: Schema.String,
-  status: Schema.Number
-}) {
-  override get message(): string {
-    return `${this.operation} failed with HTTP ${this.status}`
-  }
-}
-
-/**
- * The body was not JSON or did not match the schema. `issue` says where,
- * without any value from the response; the response itself is never kept,
- * because it can contain an address.
- */
-export class UpstreamDecodeError extends Schema.TaggedError<UpstreamDecodeError>()("UpstreamDecodeError", {
-  operation: Schema.String,
-  issue: Schema.String
-}) {
-  override get message(): string {
-    return `${this.operation} returned a response the SDK could not read: ${this.issue}`
-  }
-}
-
-/** The request never produced a response: network failure or timeout. */
-export class TransportError extends Schema.TaggedError<TransportError>()("TransportError", {
-  operation: Schema.String,
-  reason: Schema.Literals(["network", "timeout"]),
-  detail: Schema.String
-}) {
-  override get message(): string {
-    return `${this.operation} could not reach Ximmio (${this.reason}): ${this.detail}`
-  }
-}
-
 /** Failures of any upstream call. */
-export type UpstreamError = UpstreamRejected | UpstreamHttpError | UpstreamDecodeError | TransportError
+export type UpstreamError = Upstream.UpstreamError | UpstreamRejected
 
-/** Failures worth retrying: the next attempt may succeed. */
+/**
+ * Failures worth retrying: the next attempt may succeed (`Upstream.isTransient`);
+ * a `status: false` reply never is.
+ */
 export const isTransient = (error: UpstreamError): boolean =>
   Match.valueTags(error, {
-    TransportError: () => true,
-    UpstreamHttpError: ({ status }) => status >= 500 || status === 408 || status === 429,
-    UpstreamRejected: () => false,
-    UpstreamDecodeError: () => false
+    TransportError: Upstream.isTransient,
+    UpstreamHttpError: Upstream.isTransient,
+    UpstreamDecodeError: Upstream.isTransient,
+    UpstreamRejected: () => false
   })
 
 /** Readable meaning of an upstream `messageCode` with `status: false`. */

@@ -9,17 +9,16 @@
  * never come from another request's address. Cookies are never stored, logged
  * or cached.
  *
- * Every request goes to the fixed host with the SDK's headers. Redirects are
+ * Every request goes through `Upstream.guard` from `@kliko/core`, under the
+ * session's cookie jar: to the fixed host with the SDK's headers. Redirects are
  * never followed (choosing a unit answers with a redirect to another host,
  * which is not needed), and the client's own tracing is off: its spans would
- * record URLs and bodies, which hold the address.
+ * record URLs and bodies, which hold the address. Bodies are read with
+ * `Upstream`'s size cap.
  */
-import { PlainDate } from "@kliko/core"
-import * as Arr from "effect/Array"
+import { PlainDate, Upstream } from "@kliko/core"
 import type * as Cookies from "effect/http/Cookies"
 import * as Effect from "effect/Effect"
-import * as Function from "effect/Function"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientError from "effect/http/HttpClientError"
@@ -27,7 +26,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import * as SchemaIssue from "effect/SchemaIssue"
 import { HOST, type Options } from "../Config.ts"
 import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -37,13 +35,7 @@ import { CalendarResponse, RegisterResponse } from "../schemas/Wire.ts"
  * Where a decoded response broke the schema, without any value from it: the
  * schema's own messages quote the input, which can be an address.
  */
-const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
-  checkHook: () => "failed a check"
-})
-export const issueOf = (error: Schema.SchemaError): string =>
-  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`)
-    .join("; ")
+export const issueOf = Upstream.issueOf
 
 /** One session: the four requests the calendar needs, sharing one cookie jar. */
 export interface Session {
@@ -68,16 +60,13 @@ export interface Session {
 /** Opens a new session. Each call has its own cookie jar. */
 export type Sessions = Effect.Effect<Session>
 
-const retryAfterSeconds = (value: string | undefined): number | null =>
-  value !== undefined && /^\d+$/.test(value.trim()) ? Number(value) : null
-
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
 const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
   new UpstreamHttpError({
     operation,
     status: response.status,
-    retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
+    retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
   })
 
 /** The JSON of a 200 response, decoded; anything else is an error that quotes nothing. */
@@ -89,8 +78,7 @@ const json = <A>(schema: Schema.Decoder<A>, operation: string) =>
     ? Effect.fail(httpError(operation, response))
     : !contentType(response).startsWith("application/json")
     ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
-    : response.json.pipe(
-      Effect.mapError(() => new UpstreamDecodeError({ operation, issue: "the body is not JSON" })),
+    : Upstream.readJson(operation, response).pipe(
       Effect.flatMap((body) =>
         Schema.decodeUnknownEffect(schema)(body).pipe(
           Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
@@ -112,17 +100,9 @@ export const pathOf = (link: string): Effect.Effect<string, UpstreamDecodeError>
 
 /** Builds the session opener once per layer. */
 export const makeSessions = (client: HttpClient.HttpClient, options: Options, policy: Policy): Sessions => {
-  const base = client.pipe(
-    HttpClient.mapRequest(Function.flow(
-      HttpClientRequest.prependUrl(HOST),
-      HttpClientRequest.setHeaders({ "User-Agent": options.userAgent })
-    )),
-    // Never follow a redirect: the host is fixed. And no client spans: they would record the address.
-    HttpClient.transformResponse(Function.flow(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
-    ))
-  )
+  // Fixed host, no redirects followed, no client spans (they would record the address).
+  // Each session adds its own cookie jar on top of this, below.
+  const base = Upstream.guard(client, { host: HOST, headers: { "User-Agent": options.userAgent } })
   /** One request: transport failures typed, a timeout per attempt, transient failures retried. */
   const run = <A>(
     operation: string,
@@ -173,7 +153,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
           ? Effect.fail(httpError("page", response))
           : !contentType(response).startsWith("text/html")
           ? Effect.fail(new UpstreamDecodeError({ operation: "page", issue: "the body is not HTML" }))
-          : Effect.mapError(response.text, () => new UpstreamDecodeError({ operation: "page", issue: "the body could not be read" }))),
+          : Upstream.readText("page", response)),
       calendar: (from, till) =>
         run(
           "calendar",
@@ -188,8 +168,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
             ? Effect.fail(httpError("published", response))
             : !contentType(response).startsWith("text/calendar")
             ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the body is not a calendar" }))
-            : response.text.pipe(
-              Effect.mapError(() => new UpstreamDecodeError({ operation: "published", issue: "the body could not be read" })),
+            : Upstream.readText("published", response).pipe(
               Effect.flatMap((text) =>
                 text.startsWith("BEGIN:VCALENDAR")
                   ? Effect.succeed(text.includes(`\nDTSTART;VALUE=DATE:${year}`))

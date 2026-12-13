@@ -3,17 +3,18 @@
  * status, decode the envelope, check `status`, retry what is transient.
  * Internal to the SDK.
  */
-import * as Arr from "effect/Array"
+import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
-import * as SchemaIssue from "effect/SchemaIssue"
 import type { Options } from "../Config.ts"
 import {
   describeMessageCode,
   isTransient,
+  issueOf,
+  retryAfterSeconds,
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,
@@ -44,17 +45,6 @@ export interface Call<Req, Item> {
 
 
 /**
- * Where a decoded response broke the schema, without any value from it: the
- * schema's own messages quote the input, which can be an address.
- */
-const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
-  checkHook: () => "failed a check"
-})
-const issueOf = (error: Schema.SchemaError): string =>
-  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`).join("; ")
-
-/**
  * Builds the caller once per layer: the `HttpClient` and options are fixed,
  * the retry policy is fixed when the client is built (see `Retry.layer`).
  */
@@ -70,8 +60,20 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         Effect.orDie
       )
 
-      const { status, text } = yield* client.execute(request).pipe(
-        Effect.flatMap((response) => Effect.map(response.text, (text) => ({ status: response.status, text }))),
+      // Not `Upstream.guard`: the host is the tenant's, from the registry, per call (guard fixes one),
+      // and Ximmio's URLs hold no address, so the client keeps its own span.
+      const text = yield* client.execute(request).pipe(
+        Effect.flatMap((response): Effect.Effect<string, UpstreamError> =>
+          response.status < 200 || response.status >= 300
+            ? Effect.fail(
+              new UpstreamHttpError({
+                operation: call.operation,
+                status: response.status,
+                retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
+              })
+            )
+            : Upstream.readText(call.operation, response)
+        ),
         // Never follow a redirect: a 307/308 would re-send the address to whatever host it names,
         // past the tenant allowlist.
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
@@ -89,10 +91,6 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
             )
         })
       )
-
-      if (status < 200 || status >= 300) {
-        return yield* new UpstreamHttpError({ operation: call.operation, status })
-      }
 
       const envelope = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
         Effect.mapError((error) =>

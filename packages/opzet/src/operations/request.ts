@@ -3,13 +3,10 @@
  * classify the status, decode the JSON body, retry what is transient.
  * Internal to the SDK.
  */
-import * as Arr from "effect/Array"
+import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import type * as HttpClient from "effect/http/HttpClient"
 import * as Schema from "effect/Schema"
-import * as SchemaIssue from "effect/SchemaIssue"
 import type { Options } from "../Config.ts"
 import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -27,75 +24,42 @@ export interface Call<A> {
 
 
 /**
- * Where a decoded response broke the schema, without any value from it: the
- * schema's own messages quote the input, which can be an address.
- */
-const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
-  checkHook: () => "failed a check"
-})
-const issueOf = (error: Schema.SchemaError): string =>
-  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`).join("; ")
-
-/** `Retry-After` in whole seconds, when upstream sent a number. */
-const retryAfterSeconds = (headers: Readonly<Record<string, string>>): number | null => {
-  const value = Number(headers["retry-after"] ?? "")
-  return Number.isFinite(value) && value >= 0 && headers["retry-after"]?.trim() !== "" ? value : null
-}
-
-/**
  * Builds the caller once per layer: the `HttpClient`, options and retry
  * policy are fixed when the client is built.
  */
 export const makeCaller = (client: HttpClient.HttpClient, options: Options, policy: Policy) => {
+  const timedOut = (operation: string) => () =>
+    new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
+
   const send = <A>(call: Call<A>): Effect.Effect<A, UpstreamError> =>
-    Effect.gen(function*() {
-      const request = HttpClientRequest.get(`${call.host}${call.path}`).pipe(
-        HttpClientRequest.setHeader("User-Agent", options.userAgent),
-        HttpClientRequest.acceptJson
-      )
-
-      const { status, text, headers } = yield* client.execute(request).pipe(
-        Effect.flatMap((response) =>
-          Effect.map(response.text, (text) => ({ status: response.status, text, headers: response.headers }))
-        ),
-        // Never follow a redirect: the hosts are an allowlist, and a deployment
-        // that moved must be verified again before addresses go to it.
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-        // The path carries the postcode and number: the HTTP client's own spans would record it.
-        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-        Effect.timeout(options.requestTimeout),
-        Effect.catchTags({
-          HttpClientError: (error) =>
-            Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.reason._tag })),
-          TimeoutError: () =>
-            Effect.fail(
-              new TransportError({
-                operation: call.operation,
-                reason: "timeout",
-                detail: `no response within ${options.requestTimeout.toString()}`
-              })
-            )
-        })
-      )
-
-      if (status < 200 || status >= 300) {
-        return yield* new UpstreamHttpError({
-          operation: call.operation,
-          status,
-          retryAfterSeconds: retryAfterSeconds(headers)
-        })
-      }
-
-      return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
-        Effect.mapError((error) =>
-          new UpstreamDecodeError({
-            operation: call.operation,
-            issue: issueOf(error)
-          })
+    // One deployment's host per call; never follows a redirect (the hosts are an
+    // allowlist, and a deployment that moved must be verified again before
+    // addresses go to it) and records no client span (the path carries the
+    // postcode and number).
+    Upstream.guard(client, {
+      host: call.host,
+      headers: { "User-Agent": options.userAgent, Accept: "application/json" }
+    }).get(call.path).pipe(
+      Effect.catchTag("HttpClientError", (error) =>
+        Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.reason._tag }))),
+      Effect.flatMap((response): Effect.Effect<string, UpstreamError> =>
+        response.status < 200 || response.status >= 300
+          ? Effect.fail(
+            new UpstreamHttpError({
+              operation: call.operation,
+              status: response.status,
+              retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
+            })
+          )
+          : Upstream.readText(call.operation, response)
+      ),
+      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut(call.operation)()) }),
+      Effect.flatMap((text) =>
+        Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
+          Effect.mapError((error) => new UpstreamDecodeError({ operation: call.operation, issue: Upstream.issueOf(error) }))
         )
       )
-    })
+    )
 
   return <A>(call: Call<A>): Effect.Effect<A, UpstreamError> =>
     send(call).pipe(
