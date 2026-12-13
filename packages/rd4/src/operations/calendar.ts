@@ -1,0 +1,60 @@
+/**
+ * The calendar, over `GET /waste-calendar`, one year per request.
+ *
+ * Rd4 publishes a calendar year as a whole (2027 was online in early December
+ * 2026) and refuses a year it has not published with 422 "Er is geen
+ * kalender gevonden voor dit jaartal". So the SDK asks for every year a range
+ * touches, reports exactly the days Rd4 lists, and reads an unpublished year
+ * as no days: `knownUntil` in the core then stops at the last published day.
+ * It never extends a pattern, which matters here: GFT goes from every two
+ * weeks to every four in December, January and February, and the dates show
+ * it.
+ *
+ * The SDK returns Rd4's entries (a day and a code); the collector maps codes
+ * to types and adds its own put-out rules (see `Client.ts`).
+ */
+import { type Collector, InvalidParameters, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Order from "effect/Order"
+import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import type { Entry } from "../schemas/Wire.ts"
+import { calendarParams, type Key, keyFromId } from "./findAddresses.ts"
+import { Answer, type Requester } from "./request.ts"
+
+export type CalendarError = InvalidParameters | UpstreamError
+
+/** The calendar years a range touches. */
+export const yearsOf = (range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate }): ReadonlyArray<number> => {
+  const first = PlainDate.toParts(range.from).year
+  return Arr.makeBy(PlainDate.toParts(range.to).year - first + 1, (i) => first + i)
+}
+
+/** One year's entries; none when Rd4 has not published the year. */
+const yearOf = (request: Requester, key: Key) => (year: number): Effect.Effect<ReadonlyArray<Entry>, UpstreamError> =>
+  Effect.flatMap(request("calendar", "/waste-calendar", calendarParams(key, year)), (answered) =>
+    Answer.$match(answered, {
+      Calendar: ({ calendar }) => Effect.succeed(Arr.flatten(calendar.data.items)),
+      NoYear: () => Effect.succeed<ReadonlyArray<Entry>>([]),
+      // Asked only about an address Rd4 knew: if it no longer does, its calendar can't be trusted, and it is not "no pickups".
+      NoAddress: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Rd4 no longer knows this address" }))
+    }))
+
+/**
+ * Rd4's entries for an address between two dates (inclusive), each day and
+ * code once, in date order. Days Rd4 has not published are simply absent.
+ */
+export const calendar = (request: Requester) =>
+  Effect.fn("Rd4.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
+    yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
+    if (query.from > query.to) {
+      return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
+    }
+    const key = yield* keyFromId(query.addressId)
+    const years = yield* Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 2 })
+    const inRange = Arr.filter(Arr.flatten(years), (entry) => entry.date >= query.from && entry.date <= query.to)
+    return Arr.sort(
+      Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.type === b.type),
+      Order.mapInput(PlainDate.Order, (entry: Entry) => entry.date)
+    )
+  })

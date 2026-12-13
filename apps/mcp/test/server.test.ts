@@ -532,6 +532,50 @@ describe("MCP server", () => {
       assert.deepStrictEqual(upcoming, { ...upcoming, pickups: [], calendar_known_until: null })
     }).pipe(Effect.scoped))
 
+  it.effect("answers for an Rd4 home without inventing a street, credits Rd4, and puts the BEST-tas out tonight as Rd4 says", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-21T18:00:00Z") // Monday 19:00 in Heerlen; the BEST-tas goes Tuesday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0010ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.formatted, found.collector, found.street, found.city], ["1, 0010ZZ", "Rd4", "", ""])
+      assert.include(found.source ?? "", "Reinigingsdiensten Rd4")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; dutch_name: string | null; put_out?: string }>
+        put_out_tomorrow: Array<unknown>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => [p.type, p.dutch_name]), [["BEST-tas", "BEST-tas"]])
+      assert.include(bins.put_out_tonight[0]?.put_out ?? "", "uiterlijk om 08.00 uur")
+      assert.deepStrictEqual(bins.put_out_tomorrow, [])
+      // Rd4's 2027 is published to its last day, and no further.
+      const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.isTrue((calendar.calendar_known_until ?? "").startsWith("2027-12"))
+      // Pruning-waste rounds are by appointment only: never on the calendar as a collection.
+      const pruningDay = (yield* call(client, "get_pickups_on_date", { ...address, date: "2027-03-20" })).structuredContent as {
+        pickups: Array<unknown>
+      }
+      assert.deepStrictEqual(pruningDay.pickups, [])
+    }).pipe(Effect.scoped))
+
+  it.effect("never says 'tonight' for Maastricht's GFT: tomorrow, with both neighbourhoods' times quoted", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-05T18:00:00Z") // Tuesday 19:00 in Maastricht; GFT is collected Wednesday
+      const client = yield* connect(yield* serve())
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0011ZZ", house_number: 1 })).structuredContent as {
+        collector: string
+        put_out_tonight: Array<unknown>
+        put_out_tomorrow: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "Binnenstad: op de ophaaldag tussen 17.00 en 19.00 uur")
+      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "Andere buurten: De avond vóór de ophaaldag vanaf 19.00 uur")
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")
