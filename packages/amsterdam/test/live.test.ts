@@ -622,16 +622,18 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
             Unresolved: ({ reason }) => `unresolved: ${reason}`
           })
         })
-      const outcomes: Array<{ readonly what: string; readonly reading: string }> = []
+      // `value` goes only into the local failure message (CI discards it); a notice's text could name a place.
+      const outcomes: Array<{ readonly what: string; readonly value: string; readonly reading: string }> = []
       for (const field of SURVEYED) {
         for (const value of yield* valuesOf(field, [])) {
-          outcomes.push({ what: field, reading: yield* readingOf([[field, value]]) })
+          const shown = field === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(value)
+          outcomes.push({ what: field, value: shown, reading: yield* readingOf([[field, value]]) })
         }
       }
       // Waste type and route type together: a known route with a new waste type is a new shape.
       for (const route of yield* valuesOf("afvalwijzerBasisroutetypeCode", [])) {
         for (const fraction of yield* valuesOf("afvalwijzerFractieCode", [["afvalwijzerBasisroutetypeCode", route]])) {
-          outcomes.push({ what: "route and waste type", reading: yield* readingOf([["afvalwijzerBasisroutetypeCode", route], ["afvalwijzerFractieCode", fraction]]) })
+          outcomes.push({ what: "route and waste type", value: JSON.stringify(`${fraction} on ${route}`), reading: yield* readingOf([["afvalwijzerBasisroutetypeCode", route], ["afvalwijzerFractieCode", fraction]]) })
         }
       }
       const unknown = outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12)))
@@ -641,12 +643,14 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         stratum: "weekly survey",
         values: outcomes.length,
         requests: requests.count,
-        readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length]))
+        readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),
+        // Field and Kliko's fixed reason only: shown in the public summary.
+        unknownRuleValues: Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`))
       })
       assert.deepStrictEqual(
-        Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`)),
+        unknown.map((o) => `${o.what} = ${o.value}: ${o.reading}`),
         [],
-        "a rule value Kliko does not read: rerun locally with KLIKO_LIVE_WEEKLY=1 to see it, then map it or add the reason (see VERIFICATION.md)"
+        "rule values Kliko does not read (field = value: Kliko's reading). Map each in Rule.ts and the live oracle, or add the reason to KNOWN_UNRESOLVED (see .github/live-check.md)"
       )
     }).pipe(Effect.provide(http)), 600_000)
 
@@ -666,7 +670,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         )
         if (file.sha !== hash) changed.push(path)
       }
-      report({ code: "0363", stratum: "Amsterdam app code", files: AMSTERDAM_APP_READING.length, changed: changed.length })
+      report({ code: "0363", stratum: "Amsterdam app code", files: AMSTERDAM_APP_READING.length, changedAppFiles: changed })
       assert.deepStrictEqual(
         changed,
         [],
