@@ -229,6 +229,9 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     if (range.from > range.to) {
       return yield* new InvalidParameters({ message: `The range starts (${range.from}) after it ends (${range.to})` })
     }
+    if (PlainDate.daysBetween(range.from, range.to) > MAX_RANGE_DAYS) {
+      return yield* new InvalidParameters({ message: `The range may span at most ${MAX_RANGE_DAYS} days` })
+    }
     const collector = yield* byId(at.collector.id)
     // After a handover the old collector's days are not the ones residents get: none are shown.
     const lastDay = lastDayOf(collector.coverage, at.municipality)

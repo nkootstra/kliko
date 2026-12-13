@@ -63,7 +63,8 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
       allow: (clientKey) =>
         inRuntime(throttle.limit({ key: clientKey })).pipe(
           Effect.map((outcome) => outcome.success),
-          // If the limiter itself fails, let the request through rather than lock everyone out.
+          // If the limiter itself fails, let the request through rather than lock everyone out, and say so.
+          Effect.tapError(() => Effect.logWarning("guest rate limiter failed; letting the call through")),
           Effect.orElseSucceed(() => true)
         )
     })

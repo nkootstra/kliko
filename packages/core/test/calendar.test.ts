@@ -218,6 +218,18 @@ describe("Calendar routing by municipality", () => {
     }))
 })
 
+describe("Calendar.pickups", () => {
+  it.effect("refuses a range longer than a year, so no question becomes an unbounded upstream fetch", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { calendar, at: located } = yield* home
+      const from = PlainDate.PlainDate.make("2026-12-10")
+      const error = yield* Effect.flip(calendar.pickups(located, { from, to: PlainDate.addDays(from, 367) }))
+      assert.strictEqual(error._tag, "InvalidParameters")
+      yield* calendar.pickups(located, { from, to: PlainDate.addDays(from, 366) })
+    }))
+})
+
 describe("Calendar.knownUntil", () => {
   it.effect("is the last published pickup within a year, and none for an address without kerbside pickups", () =>
     Effect.gen(function*() {
