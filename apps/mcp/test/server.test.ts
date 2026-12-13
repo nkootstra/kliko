@@ -252,6 +252,41 @@ describe("MCP server", () => {
       assert.strictEqual(next.next.type, "PAPER", "the next pickup is the next bin, not the truck")
     }).pipe(Effect.scoped))
 
+  it.effect("says when a bin may go out tonight, and notes when the collector states no rule", () =>
+    Effect.gen(function*() {
+      const tomorrow = [PlainDate.PlainDate.make("2026-12-11")]
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [
+            {
+              type: PickupType.Packages,
+              dates: tomorrow,
+              putOut: { from: "EveningBefore", instruction: "Op de avond ervoor vanaf 22.00 uur.", earliest: "22:00" }
+            },
+            { type: PickupType.Grey, dates: tomorrow }
+          ]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      type Bins = { put_out_tonight: Array<{ type: string; put_out?: string; put_out_from?: string; not_before_now?: boolean }> }
+      // 18:00 in Amsterdam: too early for the 22:00 rule.
+      yield* at("2026-12-10T17:00:00Z")
+      const early = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as Bins
+      const packages = early.put_out_tonight.find((p) => p.type === "PACKAGES")
+      assert.strictEqual(packages?.put_out_from, "22:00")
+      assert.isTrue(packages?.not_before_now)
+      const grey = early.put_out_tonight.find((p) => p.type === "GREY")
+      assert.include(grey?.put_out ?? "", "states no time")
+      assert.isUndefined(grey?.not_before_now)
+      // 22:30 in Amsterdam: it may go out now.
+      yield* at("2026-12-10T21:30:00Z")
+      const late = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as Bins
+      assert.isUndefined(late.put_out_tonight.find((p) => p.type === "PACKAGES")?.not_before_now)
+    }).pipe(Effect.scoped))
+
   it.effect("never tells a resident to put out a type Kliko can't classify, but does put out a declared one", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T18:00:00Z")

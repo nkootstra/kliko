@@ -62,3 +62,14 @@ describe("type rules", () => {
     assert.isFalse(PickupType.isKerbside(type))
   })
 })
+
+describe("put-out times", () => {
+  it("records an earliest time only where the collector's own text states it", () => {
+    const timed = Arr.flatMap(Registry.entries, (entry) =>
+      Arr.filter(Record.values(entry.putOut), (rule) => rule.earliest !== undefined))
+    assert.isAbove(timed.length, 0)
+    for (const rule of timed) {
+      assert.include(rule.instruction, (rule.earliest ?? "").replace(":", "."))
+    }
+  })
+})

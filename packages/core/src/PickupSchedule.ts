@@ -15,11 +15,17 @@ import { PlainDate } from "./PlainDate.ts"
  *   and 07.30, say). Never "tonight" for tomorrow's collection.
  *
  * `instruction` is the collector's own text (Dutch), quoted as is; Kliko never
- * works out a clock time from it.
+ * works out a clock time from it. `earliest` is the wall-clock time
+ * (Europe/Amsterdam, `HH:MM`) from which it may go out, recorded by hand in a
+ * registry only when the collector's text states one time for everyone;
+ * absent when it states none or the time differs by district.
  */
+export const LocalTime = Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/))
+
 export const PutOut = Schema.Struct({
   from: Schema.Literals(["EveningBefore", "SameDay"]),
-  instruction: Schema.NonEmptyString
+  instruction: Schema.NonEmptyString,
+  earliest: Schema.optionalKey(LocalTime)
 })
 export interface PutOut extends Schema.Schema.Type<typeof PutOut> {}
 

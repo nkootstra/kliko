@@ -57,7 +57,12 @@ const m = (code: string, name: string) => ({ code, name })
 
 export const VERIFIED = "2026-12-13"
 
-const evening = (instruction: string) => ({ from: "EveningBefore" as const, instruction })
+/** Out from the evening before; `earliest` only when the text states one time for everyone. */
+const evening = (instruction: string, earliest?: string) => ({
+  from: "EveningBefore" as const,
+  instruction,
+  ...(earliest === undefined ? {} : { earliest })
+})
 
 const credit = (collector: string) =>
   `Calendar from DeAfvalApp (deafvalapp.nl, by Certus.biz), for ${collector}, read by Kliko. ` +
@@ -92,7 +97,7 @@ const raw = [
       KERSTBOOM: "TREE" // "Kerstboom"
     },
     putOut: {
-      PMD: evening("Zet de PMD-zak op de inzameldag vóór 7.30 uur aan straat. U mag de zak ook de avond ervoor vanaf 22.00 uur buiten zetten.")
+      PMD: evening("Zet de PMD-zak op de inzameldag vóór 7.30 uur aan straat. U mag de zak ook de avond ervoor vanaf 22.00 uur buiten zetten.", "22:00")
     },
     sources: [
       "https://www.helmond.nl/afvalapp",
@@ -110,10 +115,10 @@ const raw = [
     attribution: credit("the Gemeente Land van Cuijk"),
     codes: LAND_VAN_CUIJK_CODES,
     putOut: {
-      ZAK_BLAUW: evening(LAND_VAN_CUIJK),
-      GFT: evening(LAND_VAN_CUIJK),
-      PBP: evening(LAND_VAN_CUIJK),
-      PAPIER: evening(LAND_VAN_CUIJK)
+      ZAK_BLAUW: evening(LAND_VAN_CUIJK, "22:00"),
+      GFT: evening(LAND_VAN_CUIJK, "22:00"),
+      PBP: evening(LAND_VAN_CUIJK, "22:00"),
+      PAPIER: evening(LAND_VAN_CUIJK, "22:00")
     },
     sources: [
       "https://www.gemeentelandvancuijk.nl/deafvalapp",

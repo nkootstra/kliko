@@ -138,6 +138,13 @@ export const amsterdam: DateTime.TimeZone = DateTime.zoneMakeNamedUnsafe(AMSTERD
 export const today = (zone: DateTime.TimeZone = amsterdam): Effect.Effect<PlainDate> =>
   Effect.map(DateTime.now, (now) => fromDateTime(now, zone))
 
+/** The wall-clock time now in `zone` (Amsterdam by default), as `HH:MM`. */
+export const nowLocalTime = (zone: DateTime.TimeZone = amsterdam): Effect.Effect<string> =>
+  Effect.map(DateTime.now, (now) => {
+    const parts = DateTime.toParts(DateTime.setZone(now, zone))
+    return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+  })
+
 /**
  * The instant at which the wall clock in `zone` shows `hours:minutes` on `date`.
  * Around a DST change Effect resolves skipped or repeated wall times to a real

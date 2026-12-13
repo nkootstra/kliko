@@ -54,7 +54,12 @@ const m = (code: string, name: string) => ({ code, name })
 
 export const VERIFIED = "2026-12-13"
 
-const evening = (instruction: string) => ({ from: "EveningBefore" as const, instruction })
+/** Out from the evening before; `earliest` only when the text states one time for everyone. */
+const evening = (instruction: string, earliest?: string) => ({
+  from: "EveningBefore" as const,
+  instruction,
+  ...(earliest === undefined ? {} : { earliest })
+})
 
 /** Maastricht's put-out times, from its own page (2026-12-13). */
 const MAASTRICHT_EVENING = "De avond vóór de ophaaldag vanaf 19.00 uur tot 06.00 uur op de ophaaldag. We starten met ophalen vanaf 06.00 uur."
@@ -120,9 +125,9 @@ export const entries: Registry = Schema.decodeSync(Registry)([
         from: "SameDay",
         instruction: `Binnenstad: op de ophaaldag tussen 17.00 en 19.00 uur; we starten met ophalen vanaf 19.00 uur. Andere buurten: ${MAASTRICHT_EVENING}`
       },
-      pmd: evening(MAASTRICHT_EVENING),
+      pmd: evening(MAASTRICHT_EVENING, "19:00"),
       paper: evening(`${MAASTRICHT_EVENING} In Jekerdal halen we papier en karton op vrijdagavond vanaf 17.00 uur op.`),
-      textile: evening(MAASTRICHT_EVENING)
+      textile: evening(MAASTRICHT_EVENING, "19:00")
     },
     sources: [
       "https://www.gemeentemaastricht.nl/afval-en-milieu/afvalkalender",

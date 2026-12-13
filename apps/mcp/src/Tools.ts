@@ -48,7 +48,16 @@ const ToolPickup = Schema.Struct({
   put_out: Schema.optionalKey(described(
     Schema.String,
     "The collector's own instruction for putting this collection out (Dutch), e.g. when and where. Quote it as is. " +
-      "Absent when the collector gives none: then it goes out the evening before, as usual"
+      "Absent when the collector gives none: then it goes out the evening before, as usual. In put_out_tonight, a " +
+      "collection without the collector's own instruction carries a note in English saying so"
+  )),
+  put_out_from: Schema.optionalKey(described(
+    Schema.String,
+    "The earliest time (HH:MM, Dutch time) the collector allows this out, when it states one time for everyone"
+  )),
+  not_before_now: Schema.optionalKey(described(
+    Schema.Boolean,
+    "true when it is now earlier than put_out_from: tell the resident to put it out from that time, not now"
   ))
 })
 export type ToolPickup = typeof ToolPickup.Type
