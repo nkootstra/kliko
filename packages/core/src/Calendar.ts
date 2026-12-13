@@ -29,6 +29,9 @@ import { ResponseCache } from "./ResponseCache.ts"
 /** The most days any range question accepts (a year and a day, for leap years). */
 export const MAX_RANGE_DAYS = 366
 
+/** The longest range `pickups` takes: two calendar years, from today through next year's end at most. */
+export const MAX_PICKUPS_RANGE_DAYS = 731
+
 /** An address, the collector that serves it, and the served municipality it was found under. */
 export interface Located {
   readonly collector: Pick<WasteCollector, "id" | "name" | "attribution">
@@ -229,8 +232,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     if (range.from > range.to) {
       return yield* new InvalidParameters({ message: `The range starts (${range.from}) after it ends (${range.to})` })
     }
-    if (PlainDate.daysBetween(range.from, range.to) > MAX_RANGE_DAYS) {
-      return yield* new InvalidParameters({ message: `The range may span at most ${MAX_RANGE_DAYS} days` })
+    if (PlainDate.daysBetween(range.from, range.to) > MAX_PICKUPS_RANGE_DAYS) {
+      return yield* new InvalidParameters({ message: `The range may span at most ${MAX_PICKUPS_RANGE_DAYS} days` })
     }
     const collector = yield* byId(at.collector.id)
     // After a handover the old collector's days are not the ones residents get: none are shown.
