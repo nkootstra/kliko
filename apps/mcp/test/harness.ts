@@ -9,6 +9,7 @@ import { Registry as RovaRegistry, Rova, Testing as RovaTesting } from "@kliko/r
 import { Amsterdam, Testing as AmsterdamTesting } from "@kliko/amsterdam"
 import { Circulus, Registry as CirculusRegistry, Testing as CirculusTesting } from "@kliko/circulus"
 import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
+import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -103,12 +104,34 @@ export const rd4Homes: Rd4Testing.FakeRd4 = {
 }
 
 /**
+ * The in-memory DeAfvalApp: a home in Helmond (Blink) at `0012ZZ 1` with the
+ * default calendar, and one in Land van Cuijk at `0013ZZ 1` with Land van
+ * Cuijk's own codes. At `0012ZZ 2` only the bare number has days: its unit 2A
+ * is "not found" (DeAfvalApp doesn't know it). Both postcodes hold Teststraat, Testdorp in the national
+ * register, which DeAfvalApp's SDK checks every address against.
+ */
+export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
+  schedules: {
+    "0012ZZ:1:": DeAfvalAppTesting.defaultEntries,
+    "0012ZZ:2:": DeAfvalAppTesting.defaultEntries,
+    "0013ZZ:1:": [
+      { code: "ZAK_BLAUW", date: "2027-01-05" },
+      { code: "GFT", date: "2027-01-12" },
+      { code: "PBP", date: "2027-01-06" },
+      { code: "PAPIER", date: "2027-01-20" }
+    ]
+  },
+  register: { "0012ZZ": Testing.testAddresses, "0013ZZ": Testing.testAddresses }
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
  * `0006ZZ` in one ROVA serves, `0007ZZ` in Arnhem (PreZero, handed over to ROVA after 30 June 2027),
  * `0008ZZ` in Apeldoorn (Circulus), `0009ZZ` in Amsterdam (Amsterdam's open data),
- * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform).
+ * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
+ * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -120,13 +143,16 @@ export const register = {
   "0009ZZ": [Municipality.make("0363", "Amsterdam")],
   "0010ZZ": [Municipality.make("0917", "Heerlen")],
   "0011ZZ": [Municipality.make("0935", "Maastricht")],
+  "0012ZZ": [Municipality.make("0794", "Helmond")],
+  "0013ZZ": [Municipality.make("1982", "Land van Cuijk")],
+  "0014ZZ": [Municipality.make("1991", "Maashorst")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
 
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
- * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam and Rd4,
+ * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp,
  * register and KV.
  */
 export const calendarTest = Calendar.layer(Collectors.all).pipe(
@@ -138,7 +164,8 @@ export const calendarTest = Calendar.layer(Collectors.all).pipe(
       Rova.layerTest(rovaData),
       Circulus.layerTest(circulusHomes),
       Amsterdam.layerTest(amsterdamTable),
-      Rd4.layerTest(rd4Homes)
+      Rd4.layerTest(rd4Homes),
+      DeAfvalApp.layerTest(deafvalappHomes)
     )
   ),
   Layer.provide(Testing.layerLocator(register)),

@@ -15,6 +15,7 @@ import { Coverage as OpzetCoverage } from "../packages/opzet/src/index.ts"
 import { Coverage as AmsterdamCoverage } from "../packages/amsterdam/src/index.ts"
 import { Coverage as CirculusCoverage } from "../packages/circulus/src/index.ts"
 import { Coverage as Rd4Coverage } from "../packages/rd4/src/index.ts"
+import { Coverage as DeAfvalAppCoverage } from "../packages/deafvalapp/src/index.ts"
 import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
 import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
 
@@ -28,7 +29,8 @@ const program = Effect.gen(function*() {
     ...RovaCoverage.entries,
     ...CirculusCoverage.entries,
     ...AmsterdamCoverage.entries,
-    ...Rd4Coverage.entries
+    ...Rd4Coverage.entries,
+    ...DeAfvalAppCoverage.entries
   ])
   if (next === readme) return yield* Console.log("README.md coverage is up to date")
   yield* fs.writeFileString("README.md", next)

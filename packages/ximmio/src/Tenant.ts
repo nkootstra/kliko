@@ -133,7 +133,7 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     excluded: [{
       municipality: m("0794", "Helmond"),
       reason: "Blink's API returns every waste type on every day for Helmond, so it cannot be trusted. " +
-        "Helmond has its own calendar at https://www.helmond.nl."
+        "Kliko answers for Helmond through DeAfvalApp, which Helmond's own pages point to."
     }],
     sources: ["https://www.mijnblink.nl/afval-app"]
   }),

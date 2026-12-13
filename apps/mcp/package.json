@@ -15,6 +15,7 @@
     "@kliko/mijnafvalwijzer": "workspace:*",
     "@kliko/opzet": "workspace:*",
     "@kliko/pdok": "workspace:*",
+    "@kliko/deafvalapp": "workspace:*",
     "@kliko/rd4": "workspace:*",
     "@kliko/rova": "workspace:*",
     "@kliko/amsterdam": "workspace:*",
