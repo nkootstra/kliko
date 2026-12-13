@@ -9,6 +9,7 @@ updates:
       - "/packages/pdok"
       - "/packages/rova"
       - "/packages/circulus"
+      - "/packages/amsterdam"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

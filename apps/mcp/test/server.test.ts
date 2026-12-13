@@ -432,6 +432,7 @@ describe("MCP server", () => {
       const address = { postcode: "0008ZZ", house_number: 1 }
       const lookup = yield* call(client, "lookup_address", address)
       assert.strictEqual((lookup.structuredContent as { address: { collector: string } }).address.collector, "Circulus")
+      assert.notProperty((lookup.structuredContent as { address: object }).address, "source")
       const tonight = yield* call(client, "get_bins_to_put_out", address)
       const bins = tonight.structuredContent as { put_out_tonight: Array<{ type: string }>; check_with_collector: Array<{ type: string }> }
       // Tomorrow only the bag on request is listed: nothing goes out tonight, and Circulus is the one to ask.
@@ -453,6 +454,60 @@ describe("MCP server", () => {
       assert.deepStrictEqual(yield* days({ house_letter: "b" }), ["2027-01-12 GREY"])
       const bare = yield* call(client, "lookup_address", { postcode: "0008ZZ", house_number: 2 })
       assert.isTrue(bare.isError ?? false)
+    }).pipe(Effect.scoped))
+
+  it.effect("answers every tool for an Amsterdam home with bins, with Amsterdam's own put-out instruction", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z") // Wednesday 19:00 in Amsterdam; garden waste goes Thursday (odd week)
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0009ZZ", house_number: 1 }
+      const lookup = yield* call(client, "lookup_address", address)
+      const found = (lookup.structuredContent as { address: { collector: string; source?: string } }).address
+      assert.strictEqual(found.collector, "Gemeente Amsterdam")
+      assert.include(found.source ?? "", "Gemeente Amsterdam, Afval en Grondstoffen")
+      assert.include(found.source ?? "", "CC BY 4.0")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+        put_out_tomorrow: Array<unknown>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => [p.type, p.put_out]), [
+        ["GREEN", "Woensdag vanaf 21.00 tot donderdag 07.00 uur; Aan de rand van de stoep of op de vaste plek"]
+      ])
+      assert.deepStrictEqual(bins.put_out_tomorrow, [])
+      // The even/odd weeks are known through week 53, so the calendar ends with it.
+      const upcoming = (yield* call(client, "get_upcoming_pickups", { ...address, days: 60 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.strictEqual(upcoming.calendar_known_until, "2026-12-31")
+      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date"]) {
+        assert.isFalse((yield* call(client, tool, { ...address, date: "2026-12-17" })).isError ?? false, tool)
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("never says to put Amsterdam's morning bags out tonight: they go out tomorrow, as Amsterdam says", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T19:00:00Z") // Monday 20:00 in Amsterdam; bags are collected Tuesday morning
+      const client = yield* connect(yield* serve())
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0009ZZ", house_number: 2, house_letter: "A" }))
+        .structuredContent as {
+          put_out_tonight: Array<unknown>
+          put_out_tomorrow: Array<{ type: string; put_out?: string }>
+        }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => [p.type, p.put_out]), [
+        ["GREY", "In afvalzak; Tussen 06.00 en 07.30 uur; Aan de rand van de stoep of op de vaste plek"]
+      ])
+    }).pipe(Effect.scoped))
+
+  it.effect("an Amsterdam flat with only containers is found and has no pickups at the door", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T10:00:00Z")
+      const client = yield* connect(yield* serve())
+      const upcoming = (yield* call(client, "get_upcoming_pickups", { postcode: "0009ZZ", house_number: 3, days: 60 })).structuredContent as {
+        pickups: Array<unknown>
+        calendar_known_until: string | null
+      }
+      assert.deepStrictEqual(upcoming, { ...upcoming, pickups: [], calendar_known_until: null })
     }).pipe(Effect.scoped))
 
   it.effect("puts the bin out the evening before a ROVA collection", () =>

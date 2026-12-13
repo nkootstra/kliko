@@ -1,0 +1,523 @@
+/**
+ * Contract test against Amsterdam's real data API: the proof behind the
+ * registry, the canary for upstream drift, and two reminders. Skipped unless
+ * `KLIKO_LIVE=1`.
+ *
+ * Amsterdam publishes rules ("Tuesday and Friday", "odd weeks", "2nd Monday
+ * of the month"), not dates, so there is no calendar to compare with. The
+ * oracle here is a second, separate reading of the raw rows: it fetches them
+ * with nothing of the SDK, works out the days on its own, day by day, and
+ * Kliko must show exactly those days, types and put-out moments. It shares
+ * no code with `src/schemas/Rule.ts`; keep it that way.
+ *
+ * Addresses come at random from PDOK (all of Amsterdam, and Weesp apart) and
+ * from Amsterdam's table itself, one stratum per kind of rule. They are held
+ * in memory only: only counts are logged, and the reasons Kliko gave for not
+ * dating a schedule (fixed wording of its own).
+ *
+ * Reminders, which fail the nightly check with "due" so it opens an issue:
+ * - even/odd weeks: from five days before the last ISO week whose parity is
+ *   known (now 3 January 2027, the end of week 53 of 2026), until the
+ *   registry records how Amsterdam numbers the weeks after it;
+ * - the API key: from 30 days before its expiry (read from the key's own
+ *   `exp` claim; the key itself is never printed);
+ * - Amsterdam's planned-runs table (`v2/planningen`) getting rows: then real
+ *   dates exist to compare with.
+ *
+ *   KLIKO_LIVE=1 bun run test
+ *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bun run test           # more addresses per stratum
+ *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/amsterdam.jsonl ...   # counts per stratum, one JSON line each
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { appendFileSync } from "node:fs"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import * as Arr from "effect/Array"
+import * as Config from "effect/Config"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import * as Random from "effect/Random"
+import * as Schema from "effect/Schema"
+import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
+
+const LIVE = process.env["KLIKO_LIVE"] === "1"
+const TABLE = "https://api.data.amsterdam.nl/v1/afvalwijzer/afvalwijzer/"
+const http = FetchHttpClient.layer
+const sdk = Amsterdam.layer.pipe(Layer.provide(http))
+
+/** The full stack: PDOK routes, Amsterdam answers. */
+const stack = Calendar.layer(Effect.map(Effect.service(Amsterdam), (api) => Arr.of(toCollector(Registry.registry, api)))).pipe(
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+  Layer.provideMerge(sdk),
+  Layer.provideMerge(http)
+)
+
+/** The raw client: Amsterdam's own headers, the key when there is one, nothing of the SDK. */
+const raw = Effect.map(Effect.service(HttpClient.HttpClient), (client) => {
+  const key = (process.env["AMSTERDAM_API_KEY"] ?? "").trim()
+  return client.pipe(
+    HttpClient.filterStatusOk,
+    HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/hal+json")),
+    HttpClient.mapRequest((request) => key === "" ? request : HttpClientRequest.setHeader(request, "X-Api-Key", key)),
+    // Request URLs here hold addresses: never traced.
+    HttpClient.transform((effect) => Effect.provideService(effect, HttpClient.TracerDisabledWhen, () => true))
+  )
+})
+
+// -- Sampling ---------------------------------------------------------------
+
+interface Sampled {
+  readonly input: Address.AddressInput
+  readonly hasSuffix: boolean
+}
+
+const toSampled = (doc: { postcode?: string | null; huisnummer?: number | null; huisletter?: string | null; huisnummertoevoeging?: string | null }) =>
+  doc.postcode == null || doc.huisnummer == null
+    ? Option.none<Sampled>()
+    : Option.some({
+      input: { postCode: doc.postcode, houseNumber: doc.huisnummer, houseLetter: doc.huisletter ?? "", addition: doc.huisnummertoevoeging ?? "" },
+      hasSuffix: (doc.huisletter ?? "") !== "" || (doc.huisnummertoevoeging ?? "") !== ""
+    })
+
+const PdokDocs = Schema.Struct({
+  response: Schema.Struct({
+    numFound: Schema.Number,
+    docs: Schema.Array(Schema.Struct({
+      postcode: Schema.optionalKey(Schema.String),
+      huisnummer: Schema.optionalKey(Schema.Number),
+      huisletter: Schema.optionalKey(Schema.String),
+      huisnummertoevoeging: Schema.optionalKey(Schema.String)
+    }))
+  })
+})
+
+/** One random address from PDOK's register, in Amsterdam or in one of its towns. PDOK pages stop at 10,000. */
+const fromPdok = (filter: string) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const search = (rows: number, start: number) =>
+      HttpClientRequest.get(Pdok.BASE_URL).pipe(HttpClientRequest.setUrlParams({
+        q: "*",
+        fq: ["type:adres", "gemeentecode:0363", filter],
+        fl: "postcode,huisnummer,huisletter,huisnummertoevoeging",
+        rows: String(rows),
+        start: String(start)
+      }))
+    const read = (request: HttpClientRequest.HttpClientRequest) =>
+      Effect.flatMap(client.execute(request), HttpClientResponse.schemaBodyJson(PdokDocs))
+    const total = (yield* read(search(0, 0))).response.numFound
+    const start = yield* Random.nextIntBetween(0, Math.min(total, 10_000))
+    const [doc] = (yield* read(search(1, start))).response.docs
+    return doc === undefined ? Option.none<Sampled>() : toSampled(doc)
+  })
+
+const AddressPage = Schema.Struct({
+  _embedded: Schema.Struct({
+    afvalwijzer: Schema.Array(Schema.Struct({
+      postcode: Schema.NullOr(Schema.String),
+      huisnummer: Schema.NullOr(Schema.Number),
+      huisletter: Schema.NullOr(Schema.String),
+      huisnummertoevoeging: Schema.NullOr(Schema.String)
+    }))
+  }),
+  page: Schema.Struct({ totalElements: Schema.optionalKey(Schema.Number) })
+})
+
+/**
+ * One random address from Amsterdam's own table, among the rows that match
+ * `filter`: how the rarer rules get sampled at all. Amsterdam refuses pages
+ * past 100, so the page size is set to reach (most of) the matches.
+ */
+const fromTable = (filter: Record<string, string>) =>
+  Effect.gen(function*() {
+    const client = yield* raw
+    const read = (params: Record<string, string>) =>
+      Effect.flatMap(client.get(TABLE, { urlParams: { ...filter, _fields: "postcode,huisnummer,huisletter,huisnummertoevoeging", ...params } }), HttpClientResponse.schemaBodyJson(AddressPage))
+    const total = (yield* read({ _pageSize: "1", _count: "true" })).page.totalElements ?? 0
+    if (total === 0) return Option.none<Sampled>()
+    const size = Math.min(1000, Math.ceil(total / 100))
+    const page = yield* Random.nextIntBetween(1, Math.min(100, Math.ceil(total / size)) + 1)
+    const rows = (yield* read({ _pageSize: String(size), page: String(page) }))._embedded.afvalwijzer
+    if (rows.length === 0) return Option.none<Sampled>()
+    const row = rows[yield* Random.nextIntBetween(0, rows.length)]
+    return row === undefined ? Option.none<Sampled>() : toSampled(row)
+  })
+
+interface Stratum {
+  readonly name: string
+  readonly draw: Effect.Effect<Option.Option<Sampled>, unknown, HttpClient.HttpClient>
+  /** Samples relative to KLIKO_LIVE_SAMPLES. */
+  readonly weight: number
+}
+
+const STRATA: ReadonlyArray<Stratum> = [
+  { name: "Amsterdam, any address", draw: fromPdok("*:*"), weight: 3 },
+  { name: "Weesp", draw: fromPdok("woonplaatsnaam:Weesp"), weight: 1 },
+  { name: "bags", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT" }), weight: 1 },
+  { name: "even/odd weeks", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*even we*" }), weight: 1 },
+  { name: "nth weekday of the month", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*van de maand*" }), weight: 1 },
+  { name: "every 4 weeks", draw: fromTable({ afvalwijzerAfvalkalenderFrequentie: "om de 4 weken" }), weight: 1 },
+  { name: "four-weekly lists", draw: fromTable({ afvalwijzerPerXWeken: "4" }), weight: 1 }
+]
+
+// -- The oracle ---------------------------------------------------------------
+
+const RawRow = Schema.Struct({
+  bagNummeraanduidingId: Schema.NullOr(Schema.String),
+  gebruiksdoelWoonfunctie: Schema.NullOr(Schema.Boolean),
+  afvalwijzerFractieCode: Schema.NullOr(Schema.String),
+  afvalwijzerBasisroutetypeCode: Schema.NullOr(Schema.String),
+  afvalwijzerRoutenaam: Schema.NullOr(Schema.String),
+  afvalwijzerPerXWeken: Schema.NullOr(Schema.String),
+  afvalwijzerAfvalkalenderFrequentie: Schema.NullOr(Schema.String),
+  afvalwijzerOphaaldagen: Schema.NullOr(Schema.String),
+  afvalwijzerBuitenzettenVanafTot: Schema.NullOr(Schema.String),
+  afvalwijzerAfvalkalenderMelding: Schema.NullOr(Schema.String)
+})
+type RawRow = typeof RawRow.Type
+const RawPage = Schema.Struct({ _embedded: Schema.Struct({ afvalwijzer: Schema.Array(RawRow) }) })
+
+/** Every row Amsterdam has for exactly this address (letter and addition included, a missing one as missing). */
+const rawRows = (input: Address.AddressInput) =>
+  Effect.gen(function*() {
+    const client = yield* raw
+    const letter = String(input.houseLetter ?? "")
+    const addition = String(input.addition ?? "")
+    const params: Record<string, string> = {
+      postcode: input.postCode.replace(/\s/g, "").toUpperCase(),
+      huisnummer: String(input.houseNumber),
+      ...(letter === "" ? { "huisletter[isnull]": "true" } : { huisletter: letter.toUpperCase() }),
+      ...(addition === "" ? { "huisnummertoevoeging[isnull]": "true" } : { huisnummertoevoeging: addition.toUpperCase() }),
+      _pageSize: "100",
+      _fields: Object.keys(RawRow.fields).join(",")
+    }
+    return (yield* Effect.flatMap(client.get(TABLE, { urlParams: params }), HttpClientResponse.schemaBodyJson(RawPage)))._embedded.afvalwijzer
+  })
+
+const DAY = 86_400_000
+const toMs = (date: string) => Date.parse(`${date}T00:00:00Z`)
+const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10) // rules-allow: new-date (test oracle, not src)
+const isoWeekday = (ms: number) => ((new Date(ms).getUTCDay() + 6) % 7) + 1 // rules-allow: new-date (test oracle)
+
+/** ISO week and week-year, the textbook way: the week holding this week's Thursday. */
+const isoWeek = (ms: number) => {
+  const thursday = ms + (4 - isoWeekday(ms)) * DAY
+  const year = new Date(thursday).getUTCFullYear() // rules-allow: new-date (test oracle)
+  return { year, week: Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * DAY)) + 1 }
+}
+/** The Sunday ending an ISO week-year. */
+const isoYearEnd = (year: number) => {
+  const jan4 = Date.UTC(year + 1, 0, 4)
+  return fromMs(jan4 - isoWeekday(jan4) * DAY)
+}
+
+const DAYS: Record<string, number> = { maandag: 1, dinsdag: 2, woensdag: 3, donderdag: 4, vrijdag: 5, zaterdag: 6, zondag: 7 }
+const MONTHS: Record<string, number> = { januari: 1, februari: 2, maart: 3, april: 4, mei: 5, juni: 6, juli: 7, augustus: 8, september: 9, oktober: 10, november: 11, december: 12 }
+const text = (value: string | null) => (value ?? "").replace(/\s+/g, " ").trim()
+
+/**
+ * The ISO week-years whose even/odd numbering the oracle accepts: 2026, the
+ * one Amsterdam's data proves. Add a year here, by hand, only together with a
+ * `turns` entry in the registry, once Amsterdam's own calendar for it is seen.
+ */
+const PARITY_YEARS: ReadonlyArray<number> = [2026]
+
+type Oracle =
+  | { readonly kind: "none" }
+  | { readonly kind: "undatable" }
+  | {
+    readonly kind: "dated"
+    readonly type: string
+    readonly from: "EveningBefore" | "SameDay"
+    readonly horizon: string | null
+    readonly collects: (ms: number) => boolean
+  }
+
+/** Reads one row the oracle's own way. Anything it does not plainly understand is undatable. */
+const oracle = (row: RawRow, today: string): Oracle => {
+  const fraction = text(row.afvalwijzerFractieCode)
+  const route = text(row.afvalwijzerBasisroutetypeCode)
+  if (route === "" || ["BIJREST", "OGRSTAT", "GROFAFSPR"].includes(route)) return { kind: "none" }
+  const type = route === "GROFVAST" && fraction === "GA"
+    ? "grof afval"
+    : (route === "ROLCONTAIN" || route === "ZAKKENRT") && fraction === "Rest"
+    ? "GREY"
+    : route === "ROLCONTAIN" && fraction === "GFT"
+    ? "GREEN"
+    : route === "ROLCONTAIN" && fraction === "Papier"
+    ? "PAPER"
+    : null
+  if (type === null) return { kind: "undatable" }
+  const notice = text(row.afvalwijzerAfvalkalenderMelding)
+  if (notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
+  const putOut = text(row.afvalwijzerBuitenzettenVanafTot).toLowerCase()
+  const days = text(row.afvalwijzerOphaaldagen).toLowerCase().split(/[\s,]+/).filter((d) => d !== "").map((d) => DAYS[d])
+  if (days.length === 0 || days.some((d) => d === undefined)) return { kind: "undatable" }
+  // Same day: "Tussen 06.00 en 07.30". Evening before: it starts on the day before each collection day.
+  const firstWord = putOut.match(/^\p{L}+/u)?.[0] ?? ""
+  const from = /^tussen/.test(putOut) ? "SameDay" as const : DAYS[firstWord] !== undefined && days.some((d) => ((d ?? 0) + 5) % 7 + 1 === DAYS[firstWord]) ? "EveningBefore" as const : null
+  if (from === null) return { kind: "undatable" }
+  const onDay = (ms: number) => days.includes(isoWeekday(ms))
+  const holiday = (ms: number) => type === "grof afval" && ["12-25", "12-26", "01-01"].includes(fromMs(ms).slice(5))
+  const year = Number(today.slice(0, 4))
+  const interval = text(row.afvalwijzerPerXWeken)
+  const frequency = text(row.afvalwijzerAfvalkalenderFrequentie).toLowerCase().replace(/\.$/, "")
+  const dated = (horizon: string | null, rule: (ms: number) => boolean): Oracle =>
+    ({ kind: "dated", type, from, horizon, collects: (ms) => onDay(ms) && !holiday(ms) && rule(ms) })
+  if (interval === "1" && frequency === "") return dated(`${year + 1}-12-31`, () => true)
+  const parity = frequency.match(/^(?:op de )?(even|oneven) (?:week|weken)$/)
+  if (interval === "1" && parity !== null) {
+    const known = PARITY_YEARS.includes(isoWeek(toMs(today)).year)
+    const lastKnown = Math.max(...PARITY_YEARS)
+    return dated(known ? isoYearEnd(lastKnown) : null, (ms) => {
+      const { week, year: weekYear } = isoWeek(ms)
+      return PARITY_YEARS.includes(weekYear) && week % 2 === (parity[1] === "even" ? 0 : 1)
+    })
+  }
+  const nth = frequency.match(/^([1-4])e van de maand$/)
+  if (interval === "1" && nth !== null) {
+    return dated(`${year + 1}-12-31`, (ms) => Math.ceil(Number(fromMs(ms).slice(8)) / 7) === Number(nth[1]))
+  }
+  if (interval === "1" && frequency === "om de 4 weken") {
+    const start = text(row.afvalwijzerRoutenaam).toLowerCase().match(/vanaf_(\d{1,2})([a-z]+)_(\d{4})/)
+    const month = start === null ? undefined : MONTHS[start[2] ?? ""]
+    if (start === null || month === undefined) return { kind: "undatable" }
+    const anchor = Date.UTC(Number(start[3]), month - 1, Number(start[1]))
+    if (new Date(anchor).getUTCDate() !== Number(start[1]) || !days.includes(isoWeekday(anchor))) return { kind: "undatable" } // rules-allow: new-date (test oracle)
+    return dated(`${year + 1}-12-31`, (ms) => Math.round((ms - anchor) / DAY) % 28 === 0)
+  }
+  const pairs = frequency.split("/").map((p) => p.trim().match(/^(\d{1,2})-(\d{1,2})$/))
+  if (interval === "4" && pairs.every((p) => p !== null)) {
+    // The list's year: the one (this or next) in which every date is real and falls on the collection day.
+    const listYear = [year, year + 1].find((y) =>
+      pairs.every((p) => {
+        const ms = Date.UTC(y, Number(p?.[2]) - 1, Number(p?.[1]))
+        return new Date(ms).getUTCMonth() === Number(p?.[2]) - 1 && days.includes(isoWeekday(ms)) // rules-allow: new-date (test oracle)
+      }))
+    if (listYear === undefined) return { kind: "undatable" }
+    const listed = pairs.map((p) => fromMs(Date.UTC(listYear, Number(p?.[2]) - 1, Number(p?.[1]))))
+    return dated(`${listYear}-12-31`, (ms) => listed.includes(fromMs(ms)))
+  }
+  return { kind: "undatable" }
+}
+
+/** The days the oracle expects, as `date type moment`, clipped (like any calendar) to the nearest horizon. */
+const expectedDays = (rows: ReadonlyArray<RawRow>, today: string, to: string) => {
+  const readings = rows.map((row) => oracle(row, today))
+  const dated = readings.flatMap((r) => (r.kind === "dated" ? [r] : []))
+  const horizons = dated.map((r) => r.horizon)
+  const end = horizons.some((h) => h === null) ? null : [to, ...horizons.flatMap((h) => (h === null ? [] : [h]))].sort()[0]
+  const days: Array<string> = []
+  if (end !== null && end !== undefined) {
+    for (let ms = toMs(today); ms <= toMs(end); ms += DAY) {
+      for (const r of dated) if (r.collects(ms)) days.push(`${fromMs(ms)} ${r.type} ${r.from}`)
+    }
+  }
+  // Which shapes the oracle refused, by waste type, route type and interval: never row text.
+  const undatable = rows.flatMap((row, i) =>
+    readings[i]?.kind === "undatable" ? [`${text(row.afvalwijzerFractieCode)}/${text(row.afvalwijzerBasisroutetypeCode)}/${text(row.afvalwijzerPerXWeken)}`] : [])
+  return { days, dated: dated.length, undatable }
+}
+
+// -- Classifying one address ----------------------------------------------------
+
+type Outcome =
+  | "dated" // found, with collections at the door
+  | "atContainers" // found, everything goes to containers or on request
+  | "notResidential" // Amsterdam lists it, but not as a home: not found, as it should be
+  | "notInTable" // PDOK knows it, Amsterdam's table does not
+  | "elsewhere" // resolved at another collector
+  | "missedPlain" // a home Amsterdam lists, not found
+  | "missedSuffix" // the same, with a letter or addition
+  | `failed:${string}`
+  | `flaky:${string}`
+
+interface Tally {
+  readonly fidelity: Array<string>
+  readonly reasons: Array<string>
+  readonly undatable: Array<string>
+  /** The types whose days differ, as `type: n missing, n extra`. */
+  readonly differentTypes: Array<string>
+  /** Bare numbers that resolved to the one home with a letter or addition there. */
+  readonly otherUnit: Array<number>
+}
+
+const classify = (sampled: Sampled, tally: Tally) =>
+  Effect.gen(function*() {
+    const today = yield* PlainDate.today()
+    const calendar = yield* Calendar.Calendar
+    const found = yield* calendar.resolve(sampled.input).pipe(
+      Effect.map(Option.some),
+      Effect.catchTag("AddressNotFound", () => Effect.succeed(Option.none()))
+    )
+    if (Option.isNone(found)) {
+      const rows = yield* rawRows(sampled.input)
+      if (rows.length === 0) return "notInTable" satisfies Outcome
+      if (rows.every((r) => r.gebruiksdoelWoonfunctie === false)) return "notResidential" satisfies Outcome
+      // A bare number Kliko found nothing for, while the bare unit is a home: only right if it is one of several.
+      return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
+    }
+    const at = found.value
+    if (at.collector.id !== "amsterdam") return "elsewhere" satisfies Outcome
+    // The unit Kliko answered for, by Amsterdam's own letter and addition (its id). A bare number
+    // whose only home has an addition resolves to that home, so this can differ from what was asked.
+    const [postCode = "", houseNumber = "", houseLetter = "", addition = ""] = at.address.id.split(":")
+    if (!sampled.hasSuffix && (houseLetter !== "" || addition !== "")) tally.otherUnit.push(1)
+    const rows = yield* rawRows({ postCode, houseNumber, houseLetter, addition })
+    const homes = rows.filter((r) => r.gebruiksdoelWoonfunctie !== false)
+    if (homes.length === 0) return "failed:found a unit that is not a home" satisfies Outcome
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const shown = Arr.sort(Arr.map(pickups, (p) => `${p.date} ${PickupType.key(p.type)} ${p.putOut?.from ?? "none"}`), Order.String)
+    const expected = expectedDays(homes, today, to)
+    tally.fidelity.push(CoreTesting.compareDays(expected.days, shown))
+    tally.undatable.push(...expected.undatable)
+    const typeOf = (day: string) => day.split(" ").slice(1, -1).join(" ")
+    for (const type of Arr.dedupe([...expected.days, ...shown].map(typeOf))) {
+      const verdict = CoreTesting.compareDays(expected.days.filter((d) => typeOf(d) === type), shown.filter((d) => typeOf(d) === type))
+      if (verdict !== "same") tally.differentTypes.push(`${type}: ${verdict.replace("differs:", "")}`)
+    }
+    // Kliko's own reasons for each schedule it would not date: fixed wording, never row content.
+    const readings = yield* (yield* Amsterdam).readings(at.address.id)
+    tally.reasons.push(...Arr.flatMap(readings, (r) => (Rule.Reading.$is("Unresolved")(r) ? [r.reason] : [])))
+    return (expected.dated > 0 ? "dated" : "atContainers") satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome> => {
+      // Our own fixed wording or an error tag, never response content: safe to count.
+      const detail = typeof error === "object" && error !== null && "_tag" in error
+        ? (error._tag === "CollectorUnavailable" && "detail" in error ? String(error.detail) : String(error._tag))
+        : "error"
+      return Effect.succeed(`failed:${detail}` satisfies Outcome)
+    })
+  )
+
+const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => outcomes.filter((o) => o === outcome).length
+
+const sample = (stratum: Stratum, samples: number) =>
+  Effect.gen(function*() {
+    const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [] }
+    const drawn = yield* Effect.forEach(Arr.makeBy(samples, () => stratum.draw), (draw) =>
+      draw.pipe(Effect.retry({ times: 2 }), Effect.orElseSucceed(() => Option.none<Sampled>())))
+    const sampled = Arr.getSomes(drawn)
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, tally)), { concurrency: 2 })
+    return {
+      tried: outcomes.length,
+      withSuffix: sampled.filter((s) => s.hasSuffix).length,
+      dated: count(outcomes, "dated"),
+      atContainers: count(outcomes, "atContainers"),
+      notResidential: count(outcomes, "notResidential"),
+      notInTable: count(outcomes, "notInTable"),
+      elsewhere: count(outcomes, "elsewhere"),
+      missedPlain: count(outcomes, "missedPlain"),
+      missedSuffix: count(outcomes, "missedSuffix"),
+      failed: outcomes.filter((o) => o.startsWith("failed:")),
+      flaky: outcomes.filter((o) => o.startsWith("flaky:")),
+      sameDaysAsRules: tally.fidelity.filter((f) => f === "same").length,
+      differentDays: tally.fidelity.filter((f) => f !== "same"),
+      differentTypes: tally.differentTypes,
+      resolvedToOnlyUnit: tally.otherUnit.length,
+      undatableSchedules: tally.undatable.length,
+      undatableShapes: Arr.dedupe(tally.undatable),
+      unresolved: Object.fromEntries(Arr.map(Arr.dedupe(tally.reasons), (r) => [r, tally.reasons.filter((x) => x === r).length]))
+    }
+  })
+
+/**
+ * Reasons Kliko may give for leaving a schedule out, as accepted in
+ * VERIFICATION.md. A new one fails the check: it means the data changed.
+ */
+const KNOWN_UNRESOLVED: ReadonlyArray<string> = ["4-weekly without a start date", "paper route without a stated frequency"]
+
+const samplesWanted = Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
+
+/** Counts only: one JSON line per stratum, for VERIFICATION.md and the nightly summary. */
+const report = (line: Record<string, unknown>) => {
+  const file = process.env["KLIKO_LIVE_REPORT"]
+  if (file !== undefined) appendFileSync(file, `${JSON.stringify({ entry: "amsterdam", ...line })}\n`)
+}
+
+describe.skipIf(!LIVE)("live: Amsterdam, by stratum", () => {
+  it.live.each(STRATA)("Amsterdam: $name", (stratum) =>
+    Effect.gen(function*() {
+      const tally = yield* sample(stratum, (yield* samplesWanted) * stratum.weight)
+      report({ code: "0363", stratum: stratum.name, ...tally })
+      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the rules give, read separately")
+      assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+      assert.strictEqual(tally.missedPlain + tally.missedSuffix, 0, "every home Amsterdam lists is found")
+      assert.isAbove(tally.tried, 0, "addresses were drawn")
+      assert.deepStrictEqual(Arr.difference(Object.keys(tally.unresolved), KNOWN_UNRESOLVED), [], "every reason for leaving a schedule out is known")
+      if (stratum.name !== "Weesp" && stratum.name !== "four-weekly lists") {
+        assert.isAbove(tally.dated, 0, "sampled homes have collections at the door")
+      }
+    }).pipe(Effect.provide(stack)), 300_000)
+})
+
+describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
+  const collector = Effect.map(Effect.service(Amsterdam), (api) => toCollector(Registry.registry, api))
+
+  it.live("an unknown address is AddressNotFound", () =>
+    Effect.gen(function*() {
+      // 0000ZZ cannot exist: Dutch postcodes start at 1000.
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
+      const error = yield* Effect.flip((yield* collector).findAddresses(query))
+      assert.strictEqual(error._tag, "AddressNotFound")
+    }).pipe(Effect.provide(sdk)), 30_000)
+
+  it.live("a unit that does not exist is not found", () =>
+    Effect.gen(function*() {
+      const sampled = yield* fromPdok("*:*").pipe(Effect.flatMap(Effect.fromOption), Effect.retry({ times: 3 }))
+      // No real address has the addition ZZ9.
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, houseNumber: sampled.input.houseNumber, addition: "ZZ9" }))
+      const outcome = yield* (yield* collector).findAddresses(query).pipe(Effect.map(() => "found"), Effect.catch((e) => Effect.succeed(e._tag)))
+      assert.strictEqual(outcome, "AddressNotFound")
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
+
+  it.live("the planned-runs table is still empty (due: compare with real dates once it fills)", () =>
+    Effect.gen(function*() {
+      const client = yield* raw
+      const page = yield* Effect.flatMap(
+        client.get("https://api.data.amsterdam.nl/v1/afvalwijzer/v2/planningen/", { urlParams: { _pageSize: "1", _count: "true" } }),
+        HttpClientResponse.schemaBodyJson(Schema.Struct({ page: Schema.Struct({ totalElements: Schema.Number }) }))
+      )
+      report({ code: "0363", stratum: "v2/planningen", rows: page.page.totalElements })
+      assert.strictEqual(page.page.totalElements, 0, "due: Amsterdam now publishes planned runs; compare Kliko's days with them (see VERIFICATION.md)")
+    }).pipe(Effect.provide(http)), 30_000)
+})
+
+describe.skipIf(!LIVE)("live: reminders", () => {
+  it.live("even/odd weeks: the registry knows how the weeks after the last known one are numbered", () =>
+    Effect.gen(function*() {
+      const today = yield* PlainDate.today()
+      const until = Rule.knownUntil(Rule.Recurrence.Parity({ days: [1], even: true }), today, Registry.registry.parity)
+      const left = Option.match(until, { onNone: () => -1, onSome: (end) => PlainDate.daysBetween(today, end) })
+      assert.isAbove(
+        left,
+        5,
+        `due: even/odd weeks are known until ${Option.getOrElse(until, () => "a past date")}. ` +
+          "Check how Amsterdam numbers the weeks after it (its own calendar, or the parity of a sampled even/odd route) " +
+          "and add a turn to Registry.parity (see VERIFICATION.md)."
+      )
+    }), 10_000)
+
+  it.live("the API key is not about to expire", () =>
+    Effect.gen(function*() {
+      const key = (process.env["AMSTERDAM_API_KEY"] ?? "").trim()
+      if (key === "") return // no key: Amsterdam's table is open without one
+      // Only the expiry is read: the key is a JWT, its middle part a JSON payload. Never print the key.
+      const payload = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ exp: Schema.Number })))(
+        Buffer.from(key.split(".")[1] ?? "", "base64url").toString("utf8")
+      )
+      if (Option.isNone(payload)) return
+      const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis)
+      const daysLeft = Math.floor((payload.value.exp * 1000 - now) / DAY)
+      assert.isAbove(daysLeft, 30, `due: the Amsterdam API key expires in ${daysLeft} days. Request a new one and replace the AMSTERDAM_API_KEY secret.`)
+    }), 10_000)
+})

@@ -6,6 +6,7 @@ import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kl
 import { MijnAfvalwijzer, Registry, Testing as MawTesting } from "@kliko/mijnafvalwijzer"
 import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import { Registry as RovaRegistry, Rova, Testing as RovaTesting } from "@kliko/rova"
+import { Amsterdam, Testing as AmsterdamTesting } from "@kliko/amsterdam"
 import { Circulus, Registry as CirculusRegistry, Testing as CirculusTesting } from "@kliko/circulus"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -81,11 +82,21 @@ export const circulusHomes: CirculusTesting.FakeCirculus = [
 const apeldoorn = CirculusRegistry.registry.served.find((s) => s.circulusId === 2)!.municipality
 
 /**
+ * The in-memory Amsterdam table: a home with wheelie bins at `0009ZZ 1`, a home with
+ * morning bags at `0009ZZ 2A` and a flat with only containers at `0009ZZ 3`.
+ */
+export const amsterdamTable: AmsterdamTesting.FakeAmsterdam = {
+  "0009ZZ:1::": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000011", rules: AmsterdamTesting.binRules },
+  "0009ZZ:2:A:": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000012", rules: AmsterdamTesting.bagRules },
+  "0009ZZ:3::": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000013", rules: AmsterdamTesting.containerRules }
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
  * `0006ZZ` in one ROVA serves, `0007ZZ` in Arnhem (PreZero, handed over to ROVA after 30 June 2027),
- * `0008ZZ` in Apeldoorn (Circulus).
+ * `0008ZZ` in Apeldoorn (Circulus), `0009ZZ` in Amsterdam (Amsterdam's open data).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -94,13 +105,14 @@ export const register = {
   "0006ZZ": [zwolle],
   "0007ZZ": [arnhem],
   "0008ZZ": [apeldoorn],
+  "0009ZZ": [Municipality.make("0363", "Amsterdam")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
 
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
- * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA and Circulus,
+ * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus and Amsterdam,
  * register and KV.
  */
 export const calendarTest = Calendar.layer(Collectors.all).pipe(
@@ -110,7 +122,8 @@ export const calendarTest = Calendar.layer(Collectors.all).pipe(
       Opzet.layerTest(opzetData, prezeroData),
       MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
       Rova.layerTest(rovaData),
-      Circulus.layerTest(circulusHomes)
+      Circulus.layerTest(circulusHomes),
+      Amsterdam.layerTest(amsterdamTable)
     )
   ),
   Layer.provide(Testing.layerLocator(register)),

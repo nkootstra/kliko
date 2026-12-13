@@ -4,6 +4,7 @@
  * serving it, so adding a platform is one more entry here; the MCP tools
  * never learn which platform answered.
  */
+import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
 import type { Collector } from "@kliko/core"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
@@ -20,16 +21,23 @@ import * as Layer from "effect/Layer"
 export const all: Effect.Effect<
   Arr.NonEmptyReadonlyArray<Collector.WasteCollector>,
   never,
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus
+  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus | Amsterdam.Amsterdam
 > = Effect.map(
-  Effect.all([Ximmio.collectors, Opzet.collectors, MijnAfvalwijzer.collectors, Rova.collectors, Circulus.collectors]),
-  ([ximmio, opzet, mijnafvalwijzer, rova, circulus]) =>
-    Arr.appendAll(Arr.appendAll(Arr.appendAll(Arr.appendAll(ximmio, opzet), mijnafvalwijzer), rova), circulus)
+  Effect.all([
+    Ximmio.collectors,
+    Opzet.collectors,
+    MijnAfvalwijzer.collectors,
+    Rova.collectors,
+    Circulus.collectors,
+    Amsterdam.collectors
+  ]),
+  ([ximmio, opzet, mijnafvalwijzer, rova, circulus, amsterdam]) =>
+    Arr.appendAll(ximmio, [...opzet, ...mijnafvalwijzer, ...rova, ...circulus, ...amsterdam])
 )
 
 /** The live SDKs behind {@link all}. */
 export const sdks: Layer.Layer<
-  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus,
+  Ximmio.Ximmio | Opzet.Opzet | MijnAfvalwijzer.MijnAfvalwijzer | Rova.Rova | Circulus.Circulus | Amsterdam.Amsterdam,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -37,5 +45,6 @@ export const sdks: Layer.Layer<
   Opzet.Opzet.layer,
   MijnAfvalwijzer.MijnAfvalwijzer.layer,
   Rova.Rova.layer,
-  Circulus.Circulus.layer
+  Circulus.Circulus.layer,
+  Amsterdam.Amsterdam.layer
 )
