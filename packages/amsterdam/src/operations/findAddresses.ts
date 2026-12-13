@@ -3,9 +3,9 @@
  *
  * Amsterdam keeps the house letter (`huisletter`) and the addition
  * (`huisnummertoevoeging`) apart, as the BAG does. The SDK reads every unit
- * at the number (six rows each, one per waste type: rows are grouped by the
- * BAG id, so they are never several addresses) and picks the one the person
- * typed:
+ * at the number (six rows each, one per waste type, grouped by letter and
+ * addition; the odd address is listed twice under two BAG ids, and counts
+ * once) and picks the one the person typed:
  *
  * - With a letter or an addition, the unit with exactly that letter and
  *   addition. People often type a ground-floor `H` as a letter where the BAG
@@ -97,7 +97,8 @@ export const findAddresses = (rows: Rows) =>
     if (!Arr.every(all, isAt(query))) {
       return yield* new UpstreamDecodeError({ operation: "address", issue: "the answer names another address" })
     }
-    const units = Arr.dedupeWith(all, (a, b) => a.bagNummeraanduidingId === b.bagNummeraanduidingId)
+    // One unit per address: Amsterdam lists the odd one twice, under two BAG ids (the calendar checks they agree).
+    const units = Arr.dedupeWith(all, (a, b) => idOf(keyOf(a)) === idOf(keyOf(b)))
     // A letter or addition an id can't hold (none seen) could never be asked for again: leave it out.
     const homes = Arr.filter(units, (u) => u.gebruiksdoelWoonfunctie !== false && ID.test(idOf(keyOf(u))))
     if (homes.length < units.length) {

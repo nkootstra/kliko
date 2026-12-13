@@ -161,10 +161,15 @@ const STRATA: ReadonlyArray<Stratum> = [
   { name: "Amsterdam, any address", draw: fromPdok("*:*"), weight: 3 },
   { name: "Weesp", draw: fromPdok("woonplaatsnaam:Weesp"), weight: 1 },
   { name: "bags", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT" }), weight: 1 },
+  { name: "centre bags", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKWITROOD", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
+  { name: "bin or bag", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT24", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
   { name: "even/odd weeks", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*even we*" }), weight: 1 },
   { name: "nth weekday of the month", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*van de maand*" }), weight: 1 },
   { name: "every 4 weeks", draw: fromTable({ afvalwijzerAfvalkalenderFrequentie: "om de 4 weken" }), weight: 1 },
-  { name: "four-weekly lists", draw: fromTable({ afvalwijzerPerXWeken: "4" }), weight: 1 }
+  { name: "four-weekly lists", draw: fromTable({ afvalwijzerPerXWeken: "4" }), weight: 1 },
+  { name: "paper bundles", draw: fromTable({ afvalwijzerBasisroutetypeCode: "PKPAKKET", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
+  { name: "underground (no days)", draw: fromTable({ afvalwijzerBasisroutetypeCode: "OAT", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
+  { name: "at home by appointment", draw: fromTable({ afvalwijzerBasisroutetypeCode: "THUISAFSPR", gebruiksdoelWoonfunctie: "true" }), weight: 1 }
 ]
 
 // -- The oracle ---------------------------------------------------------------
@@ -177,9 +182,11 @@ const RawRow = Schema.Struct({
   afvalwijzerRoutenaam: Schema.NullOr(Schema.String),
   afvalwijzerPerXWeken: Schema.NullOr(Schema.String),
   afvalwijzerAfvalkalenderFrequentie: Schema.NullOr(Schema.String),
-  afvalwijzerOphaaldagen: Schema.NullOr(Schema.String),
+  afvalwijzerOphaaldagen2: Schema.NullOr(Schema.String),
   afvalwijzerBuitenzettenVanafTot: Schema.NullOr(Schema.String),
-  afvalwijzerAfvalkalenderMelding: Schema.NullOr(Schema.String)
+  afvalwijzerAfvalkalenderMelding: Schema.NullOr(Schema.String),
+  /** Amsterdam's own app takes the four-weekly dates from here ("Vrijdag, 23-1 / 20-2 / …"). */
+  afvalwijzerAfvalkalenderOpmerking: Schema.NullOr(Schema.String)
 })
 type RawRow = typeof RawRow.Type
 const RawPage = Schema.Struct({ _embedded: Schema.Struct({ afvalwijzer: Schema.Array(RawRow) }) })
@@ -223,12 +230,12 @@ const MONTHS: Record<string, number> = { januari: 1, februari: 2, maart: 3, apri
 const text = (value: string | null) => (value ?? "").replace(/\s+/g, " ").trim()
 
 /**
- * The ISO week-years whose even/odd numbering the oracle accepts: 2026, read
- * (like the SDK) as the ISO week number's parity, the Dutch convention. Add a
- * year here, by hand, only together with a `turns` entry in the registry, once
- * Amsterdam's own calendar for it is seen.
+ * The ISO week-years whose even/odd numbering the oracle accepts, read as the
+ * ISO week number's parity, as Amsterdam's own app does: from 2026, through
+ * the restart after 2026's week 53, up to 2032. 2033 follows the next 53-week
+ * year and needs a new decision (a `turns` entry in the registry) first.
  */
-const PARITY_YEARS: ReadonlyArray<number> = [2026]
+const PARITY_YEARS: ReadonlyArray<number> = [2026, 2027, 2028, 2029, 2030, 2031, 2032]
 
 type Oracle =
   | { readonly kind: "none" }
@@ -245,21 +252,23 @@ type Oracle =
 const oracle = (row: RawRow, today: string): Oracle => {
   const fraction = text(row.afvalwijzerFractieCode)
   const route = text(row.afvalwijzerBasisroutetypeCode)
-  if (route === "" || ["BIJREST", "OGRSTAT", "GROFAFSPR"].includes(route)) return { kind: "none" }
+  if (route === "" || ["BIJREST", "OGRSTAT", "GROFAFSPR", "THUISAFSPR"].includes(route)) return { kind: "none" }
+  // Only the days Amsterdam's apps show (Ophaaldagen2): none listed, no collection to show, whatever the route.
+  if (text(row.afvalwijzerOphaaldagen2) === "") return { kind: "none" }
   const type = route === "GROFVAST" && fraction === "GA"
     ? "grof afval"
-    : (route === "ROLCONTAIN" || route === "ZAKKENRT") && fraction === "Rest"
+    : ["ROLCONTAIN", "ZAKKENRT", "ZAKWITROOD", "ZAKKENROOD", "ZAKKENRT24"].includes(route) && fraction === "Rest"
     ? "GREY"
     : route === "ROLCONTAIN" && fraction === "GFT"
     ? "GREEN"
-    : route === "ROLCONTAIN" && fraction === "Papier"
+    : (route === "ROLCONTAIN" || route === "PKPAKKET") && fraction === "Papier"
     ? "PAPER"
     : null
   if (type === null) return { kind: "undatable" }
   const notice = text(row.afvalwijzerAfvalkalenderMelding)
   if (notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
   const putOut = text(row.afvalwijzerBuitenzettenVanafTot).toLowerCase()
-  const days = text(row.afvalwijzerOphaaldagen).toLowerCase().split(/[\s,]+/).filter((d) => d !== "").map((d) => DAYS[d])
+  const days = text(row.afvalwijzerOphaaldagen2).toLowerCase().split(/[\s,]+/).filter((d) => d !== "").map((d) => DAYS[d])
   if (days.length === 0 || days.some((d) => d === undefined)) return { kind: "undatable" }
   // Same day: "Tussen 06.00 en 07.30". Evening before: it starts on the day before each collection day.
   const firstWord = putOut.match(/^\p{L}+/u)?.[0] ?? ""
@@ -275,9 +284,10 @@ const oracle = (row: RawRow, today: string): Oracle => {
   if (interval === "1" && frequency === "") return dated(`${year + 1}-12-31`, () => true)
   const parity = frequency.match(/^(?:op de )?(even|oneven) (?:week|weken)$/)
   if (interval === "1" && parity !== null) {
-    const known = PARITY_YEARS.includes(isoWeek(toMs(today)).year)
-    const lastKnown = Math.max(...PARITY_YEARS)
-    return dated(known ? isoYearEnd(lastKnown) : null, (ms) => {
+    // Known for this ISO week-year and up to two after it, as far as the numbering is decided.
+    const thisYear = isoWeek(toMs(today)).year
+    const ahead = [thisYear + 2, thisYear + 1, thisYear].find((y) => PARITY_YEARS.includes(y))
+    return dated(PARITY_YEARS.includes(thisYear) && ahead !== undefined ? isoYearEnd(ahead) : null, (ms) => {
       const { week, year: weekYear } = isoWeek(ms)
       return PARITY_YEARS.includes(weekYear) && week % 2 === (parity[1] === "even" ? 0 : 1)
     })
@@ -292,7 +302,17 @@ const oracle = (row: RawRow, today: string): Oracle => {
     if (start === null || month === undefined) return { kind: "undatable" }
     const anchor = Date.UTC(Number(start[3]), month - 1, Number(start[1]))
     if (new Date(anchor).getUTCDate() !== Number(start[1]) || !days.includes(isoWeekday(anchor))) return { kind: "undatable" } // rules-allow: new-date (test oracle)
-    return dated(`${year + 1}-12-31`, (ms) => Math.round((ms - anchor) / DAY) % 28 === 0)
+    const cycle = (ms: number) => Math.round((ms - anchor) / DAY) % 28 === 0
+    // The dates Amsterdam's app shows (its note) must all be on the cycle; if not, the start date in
+    // the route name no longer tells the truth, and nothing should be dated.
+    // The note has no year: it passes if, in last, this or next year, every date in it is on the cycle.
+    const notes = text(row.afvalwijzerAfvalkalenderOpmerking).match(/\d{1,2}-\d{1,2}/g) ?? []
+    const inYear = (y: number) => notes.map((dm) => {
+      const [day = "0", month = "0"] = dm.split("-")
+      return Date.UTC(y, Number(month) - 1, Number(day))
+    })
+    if (notes.length > 0 && ![year - 1, year, year + 1].some((y) => inYear(y).every(cycle))) return { kind: "undatable" }
+    return dated(`${year + 1}-12-31`, cycle)
   }
   const pairs = frequency.split("/").map((p) => p.trim().match(/^(\d{1,2})-(\d{1,2})$/))
   if (interval === "4" && pairs.every((p) => p !== null)) {
@@ -439,7 +459,7 @@ const sample = (stratum: Stratum, samples: number) =>
  * Reasons Kliko may give for leaving a schedule out, as accepted in
  * VERIFICATION.md. A new one fails the check: it means the data changed.
  */
-const KNOWN_UNRESOLVED: ReadonlyArray<string> = ["4-weekly without a start date", "paper route without a stated frequency"]
+const KNOWN_UNRESOLVED: ReadonlyArray<string> = ["4-weekly without a start date"]
 
 const samplesWanted = Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
 

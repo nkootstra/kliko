@@ -39,8 +39,10 @@ export const RuleRow = Schema.Struct({
   afvalwijzerRoutenaam: Text,
   afvalwijzerPerXWeken: Text,
   afvalwijzerAfvalkalenderFrequentie: Text,
-  afvalwijzerOphaaldagen: Text,
+  afvalwijzerOphaaldagen2: Text,
   afvalwijzerBuitenzettenVanafTot: Text,
+  /** How to set it out, in Amsterdam's words ("In witte afvalzak"), as its own app shows it. */
+  afvalwijzerInstructie2: Text,
   afvalwijzerWaar: Text,
   afvalwijzerAfvalkalenderMelding: Text,
   afvalwijzerAfvalkalenderVan: Text,

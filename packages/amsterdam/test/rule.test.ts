@@ -31,8 +31,9 @@ const row = (rule: Testing.FakeRule): Wire.RuleRow => {
     afvalwijzerRoutenaam: null,
     afvalwijzerPerXWeken: null,
     afvalwijzerAfvalkalenderFrequentie: null,
-    afvalwijzerOphaaldagen: null,
+    afvalwijzerOphaaldagen2: null,
     afvalwijzerBuitenzettenVanafTot: null,
+    afvalwijzerInstructie2: null,
     afvalwijzerWaar: null,
     afvalwijzerAfvalkalenderMelding: null,
     afvalwijzerAfvalkalenderVan: null,
@@ -72,6 +73,8 @@ describe("reading a row", () => {
     ["the 2nd Monday of the month", bin({ fraction: "Papier", frequency: "2e van de maand", days: "maandag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur" }), "Dated(NthOfMonth)"],
     ["every 4 weeks from the route name's start date", bin({ fraction: "Papier", routeName: "Papier240l_X_vrijdag_om_de_4_weken_vanaf_27januari_2023_omde4weken", frequency: "om de 4 weken", days: "vrijdag", putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur" }), "Dated(EveryFourWeeks)"],
     ["a day-month list for this year", bin({ fraction: "Papier", interval: "4", frequency: "2-1 / 30-1 / 27-2 / 27-3 / 24-4 / 22-5 / 19-6 / 17-7 / 14-8 / 11-9 / 9-10 / 6-11 / 4-12", days: "vrijdag", putOut: "Donderdag 21.00 tot vrijdag 07.00 uur" }), "Dated(Listed)"],
+    ["paper bundles, blank frequency: weekly, as Amsterdam's app reads it", { fraction: "Papier", route: "PKPAKKET", interval: "1", routeName: "PapierCentrum_wo_EVEN", days: "woensdag", putOut: "Tussen 16.00 en 17.00 uur" }, "Dated(Weekly)"],
+    ["a kerbside row with no days listed (Amsterdam's apps show none)", { fraction: "GA", route: "GROFVAST", interval: "1" }, "NoPickup(no days listed)"],
     ["bags in the morning", { fraction: "Rest", route: "ZAKKENRT", interval: "1", frequency: "", days: "dinsdag, vrijdag", putOut: "Tussen 06.00 en 07.30 uur" }, "Dated(Weekly)"],
     ["bulky waste on a fixed day", { fraction: "GA", route: "GROFVAST", interval: "1", days: "maandag, vrijdag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur en donderdag vanaf 21.00 tot vrijdag 07.00 uur" }, "Dated(Weekly)"],
     ["the informational notice", bin({ fraction: "Rest", frequency: "oneven week", notice: "Gebruik 1 rolcontainer voor restafval. " }), "Dated(Parity)"]
@@ -91,14 +94,18 @@ describe("reading a row", () => {
     ["a put-out time that starts on the collection day", bin({ putOut: "Donderdag vanaf 21.00" }), "Unresolved(put-out time)"],
     ["a notice it hasn't seen", bin({ notice: "Deze week geen inzameling" }), "Unresolved(notice)"],
     ["a kerbside route for another waste type", { fraction: "Textiel", route: "ROLCONTAIN", interval: "1", days: "maandag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur" }, "Unresolved(fraction and route type)"],
-    ["paper bundles whose route names contradict the blank frequency", { fraction: "Papier", route: "PKPAKKET", interval: "1", routeName: "PapierCentrum_wo_EVEN", days: "woensdag", putOut: "Tussen 16.00 en 17.00 uur" }, "Unresolved(paper route without a stated frequency)"],
+    ["the centre's white-bag route", { fraction: "Rest", route: "ZAKWITROOD", interval: "1", days: "dinsdag, vrijdag", how: "In witte afvalzak", putOut: "Tussen 06.00 en 07.30 uur" }, "Dated(Weekly)"],
+    ["bin-or-bag route", { fraction: "Rest", route: "ZAKKENRT24", interval: "1", days: "dinsdag", putOut: "Maandag vanaf 21.00 tot dinsdag 07.00 uur" }, "Dated(Weekly)"],
+    ["residual waste by appointment at home", { fraction: "Rest", route: "THUISAFSPR", interval: "1", frequency: "" }, "NoPickup(on request)"],
+    ["an underground system with no days listed", { fraction: "Rest", route: "OAT", interval: "1", how: "In gesloten afvalzak (maximaal 30 liter)" }, "NoPickup(no days listed)"],
+    ["Weesp bags every 4 weeks, with no frequency or dates", { fraction: "Rest", route: "ZAKKENRT", interval: "4", days: "woensdag", putOut: "Dinsdag vanaf 21.00 tot woensdag 07.00 uur" }, "Unresolved(4-weekly without a start date)"],
     ["a route type never seen", { fraction: "Rest", route: "NIEUW", interval: "1", days: "maandag" }, "Unresolved(fraction and route type)"]
   ] as const)("refuses to date %s", (_, rule, expected) => {
     assert.strictEqual(tagOf(readAs(rule)), expected)
   })
 
   it("maps waste types and keeps Amsterdam's put-out instruction", () => {
-    const reading = readAs({ fraction: "Rest", route: "ZAKKENRT", interval: "1", frequency: "", days: "dinsdag", putOut: "Tussen 06.00 en 07.30 uur", where: "Aan de rand van de stoep of op de vaste plek" })
+    const reading = readAs({ fraction: "Rest", route: "ZAKKENRT", interval: "1", frequency: "", days: "dinsdag", how: "In <b>afvalzak</b>", putOut: "Tussen 06.00 en 07.30 uur", where: "Aan de rand van de stoep of op de vaste plek" })
     assert.isTrue(Rule.Reading.$is("Dated")(reading))
     if (!Rule.Reading.$is("Dated")(reading)) return
     assert.strictEqual(PickupType.key(reading.type), "GREY")

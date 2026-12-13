@@ -36,6 +36,10 @@ The owner also approved (December 2026): leaving out what can't be dated rather 
 
 After the last changes (the week-53 behaviour and the oracle's "which unit?" case) a third run (n=6) asked about 52 more addresses: 45 homes compared, all the same days, 7 not homes, nothing missed or failed.
 
+After following Amsterdam's own app (days from `afvalwijzerOphaaldagen2`, paper bundles weekly, ISO numbering into 2027, the centre's bag routes `ZAKWITROOD`, `ZAKKENROOD` and `ZAKKENRT24`, and addresses listed twice read once), a fourth run (n=15, new strata for paper bundles, centre bags and bin-or-bag routes) asked about 168 addresses: 156 homes compared, all the same days, 12 not homes, 0 failed. Weesp again with n=25: 23 addresses, 22 the same, 1 not a home. Underground (`OAT`) and by-appointment (`THUISAFSPR`) homes, n=15 each: 28 compared, all the same (no days). "Any address" five more times at n=20 (290 addresses, 239 homes compared, all the same, 0 failed); before addresses listed twice were read once, 2 of 5 such runs had a failure.
+
+The blank-means-weekly check above holds for the centre's bag routes too: 0 of 3,781 `ZAKWITROOD`, 16 `ZAKKENROOD` and 1,236 `ZAKKENRT24` rows have a route name hinting at another cycle (the same filter finds 9,279 "EVEN" names among `PKPAKKET`).
+
 **Detection limit.** With 132 homes, a problem affecting fewer than about 1 in 45 homes may go unseen. The nightly check samples 6 more per stratum (18 from all of Amsterdam) every night.
 
 ## Amsterdam's own answers
@@ -46,14 +50,18 @@ After the last changes (the week-53 behaviour and the oracle's "which unit?" cas
 
 ## Blank frequency means every week
 
-On wheelie-bin, bag and bulky-waste routes a blank frequency is read as weekly, because their route names say so ("…Elke…"). Checked against every such route (`ROLCONTAIN`, `ZAKKENRT`, `GROFVAST` with a null or empty frequency): 0 rows have a route name containing "even", "EVEN", "Even", "eken", "EKEN", "om_de", "omde" or "2_week"/"2week". `PKPAKKET`, where that does not hold, is left out (below).
+On wheelie-bin, bag and bulky-waste routes a blank frequency is read as weekly, because their route names say so ("…Elke…"). Checked against every such route (`ROLCONTAIN`, `ZAKKENRT`, `GROFVAST` with a null or empty frequency): 0 rows have a route name containing "even", "EVEN", "Even", "eken", "EKEN", "om_de", "omde" or "2_week"/"2week".
+
+The centre's paper bundles (`PKPAKKET`, 18,047 rows) also have a blank frequency, but route names such as "PapierCentrum_wo_EVEN". Kliko reads them as weekly, as Amsterdam's own app does (below): the owner's decision, December 2026. If the route really runs every other week, Kliko and Amsterdam's app are wrong in the same way.
 
 ## Rules Kliko does not date
 
 | Reason | Shape | Rows in the table | Seen in samples |
 | --- | --- | --- | --- |
 | `4-weekly without a start date` | Rest, `ROLCONTAIN`, every 4 weeks, "oneven week" (Weesp, Tuesdays): which odd weeks is not said | 1,278 | 11 homes |
-| `paper route without a stated frequency` | Papier, `PKPAKKET`: frequency blank (elsewhere: weekly), route names say "EVEN" | 18,047 | 2 homes |
+| `4-weekly without a start date` | Rest, `ZAKKENRT`, every 4 weeks, frequency blank, no dates (Weesp, Wednesdays) | 56 | 1 home |
+
+Amsterdam's own app shows these every odd week, or every week: it ignores the every-4-weeks field (`afvalwijzerPerXWeken`), so it would show two or four times too many days. Kliko leaves them out (the owner's decision, December 2026).
 
 Those homes see their other bins; the left-out one is missing, never wrong. Ask Amsterdam (or wait for `v2/planningen`) to date them.
 
@@ -63,9 +71,33 @@ Those homes see their other bins; the left-out one is missing, never wrong. Ask 
 
 ### After week 53
 
-2026 has 53 ISO weeks (28 December 2026 to 3 January 2027). No Amsterdam source found says whether week 1 of 2027 counts as odd (numbering restarts) or whether the alternation runs straight on (week 53 odd, then 2027's week 1 even). Kliko shows even/odd days only to 3 January 2027 and cuts calendars with an even/odd bin there; from 4 January the even/odd bin is left out and the home's other bins still show. `parity.turns` in `src/Registry.ts` is empty; the nightly check fails with "due" from 29 December 2026. Then: look at Amsterdam's own calendar or the first runs in 2027, add `{ isoYear: 2027, parity: "iso" | "alternating" }` and 2027 to `PARITY_YEARS` in the live test, and record the evidence here.
+2026 has 53 ISO weeks (28 December 2026 to 3 January 2027). Amsterdam's own app reads even/odd as the ISO week number's parity with no exception for week 53 (`d.isocalendar()[1] % 2` in `waste/interpret_frequencies.py`, below), so week 53 of 2026 and week 1 of 2027 are both odd. Kliko does the same: `parity.turns` in `src/Registry.ts` has `{ isoYear: 2027, parity: "iso" }` (the owner's decision, December 2026), and `PARITY_YEARS` in the live test runs to 2032. Not yet confirmed against collections in January 2027. The nightly check next fails with "due" five days before the end of 2032, the next 53-week year.
 
 The four-weekly routes need no such entry: their start date (`vanaf_27januari_2023` in the route name) plus 28-day steps lands exactly on the published 2026 list (`23-1 / 20-2 / … / 25-12`), so they run straight through the year's end.
+
+## Compared with Amsterdam's own apps
+
+The Gemeente Amsterdam publishes the code of the Amsterdam App backend (`github.com/Amsterdam/aapp_api_services`, `waste/`, MPL-2.0) and of Mijn Amsterdam (`github.com/Amsterdam/mijn-amsterdam-frontend`, `src/server/services/afval/afvalwijzer.ts`), both of which read this table. Checked December 2026:
+
+| | Amsterdam App | Kliko |
+| --- | --- | --- |
+| Days | `afvalwijzerOphaaldagen2`; none listed, nothing shown | the same |
+| Blank frequency | every week | the same |
+| `even` / `oneven` | ISO week number's parity, no week-53 exception | the same |
+| `Ne van de maand` | the nth such weekday | the same |
+| `om de 4 weken` | the dates in `afvalwijzerAfvalkalenderOpmerking` | every 28 days from the route name's start date; the live oracle checks it lands on every date in that note |
+| Day-month lists | exactly those dates | the same |
+| Not collections | skips `BIJREST` and appointment routes | the same, plus `OGRSTAT` and `THUISAFSPR` (no days listed either way) |
+| Put-out | `afvalwijzerBuitenzettenVanaf`/`Tot` | `afvalwijzerBuitenzettenVanafTot`, led by how (`afvalwijzerInstructie2`, "In witte afvalzak") |
+| Every 4 weeks without dates (Weesp) | every odd week, or every week | left out |
+| How far ahead | 42 days | to the end of next year |
+| Holidays | dates entered by hand per route (not public) | bulky waste skips 25 and 26 December and 1 January |
+
+The 37,133 bulky-waste rows with `afvalwijzerOphaaldagen` but no `afvalwijzerOphaaldagen2` are all businesses ("Laat uw grof afval ophalen door een erkend afvalbedrijf"): 0 homes.
+
+## Addresses listed twice
+
+The odd address is in the table twice, under two BAG ids, with the same six rows. Kliko reads it once; if the two listings ever disagree, the calendar is unavailable rather than guessed. Seen in about 1 in 60 sampled addresses, every time with identical rows.
 
 ## Holidays
 

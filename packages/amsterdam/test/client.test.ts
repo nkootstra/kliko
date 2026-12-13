@@ -9,7 +9,8 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as TestClock from "effect/testing/TestClock"
-import { Amsterdam, collectors, Registry, Rule, toCollector } from "../src/index.ts"
+import { Amsterdam, collectors, Registry, Rule, Testing, toCollector } from "../src/index.ts"
+import { toSchedules } from "../src/operations/schedules.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
 const collector = Effect.map(Effect.service(Amsterdam), (api) => toCollector(Registry.registry, api))
@@ -44,6 +45,30 @@ describe("findAddresses", () => {
       const homes = yield* find({ postCode: "0000ZZ", houseNumber: 2 })
       assert.deepStrictEqual(Arr.map(homes, (h) => [h.houseLetter, h.addition]), [["A", null], [null, "H"]])
     }).pipe(Effect.provide(Amsterdam.layerTest())))
+
+  describe("an address Amsterdam lists twice, under two BAG ids", () => {
+    const twice = (rules?: ReadonlyArray<Testing.FakeRule>) => ({
+      ...Testing.defaultTable,
+      "0000ZZ:1::": { ...Testing.defaultTable["0000ZZ:1::"]!, alsoListedAs: { bagId: "0000000000000099", ...(rules === undefined ? {} : { rules }) } }
+    })
+
+    it.effect("is one address with one calendar when both listings say the same", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
+        const homes = yield* find({ postCode: "0000ZZ", houseNumber: 1 })
+        assert.deepStrictEqual(Arr.map(homes, (h) => h.id), ["0000ZZ:1::"])
+        const got = flat(yield* (yield* collector).schedules({ addressId: homes[0].id, ...range("2026-12-14", "2026-12-20") }))
+        // Each day once, as for an address listed once.
+        assert.deepStrictEqual(Arr.map(got, (s) => `${s.type} ${s.dates.join(",")}`), ["GREEN 2026-12-17", "GREY 2026-12-16", "PAPER 2026-12-14", "grof afval 2026-12-18"])
+      }).pipe(Effect.provide(Amsterdam.layerTest(twice()))))
+
+    it.effect("is unavailable, never a guess, when the listings disagree", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
+        const error = yield* Effect.flip((yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2026-12-14", "2026-12-20") }))
+        assert.strictEqual(error._tag, "CollectorUnavailable")
+      }).pipe(Effect.provide(Amsterdam.layerTest(twice([{ fraction: "Rest", route: "ROLCONTAIN", interval: "1", days: "maandag", putOut: "Zondag vanaf 21.00 tot maandag 07.00 uur" }])))))
+  })
 
   it.effect("picks exactly the letter or addition typed, and never drops it", () =>
     Effect.gen(function*() {
@@ -80,25 +105,35 @@ describe("schedules", () => {
       return flat(yield* (yield* collector).schedules({ addressId: Address.AddressId.make(id), ...range(from, to) }))
     })
 
-  it.effect("bins: weekly, odd weeks, the 2nd Monday and bulky waste, until the even/odd weeks stop being known", () =>
+  it.effect("bins: weekly, odd weeks (numbering restarts after week 53), the 2nd Monday and bulky waste", () =>
     Effect.gen(function*() {
       const got = yield* schedulesOf("0000ZZ:1::", "2026-12-13", "2027-02-28")
       assert.deepStrictEqual(got, [
-        { type: "GREEN", dates: ["2026-12-17", "2026-12-31"], from: "EveningBefore" },
-        { type: "GREY", dates: ["2026-12-16", "2026-12-23", "2026-12-30"], from: "EveningBefore" },
-        { type: "PAPER", dates: ["2026-12-14"], from: "EveningBefore" },
-        // Bulky waste skips Christmas and New Year's Day, and stops with the calendar on 3 January.
-        { type: "grof afval", dates: ["2026-12-18"], from: "EveningBefore" }
+        // Week 53 of 2026 and week 1 of 2027 are both odd, as in Amsterdam's own app.
+        { type: "GREEN", dates: ["2026-12-17", "2026-12-31", "2027-01-07", "2027-01-21", "2027-02-04", "2027-02-18"], from: "EveningBefore" },
+        {
+          type: "GREY",
+          dates: ["2026-12-16", "2026-12-23", "2026-12-30", "2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27", "2027-02-03", "2027-02-10", "2027-02-17", "2027-02-24"],
+          from: "EveningBefore"
+        },
+        { type: "PAPER", dates: ["2026-12-14", "2027-01-11", "2027-02-08"], from: "EveningBefore" },
+        // Bulky waste skips Christmas and New Year's Day.
+        {
+          type: "grof afval",
+          dates: ["2026-12-18", "2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29", "2027-02-05", "2027-02-12", "2027-02-19", "2027-02-26"],
+          from: "EveningBefore"
+        }
       ])
     }).pipe(Effect.provide(Amsterdam.layerTest())))
 
-  it.effect("after the last known even/odd week, only the even/odd bin is left out; the others still show", () =>
-    Effect.gen(function*() {
-      yield* TestClock.setTime(Date.UTC(2027, 0, 5, 9)) // Tuesday 5 January 2027, no turn recorded
-      const got = flat(yield* (yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2027-01-05", "2027-01-31") }))
-      assert.deepStrictEqual(got.map((s) => s.type), ["GREY", "PAPER", "grof afval"])
-      assert.deepStrictEqual(got.find((s) => s.type === "GREY")?.dates, ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27"])
-    }).pipe(Effect.provide(Amsterdam.layerTest())))
+  it("past the last decided even/odd week, only the even/odd bin is left out; the others still show", () => {
+    const putOut = { from: "EveningBefore" as const, instruction: "Woensdag vanaf 21.00 tot donderdag 07.00 uur" }
+    const weekly = Rule.Reading.Dated({ fraction: "Rest", type: PickupType.Grey, recurrence: Rule.Recurrence.Weekly({ days: [3] }), putOut, skipsHolidays: false })
+    const odd = Rule.Reading.Dated({ fraction: "GFT", type: PickupType.Green, recurrence: Rule.Recurrence.Parity({ days: [4], even: false }), putOut, skipsHolidays: false })
+    // As if no reading were recorded for the weeks after 2026's week 53.
+    const got = flat(toSchedules([weekly, odd], range("2027-01-05", "2027-01-31"), PlainDate.PlainDate.make("2027-01-05"), { from: 2026, turns: [] }))
+    assert.deepStrictEqual(got, [{ type: "GREY", dates: ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27"], from: "EveningBefore" }])
+  })
 
   it.effect("bags: out on the day itself, never the evening before", () =>
     Effect.gen(function*() {

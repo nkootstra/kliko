@@ -474,11 +474,11 @@ describe("MCP server", () => {
         ["GREEN", "Woensdag vanaf 21.00 tot donderdag 07.00 uur; Aan de rand van de stoep of op de vaste plek"]
       ])
       assert.deepStrictEqual(bins.put_out_tomorrow, [])
-      // The even/odd weeks are known through week 53, so the calendar ends with it.
+      // The calendar runs on past week 53: the numbering after it is decided.
       const upcoming = (yield* call(client, "get_upcoming_pickups", { ...address, days: 60 })).structuredContent as {
         calendar_known_until: string | null
       }
-      assert.strictEqual(upcoming.calendar_known_until, "2026-12-31")
+      assert.isTrue((upcoming.calendar_known_until ?? "") > "2027-01-03")
       // Every answer with dates credits Amsterdam, as its CC BY licence asks.
       for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date", "get_upcoming_pickups", "get_bins_to_put_out"]) {
         const result = yield* call(client, tool, { ...address, date: "2026-12-17" })
@@ -487,7 +487,7 @@ describe("MCP server", () => {
       }
     }).pipe(Effect.scoped))
 
-  it.effect("after 3 January 2027, with no week-53 turn recorded, an Amsterdam home still sees its weekly bins", () =>
+  it.effect("after week 53 of 2026, an Amsterdam home's even/odd bin carries on with week 1 as odd, as in Amsterdam's app", () =>
     Effect.gen(function*() {
       yield* at("2027-01-05T10:00:00Z")
       const client = yield* connect(yield* serve())
@@ -495,9 +495,9 @@ describe("MCP server", () => {
         pickups: Array<{ date: string; type: string }>
         calendar_known_until: string | null
       }
-      // Garden waste (odd weeks) is left out until the turn is known; never "no kerbside pickups".
       assert.deepStrictEqual(upcoming.pickups.map((p) => `${p.date} ${p.type}`), [
         "2027-01-06 GREY",
+        "2027-01-07 GREEN",
         "2027-01-08 grof afval",
         "2027-01-11 PAPER",
         "2027-01-13 GREY",

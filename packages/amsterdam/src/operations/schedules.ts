@@ -16,6 +16,7 @@ import type * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Rec from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { datesOf, knownUntil, type ParitySettings, read, Reading } from "../schemas/Rule.ts"
 import { RULE_FIELDS, RuleRow } from "../schemas/Wire.ts"
@@ -60,14 +61,23 @@ export const toSchedules = (
   return Arr.sort(schedules, ScheduleOrder)
 }
 
-/** The unit's rows, read as rules. Rows about another unit are an unreadable answer; none at all, an address Amsterdam no longer knows. */
+/** A unit's rules, apart from which listing they came from: equal when two listings say the same. */
+const rulesOf = (rows: ReadonlyArray<RuleRow>): string =>
+  Arr.join(Arr.sort(Arr.map(rows, ({ bagNummeraanduidingId: _id, ...rule }) => JSON.stringify(rule)), Order.String), "\n")
+
+/**
+ * The unit's rows, read as rules. Rows about another unit are an unreadable
+ * answer; none at all, an address Amsterdam no longer knows. Amsterdam lists
+ * the odd address twice, under two BAG ids with the same rows: read once.
+ * Two listings that say different things are an unreadable answer too.
+ */
 export const readings = (rows: Rows) =>
   Effect.fn("Amsterdam.readings")(function*(
     addressId: string
   ): Effect.fn.Return<ReadonlyArray<Reading>, InvalidParameters | UpstreamError> {
     const key = yield* keyFromId(addressId)
     const all = yield* rows("calendar", filtersOf(key), RULE_FIELDS, RuleRow)
-    const units = Arr.dedupe(Arr.map(all, (row) => row.bagNummeraanduidingId))
+    const listings = Rec.values(Arr.groupBy(all, (row) => row.bagNummeraanduidingId))
     const same = (a: ReturnType<typeof keyOf>) =>
       a.postCode === key.postCode && a.houseNumber === key.houseNumber && a.letter === key.letter &&
       a.addition === key.addition
@@ -75,11 +85,15 @@ export const readings = (rows: Rows) =>
       // Not "no pickups": an address Amsterdam listed a moment ago has gone.
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Amsterdam no longer knows this address" })
     }
-    if (units.length !== 1 || !Arr.every(all, (row) => same(keyOf(row)))) {
+    if (!Arr.every(all, (row) => same(keyOf(row)))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the answer names another address" })
     }
+    if (Arr.dedupe(Arr.map(listings, rulesOf)).length !== 1) {
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "two listings of the address disagree" })
+    }
+    const first = listings[0] ?? []
     const today = yield* PlainDate.today()
-    return Arr.map(all, (row) => read(row, today))
+    return Arr.map(first, (row) => read(row, today))
   })
 
 /** The pickups for an address between two dates (inclusive), grouped by type. */

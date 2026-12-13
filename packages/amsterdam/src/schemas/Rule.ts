@@ -86,7 +86,7 @@ export type Recurrence = Data.TaggedEnum<{
 export const Recurrence = Data.taggedEnum<Recurrence>()
 
 /** Why a row has no pickups at the door. */
-export type NoPickupReason = "containers" | "on request" | "not a collection"
+export type NoPickupReason = "containers" | "on request" | "not a collection" | "no days listed"
 
 export type Reading = Data.TaggedEnum<{
   NoPickup: { readonly fraction: string; readonly reason: NoPickupReason }
@@ -107,26 +107,24 @@ export const Reading = Data.taggedEnum<Reading>()
 const KERBSIDE: Readonly<Record<string, { readonly type: PickupType.PickupType; readonly skipsHolidays: boolean }>> = {
   "Rest|ROLCONTAIN": { type: PickupType.Grey, skipsHolidays: false },
   "Rest|ZAKKENRT": { type: PickupType.Grey, skipsHolidays: false },
+  // Bag routes in the centre: white bags for homes, red for businesses; and bin-or-bag routes.
+  "Rest|ZAKWITROOD": { type: PickupType.Grey, skipsHolidays: false },
+  "Rest|ZAKKENROOD": { type: PickupType.Grey, skipsHolidays: false },
+  "Rest|ZAKKENRT24": { type: PickupType.Grey, skipsHolidays: false },
   "GFT|ROLCONTAIN": { type: PickupType.Green, skipsHolidays: false },
   "Papier|ROLCONTAIN": { type: PickupType.Paper, skipsHolidays: false },
+  // Paper and cardboard set out as a bundle (mostly the centre), in a same-day evening slot.
+  // Its frequency is blank, read as weekly, as Amsterdam's own app does.
+  "Papier|PKPAKKET": { type: PickupType.Paper, skipsHolidays: false },
   "GA|GROFVAST": { type: PickupType.otherKerbside("grof afval"), skipsHolidays: true }
 }
 
 /** Route types that are not collections at the door. */
 const NO_PICKUP: Readonly<Record<string, NoPickupReason>> = {
   GROFAFSPR: "on request",
+  THUISAFSPR: "on request",
   BIJREST: "not a collection",
   OGRSTAT: "not a collection"
-}
-
-/**
- * Kerbside route types seen in the table whose days the row does not state
- * reliably, each with its fixed reason. `PKPAKKET` (paper and cardboard,
- * mostly in the centre) leaves the frequency blank, which elsewhere means
- * every week, while its route names say "EVEN": Kliko does not guess.
- */
-const UNDATED: Readonly<Record<string, string>> = {
-  PKPAKKET: "paper route without a stated frequency"
 }
 
 /** Notices seen in the table that change nothing about the days. Any other notice is unresolved. */
@@ -249,15 +247,17 @@ export const readRecurrence = (
         onSome: (dates): Recurrence | string => Recurrence.Listed({ dates })
       })
     }
-    return ODD.includes(frequency) || EVEN.includes(frequency) ? "4-weekly without a start date" : "frequency"
+    // Every 4 weeks with no dates (blank, or only "even/odd week"): which 4th week is not said.
+    return frequency === "" || ODD.includes(frequency) || EVEN.includes(frequency) ? "4-weekly without a start date" : "frequency"
   }
   return "interval"
 }
 
-const instructionOf = (row: RuleRow, route: string): string =>
+/** Amsterdam's own words: how, when and where. Markup (the odd link) is dropped. */
+const instructionOf = (row: RuleRow): string =>
   Arr.join(
     Arr.getSomes(Arr.map([
-      route === "ZAKKENRT" ? "In afvalzak" : null,
+      row.afvalwijzerInstructie2 === null ? null : row.afvalwijzerInstructie2.replace(/<[^>]*>/g, " "),
       row.afvalwijzerBuitenzettenVanafTot,
       row.afvalwijzerWaar
     ], (part) => Option.fromNullishOr(clean(part)))),
@@ -271,8 +271,9 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   if (route === null) return Reading.NoPickup({ fraction, reason: "containers" })
   const noPickup = NO_PICKUP[route]
   if (noPickup !== undefined) return Reading.NoPickup({ fraction, reason: noPickup })
-  const undated = UNDATED[route]
-  if (undated !== undefined) return Reading.Unresolved({ fraction, reason: undated })
+  // The days Amsterdam's own apps show (`Ophaaldagen2`, not `Ophaaldagen`): none listed, nothing to show
+  // (underground systems such as OAT, and businesses).
+  if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
   const kerbside = KERBSIDE[`${fraction}|${route}`]
   if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type" })
   if (clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null) {
@@ -282,7 +283,7 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   if (notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
     return Reading.Unresolved({ fraction, reason: "notice" })
   }
-  return Option.match(readDays(row.afvalwijzerOphaaldagen), {
+  return Option.match(readDays(row.afvalwijzerOphaaldagen2), {
     onNone: () => Reading.Unresolved({ fraction, reason: "weekday" }),
     onSome: (days) => {
       const recurrence = readRecurrence(row, days, today)
@@ -296,7 +297,7 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
             fraction,
             type: kerbside.type,
             recurrence,
-            putOut: { from: f, instruction: instructionOf(row, route) },
+            putOut: { from: f, instruction: instructionOf(row) },
             skipsHolidays: kerbside.skipsHolidays
           })
       })
