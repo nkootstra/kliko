@@ -4,6 +4,7 @@
  * questions over every registered collector, and the encrypted response cache.
  */
 export * as Address from "./Address.ts"
+export * as AddressRegister from "./AddressRegister.ts"
 export * as Calendar from "./Calendar.ts"
 export * as Collector from "./Collector.ts"
 export * as CoverageReport from "./CoverageReport.ts"

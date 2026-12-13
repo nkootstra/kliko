@@ -11,6 +11,7 @@ The provider-neutral part of Kliko: what an address, a pickup type and a pickup 
 | `PlainDate` | A `YYYY-MM-DD` calendar day with no time and no zone, its `Order`, day arithmetic, and `today()` in `Europe/Amsterdam` from Effect's `Clock` |
 | `PickupType` | `Grey`, `Green`, `Paper`, `Tree`, `Packages`, …, `MobileDropOff`, `OtherKerbside { text }` (put out, under the collector's own name, only when a registry declares it) or `Unknown { text }` (never shown as a bin to put out), with Dutch and English labels |
 | `PickupSchedule` | `{ type, dates }` as a collector returns it; `Pickup` and `UpcomingPickup` as the `Calendar` returns them |
+| `AddressRegister` | The addresses under a postcode (number, letter, addition, street, town), for a collector that cannot check an address itself, and `exactMatch`, which accepts only the unit asked for, never dropping or adding a letter or addition (`@kliko/pdok` is one) |
 | `errors` | `InvalidParameters`, `AddressNotFound`, `AmbiguousAddress`, `CollectorUnavailable` |
 
 ## Collectors
@@ -94,4 +95,4 @@ The secret is a `SealedStore.CacheSecret`. Read it with `Config.schema(SealedSto
 
 ## Testing
 
-`Testing.makeFake()` is an in-memory collector over the sample data (postcode `0000ZZ`, which no real address has), serving the made-up municipality `Testing.testMunicipality`. `Testing.makeLocator()` is an in-memory register that puts `0000ZZ` there. Both count calls and can be switched into an outage with `setDown(true)`. The core tests use it for the `Calendar`, the cache and routing, and `effect/Arbitrary` for the laws that must hold for every input (`test/properties.test.ts`).
+`Testing.makeFake()` is an in-memory collector over the sample data (postcode `0000ZZ`, which no real address has), serving the made-up municipality `Testing.testMunicipality`. `Testing.makeLocator()` is an in-memory register that puts `0000ZZ` there, and `Testing.makeRegister()` an in-memory address register listing Teststraat, Testdorp under it (`Testing.testAddresses`). Both count calls and can be switched into an outage with `setDown(true)`. The core tests use it for the `Calendar`, the cache and routing, and `effect/Arbitrary` for the laws that must hold for every input (`test/properties.test.ts`).

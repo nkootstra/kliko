@@ -9,9 +9,14 @@
  * - `fq=type:postcode&fq=postcode:1234AB` returns one document per postcode,
  *   with `gemeentecode` (CBS code) and `gemeentenaam`; an unknown postcode
  *   returns `numFound: 0`.
+ * - `fq=type:adres&fq=postcode:1234AB` returns one document per address under
+ *   the postcode (houses, flats, shops, garages: every BAG address), with
+ *   `huisnummer` (a number), `huisletter` and `huisnummertoevoeging` (absent
+ *   when the address has none), `straatnaam` and `woonplaatsnaam`. At most 100
+ *   rows a page; `start` pages on.
  * - The service is free and needs no key.
  */
-import { LocatorUnavailable, Locator, Municipality, type PostCode } from "@kliko/core"
+import { AddressRegister, LocatorUnavailable, Locator, Municipality, type PostCode } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -57,6 +62,27 @@ const SearchResponse = Schema.Struct({
   })
 })
 
+const AddressDoc = Schema.Struct({
+  huisnummer: Schema.Int,
+  huisletter: Schema.optionalKey(Schema.String),
+  huisnummertoevoeging: Schema.optionalKey(Schema.String),
+  straatnaam: Schema.String,
+  woonplaatsnaam: Schema.String
+})
+
+const AddressResponse = Schema.Struct({
+  response: Schema.Struct({
+    numFound: Schema.Int,
+    docs: Schema.Array(AddressDoc)
+  })
+})
+
+/** PDOK's page size. */
+const PAGE = 100
+
+/** The most addresses read under one postcode; a postcode with more is refused as unreadable, never cut short. */
+export const MAX_ADDRESSES = 1_000
+
 /** How one attempt failed, before it becomes a `LocatorUnavailable`. Never holds the postcode. */
 export class Failure extends Schema.TaggedError<Failure>()("PdokFailure", {
   transient: Schema.Boolean,
@@ -67,22 +93,30 @@ const failure = (transient: boolean, detail: string): Failure => new Failure({ t
 
 const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
-export const make = (options: Partial<Options> = {}) =>
+const build = (options: Partial<Options> = {}) =>
   Effect.gen(function*() {
     const settings = { ...defaults, ...options }
     const client = yield* HttpClient.HttpClient
     const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(SearchResponse))
 
-    const attempt = (postCode: PostCode): Effect.Effect<ReadonlyArray<Municipality.Municipality>, Failure> =>
+    /** One GET of the search endpoint with the given filter, fields and page; the body as text. */
+    const search = (
+      postCode: PostCode,
+      type: string,
+      fields: string,
+      rows: number,
+      start: number
+    ): Effect.Effect<string, Failure> =>
       Effect.gen(function*() {
         const request = HttpClientRequest.get(settings.baseUrl).pipe(
           HttpClientRequest.setHeader("User-Agent", settings.userAgent),
           HttpClientRequest.acceptJson,
           HttpClientRequest.appendUrlParam("q", "*"),
-          HttpClientRequest.appendUrlParam("fq", "type:postcode"),
+          HttpClientRequest.appendUrlParam("fq", `type:${type}`),
           HttpClientRequest.appendUrlParam("fq", Redacted.make(`postcode:${postCode}`)),
-          HttpClientRequest.appendUrlParam("fl", "gemeentecode,gemeentenaam"),
-          HttpClientRequest.appendUrlParam("rows", "10")
+          HttpClientRequest.appendUrlParam("fl", fields),
+          HttpClientRequest.appendUrlParam("rows", String(rows)),
+          HttpClientRequest.appendUrlParam("start", String(start))
         )
         const { status, text } = yield* client.execute(request).pipe(
           Effect.flatMap((response) => Effect.map(response.text, (body) => ({ status: response.status, text: body }))),
@@ -95,12 +129,50 @@ export const make = (options: Partial<Options> = {}) =>
           })
         )
         if (status < 200 || status >= 300) return yield* failure(isTransientStatus(status), `HTTP ${status}`)
+        return text
+      })
+
+    const attempt = (postCode: PostCode): Effect.Effect<ReadonlyArray<Municipality.Municipality>, Failure> =>
+      Effect.gen(function*() {
+        const text = yield* search(postCode, "postcode", "gemeentecode,gemeentenaam", 10, 0)
         const body = yield* decode(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))
         return Arr.dedupeWith(
           Arr.map(body.response.docs, (doc) => Municipality.make(doc.gemeentecode, doc.gemeentenaam)),
           (a, b) => a.code === b.code
         )
       })
+
+    const decodeAddresses = Schema.decodeUnknownEffect(Schema.fromJsonString(AddressResponse))
+    const page = (postCode: PostCode, start: number) =>
+      search(postCode, "adres", "huisnummer,huisletter,huisnummertoevoeging,straatnaam,woonplaatsnaam", PAGE, start).pipe(
+        Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
+        Effect.retry({ schedule: settings.retry, while: (f) => f.transient })
+      )
+
+    const addresses = Effect.fn("Pdok.addresses")(function*(postCode: PostCode) {
+      return yield* Effect.gen(function*() {
+        const first = yield* page(postCode, 0)
+        const total = first.response.numFound
+        if (total > MAX_ADDRESSES) return yield* failure(false, "too many addresses under one postcode")
+        const rest = yield* Effect.forEach(
+          Arr.range(1, Math.ceil(total / PAGE) - 1).filter((n) => n * PAGE < total),
+          (n) => page(postCode, n * PAGE),
+          { concurrency: 2 }
+        )
+        const docs = Arr.flatMap([first, ...rest], (body) => body.response.docs)
+        // A page that came back short (the register changed between pages) would silently drop addresses.
+        if (docs.length !== total) return yield* failure(true, "the register changed while it was read")
+        return Arr.map(docs, (doc): AddressRegister.RegisteredAddress => ({
+          houseNumber: String(doc.huisnummer),
+          houseLetter: (doc.huisletter ?? "").toUpperCase(),
+          addition: (doc.huisnummertoevoeging ?? "").toUpperCase(),
+          street: doc.straatnaam,
+          city: doc.woonplaatsnaam
+        }))
+      }).pipe(
+        Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))
+      )
+    })
 
     const municipalities = Effect.fn("Pdok.municipalities")(function*(postCode: PostCode) {
       return yield* attempt(postCode).pipe(
@@ -109,9 +181,21 @@ export const make = (options: Partial<Options> = {}) =>
       )
     })
 
-    return Locator.Locator.of({ name: NAME, municipalities })
+    return { locator: Locator.Locator.of({ name: NAME, municipalities }), register: AddressRegister.AddressRegister.of({ name: NAME, addresses }) }
   })
 
 /** PDOK as the `Locator`. Needs an `HttpClient`. */
+/** PDOK as the `Locator`, built over the `HttpClient` in context. */
+export const make = (options: Partial<Options> = {}) => Effect.map(build(options), (pdok) => pdok.locator)
+
+/** PDOK as the `AddressRegister`, built over the `HttpClient` in context. */
+export const makeRegister = (options: Partial<Options> = {}) => Effect.map(build(options), (pdok) => pdok.register)
+
 export const layer = (options: Partial<Options> = {}): Layer.Layer<Locator.Locator, never, HttpClient.HttpClient> =>
   Layer.effect(Locator.Locator, make(options))
+
+/** PDOK as the `AddressRegister`: the addresses under a postcode, asked for by postcode alone. Needs an `HttpClient`. */
+export const layerRegister = (
+  options: Partial<Options> = {}
+): Layer.Layer<AddressRegister.AddressRegister, never, HttpClient.HttpClient> =>
+  Layer.effect(AddressRegister.AddressRegister, makeRegister(options))
