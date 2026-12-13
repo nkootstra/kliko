@@ -253,3 +253,21 @@ See [`packages/core/README.md`](../packages/core/README.md#adding-a-provider). I
 4. Record put-out rules only from the collector's own text.
 5. Write adapter tests over a fake upstream, and a live test with an independent oracle.
 6. Add the provider to `Collectors.ts` and `scripts/coverage.ts`.
+
+## Follow-ups
+
+Ranked, each its own PR:
+
+1. **Weesp's 4-weekly residual waste (Amsterdam).**
+   - About 1,334 table rows say "every 4 weeks" (Tuesdays odd weeks, or Wednesdays on the Ossenmarkt bag route) without a start week, so two Tuesday series fit.
+   - It can be dated once one confirmed date per route is known: from Amsterdam's planned-runs table (`v2/planningen`, watched by the live test), from the city, or from a published Weesp calendar. Record it as an anchor in `packages/amsterdam/src/Registry.ts`, with its source, as `parity.turns` does.
+   - Until then the stream is left out, and the README says so.
+2. **Lint rules through [reed](https://github.com/kndwin/reed).**
+   - It would replace the regex `scripts/check-rules.ts` with AST lints (oxlint, ast-grep, visitors) whose examples test themselves.
+   - Start pinned to a commit, with strict file kinds off, and run both side by side until they agree.
+3. **Shared live-test sampler.**
+   - The PDOK random-address sampler is copied into seven live tests, with per-provider differences (areas, strata).
+   - Share only the sampler, never an oracle, and verify with one live run per provider.
+4. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses within one isolate. It is worth doing only if traffic grows.
+5. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes. A positive "no calendar" marker would turn a markup change into an error rather than an empty answer. The nightly check covers it meanwhile.
+6. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
