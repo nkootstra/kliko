@@ -58,7 +58,7 @@ Each row is read into one of three things (`src/schemas/Rule.ts`):
 
 | Reading | When |
 | --- | --- |
-| No pickup | No route type (neighbourhood containers), `GROFAFSPR` (bulky waste by appointment), `BIJREST` and `OGRSTAT` (listed every day, but not collections at the door) |
+| No pickup | No route type (neighbourhood containers), `GROFAFSPR` and `THUISAFSPR` (by appointment), `BIJREST` and `OGRSTAT` (listed every day, but not collections at the door), and any row with no days in `afvalwijzerOphaaldagen2` (underground systems, businesses), as Amsterdam's own apps show none |
 | Dated | A kerbside route whose days, frequency and put-out time it can read |
 | Unresolved | Anything else, with a fixed reason: the schedule is left out, never guessed |
 
@@ -72,17 +72,19 @@ Dated rules:
 | `om de 4 weken` | every 28 days from the start date in the route name (`…_vanaf_27januari_2023_…`) |
 | a day-month list (`2-1 / 30-1 / …`, interval 4, Weesp) | exactly those dates, in the year where they all fall on the listed weekday |
 
-Waste types: `Rest` on `ROLCONTAIN` (wheelie bin) or `ZAKKENRT` (bags) is grey; `GFT` on `ROLCONTAIN` green; `Papier` on `ROLCONTAIN` paper; `GA` on `GROFVAST` is bulky waste on a fixed day ("grof afval"), which skips Christmas, Boxing Day and New Year's Day (Amsterdam collects household waste on those days, but not bulky waste). Easter, Ascension and Whit Monday are not known to change anything.
+These match Amsterdam's own app (see `VERIFICATION.md`, "Compared with Amsterdam's own apps"), which reads the same table.
 
-**Put-out time.** Every dated schedule carries Amsterdam's own instruction (`putOut`), with whether it means the evening before ("Dinsdag vanaf 21.00 tot woensdag 07.00 uur") or the day itself ("Tussen 06.00 en 07.30 uur"). The bins tool lists same-day collections under `put_out_tomorrow`, never `put_out_tonight`.
+Waste types: `Rest` on `ROLCONTAIN` (wheelie bin), `ZAKKENRT` (bags), `ZAKWITROOD`/`ZAKKENROOD` (the centre's white and red bags) or `ZAKKENRT24` (bin or bag) is grey; `GFT` on `ROLCONTAIN` green; `Papier` on `ROLCONTAIN` or `PKPAKKET` (bundles, blank frequency read as weekly, as Amsterdam's app does) paper; `GA` on `GROFVAST` is bulky waste on a fixed day ("grof afval"), which skips Christmas, Boxing Day and New Year's Day (Amsterdam collects household waste on those days, but not bulky waste). Easter, Ascension and Whit Monday are not known to change anything.
+
+**Put-out time.** Every dated schedule carries Amsterdam's own instruction (`putOut`: how, from `afvalwijzerInstructie2`, then when and where), with whether it means the evening before ("Dinsdag vanaf 21.00 tot woensdag 07.00 uur") or the day itself ("Tussen 06.00 en 07.30 uur"). The bins tool lists same-day collections under `put_out_tomorrow`, never `put_out_tonight`.
 
 **How far ahead.** A calendar only runs as far as every rule is known:
 
 - weekly, nth-weekday and four-weekly rules: until the end of next year;
 - a date list: until the end of its year;
-- even/odd weeks (read as ISO week numbers, the Dutch convention; see `VERIFICATION.md`): until the end of the last ISO week-year whose numbering is known. 2026 has 53 weeks, and no Amsterdam source says whether week 1 of 2027 is "odd" again (ISO numbering) or whether the alternation runs on. So even/odd dates stop on 3 January 2027 until `parity.turns` in `src/Registry.ts` records the answer. The nightly live check fails with "due" from 29 December 2026 as the reminder.
+- even/odd weeks (ISO week numbers, as Amsterdam's own app reads them; see `VERIFICATION.md`): up to two ISO week-years ahead, as far as `parity.turns` in `src/Registry.ts` says how the weeks after a 53-week year are numbered. After 2026's week 53, numbering restarts (week 1 of 2027 is odd), as in Amsterdam's app. The next 53-week year is 2032; the nightly live check fails with "due" five days before it ends.
 
-An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin after 3 January 2027, until the turn is recorded) is left out like any rule Kliko does not date, and the address's other bins still show.
+An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin past a 53-week year with no `turns` entry) is left out like any rule Kliko does not date, and the address's other bins still show.
 
 ## Rules Kliko does not date
 
@@ -90,10 +92,9 @@ These schedules are left out of the answer, not shown as "check with your collec
 
 | Reason | Rows |
 | --- | --- |
-| `4-weekly without a start date` | Residual waste in Weesp, "oneven week" every 4 weeks: which odd weeks is not said |
-| `paper route without a stated frequency` | `PKPAKKET` (paper and cardboard, mostly in the centre): the frequency is blank, which elsewhere means weekly, but the route names say "EVEN" |
+| `4-weekly without a start date` | Residual waste in Weesp every 4 weeks, with "oneven week" or no frequency and no dates: which 4th week is not said (Amsterdam's own app ignores the 4 and shows it every odd week or every week) |
 
-Any other reason (a new route type, frequency text, notice or put-out text) fails the nightly check.
+Any other reason (a new route type with days listed, frequency text, notice or put-out text) fails the nightly check. A row with no days in `afvalwijzerOphaaldagen2` is no pickup whatever its route, as in Amsterdam's own apps.
 
 ## What the live API does
 

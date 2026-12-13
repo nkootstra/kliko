@@ -28,15 +28,18 @@ describe("registry", () => {
     assert.deepStrictEqual(Arr.map(Coverage.entries, (e) => [e.platform, e.name]), [["Amsterdam open data", "Gemeente Amsterdam"]])
   })
 
-  it("lets even/odd weeks run only to the end of 2026's 53 weeks, until a turn is recorded", () => {
-    assert.strictEqual(parityUntil("2026-12-13"), IsoWeek.lastDayOf(2026))
-    assert.strictEqual(parityUntil("2026-12-13"), "2027-01-03")
-    assert.isNull(parityUntil("2027-01-04"))
+  it("numbers the weeks after 2026's week 53 afresh, as Amsterdam's own app does", () => {
+    assert.deepStrictEqual(Arr.map(Registry.registry.parity.turns, (t) => [t.isoYear, t.parity]), [[2027, "iso"]])
+    // Known two ISO years ahead; without the turn it would stop at the end of week 53.
+    assert.strictEqual(parityUntil("2026-12-13"), IsoWeek.lastDayOf(2028))
+    assert.strictEqual(parityUntil("2026-12-13", { from: 2026, turns: [] }), "2027-01-03")
+    assert.isNull(parityUntil("2027-01-04", { from: 2026, turns: [] }))
   })
 
-  it("the nightly reminder (five days before the end) is due from 29 December 2026", () => {
+  it("the nightly reminder (five days before the end) is next due at 2032's week 53", () => {
     const left = (today: string) => PlainDate.daysBetween(PlainDate.PlainDate.make(today), PlainDate.PlainDate.make(parityUntil(today) ?? today))
-    assert.isAbove(left("2026-12-28"), 5)
-    assert.isAtMost(left("2026-12-29"), 5)
+    assert.isAbove(left("2026-12-29"), 5)
+    assert.isAbove(left("2032-12-27"), 5)
+    assert.isAtMost(left("2032-12-28"), 5)
   })
 })

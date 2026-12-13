@@ -58,7 +58,16 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   verifiedAt: VERIFIED,
   served: [{ code: "0363", name: "Amsterdam" }],
   excluded: [],
-  parity: { from: 2026, turns: [] },
+  parity: {
+    from: 2026,
+    turns: [{
+      isoYear: 2027,
+      parity: "iso",
+      source:
+        "Owner's decision (December 2026): follow Amsterdam's own app, which reads even/odd as the ISO week " +
+        "number's parity with no exception for week 53 (github.com/Amsterdam/aapp_api_services, waste/interpret_frequencies.py)"
+    }]
+  },
   attribution: {
     text: "Source: Gemeente Amsterdam, Afval en Grondstoffen (Afvalwijzer, open data, CC BY 4.0). Collection days worked out by Kliko from the published rules.",
     licence: "https://creativecommons.org/licenses/by/4.0/",

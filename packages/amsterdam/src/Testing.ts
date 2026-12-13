@@ -26,6 +26,8 @@ export interface FakeRule {
   readonly putOut?: string
   readonly where?: string
   readonly notice?: string
+  /** Amsterdam's "how" (`afvalwijzerInstructie2`). */
+  readonly how?: string
 }
 
 export interface FakeHome {
@@ -36,6 +38,8 @@ export interface FakeHome {
   /** `gebruiksdoelWoonfunctie`; true unless set. */
   readonly residential?: boolean
   readonly rules: ReadonlyArray<FakeRule>
+  /** A second listing of the same address under another (made-up) BAG id, as Amsterdam has for the odd one; its own rules if they differ. */
+  readonly alsoListedAs?: { readonly bagId: string; readonly rules?: ReadonlyArray<FakeRule> }
 }
 
 /** Homes by `postcode:number:letter:addition`, Amsterdam's own letter and addition (`0000ZZ:2::H`). */
@@ -97,6 +101,7 @@ export const bagRules: ReadonlyArray<FakeRule> = [
     interval: "1",
     frequency: "",
     days: "dinsdag, vrijdag",
+    how: "In afvalzak",
     putOut: "Tussen 06.00 en 07.30 uur",
     where: kerb
   },
@@ -170,8 +175,8 @@ export const defaultTable: FakeAmsterdam = {
 /** The rows of a home, as the table returns them (every field, as with `_fields` they all come back). */
 export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<string, unknown>> => {
   const [postCode, number, letter, addition] = key.split(":")
-  return Arr.map(found.rules, (rule) => ({
-    bagNummeraanduidingId: found.bagId,
+  const listing = (bagId: string, rules: ReadonlyArray<FakeRule>) => Arr.map(rules, (rule) => ({
+    bagNummeraanduidingId: bagId,
     straatnaam: found.street,
     huisnummer: Number(number),
     huisletter: letter === "" ? null : letter ?? null,
@@ -185,14 +190,17 @@ export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<strin
     afvalwijzerRoutenaam: rule.routeName ?? null,
     afvalwijzerPerXWeken: rule.interval ?? null,
     afvalwijzerAfvalkalenderFrequentie: rule.frequency ?? null,
-    afvalwijzerOphaaldagen: rule.days ?? null,
+    afvalwijzerOphaaldagen2: rule.days ?? null,
     afvalwijzerBuitenzettenVanafTot: rule.putOut ?? null,
+    afvalwijzerInstructie2: rule.how ?? null,
     afvalwijzerWaar: rule.where ?? null,
     afvalwijzerAfvalkalenderMelding: rule.notice ?? null,
     afvalwijzerAfvalkalenderVan: null,
     afvalwijzerAfvalkalenderTot: null,
     _links: { self: { href: `${HOST}${TABLE}fake` } }
   }))
+  const again = found.alsoListedAs
+  return [...listing(found.bagId, found.rules), ...(again === undefined ? [] : listing(again.bagId, again.rules ?? found.rules))]
 }
 
 /** A JSON response. */
