@@ -59,12 +59,15 @@ const KnownUntil = described(
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 
+/** Present only for collectors whose data licence asks for credit (Amsterdam's open data). */
+const Source = Schema.optionalKey(
+  described(Schema.String, "Where the data comes from, as its licence asks to be credited. Mention it when you show the dates")
+)
+
 const ResolvedAddress = Schema.Struct({
   formatted: Schema.String,
   collector: described(Schema.String, "Who collects waste at this address, e.g. Twente Milieu"),
-  source: Schema.optionalKey(
-    described(Schema.String, "Where the data comes from, as its licence asks to be credited. Mention it when you show the dates")
-  ),
+  source: Source,
   street: Schema.String,
   house_number: Schema.String,
   house_letter: Schema.NullOr(Schema.String),
@@ -113,7 +116,8 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     address: Schema.String,
     today: Schema.String,
     pickups: Schema.Array(ToolPickup),
-    calendar_known_until: KnownUntil
+    calendar_known_until: KnownUntil,
+    source: Source
   }),
   ...common
 }).annotate(Tool.Title, "Upcoming pickups")
@@ -134,7 +138,8 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
     address: Schema.String,
     date: Schema.String,
     pickups: Schema.Array(ToolPickup),
-    calendar_known_until: KnownUntil
+    calendar_known_until: KnownUntil,
+    source: Source
   }),
   ...common
 }).annotate(Tool.Title, "Pickups on a date")
@@ -154,7 +159,8 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     address: Schema.String,
     today: Schema.String,
     next: Schema.NullOr(ToolPickup),
-    calendar_known_until: KnownUntil
+    calendar_known_until: KnownUntil,
+    source: Source
   }),
   ...common
 }).annotate(Tool.Title, "Next pickup")
@@ -178,7 +184,8 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     from: Schema.String,
     to: Schema.String,
     months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) })),
-    calendar_known_until: KnownUntil
+    calendar_known_until: KnownUntil,
+    source: Source
   }),
   ...common
 }).annotate(Tool.Title, "Pickup calendar")
@@ -194,6 +201,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   success: Schema.Struct({
     address: Schema.String,
     today: Schema.String,
+    source: Source,
     put_out_tonight: Schema.Array(ToolPickup),
     put_out_tomorrow: described(
       Schema.Array(ToolPickup),

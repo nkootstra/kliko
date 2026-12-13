@@ -43,21 +43,21 @@ export const toSchedules = (
   today: PlainDate.PlainDate,
   parity: ParitySettings
 ): ReadonlyArray<PickupSchedule> => {
-  const dated = Arr.filter(readings, Reading.$is("Dated"))
-  const horizons = Arr.map(dated, (d) => knownUntil(d.recurrence, today, parity))
-  const known = Option.all(horizons)
-  return Option.match(known, {
-    onNone: () => [],
-    onSome: (ends) => {
-      const end = Arr.reduce(ends, range.to, (min, e) => (e < min ? e : min))
-      const to = end < range.to ? end : range.to
-      const schedules = Arr.filter(
-        Arr.map(dated, (d: Dated): PickupSchedule => ({ type: d.type, dates: datesOf(d, { from: range.from, to }, parity), putOut: d.putOut })),
-        (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
-      )
-      return Arr.sort(schedules, ScheduleOrder)
-    }
-  })
+  // A schedule whose days are not known from today on (even/odd weeks past the last proven
+  // ISO year) is left out, like any rule Kliko can't date; the others still show.
+  const known = Arr.getSomes(Arr.map(Arr.filter(readings, Reading.$is("Dated")), (d: Dated) =>
+    Option.map(knownUntil(d.recurrence, today, parity), (end) => ({ reading: d, end }))))
+  // Cut at the earliest limit, so no type silently runs out before another.
+  const to = Arr.reduce(known, range.to, (min, k) => (k.end < min ? k.end : min))
+  const schedules = Arr.filter(
+    Arr.map(known, ({ reading }): PickupSchedule => ({
+      type: reading.type,
+      dates: datesOf(reading, { from: range.from, to }, parity),
+      putOut: reading.putOut
+    })),
+    (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
+  )
+  return Arr.sort(schedules, ScheduleOrder)
 }
 
 /** The unit's rows, read as rules. Rows about another unit are an unreadable answer; none at all, an address Amsterdam no longer knows. */

@@ -44,10 +44,14 @@ export const toToolPickup = (pickup: UpcomingPickup): ToolPickup => {
   }
 }
 
+/** The collector's credit line, when its data's licence asks for one. */
+const sourceOf = (at: Calendar.Located): { readonly source?: string } =>
+  at.collector.attribution === undefined ? {} : { source: at.collector.attribution }
+
 export const toResolvedAddress = (at: Calendar.Located): ResolvedAddress => ({
   formatted: Address.format(at.address),
   collector: at.collector.name,
-  ...(at.collector.attribution === undefined ? {} : { source: at.collector.attribution }),
+  ...sourceOf(at),
   street: at.address.street,
   house_number: at.address.houseNumber,
   house_letter: at.address.houseLetter,
@@ -176,7 +180,7 @@ export const HandlersLive = KlikoTools.toLayer(
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const pickups = yield* upcoming(at, args.days ?? 14, args.types)
-        return { address: label, today: yield* PlainDate.today(), pickups, calendar_known_until: yield* knownUntil(at) }
+        return { address: label, today: yield* PlainDate.today(), pickups, calendar_known_until: yield* knownUntil(at), ...sourceOf(at) }
       }),
 
       get_pickups_on_date: Effect.fn("Tools.get_pickups_on_date")(function*(args) {
@@ -191,7 +195,8 @@ export const HandlersLive = KlikoTools.toLayer(
           address: label,
           date,
           pickups: Arr.map(types, (type) => toToolPickup({ date, type, daysFromToday })),
-          calendar_known_until: yield* knownUntil(at)
+          calendar_known_until: yield* knownUntil(at),
+          ...sourceOf(at)
         }
       }),
 
@@ -204,7 +209,8 @@ export const HandlersLive = KlikoTools.toLayer(
           address: label,
           today: yield* PlainDate.today(),
           next: Option.getOrNull(Option.map(next, toToolPickup)),
-          calendar_known_until: yield* knownUntil(at)
+          calendar_known_until: yield* knownUntil(at),
+          ...sourceOf(at)
         }
       }),
 
@@ -220,7 +226,8 @@ export const HandlersLive = KlikoTools.toLayer(
           from: today,
           to: PlainDate.addDays(today, days),
           months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
-          calendar_known_until: yield* knownUntil(at)
+          calendar_known_until: yield* knownUntil(at),
+          ...sourceOf(at)
         }
       }),
 
@@ -241,6 +248,7 @@ export const HandlersLive = KlikoTools.toLayer(
         return {
           address: label,
           today: yield* PlainDate.today(),
+          ...sourceOf(at),
           // Only what is known to go out at the door: never a drop-off truck, never an unmapped type,
           // and tonight only if the collector allows it out the evening before.
           put_out_tonight: whereOut(true),
