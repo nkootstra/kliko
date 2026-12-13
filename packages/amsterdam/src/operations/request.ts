@@ -17,19 +17,24 @@
  * {@link ApiKeyRefused}, anything else an upstream error. Transient failures
  * are retried by the policy, per page.
  */
-import * as Arr from "effect/Array"
+import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import * as Function from "effect/Function"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
-import * as SchemaIssue from "effect/SchemaIssue"
 import { HOST, type Options, TABLE } from "../Config.ts"
-import { ApiKeyRefused, isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import {
+  ApiKeyRefused,
+  isRetryable,
+  issueOf as upstreamIssueOf,
+  retryAfterSeconds,
+  TransportError,
+  type UpstreamError,
+  UpstreamDecodeError,
+  UpstreamHttpError
+} from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { InvalidKeyBody, Page } from "../schemas/Wire.ts"
 
@@ -39,17 +44,11 @@ export const PAGE_SIZE = 1000
 /** Pages per question: 5000 rows, over 800 homes at one number. More is not one address. */
 export const MAX_PAGES = 5
 
-/**
- * Where a decoded response broke the schema, without any value from it: the
- * schema's own messages quote the input, which can be an address.
- */
-const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
-  checkHook: () => "failed a check"
-})
-export const issueOf = (error: Schema.SchemaError): string =>
-  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(String).join(".") || "(root)"}: ${i.message}`)
-    .join("; ")
+/** The largest page body read: past it the download stops (see `Upstream.readJson`). */
+export const MAX_PAGE_BYTES = Upstream.DEFAULT_MAX_BYTES
+
+/** Where a decoded response broke the schema, without any value from it. */
+export const issueOf = upstreamIssueOf
 
 /** Every row matching the filters, as `row` decodes them. */
 export type Rows = <S extends Schema.Decoder<unknown>>(
@@ -58,9 +57,6 @@ export type Rows = <S extends Schema.Decoder<unknown>>(
   fields: string,
   row: S
 ) => Effect.Effect<ReadonlyArray<S["Type"]>, UpstreamError>
-
-const retryAfterSeconds = (value: string | undefined): number | null =>
-  value !== undefined && /^\d+$/.test(value.trim()) ? Number(value) : null
 
 /** `application/json` or `application/hal+json`. */
 const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
@@ -81,14 +77,13 @@ const answer = (operation: string, keyConfigured: boolean) =>
   const refused = new ApiKeyRefused({ operation, status: response.status, keyConfigured })
   if (response.status === 200) {
     return isJson(response)
-      ? Effect.mapError(response.json, notJson(operation))
+      ? Upstream.readJson(operation, response, MAX_PAGE_BYTES)
       : Effect.fail<UpstreamError>(notJson(operation)())
   }
   if (response.status === 401 || response.status === 403) return Effect.fail(refused)
   if (response.status === 400 && isJson(response)) {
     // Only Amsterdam's own "invalid API key" answer means the key; any other 400 is an error.
-    return response.json.pipe(
-      Effect.mapError(notJson(operation)),
+    return Upstream.readJson(operation, response, MAX_PAGE_BYTES).pipe(
       Effect.flatMap((body) => Effect.fail<UpstreamError>(Schema.is(InvalidKeyBody)(body) ? refused : httpError))
     )
   }
@@ -105,21 +100,15 @@ export const decode = <S extends Schema.Decoder<unknown>>(schema: S, operation: 
 /** Builds the row reader once per layer. */
 export const makeRows = (client: HttpClient.HttpClient, options: Options, policy: Policy): Rows => {
   const keyConfigured = Option.isSome(options.apiKey)
-  const api = client.pipe(
-    HttpClient.mapRequest(Function.flow(
-      HttpClientRequest.prependUrl(HOST),
-      HttpClientRequest.setHeaders({
-        "User-Agent": options.userAgent,
-        Accept: "application/hal+json, application/json",
-        ...Option.match(options.apiKey, { onNone: () => ({}), onSome: (key) => ({ "X-Api-Key": Redacted.value(key) }) })
-      })
-    )),
-    // Never follow a redirect: the host is fixed. And no client spans: they would record the URL.
-    HttpClient.transformResponse(Function.flow(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
-    ))
-  )
+  // Fixed host, no redirects followed, no client spans (they would record the URL, whose query is the address).
+  const api = Upstream.guard(client, {
+    host: HOST,
+    headers: {
+      "User-Agent": options.userAgent,
+      Accept: "application/hal+json, application/json",
+      ...Option.match(options.apiKey, { onNone: () => ({}), onSome: (key) => ({ "X-Api-Key": Redacted.value(key) }) })
+    }
+  })
   const page = (operation: string, params: ReadonlyArray<readonly [string, string]>, number: number) => {
     const timedOut = () =>
       new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })

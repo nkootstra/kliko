@@ -13,48 +13,34 @@
  * checked. Transient failures are retried by the policy, as a whole: request
  * and body.
  */
+import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import * as Function from "effect/Function"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { HOST, type Options, SERVLET_PATH } from "../Config.ts"
 import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
-import { type Entry, parse } from "../schemas/Wire.ts"
+import { type Entry, MAX_BODY_LENGTH, parse } from "../schemas/Wire.ts"
 
 /** One GET of the servlet with these query parameters: the collections it lists. */
 export type Requester = (operation: string, params: Readonly<Record<string, string>>) => Effect.Effect<ReadonlyArray<Entry>, UpstreamError>
-
-const retryAfterSeconds = (value: string | undefined): number | null =>
-  value !== undefined && /^\d+$/.test(value.trim()) ? Number(value) : null
 
 /** The collections of a 200; anything else fails. */
 const answer = (operation: string) =>
 (response: HttpClientResponse.HttpClientResponse): Effect.Effect<ReadonlyArray<Entry>, UpstreamError> =>
   response.status === 200
-    ? response.text.pipe(
-      Effect.mapError(() => new UpstreamDecodeError({ operation, issue: "the body could not be read" })),
+    // Read no further than Wire's own limit (in bytes here; Wire checks characters too).
+    ? Upstream.readText(operation, response, MAX_BODY_LENGTH).pipe(
       Effect.flatMap((body) => parse(body).pipe(Effect.mapError((issue) => new UpstreamDecodeError({ operation, issue }))))
     )
     : Effect.fail(
-      new UpstreamHttpError({ operation, status: response.status, retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"]) })
+      new UpstreamHttpError({ operation, status: response.status, retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"]) })
     )
 
 /** Builds the requester once per layer. */
 export const makeRequester = (client: HttpClient.HttpClient, options: Options, policy: Policy): Requester => {
-  const api = client.pipe(
-    HttpClient.mapRequest(Function.flow(
-      HttpClientRequest.prependUrl(HOST),
-      HttpClientRequest.setHeaders({ "User-Agent": options.userAgent })
-    )),
-    // Never follow a redirect: the host is fixed. And no client spans: they would record the URL.
-    HttpClient.transformResponse(Function.flow(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
-    ))
-  )
+  // Fixed host, no redirects followed, no client spans (they would record the URL, which is the address).
+  const api = Upstream.guard(client, { host: HOST, headers: { "User-Agent": options.userAgent } })
   return (operation, params) => {
     const timedOut = () =>
       new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })

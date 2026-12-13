@@ -6,6 +6,10 @@
  * is an answer, and asking again gets the same answer. A `Retry-After` up to
  * `MAX_RETRY_AFTER` stretches the next delay; a longer one is not waited for.
  *
+ * The default behaves as `Upstream.defaultPolicy` from `@kliko/core`; it is
+ * built here only because its input also takes `ApiKeyRefused` (never
+ * retried), which core's policy type does not.
+ *
  * The policy is a `Context.Reference` with a real default, read when the
  * `Amsterdam` layer is built, so replace it under that layer:
  *
@@ -13,6 +17,7 @@
  * Amsterdam.layer.pipe(Layer.provide(Retry.layer(Retry.noRetries)))
  * ```
  */
+import { Upstream } from "@kliko/core"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -21,7 +26,7 @@ import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import { retryAfter, type UpstreamError } from "./errors.ts"
 
-export type Policy = Schedule.Schedule<unknown, UpstreamError>
+export type Policy = Upstream.Policy<UpstreamError>
 
 /**
  * Exponential backoff from 250 ms (×2), jittered to 80–120 %, at most three
@@ -41,7 +46,7 @@ export const defaultPolicy: Policy = Schedule.exponential("250 millis").pipe(
 )
 
 /** Never retry. */
-export const noRetries: Policy = Schedule.recurs(0)
+export const noRetries: Policy = Upstream.noRetries
 
 export const Retry = Context.Reference<Policy>("@kliko/amsterdam/Retry", {
   defaultValue: () => defaultPolicy

@@ -1,22 +1,21 @@
 /**
  * Reading an address page, end to end. Internal to the SDK.
  *
- * The client is the injected `HttpClient`, narrowed with its own combinators:
- * every request goes to the fixed host with the SDK's headers, redirects are
- * never followed, and the client's own tracing is off (its spans would record
- * the URL, which is the address). The SDK's span records no address.
+ * The client is the injected `HttpClient`, narrowed by `Upstream.guard` from
+ * `@kliko/core`: every request goes to the fixed host with the SDK's headers,
+ * redirects are never followed, and the client's own tracing is off (its
+ * spans would record the URL, which is the address). The SDK's span records
+ * no address.
  *
  * The body is streamed and read only until the calendar ends, then decoded
  * with `PageFromHtml`. Transient failures are retried by the policy.
  */
+import { Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import * as Function from "effect/Function"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Match from "effect/Match"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -39,9 +38,6 @@ export type ReadError = PageNotFound | UpstreamError
 
 /** Reads one page path and decodes it. */
 export type Reader = (path: string) => Effect.Effect<Page, ReadError>
-
-const retryAfterSeconds = (value: string | undefined): number | null =>
-  value !== undefined && /^\d+$/.test(value.trim()) ? Number(value) : null
 
 /**
  * The HTML up to the end of the calendar, or up to `maxBytes` characters:
@@ -88,7 +84,7 @@ const accept = (operation: string) =>
       new UpstreamHttpError({
         operation,
         status: response.status,
-        retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
+        retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
       })
     )
 
@@ -115,18 +111,12 @@ const fetched = (operation: string, maxBytes: number) =>
 
 /** Builds the page reader once per layer. */
 export const makeReader = (client: HttpClient.HttpClient, options: Options, policy: Policy): Reader => {
-  const site = client.pipe(
-    HttpClient.mapRequest(Function.flow(
-      HttpClientRequest.prependUrl(HOST),
-      HttpClientRequest.setHeaders({ "User-Agent": options.userAgent, Accept: "text/html" })
-    )),
-    // Never follow a redirect: the host is fixed, and only the site's own
-    // "unknown address" page is understood.
-    HttpClient.transformResponse(Function.flow(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true)
-    ))
-  )
+  // Fixed host, no redirects followed (only the site's own "unknown address"
+  // page is understood), no client spans (they would record the URL, which is the address).
+  const site = Upstream.guard(client, {
+    host: HOST,
+    headers: { "User-Agent": options.userAgent, Accept: "text/html" }
+  })
   const operation = "page"
   const timedOut = () =>
     new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })

@@ -72,7 +72,7 @@ const GRIP_WAGEN = { code: "grip", title: "GRIP-wagen" }
  * when the municipality has no GRIP-wagen (204). The token is the app's push
  * token, which Kliko does not have: ROVA's site sends it empty too.
  */
-export const gripOf = (request: Requester, key: Key) =>
+export const gripOf = (request: Requester, key: Key): Effect.Effect<ReadonlyArray<CalendarEntry>, UpstreamError> =>
   request("grip", "/api/my-rova/grip/location", {
     postalCode: key.postCode,
     housenumber: key.houseNumber,
