@@ -15,6 +15,7 @@ import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
+import { Aead, Mac, SecureRandom } from "effect/crypto"
 import {
   Calendar,
   Collector,
@@ -528,4 +529,22 @@ describe("ResponseCache for the locator", () => {
       const error = yield* Effect.flip(withRegister(locator, resolveHome, store))
       assert.strictEqual(error._tag, "LocatorUnavailable")
     }).pipe(Effect.scoped))
+})
+
+describe("SealedStore when the platform's crypto fails", () => {
+  it.effect("fails a write in the error channel (which the cache ignores), never as a defect", () =>
+    Effect.gen(function*() {
+      // A real Aead whose encrypt always fails, with a genuine CryptoError (a nonce of the wrong length).
+      const broken = Layer.effect(
+        Aead.Aead,
+        Effect.map(Effect.service(Aead.Aead), (real) =>
+          Aead.Aead.of({ ...real, encrypt: (key, plaintext) => real.encrypt(key, plaintext, { nonce: new Uint8Array(1) }) }))
+      ).pipe(Layer.provide(Aead.layerWebCrypto))
+      const store = yield* SealedStore.make({ secret, prefix: "t:" }).pipe(
+        Effect.provide(Layer.mergeAll(broken, Mac.layerWebCrypto, KVS.layerMemory).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto)))
+      )
+      const exit = yield* Effect.exit(store.set("k", "v"))
+      assert.isTrue(Exit.isFailure(exit))
+      assert.isFalse(Exit.hasDies(exit), "a crypto failure must not kill the request")
+    }))
 })
