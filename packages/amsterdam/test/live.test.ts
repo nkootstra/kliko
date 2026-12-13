@@ -223,9 +223,10 @@ const MONTHS: Record<string, number> = { januari: 1, februari: 2, maart: 3, apri
 const text = (value: string | null) => (value ?? "").replace(/\s+/g, " ").trim()
 
 /**
- * The ISO week-years whose even/odd numbering the oracle accepts: 2026, the
- * one Amsterdam's data proves. Add a year here, by hand, only together with a
- * `turns` entry in the registry, once Amsterdam's own calendar for it is seen.
+ * The ISO week-years whose even/odd numbering the oracle accepts: 2026, read
+ * (like the SDK) as the ISO week number's parity, the Dutch convention. Add a
+ * year here, by hand, only together with a `turns` entry in the registry, once
+ * Amsterdam's own calendar for it is seen.
  */
 const PARITY_YEARS: ReadonlyArray<number> = [2026]
 
@@ -311,11 +312,11 @@ const oracle = (row: RawRow, today: string): Oracle => {
 /** The days the oracle expects, as `date type moment`, clipped (like any calendar) to the nearest horizon. */
 const expectedDays = (rows: ReadonlyArray<RawRow>, today: string, to: string) => {
   const readings = rows.map((row) => oracle(row, today))
-  const dated = readings.flatMap((r) => (r.kind === "dated" ? [r] : []))
-  const horizons = dated.map((r) => r.horizon)
-  const end = horizons.some((h) => h === null) ? null : [to, ...horizons.flatMap((h) => (h === null ? [] : [h]))].sort()[0]
+  // A schedule whose days are not known from today on is left out; the rest are cut at the earliest limit.
+  const dated = readings.flatMap((r) => (r.kind === "dated" && r.horizon !== null ? [r] : []))
+  const end = [to, ...dated.flatMap((r) => (r.horizon === null ? [] : [r.horizon]))].sort()[0]
   const days: Array<string> = []
-  if (end !== null && end !== undefined) {
+  if (end !== undefined) {
     for (let ms = toMs(today); ms <= toMs(end); ms += DAY) {
       for (const r of dated) if (r.collects(ms)) days.push(`${fromMs(ms)} ${r.type} ${r.from}`)
     }
@@ -353,15 +354,20 @@ const classify = (sampled: Sampled, tally: Tally) =>
   Effect.gen(function*() {
     const today = yield* PlainDate.today()
     const calendar = yield* Calendar.Calendar
+    // "Which unit?" is right only when the unit asked for is not a home itself (a bare number
+    // whose ground floor is a shop, with several homes above): it is checked like "not found".
     const found = yield* calendar.resolve(sampled.input).pipe(
       Effect.map(Option.some),
-      Effect.catchTag("AddressNotFound", () => Effect.succeed(Option.none()))
+      Effect.catchTags({
+        AddressNotFound: () => Effect.succeed(Option.none()),
+        AmbiguousAddress: () => Effect.succeed(Option.none())
+      })
     )
     if (Option.isNone(found)) {
       const rows = yield* rawRows(sampled.input)
       if (rows.length === 0) return "notInTable" satisfies Outcome
       if (rows.every((r) => r.gebruiksdoelWoonfunctie === false)) return "notResidential" satisfies Outcome
-      // A bare number Kliko found nothing for, while the bare unit is a home: only right if it is one of several.
+      // The unit asked for is a home Amsterdam lists, and Kliko did not answer for it.
       return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
     }
     const at = found.value

@@ -479,9 +479,31 @@ describe("MCP server", () => {
         calendar_known_until: string | null
       }
       assert.strictEqual(upcoming.calendar_known_until, "2026-12-31")
-      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date"]) {
-        assert.isFalse((yield* call(client, tool, { ...address, date: "2026-12-17" })).isError ?? false, tool)
+      // Every answer with dates credits Amsterdam, as its CC BY licence asks.
+      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date", "get_upcoming_pickups", "get_bins_to_put_out"]) {
+        const result = yield* call(client, tool, { ...address, date: "2026-12-17" })
+        assert.isFalse(result.isError ?? false, tool)
+        assert.include((result.structuredContent as { source?: string }).source ?? "", "CC BY 4.0", tool)
       }
+    }).pipe(Effect.scoped))
+
+  it.effect("after 3 January 2027, with no week-53 turn recorded, an Amsterdam home still sees its weekly bins", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-05T10:00:00Z")
+      const client = yield* connect(yield* serve())
+      const upcoming = (yield* call(client, "get_upcoming_pickups", { postcode: "0009ZZ", house_number: 1, days: 14 })).structuredContent as {
+        pickups: Array<{ date: string; type: string }>
+        calendar_known_until: string | null
+      }
+      // Garden waste (odd weeks) is left out until the turn is known; never "no kerbside pickups".
+      assert.deepStrictEqual(upcoming.pickups.map((p) => `${p.date} ${p.type}`), [
+        "2027-01-06 GREY",
+        "2027-01-08 grof afval",
+        "2027-01-11 PAPER",
+        "2027-01-13 GREY",
+        "2027-01-15 grof afval"
+      ])
+      assert.isNotNull(upcoming.calendar_known_until)
     }).pipe(Effect.scoped))
 
   it.effect("never says to put Amsterdam's morning bags out tonight: they go out tomorrow, as Amsterdam says", () =>

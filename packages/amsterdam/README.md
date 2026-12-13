@@ -80,13 +80,13 @@ Waste types: `Rest` on `ROLCONTAIN` (wheelie bin) or `ZAKKENRT` (bags) is grey; 
 
 - weekly, nth-weekday and four-weekly rules: until the end of next year;
 - a date list: until the end of its year;
-- even/odd weeks: until the end of the last ISO week-year whose numbering is proven. 2026 has 53 weeks, and no Amsterdam source says whether week 1 of 2027 is "odd" again (ISO numbering) or whether the alternation runs on. So even/odd dates stop on 3 January 2027 until `parity.turns` in `src/Registry.ts` records the answer. The nightly live check fails with "due" from 29 December 2026 as the reminder.
+- even/odd weeks (read as ISO week numbers, the Dutch convention; see `VERIFICATION.md`): until the end of the last ISO week-year whose numbering is known. 2026 has 53 weeks, and no Amsterdam source says whether week 1 of 2027 is "odd" again (ISO numbering) or whether the alternation runs on. So even/odd dates stop on 3 January 2027 until `parity.turns` in `src/Registry.ts` records the answer. The nightly live check fails with "due" from 29 December 2026 as the reminder.
 
-An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another.
+An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin after 3 January 2027, until the turn is recorded) is left out like any rule Kliko does not date, and the address's other bins still show.
 
 ## Rules Kliko does not date
 
-Seen in the live table (counts in `VERIFICATION.md`), each left out with a reason the live test accepts:
+These schedules are left out of the answer, not shown as "check with your collector": the tools have no way to list a bin without a day. The address's other bins still show. Seen in the live table (counts in `VERIFICATION.md`), each left out with a reason the live test accepts:
 
 | Reason | Rows |
 | --- | --- |

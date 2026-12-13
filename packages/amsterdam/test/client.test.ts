@@ -92,6 +92,14 @@ describe("schedules", () => {
       ])
     }).pipe(Effect.provide(Amsterdam.layerTest())))
 
+  it.effect("after the last known even/odd week, only the even/odd bin is left out; the others still show", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2027, 0, 5, 9)) // Tuesday 5 January 2027, no turn recorded
+      const got = flat(yield* (yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2027-01-05", "2027-01-31") }))
+      assert.deepStrictEqual(got.map((s) => s.type), ["GREY", "PAPER", "grof afval"])
+      assert.deepStrictEqual(got.find((s) => s.type === "GREY")?.dates, ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27"])
+    }).pipe(Effect.provide(Amsterdam.layerTest())))
+
   it.effect("bags: out on the day itself, never the evening before", () =>
     Effect.gen(function*() {
       const got = yield* schedulesOf("0000ZZ:2:A:", "2026-12-14", "2026-12-20")
