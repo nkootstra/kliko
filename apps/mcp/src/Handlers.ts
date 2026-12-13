@@ -6,6 +6,7 @@
 import {
   Address,
   Calendar,
+  outTheEveningBefore,
   PickupType,
   PlainDate,
   type ResolveError,
@@ -38,13 +39,15 @@ export const toToolPickup = (pickup: UpcomingPickup): ToolPickup => {
     type: PickupType.key(pickup.type),
     label: label.en,
     dutch_name: label.nl,
-    days_from_today: pickup.daysFromToday
+    days_from_today: pickup.daysFromToday,
+    ...(pickup.putOut === undefined ? {} : { put_out: pickup.putOut.instruction })
   }
 }
 
 export const toResolvedAddress = (at: Calendar.Located): ResolvedAddress => ({
   formatted: Address.format(at.address),
   collector: at.collector.name,
+  ...(at.collector.attribution === undefined ? {} : { source: at.collector.attribution }),
   street: at.address.street,
   house_number: at.address.houseNumber,
   house_letter: at.address.houseLetter,
@@ -229,11 +232,19 @@ export const HandlersLive = KlikoTools.toLayer(
             Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
             toToolPickup
           )
+        const whereOut = (evening: boolean) =>
+          Arr.map(
+            Arr.filter(pickups, (p) =>
+              PickupType.isKerbside(p.type) && p.daysFromToday === 1 && outTheEveningBefore(p) === evening),
+            toToolPickup
+          )
         return {
           address: label,
           today: yield* PlainDate.today(),
-          // Only what is known to go out at the door: never a drop-off truck, never an unmapped type.
-          put_out_tonight: where(PickupType.isKerbside, 1),
+          // Only what is known to go out at the door: never a drop-off truck, never an unmapped type,
+          // and tonight only if the collector allows it out the evening before.
+          put_out_tonight: whereOut(true),
+          put_out_tomorrow: whereOut(false),
           collected_today: where(PickupType.isKerbside, 0),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified)
