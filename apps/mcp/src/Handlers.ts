@@ -40,8 +40,27 @@ export const toToolPickup = (pickup: UpcomingPickup): ToolPickup => {
     label: label.en,
     dutch_name: label.nl,
     days_from_today: pickup.daysFromToday,
-    ...(pickup.putOut === undefined ? {} : { put_out: pickup.putOut.instruction })
+    ...(pickup.putOut === undefined ? {} : { put_out: pickup.putOut.instruction }),
+    ...(pickup.putOut?.earliest === undefined ? {} : { put_out_from: pickup.putOut.earliest })
   }
+}
+
+/** Said of a collection going out tonight when the collector gives no instruction of its own. */
+export const NO_PUT_OUT_RULE = "The collector states no time; usually the evening before."
+
+/**
+ * A collection going out tonight, as the model reads it: the collector's
+ * earliest time, and whether that is still to come (`now` is `HH:MM`,
+ * Amsterdam), or a note that the collector states no rule.
+ */
+const toTonight = (now: string) => (pickup: UpcomingPickup): ToolPickup => {
+  const tool = toToolPickup(pickup)
+  const earliest = pickup.putOut?.earliest
+  return pickup.putOut === undefined
+    ? { ...tool, put_out: NO_PUT_OUT_RULE }
+    : earliest !== undefined && now < earliest
+    ? { ...tool, not_before_now: true }
+    : tool
 }
 
 /** The collector's credit line, when its data's licence asks for one. */
@@ -253,11 +272,12 @@ export const HandlersLive = KlikoTools.toLayer(
             Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
             toToolPickup
           )
+        const now = yield* PlainDate.nowLocalTime()
         const whereOut = (evening: boolean) =>
           Arr.map(
             Arr.filter(pickups, (p) =>
               PickupType.isKerbside(p.type) && p.daysFromToday === 1 && outTheEveningBefore(p) === evening),
-            toToolPickup
+            evening ? toTonight(now) : toToolPickup
           )
         return {
           address: label,

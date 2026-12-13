@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import * as Exit from "effect/Exit"
 import {
@@ -79,7 +80,7 @@ describe("Calendar.resolve", () => {
   it.effect("never answers a letter with another household: 1C is not 1", () =>
     Effect.gen(function*() {
       const fake = yield* Testing.makeFake()
-      const bare = yield* fake.findAddresses({ postCode: "0000ZZ", houseNumber: "1" })
+      const bare = yield* fake.findAddresses(Schema.decodeUnknownSync(Address.AddressQuery)({ postCode: "0000ZZ", houseNumber: "1" }))
       // An upstream that answers by number alone, ignoring the letter it was given.
       const calendar = yield* calendarOver({ ...fake, findAddresses: () => Effect.succeed(bare) })
       const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1, houseLetter: "C" }))

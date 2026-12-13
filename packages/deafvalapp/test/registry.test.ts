@@ -67,3 +67,26 @@ describe("code tables", () => {
     assert.isFalse(PickupType.isKerbside(type))
   })
 })
+
+describe("put-out times", () => {
+  it("records an earliest time only where the collector's own text states it", () => {
+    const timed = Arr.flatMap(Registry.entries, (entry) =>
+      Arr.filter(Record.values(entry.putOut), (rule) => rule.earliest !== undefined))
+    assert.isAbove(timed.length, 0)
+    for (const rule of timed) {
+      assert.include(rule.instruction, (rule.earliest ?? "").replace(":", "."))
+    }
+  })
+})
+
+describe("put-out rules per type", () => {
+  it("never lets two codes of one type carry different rules (the schedule takes the first code's)", () => {
+    for (const entry of Registry.entries) {
+      const byType = Arr.groupBy(Record.toEntries(entry.codes), ([, rule]) => JSON.stringify(rule))
+      for (const codes of Record.values(byType)) {
+        const rules = Arr.dedupe(Arr.map(codes, ([code]) => JSON.stringify(entry.putOut[code] ?? null)))
+        assert.strictEqual(rules.length, 1, `${entry.id}: ${codes.map(([c]) => c).join(", ")}`)
+      }
+    }
+  })
+})
