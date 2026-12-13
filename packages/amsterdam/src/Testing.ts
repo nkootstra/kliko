@@ -39,7 +39,7 @@ export interface FakeHome {
   readonly residential?: boolean
   readonly rules: ReadonlyArray<FakeRule>
   /** A second listing of the same address under another (made-up) BAG id, as Amsterdam has for the odd one; its own rules if they differ. */
-  readonly alsoListedAs?: { readonly bagId: string; readonly rules?: ReadonlyArray<FakeRule> }
+  readonly alsoListedAs?: { readonly bagId: string; readonly rules?: ReadonlyArray<FakeRule>; readonly residential?: boolean }
 }
 
 /** Homes by `postcode:number:letter:addition`, Amsterdam's own letter and addition (`0000ZZ:2::H`). */
@@ -175,7 +175,7 @@ export const defaultTable: FakeAmsterdam = {
 /** The rows of a home, as the table returns them (every field, as with `_fields` they all come back). */
 export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<string, unknown>> => {
   const [postCode, number, letter, addition] = key.split(":")
-  const listing = (bagId: string, rules: ReadonlyArray<FakeRule>) => Arr.map(rules, (rule) => ({
+  const listing = (bagId: string, rules: ReadonlyArray<FakeRule>, residential: boolean) => Arr.map(rules, (rule) => ({
     bagNummeraanduidingId: bagId,
     straatnaam: found.street,
     huisnummer: Number(number),
@@ -183,7 +183,7 @@ export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<strin
     huisnummertoevoeging: addition === "" ? null : addition ?? null,
     postcode: postCode,
     woonplaatsnaam: found.city,
-    gebruiksdoelWoonfunctie: found.residential ?? true,
+    gebruiksdoelWoonfunctie: residential,
     afvalwijzerFractieCode: rule.fraction,
     afvalwijzerFractieNaam: rule.fraction,
     afvalwijzerBasisroutetypeCode: rule.route ?? null,
@@ -200,7 +200,10 @@ export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<strin
     _links: { self: { href: `${HOST}${TABLE}fake` } }
   }))
   const again = found.alsoListedAs
-  return [...listing(found.bagId, found.rules), ...(again === undefined ? [] : listing(again.bagId, again.rules ?? found.rules))]
+  return [
+    ...listing(found.bagId, found.rules, found.residential ?? true),
+    ...(again === undefined ? [] : listing(again.bagId, again.rules ?? found.rules, again.residential ?? found.residential ?? true))
+  ]
 }
 
 /** A JSON response. */

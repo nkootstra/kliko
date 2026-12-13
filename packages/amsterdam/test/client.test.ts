@@ -62,7 +62,24 @@ describe("findAddresses", () => {
         assert.deepStrictEqual(Arr.map(got, (s) => `${s.type} ${s.dates.join(",")}`), ["GREEN 2026-12-17", "GREY 2026-12-16", "PAPER 2026-12-14", "grof afval 2026-12-18"])
       }).pipe(Effect.provide(Amsterdam.layerTest(twice()))))
 
-    it.effect("is unavailable, never a guess, when the listings disagree", () =>
+    it.effect("listed first as a business with other rules, then as a home: the home and its own calendar", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
+        const homes = yield* find({ postCode: "0000ZZ", houseNumber: 1 })
+        assert.deepStrictEqual(Arr.map(homes, (h) => h.id), ["0000ZZ:1::"])
+        const got = flat(yield* (yield* collector).schedules({ addressId: homes[0].id, ...range("2026-12-14", "2026-12-20") }))
+        assert.deepStrictEqual(Arr.map(got, (s) => `${s.type} ${s.dates.join(",")}`), ["GREEN 2026-12-17", "GREY 2026-12-16", "PAPER 2026-12-14", "grof afval 2026-12-18"])
+      }).pipe(Effect.provide(Amsterdam.layerTest({
+        ...Testing.defaultTable,
+        "0000ZZ:1::": {
+          ...Testing.defaultTable["0000ZZ:1::"]!,
+          residential: false,
+          rules: [{ fraction: "Rest", route: "ZAKKENROOD", interval: "1", days: "maandag", how: "In rode afvalzak", putOut: "Tussen 17.00 en 18.00 uur" }],
+          alsoListedAs: { bagId: "0000000000000099", rules: Testing.defaultTable["0000ZZ:1::"]!.rules, residential: true }
+        }
+      }))))
+
+    it.effect("is unavailable, never a guess, when two home listings disagree", () =>
       Effect.gen(function*() {
         yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
         const error = yield* Effect.flip((yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2026-12-14", "2026-12-20") }))

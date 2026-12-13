@@ -63,13 +63,21 @@ export const toSchedules = (
 
 /** A unit's rules, apart from which listing they came from: equal when two listings say the same. */
 const rulesOf = (rows: ReadonlyArray<RuleRow>): string =>
-  Arr.join(Arr.sort(Arr.map(rows, ({ bagNummeraanduidingId: _id, ...rule }) => JSON.stringify(rule)), Order.String), "\n")
+  Arr.join(
+    Arr.sort(Arr.map(rows, ({ bagNummeraanduidingId: _id, gebruiksdoelWoonfunctie: _home, ...rule }) => JSON.stringify(rule)), Order.String),
+    "\n"
+  )
+
+/** A listing marked as a home (`gebruiksdoelWoonfunctie` not false on its rows). */
+const isHome = (rows: ReadonlyArray<RuleRow>): boolean => Arr.some(rows, (row) => row.gebruiksdoelWoonfunctie !== false)
 
 /**
  * The unit's rows, read as rules. Rows about another unit are an unreadable
  * answer; none at all, an address Amsterdam no longer knows. Amsterdam lists
- * the odd address twice, under two BAG ids with the same rows: read once.
- * Two listings that say different things are an unreadable answer too.
+ * the odd address twice, under two BAG ids: read once. When one listing is a
+ * home and the other is not (each with its own rules), the home's is read.
+ * Two home listings that say different things are an unreadable answer: no
+ * way to know which is meant.
  */
 export const readings = (rows: Rows) =>
   Effect.fn("Amsterdam.readings")(function*(
@@ -88,10 +96,12 @@ export const readings = (rows: Rows) =>
     if (!Arr.every(all, (row) => same(keyOf(row)))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the answer names another address" })
     }
-    if (Arr.dedupe(Arr.map(listings, rulesOf)).length !== 1) {
+    const homes = Arr.filter(listings, isHome)
+    const used = Arr.isReadonlyArrayNonEmpty(homes) ? homes : listings
+    if (Arr.dedupe(Arr.map(used, rulesOf)).length !== 1) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "two listings of the address disagree" })
     }
-    const first = listings[0] ?? []
+    const first = used[0] ?? []
     const today = yield* PlainDate.today()
     return Arr.map(first, (row) => read(row, today))
   })
