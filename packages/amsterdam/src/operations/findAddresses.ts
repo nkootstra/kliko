@@ -97,10 +97,12 @@ export const findAddresses = (rows: Rows) =>
     if (!Arr.every(all, isAt(query))) {
       return yield* new UpstreamDecodeError({ operation: "address", issue: "the answer names another address" })
     }
-    // One unit per address: Amsterdam lists the odd one twice, under two BAG ids (the calendar checks they agree).
-    const units = Arr.dedupeWith(all, (a, b) => idOf(keyOf(a)) === idOf(keyOf(b)))
+    // One unit per address: Amsterdam lists the odd one twice, under two BAG ids, sometimes once as a
+    // home and once not; it is a home if any listing is (the calendar then reads the home listings).
+    const byAddress = (rows: ReadonlyArray<UnitRow>) => Arr.dedupeWith(rows, (a, b) => idOf(keyOf(a)) === idOf(keyOf(b)))
+    const units = byAddress(all)
     // A letter or addition an id can't hold (none seen) could never be asked for again: leave it out.
-    const homes = Arr.filter(units, (u) => u.gebruiksdoelWoonfunctie !== false && ID.test(idOf(keyOf(u))))
+    const homes = byAddress(Arr.filter(all, (u) => u.gebruiksdoelWoonfunctie !== false && ID.test(idOf(keyOf(u)))))
     if (homes.length < units.length) {
       yield* Effect.logDebug("amsterdam units left out (not residential)").pipe(
         Effect.annotateLogs({ count: units.length - homes.length })

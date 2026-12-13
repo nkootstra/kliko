@@ -36,7 +36,7 @@ The owner also approved (December 2026): leaving out what can't be dated rather 
 
 After the last changes (the week-53 behaviour and the oracle's "which unit?" case) a third run (n=6) asked about 52 more addresses: 45 homes compared, all the same days, 7 not homes, nothing missed or failed.
 
-After following Amsterdam's own app (days from `afvalwijzerOphaaldagen2`, paper bundles weekly, ISO numbering into 2027, the centre's bag routes `ZAKWITROOD`, `ZAKKENROOD` and `ZAKKENRT24`, and addresses listed twice read once), a fourth run (n=15, new strata for paper bundles, centre bags and bin-or-bag routes) asked about 168 addresses: 156 homes compared, all the same days, 12 not homes, 0 failed. Weesp again with n=25: 23 addresses, 22 the same, 1 not a home. Underground (`OAT`) and by-appointment (`THUISAFSPR`) homes, n=15 each: 28 compared, all the same (no days). "Any address" five more times at n=20 (290 addresses, 239 homes compared, all the same, 0 failed); before addresses listed twice were read once, 2 of 5 such runs had a failure.
+After following Amsterdam's own app (days from `afvalwijzerOphaaldagen2`, paper bundles weekly, ISO numbering into 2027, the centre's bag routes `ZAKWITROOD`, `ZAKKENROOD` and `ZAKKENRT24`, and addresses listed twice read once), a fourth run (n=15, new strata for paper bundles, centre bags and bin-or-bag routes) asked about 168 addresses: 156 homes compared, all the same days, 12 not homes, 0 failed. Weesp again with n=25: 23 addresses, 22 the same, 1 not a home. Three runs at n=50 (December 2026): 1,730 addresses, 1,620 homes compared, all the same days, 0 different. They found the twice-listed cases above (2 refused calendars and 1 home not found, now fixed) and that rare strata need more time at that size (the time limit now grows with `KLIKO_LIVE_SAMPLES`). Underground (`OAT`) and by-appointment (`THUISAFSPR`) homes, n=15 each: 28 compared, all the same (no days). "Any address" five more times at n=20 (290 addresses, 239 homes compared, all the same, 0 failed); before addresses listed twice were read once, 2 of 5 such runs had a failure.
 
 The blank-means-weekly check above holds for the centre's bag routes too: 0 of 3,781 `ZAKWITROOD`, 16 `ZAKKENROOD` and 1,236 `ZAKKENRT24` rows have a route name hinting at another cycle (the same filter finds 9,279 "EVEN" names among `PKPAKKET`).
 
@@ -104,7 +104,13 @@ Every Monday the nightly job also runs two weekly checks (`KLIKO_LIVE_WEEKLY=1`)
 
 ## Addresses listed twice
 
-The odd address is in the table twice, under two BAG ids, with the same six rows. Kliko reads it once; if the two listings ever disagree, the calendar is unavailable rather than guessed. Seen in about 1 in 60 sampled addresses, every time with identical rows.
+The odd address is in the table twice, under two BAG ids. Kliko treats it as one address:
+
+- both listings say the same: read once;
+- one is a home and the other not (each with its own rules, such as white bags for the home and red bags for the business): the home's rules;
+- two home listings with different rules: the calendar is unavailable, never a guess (the live test counts this as `conflictingListings` after checking the raw rows, and fails if Kliko answers).
+
+Checked December 2026 on every twice-listed address on the `ZAKWITROOD` and `ZAKKENRT24` routes, through Kliko's own lookup and calendar (counts only): 6 with agreeing home listings answered, 2 home-and-business found with the home's calendar, 1 with disagreeing home listings refused, 5 with no home listing not found. 2 more have no postcode in the table, so nobody can look them up by postcode.
 
 ## Holidays
 

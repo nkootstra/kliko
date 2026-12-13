@@ -360,6 +360,7 @@ type Outcome =
   | "elsewhere" // resolved at another collector
   | "missedPlain" // a home Amsterdam lists, not found
   | "missedSuffix" // the same, with a letter or addition
+  | "conflictingListings" // listed twice as a home, with different rules: Kliko refuses, as it should
   | `failed:${string}`
   | `flaky:${string}`
 
@@ -403,6 +404,13 @@ const classify = (sampled: Sampled, tally: Tally) =>
     const homes = rows.filter((r) => r.gebruiksdoelWoonfunctie !== false)
     if (homes.length === 0) return "failed:found a unit that is not a home" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
+    // Two home listings (BAG ids) of one address with different rules: no way to know which is meant.
+    const ruleOf = ({ bagNummeraanduidingId: _id, gebruiksdoelWoonfunctie: _home, ...rule }: RawRow) => JSON.stringify(rule)
+    const listings = Object.values(Arr.groupBy(homes, (r) => String(r.bagNummeraanduidingId)))
+    if (Arr.dedupe(listings.map((l) => l.map(ruleOf).sort().join("\n"))).length > 1) {
+      const refused = yield* calendar.pickups(at, { from: today, to }).pipe(Effect.match({ onFailure: () => true, onSuccess: () => false }))
+      return refused ? "conflictingListings" satisfies Outcome : "failed:answered for two home listings that disagree" satisfies Outcome
+    }
     const pickups = yield* calendar.pickups(at, { from: today, to })
     const shown = Arr.sort(Arr.map(pickups, (p) => `${p.date} ${PickupType.key(p.type)} ${p.putOut?.from ?? "none"}`), Order.String)
     const expected = expectedDays(homes, today, to)
@@ -446,6 +454,7 @@ const sample = (stratum: Stratum, samples: number) =>
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
+      conflictingListings: count(outcomes, "conflictingListings"),
       failed: outcomes.filter((o) => o.startsWith("failed:")),
       flaky: outcomes.filter((o) => o.startsWith("flaky:")),
       sameDaysAsRules: tally.fidelity.filter((f) => f === "same").length,
@@ -465,6 +474,8 @@ const sample = (stratum: Stratum, samples: number) =>
 const KNOWN_UNRESOLVED: ReadonlyArray<string> = ["4-weekly without a start date"]
 
 const samplesWanted = Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
+/** The same, read when the tests are defined: a stratum's time limit grows with its samples (rare strata draw slowly). */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4") || 4
 
 /** Counts only: one JSON line per stratum, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) => {
@@ -486,7 +497,7 @@ describe.skipIf(!LIVE)("live: Amsterdam, by stratum", () => {
       if (stratum.name !== "Weesp" && stratum.name !== "four-weekly lists") {
         assert.isAbove(tally.dated, 0, "sampled homes have collections at the door")
       }
-    }).pipe(Effect.provide(stack)), 300_000)
+    }).pipe(Effect.provide(stack)), Math.max(300_000, SAMPLES * Math.max(...STRATA.map((s) => s.weight)) * 12_000))
 })
 
 describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
