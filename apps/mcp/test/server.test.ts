@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Ref from "effect/Ref"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { McpProtocol } from "effect/ai"
@@ -94,6 +95,16 @@ describe("MCP server", () => {
       })
       const resource = yield* client.readResource({ uri: "kliko://address/default" })
       assert.include(JSON.stringify(resource), "Teststraat 1, 0000ZZ Testdorp")
+    }).pipe(Effect.scoped))
+
+  it.effect("an owner's partial address is refused, never swapped for the default", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { token: OWNER_TOKEN })
+      const result = yield* call(client, "get_next_pickup", { house_number: 7, type: "GREY" })
+      assert.isTrue(result.isError ?? false)
+      assert.include(text(result), "postcode")
+      assert.notInclude(text(result), "Teststraat")
     }).pipe(Effect.scoped))
 
   it.effect("a wrong token is refused with 401 and WWW-Authenticate", () =>
@@ -662,6 +673,35 @@ describe("MCP server", () => {
       const owner = yield* connect(fetch, { token: OWNER_TOKEN })
       const allowed = yield* call(owner, "lookup_address")
       assert.isFalse(allowed.isError ?? false)
+    }).pipe(Effect.scoped))
+
+  it.effect("rate limits every tool call in a JSON-RPC batch, not just the batch", () =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make(0)
+      const limiter = Layer.succeed(GuestLimiter, {
+        allow: () => Ref.updateAndGet(asked, (n) => n + 1).pipe(Effect.map((n) => n <= 1))
+      })
+      const fetch = yield* serve({ limiter })
+      const call = (id: number) => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: "lookup_address", arguments: { postcode: "0000ZZ", house_number: 1 } }
+      })
+      // 2025-03-26 is the protocol revision that allows batches.
+      const response = yield* fetch(new Request("http://kliko.test/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-03-26",
+          "cf-connecting-ip": "192.0.2.9"
+        },
+        body: JSON.stringify([call(1), call(2), call(3)])
+      }))
+      const body = yield* Effect.promise(() => response.text())
+      assert.strictEqual(yield* Ref.get(asked), 3, body)
+      assert.strictEqual(body.split("Too many requests").length - 1, 2, body)
     }).pipe(Effect.scoped))
 
   it.effect("serves the bins_tonight prompt and /healthz", () =>

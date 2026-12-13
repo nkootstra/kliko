@@ -82,15 +82,25 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
             `${e.collector} collects in ${e.municipality}, but Kliko does not answer for it: ${e.reason ?? "not verified"}`,
             "Point the user to the collector's own calendar."
           ),
-      LocatorUnavailable: () =>
-        failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes."),
+      LocatorUnavailable: (e) =>
+        e.transient
+          ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
+          : failure(
+            "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
+            "Trying again will not help until Kliko is updated; point the user to the collector's own calendar."
+          ),
     AmbiguousAddress: (e) =>
       failure(
         `Several addresses match: ${Arr.join(e.candidates, ", ")}.`,
         "Ask which one is meant and pass house_letter and/or addition (e.g. 12A-2 is house_letter A, addition 2)."
       ),
       CollectorUnavailable: (e) =>
-        failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
+        e.transient
+          ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
+          : failure(
+            `${e.collector}'s calendar could not be read: its service answered in a way Kliko does not understand.`,
+            "Point the user to the collector's own calendar; trying again will not help until Kliko is updated."
+          )
     })
 }
 
@@ -117,6 +127,10 @@ export const chooseAddress = (
 ): Effect.Effect<{ readonly input: Address.AddressInput; readonly isDefault: boolean }, ToolFailure> =>
   args.postcode !== undefined && args.house_number === undefined
     ? Effect.fail(failure("A postcode needs a house number too.", "Pass house_number with postcode."))
+    : args.postcode === undefined &&
+        (args.house_number !== undefined || args.house_letter !== undefined || args.addition !== undefined)
+    // Never fill in the rest from the default address: that would answer for another address.
+    ? Effect.fail(failure("A house number needs a postcode too.", "Pass postcode with house_number."))
     : Option.match(addressInputOf(args), {
       onSome: (input) => Effect.succeed({ input, isDefault: false }),
       onNone: () =>

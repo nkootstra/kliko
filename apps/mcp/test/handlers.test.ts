@@ -1,6 +1,6 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { toToolFailure } from "../src/Handlers.ts"
 
@@ -18,6 +18,17 @@ describe("toToolFailure", () => {
         error: "Elsewhere Afval's calendar service is not answering right now.",
         hint: "Try again in a few minutes."
       })
+    }))
+
+  it.effect("does not promise a retry helps when the failure is lasting", () =>
+    Effect.sync(() => {
+      const failure = explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: false, detail: "schedules: unreadable response" }))
+      assert.deepStrictEqual(failure, {
+        error: "Elsewhere Afval's calendar could not be read: its service answered in a way Kliko does not understand.",
+        hint: "Point the user to the collector's own calendar; trying again will not help until Kliko is updated."
+      })
+      const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: "unreadable" }))
+      assert.notInclude(register.hint ?? "", "few minutes")
     }))
 
   it.effect("says which address was not found", () =>
