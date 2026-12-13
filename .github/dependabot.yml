@@ -10,6 +10,7 @@ updates:
       - "/packages/rova"
       - "/packages/circulus"
       - "/packages/amsterdam"
+      - "/packages/rd4"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

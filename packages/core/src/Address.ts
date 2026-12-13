@@ -34,11 +34,17 @@ export const AddressQuery = Schema.Struct({
 })
 export interface AddressQuery extends Schema.Schema.Type<typeof AddressQuery> {}
 
-/** `Teststraat 1A-2, 0000ZZ Testdorp` */
+/**
+ * `Teststraat 1A-2, 0000ZZ Testdorp`. A collector whose API names neither
+ * street nor town (Rd4) leaves them blank rather than inventing them, and the
+ * address reads `1A-2, 0000ZZ`.
+ */
 export const format = (address: Address): string => {
   const letter = address.houseLetter ?? ""
   const addition = address.addition === null ? "" : `-${address.addition}`
-  return `${address.street} ${address.houseNumber}${letter}${addition}, ${address.postCode} ${address.city}`
+  const street = address.street.trim() === "" ? "" : `${address.street} `
+  const city = address.city.trim() === "" ? "" : ` ${address.city}`
+  return `${street}${address.houseNumber}${letter}${addition}, ${address.postCode}${city}`
 }
 
 /** `0000ZZ 1A-2`, for messages about a query. */

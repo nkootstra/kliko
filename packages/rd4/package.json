@@ -1,0 +1,43 @@
+{
+  "name": "@kliko/rd4",
+  "version": "0.1.0",
+  "description": "Effect-native SDK for Rd4's public waste calendar API (South Limburg: Rd4's ten municipalities and Geul en Maas)",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nkootstra/kliko.git",
+    "directory": "packages/rd4"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "bun ../../scripts/check-rules.ts"
+  },
+  "peerDependencies": {
+    "@kliko/core": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "@types/node": "26.6.12",
+    "effect": "4.2.1",
+    "vitest": "5.1.2",
+    "@kliko/core": "workspace:*",
+    "@kliko/pdok": "workspace:*"
+  }
+}

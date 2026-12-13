@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { HouseLetter, HouseNumber, HouseNumberAddition, PickupType, PlainDate, PostCode } from "../src/index.ts"
+import { Address, HouseLetter, HouseNumber, HouseNumberAddition, PickupType, PlainDate, PostCode } from "../src/index.ts"
 
 const decode = <S extends Schema.Decoder<unknown>>(schema: S) => (input: unknown) =>
   Schema.decodeUnknownEffect(schema)(input)
@@ -53,6 +53,27 @@ describe("HouseNumber, HouseLetter, HouseNumberAddition", () => {
       const exit = yield* Effect.exit(Schema.decodeUnknownEffect(schema)(input))
       assert.isTrue(Exit.isFailure(exit))
     }))
+})
+
+describe("Address.format", () => {
+  const address = (street: string, city: string): Address.Address => ({
+    id: Address.AddressId.make("0000ZZ:1:A2"),
+    street,
+    houseNumber: "1",
+    houseLetter: "A",
+    addition: "2",
+    postCode: "0000ZZ",
+    city
+  })
+
+  it("writes street, number, postcode and town", () => {
+    assert.strictEqual(Address.format(address("Teststraat", "Testdorp")), "Teststraat 1A-2, 0000ZZ Testdorp")
+  })
+
+  it("leaves out a street and town the collector does not name, never a stray space", () => {
+    assert.strictEqual(Address.format(address("", "")), "1A-2, 0000ZZ")
+    assert.strictEqual(Address.format(address(" ", "Testdorp")), "1A-2, 0000ZZ Testdorp")
+  })
 })
 
 describe("PlainDate", () => {

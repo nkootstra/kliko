@@ -59,9 +59,9 @@ const KnownUntil = described(
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 
-/** Present only for collectors whose data licence asks for credit (Amsterdam's open data). */
+/** Present for collectors with a source line: Amsterdam's open data (its licence asks for credit) and Rd4's platform. */
 const Source = Schema.optionalKey(
-  described(Schema.String, "Where the data comes from, as its licence asks to be credited. Mention it when you show the dates")
+  described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
 )
 
 const ResolvedAddress = Schema.Struct({
