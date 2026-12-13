@@ -1,0 +1,255 @@
+# Kliko's architecture
+
+This document explains how Kliko is put together and why. Use it to change the design or add a provider. The coverage list, the tools and self-hosting live in the [README](../README.md). The code rules live in [AGENTS.md](../AGENTS.md). Each provider's upstream behaviour lives in its package README under "What the live API does".
+
+## Packages
+
+```mermaid
+graph TD
+  core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
+  pdok["@kliko/pdok<br/>Locator + AddressRegister"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp"]
+  mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
+  effect["effect 4.2.1 (patched)"]
+  core --> effect
+  pdok --> core
+  sdks --> core
+  mcp --> core
+  mcp --> pdok
+  mcp --> sdks
+```
+
+- **Core** knows no provider. Its only dependency is `effect`.
+- **SDKs** never depend on each other. DeAfvalApp needs an `AddressRegister`, which the Worker provides from PDOK.
+- **The Worker** is the only place that names every provider (`apps/mcp/src/Collectors.ts`).
+
+## Layers
+
+```mermaid
+graph BT
+  fetch["FetchHttpClient.layer"]
+  kv["KeyValueStore<br/>(Cloudflare KV)"]
+  cache["ResponseCache.layer<br/>(AES-GCM sealed, HMAC-named keys)"]
+  pdokL["Pdok.layer() → Locator"]
+  reg["Pdok.layerRegister() → AddressRegister"]
+  sdkL["one layer per SDK<br/>(HttpClient, Config, Retry)"]
+  cal["Calendar.layer(Collectors.all)"]
+  http["makeHttpEffect<br/>McpServer + CallerMiddleware"]
+  fetch --> pdokL
+  fetch --> reg
+  fetch --> sdkL
+  reg --> sdkL
+  kv --> cache
+  pdokL --> cal
+  sdkL --> cal
+  cache --> cal
+  cal --> http
+```
+
+Everything above is built once per isolate, the first time the Worker's `fetch` runs. No layer holds request state:
+
+- **Caller.** The caller (owner or guest) is resolved per MCP request by `CallerMiddleware`.
+- **Address.** The address travels as a function argument.
+- **Circulus session.** Circulus's cookie jar is made inside each lookup and dropped after it.
+- **Runtime context.** Alchemy's `RuntimeContext` is captured from the first request (`apps/mcp/src/worker.ts`). It is one object per isolate: it reads bindings from the running fiber and holds no request data.
+
+## A question, end to end
+
+```mermaid
+sequenceDiagram
+  participant C as MCP client
+  participant W as Worker (Handlers)
+  participant Cal as Calendar
+  participant P as PDOK
+  participant K as ResponseCache (KV)
+  participant S as one collector's SDK
+  C->>W: tools/call get_bins_to_put_out {postcode, house_number}
+  W->>W: authenticate, rate-limit guests, choose address
+  W->>Cal: resolve(query)
+  Cal->>K: locator entry for the postcode
+  K-->>Cal: miss
+  Cal->>P: postcode only (Redacted)
+  P-->>Cal: municipality
+  Cal->>K: candidates for (collector, full query)
+  Cal->>S: findAddresses(query) — only the collector serving that municipality
+  S-->>Cal: candidates
+  Cal->>Cal: selectAddress (exact letter/addition; never another household)
+  W->>Cal: upcoming(located, 1 day)
+  Cal->>K: schedule window
+  Cal->>S: schedules(addressId, window) on miss
+  Cal-->>W: pickups (clamped at a handover's last day)
+  W-->>C: put_out_tonight / put_out_tomorrow / ...
+```
+
+The handlers decode the input, call the `Calendar`, and translate the result. The rules they apply are presentational: which bucket a pickup goes in, and the put-out note.
+
+## Who learns what
+
+| Service | Receives |
+|---|---|
+| PDOK | The postcode only, as a `Redacted` URL parameter. The house number, letter and addition are matched locally. |
+| The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it. |
+| DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
+| Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
+| Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off for every upstream call (`Upstream.guard`), because their attributes would hold the URL. |
+| Provider session state | Circulus only: one cookie jar per lookup, never shared, stored or logged. |
+| Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. The owner token and cache secret never leave the Worker. |
+
+## Addresses
+
+The terms below are kept apart on purpose:
+
+- **Valid address.** The address is in BAG/PDOK. That proves nothing about a collector.
+- **Covered municipality.** A registry lists the municipality, after the live test proved it.
+- **Recognised address.** The collector's `findAddresses` returns the address.
+- **No kerbside pickups.** The collector knows the address and lists no days.
+
+Each collector checks addresses its own way:
+
+| Collector | How it checks an address |
+|---|---|
+| Ximmio, Opzet, ROVA, Circulus, MijnAfvalwijzer, Amsterdam | The upstream itself says whether it knows the address. The SDK keeps only the units that match. |
+| Rd4 | The current year's calendar is the check. A 422 "no such address" means not found. Rd4 gives no street or town, so those stay blank. |
+| DeAfvalApp | Upstream answers an unknown address with an empty body. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only). A unit with no days while its bare number has days is "not found". |
+
+`Collector.selectAddress` is the last guard, shared by every collector:
+
+- It picks the candidate whose letter and addition match exactly.
+- A named letter or addition is never dropped: `1C` is never answered with `1`.
+- A bare number may be answered with its only unit, and the answer names that unit (the owner's decision).
+
+A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. Only DeAfvalApp needs it, because DeAfvalApp cannot tell "unknown address" from "no pickups".
+
+## Upstream calls
+
+Every SDK keeps its own request lifecycle, because what an answer means differs per upstream:
+
+- statuses that are answers;
+- what an unknown address looks like;
+- pagination;
+- sessions.
+
+What every SDK shares lives in `@kliko/core`'s `Upstream`:
+
+- `guard(client, { host, headers })` fixes the host and refuses to follow redirects. A 307/308 would re-send the address elsewhere. It also turns off client spans.
+- `readText` and `readJson` read a body up to a cap (2 MiB by default) and stop the download past it. MijnAfvalwijzer streams its large HTML page with its own cap and stops at the end of the calendar.
+- The failures `UpstreamHttpError`, `UpstreamDecodeError` and `TransportError` never carry a body, URL or address.
+- `isTransient` covers network errors, timeouts, 5xx, 408 and 429. `isRetryable` adds that `Retry-After` must be at most 3 s.
+- `defaultPolicy` retries at most three times, with jittered exponential backoff from 250 ms, never shorter than `Retry-After`.
+
+Each SDK wraps every attempt in a timeout (`Config.requestTimeout`) and has its own `Retry` reference, so tests can turn retries off per SDK. The `WasteCollector` adapter maps these failures onto `CollectorUnavailable { transient }`. The MCP tool then says "try again in a few minutes" only when `transient` is true.
+
+When a client disconnects, Cloudflare cancels the invocation and its outstanding subrequests; Kliko adds nothing of its own for this.
+
+## Errors
+
+```mermaid
+graph LR
+  up["SDK: UpstreamHttpError / UpstreamDecodeError / TransportError<br/>(+ provider-specific, internal)"]
+  cu["core: CollectorUnavailable {transient}"]
+  nf["core: AddressNotFound / AmbiguousAddress"]
+  nc["core: NotCovered {reason}"]
+  lu["core: LocatorUnavailable {transient}"]
+  ip["core: InvalidParameters"]
+  tool["MCP: isError result with error + hint"]
+  up --> cu --> tool
+  nf --> tool
+  nc --> tool
+  lu --> tool
+  ip --> tool
+```
+
+- **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups".
+- **Defects.** A defect, such as a registry mistake at startup or a broken platform crypto, stays a defect.
+- **Lasting failures.** A lasting failure (`transient: false`) tells the model to point the person to the collector's own calendar.
+
+## The calendar's limits
+
+- **`calendar_known_until`.** This is the last pickup date within the next 366 days. A handover's last day can cut it shorter. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
+- **Unpublished periods.** Kliko never says "no collection" for a period it cannot see, and every tool returns `calendar_known_until`.
+- **Undatable streams.** Amsterdam publishes rules rather than dates. One rule cannot be dated: Weesp's 4-weekly residual waste, about 1,334 table rows, publishes no start week. It is left out rather than guessed, until Amsterdam's planned-runs table or the city itself gives a start week.
+
+## Putting bins out
+
+`PutOut { from: EveningBefore | SameDay, instruction, earliest? }` comes only from what a collector publishes:
+
+- **Amsterdam** gives a rule per row.
+- **Rd4 and DeAfvalApp** have rules recorded by hand in their registries.
+- **`earliest`** (`HH:MM`, Amsterdam time) is recorded only where the collector's text states one time for everyone. A registry test pins each `earliest` to that text.
+- **Without a rule,** a collection still counts as "out the evening before", as residents expect. `get_bins_to_put_out` says that the collector states no time (the owner's decision).
+- **`put_out_from` and `not_before_now`.** When an earliest time is known, the pickup carries `put_out_from`. Before that hour it also carries `not_before_now: true`, so the model says "from 22:00", not "now".
+
+## Caching
+
+`ResponseCache` sits in front of the locator and every collector:
+
+| Entry | Key | Fresh for | Stale |
+|---|---|---|---|
+| Postcode → municipality | postcode | 30 days | up to 7 days, only on a transient outage |
+| Candidates | collector id + postcode + number + letter + addition | 30 days (not found: 1 hour) | same |
+| Schedule window (430 days from the 1st of the month) | collector id + address id | 12 hours | same |
+
+- **Keys.** Each key is named with HMAC and each value sealed with AES-GCM, with the key name as AAD.
+- **Selection.** The cache stores the candidates. The selection runs on every request, so a fix in `selectAddress` applies at once.
+- **Format changes.** Bump `keyPrefix` when what an entry means changes.
+- **Handovers.** These are applied after the cache, so a handover takes effect on its date whatever is cached.
+- **Concurrency.** Concurrent misses for one address in one isolate are not de-duplicated. An `effect/Cache` in front of KV could do that. It is not worth the complexity at Kliko's traffic.
+
+## Rate limits
+
+Guests get 30 tool calls a minute per client, through Cloudflare's rate-limit binding. Each call in a JSON-RPC batch counts, and a test pins that.
+
+Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. Kliko's guest limit, the cache and one-collector routing keep it far below that in practice. Enforcing it across isolates would need a Durable Object, which Kliko's traffic does not justify.
+
+## Registries and coverage
+
+- **Allowlists.** Each provider has its own registry, an allowlist of municipalities proven by its live test, because the providers differ: tenants, deployments, codes, put-out rules and upcoming moves.
+- **Startup checks.** The `Calendar` refuses to start if two collectors claim one municipality or one id.
+- **Coverage drift.** `scripts/coverage.ts` writes the README's coverage list from the registries, and `apps/mcp/test/coverage.test.ts` fails when the list drifts.
+
+## Scheduled maintenance
+
+Future obligations live next to the data they concern and fail the nightly live check with "due" before they matter:
+
+| Obligation | Where | Fails from |
+|---|---|---|
+| ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
+| Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers` | applied by the Calendar on the date; ROVA's `upcoming` adds it |
+| Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
+| Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
+| Amsterdam API key | its `exp` claim | 30 days before expiry |
+| Amsterdam planned-runs table | live test | when it has rows |
+| Effect patch (stateless MCP) | `patches/effect@4.2.1.patch` | delete on upgrading to Effect 4.3 |
+
+A shared obligation type was considered and rejected. Each check reads different evidence (an upstream calendar, a JWT claim, a table count), so one type would only add a layer.
+
+## Live verification
+
+Each provider has a live test (`KLIKO_LIVE=1`). The test:
+
+- samples random addresses per municipality from PDOK;
+- runs them through the full stack;
+- compares every home with the collector's own answer, read without the SDK's parsing code (an oracle);
+- logs counts only.
+
+The oracles stay separate per provider. Sharing parsing between the SDK and its oracle would make the test compare a function with itself. Only the address sampling could be shared, and it is not the logic under test.
+
+The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
+
+## Exceptions to Effect-native code
+
+- **Worker entrypoint.** `apps/mcp/src/worker.ts` is the Alchemy boundary. The test harness uses `Effect.promise` around the web handler.
+- **Typed arrays and text decoding.** `TextEncoder`/`TextDecoder` in `SealedStore` are pure and synchronous.
+- **Regular expressions.** Wire parsers, such as DeAfvalApp's `Wire.ts` and MijnAfvalwijzer's `Page.ts`, are pure functions over strings. They are deterministic and tested directly, and wrapping them in Effect would add nothing.
+- **Rules.** `scripts/check-rules.ts` enforces the rest with regular expressions. An exception needs a trailing `// rules-allow: <rule> (reason)`. None exists today.
+
+## Adding a provider
+
+See [`packages/core/README.md`](../packages/core/README.md#adding-a-provider). In short:
+
+1. Write an SDK package with its own registry.
+2. Use `Upstream` for the host guard, body caps, failures and retries.
+3. Map the provider's codes to `PickupType`, with unknown codes left as `Unknown`.
+4. Record put-out rules only from the collector's own text.
+5. Write adapter tests over a fake upstream, and a live test with an independent oracle.
+6. Add the provider to `Collectors.ts` and `scripts/coverage.ts`.

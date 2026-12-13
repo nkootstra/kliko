@@ -4,7 +4,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 
 ## Layout
 
-- `packages/core`: `@kliko/core`, the provider-neutral model (addresses, municipalities, `PlainDate`, `PickupType`), the `WasteCollector`, `Locator` and `AddressRegister` contracts (the register lists the addresses under a postcode, for a collector that cannot check an address itself) (a collector's coverage can name `handovers`: a municipality's last day with that collector, after which its pickups are never shown and the address is answered as covered by the next one), the `Calendar` that routes each address to the collector serving its municipality, and the sealed `ResponseCache`. Its only dependency is `effect`.
+- `packages/core`: `@kliko/core`, the provider-neutral model (addresses, municipalities, `PlainDate`, `PickupType`), the `WasteCollector`, `Locator` and `AddressRegister` contracts (the register lists the addresses under a postcode, for a collector that cannot check an address itself) (a collector's coverage can name `handovers`: a municipality's last day with that collector, after which its pickups are never shown and the address is answered as covered by the next one), the `Calendar` that routes each address to the collector serving its municipality, the sealed `ResponseCache`, and `Upstream`, the safeguards every SDK shares (upstream failures and when to retry them, the retry policy, `guard`: one fixed host, no redirects followed, no client spans; `readText`/`readJson`: a body size cap that stops the download). Its only dependency is `effect`.
 - `packages/pdok`: `@kliko/pdok`, the `Locator` and the `AddressRegister` over PDOK's Locatieserver. Both send only the postcode, redacted; the register reads every address under it (at most 1,000) and matches the number, letter and addition locally.
 - `packages/ximmio`: `@kliko/ximmio`, the Effect-native SDK for the Ximmio API, the tenant registry (`Tenant.ts`, an allowlist of proven municipalities) and one collector per tenant. `VERIFICATION.md` records how each municipality was proven. It depends on `effect` and `@kliko/core`.
 - `packages/opzet`: `@kliko/opzet`, the same for Opzet, which each collector runs on its own host: the SDK, the deployment registry (`Deployment.ts`: host, served and left-out municipalities, stream icon overrides) and one collector per deployment. Its own `VERIFICATION.md`.
@@ -20,6 +20,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup, and the nightly live check (`live.yml`), whose public log shows only pass/fail per municipality and counts (`scripts/live-summary.ts`). A failing run opens a `live-check` issue; `.github/live-check.md` is the brief for fixing it.
 - `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
 - `scripts/coverage.ts`: rewrites the README coverage list from every provider registry (`bun run coverage`); `apps/mcp/test/coverage.test.ts` fails when they differ.
+- `docs/ARCHITECTURE.md`: the design and why (layers, data flows, caching, errors, upstream safeguards, scheduled maintenance). Keep it in step with the code.
 - `INSTALL.md`: instructions an agent follows to connect a client to the public server. Keep its commands in step with "Connecting a client" in the README.
 
 ## Testing
@@ -52,7 +53,7 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - Read configuration through `Config`, and wrap secrets in `Redacted`.
 - Wire everything with `Layer`.
 - Take time from `Clock`/`DateTime`, and pickup days as `PlainDate`s in `Europe/Amsterdam`.
-- Use `HttpClient` from `effect/http`.
+- Use `HttpClient` from `effect/http`, narrowed with `Upstream.guard`, every attempt under a timeout, and bodies read with `Upstream.readText`/`readJson` (or a streamed read with its own cap).
 - Keep code runtime-agnostic: no `Bun.*`, `node:` or platform packages in `src`. Bun-only code belongs in `scripts/`.
 - TypeScript runs with `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. `tsc --noEmit` must report zero errors.
 

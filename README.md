@@ -355,7 +355,7 @@ Every tool takes an address: `postcode` (`0000ZZ` or `0000 zz`), `house_number`,
 | `get_pickups_on_date` | What is collected on one day | `date` (`YYYY-MM-DD`) |
 | `get_next_pickup` | The next collection of one type, or of any type | `type` |
 | `get_pickup_calendar` | The full calendar for the coming months, grouped by month | `months` (1–12, default 3) |
-| `get_bins_to_put_out` | What goes to the curb tonight, what goes out tomorrow on the day itself (`put_out_tomorrow`, Amsterdam's bags), and what is collected today. Drop-off trucks and types Kliko can't classify are listed apart (`mobile_drop_off`, `check_with_collector`), never as bins | none |
+| `get_bins_to_put_out` | What goes to the curb tonight, what goes out tomorrow on the day itself (`put_out_tomorrow`, Amsterdam's bags), and what is collected today. Drop-off trucks and types Kliko can't classify are listed apart (`mobile_drop_off`, `check_with_collector`), never as bins. Where the collector states an earliest time (Helmond's PMD from 22:00), a pickup carries `put_out_from`, and `not_before_now` while it is earlier than that; a pickup whose collector states no rule says so | none |
 
 The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons), `TREE` (Christmas trees), `GREY_PACKAGES` (residual waste and packaging in one bin, as in Almere), `BRANCHES`, `TEXTILE` and `MOBILE_DROP_OFF` (a truck parked nearby where you bring waste yourself; nothing is picked up at the door). A type Kliko doesn't know comes back under the collector's own code, with `dutch_name: null`.
 
@@ -568,6 +568,8 @@ The Worker never logs addresses. Errors that might contain upstream payloads are
 Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). The limit is counted per Cloudflare location, so it's approximate. Listing tools and other protocol traffic isn't counted; the owner isn't limited. A limited call gets JSON-RPC error `-32002`. To change the limit, edit `GUEST_CALLS_PER_MINUTE` in `apps/mcp/src/worker.ts`.
 
 ## Architecture
+
+The design, with diagrams and the reasons behind it (layers, who learns what, caching, errors, upstream safeguards, scheduled maintenance), is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The layout:
 
 ```
 .
