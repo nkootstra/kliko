@@ -51,7 +51,7 @@ const home = yield* calendar.resolve({ postCode: "0000 zz", houseNumber: 1 })
 yield* calendar.upcoming(home, { days: 14 })          // from today, with daysFromToday
 yield* calendar.on(home, PlainDate.PlainDate.make("2027-01-02"))
 yield* calendar.next(home, PickupType.Grey)           // Option
-yield* calendar.pickups(home, { from, to })           // any range up to 366 days
+yield* calendar.pickups(home, { from, to })           // any range up to two years (731 days)
 ```
 
 `Calendar.layer(collectors)` needs a `Locator`, which says which municipality a postcode is in (`@kliko/pdok` is one). `resolve` then:
