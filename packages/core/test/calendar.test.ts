@@ -76,6 +76,18 @@ describe("Calendar.resolve", () => {
       )
     }))
 
+  it.effect("never answers a letter with another household: 1C is not 1", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      const bare = yield* fake.findAddresses({ postCode: "0000ZZ", houseNumber: "1" })
+      // An upstream that answers by number alone, ignoring the letter it was given.
+      const calendar = yield* calendarOver({ ...fake, findAddresses: () => Effect.succeed(bare) })
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1, houseLetter: "C" }))
+      assert.strictEqual(error._tag, "AddressNotFound")
+      const plain = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      assert.strictEqual(plain.address.houseLetter, null)
+    }))
+
   it.effect.each([
     [{ postCode: "000ZZ", houseNumber: 1 }, "InvalidParameters"],
     [{ postCode: "0000ZZ", houseNumber: "1a" }, "InvalidParameters"],

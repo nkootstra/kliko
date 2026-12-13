@@ -92,8 +92,10 @@ const suffix = (address: Address): string =>
 /**
  * Picks the address a query means from a collector's candidates: the one
  * whose letter and addition match exactly. Without an exact match a single
- * candidate is accepted, unless the query named an addition that does not
- * exist; several candidates are {@link AmbiguousAddress}.
+ * candidate is accepted when it carries the letter the query named (none
+ * named: any) and the query named no addition; several are
+ * {@link AmbiguousAddress}. A named letter or addition is never dropped:
+ * `1C` is never answered with `1`, another household.
  */
 export const selectAddress = (
   query: AddressQuery,
@@ -101,22 +103,23 @@ export const selectAddress = (
 ): Effect.Effect<Address, AddressNotFound | AmbiguousAddress> => {
   const letter = query.houseLetter ?? null
   const addition = query.addition ?? null
-  return Arr.findFirst(candidates, (candidate) => candidate.houseLetter === letter && candidate.addition === addition)
+  const sameLetter = letter === null ? candidates : Arr.filter(candidates, (c) => c.houseLetter === letter)
+  return Arr.findFirst(sameLetter, (candidate) => candidate.houseLetter === letter && candidate.addition === addition)
     .pipe(
       Option.match({
         onSome: Effect.succeed,
         onNone: () =>
-          addition !== null
+          addition !== null || !Arr.isReadonlyArrayNonEmpty(sameLetter)
             ? Effect.fail(notFoundFor(query))
-            : Arr.isReadonlyArrayNonEmpty(Arr.drop(candidates, 1))
+            : Arr.isReadonlyArrayNonEmpty(Arr.drop(sameLetter, 1))
             ? Effect.fail(
               new AmbiguousAddress({
                 postCode: query.postCode,
                 houseNumber: query.houseNumber,
-                candidates: Arr.map(candidates, suffix)
+                candidates: Arr.map(sameLetter, suffix)
               })
             )
-            : Effect.succeed(Arr.headNonEmpty(candidates))
+            : Effect.succeed(Arr.headNonEmpty(sameLetter))
       })
     )
 }
