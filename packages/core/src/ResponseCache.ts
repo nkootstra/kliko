@@ -21,8 +21,9 @@
  *   count as misses and are logged.
  * - Within one request (`perRequest`), each schedule window is read once:
  *   later questions about the same address are answered from what that read
- *   returned. Nothing is remembered past the request, so freshness is always
- *   judged against the store.
+ *   returned, a failure included (it is replayed, not asked again). Nothing
+ *   is remembered past the request, so freshness is always judged against
+ *   the store.
  * - Writes go through `defer`, so a host can finish them after the answer is
  *   sent (the Worker hands them to `waitUntil`). By default they run inline.
  */
@@ -218,6 +219,15 @@ export const make = Effect.fn("ResponseCache.make")(function*(
   /**
    * The window this request already holds under `key` if it covers the
    * query, else `load`'s, which later questions in the request then share.
+   *
+   * A failed load is held too: for the rest of the request every question
+   * about that window gets the same failure (an outage, say), and the store
+   * and the collector are not asked again until the next request.
+   *
+   * A held window that does not cover the query (an older stored entry, near
+   * the end of its range) is replaced by the one `load` returns, which covers
+   * the whole current window; if that load fails, the held window stays for
+   * the questions it covers.
    */
   const once = (
     seen: Seen,
@@ -232,10 +242,12 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           onSome: (theirs) => [Option.some(theirs), windows] as const,
           onNone: () => [Option.none(), { ...windows, [key]: mine }] as const
         }))
+      const wider = Effect.tap(load, (window) =>
+        Effect.andThen(Deferred.succeed(mine, window), Ref.update(seen, (windows) => ({ ...windows, [key]: mine }))))
       return yield* Option.match(held, {
         onNone: () => Effect.andThen(Deferred.into(load, mine), Deferred.await(mine)),
         onSome: (theirs) =>
-          Effect.flatMap(Deferred.await(theirs), (window) => covers(window) ? Effect.succeed(window) : load)
+          Effect.flatMap(Deferred.await(theirs), (window) => covers(window) ? Effect.succeed(window) : wider)
       })
     })
 
