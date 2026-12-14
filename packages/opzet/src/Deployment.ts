@@ -139,7 +139,13 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     ],
     excluded: [
       { municipality: m("0448", "Texel"), reason: `${noCalendars("HVC")} Ask the municipality of Texel.` },
-      { municipality: m("0597", "Ridderkerk"), reason: `${noCalendars("HVC")} Ask the municipality of Ridderkerk.` }
+      {
+        municipality: m("0597", "Ridderkerk"),
+        reason:
+          `BAR Afvalbeheer collects household waste in Ridderkerk, not HVC, and Kliko does not read BAR Afvalbeheer's calendar (checked 2026-12-14). ${
+            noCalendars("HVC")
+          } See https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/ and https://www.bar-afvalbeheer.nl/afvalkalender.`
+      }
     ]
   }),
   own({
@@ -383,7 +389,8 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     served: [m("1721", "Bernheze"), m("0797", "Heusden"), m("0796", "'s-Hertogenbosch"), m("0865", "Vught")],
     excluded: [{
       municipality: m("0824", "Oisterwijk"),
-      reason: notPublished("Afvalstoffendienst", "https://afvalstoffendienst.nl")
+      reason:
+        "Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender."
     }]
   }),
   own({
