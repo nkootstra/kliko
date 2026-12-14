@@ -8,7 +8,7 @@ A municipality is listed under a deployment's `served` only when, against the li
 
 1. random addresses in it (picked from PDOK's address register) resolve at that deployment,
 2. the deployment reports them in that municipality (`gemeenteId` is the CBS code) and none resolves elsewhere through the `Calendar`, and
-3. addresses that have regular bin pickups have them **after January** of the next calendar year (2027), and none has regular pickups that stop in January. Opzet's year calendars run about a week into the next year, so a pickup in early January proves nothing. Christmas-tree and branch rounds, textile runs and mobile drop-off trucks are not regular bins: an address with only those has no kerbside collection of its own.
+3. addresses that have regular bin pickups have them **after January** of the next calendar year (2027), and none has regular pickups that stop in January. Opzet's year calendars run about a week into the next year, so a pickup in early January proves nothing. Christmas-tree and branch rounds, textile runs and mobile drop-off trucks are not regular bins: an address with only those has no kerbside collection of its own. One exception, the owner's decision: at RWM at most 1 in 30 sampled homes with a calendar may lack next year (see "Stein, kept served 14 December 2026" at the end of this file).
 
 Addresses without any schedule are counted separately. They are addresses without kerbside pickups (flats with shared containers, offices, holiday homes), and they are normal, unless they cluster in one part of a municipality.
 
@@ -300,3 +300,36 @@ The nightly live check of 13 December 2026 failed on Geertruidenberg (0779) with
 The stream's own text says why: in town residents bring residual waste to underground containers with their pass, any time, and those homes have no dates; in the outskirts a home has its own 240-litre bin with a grey lid, put out at the street, and "Het gehele jaar zamelen wij het restafval één keer per vier weken in". Dates exist only where that bin does, and they run every four weeks, so the icon maps to `GREY`. Alphen aan den Rijn's "Restafval" stays unmapped: its dates sit under the underground-container icon, and its text covers both.
 
 After the change the live test passed with `KLIKO_LIVE_SAMPLES=30`: 29 tried, 24 with pickups after January 2027, 0 stopping in January, 5 without regular pickups, 0 elsewhere, 0 not found, 0 failed, 0 unknown types, and 29 of 29 showing exactly the days the deployment publishes. The last regular pickup falls between 10 and 31 December 2027.
+
+## Stein, kept served 14 December 2026
+
+The nightly live check failed on Stein (0971, RWM) on 13 and 14 December 2026 (issue #11): one of six sampled addresses had regular pickups in 2026 and none after January 2027. Everything else held: no address resolved at another collector, no lookup failed, no stream was unmapped, and every home showed exactly the days RWM's API publishes.
+
+Random PDOK addresses, picked at run time, asked at RWM (the live test, then the same questions read straight from RWM's API, with town names and stream titles only):
+
+| Run | Tried | With 2027 | Stops in 2026 | No pickups |
+| --- | --- | --- | --- | --- |
+| Live test, `KLIKO_LIVE_SAMPLES=6` | 6 | 5 | 1 | 0 |
+| Live test, `KLIKO_LIVE_SAMPLES=30` | 29 | 24 | 0 | 5 |
+| API read | 59 | 52 | 0 | 7 |
+| API read | 113 | 106 | 1 | 6 |
+| API read, until the first that stops | 30 | 25 | 1 | 4 |
+| **Total** | **237** | **212** | **3** | **22** |
+
+Each address that stops has one stream with days, "Papier en karton": 13 days in 2026, the last on 17 December, and no 2027 entries at all, while its stream list is the same as its neighbours'. Every other address with a calendar runs to late December 2027. Of the 26 addresses PDOK lists under the last one's postcode, 6 have the same paper-only 2026 calendar and nothing in 2027, and 20 have their full calendar in 2027: the gap clusters in a building or street, not spread at random.
+
+Stein's own pages ([afvalinzameling](https://www.gemeentestein.nl/afvalinzameling), [afvalkalender](https://www.gemeentestein.nl/afvalkalender), read 14 December 2026) say nothing about a change in 2027; they send residents to RWM's personal calendar, and say some addresses use underground containers for residual waste. RWM's own calendar page is a script that reads the same API (`/rest/adressen/…`).
+
+Kliko shows those homes no wrong answer: an Opzet calendar is known only as far as its last published day, so Kliko says their calendar runs to 17 December 2026, never that 2027 has no pickups.
+
+**The owner's decision (14 December 2026): Stein stays served.** At RWM, and only there, at most 1 in 30 sampled homes with a calendar may lack next year's calendar, as for MijnAfvalwijzer and DeAfvalApp (`TOLERATES_ONE_IN_30` in `test/live.test.ts`). It is judged by the shared `LiveSample.nextYearVerdict`: a nightly sample (6 homes) that breaks it is rechecked in the same test at 30 fresh homes, through the same stack (dated switches honoured), under its own time limit (`recheckLimit`), and judged on those alone. Every other Opzet deployment still allows none.
+
+Checked on 14 December 2026 (counts only):
+
+| Run | Tried | With 2027 | Stops in 2026 | No pickups | Result |
+| --- | --- | --- | --- | --- | --- |
+| Recheck forced once (one home without 2027 added to a first sample of 6 by a temporary edit, since reverted; 6 asked, 5 drawn) | 5 | 5 | 1 (forced) | 0 | rechecked |
+| The recheck it ran (two rounds of 30) | 58 | 52 | 0 | 6 | passed |
+| `KLIKO_LIVE_SAMPLES=30`, no edit | 30 | 25 | 0 | 5 | passed |
+
+Every run: 0 elsewhere, 0 failed, 0 unmapped streams, and every home with the same days as RWM publishes; the last regular pickup falls between 21 and 30 December 2027. The rule was broken once to see it fail: forcing two homes without 2027 into the recheck failed Stein ("fail: next year is published for nearly every home"), and forcing one into Zandvoort's first sample (Spaarnelanden) failed it at once on the strict rule.

@@ -202,6 +202,32 @@ const sample = (deployment: Deployment.Deployment, municipality: Municipality.Mu
     }
   })
 
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/**
+ * Deployments where the owner allows at most 1 in 30 sampled homes without next year's calendar,
+ * judged by `LiveSample.nextYearVerdict` (a nightly sample that breaks it is rechecked at 30 fresh
+ * homes). Every other deployment allows none. RWM: the owner's decision of 14 December 2026, after
+ * 3 of 237 sampled Stein homes had 2026 paper pickups and nothing in 2027 (see VERIFICATION.md).
+ */
+const TOLERATES_ONE_IN_30: ReadonlyArray<string> = ["rwm"]
+
+/** The first sample's time limit, as before the recheck; a recheck gets its own. */
+const FIRST_LIMIT = 180_000
+const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
+
+/** Every rule but next year's calendar: these fail at once, on the first sample and on a recheck. */
+const strict = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
+  assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
+}
+
+/** The earliest and latest of the rounds' `lastPickup` ranges, as one range again. */
+const spanOf = (days: ReadonlyArray<string>): Array<string> =>
+  days.length > 0 ? [Arr.reduce(days, "9999", (a, b) => b < a ? b : a), Arr.reduce(days, "", (a, b) => b > a ? b : a)] : []
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.served, (m) => [deployment, m] as const))
 
@@ -211,17 +237,26 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // A deployment that starts here later, after another deployment, is asked alone until its first day.
       const today = yield* PlainDate.today()
       const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
-      const tally = yield* sample(deployment, municipality, samples).pipe(
-        Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today))))
-      )
-      // Counts only: one JSON line per municipality, for VERIFICATION.md.
+      // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
+      const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today)))))
+      const tally = yield* ask(sample(deployment, municipality, samples)).pipe(Effect.timeout(FIRST_LIMIT))
+      // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
       LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
-      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
-      assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
-    }).pipe(Effect.provide(sdk)), 180_000)
+      strict(tally)
+      if (!Arr.contains(TOLERATES_ONE_IN_30, deployment.id)) {
+        return assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
+      }
+      const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
+      if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
+      const rounds = yield* ask(LiveSample.recheckSample((n) => sample(deployment, municipality, n))).pipe(Effect.timeout(RECHECK_LIMIT))
+      // Combining rounds joins their `lastPickup` ranges; it is one range again here.
+      const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, recheck: true, ...recheck })
+      strict(recheck)
+      const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
+      assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
+    }).pipe(Effect.provide(sdk)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
