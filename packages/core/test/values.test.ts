@@ -166,7 +166,7 @@ describe("PlainDate", () => {
       assert.strictEqual(utc("2026-12-11", 6), "2026-12-11T05:00:00.000Z")
     }))
 
-  it("makes the Amsterdam zone once, on first use, and hands back that same zone", () => {
+  it("makes the Amsterdam zone and hands back the same zone on every call", () => {
     const zone = PlainDate.amsterdam()
     assert.isTrue(DateTime.isTimeZoneNamed(zone))
     assert.strictEqual(DateTime.zoneToString(zone), "Europe/Amsterdam")
