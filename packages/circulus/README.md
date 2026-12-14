@@ -86,6 +86,7 @@ To add a municipality: find Circulus's number for it from its calendar page, add
 
 - The register endpoint takes `number` as digits only. A letter or addition in it is ignored or refused.
 - A unit list can be long (up to 156 units seen for one number). Its labels are `Street N[ L][ T], 0000ZZ TOWN`, the town in capitals.
+- Some unit labels hold more than a letter and addition after the number: in Voorst (14 December 2026), 1 of 15 units at one number had a word, a token with a slash, and digits with a letter there. Such a unit is written for the same postcode and number but can't be any letter or addition asked for, so the SDK chooses among the other units. If none of them matches, the answer is unavailable, never "not found": the unit asked for may be the odd one.
 - Choosing a unit answers `302` to `https://www.circulus.nl/api/visitor.php?…`. The session holds the unit without following it (the page named the chosen unit in 12 of 12 tries).
 - Municipality numbers: Apeldoorn 2, Bronckhorst 3, Brummen 4, Deventer 5, Doesburg 6, Epe 7, Lochem 8, Zutphen 9, Voorst 10, Duiven 11, Westervoort 12, Rheden 13, Rozendaal 14.
 - `/afvalkalender.ics` without a session answers `302` to `/login`; without `year` it holds only the rest of the current year.

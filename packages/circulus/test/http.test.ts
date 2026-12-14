@@ -220,6 +220,36 @@ describe("answers", () => {
       assert.match(result, /^unavailable\(lasting\): register: unreadable response/)
     }))
 
+  it.effect("a unit written with more than a letter and addition is never chosen, and never hides the others", () =>
+    Effect.gen(function*() {
+      // The shape seen live in Voorst: a word, a token with a slash, and digits with a letter after the number.
+      const odd = { address: "Teststraat 1 kamer a/b 1a, 0000ZZ TESTDORP", authenticationUrl: "/authenticate/zipcode/odd" }
+      const units = (extra: typeof odd) => ({
+        success: true,
+        customData: {
+          addresses: [
+            { address: "Teststraat 1 A, 0000ZZ TESTDORP", authenticationUrl: "/authenticate/zipcode/a" },
+            { address: "Teststraat 1 B, 0000ZZ TESTDORP", authenticationUrl: "/authenticate/zipcode/b" },
+            extra
+          ]
+        }
+      })
+      const script = (extra: typeof odd) => (n: number): Reply =>
+        n === 1 ? { json: units(extra) } : n === 2 ? { text: "", status: 302 } : { text: page("Teststraat 1 A, 0000ZZ Testdorp") }
+      // 1 A is found past the odd unit, through its own link.
+      const found = yield* run(script(odd), Retry.noRetries, { postCode: "0000ZZ", houseNumber: 1, houseLetter: "A" })
+      assert.strictEqual(found.result, "found")
+      assert.strictEqual(found.seen[1]?.url, "https://mijn.circulus.nl/authenticate/zipcode/a")
+      // No readable unit matches: the odd one may be it, so unavailable, never "not found".
+      const none = yield* run(script(odd), Retry.noRetries, { postCode: "0000ZZ", houseNumber: 1, houseLetter: "C" })
+      assert.match(none.result, /^unavailable\(lasting\): register: unreadable response/)
+      // An odd unit for another number or postcode is still a list the SDK does not know.
+      for (const address of ["Teststraat 2 kamer a/b 1a, 0000ZZ TESTDORP", "Teststraat 1 kamer a/b 1a, 0000ZY TESTDORP"]) {
+        const other = yield* run(script({ ...odd, address }), Retry.noRetries, { postCode: "0000ZZ", houseNumber: 1, houseLetter: "A" })
+        assert.match(other.result, /^unavailable\(lasting\): register: unreadable response/)
+      }
+    }))
+
   it.effect("the calendar without a session is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
       const { layer } = yield* scripted((n) =>
