@@ -421,8 +421,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     name: "Gemeente Geertruidenberg",
     host: "https://afval.geertruidenberg.nl",
     served: [m("0779", "Geertruidenberg")],
-    // The Repair Café's monthly Saturday is listed with the collections; it isn't one.
-    icons: { "geertruidenberg-repairshop": "SKIP" }
+    // The Repair Café's monthly Saturday is listed with the collections; it isn't one. Residual waste is
+    // dated only for the outskirts' own grey bin, put out every four weeks; in town the same stream has no
+    // dates (underground containers). Both from their own text, checked 2026-12-14.
+    icons: { "geertruidenberg-repairshop": "SKIP", "geertruidenberg-rest": "GREY" }
   }),
   own({
     id: "offalkalinder",
