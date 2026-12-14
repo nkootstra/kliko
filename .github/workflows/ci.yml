@@ -4,6 +4,7 @@
 #
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and KLIKO_CACHE_SECRET
 # are required; KLIKO_DOMAIN, KLIKO_AUTH_TOKEN and KLIKO_DEFAULT_* are optional.
+# Repository variable (not a secret): KLIKO_DISABLED_PROVIDERS, optional, switches platforms off.
 # Unset optional secrets arrive as empty strings, which Kliko treats as unset.
 name: CI
 
@@ -53,6 +54,7 @@ jobs:
       KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
       KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
       AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+      KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -80,6 +82,7 @@ jobs:
       KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
       KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
       AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+      KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

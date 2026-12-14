@@ -21,6 +21,7 @@ import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
+import type { Provider } from "../src/Availability.ts"
 import * as Collectors from "../src/Collectors.ts"
 import { GuestLimiter, makeHttpEffect } from "../src/Server.ts"
 import * as Settings from "../src/Settings.ts"
@@ -154,26 +155,35 @@ export const register = {
 
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
- * platform, behind the sealed cache) with the in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp,
- * register and KV.
+ * platform, less any switched off, behind the sealed cache) with the in-memory
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp,
+ * register and KV. `deafvalapp` replaces DeAfvalApp's in-memory SDK (to count
+ * its requests, say) and `store` the KV (to share one cache between servers).
  */
-export const calendarTest = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      Ximmio.layerTest(),
-      Opzet.layerTest(opzetData, prezeroData),
-      MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
-      Rova.layerTest(rovaData),
-      Circulus.layerTest(circulusHomes),
-      Amsterdam.layerTest(amsterdamTable),
-      Rd4.layerTest(rd4Homes),
-      DeAfvalApp.layerTest(deafvalappHomes)
-    )
-  ),
-  Layer.provide(Testing.layerLocator(register)),
-  Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
-  Layer.provide(KeyValueStore.layerMemory)
-)
+export const calendarWith = (options: {
+  readonly disabled?: ReadonlyArray<Provider>
+  readonly deafvalapp?: Layer.Layer<DeAfvalApp>
+  readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
+} = {}) =>
+  Calendar.layer(Collectors.enabled(options.disabled ?? [])).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Ximmio.layerTest(),
+        Opzet.layerTest(opzetData, prezeroData),
+        MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
+        Rova.layerTest(rovaData),
+        Circulus.layerTest(circulusHomes),
+        Amsterdam.layerTest(amsterdamTable),
+        Rd4.layerTest(rd4Homes),
+        options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes)
+      )
+    ),
+    Layer.provide(Testing.layerLocator(register)),
+    Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+    Layer.provide(options.store ?? KeyValueStore.layerMemory)
+  )
+
+export const calendarTest = calendarWith()
 
 /** Builds the served handler over the fake upstream and returns a raw `fetch`. */
 export const serve = (options: {

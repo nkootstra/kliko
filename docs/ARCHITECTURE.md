@@ -210,6 +210,10 @@ Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. 
 
 - **Allowlists.** Each provider has its own registry, an allowlist of municipalities proven by its live test, because the providers differ: tenants, deployments, codes, put-out rules and upcoming moves.
 - **Startup checks.** The `Calendar` refuses to start if two collectors claim one municipality or one id.
+- **Switching a platform off.** `KLIKO_DISABLED_PROVIDERS` (read through `Config` when the Worker is built; unset means all on, an unknown name fails the deploy) names platforms to pause, e.g. while a permission question is open.
+  - `Collectors.enabled` passes each of their collectors through `Collector.withdraw`: every served municipality becomes an exclusion with the reason "paused", and handovers go. Withdrawn collectors come first, so their reason wins over another platform's old exclusion of the same municipality.
+  - Routing then answers `NotCovered` naming the collector, before the cache or the SDK is reached, so no request goes out and no cached answer from before is served. The withdrawn collector itself refuses any call, in case of a bug.
+  - Coverage stays truthful: the server's instructions name only collectors that serve somewhere, and the "Kliko covers N municipalities" count drops. The README coverage list is written from the registries and still lists them; it describes what Kliko can serve, not the live switch.
 - **Coverage drift.** `scripts/coverage.ts` writes the README's coverage list from the registries, and `apps/mcp/test/coverage.test.ts` fails when the list drifts.
 
 ## Scheduled maintenance

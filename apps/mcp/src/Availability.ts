@@ -1,0 +1,47 @@
+/**
+ * Which provider platforms Kliko answers from. All are on unless named in
+ * `KLIKO_DISABLED_PROVIDERS` (comma-separated, e.g. `deafvalapp,rd4`), read
+ * once when the Worker is built. A switched-off platform's municipalities are
+ * answered as "not covered" with {@link PAUSED}: no request reaches it and
+ * no cached answer is served for it. An unknown name fails the deploy rather
+ * than silently leaving a platform on.
+ */
+import * as Arr from "effect/Array"
+import * as Config from "effect/Config"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { optionalString } from "./Settings.ts"
+
+/** The provider platforms, by the package name each SDK lives in. */
+export const Provider = Schema.Literals([
+  "ximmio",
+  "opzet",
+  "mijnafvalwijzer",
+  "rova",
+  "circulus",
+  "amsterdam",
+  "rd4",
+  "deafvalapp"
+])
+export type Provider = typeof Provider.Type
+
+/** One name in the list: spaces around it are ignored, the spelling is not. */
+const ProviderName = Schema.Trim.pipe(Schema.decodeTo(Provider))
+
+/**
+ * Why a municipality whose platform is switched off is not covered. The tool
+ * answer reads "Blink collects in Helmond, but Kliko does not answer for it: …"
+ * and points to the collector's own calendar.
+ */
+export const PAUSED = "Kliko has paused answers from this collector for now."
+
+/**
+ * `KLIKO_DISABLED_PROVIDERS`: blank or unset is none (CI passes an unset variable as an
+ * empty string); otherwise every comma-separated name must be a {@link Provider}.
+ */
+export const disabled: Config.Config<ReadonlyArray<Provider>> = optionalString("KLIKO_DISABLED_PROVIDERS").pipe(
+  Config.flatMap(Option.match({
+    onNone: () => Config.succeed<ReadonlyArray<Provider>>([]),
+    onSome: () => Config.Array(ProviderName, "KLIKO_DISABLED_PROVIDERS").pipe(Config.map(Arr.dedupe))
+  }))
+)

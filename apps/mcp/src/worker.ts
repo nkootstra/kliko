@@ -14,6 +14,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { KeyValueStore } from "effect/persistence/KeyValueStore"
+import * as Availability from "./Availability.ts"
 import * as Collectors from "./Collectors.ts"
 import { fromKv } from "./KvStore.ts"
 import { GuestLimiter, makeHttpEffect } from "./Server.ts"
@@ -49,6 +50,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
       simple: { limit: GUEST_CALLS_PER_MINUTE, period: 60 }
     })
     const settings = yield* Settings.config
+    const disabled = yield* Availability.disabled
 
     const inRuntime = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>) =>
       Effect.flatMap(Deferred.await(runtime), (context) => Effect.provideService(effect, RuntimeContext, context))
@@ -69,9 +71,10 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
         )
     })
 
-    // Every collector Kliko knows (see Collectors.ts); PDOK says which
-    // municipality a postcode is in, and only the collector serving it is asked.
-    const Answers = Calendar.layer(Collectors.all).pipe(
+    // Every collector Kliko knows (see Collectors.ts), less any platform switched off
+    // (KLIKO_DISABLED_PROVIDERS); PDOK says which municipality a postcode is in, and
+    // only the collector serving it is asked.
+    const Answers = Calendar.layer(Collectors.enabled(disabled)).pipe(
       Layer.provide(Collectors.sdks),
       Layer.provide(Pdok.layer()),
       Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret })),
