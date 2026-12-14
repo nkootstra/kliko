@@ -24,7 +24,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
-import { decodeEntities, type Key, readPage, readWritten, type Written } from "../schemas/Page.ts"
+import { decodeEntities, isForNumber, type Key, readPage, readWritten, type Written } from "../schemas/Page.ts"
 import { RegisterResponse, UNKNOWN_ADDRESS_MESSAGE, type Unit } from "../schemas/Wire.ts"
 import type { Session, Sessions } from "./session.ts"
 
@@ -92,12 +92,18 @@ export const enter = (session: Session, key: Key): Effect.Effect<Option.Option<E
     const street = yield* Arr.isReadonlyArrayNonEmpty(several)
       ? Effect.gen(function*() {
         const read = Arr.map(several, (unit) => ({ unit, written: readWritten(unit.address, key) }))
-        const written = Arr.getSomes(Arr.map(read, (r) => r.written))
+        const unreadable = Arr.filter(read, (r) => Option.isNone(r.written))
         // Every unit is written for this number and postcode, or the list is not what the SDK knows.
-        if (written.length !== read.length) {
+        if (!Arr.every(unreadable, (r) => isForNumber(r.unit.address, key))) {
           return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
         }
         const chosen = Arr.filter(read, (r) => Option.exists(r.written, (w) => w.suffix === key.suffix))
+        // A unit with more than a letter and addition after the number can't be the one asked for,
+        // so the others are still chosen from. But with no match, the asked unit may be that one:
+        // never "not found" then.
+        if (chosen.length === 0 && Arr.isReadonlyArrayNonEmpty(unreadable)) {
+          return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
+        }
         if (chosen.length !== 1 || chosen[0] === undefined) return Option.none<string>()
         yield* session.select(chosen[0].unit.authenticationUrl)
         return Option.map(chosen[0].written, (w) => w.street)

@@ -68,6 +68,17 @@ export const readWritten = (text: string, key: Pick<Key, "postCode" | "houseNumb
   }))
 }
 
+/**
+ * Whether a unit is written for this postcode and number, whatever follows the
+ * number. Circulus writes some units with more than a letter and addition there
+ * (a word and a token with a slash, say): no letter or addition the SDK is asked
+ * for can be written like that, so such a unit is never the one asked for.
+ */
+export const isForNumber = (text: string, key: Pick<Key, "postCode" | "houseNumber">): boolean => {
+  const postCode = `${escape(key.postCode.slice(0, 4))} ?${escape(key.postCode.slice(4))}`
+  return new RegExp(`^.+? ${escape(key.houseNumber)}(?: [^,]+)?, ${postCode} .+$`).test(clean(text))
+}
+
 /** What the calendar page says about the session. */
 export interface Page {
   /** The heading's address text, still to be read against the key. */
