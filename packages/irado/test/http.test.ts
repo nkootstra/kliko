@@ -7,7 +7,7 @@
  * the address.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address } from "@kliko/core"
+import { Address, PlainDate } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
@@ -69,6 +69,32 @@ describe("requests", () => {
       assert.include(letter.seen[0]?.url, "&number=2&extention=A")
       const addition = yield* outcome([known], Retry.noRetries, { postCode: "0000ZZ", houseNumber: 1, addition: "bis" })
       assert.include(addition.seen[0]?.url, "&number=1&extention=BIS")
+    }))
+})
+
+describe("request count", () => {
+  // The lookup and the calendar are separate calls from the Calendar (often in separate questions,
+  // with the cache between them), and the SDK keeps no state across calls: a cold question asks
+  // Irado twice for the same URL, once to find the address and once for its days. Pinned, so a
+  // change that adds a request (or starts sharing state) is seen.
+  it.effect("a cold lookup and calendar make exactly two requests, both for the same address URL", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([known])
+      const days = yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.entries[0], yield* Irado)
+        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        assert.isDefined(address)
+        return yield* collector.schedules({
+          addressId: address?.id ?? Address.AddressId.make("0000ZZ:1:"),
+          from: PlainDate.PlainDate.make("2026-12-14"),
+          to: PlainDate.PlainDate.make("2027-12-31")
+        })
+      }).pipe(Effect.provide(layer))
+      assert.isAbove(days.length, 0)
+      const urls = (yield* seen).map((s) => s.url)
+      assert.strictEqual(urls.length, 2)
+      assert.strictEqual(urls[0], urls[1])
     }))
 })
 
