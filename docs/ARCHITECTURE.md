@@ -299,5 +299,8 @@ Ranked, each its own PR:
    - oxlint now runs the same rules beside it (`scripts/oxlint/kliko.ts`, see "Exceptions to Effect-native code"). Reed was evaluated for this and not adopted: it is a pre-1.0 wrapper around oxlint, ast-grep and oxc, published only on pkg.pr.new, and it pulls a second, unpatched `effect`.
    - Once the two have agreed in CI for a while, delete check-rules, drop `// rules-allow:` from the exception form, and make `unbounded-body` follow the value's type instead of its name.
 3. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses within one isolate. It is worth doing only if traffic grows.
-4. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes. A positive "no calendar" marker would turn a markup change into an error rather than an empty answer. The nightly check covers it meanwhile.
+4. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes.
+   - Surveyed 14 December 2026 (counts in `packages/mijnafvalwijzer/VERIFICATION.md`): the 7 pages without a calendar carry no "no calendar" notice; the whole calendar block is left out. So there is no positive marker to require, and the reader is unchanged.
+   - What could be added: fail a page that has the calendar scaffolding (`month-sections`, `jaaroverzicht`) but no year sections. That catches a renamed anchor, not a removed block, and needs empty pages from collectors other than Cure first.
+   - Such pages are read to the 2,000,000-character cap (their first waste-guide anchor comes later). The nightly check covers drift meanwhile.
 5. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
