@@ -17,11 +17,10 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/rova.jsonl ...        # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { appendFileSync } from "node:fs"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
-import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
@@ -30,7 +29,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
 
@@ -46,56 +44,6 @@ const stackFor = (registry: Registry.Registry) =>
     Layer.provideMerge(http)
   )
 const stack = stackFor(Registry.registry)
-
-const AddressDocs = Schema.Struct({
-  response: Schema.Struct({
-    numFound: Schema.Number,
-    docs: Schema.Array(Schema.Struct({
-      postcode: Schema.optionalKey(Schema.String),
-      huisnummer: Schema.optionalKey(Schema.Number),
-      huisletter: Schema.optionalKey(Schema.String),
-      huisnummertoevoeging: Schema.optionalKey(Schema.String)
-    }))
-  })
-})
-
-const addressSearch = (code: string, rows: number, start: number) =>
-  HttpClientRequest.get(Pdok.BASE_URL).pipe(
-    HttpClientRequest.setUrlParams({
-      q: "*",
-      fq: ["type:adres", `gemeentecode:${code}`],
-      fl: "postcode,huisnummer,huisletter,huisnummertoevoeging",
-      rows: String(rows),
-      start: String(start)
-    })
-  )
-
-interface Sampled {
-  readonly input: Address.AddressInput
-  /** Whether the address has a house letter or addition: counted apart, never printed. */
-  readonly hasSuffix: boolean
-}
-
-/** One random address in the municipality, from PDOK. PDOK pages stop at 10,000. */
-const randomAddress = (code: string): Effect.Effect<Option.Option<Sampled>, unknown, HttpClient.HttpClient> =>
-  Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const read = (request: HttpClientRequest.HttpClientRequest) =>
-      Effect.flatMap(client.execute(request), HttpClientResponse.schemaBodyJson(AddressDocs))
-    const total = (yield* read(addressSearch(code, 0, 0))).response.numFound
-    const start = yield* Random.nextIntBetween(0, Math.min(total, 10_000))
-    const [doc] = (yield* read(addressSearch(code, 1, start))).response.docs
-    if (doc?.postcode === undefined || doc.huisnummer === undefined) return Option.none()
-    return Option.some({
-      input: {
-        postCode: doc.postcode,
-        houseNumber: doc.huisnummer,
-        houseLetter: doc.huisletter ?? "",
-        addition: doc.huisnummertoevoeging ?? ""
-      },
-      hasSuffix: doc.huisletter !== undefined || doc.huisnummertoevoeging !== undefined
-    })
-  })
 
 /** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
 type Outcome =
@@ -145,7 +93,7 @@ const publishedDays = (at: Calendar.Located, from: string, to: string) =>
     return Arr.dedupe(Arr.sort(Arr.filter(Arr.map(days, (d) => d.slice(0, 10)), (d) => d >= from && d <= to), Order.String))
   })
 
-const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>) =>
+const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -184,12 +132,11 @@ const sample = (code: string, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
-    const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
-      randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity)), { concurrency: 2 })
+    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity)), { concurrency: 2 })
     return {
       tried: outcomes.length,
-      withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
@@ -204,18 +151,15 @@ const sample = (code: string, samples: number) =>
     }
   })
 
-const samplesWanted = Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
-const report = (line: Record<string, unknown>) => {
-  const file = process.env["KLIKO_LIVE_REPORT"]
-  if (file !== undefined) appendFileSync(file, `${JSON.stringify({ entry: "rova", ...line })}\n`)
-}
+const report = (line: Record<string, unknown>) =>
+  LiveSample.report({ entry: "rova", ...line })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("ROVA: $municipality.name", ({ municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(municipality.code, yield* samplesWanted)
+      const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days ROVA publishes")
@@ -238,7 +182,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
         ...Registry.registry,
         served: [{ rovaId: upcoming.rovaId ?? 0, municipality: upcoming.municipality }]
       }
-      const tally = yield* sample(upcoming.municipality.code, yield* samplesWanted).pipe(Effect.provide(stackFor(candidate)))
+      const tally = yield* sample(upcoming.municipality.code, yield* LiveSample.samplesWanted).pipe(Effect.provide(stackFor(candidate)))
       report({ code: upcoming.municipality.code, due: upcoming.from, ...tally })
       // Always fails once due: the reminder to verify it and move it to `served`
       // (see .github/live-check.md), taking it off its old collector in the same change.
@@ -254,9 +198,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
     Effect.gen(function*() {
       const collector = toCollector(Registry.registry, yield* Rova)
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => municipality.code), (code) =>
-        randomAddress(code).pipe(
-          Effect.flatMap(Effect.fromOption),
-          Effect.retry({ times: 3 }),
+        LiveSample.someAddress({ code }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
           Effect.flatMap(collector.findAddresses),
           // Reduced to a tag first: a surprise success would otherwise print the address.
@@ -281,7 +223,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: ROVA's own answers", (
 
   it.live("a unit that does not exist is not confirmed", () =>
     Effect.gen(function*() {
-      const sampled = yield* randomAddress("0193").pipe(Effect.flatMap(Effect.fromOption), Effect.retry({ times: 3 })) // Zwolle
+      const sampled = yield* LiveSample.someAddress({ code: "0193" }) // Zwolle
       // No real address has the addition ZZ9: ROVA must not answer for it.
       const query = yield* Effect.orDie(
         Address.toQuery({ postCode: sampled.input.postCode, houseNumber: sampled.input.houseNumber, addition: "ZZ9" })

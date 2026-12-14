@@ -241,7 +241,15 @@ Each provider has a live test (`KLIKO_LIVE=1`). The test:
 - compares every home with the collector's own answer, read without the SDK's parsing code (an oracle);
 - logs counts only.
 
-The oracles stay separate per provider. Sharing parsing between the SDK and its oracle would make the test compare a function with itself. Only the address sampling could be shared, and it is not the logic under test.
+The oracles stay separate per provider. Sharing parsing between the SDK and its oracle would make the test compare a function with itself.
+
+Only the address sampling is shared, because it is not the logic under test. `@kliko/pdok/testing` (`packages/pdok/testing/LiveSample.ts`, outside `src`, so never in `dist` or the Worker) holds:
+
+- the PDOK draw: count the addresses in an area (a municipality, or a town or district through one more filter), then read one row at a random offset below PDOK's 10,000-row limit, two requests a draw;
+- `randomAddresses` (draws one after another, a failed one skipped), `someAddress` (draws again up to three times), `samplesWanted` (`KLIKO_LIVE_SAMPLES`, 4 by default) and `report` (one JSON line per call to `KLIKO_LIVE_REPORT`);
+- privacy: an address is returned, never logged, and a failed draw carries only the upstream error's tag.
+
+Everything else stays in each live test: the oracle, the outcomes and tallies, the strata (Amsterdam also draws from its own table), the report's leading keys, concurrency, pacing and time limits.
 
 The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
 
@@ -290,9 +298,6 @@ Ranked, each its own PR:
 2. **Lint rules through [reed](https://github.com/kndwin/reed).**
    - It would replace the regex `scripts/check-rules.ts` with AST lints (oxlint, ast-grep, visitors) whose examples test themselves.
    - Start pinned to a commit, with strict file kinds off, and run both side by side until they agree.
-3. **Shared live-test sampler.**
-   - The PDOK random-address sampler is copied into seven live tests, with per-provider differences (areas, strata).
-   - Share only the sampler, never an oracle, and verify with one live run per provider.
-4. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses within one isolate. It is worth doing only if traffic grows.
-5. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes. A positive "no calendar" marker would turn a markup change into an error rather than an empty answer. The nightly check covers it meanwhile.
-6. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
+3. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses within one isolate. It is worth doing only if traffic grows.
+4. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes. A positive "no calendar" marker would turn a markup change into an error rather than an empty answer. The nightly check covers it meanwhile.
+5. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.

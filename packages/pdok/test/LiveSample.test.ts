@@ -1,0 +1,226 @@
+/**
+ * The live tests' address sampler over an in-memory HttpClient that answers
+ * like PDOK's Locatieserver. No network; only the fake postcode 0000ZZ and
+ * "Teststraat, Testdorp".
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
+import * as ConfigProvider from "effect/ConfigProvider"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Logger from "effect/Logger"
+import * as Option from "effect/Option"
+import * as Random from "effect/Random"
+import * as Ref from "effect/Ref"
+import * as References from "effect/References"
+import { LiveSample } from "../testing/index.ts"
+
+type Doc = Record<string, unknown>
+
+/** A PDOK that holds `total` addresses, each row answered by `row`; records every URL asked. */
+const pdok = (total: number, row: (start: number) => Doc | undefined, status = 200) =>
+  Effect.gen(function*() {
+    const seen = yield* Ref.make<ReadonlyArray<URL>>([])
+    const client = HttpClient.make((request, url) =>
+      Effect.gen(function*() {
+        yield* Ref.update(seen, (all) => [...all, url])
+        const rows = Number(url.searchParams.get("rows"))
+        const start = Number(url.searchParams.get("start"))
+        const doc = rows === 0 ? undefined : row(start)
+        const body = JSON.stringify({ response: { numFound: total, start, docs: doc === undefined ? [] : [doc] } })
+        return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+      })
+    )
+    return { client, seen: Ref.get(seen) }
+  })
+
+const plain: Doc = { postcode: "0000ZZ", huisnummer: 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }
+
+describe("LiveSample.randomAddress", () => {
+  it.effect("counts first, then reads one row at a random offset within the area", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(25, () => plain)
+      const sampled = yield* LiveSample.randomAddress({ code: "9999", filter: `wijknaam:"Wijk 01 Test"` }).pipe(
+        Effect.provideService(HttpClient.HttpClient, client)
+      )
+      assert.deepStrictEqual(sampled, Option.some({
+        input: { postCode: "0000ZZ", houseNumber: 1, houseLetter: "", addition: "" },
+        hasSuffix: false
+      }))
+      const urls = yield* seen
+      assert.strictEqual(urls.length, 2, "two requests per draw, no more")
+      const [count, row] = urls
+      assert.deepStrictEqual(count?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", `wijknaam:"Wijk 01 Test"`])
+      assert.strictEqual(count?.searchParams.get("rows"), "0")
+      assert.strictEqual(row?.searchParams.get("rows"), "1")
+      assert.strictEqual(row?.searchParams.get("fl"), "postcode,huisnummer,huisletter,huisnummertoevoeging")
+      const start = Number(row?.searchParams.get("start"))
+      assert.isTrue(start >= 0 && start < 25, "the offset is a row that exists")
+    }))
+
+  it.effect("a municipality alone filters on its code; a town adds its name", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(3, () => plain)
+      yield* LiveSample.randomAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      yield* LiveSample.randomAddress(LiveSample.inTown("9999", "Testdorp")).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const [alone, , town] = yield* seen
+      assert.deepStrictEqual(alone?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999"])
+      assert.deepStrictEqual(town?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", `woonplaatsnaam:"Testdorp"`])
+    }))
+
+  it.effect("keeps a house letter and an addition, and marks the address as having one", () =>
+    Effect.gen(function*() {
+      const answers = [
+        { ...plain, huisletter: "A" },
+        { ...plain, huisnummertoevoeging: "2" },
+        { ...plain, huisletter: "B", huisnummertoevoeging: "bis" }
+      ]
+      const sampled = yield* Effect.forEach(answers, (doc) =>
+        Effect.flatMap(pdok(1, () => doc), ({ client }) =>
+          LiveSample.randomAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client))))
+      assert.deepStrictEqual(Arr.map(Arr.getSomes(sampled), (s) => [s.input.houseLetter, s.input.addition, s.hasSuffix]), [
+        ["A", "", true],
+        ["", "2", true],
+        ["B", "bis", true]
+      ])
+    }))
+
+  it.effect("an area without addresses is none, after one request", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(0, () => plain)
+      const sampled = yield* LiveSample.randomAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.isTrue(Option.isNone(sampled))
+      assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("a row without a postcode or number is none", () =>
+    Effect.gen(function*() {
+      const rows: ReadonlyArray<Doc> = [{ huisnummer: 1 }, { postcode: "0000ZZ" }]
+      const sampled = yield* Effect.forEach(rows, (doc) =>
+        Effect.flatMap(pdok(1, () => doc), ({ client }) =>
+          LiveSample.randomAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client))))
+      assert.isTrue(Arr.every(sampled, Option.isNone))
+    }))
+
+  it.effect("the offset stays below the total and below PDOK's 10,000-row limit", () =>
+    Effect.gen(function*() {
+      const starts = yield* Effect.forEach(Arr.range(1, 40), (seed) =>
+        Effect.gen(function*() {
+          const total = seed % 2 === 0 ? 1 : 50_000
+          const { client, seen } = yield* pdok(total, () => plain)
+          yield* LiveSample.randomAddress({ code: "9999" }).pipe(
+            Effect.provideService(HttpClient.HttpClient, client),
+            Random.withSeed(seed)
+          )
+          const [, row] = yield* seen
+          return { total, start: Number(row?.searchParams.get("start")) }
+        }))
+      assert.isTrue(Arr.every(starts, ({ total, start }) => start >= 0 && start < Math.min(total, LiveSample.MAX_START)))
+    }))
+})
+
+describe("LiveSample.randomAddresses", () => {
+  it.effect("draws the number of samples asked, one after another", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(100, () => plain)
+      const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 6).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.strictEqual(sampled.length, 6)
+      assert.strictEqual((yield* seen).length, 12, "two requests per sample")
+    }))
+
+  it.effect("skips a draw that fails or comes back empty", () =>
+    Effect.gen(function*() {
+      const { client } = yield* pdok(100, (start) => start % 2 === 0 ? plain : { huisnummer: 1 })
+      const failing = yield* pdok(100, () => plain, 500)
+      const some = yield* LiveSample.randomAddresses({ code: "9999" }, 20).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const none = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, failing.client))
+      assert.isTrue(some.length < 20 && Arr.every(some, (s) => s.input.postCode === "0000ZZ"))
+      assert.deepStrictEqual(none, [])
+      assert.strictEqual((yield* failing.seen).length, 3, "a failed draw is not asked again")
+    }).pipe(Random.withSeed("kliko")))
+})
+
+describe("LiveSample.someAddress", () => {
+  it.effect("draws again, at most three more times, and fails with a tag alone", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(5, () => ({ huisnummer: 1 }))
+      const exit = yield* LiveSample.someAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
+      assert.isTrue(Exit.isFailure(exit))
+      assert.strictEqual((yield* seen).length, 8, "four draws of two requests")
+      assert.deepStrictEqual(
+        Exit.isFailure(exit) ? Option.map(Cause.findErrorOption(exit.cause), (e) => [e._tag, e.reason]) : Option.none(),
+        Option.some(["SampleFailed", "NoAddress"])
+      )
+    }))
+})
+
+describe("LiveSample: privacy", () => {
+  it.effect("never logs an address, and a response it cannot read fails without quoting it", () =>
+    Effect.gen(function*() {
+      const logged: Array<string> = []
+      const recorder = Logger.make((options) => {
+        logged.push(JSON.stringify(options.message), Cause.pretty(options.cause))
+      })
+      // A row whose number is text: PDOK's answer cannot be read.
+      const broken = yield* pdok(5, () => ({ ...plain, huisnummer: "1 Teststraat 0000ZZ" }))
+      const good = yield* pdok(5, () => ({ ...plain, huisletter: "A" }))
+      const run = <A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>, client: HttpClient.HttpClient) =>
+        effect.pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.provideService(References.MinimumLogLevel, "All"),
+          Effect.provide(Logger.layer([recorder])),
+          Effect.exit
+        )
+      yield* run(LiveSample.randomAddresses({ code: "9999" }, 3), good.client)
+      const failed = yield* run(LiveSample.someAddress({ code: "9999" }), broken.client)
+      assert.isTrue(Exit.isFailure(failed))
+      const shown = Exit.isFailure(failed) ? Cause.pretty(failed.cause) : ""
+      assert.deepStrictEqual(
+        Exit.isFailure(failed) ? Option.map(Cause.findErrorOption(failed.cause), (e) => [e._tag, e.reason]) : Option.none(),
+        Option.some(["SampleFailed", "SchemaError"]),
+        "the failure is the upstream error's tag, nothing more"
+      )
+      for (const text of [shown, ...logged]) {
+        assert.notInclude(text, "0000ZZ")
+        assert.notInclude(text, "Teststraat")
+      }
+    }))
+})
+
+describe("LiveSample.samplesWanted and report", () => {
+  it.effect("reads KLIKO_LIVE_SAMPLES, 4 when unset", () =>
+    Effect.gen(function*() {
+      const unset = yield* LiveSample.samplesWanted.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({})))
+      const set = yield* LiveSample.samplesWanted.pipe(
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ KLIKO_LIVE_SAMPLES: "9" }))
+      )
+      assert.deepStrictEqual([unset, set], [4, 9])
+    }))
+
+  it("appends one JSON line per call to KLIKO_LIVE_REPORT, keys in the order given, and nothing when unset", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kliko-live-"))
+    const file = join(dir, "report.jsonl")
+    const before = process.env["KLIKO_LIVE_REPORT"]
+    try { // rules-allow: try (restores the environment)
+      delete process.env["KLIKO_LIVE_REPORT"]
+      LiveSample.report({ entry: "test", code: "9999", tried: 1 })
+      process.env["KLIKO_LIVE_REPORT"] = file
+      LiveSample.report({ entry: "test", code: "9999", tried: 2, failed: [] })
+      LiveSample.report({ tenant: "test", code: "9999", tried: 3 })
+      assert.strictEqual(
+        readFileSync(file, "utf8"),
+        `{"entry":"test","code":"9999","tried":2,"failed":[]}\n{"tenant":"test","code":"9999","tried":3}\n`
+      )
+    } finally {
+      if (before === undefined) delete process.env["KLIKO_LIVE_REPORT"]
+      else process.env["KLIKO_LIVE_REPORT"] = before
+      rmSync(dir, { recursive: true })
+    }
+  })
+})
