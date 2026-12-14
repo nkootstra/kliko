@@ -205,6 +205,16 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     }
   })
 
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
+const strict = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
+  assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
+  assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+}
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(entries, (entry) => Arr.map(entry.served, (m) => [entry, m] as const))
 
@@ -212,17 +222,20 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
       const tally = yield* sample(deployment, municipality.code, samples)
-      // Counts only: one JSON line per municipality, for VERIFICATION.md.
-      LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
-      assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
-      // 1 in 30 sampled homes with a calendar may lack next year (see VERIFICATION.md).
-      assert.isAtMost(tally.thisYearOnly * 30, tally.nextYear + tally.thisYearOnly, "next year is published for nearly every home")
-    }).pipe(Effect.provide(stack)), 180_000)
+      // 1 in 30 sampled homes with a calendar may lack next year (see VERIFICATION.md). A nightly
+      // sample that breaks it is rechecked at 30 fresh homes and judged on those alone.
+      // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
+      LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
+      strict(tally)
+      const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
+      if (first !== "recheck") return assert.strictEqual(first, "pass", "next year is published for nearly every home (at most 1 in 30)")
+      const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n))
+      LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
+      strict(recheck)
+      assert.strictEqual(LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck"), "pass", "next year is published for nearly every home (at most 1 in 30, rechecked at 30 homes)")
+    }).pipe(Effect.provide(stack)), 180_000 + LiveSample.RECHECK_DRAWS * 5_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

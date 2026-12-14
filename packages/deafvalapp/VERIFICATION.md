@@ -47,7 +47,7 @@ The same rule as Rd4, ROVA and Circulus, except that at most 1 in 30 homes may l
 
 - addresses resolve at the expected collector, never at another, and no lookup fails;
 - addresses with regular bins have pickups after January 2027;
-- at most 1 in 30 sampled homes, per municipality or stratum, has pickups in 2026 but none in 2027 (0 of 295 in the final run);
+- at most 1 in 30 sampled homes, per municipality or stratum, has pickups in 2026 but none in 2027 (0 of 295 in the final run; the nightly check rechecks at 30 fresh homes before failing on it, as for MijnAfvalwijzer: see its `VERIFICATION.md`);
 - every sampled home shows exactly the days and streams DeAfvalApp's own website shows. The oracle opens a session on `www.deafvalapp.nl` for each home (its own cookie jar), downloads the calendar file the site offers (`afvalkalender.ics`), reads it with its own parser and names each stream from its own table of the file's labels (not the SDK's code tables). The file lists days from today, so that is the window compared, through 31 December of the last year with December days in the file;
 - no unit with a letter or addition is shown without any day while its bare number has days ahead (the SDK answers such a unit "not found");
 - every code is mapped, or knowingly left as "check with your collector".

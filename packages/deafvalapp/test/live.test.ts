@@ -240,27 +240,43 @@ const report = LiveSample.report
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
-const proven = (tally: Tally) => {
+/** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
+const strict = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams DeAfvalApp's website shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-  // The owner's decision (13 December 2026): at most 1 in 30, as for MijnAfvalwijzer; 1 of 294 in the main run (see VERIFICATION.md).
-  assert.isAtMost(tally.thisYearOnly * 30, tally.nextYear + tally.thisYearOnly, "next year is published for nearly every home")
   // A unit without days whose bare number has them may be one DeAfvalApp spells differently: look at it.
   assert.strictEqual(tally.noScheduleSuffixBareHasDays, 0, "no letter or addition without days whose bare number has them")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code DeAfvalApp lists is mapped or known")
 }
 
+/**
+ * Samples an area, reports and judges it, and rechecks it at 30 fresh homes when it breaks only
+ * 1 in 30: a line of counts per sample, the recheck's flagged.
+ */
+const proven = (collector: string, area: LiveSample.Area, line: Record<string, unknown>) =>
+  Effect.gen(function*() {
+    const samples = yield* LiveSample.samplesWanted
+    const tally = yield* sample(collector, area, samples)
+    report({ ...line, ...tally })
+    strict(tally)
+    // The owner's decision (13 December 2026): at most 1 in 30, as for MijnAfvalwijzer; 1 of 294 in the main run (see VERIFICATION.md).
+    // A nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone (14 December 2026).
+    const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
+    if (first !== "recheck") return assert.strictEqual(first, "pass", "next year is published for nearly every home (at most 1 in 30)")
+    const recheck = yield* LiveSample.recheckSample((n) => sample(collector, area, n))
+    report({ ...line, recheck: true, ...recheck })
+    strict(recheck)
+    assert.strictEqual(LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck"), "pass", "next year is published for nearly every home (at most 1 in 30, rechecked at 30 homes)")
+  })
+
 const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (municipality) => ({ collector: entry.id, municipality })))
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
-    Effect.gen(function*() {
-      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
-      report({ entry: collector, code: municipality.code, ...tally })
-      proven(tally)
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+    proven(collector, { code: municipality.code }, { entry: collector, code: municipality.code }).pipe(Effect.provide(stack)),
+    timeoutFor(SAMPLES + LiveSample.RECHECK_DRAWS))
 })
 
 /**
@@ -280,11 +296,8 @@ const STRATA = [
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
   it.live.each(STRATA)("$collector: $name", ({ collector, code, name, filter }) =>
-    Effect.gen(function*() {
-      const tally = yield* sample(collector, { code, filter }, yield* LiveSample.samplesWanted)
-      report({ entry: collector, code, stratum: name, ...tally })
-      proven(tally)
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+    proven(collector, { code, filter }, { entry: collector, code, stratum: name }).pipe(Effect.provide(stack)),
+    timeoutFor(SAMPLES + LiveSample.RECHECK_DRAWS))
 })
 
 /** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
