@@ -234,6 +234,7 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | Alphen aan den Rijn | `busje` "Mobiele Milieu straat" | `MOBILE_DROP_OFF` | A truck in Benthuizen each first Friday where residents bring small bulky waste |
 | Cranendonck | "Papier door <club> om <time>" | `PAPER` (title rule) | Paper collected at the door in the resident's area from that time |
 | Geertruidenberg | `geertruidenberg-repairshop` "Repair Café" | `SKIP` | A repair café, not a collection |
+| Geertruidenberg | `geertruidenberg-rest` "Restafval" | `GREY` | Homes in the outskirts have their own grey-lid bin, put out at the street and emptied every four weeks; in town residents use underground containers, and the stream has no dates there (added 14 December 2026, see below) |
 | Ôffalkalinder | "Oud papier huis aan huis …" | `PAPER` (title rule) | Put paper out at the street on the day |
 | Ôffalkalinder | "Oud papier brengcontainer …" | `MOBILE_DROP_OFF` (title rule) | A container residents bring paper to on the listed days |
 | Peel en Maas | `gpem-kca` "KCA" | `MOBILE_DROP_OFF` | Chemical waste goes to the milieupark or the chemokar |
@@ -286,3 +287,16 @@ An earlier run of 30 homes against Dar's API directly (closed PR #38) agreed: 20
 | Tried | Next year | This year only | No schedule | Elsewhere | Not found | Failed | Same days as Dar | Pickups this year | Last pickup |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 29 | 23 | 0 | 6 | 0 | 0 | 0 | 29 of 29 | 0 | 2027-12-20 to 2027-12-28 |
+
+## Geertruidenberg's residual waste, mapped 14 December 2026
+
+The nightly live check of 13 December 2026 failed on Geertruidenberg (0779) with one unmapped dated stream, "Restafval" under the icon `Geertruidenberg-Rest`. Every home lists the stream, but few have dates for it, so a run of 6 or 8 homes usually misses it. In a count of random PDOK addresses (counts only):
+
+| Asked | Resolved at Geertruidenberg | Restafval with dates | Restafval days in 2027, each | Gaps between days |
+| --- | --- | --- | --- | --- |
+| 37 | 37 | 1 | not measured | not measured |
+| 81 | 81 | 4 | 13 | 28 days, every gap |
+
+The stream's own text says why: in town residents bring residual waste to underground containers with their pass, any time, and those homes have no dates; in the outskirts a home has its own 240-litre bin with a grey lid, put out at the street, and "Het gehele jaar zamelen wij het restafval één keer per vier weken in". Dates exist only where that bin does, and they run every four weeks, so the icon maps to `GREY`. Alphen aan den Rijn's "Restafval" stays unmapped: its dates sit under the underground-container icon, and its text covers both.
+
+After the change the live test passed with `KLIKO_LIVE_SAMPLES=30`: 29 tried, 24 with pickups after January 2027, 0 stopping in January, 5 without regular pickups, 0 elsewhere, 0 not found, 0 failed, 0 unknown types, and 29 of 29 showing exactly the days the deployment publishes. The last regular pickup falls between 10 and 31 December 2027.
