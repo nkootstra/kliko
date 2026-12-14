@@ -19,21 +19,18 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/circulus.jsonl ...       # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { appendFileSync } from "node:fs"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
-import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import type * as Cookies from "effect/http/Cookies"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
-import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import * as Random from "effect/Random"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Circulus, Registry, toCollector } from "../src/index.ts"
@@ -47,56 +44,6 @@ const stack = Calendar.layer(Effect.map(Effect.service(Circulus), (api) => Arr.o
   Layer.provideMerge(sdk),
   Layer.provideMerge(http)
 )
-
-const AddressDocs = Schema.Struct({
-  response: Schema.Struct({
-    numFound: Schema.Number,
-    docs: Schema.Array(Schema.Struct({
-      postcode: Schema.optionalKey(Schema.String),
-      huisnummer: Schema.optionalKey(Schema.Number),
-      huisletter: Schema.optionalKey(Schema.String),
-      huisnummertoevoeging: Schema.optionalKey(Schema.String)
-    }))
-  })
-})
-
-const addressSearch = (code: string, rows: number, start: number) =>
-  HttpClientRequest.get(Pdok.BASE_URL).pipe(
-    HttpClientRequest.setUrlParams({
-      q: "*",
-      fq: ["type:adres", `gemeentecode:${code}`],
-      fl: "postcode,huisnummer,huisletter,huisnummertoevoeging",
-      rows: String(rows),
-      start: String(start)
-    })
-  )
-
-interface Sampled {
-  readonly input: Address.AddressInput
-  /** Whether the address has a house letter or addition: counted apart, never printed. */
-  readonly hasSuffix: boolean
-}
-
-/** One random address in the municipality, from PDOK. PDOK pages stop at 10,000. */
-const randomAddress = (code: string): Effect.Effect<Option.Option<Sampled>, unknown, HttpClient.HttpClient> =>
-  Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const read = (request: HttpClientRequest.HttpClientRequest) =>
-      Effect.flatMap(client.execute(request), HttpClientResponse.schemaBodyJson(AddressDocs))
-    const total = (yield* read(addressSearch(code, 0, 0))).response.numFound
-    const start = yield* Random.nextIntBetween(0, Math.min(total, 10_000))
-    const [doc] = (yield* read(addressSearch(code, 1, start))).response.docs
-    if (doc?.postcode === undefined || doc.huisnummer === undefined) return Option.none()
-    return Option.some({
-      input: {
-        postCode: doc.postcode,
-        houseNumber: doc.huisnummer,
-        houseLetter: doc.huisletter ?? "",
-        addition: doc.huisnummertoevoeging ?? ""
-      },
-      hasSuffix: doc.huisletter !== undefined || doc.huisnummertoevoeging !== undefined
-    })
-  })
 
 type Outcome =
   | "nextYear" // resolved at Circulus; container pickups after January next year
@@ -189,7 +136,7 @@ const exportedDays = (id: string, from: string, to: string) =>
     return Arr.dedupe(Arr.sort(Arr.filter(events, (e) => (e.split("|")[1] ?? "") >= from && (e.split("|")[1] ?? "") <= to), Order.String))
   })
 
-const classify = (sampled: Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>, api: Circulus["Service"]) =>
+const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>, api: Circulus["Service"]) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -245,12 +192,11 @@ const sample = (code: string, samples: number) =>
     const fidelity: Array<string> = []
     const unmatched: Array<string> = []
     const api = yield* Circulus
-    const sampled = yield* Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
-      randomAddress(c).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-    const outcomes = yield* Effect.forEach(Arr.getSomes(sampled), (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, api)), { concurrency: 2 })
+    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, api)), { concurrency: 2 })
     return {
       tried: outcomes.length,
-      withSuffix: Arr.filter(Arr.getSomes(sampled), (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
@@ -266,17 +212,14 @@ const sample = (code: string, samples: number) =>
     }
   })
 
-const samplesWanted = Config.Int("KLIKO_LIVE_SAMPLES").pipe(Config.withDefault(4))
 
-const report = (line: Record<string, unknown>) => {
-  const file = process.env["KLIKO_LIVE_REPORT"]
-  if (file !== undefined) appendFileSync(file, `${JSON.stringify({ entry: "circulus", ...line })}\n`)
-}
+const report = (line: Record<string, unknown>) =>
+  LiveSample.report({ entry: "circulus", ...line })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("Circulus: $municipality.name", ({ municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(municipality.code, yield* samplesWanted)
+      const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days, under the names, Circulus exports")
@@ -300,7 +243,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Circulus's own answers
 
   it.live("a unit that does not exist is not confirmed", () =>
     Effect.gen(function*() {
-      const sampled = yield* randomAddress("0200").pipe(Effect.flatMap(Effect.fromOption), Effect.retry({ times: 3 })) // Apeldoorn
+      const sampled = yield* LiveSample.someAddress({ code: "0200" }) // Apeldoorn
       // No real address has the addition ZZ9: Circulus must not answer for it.
       const query = yield* Effect.orDie(
         Address.toQuery({ postCode: sampled.input.postCode, houseNumber: sampled.input.houseNumber, addition: "ZZ9" })
