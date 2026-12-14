@@ -1,0 +1,91 @@
+/**
+ * How many times one tool call reaches KV, over the real wire protocol and
+ * the production wiring (sealed cache, every collector). Each KV read is a
+ * network round trip in the Worker, so these counts are a latency budget:
+ * the test fails when a change adds one.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Context from "effect/Context"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
+import * as Ref from "effect/Ref"
+import { TestClock } from "effect/testing"
+import { calendarWith, connect, serve } from "./harness.ts"
+
+const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+
+interface Counts {
+  readonly reads: number
+  readonly writes: number
+}
+
+/** An in-memory KV that counts its reads and writes. */
+const countingStore = Effect.gen(function*() {
+  const counts = yield* Ref.make<Counts>({ reads: 0, writes: 0 })
+  const inner = Context.get(yield* Layer.build(KeyValueStore.layerMemory), KeyValueStore.KeyValueStore)
+  const store = KeyValueStore.KeyValueStore.of({
+    ...inner,
+    get: (key) => Effect.andThen(Ref.update(counts, (c) => ({ ...c, reads: c.reads + 1 })), inner.get(key)),
+    set: (key, value) => Effect.andThen(Ref.update(counts, (c) => ({ ...c, writes: c.writes + 1 })), inner.set(key, value))
+  })
+  const take = Ref.getAndSet(counts, { reads: 0, writes: 0 })
+  return { layer: Layer.succeed(KeyValueStore.KeyValueStore, store), take }
+})
+
+const address = { postcode: "0000ZZ", house_number: 1 }
+
+/** Every tool, with the arguments it needs besides the address. */
+const TOOLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+  ["lookup_address", {}],
+  ["get_upcoming_pickups", { days: 14 }],
+  ["get_next_pickup", {}],
+  ["get_pickups_on_date", { date: "2027-01-02" }],
+  ["get_pickup_calendar", { months: 3 }],
+  ["get_bins_to_put_out", {}]
+]
+
+/** KV reads and writes per call: the first ever (nothing cached) and once the cache holds the address. */
+const BUDGET: Readonly<Record<string, { readonly cold: Counts; readonly warm: Counts }>> = {
+  lookup_address: { cold: { reads: 2, writes: 2 }, warm: { reads: 2, writes: 0 } },
+  get_upcoming_pickups: { cold: { reads: 3, writes: 3 }, warm: { reads: 3, writes: 0 } },
+  get_next_pickup: { cold: { reads: 3, writes: 3 }, warm: { reads: 3, writes: 0 } },
+  get_pickups_on_date: { cold: { reads: 3, writes: 3 }, warm: { reads: 3, writes: 0 } },
+  get_pickup_calendar: { cold: { reads: 3, writes: 3 }, warm: { reads: 3, writes: 0 } },
+  get_bins_to_put_out: { cold: { reads: 3, writes: 3 }, warm: { reads: 3, writes: 0 } }
+}
+
+describe("KV round trips per tool call", () => {
+  for (const [name, args] of TOOLS) {
+    it.effect(`${name} stays within its budget`, () =>
+      Effect.gen(function*() {
+        yield* at("2026-12-10T12:00:00Z")
+        const kv = yield* countingStore
+        const client = yield* connect(yield* serve({ calendar: calendarWith({ store: kv.layer }) }))
+        const tool = (yield* client.listTools()).find((t) => t.name === name)!
+        const ask = Effect.gen(function*() {
+          const result = yield* client.callTool({ tool, arguments: { ...address, ...args } })
+          assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+          return yield* kv.take
+        })
+        const cold = yield* ask
+        const warm = yield* ask
+        assert.deepStrictEqual({ cold, warm }, BUDGET[name])
+      }).pipe(Effect.scoped))
+  }
+
+  it.effect("keeps nothing between calls: 13 hours later the schedule window is fetched again", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const kv = yield* countingStore
+      const client = yield* connect(yield* serve({ calendar: calendarWith({ store: kv.layer }) }))
+      const tool = (yield* client.listTools()).find((t) => t.name === "get_upcoming_pickups")!
+      const ask = Effect.andThen(client.callTool({ tool, arguments: { ...address, days: 14 } }), kv.take)
+      yield* ask
+      assert.deepStrictEqual(yield* ask, { reads: 3, writes: 0 })
+      yield* TestClock.adjust("13 hours")
+      // The locator and address entries are fresh for 30 days; only the window is refetched and written.
+      assert.deepStrictEqual(yield* ask, { reads: 3, writes: 1 })
+    }).pipe(Effect.scoped))
+})

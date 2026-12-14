@@ -71,13 +71,21 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
         )
     })
 
+    // Cache writes finish after the answer is sent, kept alive by the event's waitUntil. Outside an
+    // event (which should not happen) the write runs inline: a write is never lost to a hand-off.
+    const defer = (write: Effect.Effect<void>) =>
+      inRuntime(Cloudflare.waitUntil(write)).pipe(
+        Effect.catchDefect(() =>
+          Effect.andThen(Effect.logWarning("ResponseCache: could not defer a write; writing inline"), write))
+      )
+
     // Every collector Kliko knows (see Collectors.ts), less any platform switched off
     // (KLIKO_DISABLED_PROVIDERS); PDOK says which municipality a postcode is in, and
     // only the collector serving it is asked.
     const Answers = Calendar.layer(Collectors.enabled(disabled)).pipe(
       Layer.provide(Collectors.sdks),
       Layer.provide(Pdok.layer()),
-      Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret })),
+      Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret, defer })),
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )

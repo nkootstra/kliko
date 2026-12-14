@@ -6,6 +6,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
+import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -13,6 +14,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
@@ -528,6 +530,89 @@ describe("ResponseCache for the locator", () => {
       yield* at("2027-01-20T12:00:00Z") // 41 days: past 30 + 7, too old to serve
       const error = yield* Effect.flip(withRegister(locator, resolveHome, store))
       assert.strictEqual(error._tag, "LocatorUnavailable")
+    }).pipe(Effect.scoped))
+})
+
+describe("ResponseCache within one request", () => {
+  /**
+   * One cached Calendar, built once like the Worker's, over an in-memory store that counts its reads and
+   * writes; with `deferWrites`, writes queue until drained.
+   */
+  const setup = (options: { readonly deferWrites?: boolean } = {}) => Effect.gen(function*() {
+    const reads = yield* Ref.make(0)
+    const writes = yield* Ref.make(0)
+    const queued = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([])
+    const inner = yield* Effect.map(Layer.build(KVS.layerMemory), (context) => Context.get(context, KVS.KeyValueStore))
+    const store = KVS.KeyValueStore.of({
+      ...inner,
+      get: (key) => Effect.andThen(Ref.update(reads, (n) => n + 1), inner.get(key)),
+      set: (key, value) => Effect.andThen(Ref.update(writes, (n) => n + 1), inner.set(key, value))
+    })
+    const fake = yield* Testing.makeFake()
+    const calendar = yield* Layer.build(
+      Calendar.layerOf(fake).pipe(
+        Layer.provide(ResponseCache.layer({
+          secret,
+          ...(options.deferWrites === true
+            ? { defer: (write: Effect.Effect<void>) => Ref.update(queued, (all) => [...all, write]) }
+            : {})
+        })),
+        Layer.provide(Testing.layerLocator()),
+        Layer.provide(Layer.succeed(KVS.KeyValueStore, store))
+      )
+    )
+    const run = <A, E>(body: Effect.Effect<A, E, Calendar.Calendar>) => Effect.provide(body, calendar)
+    const drain = Effect.flatMap(Ref.getAndSet(queued, []), (all) => Effect.all(all, { discard: true }))
+    const counts = Effect.all({ reads: Ref.getAndSet(reads, 0), writes: Ref.getAndSet(writes, 0), upstream: fake.calls })
+    return { run, drain, counts, queued }
+  })
+
+  /** Everything a tool asks about one address: its pickups, how far they are known, and what is undated. */
+  const everything = Effect.gen(function*() {
+    const { calendar, home } = yield* ask
+    const upcoming = yield* calendar.upcoming(home, { days: 14 })
+    const knownUntil = yield* calendar.knownUntil(home)
+    const unresolved = yield* calendar.unresolved(home)
+    const onNewYear = yield* calendar.on(home, PlainDate.PlainDate.make("2027-01-02"))
+    const next = yield* calendar.next(home)
+    return { upcoming, knownUntil, unresolved, onNewYear, next }
+  })
+
+  it.effect("reads an address's schedule window once per request", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { run, counts } = yield* setup()
+      const outside = yield* run(everything)
+      // Outside a request every question reads the store: the locator, the address and the window five times.
+      assert.deepStrictEqual(yield* counts, { reads: 7, writes: 3, upstream: { findAddresses: 1, schedules: 1 } })
+      const inside = yield* run(ResponseCache.perRequest(everything))
+      assert.deepStrictEqual(inside, outside)
+      assert.deepStrictEqual(yield* counts, { reads: 3, writes: 0, upstream: { findAddresses: 1, schedules: 1 } })
+    }).pipe(Effect.scoped))
+
+  it.effect("forgets the window when the request ends, so the 12-hour freshness still holds", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const { run, counts } = yield* setup()
+      yield* run(ResponseCache.perRequest(everything))
+      yield* TestClock.adjust("13 hours")
+      yield* run(ResponseCache.perRequest(everything))
+      assert.strictEqual((yield* counts).upstream.schedules, 2)
+    }).pipe(Effect.scoped))
+
+  it.effect("answers before its writes land, asks the collector once meanwhile, and the next request hits", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { run, drain, counts, queued } = yield* setup({ deferWrites: true })
+      const first = yield* run(ResponseCache.perRequest(everything))
+      assert.strictEqual((yield* Ref.get(queued)).length, 3, "the locator, address and schedule writes wait")
+      assert.deepStrictEqual(yield* counts, { reads: 3, writes: 0, upstream: { findAddresses: 1, schedules: 1 } })
+      yield* drain
+      assert.strictEqual((yield* counts).writes, 3)
+      const second = yield* run(ResponseCache.perRequest(everything))
+      assert.deepStrictEqual(second, first)
+      assert.deepStrictEqual(yield* counts, { reads: 3, writes: 0, upstream: { findAddresses: 1, schedules: 1 } })
+      assert.strictEqual((yield* Ref.get(queued)).length, 0, "a hit writes nothing")
     }).pipe(Effect.scoped))
 })
 
