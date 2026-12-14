@@ -224,3 +224,74 @@ describe("LiveSample.samplesWanted and report", () => {
     }
   })
 })
+
+describe("nextYearVerdict: the 1 in 30 tolerance, rechecked before failing", () => {
+  /** `thisYearOnly` of `homes` homes with a calendar, as many asked for. */
+  const of = (thisYearOnly: number, homes: number) => ({ asked: homes, nextYear: homes - thisYearOnly, thisYearOnly })
+
+  it("passes a nightly sample with no home lacking next year", () => {
+    assert.strictEqual(LiveSample.nextYearVerdict(of(0, 6), "first"), "pass")
+  })
+
+  it("rechecks a nightly sample with one such home, and passes one in 30 there", () => {
+    assert.strictEqual(LiveSample.nextYearVerdict(of(1, 6), "first"), "recheck")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(1, 30), "recheck"), "pass")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(1, 38), "recheck"), "pass")
+  })
+
+  it("fails when the recheck breaks the limit too", () => {
+    assert.strictEqual(LiveSample.nextYearVerdict(of(2, 30), "recheck"), "fail")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(6, 6), "first"), "recheck")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(2, 40), "recheck"), "fail")
+  })
+
+  it("fails a recheck with fewer than 30 homes to judge, never passes it on too little", () => {
+    assert.strictEqual(LiveSample.nextYearVerdict(of(1, 29), "recheck"), "tooFew")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(0, 29), "recheck"), "tooFew")
+    assert.strictEqual(LiveSample.nextYearVerdict({ asked: 40, nextYear: 0, thisYearOnly: 0 }, "recheck"), "tooFew")
+  })
+
+  it("gives a proof run of 30 or more no second chance", () => {
+    assert.strictEqual(LiveSample.nextYearVerdict(of(1, 30), "first"), "pass")
+    assert.strictEqual(LiveSample.nextYearVerdict(of(2, 30), "first"), "fail")
+    // Asked counts the addresses asked for: an empty draw or a home without kerbside pickups doesn't earn a recheck.
+    assert.strictEqual(LiveSample.nextYearVerdict({ asked: 30, nextYear: 20, thisYearOnly: 1 }, "first"), "fail")
+  })
+})
+
+describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
+  /** A sample of `n` addresses of which `homes` have a calendar, one lacking next year; records each round's size. */
+  const drawing = (homesPerRound: number) =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make<ReadonlyArray<number>>([])
+      const draw = (n: number) =>
+        Ref.update(asked, (all) => [...all, n]).pipe(Effect.as({ tried: n, nextYear: homesPerRound, thisYearOnly: 0, failed: [`failed:round${n}`] }))
+      return { draw, asked: Ref.get(asked) }
+    })
+
+  it.effect("stops after one round when it holds 30 homes", () =>
+    Effect.gen(function*() {
+      const { draw, asked } = yield* drawing(30)
+      const tally = yield* LiveSample.recheckSample(draw)
+      assert.deepStrictEqual(yield* asked, [30])
+      assert.strictEqual(tally.nextYear, 30)
+    }))
+
+  it.effect("draws again where half the addresses have no calendar, adding counts and joining lists", () =>
+    Effect.gen(function*() {
+      const { draw, asked } = yield* drawing(15)
+      const tally = yield* LiveSample.recheckSample(draw)
+      assert.deepStrictEqual(yield* asked, [30, 30])
+      assert.deepStrictEqual(tally, { tried: 60, nextYear: 30, thisYearOnly: 0, failed: ["failed:round30", "failed:round30"] })
+      assert.strictEqual(LiveSample.nextYearVerdict({ asked: 60, ...tally }, "recheck"), "pass")
+    }))
+
+  it.effect("stops at 90 addresses, and too few homes then fails", () =>
+    Effect.gen(function*() {
+      const { draw, asked } = yield* drawing(5)
+      const tally = yield* LiveSample.recheckSample(draw)
+      assert.deepStrictEqual(yield* asked, [30, 30, 30])
+      assert.strictEqual(LiveSample.RECHECK_DRAWS, 90)
+      assert.strictEqual(LiveSample.nextYearVerdict({ asked: 90, ...tally }, "recheck"), "tooFew")
+    }))
+})

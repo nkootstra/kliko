@@ -133,3 +133,81 @@ export const report = (line: Record<string, unknown>): void => {
   const file = process.env["KLIKO_LIVE_REPORT"]
   if (file !== undefined) appendFileSync(file, `${JSON.stringify(line)}\n`)
 }
+
+/**
+ * The tolerant rule for next year's calendar (MijnAfvalwijzer, DeAfvalApp; the
+ * owner's decisions): at most 1 in 30 sampled homes with a calendar may have
+ * pickups this year but none next year.
+ */
+export const TOLERANCE = 30
+
+/** Homes a recheck must judge: the tolerance needs 30 to allow one. */
+export const RECHECK_HOMES = TOLERANCE
+
+/**
+ * A recheck draws `RECHECK_HOMES` addresses at a time, up to `RECHECK_ROUNDS`
+ * times, until it has `RECHECK_HOMES` homes with a calendar: a draw can come
+ * back empty, and a home without kerbside pickups (a shop, a container block)
+ * has no calendar to judge. In some municipalities only half the addresses do.
+ */
+export const RECHECK_ROUNDS = 3
+
+/** The most addresses a recheck draws, for the live tests' time limits. */
+export const RECHECK_DRAWS = RECHECK_HOMES * RECHECK_ROUNDS
+
+/** Counts a verdict reads: addresses asked for (`KLIKO_LIVE_SAMPLES`), homes with next year, homes with this year only. */
+export interface NextYearCounts {
+  readonly asked: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+}
+
+/**
+ * - `pass`: within 1 in 30.
+ * - `recheck`: a nightly sample (fewer than 30 asked for) breaks it: judge a fresh sample from `recheckSample`.
+ * - `fail`: a sample of 30 or more breaks it, or the recheck does.
+ * - `tooFew`: the recheck found fewer than `RECHECK_HOMES` homes with a calendar in `RECHECK_DRAWS` addresses: not enough to judge, so it fails.
+ */
+export type Verdict = "pass" | "recheck" | "fail" | "tooFew"
+
+/**
+ * The owner's decision (14 December 2026): recheck before failing. A nightly
+ * sample of six homes breaks 1 in 30 with a single home, so a first sample that
+ * breaks it earns one recheck at 30 homes, judged on the recheck alone: the
+ * first sample is rechecked because it broke the limit, so counting it again
+ * would judge the luck that triggered the recheck. A first sample of 30 or more
+ * asked for (a proof run, even if a draw came back empty) gets no second chance, and a recheck is never rechecked.
+ */
+export const nextYearVerdict = (counts: NextYearCounts, stage: "first" | "recheck"): Verdict => {
+  const homes = counts.nextYear + counts.thisYearOnly
+  const within = counts.thisYearOnly * TOLERANCE <= homes
+  if (stage === "recheck") return homes < RECHECK_HOMES ? "tooFew" : within ? "pass" : "fail"
+  return within ? "pass" : counts.asked < RECHECK_HOMES ? "recheck" : "fail"
+}
+
+/** A live test's tally: counts, and lists of tags or fixed wording. */
+export interface Tally {
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly [key: string]: number | ReadonlyArray<string>
+}
+
+/** Two tallies of one area as one: counts add up, lists are joined. */
+const combine = <T extends Tally>(a: T, b: T): T =>
+  // Both tallies come from the same `sample`, so they have the same keys and kinds.
+  Object.fromEntries(Object.entries(a).map(([key, value]) => {
+    const more = b[key]
+    return [key, typeof value === "number" ? value + (typeof more === "number" ? more : 0) : [...value, ...(Array.isArray(more) ? more : [])]]
+  })) as T
+
+/**
+ * The recheck's fresh sample: `draw(RECHECK_HOMES)` again, combined, until it
+ * holds `RECHECK_HOMES` homes with a calendar or `RECHECK_ROUNDS` rounds ran.
+ */
+export const recheckSample = <T extends Tally, E, R>(draw: (samples: number) => Effect.Effect<T, E, R>): Effect.Effect<T, E, R> => {
+  const round = (sofar: T, rounds: number): Effect.Effect<T, E, R> =>
+    rounds >= RECHECK_ROUNDS || sofar.nextYear + sofar.thisYearOnly >= RECHECK_HOMES
+      ? Effect.succeed(sofar)
+      : Effect.flatMap(draw(RECHECK_HOMES), (more) => round(combine(sofar, more), rounds + 1))
+  return Effect.flatMap(draw(RECHECK_HOMES), (first) => round(first, 1))
+}

@@ -274,10 +274,11 @@ Each provider has a live test (`KLIKO_LIVE=1`). The test:
 
 The oracles stay separate per provider. Sharing parsing between the SDK and its oracle would make the test compare a function with itself.
 
-Only the address sampling is shared, because it is not the logic under test. `@kliko/pdok/testing` (`packages/pdok/testing/LiveSample.ts`, outside `src`, so never in `dist` or the Worker) holds:
+Only the address sampling and the tolerance verdict are shared, because neither is the logic under test. `@kliko/pdok/testing` (`packages/pdok/testing/LiveSample.ts`, outside `src`, so never in `dist` or the Worker) holds:
 
 - the PDOK draw: count the addresses in an area (a municipality, or a town or district through one more filter), then read one row at a random offset below PDOK's 10,000-row limit, two requests a draw;
 - `randomAddresses` (draws one after another, a failed one skipped), `someAddress` (draws again up to three times), `samplesWanted` (`KLIKO_LIVE_SAMPLES`, 4 by default) and `report` (one JSON line per call to `KLIKO_LIVE_REPORT`);
+- `nextYearVerdict`, the tolerant rule (at most 1 in 30 homes without next year's calendar, MijnAfvalwijzer and DeAfvalApp): a nightly sample of six would break it with a single home, so a sample under 30 that breaks it earns one recheck: `recheckSample` draws fresh addresses 30 at a time, up to 90, until it holds 30 homes with a calendar, and the verdict judges those alone, failing when it holds fewer. Every other assertion fails at once, on both samples;
 - privacy: an address is returned, never logged, and a failed draw carries only the upstream error's tag.
 
 A served entry whose first day is still ahead is checked through the real stack when no other collector of the platform serves the municipality: the `Calendar` resolves its addresses at the starting collector, and days are compared from `Testing.firstAsked(window, today)`. When another collector of the platform serves it until then, the real stack resolves there ("elsewhere"), so the entry is checked against its collector alone (with its start, as the `Calendar` answers a start with no collector before it); its report line carries `preview: true`, and that run checks the new collector's data, not the routing, which the `Calendar`'s own tests cover.

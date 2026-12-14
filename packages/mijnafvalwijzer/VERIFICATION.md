@@ -14,6 +14,8 @@ Only mapped bins count as regular. Christmas trees, branches, textile, drop-off 
 
 **Why 1 in 30, not zero.** Across the platform, MijnAfvalwijzer leaves about 1 in 200 households without next year's calendar in December (7 of 1,396 sampled homes in served municipalities, spread over many municipalities). A zero rule would exclude more municipalities the more you sample. The owner chose to allow rare gaps (December 2026). Such a household sees its calendar end in December, and `calendar_known_until` says so: never a wrong date. Municipalities with more than 1 in 30 are excluded.
 
+**The nightly check rechecks before failing** (the owner's decision, 14 December 2026). Its six homes per municipality break 1 in 30 with a single home, so a nightly sample that breaks it is asked again about fresh addresses, 30 at a time and up to 90, until 30 of them have a calendar, and judged on those alone: it fails only if 90 addresses hold fewer than 30 homes with a calendar, or more than 1 in 30 of them lack next year. Every round counts: a second round is drawn because the first had too few homes, not because of what they showed. Every other rule fails at once, on both samples. A sample of 30 or more, as in a proof run, gets no recheck. The decision is `LiveSample.nextYearVerdict` and the recheck `LiveSample.recheckSample`, in `packages/pdok/testing`, and the summary shows the recheck's counts as a row of its own, marked "(recheck)".
+
 **Detection limit.** With 30 to 80 samples per municipality, a problem affecting fewer than about 1 in 20 addresses may go unseen. The live test is the canary: run it before relying on a municipality for a new year.
 
 ## How it was checked

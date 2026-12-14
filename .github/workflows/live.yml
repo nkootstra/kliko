@@ -9,6 +9,10 @@
 # secret is AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
 # expiry date, never printed); KLIKO_LIVE_POSTCODE (a personal address) is never set.
 #
+# Six homes per municipality. Where at most 1 in 30 homes may lack next year's
+# calendar (MijnAfvalwijzer, DeAfvalApp), a sample that breaks it is rechecked in
+# the same test at 30 fresh homes and judged on those; its counts get a "(recheck)" row.
+#
 # A failing run opens (or updates) one issue labelled `live-check`, for a person
 # or a bot to pick up; `.github/live-check.md` is the brief. A passing run
 # closes it.

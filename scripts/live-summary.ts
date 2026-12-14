@@ -44,20 +44,25 @@ if (reports.length > 0) {
     // A flaky lookup failed once and answered when asked again: listed, but it doesn't fail the run.
     // differentDays: homes where Kliko's days differ from the collector's own (counts only).
     const failures = ["failed", "flaky", "differentDays"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))).join(", ")
-    out.push(`| ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""} | ${String(r["code"] ?? "")} | ${count(r, "tried")} | ${count(r, "nextYear") || count(r, "dated")} | ${count(r, "thisYearOnly")} | ${count(r, "noSchedule")} | ${notFound} | ${count(r, "elsewhere")} | ${failures} |`)
+    // A tolerant municipality whose nightly sample broke 1 in 30 was asked again about fresh homes
+    // and judged on those alone (LiveSample.nextYearVerdict): its own row, after the first.
+    const recheck = r["recheck"] === true ? " (recheck)" : ""
+    out.push(`| ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}${recheck} | ${String(r["code"] ?? "")} | ${count(r, "tried")} | ${count(r, "nextYear") || count(r, "dated")} | ${count(r, "thisYearOnly")} | ${count(r, "noSchedule")} | ${notFound} | ${count(r, "elsewhere")} | ${failures} |`)
   }
 }
-const unmapped = new Map<string, number>()
+// Municipalities per label: a recheck's line is the same municipality, so it is counted once.
+const unmapped = new Map<string, Set<string>>()
 for (const r of reports) {
   const labels = [...(Array.isArray(r["unknownPairs"]) ? r["unknownPairs"] : []), ...(Array.isArray(r["unknownTypes"]) ? r["unknownTypes"] : [])]
+  const where = `${String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?")}:${String(r["code"] ?? "")}:${String(r["stratum"] ?? "")}`
   for (const pair of labels) {
-    unmapped.set(String(pair), (unmapped.get(String(pair)) ?? 0) + 1)
+    unmapped.set(String(pair), (unmapped.get(String(pair)) ?? new Set<string>()).add(where))
   }
 }
 if (unmapped.size > 0) {
   out.push("", "## Waste types without a mapping", "", "Shown to users under the collector's own label, and counted as something to put out. Map one in its package's `schemas/PickupType.ts` (or a deployment's `icons`) once its meaning is clear; a drop-off must become `MOBILE_DROP_OFF`.", "")
   out.push("| Code and label | Municipalities |", "| --- | --- |")
-  for (const [pair, n] of [...unmapped].sort((a, b) => b[1] - a[1])) out.push(`| ${scrub(pair).replace(/\|/g, " / ")} | ${n} |`)
+  for (const [pair, n] of [...unmapped].map(([p, w]) => [p, w.size] as const).sort((a, b) => b[1] - a[1])) out.push(`| ${scrub(pair).replace(/\|/g, " / ")} | ${n} |`)
 }
 // Amsterdam's weekly checks: field names, Kliko's fixed reasons and public file paths, never a value.
 const listOf = (k: string) => reports.flatMap((r) => (Array.isArray(r[k]) ? r[k] : []).map((v) => scrub(String(v))))
