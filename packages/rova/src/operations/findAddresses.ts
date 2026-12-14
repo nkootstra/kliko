@@ -102,8 +102,12 @@ export const findAddresses = (request: Requester) =>
  * every calendar year came back empty, which ROVA also answers for addresses
  * it does not know.
  */
-export const stillKnown = (request: Requester) => (key: Key): Effect.Effect<boolean, UpstreamError> =>
-  Effect.map(
-    request("address", "/api/address", { postalCode: key.postCode, housenumber: key.houseNumber, addition: key.addition }),
-    Answer.$is("Json")
-  )
+export const stillKnown = (request: Requester): (key: Key) => Effect.Effect<boolean, UpstreamError> =>
+  Effect.fn("Rova.stillKnown")(function*(key: Key): Effect.fn.Return<boolean, UpstreamError> {
+    const answered = yield* request("address", "/api/address", {
+      postalCode: key.postCode,
+      housenumber: key.houseNumber,
+      addition: key.addition
+    })
+    return Answer.$is("Json")(answered)
+  })

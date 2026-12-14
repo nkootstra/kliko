@@ -75,62 +75,64 @@ const missing = Option.none<Entered>()
  * Puts the key's address in the session and confirms it. None when Circulus
  * does not know it, or does not know that letter or addition.
  */
-export const enter = (session: Session, key: Key): Effect.Effect<Option.Option<Entered>, UpstreamError> =>
-  Effect.gen(function*() {
-    // None: not found. Some: the street Circulus gave (one unit), or the units to choose from.
-    const registered = yield* RegisterResponse.match(yield* session.register(key.postCode, key.houseNumber), {
-      // Only Circulus's own "unknown address" wording means not found; any other refusal is an error.
-      Refused: (refused): Effect.Effect<Option.Option<Registered>, UpstreamDecodeError> =>
-        refused.flashMessage.trim() === UNKNOWN_ADDRESS_MESSAGE
-          ? Effect.succeed(Option.none())
-          : Effect.fail(new UpstreamDecodeError({ operation: "register", issue: "an unexpected refusal" })),
-      One: (one) => Effect.succeed(Option.some({ street: one.customData.street, several: [] })),
-      Several: (several) => Effect.succeed(Option.some({ street: "", several: several.customData.addresses }))
-    })
-    if (Option.isNone(registered)) return missing
-    const several = registered.value.several
-    const street = yield* Arr.isReadonlyArrayNonEmpty(several)
-      ? Effect.gen(function*() {
-        const read = Arr.map(several, (unit) => ({ unit, written: readWritten(unit.address, key) }))
-        const unreadable = Arr.filter(read, (r) => Option.isNone(r.written))
-        // Every unit is written for this number and postcode, or the list is not what the SDK knows.
-        if (!Arr.every(unreadable, (r) => isForNumber(r.unit.address, key))) {
-          return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
-        }
-        const chosen = Arr.filter(read, (r) => Option.exists(r.written, (w) => w.suffix === key.suffix))
-        // A unit with more than a letter and addition after the number can't be the one asked for,
-        // so the others are still chosen from. But with no match, the asked unit may be that one:
-        // never "not found" then.
-        if (chosen.length === 0 && Arr.isReadonlyArrayNonEmpty(unreadable)) {
-          return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
-        }
-        if (chosen.length !== 1 || chosen[0] === undefined) return Option.none<string>()
-        yield* session.select(chosen[0].unit.authenticationUrl)
-        return Option.map(chosen[0].written, (w) => w.street)
-      })
-      : Effect.succeed(Option.some(registered.value.street))
-    if (Option.isNone(street)) return missing
-    const page = yield* Option.match(readPage(yield* session.page), {
-      onNone: () => Effect.fail(notConfirmed("the page names no address or municipality")),
-      onSome: Effect.succeed
-    })
-    const written = readWritten(page.heading, key)
-    if (Option.isNone(written)) return yield* notConfirmed("the page names another number or postcode")
-    // Only a street part ending in a number can hide another reading ("Teststraat 1 2": number 1,
-    // addition 2, or number 2 on "Teststraat 1"). Then it must be the street Circulus gave; otherwise
-    // the names may differ in writing (Circulus's page and its register answer do not always agree).
-    if (/ \d+$/.test(written.value.street) && sameStreet(written.value.street) !== sameStreet(street.value)) {
-      return yield* notConfirmed(
-        Arr.isReadonlyArrayNonEmpty(several) ? "the page names another street than the unit" : "the page names another street than registering"
-      )
-    }
-    if (written.value.suffix !== key.suffix) {
-      // One unit at this number, without the letter or addition asked for: not that address.
-      // After choosing a unit, the page must name it: anything else is a session that did not hold.
-      return Arr.isReadonlyArrayNonEmpty(several) ? yield* notConfirmed("the page names another unit") : missing
-    }
-    return Option.some({ written: written.value, municipalityId: page.municipalityId })
+export const enter: (session: Session, key: Key) => Effect.Effect<Option.Option<Entered>, UpstreamError> = Effect.fn("Circulus.enter")(function*(
+  session: Session,
+  key: Key
+): Effect.fn.Return<Option.Option<Entered>, UpstreamError> {
+  // None: not found. Some: the street Circulus gave (one unit), or the units to choose from.
+  const registered = yield* RegisterResponse.match(yield* session.register(key.postCode, key.houseNumber), {
+    // Only Circulus's own "unknown address" wording means not found; any other refusal is an error.
+    Refused: (refused): Effect.Effect<Option.Option<Registered>, UpstreamDecodeError> =>
+      refused.flashMessage.trim() === UNKNOWN_ADDRESS_MESSAGE
+        ? Effect.succeed(Option.none())
+        : Effect.fail(new UpstreamDecodeError({ operation: "register", issue: "an unexpected refusal" })),
+    One: (one) => Effect.succeed(Option.some({ street: one.customData.street, several: [] })),
+    Several: (several) => Effect.succeed(Option.some({ street: "", several: several.customData.addresses }))
   })
+  if (Option.isNone(registered)) return missing
+  const several = registered.value.several
+  const street = yield* Arr.isReadonlyArrayNonEmpty(several)
+    ? Effect.gen(function*() {
+      const read = Arr.map(several, (unit) => ({ unit, written: readWritten(unit.address, key) }))
+      const unreadable = Arr.filter(read, (r) => Option.isNone(r.written))
+      // Every unit is written for this number and postcode, or the list is not what the SDK knows.
+      if (!Arr.every(unreadable, (r) => isForNumber(r.unit.address, key))) {
+        return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
+      }
+      const chosen = Arr.filter(read, (r) => Option.exists(r.written, (w) => w.suffix === key.suffix))
+      // A unit with more than a letter and addition after the number can't be the one asked for,
+      // so the others are still chosen from. But with no match, the asked unit may be that one:
+      // never "not found" then.
+      if (chosen.length === 0 && Arr.isReadonlyArrayNonEmpty(unreadable)) {
+        return yield* new UpstreamDecodeError({ operation: "register", issue: "a unit not in the expected form" })
+      }
+      if (chosen.length !== 1 || chosen[0] === undefined) return Option.none<string>()
+      yield* session.select(chosen[0].unit.authenticationUrl)
+      return Option.map(chosen[0].written, (w) => w.street)
+    })
+    : Effect.succeed(Option.some(registered.value.street))
+  if (Option.isNone(street)) return missing
+  const page = yield* Option.match(readPage(yield* session.page), {
+    onNone: () => Effect.fail(notConfirmed("the page names no address or municipality")),
+    onSome: Effect.succeed
+  })
+  const written = readWritten(page.heading, key)
+  if (Option.isNone(written)) return yield* notConfirmed("the page names another number or postcode")
+  // Only a street part ending in a number can hide another reading ("Teststraat 1 2": number 1,
+  // addition 2, or number 2 on "Teststraat 1"). Then it must be the street Circulus gave; otherwise
+  // the names may differ in writing (Circulus's page and its register answer do not always agree).
+  if (/ \d+$/.test(written.value.street) && sameStreet(written.value.street) !== sameStreet(street.value)) {
+    return yield* notConfirmed(
+      Arr.isReadonlyArrayNonEmpty(several) ? "the page names another street than the unit" : "the page names another street than registering"
+    )
+  }
+  if (written.value.suffix !== key.suffix) {
+    // One unit at this number, without the letter or addition asked for: not that address.
+    // After choosing a unit, the page must name it: anything else is a session that did not hold.
+    return Arr.isReadonlyArrayNonEmpty(several) ? yield* notConfirmed("the page names another unit") : missing
+  }
+  return Option.some({ written: written.value, municipalityId: page.municipalityId })
+})
 
 export type FindAddressesError = AddressNotFound | UpstreamError
 

@@ -17,6 +17,7 @@ import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
+import * as Tracer from "effect/Tracer"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
 import {
   Calendar,
@@ -685,5 +686,27 @@ describe("SealedStore when the platform's crypto fails", () => {
       const exit = yield* Effect.exit(store.set("k", "v"))
       assert.isTrue(Exit.isFailure(exit))
       assert.isFalse(Exit.hasDies(exit), "a crypto failure must not kill the request")
+    }))
+})
+
+describe("SealedStore.make", () => {
+  it.effect("runs in its own span, named for the operation and holding nothing of the secret", () =>
+    Effect.gen(function*() {
+      const native = yield* Effect.tracer
+      const names: Array<string> = []
+      const recording = Tracer.make({
+        span(options) {
+          names.push(options.name)
+          return native.span(options)
+        }
+      })
+      yield* SealedStore.make({ secret, prefix: "t:" }).pipe(
+        Effect.provide(
+          Layer.mergeAll(Aead.layerWebCrypto, Mac.layerWebCrypto, KVS.layerMemory).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
+        ),
+        Effect.withTracer(recording)
+      )
+      assert.include(names, "SealedStore.make")
+      assert.isFalse(names.some((name) => name.includes("a-test-secret")))
     }))
 })
