@@ -68,8 +68,8 @@ export interface DateRange {
  * answer for `to`, who collects from the day after, as residents know them.
  */
 export type UpcomingHandover = Data.TaggedEnum<{
-  Switches: { readonly lastDay: PlainDate.PlainDate; readonly id: string; readonly to: string }
-  Ends: { readonly lastDay: PlainDate.PlainDate; readonly to: string }
+  Switches: { readonly lastDay: PlainDate.PlainDate; readonly id: string; readonly to: string; readonly sameCollector?: true }
+  Ends: { readonly lastDay: PlainDate.PlainDate; readonly to: string; readonly sameCollector?: true }
 }>
 export const UpcomingHandover = Data.taggedEnum<UpcomingHandover>()
 
@@ -500,9 +500,11 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
           const next = Arr.findFirst(collectors, (c) =>
             c.id !== collector.id && Arr.some(c.coverage.served, (m) => m.code === municipality.code) &&
             Option.contains(windowOf(c.coverage, municipality).firstDay, PlainDate.addDays(h.lastDay, 1)))
+          // Only the calendar moves: said so, so answers never announce a new collector.
+          const same: { readonly sameCollector?: true } = h.sameCollector === true ? { sameCollector: true } : {}
           return Option.match(next, {
-            onNone: () => UpcomingHandover.Ends({ lastDay: h.lastDay, to: h.to }),
-            onSome: (c) => UpcomingHandover.Switches({ lastDay: h.lastDay, id: c.id, to: c.name })
+            onNone: () => UpcomingHandover.Ends({ lastDay: h.lastDay, to: h.to, ...same }),
+            onSome: (c) => UpcomingHandover.Switches({ lastDay: h.lastDay, id: c.id, to: c.name, ...same })
           })
         }
       ))

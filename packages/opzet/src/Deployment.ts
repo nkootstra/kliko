@@ -34,7 +34,9 @@ export const Handover = Schema.Struct({
   /** The last day this collector collects there; later pickups are never shown. */
   lastDay: PlainDate.PlainDate,
   /** Who collects from the day after. */
-  to: Schema.NonEmptyString
+  to: Schema.NonEmptyString,
+  /** The same collector goes on: only its calendar moves to `to`'s host (see `Collector.Handover` in the core). */
+  sameCollector: Schema.optionalKey(Schema.Boolean)
 })
 export interface Handover extends Schema.Schema.Type<typeof Handover> {}
 
@@ -49,7 +51,12 @@ export const Start = Schema.Struct({
   /** The first day this collector collects there. */
   firstDay: PlainDate.PlainDate,
   /** Who collects until then, when no collector in Kliko does, and where residents find its calendar. */
-  previous: Schema.optionalKey(Schema.Struct({ collector: Schema.NonEmptyString, website: HttpsUrl }))
+  previous: Schema.optionalKey(Schema.Struct({
+    collector: Schema.NonEmptyString,
+    website: HttpsUrl,
+    /** Set when the collector stays and only its calendar moves: the calendar residents use until then. */
+    calendar: Schema.optionalKey(Schema.NonEmptyString)
+  }))
 })
 export interface Start extends Schema.Schema.Type<typeof Start> {}
 
@@ -73,6 +80,12 @@ export const Deployment = Schema.Struct({
   icons: IconMapping,
   /** Its rules by stream title, after the icons (see `TitleRule`). */
   titles: Schema.Array(TitleRule),
+  /**
+   * Stream icons of collections this deployment lists but has not dated yet (a new calendar without them). An
+   * address with such a stream and no day for it gets it as unresolved (`not_published`), never as "not
+   * collected". The live test fails with "due" once the deployment dates one, so the entry is dropped.
+   */
+  undated: Schema.Array(Schema.NonEmptyString),
   /** Public pages that show this deployment's calendar at this host. */
   sources: Schema.NonEmptyArray(HttpsUrl)
 })
@@ -99,10 +112,11 @@ const own = (fields: {
   readonly host: string
   readonly served: ReadonlyArray<{ readonly code: string; readonly name: string }>
   readonly excluded?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly reason: string }>
-  readonly handovers?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly lastDay: string; readonly to: string }>
+  readonly handovers?: ReadonlyArray<typeof Handover.Encoded>
   readonly starts?: ReadonlyArray<typeof Start.Encoded>
   readonly icons?: IconMapping
   readonly titles?: ReadonlyArray<TitleRule>
+  readonly undated?: ReadonlyArray<string>
   readonly website?: string
   /** When this entry was proven, if not with the rest on {@link VERIFIED}. */
   readonly verifiedAt?: string
@@ -119,6 +133,7 @@ const own = (fields: {
     starts: fields.starts ?? [],
     icons: fields.icons ?? {},
     titles: fields.titles ?? [],
+    undated: fields.undated ?? [],
     sources: [fields.website ?? fields.host]
   })
 
@@ -257,16 +272,23 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     // Best's own calendar from 1 January 2027 (gemeentebest.nl/afval, "Afvalinzameling vanaf 1 januari 2027",
     // links this host); it lists no 2026 days. Until then the municipality publishes its calendar on
     // MijnAfvalwijzer (afvalbest.nl pointed there, archived April 2026; Best's 2026 days are there, checked
-    // 2026-12-14), which Kliko does not serve for Best. Paper ("Papier en karton") has no 2027 dates yet at
-    // this host, though MijnAfvalwijzer dated it in 2026: Kliko shows no paper day until Best dates it (VERIFICATION.md).
+    // 2026-12-14), which Kliko does not serve for Best.
     starts: [{
       municipality: m("0753", "Best"),
       firstDay: "2027-01-01",
-      previous: { collector: "Gemeente Best", website: "https://www.mijnafvalwijzer.nl" }
+      previous: {
+        collector: "Gemeente Best",
+        website: "https://www.mijnafvalwijzer.nl",
+        calendar: "Best's 2026 calendar on MijnAfvalwijzer"
+      }
     }],
     // "Restafval" under the grey-bags icon is the grey minicontainer: "Zet de minicontainer op de
     // inzameldag uit de afvalkalender aan de straat" (the stream's own text, checked 2026-12-14).
-    icons: { "zakken-grijs-rest": "GREY" }
+    icons: { "zakken-grijs-rest": "GREY" },
+    // "Oud papier en karton wordt eens per maand bij u opgehaald" (the stream's own text), yet no 2027 paper day is
+    // published (0 of 30 sampled homes, 2026-12-14). The owner's decision of 14 December 2026: serve Best from
+    // 1 January, with paper answered as "days not published yet, check with the municipality".
+    undated: ["doos-karton-papier"]
   }),
   own({
     id: "cranendonck",
@@ -293,7 +315,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     // werkt niet meer na 1 januari 2027 voor adressen in Middelburg", https://www.middelburg.nl/afval, read
     // 2026-12-14). Once the switch has passed, drop Middelburg from `served` and this handover, and list it under
     // `excluded` again, pointing to https://afvalwijzer.middelburg.nl.
-    handovers: [{ municipality: m("0687", "Middelburg"), lastDay: "2026-12-31", to: "Gemeente Middelburg" }]
+    handovers: [{ municipality: m("0687", "Middelburg"), lastDay: "2026-12-31", to: "Gemeente Middelburg", sameCollector: true }]
   }),
   own({
     id: "middelburg",

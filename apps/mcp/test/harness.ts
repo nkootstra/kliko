@@ -100,11 +100,19 @@ export const middelburgData: OpzetTesting.FakeDeployment = {
   ignoresYear: true
 }
 
-/** Best's own host, with one home at `0017ZZ 1` in Best, which it serves from 1 January 2027: it lists 2027 only. */
+/**
+ * Best's own host, with one home at `0017ZZ 1` in Best, which it serves from 1 January 2027: it lists 2027 only,
+ * and lists paper with no day, as the live host does.
+ */
 export const bestData: OpzetTesting.FakeDeployment = {
   host: deploymentById("best").host,
   addresses: [{ bagid: "0000170000000001", postcode: "0017ZZ", huisnummer: 1, straat: "Teststraat", woonplaats: "Testdorp", gemeenteId: 753 }],
-  streams: { "0000170000000001": [{ id: 1, title: "Restafval", icon: "zakken-grijs-rest" }] },
+  streams: {
+    "0000170000000001": [
+      { id: 1, title: "Restafval", icon: "zakken-grijs-rest" },
+      { id: 2, title: "Papier en karton", icon: "doos-karton-papier" }
+    ]
+  },
   calendar: { "0000170000000001": OpzetTesting.every("2027-01-07", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
 }
 

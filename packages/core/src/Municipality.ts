@@ -26,7 +26,9 @@ export const make = (code: string, name: string): Municipality =>
 /** A collector outside Kliko, as residents know it, and where they find its calendar. */
 export const PreviousCollector = Schema.Struct({
   collector: Schema.String,
-  website: Schema.String
+  website: Schema.String,
+  /** Set when the collector stays and only its calendar moves: the calendar residents use until then. */
+  calendar: Schema.optionalKey(Schema.String)
 })
 export interface PreviousCollector extends Schema.Schema.Type<typeof PreviousCollector> {}
 

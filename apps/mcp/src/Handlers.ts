@@ -56,7 +56,10 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "give its days. It is collected: check the collector's own calendar for the days.",
   rule_not_understood:
     "The collector lists this collection with a rule Kliko cannot read reliably, so Kliko gives no days for it. " +
-    "It is collected: check the collector's own calendar for the days."
+    "It is collected: check the collector's own calendar for the days.",
+  not_published:
+    "The collector lists this collection, but has not published its days yet, so Kliko cannot give them. " +
+    "It is collected: tell the resident its days are not published yet and to check with the municipality."
 }
 
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
@@ -92,28 +95,54 @@ const toTonight = (now: string) => (pickup: UpcomingPickup): ToolPickup => {
 const handoverNote = (at: Calendar.Located, handover: Calendar.UpcomingHandover): string => {
   const first = PlainDate.addDays(handover.lastDay, 1)
   return Calendar.UpcomingHandover.$match(handover, {
-    Switches: ({ lastDay, to }) =>
-      `${at.collector.name} collects at this address through ${lastDay}; from ${first} ${to} does, and Kliko shows ` +
-      `${to}'s days from then.`,
-    Ends: ({ lastDay, to }) =>
-      `From ${first} ${to} collects at this address. Kliko does not answer for ${to} there yet, ` +
-      `so no pickups after ${lastDay} are shown: point the user to ${to} for those.`
+    Switches: ({ lastDay, sameCollector, to }) =>
+      sameCollector === true
+        ? `The collector does not change on ${first}, only its calendar: Kliko shows this address's days from ` +
+          `${at.collector.name}'s calendar through ${lastDay}, and from ${to}'s own calendar from ${first}.`
+        : `${at.collector.name} collects at this address through ${lastDay}; from ${first} ${to} does, and Kliko shows ` +
+          `${to}'s days from then.`,
+    Ends: ({ lastDay, sameCollector, to }) =>
+      sameCollector === true
+        ? `The collector does not change on ${first}, only its calendar: from then this address's days are in ` +
+          `${to}'s own calendar, which Kliko does not answer for yet, so no pickups after ${lastDay} are shown: ` +
+          `point the user to ${to} for those.`
+        : `From ${first} ${to} collects at this address. Kliko does not answer for ${to} there yet, ` +
+          `so no pickups after ${lastDay} are shown: point the user to ${to} for those.`
   })
 }
 
 /** What the model tells the resident about a collector that starts here later, with none before it in Kliko. */
 const startNote = (at: Calendar.Located, start: Municipality.PendingStart): string =>
-  `From ${start.firstDay} ${at.collector.name} collects at this address, and Kliko answers with its days from then. ` +
+  (start.previous?.calendar === undefined
+    ? `From ${start.firstDay} ${at.collector.name} collects at this address, and Kliko answers with its days from then. `
+    : `${at.collector.name} moves its calendar on ${start.firstDay}, and Kliko answers with the new calendar's days ` +
+      `from then. `) +
   `Kliko has no data for the days before ${start.firstDay}: never say nothing is collected then.` +
   (start.previous === undefined
     ? ""
-    : ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`)
+    : start.previous.calendar === undefined
+    ? ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`
+    : ` Until then the days are in ${start.previous.calendar}, at ${start.previous.website}.`)
 
 /** Where the user finds the days before a start: the previous collector's calendar, when the registry names it. */
 const untilThen = (previous: Municipality.PreviousCollector | undefined): string =>
   previous === undefined
     ? "Point the user to the municipality or their current collector's own calendar."
-    : `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
+    : previous.calendar === undefined
+    ? `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
+    : `Until then the days are in ${previous.calendar}: point the user to ${previous.website}.`
+
+/** "<collector> starts collecting <where> on <day>", or, when only its calendar moves, that it moves then. */
+const startsIn = (collector: string, where: string, start: Municipality.PendingStart): string =>
+  start.previous?.calendar === undefined
+    ? `${collector} starts collecting ${where} on ${start.firstDay}`
+    : `${collector} moves its calendar ${where} on ${start.firstDay}`
+
+/** "<collector> collects here from <day>", or, when only its calendar moves, that the new calendar starts then. */
+const startsHere = (collector: string, firstDay: string, previous: Municipality.PreviousCollector | undefined): string =>
+  previous?.calendar === undefined
+    ? `${collector} collects here from ${firstDay}`
+    : `${collector} moves its calendar on ${firstDay}, and Kliko reads the new one from then`
 
 /** The collector changes on a known day: what the model should say about it. */
 export const collectorChange = (at: Calendar.Located): { readonly collector_change?: string } => {
@@ -130,7 +159,7 @@ const noData = "Kliko has no data for these days"
 const gapMessage = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
     BeforeStart: ({ collector, firstDay, previous }) =>
-      `${noData}: ${collector} collects here from ${firstDay}, and Kliko does not answer for the days before. ` +
+      `${noData}: ${startsHere(collector, firstDay, previous)}, and Kliko does not answer for the days before. ` +
       `Never say nothing is collected. ${untilThen(previous)}`,
     AfterLastDay: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. ` +
@@ -251,15 +280,15 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           : e.starts !== undefined && today < e.starts.firstDay && e.transient === true
           // A collector that starts later is down: the days from its first day are worth asking for again.
           ? failure(
-            `Kliko cannot reach ${e.collector}'s calendar right now. ${e.collector} starts collecting in ` +
-              `${e.municipality} on ${e.starts.firstDay}.`,
+            `Kliko cannot reach ${e.collector}'s calendar right now. ` +
+              `${startsIn(e.collector, `in ${e.municipality}`, e.starts)}.`,
             `${untilThen(e.starts.previous)} Ask again in a few minutes for days from ${e.starts.firstDay}.`
           )
           : e.starts !== undefined && today < e.starts.firstDay
           // A collector switched off before its first day: never "collects in" before then.
           ? failure(
-            `Kliko does not answer for ${e.municipality}: ${e.reason ?? "not verified"}. ${e.collector} starts ` +
-              `collecting there on ${e.starts.firstDay}.`,
+            `Kliko does not answer for ${e.municipality}: ${e.reason ?? "not verified"}. ` +
+              `${startsIn(e.collector, "there", e.starts)}.`,
             untilThen(e.starts.previous)
           )
           : failure(

@@ -14,6 +14,9 @@
  * 3. Each entry is joined with its stream and mapped to a `PickupType`. An
  *    entry whose stream is missing is kept as `Unknown`, never guessed.
  * 4. Only days inside the range remain, grouped by type and sorted.
+ * 5. A stream the registry lists as not dated yet (`undated`), with no day in
+ *    any year fetched, is returned as unresolved (`not_published`): the
+ *    collection exists, its days are not published.
  *
  * A year upstream has not published is `[]`: it adds nothing, and nothing is
  * extrapolated. So the last date returned is the last date published, which
@@ -24,7 +27,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, unresolvedSchedule } from "@kliko/core"
 import type { UpstreamError } from "../errors.ts"
 import * as OpzetPickupType from "../schemas/PickupType.ts"
 import * as Wire from "../schemas/Wire.ts"
@@ -36,6 +39,8 @@ export interface ScheduleTarget {
   readonly icons: OpzetPickupType.IconMapping
   /** Its rules by stream title, after the icons. */
   readonly titles: ReadonlyArray<OpzetPickupType.TitleRule>
+  /** Icons of collections it lists but has not dated yet (see `Deployment.undated`). */
+  readonly undated: ReadonlyArray<string>
 }
 
 export type SchedulesError = InvalidParameters | UpstreamError
@@ -60,7 +65,8 @@ export const toSchedules = (
   entries: ReadonlyArray<Entry>,
   range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
   icons: OpzetPickupType.IconMapping,
-  titles: ReadonlyArray<OpzetPickupType.TitleRule> = []
+  titles: ReadonlyArray<OpzetPickupType.TitleRule> = [],
+  undated: ReadonlyArray<string> = []
 ): ReadonlyArray<PickupSchedule> => {
   // None: a stream the registry says is not a collection (a repair café); its days are left out.
   const typeOf = (streamId: number): Option.Option<PickupType.PickupType> =>
@@ -73,11 +79,21 @@ export const toSchedules = (
     Arr.map(inRange, (entry) => Option.map(typeOf(entry.streamId), (type) => ({ type, date: entry.date })))
   )
   const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
+  const dated = Arr.map(Record.values(byType), (group): PickupSchedule => ({
+    type: Arr.headNonEmpty(group).type,
+    dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
+  }))
+  // Listed, not dated yet: no day in any year fetched (not only the range), and no type already shown.
+  const notYet = Arr.filter(streams, (stream) =>
+    Arr.contains(undated, (stream.icon ?? "").trim().toLowerCase()) &&
+    !Arr.some(entries, (entry) => entry.streamId === stream.id))
+  const unresolved = Arr.getSomes(Arr.map(notYet, (stream) => OpzetPickupType.fromStream(stream, icons, titles)))
+  const pending = Arr.dedupeWith(
+    Arr.filter(unresolved, (type) => !Record.has(byType, PickupType.key(type))),
+    (a: PickupType.PickupType, b: PickupType.PickupType) => PickupType.key(a) === PickupType.key(b)
+  )
   return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
+    [...dated, ...Arr.map(pending, (type) => unresolvedSchedule(type, "not_published"))],
     OpzetPickupType.ScheduleOrder
   )
 }
@@ -119,5 +135,5 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
       )
     }
-    return toSchedules(streams, entries, query, target.icons, target.titles)
+    return toSchedules(streams, entries, query, target.icons, target.titles, target.undated)
   })
