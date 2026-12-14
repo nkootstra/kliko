@@ -104,13 +104,15 @@ const own = (fields: {
   readonly icons?: IconMapping
   readonly titles?: ReadonlyArray<TitleRule>
   readonly website?: string
+  /** When this entry was proven, if not with the rest on {@link VERIFIED}. */
+  readonly verifiedAt?: string
 }) =>
   deployment({
     id: fields.id,
     name: fields.name,
     host: fields.host,
     website: fields.website ?? fields.host,
-    verifiedAt: VERIFIED,
+    verifiedAt: fields.verifiedAt ?? VERIFIED,
     served: fields.served,
     excluded: fields.excluded ?? [],
     handovers: fields.handovers ?? [],
@@ -247,6 +249,26 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     icons: { "busje": "MOBILE_DROP_OFF" }
   }),
   own({
+    id: "best",
+    name: "Gemeente Best",
+    host: "https://afvalkalender.gemeentebest.nl",
+    verifiedAt: "2026-12-14",
+    served: [m("0753", "Best")],
+    // Best's own calendar from 1 January 2027 (gemeentebest.nl/afval, "Afvalinzameling vanaf 1 januari 2027",
+    // links this host); it lists no 2026 days. Until then the municipality publishes its calendar on
+    // MijnAfvalwijzer (afvalbest.nl pointed there, archived April 2026; Best's 2026 days are there, checked
+    // 2026-12-14), which Kliko does not serve for Best. Paper ("Papier en karton") has no 2027 dates yet at
+    // this host, though MijnAfvalwijzer dated it in 2026: Kliko shows no paper day until Best dates it (VERIFICATION.md).
+    starts: [{
+      municipality: m("0753", "Best"),
+      firstDay: "2027-01-01",
+      previous: { collector: "Gemeente Best", website: "https://www.mijnafvalwijzer.nl" }
+    }],
+    // "Restafval" under the grey-bags icon is the grey minicontainer: "Zet de minicontainer op de
+    // inzameldag uit de afvalkalender aan de straat" (the stream's own text, checked 2026-12-14).
+    icons: { "zakken-grijs-rest": "GREY" }
+  }),
+  own({
     id: "cranendonck",
     name: "Gemeente Cranendonck",
     host: "https://afvalkalender.cranendonck.nl",
@@ -265,11 +287,24 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "middelburgvlissingen",
     name: "Gemeenten Middelburg en Vlissingen",
     host: "https://afvalwijzer.middelburgvlissingen.nl",
-    served: [m("0718", "Vlissingen")],
-    excluded: [{
-      municipality: m("0687", "Middelburg"),
-      reason: notPublished("The municipality of Middelburg", "https://afvalwijzer.middelburgvlissingen.nl")
-    }]
+    verifiedAt: "2026-12-14",
+    served: [m("0718", "Vlissingen"), m("0687", "Middelburg")],
+    // Middelburg's 2026 calendar is here; from 1 January 2027 it is on Middelburg's own host ("de huidige App
+    // werkt niet meer na 1 januari 2027 voor adressen in Middelburg", https://www.middelburg.nl/afval, read
+    // 2026-12-14). Once the switch has passed, drop Middelburg from `served` and this handover, and list it under
+    // `excluded` again, pointing to https://afvalwijzer.middelburg.nl.
+    handovers: [{ municipality: m("0687", "Middelburg"), lastDay: "2026-12-31", to: "Gemeente Middelburg" }]
+  }),
+  own({
+    id: "middelburg",
+    name: "Gemeente Middelburg",
+    host: "https://afvalwijzer.middelburg.nl",
+    verifiedAt: "2026-12-14",
+    served: [m("0687", "Middelburg")],
+    // Takes over from the shared Middelburg and Vlissingen host above, which hands Middelburg over the day before.
+    // This host ignores the year in `kalender/{year}` and returns the whole list (September 2026 to December
+    // 2027); the SDK keeps each entry's own date, and the Calendar never shows a day here before the first day.
+    starts: [{ municipality: m("0687", "Middelburg"), firstDay: "2027-01-01" }]
   }),
   own({
     id: "peelenmaas",
@@ -395,7 +430,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       { municipality: m("0654", "Borsele"), reason: `${noCalendars("ZRD")} Ask the municipality of Borsele.` },
       { municipality: m("0664", "Goes"), reason: `${noCalendars("ZRD")} Ask the municipality of Goes.` },
       { municipality: m("0715", "Terneuzen"), reason: `${noCalendars("ZRD")} Ask the municipality of Terneuzen.` },
-      { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
+      { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
       { municipality: m("0718", "Vlissingen"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
       { municipality: m("1676", "Schouwen-Duiveland"), reason: `${noCalendars("ZRD")} See https://afvalkalender.schouwen-duiveland.nl.` }
     ]

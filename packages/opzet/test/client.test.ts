@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import { TestClock } from "effect/testing"
 import { collectors, collectorsFor, Deployment, Opzet, Testing } from "../src/index.ts"
 import { dar, firstServed, hvc, hvcCollector, voorschoten } from "./helpers.ts"
@@ -281,4 +282,48 @@ describe("the cache window", () => {
       assert.isTrue(Arr.isReadonlyArrayNonEmpty(dates))
       assert.strictEqual(Arr.reduce(dates, d("2026-12-01"), (a, b) => (b > a ? b : a)), d("2027-12-28"))
     }).pipe(Effect.provide(Opzet.layerTest())))
+})
+
+describe("a host that ignores the year it is asked for", () => {
+  // Middelburg's host answers `kalender/2026`, `/2027` and `/2028` with the same whole list (checked
+  // 2026-12-14), late 2026 and all of 2027 at once. Each day is shown by its own date, once.
+  const yearBlind: Testing.FakeDeployment = {
+    ...withSchedule(Testing.defaultStreams, [
+      { streamId: 2, date: "2026-12-16" },
+      { streamId: 2, date: "2027-01-13" },
+      { streamId: 5, date: "2027-06-02" },
+      { streamId: 2, date: "2027-12-29" }
+    ]),
+    ignoresYear: true
+  }
+  const pickupsIn = (from: string, to: string) =>
+    Effect.gen(function*() {
+      const collector = yield* hvcCollector
+      const schedules = yield* collector.schedules({
+        addressId: Address.Address.fields.id.make("0000010000000001"),
+        from: d(from),
+        to: d(to)
+      })
+      return Arr.sort(Arr.flatMap(schedules, (s) => Arr.map(s.dates, (date) => `${date} ${PickupType.key(s.type)}`)), Order.String)
+    }).pipe(Effect.provide(Opzet.layerTest(yearBlind)))
+
+  it.effect("a range in 2026 shows no 2027 day, though the 2026 answer lists them", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* pickupsIn("2026-12-01", "2026-12-31"), ["2026-12-16 GREY"])
+    }))
+
+  it.effect("a range in 2027 shows no 2026 day", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* pickupsIn("2027-01-01", "2027-12-31"), ["2027-01-13 GREY", "2027-06-02 GREEN", "2027-12-29 GREY"])
+    }))
+
+  it.effect("across three years, asked three times, each day appears once", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* pickupsIn("2026-12-01", "2028-02-04"), [
+        "2026-12-16 GREY",
+        "2027-01-13 GREY",
+        "2027-06-02 GREEN",
+        "2027-12-29 GREY"
+      ])
+    }))
 })
