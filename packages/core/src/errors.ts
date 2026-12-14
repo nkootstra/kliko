@@ -4,6 +4,7 @@
  * (the MCP server, the cache) handle one closed set whatever the provider.
  */
 import * as Schema from "effect/Schema"
+import { PendingStart } from "./Municipality.ts"
 
 /** No collector knows an address for this query. */
 export class AddressNotFound extends Schema.TaggedError<AddressNotFound>()("AddressNotFound", {
@@ -71,11 +72,10 @@ export class NotCovered extends Schema.TaggedError<NotCovered>()("NotCovered", {
   /** Who collects there, when known. */
   collector: Schema.optionalKey(Schema.String),
   /**
-   * `YYYY-MM-DD`: the day `collector` starts collecting there, when Kliko
-   * answers for it only from then. Until that day `collector` does not collect
-   * there yet, and who does is not known to Kliko.
+   * `collector` was to start there on a known day but is switched off: the
+   * day is kept so the answer never says it collects there before then.
    */
-  startsOn: Schema.optionalKey(Schema.String),
+  starts: Schema.optionalKey(PendingStart),
   reason: Schema.optionalKey(Schema.String)
 }) {
   override get message(): string {

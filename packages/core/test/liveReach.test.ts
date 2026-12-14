@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Option from "effect/Option"
-import { type Collector, PlainDate, Testing } from "../src/index.ts"
+import { type Collector, Municipality, PlainDate, Testing } from "../src/index.ts"
 
 const d = (date: string) => PlainDate.PlainDate.make(date)
 const window = (firstDay?: string, lastDay?: string): Collector.Window => ({
@@ -41,5 +41,18 @@ describe("Testing.reach", () => {
     assert.strictEqual(Testing.reach(d("2027-06-15"), window(undefined, "2027-06-30")), "2027-06-16")
     // A last day well after the bar changes nothing.
     assert.strictEqual(Testing.reach(d("2027-05-01"), window(undefined, "2027-06-30")), "2027-05-15")
+  })
+})
+
+describe("Testing.startsDue", () => {
+  it("names a start once its first day has come, and none before", () => {
+    const later = Municipality.make("9997", "Later")
+    const collectors = [{
+      id: "new",
+      name: "New",
+      coverage: { served: [later], excluded: [], starts: [{ municipality: later, firstDay: PlainDate.PlainDate.make("2027-01-01") }] }
+    }]
+    assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2026-12-31")), [])
+    assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2027-01-01")), ["Later (2027-01-01)"])
   })
 })

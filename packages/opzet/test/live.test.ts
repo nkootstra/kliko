@@ -127,7 +127,12 @@ const classify = (
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
-    const to = PlainDate.addDays(today, 400)
+    // Only this deployment's own days: across a switch the Calendar shows the next collector's after its last day.
+    const window = CoreTesting.windowAt(calendar.collectors, at)
+    const to = Option.match(window.lastDay, {
+      onNone: () => PlainDate.addDays(today, 400),
+      onSome: (last) => (last < PlainDate.addDays(today, 400) ? last : PlainDate.addDays(today, 400))
+    })
     const pickups = yield* calendar.pickups(at, { from: today, to })
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
@@ -149,7 +154,7 @@ const classify = (
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    const reach = CoreTesting.reach(today, window)
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {

@@ -269,6 +269,19 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
   })
 
 /**
+ * For the nightly "due" check: the starts whose first day has come, as
+ * "<municipality> (<firstDay>)". Once a collector has started, its `starts`
+ * entry (and the previous collector's handover with its served municipality)
+ * should come out, so the coverage list stops saying "from <day>".
+ */
+export const startsDue = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
+  Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.starts ?? [], (start) => start.firstDay <= today),
+      (start) => `${start.municipality.name} (${start.firstDay})`
+    ))
+
+/**
  * For live checks: the day a home's last regular pickup must come after for
  * its calendar to count as running ahead. In December, next year must be
  * published: a pickup after January. The rest of the year the calendar must

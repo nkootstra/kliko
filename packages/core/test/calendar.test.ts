@@ -336,19 +336,71 @@ describe("Calendar switches", () => {
   const refusal = (exit: Exit.Exit<unknown, unknown>) =>
     Exit.isFailure(exit) ? Cause.pretty(exit.cause) : assert.fail("the calendar started")
 
-  it.effect("the day before the switch, the old collector answers up to its last day and names the next one", () =>
+  it.effect("before the switch, each day comes from the collector whose window holds it", () =>
     Effect.gen(function*() {
       yield* at("2027-01-03T20:00:00Z")
       const { after, calendar } = yield* switching
       const house = yield* calendar.resolve(home_)
       assert.strictEqual(house.collector.id, "old")
-      assert.deepStrictEqual(house.handover, { lastDay: d("2027-01-03"), to: "New Collector", answered: true })
-      assert.deepStrictEqual(summary(yield* calendar.upcoming(house, { days: 30 })), [])
-      // Its own Monday collection on the switch day is not the one residents get.
-      assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [])
+      assert.deepStrictEqual(house.handover, Calendar.UpcomingHandover.Switches({ lastDay: d("2027-01-03"), id: "new", to: "New Collector" }))
+      // A question inside the old window never reaches the next collector.
+      const inside = { from: d("2027-01-01"), to: d("2027-01-03") }
       assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-02")), [PickupType.Grey])
+      assert.deepStrictEqual(yield* calendar.pickups(house, inside).pipe(Effect.map(Arr.map((p) => p.date))), ["2027-01-02"])
+      assert.deepStrictEqual(yield* calendar.uncovered(house, inside), [])
+      assert.deepStrictEqual(yield* calendar.knownUntil(house, inside), Option.some(d("2027-01-03")))
       assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
-      assert.strictEqual((yield* after.calls).findAddresses, 0, "the new collector is never asked before its first day")
+      assert.deepStrictEqual(yield* calendar.unresolved(house, inside), [])
+      assert.deepStrictEqual(yield* after.calls, { findAddresses: 0, schedules: 0 }, "the next collector is not asked inside the old window")
+      // The switch day is the new collector's: its paper, never the old collector's green round.
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [PickupType.Paper])
+      // The last evening: tomorrow's collection is the new collector's.
+      assert.deepStrictEqual(summary(yield* calendar.upcoming(house, { days: 1 })), ["2027-01-04 PAPER +1"])
+      // A range across the switch is stitched: the old days through the 3rd, the new ones from the 4th.
+      assert.deepStrictEqual(
+        summary(yield* calendar.pickups(house, { from: d("2026-12-28"), to: d("2027-01-11") }).pipe(
+          Effect.map(Arr.map((p) => ({ ...p, daysFromToday: 0 })))
+        )),
+        ["2027-01-02 GREY +0", "2027-01-04 PAPER +0", "2027-01-11 PAPER +0"]
+      )
+      assert.deepStrictEqual(yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-02-01") }), [])
+      // Known as far as the next collector publishes, once a question reaches its days.
+      assert.deepStrictEqual(yield* calendar.knownUntil(house, { from: d("2027-01-03"), to: d("2027-01-04") }), Option.some(d("2027-06-28")))
+    }))
+
+  it.effect("the next pickup asks the next collector only when the old one has none before the switch", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const { after, calendar } = yield* switching
+      const house = yield* calendar.resolve(home_)
+      const dateOf = (found: Option.Option<{ readonly date: PlainDate.PlainDate }>) => Option.map(found, (p) => p.date)
+      assert.deepStrictEqual(dateOf(yield* calendar.next(house)), Option.some(d("2027-01-02")))
+      assert.deepStrictEqual(yield* after.calls, { findAddresses: 0, schedules: 0 })
+      assert.deepStrictEqual(dateOf(yield* calendar.next(house, PickupType.Paper)), Option.some(d("2027-01-04")))
+    }))
+
+  it.effect("before the switch, an address the next collector does not know keeps the old days and reports the rest", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T20:00:00Z")
+      const before = yield* old()
+      const after = yield* Testing.makeFake({
+        id: "new",
+        name: "New Collector",
+        entries: [{ address: Testing.testAddress("2000000009", "9", null, null), schedules: newSchedules }],
+        coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-01-04") }] }
+      })
+      const calendar = yield* calendarOver(after, before)
+      const house = yield* calendar.resolve(home_)
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [])
+      assert.deepStrictEqual(
+        yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-01-10") }),
+        [Calendar.Uncovered.AfterLastDay({ days: { from: d("2027-01-04"), to: d("2027-01-10") }, lastDay: d("2027-01-03"), next: "New Collector" })]
+      )
+      assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
+      // An outage at the next collector is an outage, never "no pickups".
+      yield* after.setDown(true)
+      const down = yield* Effect.flip(calendar.on(house, d("2027-01-04")))
+      assert.strictEqual(down._tag, "CollectorUnavailable")
     }))
 
   it.effect("on the switch day (just after midnight in Amsterdam) only the new collector answers, from that day", () =>
@@ -390,7 +442,7 @@ describe("Calendar switches", () => {
       assert.strictEqual((yield* after.calls).schedules, asked)
     }))
 
-  it.effect("a collector with a first day and none before it in Kliko says when Kliko starts answering", () =>
+  it.effect("a collector with a first day and none before it answers from that day, and reports the days before", () =>
     Effect.gen(function*() {
       yield* at("2026-12-31T22:00:00Z")
       const fake = yield* fresh("2027-01-04")
@@ -400,30 +452,66 @@ describe("Calendar switches", () => {
         coverage: { served: [], excluded: [{ municipality: muni, reason: "only a PDF" }] }
       })
       const calendar = yield* calendarOver(other, fake)
-      const error = yield* Effect.flip(calendar.resolve(home_))
-      assert.strictEqual(error._tag, "NotCovered")
-      if (error._tag === "NotCovered") {
-        assert.strictEqual(error.collector, "New Collector")
-        assert.strictEqual(error.startsOn, "2027-01-04")
-        assert.strictEqual(error.reason, "New Collector collects in Testgemeente from 2027-01-04; Kliko answers from then.")
-      }
-      assert.strictEqual((yield* fake.calls).findAddresses, 0)
+      const house = yield* calendar.resolve(home_)
+      assert.strictEqual(house.collector.id, "new")
+      assert.deepStrictEqual(house.start, { firstDay: d("2027-01-04") })
+      // Its days before the first day are never shown, and are reported as no one's in Kliko.
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-01")), [])
+      assert.deepStrictEqual(summary(yield* calendar.upcoming(house, { days: 4 })), ["2027-01-04 PAPER +4"])
+      assert.deepStrictEqual(
+        yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-01-05") }),
+        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-01"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
+      )
       yield* at("2027-01-04T06:00:00Z")
-      assert.strictEqual((yield* calendar.resolve(home_)).collector.id, "new")
+      const later = yield* calendar.resolve(home_)
+      assert.isUndefined(later.start)
     }))
 
-  it.effect("a handover with no next collector in Kliko says so, and the calendar still ends on the last day", () =>
+  it.effect("a handover with no next collector in Kliko reports the days after, and the calendar ends on the last day", () =>
     Effect.gen(function*() {
       yield* at("2027-01-01T10:00:00Z")
       const calendar = yield* calendarOver(yield* old())
       const house = yield* calendar.resolve(home_)
-      assert.deepStrictEqual(house.handover, { lastDay: d("2027-01-03"), to: "Nieuw", answered: false })
+      assert.deepStrictEqual(house.handover, Calendar.UpcomingHandover.Ends({ lastDay: d("2027-01-03"), to: "Nieuw" }))
       assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [])
+      assert.deepStrictEqual(
+        yield* calendar.uncovered(house, { from: d("2027-01-03"), to: d("2027-01-04") }),
+        [Calendar.Uncovered.AfterLastDay({ days: { from: d("2027-01-04"), to: d("2027-01-04") }, lastDay: d("2027-01-03"), next: "Nieuw" })]
+      )
+    }))
+
+  it.effect("routes a postcode across two municipalities of one collector by the one it serves today", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T10:00:00Z")
+      const pending = Municipality.make("9997", "Later")
+      // Listed first and started later: the first served municipality would route by the wrong window.
+      const fake = yield* Testing.makeFake({
+        coverage: { served: [pending, muni], excluded: [], starts: [{ municipality: pending, firstDay: d("2027-01-04") }] }
+      })
+      const calendar = yield* calendarWith(Testing.makeLocator({ "0000ZZ": [pending, muni] }), fake)
+      const house = yield* calendar.resolve(home_)
+      assert.deepStrictEqual(house.municipality, muni)
+      assert.isUndefined(house.start)
+      assert.deepStrictEqual(yield* calendar.on(house, d("2026-12-16")), [PickupType.Paper])
+      assert.strictEqual((yield* fake.calls).findAddresses, 1, "the collector is asked once")
     }))
 
   it.effect("starts when one collector hands over the day before the other starts", () =>
     Effect.gen(function*() {
       assert.isTrue(Exit.isSuccess(yield* Effect.exit(switching)))
+    }))
+
+  it.effect("accepts a switch whatever the order, with each side dated on its other end too", () =>
+    Effect.gen(function*() {
+      // The new collector also hands over later; the old one also started earlier.
+      const before = yield* old("2027-01-03", {
+        starts: [{ municipality: muni, firstDay: d("2026-01-01") }],
+        handovers: [{ municipality: muni, lastDay: d("2027-01-03"), to: "New" }]
+      })
+      const after = yield* fresh("2027-01-04", { handovers: [{ municipality: muni, lastDay: d("2028-12-31"), to: "Later" }] })
+      assert.isTrue(Exit.isSuccess(yield* Effect.exit(calendarOver(after, before))))
+      assert.isTrue(Exit.isSuccess(yield* Effect.exit(calendarOver(before, after))))
     }))
 
   it.effect("refuses a gap between the last day and the first", () =>
@@ -481,10 +569,21 @@ describe("Calendar switches", () => {
       yield* at("2027-01-01T10:00:00Z")
       const withoutNew = yield* calendarOver(yield* old(), Collector.withdraw(yield* fresh(), "switched off"))
       const house = yield* withoutNew.resolve(home_)
-      assert.deepStrictEqual(house.handover, { lastDay: d("2027-01-03"), to: "Nieuw", answered: false })
+      assert.deepStrictEqual(house.handover, Calendar.UpcomingHandover.Ends({ lastDay: d("2027-01-03"), to: "Nieuw" }))
       const withoutOld = yield* calendarOver(Collector.withdraw(yield* old(), "switched off"), yield* fresh())
-      const error = yield* Effect.flip(withoutOld.resolve(home_))
-      assert.strictEqual(error._tag === "NotCovered" ? error.startsOn : undefined, "2027-01-04")
+      assert.deepStrictEqual((yield* withoutOld.resolve(home_)).start, { firstDay: d("2027-01-04") })
+    }))
+
+  it.effect("a collector switched off before its first day keeps the day in the answer", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const calendar = yield* calendarOver(Collector.withdraw(yield* fresh(), "paused"))
+      const error = yield* Effect.flip(calendar.resolve(home_))
+      assert.strictEqual(error._tag, "NotCovered")
+      if (error._tag === "NotCovered") {
+        assert.deepStrictEqual(error.starts, { firstDay: d("2027-01-04") })
+        assert.strictEqual(error.reason, "paused")
+      }
     }))
 })
 

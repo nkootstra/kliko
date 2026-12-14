@@ -5,6 +5,7 @@
  * provider.
  */
 import * as Schema from "effect/Schema"
+import { PlainDate } from "./PlainDate.ts"
 
 /** The four-digit CBS municipality code, e.g. `0153` for Enschede. */
 export const MunicipalityCode = Schema.String.check(
@@ -22,12 +23,20 @@ export interface Municipality extends Schema.Schema.Type<typeof Municipality> {}
 export const make = (code: string, name: string): Municipality =>
   Municipality.make({ code: MunicipalityCode.make(code), name })
 
+/** A collector's first day in a municipality: Kliko shows its days from then, none before. */
+export const PendingStart = Schema.Struct({
+  firstDay: PlainDate
+})
+export interface PendingStart extends Schema.Schema.Type<typeof PendingStart> {}
+
 /**
  * A municipality a collector works in but Kliko does not answer for, and why.
  * The reason is shown to people, so it says what to do instead.
  */
 export const Exclusion = Schema.Struct({
   municipality: Municipality,
-  reason: Schema.NonEmptyString
+  reason: Schema.NonEmptyString,
+  /** The collector was to start there on a known day (a switched-off collector's start): kept so answers keep the date. */
+  starts: Schema.optionalKey(PendingStart)
 })
 export interface Exclusion extends Schema.Schema.Type<typeof Exclusion> {}

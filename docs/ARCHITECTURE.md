@@ -85,19 +85,21 @@ The handlers decode the input, call the `Calendar`, and translate the result. Th
 
 ### A dated switch between collectors
 
-A collector's coverage can date its municipalities: `starts` gives its first day in one, `handovers` its last. Together they give a window, and routing picks the one collector whose window holds today in Amsterdam:
+A collector's coverage can date its municipalities: `starts` gives its first day in one, `handovers` its last. Together they give a window. Resolving picks the collector whose window holds today in Amsterdam, and each date is answered by the collector whose window holds that date:
 
 ```mermaid
 graph LR
   q["resolve(address), today"] --> r{"served, and today<br/>within the window?"}
-  r -->|"A: through lastDay"| a["A answers; pickups up to lastDay;<br/>handover {lastDay, to: B, answered}"]
+  r -->|"A: through lastDay"| a["resolves at A; handover Switches/Ends;<br/>days ≤ lastDay from A, later days from B<br/>(or uncovered: AfterLastDay)"]
   r -->|"B: from firstDay = lastDay + 1"| b["B answers; pickups from firstDay"]
   r -->|"none: A past lastDay, no B"| g["NotCovered: who collects now"]
-  r -->|"none: B before firstDay, no A"| s["NotCovered {startsOn}: Kliko answers from then"]
+  r -->|"B before firstDay, no A"| s["resolves at B with start {firstDay};<br/>days before: uncovered (BeforeStart)"]
 ```
 
-- **No merge.** On A's last day Kliko shows only A's days; from B's first day only B's, never A's later days nor B's earlier ones, even for a past range. The evening before the first day, `put_out_tonight` cannot show B's first collection; `collector_change` says who collects from then.
-- **Before the switch.** Every tool answer from A carries `collector_change`: "From <firstDay> B collects at this address; Kliko switches to B's calendar then." When B is not in Kliko (Arnhem's handover to ROVA today), it says Kliko does not answer for B there yet.
+- **Stitched by date.** Every date is answered by the collector whose window holds it: A's days through its last day, B's from its first, never A's later days nor B's earlier ones, even for a past range. A range across the switch shows both halves, so the evening before the first day `put_out_tonight` shows B's first collection. B is asked only when a question reaches its days (the next pickup reaches them only when A has none before the switch); a question inside A's window, `calendar_known_until` and `unresolved_schedules` included, never asks B, so an outage at B does not touch it. An outage at B fails a question that reaches its days; an address B does not know leaves those days uncovered (`AfterLastDay`, naming B). `calendar_known_until` is B's last published day when the question reached B's days, else A's last day.
+- **Days nobody answers for.** `Calendar.uncovered` lists them: `BeforeStart` (B starts and no collector in Kliko serves the address before then) and `AfterLastDay` (A ends and B is not in Kliko, or does not know the address). The range tools return them as `not_covered`, with a message that forbids reading them as "no pickups"; a question all of whose days are uncovered fails, and so does `get_next_pickup` when today is uncovered.
+- **Before the switch.** Every tool answer from A carries `collector_change`: "A collects at this address through <lastDay>; from <firstDay> B does, and Kliko shows B's days from then." When B is not in Kliko (Arnhem's handover to ROVA today), it says Kliko does not answer for B there yet. Before a start with no collector before it, `collector_change` says Kliko knows no collection before the first day.
+- **Routing a shared postcode.** A postcode can span two municipalities of one collector; resolving uses the one whose window holds today. Kliko does not know which of the two the address is in, so on a shared postcode with different windows the address may get the other municipality's window (a known risk, small: windows differ only around a switch).
 - **Startup.** The `Calendar` refuses two collectors on one municipality unless one hands it over the day before the other starts; see "Registries and coverage".
 - **Cache.** Windows are applied after the cache, like handovers, so a switch takes effect at midnight whatever is cached.
 
@@ -106,7 +108,7 @@ graph LR
 | Service | Receives |
 |---|---|
 | PDOK | The postcode only, as a `Redacted` URL parameter. The house number, letter and addition are matched locally. |
-| The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it. |
+| The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it, except on a dated switch: the next collector hears of it when a question reaches its first day or later. A collector that starts later with no collector before it in Kliko hears of addresses there before its first day. |
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK keeps them, because its postcode is a `Redacted` URL parameter, which Effect redacts in span attributes. |
@@ -242,7 +244,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 |---|---|---|
 | ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
 | Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers` | applied by the Calendar on the date; ROVA's `upcoming` adds it |
-| A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before |
+| A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before. Once the first day has passed, the nightly check fails with "due": remove the `starts` entry and the previous collector's served municipality and handover, and run `bun run coverage` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
@@ -323,5 +325,5 @@ Ranked, each its own PR:
    - What could be added: fail a page that has the calendar scaffolding (`month-sections`, `jaaroverzicht`) but no year sections. That catches a renamed anchor, not a removed block, and needs empty pages from collectors other than Cure first.
    - Such pages are read to the 2,000,000-character cap (their first waste-guide anchor comes later). The nightly check covers drift meanwhile.
 5. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
-6. **Live tests before a first day.** A live test resolves through the `Calendar`, which routes nothing to a collector before its first day, so a `starts` entry cannot be sampled until then: it fails "no lookup failed" (`NotCovered`), or counts as "elsewhere" when the previous collector is on the same platform. Each live test needs a preview path that resolves at the new collector and compares from its first day. Likewise a served entry past its last day fails until it is removed, which is the signal to remove it.
+6. **Live tests before a first day.** A live test resolves through the `Calendar`, which resolves an address at the previous collector until the first day, so a `starts` entry with a previous collector on the same platform counts as "elsewhere" until then. Each live test needs a preview path that resolves at the new collector and compares from its first day. Likewise a served entry past its last day fails until it is removed, which is the signal to remove it.
 7. **ROVA's `upcoming` as `starts`.** ROVA's moves (Leusden, De Bilt, Arnhem) can become `starts` entries once proven, with PreZero's Arnhem handover as the matching partner, instead of being added on the day.

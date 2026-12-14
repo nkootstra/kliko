@@ -31,7 +31,9 @@ export interface ScheduleQuery {
 /**
  * A served municipality the collector hands over to another on a known date
  * (a contract ends). Its pickups after `lastDay` are never shown: the old
- * collector's calendar for those days is not the one residents will get.
+ * collector's calendar for those days is not the one residents will get. The
+ * `Calendar` answers those days from the next collector when it is in Kliko,
+ * and reports them as uncovered otherwise.
  */
 export interface Handover {
   readonly municipality: Municipality
@@ -43,10 +45,11 @@ export interface Handover {
 
 /**
  * A served municipality the collector takes over on a known date (a contract
- * starts). Before `firstDay` it is never routed there; from then on it is, and
- * its pickups before `firstDay` are never shown. When another collector in
- * Kliko serves the municipality until then, that one hands it over with
- * `lastDay` the day before: the switch happens at midnight, with no merge.
+ * starts). Its pickups before `firstDay` are never shown. When another
+ * collector in Kliko serves the municipality until then, that one hands it
+ * over with `lastDay` the day before, and each day is answered by the one
+ * whose window holds it. Otherwise addresses there resolve to this collector
+ * before its first day too, and the days before it are reported as uncovered.
  */
 export interface Start {
   readonly municipality: Municipality
@@ -134,7 +137,12 @@ export const withdraw = (collector: WasteCollector, reason: string): WasteCollec
     coverage: {
       served: [],
       excluded: [
-        ...Arr.map(collector.coverage.served, (municipality): Exclusion => ({ municipality, reason })),
+        // A start keeps its day, so the answer never says the collector collects there before it.
+        ...Arr.map(collector.coverage.served, (municipality): Exclusion =>
+          Option.match(windowOf(collector.coverage, municipality).firstDay, {
+            onNone: () => ({ municipality, reason }),
+            onSome: (firstDay) => ({ municipality, reason, starts: { firstDay } })
+          })),
         ...collector.coverage.excluded
       ]
     },
