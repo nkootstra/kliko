@@ -76,7 +76,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 218 municipalities through 76 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13.
+Kliko answers for 219 municipalities through 76 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -251,6 +251,7 @@ Kliko answers for 218 municipalities through 76 collectors on 8 platforms (Ximmi
 | Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Stede Broec | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Steenbergen | [Saver](https://saver.nl) | Opzet |
 | Steenwijkerland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Stein | [RWM](https://rwm.nl) | Opzet |
 | Stichtse Vecht | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
@@ -322,7 +323,6 @@ Left out, though the collector uses the same system:
 | Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Cyclus's API has no calendar for most addresses in Duivendrecht (checked 2026-12-12), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender. |
 | Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Ridderkerk. |
 | Rotterdam | [Gemeente Rotterdam](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer does not know many Rotterdam addresses, so Kliko leaves Rotterdam out (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
-| Steenbergen | [Saver](https://saver.nl) | Saver has published the 2027 Steenbergen calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
 | Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |

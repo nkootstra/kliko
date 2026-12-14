@@ -27,7 +27,7 @@ Addresses without any schedule are counted separately. They are addresses withou
   - Alblasserdam (HVC): 24 with 2027, 5 with no schedule. Served.
   - Texel (HVC, 14 of 14 without a calendar) and Ridderkerk (HVC, 12 of 12): left out.
   - Zundert (Saver): 19 with 2026 pickups but none in 2027, 7 with 2027. Left out.
-  - Steenbergen (Saver): 4 with 2026 only, 17 with 2027, 3 with none. Left out. The other Saver municipalities had no 2026-only address in 25 (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht).
+  - Steenbergen (Saver): 4 with 2026 only, 17 with 2027, 3 with none. Left out then; admitted on 14 December 2026 (see the end of this file). The other Saver municipalities had no 2026-only address in 25 (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht).
   - Rechecked because the live run had more addresses without a schedule than with one: Alkmaar (HVC) 19 with 2027 / 6 none; Den Helder (HVC) 19 / 6; De Ronde Venen (Cyclus) 19 / 4; Stichtse Vecht (Cyclus) 21 / 1; Sliedrecht 18 / 5; Sluis (ZRD) 20 / 4; De Fryske Marren 12 / 11. None had an address with pickups this year only.
 - **Where the addresses without a calendar are.** Counted per town (town names only), 40 random addresses each, plus which streams those addresses list:
   - Ouder-Amstel (Cyclus): Ouderkerk aan de Amstel 12 with 2027 and 3 without; Duivendrecht 3 and 12; the Amsterdam-Duivendrecht part 0 and 4 (a second run: 0 and 6). Addresses without a calendar get the deployment's generic list of streams, with no dates, so the API cannot say whether an address has no kerbside pickups or is missing. Because they cluster in one part of the municipality, Ouder-Amstel is **left out**.
@@ -145,7 +145,7 @@ Every left-out municipality's check passed: its addresses never reach the deploy
 Every served municipality was also checked for how far its calendar reaches (8 addresses each; last date per bin type):
 
 - 77 publish through December 2027 or later.
-- **Dar (all 9 municipalities) and Saver (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht) publish only through March 2027**, for every bin type. They stay served: what they publish is right, every answer carries `calendar_known_until` (the end of March), and the cache picks up later quarters within 12 hours of publication. If they stop publishing, take them out.
+- **Dar (all 9 municipalities) and Saver (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Steenbergen, Woensdrecht) publish only through March 2027**, for every bin type. They stay served: what they publish is right, every answer carries `calendar_known_until` (the end of March), and the cache picks up later quarters within 12 hours of publication. If they stop publishing, take them out.
 
 ## Why some addresses have no calendar
 
@@ -166,7 +166,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 25 (90 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
+| Verified active, serving | 25 (91 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
 | Active, 2027 not yet published (registered, serving nothing) | 3: gad (7 municipalities), venray, waalre |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
@@ -188,7 +188,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (Vlissingen and Schouwen-Duiveland are served there). |
 | Oisterwijk | 0824 | afvalstoffendienst | 2027 not published. |
-| Steenbergen, Zundert | 0851, 0879 | saver | 2027 published for only some addresses. |
+| Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
 
 Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.
@@ -245,3 +245,16 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 Left as "check with your collector" (`KNOWN_UNMAPPED` in the live test, per deployment): Peel en Maas's "Oud ijzer", whose text says only that clubs may collect it, and Alphen aan den Rijn's "Restafval" under the underground-container icon, whose text covers both the underground container and a resident's own bin put out on the day.
 
 What the day comparison proves: Kliko shows the set of dates the deployment's API publishes, read with a separate minimal reader. It does not check the types, and it is not a second source.
+
+## Steenbergen, admitted 14 December 2026
+
+Steenbergen (0851) was left out because Saver had published 2027 for only some addresses. On 14 December 2026 it was moved to Saver's `served` and the full-stack live test (`live: every served municipality`) run twice with `KLIKO_LIVE_SAMPLES=30`, random PDOK addresses picked at run time:
+
+| Run | Tried | After Jan 2027 | Stops in Jan | No regular pickups | Elsewhere | Not found (plain) | Not found (letter/addition) | Failed | Unknown types | Same days as published |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 29 | 18 | 0 | 11 | 0 | 0 | 0 | 0 | 0 | 29 of 29 |
+| 2 | 29 | 24 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 29 of 29 |
+
+No address with pickups this year lacked them after January 2027 (42 of 42 across both runs), and every home showed exactly the days Saver's API publishes. The last regular pickup listed falls between 25 and 31 March 2027, the same quarter as the other Saver municipalities. In the second run the other five Saver municipalities (30 asked each) and Zundert's exclusion check passed too.
+
+The share of addresses without regular pickups (16 of 58) is close to Bergen op Zoom's (8 of 29) and Woensdrecht's (9 of 26) in the same run. It was not broken down by town, as Ouder-Amstel's was. Zundert stays left out.
