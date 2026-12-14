@@ -32,6 +32,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run test
+      # The SDKs inside workerd, the runtime Cloudflare deploys to, against local fixtures (no network).
+      - run: bun run test:workerd
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
