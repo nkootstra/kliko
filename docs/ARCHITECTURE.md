@@ -252,6 +252,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
 | Amsterdam planned-runs table | live test | when it has rows |
+| Amsterdam's own app reads the table differently | live test, Mondays (`KLIKO_LIVE_WEEKLY=1`) | when Amsterdam changes its reading code |
 | Effect patch (stateless MCP) | `patches/effect@4.2.1.patch` | delete on upgrading to Effect 4.3 |
 
 A shared obligation type was considered and rejected. Each check reads different evidence (an upstream calendar, a JWT claim, a table count), so one type would only add a layer.
