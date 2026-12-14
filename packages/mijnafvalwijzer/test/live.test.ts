@@ -207,6 +207,10 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
+/** The first sample's time limit, as before the recheck; a recheck gets its own (forced once: 56 addresses in 81 s). */
+const FIRST_LIMIT = 180_000
+const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
+
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
 const strict = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
@@ -221,7 +225,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(deployment, municipality.code, samples)
+      const tally = yield* sample(deployment, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
       // 1 in 30 sampled homes with a calendar may lack next year (see VERIFICATION.md). A nightly
@@ -230,12 +234,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
       strict(tally)
       const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
-      if (first !== "recheck") return assert.strictEqual(first, "pass", "next year is published for nearly every home (at most 1 in 30)")
-      const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n))
+      if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
+      const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n)).pipe(Effect.timeout(RECHECK_LIMIT))
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
       strict(recheck)
-      assert.strictEqual(LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck"), "pass", "next year is published for nearly every home (at most 1 in 30, rechecked at 30 homes)")
-    }).pipe(Effect.provide(stack)), 180_000 + LiveSample.RECHECK_DRAWS * 5_000)
+      const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
+      assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
+    }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

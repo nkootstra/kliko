@@ -155,6 +155,14 @@ export const RECHECK_ROUNDS = 3
 /** The most addresses a recheck draws, for the live tests' time limits. */
 export const RECHECK_DRAWS = RECHECK_HOMES * RECHECK_ROUNDS
 
+/**
+ * The time a live test gives one address in a recheck, on top of its usual
+ * limit: each test bounds its first sample by its usual limit and its recheck
+ * by `RECHECK_DRAWS` times its own per-address time, so a hung lookup in a
+ * night without a recheck still fails at the usual limit.
+ */
+export const recheckLimit = (perAddressMillis: number): number => RECHECK_DRAWS * perAddressMillis
+
 /** Counts a verdict reads: addresses asked for (`KLIKO_LIVE_SAMPLES`), homes with next year, homes with this year only. */
 export interface NextYearCounts {
   readonly asked: number
@@ -192,13 +200,19 @@ export interface Tally {
   readonly [key: string]: number | ReadonlyArray<string>
 }
 
-/** Two tallies of one area as one: counts add up, lists are joined. */
+/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats. */
 const combine = <T extends Tally>(a: T, b: T): T =>
   // Both tallies come from the same `sample`, so they have the same keys and kinds.
   Object.fromEntries(Object.entries(a).map(([key, value]) => {
     const more = b[key]
-    return [key, typeof value === "number" ? value + (typeof more === "number" ? more : 0) : [...value, ...(Array.isArray(more) ? more : [])]]
+    return [key, typeof value === "number" ? value + (typeof more === "number" ? more : 0) : Arr.dedupe([...value, ...(Array.isArray(more) ? more : [])])]
   })) as T
+
+/** The failure message for a verdict that is not `pass`; it names the verdict, never an address. */
+export const verdictMessage = (verdict: Verdict): string =>
+  verdict === "tooFew"
+    ? `tooFew: the recheck found fewer than ${RECHECK_HOMES} homes with a calendar in ${RECHECK_DRAWS} addresses, too few to judge 1 in ${TOLERANCE}`
+    : `${verdict}: next year is published for nearly every home (at most 1 in ${TOLERANCE}${verdict === "fail" ? ", rechecked at 30 homes when the first sample was smaller" : ""})`
 
 /**
  * The recheck's fresh sample: `draw(RECHECK_HOMES)` again, combined, until it

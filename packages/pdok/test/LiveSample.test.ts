@@ -277,12 +277,12 @@ describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
       assert.strictEqual(tally.nextYear, 30)
     }))
 
-  it.effect("draws again where half the addresses have no calendar, adding counts and joining lists", () =>
+  it.effect("draws again where half the addresses have no calendar, adding counts and joining lists without repeats", () =>
     Effect.gen(function*() {
       const { draw, asked } = yield* drawing(15)
       const tally = yield* LiveSample.recheckSample(draw)
       assert.deepStrictEqual(yield* asked, [30, 30])
-      assert.deepStrictEqual(tally, { tried: 60, nextYear: 30, thisYearOnly: 0, failed: ["failed:round30", "failed:round30"] })
+      assert.deepStrictEqual(tally, { tried: 60, nextYear: 30, thisYearOnly: 0, failed: ["failed:round30"] })
       assert.strictEqual(LiveSample.nextYearVerdict({ asked: 60, ...tally }, "recheck"), "pass")
     }))
 
@@ -294,4 +294,12 @@ describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
       assert.strictEqual(LiveSample.RECHECK_DRAWS, 90)
       assert.strictEqual(LiveSample.nextYearVerdict({ asked: 90, ...tally }, "recheck"), "tooFew")
     }))
+})
+
+describe("verdictMessage", () => {
+  it("names too few homes as tooFew, apart from a broken limit", () => {
+    assert.match(LiveSample.verdictMessage("tooFew"), /^tooFew: the recheck found fewer than 30 homes with a calendar in 90 addresses/)
+    assert.match(LiveSample.verdictMessage("fail"), /^fail: .*at most 1 in 30/)
+    assert.notInclude(LiveSample.verdictMessage("fail"), "tooFew")
+  })
 })
