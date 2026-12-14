@@ -120,8 +120,8 @@ export const toToolUncovered = (gap: Calendar.Uncovered): ToolUncovered => ({
   to: gap.days.to,
   message: Calendar.Uncovered.$match(gap, {
     BeforeStart: ({ collector, firstDay }) =>
-      `Kliko knows no collection on these days: ${collector} collects here from ${firstDay}, and who collects before ` +
-      "then is not in Kliko. Never say nothing is collected; point the user to the municipality or their current " +
+      `Kliko knows no collection on these days: ${collector} collects here from ${firstDay}, and Kliko does not answer ` +
+      "for the days before. Never say nothing is collected; point the user to the municipality or their current " +
       "collector's own calendar.",
     AfterLastDay: ({ lastDay, next }) =>
       `${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. Never say ` +
@@ -168,7 +168,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       NotCovered: (e) =>
         e.collector === undefined
           ? failure(`Kliko does not cover ${e.municipality} (yet).`, `${coverage} Elsewhere, ask the municipality.`)
-          : e.starts !== undefined
+          : e.starts !== undefined && today < e.starts.firstDay
           // A collector switched off before its first day: never "collects in" before then.
           ? failure(
             `Kliko does not answer for ${e.municipality}: ${e.reason ?? "not verified"}. ${e.collector} starts ` +

@@ -537,6 +537,12 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const uncovered = Effect.fn("Calendar.uncovered")(function*(at: Located, range: DateRange) {
     const pieces = yield* piecesFor(at, yield* checkRange(range))
     const handover = at.handover
+    // The collector's first day here: pending, or already passed (a past question before it).
+    const collector = yield* byId(at.collector.id)
+    const firstDay = Option.orElse(
+      Option.fromNullishOr(at.start?.firstDay),
+      () => windowOf(collector.coverage, at.municipality).firstDay
+    )
     const afterLast = (days: DateRange, next: string) =>
       Option.match(Option.fromNullishOr(handover), {
         onNone: () => Option.none<Uncovered>(),
@@ -550,8 +556,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
             Option.isSome(next) || handover === undefined ? Option.none<Uncovered>() : afterLast(days, handover.to)),
         Nobody: ({ days }) =>
           Effect.succeed(
-            at.start !== undefined && days.from < at.start.firstDay
-              ? Option.some(Uncovered.BeforeStart({ days, firstDay: at.start.firstDay, collector: at.collector.name }))
+            Option.isSome(firstDay) && days.from < firstDay.value
+              ? Option.some(Uncovered.BeforeStart({ days, firstDay: firstDay.value, collector: at.collector.name }))
               : handover === undefined
               ? Option.none<Uncovered>()
               : afterLast(days, handover.to)

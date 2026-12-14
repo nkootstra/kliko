@@ -465,6 +465,11 @@ describe("Calendar switches", () => {
       yield* at("2027-01-04T06:00:00Z")
       const later = yield* calendar.resolve(home_)
       assert.isUndefined(later.start)
+      // After the start, a past day before it is still nobody's in Kliko, never a day without pickups.
+      assert.deepStrictEqual(
+        yield* calendar.uncovered(later, { from: d("2027-01-02"), to: d("2027-01-04") }),
+        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-02"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
+      )
     }))
 
   it.effect("a handover with no next collector in Kliko reports the days after, and the calendar ends on the last day", () =>
@@ -572,6 +577,19 @@ describe("Calendar switches", () => {
       assert.deepStrictEqual(house.handover, Calendar.UpcomingHandover.Ends({ lastDay: d("2027-01-03"), to: "Nieuw" }))
       const withoutOld = yield* calendarOver(Collector.withdraw(yield* old(), "switched off"), yield* fresh())
       assert.deepStrictEqual((yield* withoutOld.resolve(home_)).start, { firstDay: d("2027-01-04") })
+    }))
+
+  it.effect("a postcode across two municipalities of one collector, one handed over, routes by the one it still serves", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T10:00:00Z")
+      const gone = Municipality.make("9997", "Vroeger")
+      const fake = yield* Testing.makeFake({
+        coverage: { served: [gone, muni], excluded: [], handovers: [{ municipality: gone, lastDay: d("2027-01-03"), to: "Elders" }] }
+      })
+      const calendar = yield* calendarWith(Testing.makeLocator({ "0000ZZ": [gone, muni] }), fake)
+      const house = yield* calendar.resolve(home_)
+      assert.deepStrictEqual(house.municipality, muni)
+      assert.isUndefined(house.handover)
     }))
 
   it.effect("a collector switched off before its first day keeps the day in the answer", () =>
