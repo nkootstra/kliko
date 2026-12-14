@@ -55,13 +55,13 @@ Opzet streams have a deployment-specific numeric `id` and a free-text `title`, s
 
 ## What the live API does
 
-These are notes from live calls made in December 2026, across all 28 deployments.
+These are notes from live calls made in December 2026, across all 30 deployments.
 
 - **No envelope.** Every reply is a bare JSON array. An unknown address is `[]`, not an error. No authentication; responses set session cookies, which the SDK ignores.
 - **Address lookup returns every unit at the number.** `GET /adressen/0000ZZ:1` returns the house and every letter and addition. The SDK keeps the ones that match exactly (postcode and number always; letter and addition when asked), and `Calendar.resolve` in `@kliko/core` picks the one meant or reports the candidates. It never falls back to the first result.
 - **Each address carries its municipality.** `gemeenteId` is the CBS code as a number (405 for Hoorn). It matched PDOK for every address sampled. The SDK drops addresses a deployment does not serve, so an address in a left-out municipality is not answered by a neighbour's calendar.
 - **The address id (`bagid`) is a string of 16 digits with leading zeros.** The SDK treats it as opaque.
-- **Calendars are per year.** `GET /rest/adressen/{id}/kalender/2027` returns `[{ afvalstroom_id, ophaaldatum }]`. Year calendars overlap neighbouring years by about a week; past dates in the current year may be trimmed. Purmerend ignores the year and returns everything. An unpublished year is `[]`.
+- **Calendars are per year.** `GET /rest/adressen/{id}/kalender/2027` returns `[{ afvalstroom_id, ophaaldatum }]`. Year calendars overlap neighbouring years by about a week; past dates in the current year may be trimmed. Purmerend and Middelburg ignore the year and return everything (the SDK keeps each entry's own date). An unpublished year is `[]`.
 - **Observed and handled anyway:** no duplicates within a year, no entries pointing to an unknown stream, and every stream with a next date also has calendar entries. The SDK still removes duplicates, labels an unknown stream `stream N`, and skips (and logs) a malformed date instead of failing the whole calendar.
 - **Some collectors publish a quarter at a time.** In December 2026, Dar and Saver had published only through March 2027; `knownUntil` reports it, and later quarters reach Kliko through the cache's 12-hour refresh.
 - **Addresses without kerbside pickups** get no calendar entries. In some municipalities that is close to half of the addresses sampled.

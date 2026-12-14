@@ -977,6 +977,42 @@ describe("MCP server", () => {
         assert.isUndefined(next.not_covered)
       }).pipe(Effect.scoped))
 
+    it.effect("Middelburg: the shared host's days through 31 December, Middelburg's own host's from 1 January", () =>
+      Effect.gen(function*() {
+        const middelburg = { postcode: "0016ZZ", house_number: 1 }
+        const change = "Gemeenten Middelburg en Vlissingen collects at this address through 2026-12-31; " +
+          "from 2027-01-01 Gemeente Middelburg does, and Kliko shows Gemeente Middelburg's days from then."
+        yield* at("2026-12-20T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        // Never the new host's December days (it lists them), never the shared host's January ones (it lists them too).
+        const upcoming = body(yield* call(client, "get_upcoming_pickups", { ...middelburg, days: 21 }))
+        assert.deepStrictEqual(upcoming.pickups?.map((p) => p.date), ["2026-12-23", "2026-12-30", "2027-01-01", "2027-01-08"])
+        assert.strictEqual(upcoming.collector_change, change)
+        assert.isUndefined(upcoming.not_covered)
+        const lookup = body(yield* call(client, "lookup_address", middelburg))
+        assert.strictEqual(lookup.address?.collector, "Gemeenten Middelburg en Vlissingen")
+        yield* at("2026-12-31T23:30:00Z")
+        const after = yield* connect(yield* serve())
+        const next = body(yield* call(after, "get_next_pickup", middelburg))
+        assert.strictEqual(next.next?.date, "2027-01-01")
+        assert.isUndefined(next.collector_change)
+        assert.strictEqual(body(yield* call(after, "lookup_address", middelburg)).address?.collector, "Gemeente Middelburg")
+      }).pipe(Effect.scoped))
+
+    it.effect("Best: its own host's days from 1 January, Gemeente Best's MijnAfvalwijzer calendar named for the days before", () =>
+      Effect.gen(function*() {
+        const best = { postcode: "0017ZZ", house_number: 1 }
+        yield* at("2026-12-20T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const early = yield* call(client, "get_upcoming_pickups", { ...best, days: 7 })
+        assert.isTrue(early.isError ?? false, "every day asked about is before Best's first")
+        assert.include(text(early), "Gemeente Best collects here from 2027-01-01")
+        assert.include(text(early), "Until then Gemeente Best collects: point the user to its calendar at https://www.mijnafvalwijzer.nl.")
+        const month = body(yield* call(client, "get_upcoming_pickups", { ...best, days: 21 }))
+        assert.deepStrictEqual(month.pickups?.map((p) => p.date), ["2027-01-07"])
+        assert.deepStrictEqual(month.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-20..2026-12-31"])
+      }).pipe(Effect.scoped))
+
     it.effect("collector to collector: a question inside the old window never reaches the next collector, even when it is down", () =>
       Effect.gen(function*() {
         const next = yield* fakeNew

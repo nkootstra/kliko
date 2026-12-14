@@ -166,7 +166,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 25 (91 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
+| Verified active, serving | 27 (93 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
 | Active, 2027 not yet published (registered, serving nothing) | 3: gad (7 municipalities), venray, waalre |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
@@ -180,13 +180,12 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
 | Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | | gad | 2027 not published. |
-| Middelburg | 0687 | middelburgvlissingen | 2027 not published. |
 | Wijk bij Duurstede | 0352 | prezero | 2027 not published. |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
 | Venray | 0984 | venray | 2027 not published. |
 | Waalre | 0866 | waalre | 2027 not published. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
-| Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (Vlissingen and Schouwen-Duiveland are served there). |
+| Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (all three are served there: Middelburg at the shared host through 2026 and its own from 2027, see below). |
 | Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026). |
 | Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
@@ -333,3 +332,33 @@ Checked on 14 December 2026 (counts only):
 | `KLIKO_LIVE_SAMPLES=30`, no edit | 30 | 25 | 0 | 5 | passed |
 
 Every run: 0 elsewhere, 0 failed, 0 unmapped streams, and every home with the same days as RWM publishes; the last regular pickup falls between 21 and 30 December 2027. The rule was broken once to see it fail: forcing two homes without 2027 into the recheck failed Stein ("fail: next year is published for nearly every home"), and forcing one into Zandvoort's first sample (Spaarnelanden) failed it at once on the strict rule.
+
+## Best and Middelburg, dated switches on 1 January 2027 (checked 14 December 2026)
+
+Two municipalities move to their own Opzet hosts on 1 January 2027. Both are declared as dated switches, so they can merge any day before and switch at midnight by themselves.
+
+- **Best (0753)**, `afvalkalender.gemeentebest.nl`, under `best`'s `starts` from 2027-01-01. [gemeentebest.nl/afval](https://www.gemeentebest.nl/afval) (read 14 December 2026): "Afvalinzameling vanaf 1 januari 2027", "Direct naar AfvalBest.nl" (`afvalbest.nl` now redirects to this host), and still "Zodra de afvalkalender voor 2027 beschikbaar is, vindt u uw inzameldagen: op de vernieuwde website van AfvalBest; in de Afvalapp." It names no collecting company ("Gemeente Best werkt samen met professionele partners"). Until then Best's calendar is on MijnAfvalwijzer: `afvalbest.nl` said "Bekijk uw afvalwijzer op de website 'Mijn Afvalwijzer'" and linked www.mijnafvalwijzer.nl ([archived 23 April 2026](http://web.archive.org/web/20260423030002/https://afvalbest.nl/)), and a MijnAfvalwijzer survey on 14 December 2026 (`KLIKO_LIVE_CODES=0753`, 30 random addresses) found 28 with Best's 2026 days there, none with 2027 days, and 2 not found. Kliko does not serve Best on MijnAfvalwijzer (the survey also found two unmapped types), so `previous` names Gemeente Best with https://www.mijnafvalwijzer.nl: until 1 January a Best address resolves at the new host with its days from 2027-01-01 only, and every earlier day points there, never "no pickups".
+- **Middelburg (0687)**, `afvalwijzer.middelburg.nl`, under `middelburg`'s `starts` from 2027-01-01, and `middelburgvlissingen` hands it over with last day 2026-12-31. [middelburg.nl/afval](https://www.middelburg.nl/afval) (read 14 December 2026): "Er is een nieuwe Afvalwijzer App speciaal voor Middelburg. Download ‘m gelijk, want de huidige App werkt niet meer na 1 januari 2027 voor adressen in Middelburg." and [middelburg.nl/afvalkalender](https://www.middelburg.nl/afvalkalender): "We splitsen de afvalwijzer app voor inwoners van Vlissingen en Middelburg." The municipality still collects; only the calendar host changes. The shared host is in Kliko (it serves Vlissingen) and holds Middelburg's 2026 calendar, so Middelburg moved from its `excluded` (2027 not published) to `served` with a handover: December's days come from the shared host and January's from the new one. ZRD still leaves Middelburg out, pointing to the new host.
+
+**Live test** (14 December 2026, `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30`, random PDOK addresses picked at run time, one run, counts only). Best and Middelburg at their new hosts ran before their first day: Best through the real stack (no collector in Kliko before it), Middelburg alone at its new host (`preview`, since the shared host serves it until then), each compared with the host's own days from 2027-01-01. Middelburg at the shared host is held to its own window, through 2026-12-31.
+
+| Deployment | Municipality | Tried | With days ahead | Stops early | No regular pickups | Elsewhere | Not found (plain) | Not found (letter/addition) | Failed | Unknown types | Same days as published | Last pickup listed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| best (from 2027-01-01) | Best | 29 | 24 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 29 of 29 | 2027-12-27 to 2027-12-31 |
+| middelburg (from 2027-01-01, preview) | Middelburg | 30 | 19 | 0 | 11 | 0 | 0 | 0 | 0 | 0 | 30 of 30 | 2027-12-17 to 2027-12-31 |
+| middelburgvlissingen (through 2026-12-31) | Middelburg | 29 | 15 | 0 | 14 | 0 | 0 | 0 | 0 | 0 | 29 of 29 | 2026-12-18 to 2026-12-31 |
+| middelburgvlissingen | Vlissingen | 25 | 16 | 0 | 8 | 0 | 0 | 1 | 0 | 0 | 24 of 24 | 2027-12-24 to 2027-12-31 |
+
+One PDOK draw came back empty for Best and one for Middelburg at the shared host, five for Vlissingen. "With days ahead" is the live test's `reach` for each window: past January 2027 at the new hosts, past 17 December 2026 at the shared host for Middelburg. Before the switch was declared, a survey of Middelburg at the shared host alone (`KLIKO_LIVE_CANDIDATES=middelburgvlissingen:0687`, 27 homes) found 16 with days through 24 to 31 December, 11 without regular pickups, 27 of 27 with the published days, none failed and no unmapped type. The same run passed "dated starts: due" (nothing due), ZRD's exclusion of Middelburg and Vlissingen, and `0000ZZ` answered with `[]` by `best`, `middelburg` and `middelburgvlissingen`.
+
+**Waste types.** Before the run, the streams of 12 random addresses per host were read for their icons and descriptions (counts only). Dated streams: Best's `zakken-grijs-rest` "Restafval" (not in the shared table; mapped to `GREY` for Best: "Zet de minicontainer op de inzameldag uit de afvalkalender aan de straat"), `bladeren-appel-gft` and `petfles-blik-drankpak_pmd`; Middelburg's `zak-grijs-rest`, `appel-gft`, `doos-karton-papier` and `kerstboom-zonder-kruis` ("Kerstbomen worden éénmalig weer opgehaald", a round at the door). The rest are drop-off points or information pages without dates.
+
+**Middelburg's host ignores the year.** `kalender/2026` and `kalender/2027` return the same whole list (9 of 9 surveyed addresses with a calendar), from September 2026 through December 2027. The SDK keeps each entry's own date, filters to the range asked and removes duplicates; `test/client.test.ts` ("a host that ignores the year it is asked for") holds this. The Calendar never shows a day from this host before its first day, 1 January 2027, though it lists them.
+
+**Across the switch.** The same day, 30 random Middelburg addresses (29 drawn) were asked through the full stack for 15 December 2026 to 31 January 2027, each home at both hosts in one answer: all 29 resolved at the shared host; 14 had regular days on both sides of 1 January, 1 only in January, 14 none, and none had December days with nothing from 1 January. No answer had a gap (not found at the new host, or unreachable). This replaces #33's comparison (5 homes, 1 with December days at the shared host and none at the new one): December now comes from the shared host.
+
+**Tests.** `apps/mcp/test/server.test.ts` asks the real registry, over in-memory hosts, for a Middelburg home across the switch (the shared host's December days, the new host's from 1 January, neither host's days outside its window) and for a Best home before its first day (pointed to MijnAfvalwijzer, never "no pickups"). Each was broken once to see it fail: dropping the handover, dropping Middelburg's start or moving the handover a day early refuses to start the Calendar; moving both a day later fails the Middelburg test alone; dropping Best's start fails the Best test.
+
+**Best's paper is not dated.** Best's paper stream ("Papier en karton", `doos-karton-papier`, already `PAPER` in the shared table) says "Oud papier en karton wordt eens per maand bij u opgehaald", yet 0 of 30 random Best addresses had a paper day at the new host (14 December 2026; restafval, GFT and PMD were dated for 26 of 30). The MijnAfvalwijzer survey above found paper dated in 2026, so this reads as an incomplete 2027 calendar, not a collection that is never dated; Best's own page still says the 2027 calendar is not available yet. Kliko shows Best's paper days as soon as the host lists them, with no change. Until then a Best answer has no paper day: serving Best like this, or leaving it out until paper is dated, is the owner's call.
+
+**Once the switch has passed.** From 2 January 2027 the nightly check fails with "due": drop both `starts` entries, drop Middelburg from `middelburgvlissingen`'s `served` and its handover and list it under that deployment's `excluded` again (pointing to `afvalwijzer.middelburg.nl`), and run `bun run coverage`. Middelburg has many homes without regular pickups at both hosts (14 of 29 and 11 of 30): count them per town at that rerun, as was done for Steenbergen above.

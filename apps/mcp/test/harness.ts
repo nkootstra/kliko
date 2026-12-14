@@ -75,6 +75,39 @@ export const darData: OpzetTesting.FakeDeployment = {
   calendar: { "0000150000000001": OpzetTesting.every("2027-01-05", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
 }
 
+const deploymentById = (id: string) => Deployment.deployments.find((d) => d.id === id)!
+
+/**
+ * The shared Middelburg and Vlissingen host, with one home at `0016ZZ 1` in Middelburg, which it hands over to
+ * Middelburg's own host after 31 December 2026. Like the live calendar, it lists 2027 days too.
+ */
+export const middelburgVlissingenData: OpzetTesting.FakeDeployment = {
+  host: deploymentById("middelburgvlissingen").host,
+  addresses: [{ bagid: "0000160000000001", postcode: "0016ZZ", huisnummer: 1, straat: "Teststraat", woonplaats: "Testdorp", gemeenteId: 687 }],
+  streams: { "0000160000000001": [{ id: 1, title: "Restafval", icon: "zak-grijs-rest" }] },
+  calendar: { "0000160000000001": OpzetTesting.every("2026-12-02", 7, "2027-01-27").map((date) => ({ streamId: 1, date })) }
+}
+
+/**
+ * Middelburg's own host, the same home: it ignores the year asked for and lists September 2026 through
+ * December 2027, on other weekdays than the shared host, so each day shows where it came from.
+ */
+export const middelburgData: OpzetTesting.FakeDeployment = {
+  host: deploymentById("middelburg").host,
+  addresses: middelburgVlissingenData.addresses,
+  streams: middelburgVlissingenData.streams,
+  calendar: { "0000160000000001": OpzetTesting.every("2026-09-04", 7, "2027-12-31").map((date) => ({ streamId: 1, date })) },
+  ignoresYear: true
+}
+
+/** Best's own host, with one home at `0017ZZ 1` in Best, which it serves from 1 January 2027: it lists 2027 only. */
+export const bestData: OpzetTesting.FakeDeployment = {
+  host: deploymentById("best").host,
+  addresses: [{ bagid: "0000170000000001", postcode: "0017ZZ", huisnummer: 1, straat: "Teststraat", woonplaats: "Testdorp", gemeenteId: 753 }],
+  streams: { "0000170000000001": [{ id: 1, title: "Restafval", icon: "zakken-grijs-rest" }] },
+  calendar: { "0000170000000001": OpzetTesting.every("2027-01-07", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
+}
+
 const cure = Registry.entries[0]
 
 /** The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools). */
@@ -185,6 +218,8 @@ export const iradoHomes: IradoTesting.FakeIrado = {
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
  * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
  * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then),
+ * `0016ZZ` in Middelburg (the shared Middelburg and Vlissingen host until 31 December 2026, Middelburg's own from
+ * 1 January 2027), `0017ZZ` in Best (Best's own host from 1 January 2027; MijnAfvalwijzer, not served, until then),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (not covered).
  */
@@ -202,6 +237,8 @@ export const register = {
   "0013ZZ": [Municipality.make("1982", "Land van Cuijk")],
   "0014ZZ": [Municipality.make("1991", "Maashorst")],
   "0015ZZ": [Municipality.make("0907", "Gennep")],
+  "0016ZZ": [Municipality.make("0687", "Middelburg")],
+  "0017ZZ": [Municipality.make("0753", "Best")],
   "0020ZZ": [Municipality.make("0893", "Bergen (L)")],
   "0021ZZ": [Municipality.make("0826", "Oosterhout")],
   "0022ZZ": [Municipality.make("0415", "Landsmeer")],
@@ -231,7 +268,7 @@ export const calendarWith = (options: {
     Layer.provide(
       Layer.mergeAll(
         Ximmio.layerTest(),
-        Opzet.layerTest(opzetData, prezeroData, darData),
+        Opzet.layerTest(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData),
         MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
         Rova.layerTest(rovaData),
         Circulus.layerTest(circulusHomes),
