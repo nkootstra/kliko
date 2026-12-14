@@ -59,7 +59,7 @@ Irado's own website does not call this route: its calendar page (`/afvalkalender
 - **Honest user agent.** `kliko-irado/0.1.0 (+https://github.com/nkootstra/kliko)`, changeable with `IRADO_USER_AGENT`. The SDK never imitates a browser.
 - **Bounded.** A timeout per attempt (`IRADO_REQUEST_TIMEOUT`, 15 seconds by default), at most three retries for transient failures only, and a 2 MiB cap on the body.
 
-**Network blocks.** Whether Irado answers requests from data-centre networks (Cloudflare's, GitHub's runners) as it does from a home connection was not verified before release. If Irado blocks a network Kliko runs on, Kliko answers "can't be read right now" for Irado's municipalities (cached calendars keep answering for up to seven days). Kliko never works around a block.
+**Network blocks.** Irado answered from Cloudflare Workers and from GitHub's runners as it does from a home connection (14 December 2026: the PR preview's smoke test and the live check). That can change. If Irado blocks a network Kliko runs on, Kliko answers "can't be read right now" for Irado's municipalities (cached calendars keep answering for up to seven days). Kliko never works around a block.
 
 ## Terms and permission
 

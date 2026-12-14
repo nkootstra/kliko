@@ -17,7 +17,7 @@ How each municipality in `src/Registry.ts` was proven or left out, as counts onl
 
 Nothing private is asked for: no waste pass (afvalpas), bulky-waste appointment, report or account.
 
-**Access.** Every request in this file went over ordinary HTTPS with Kliko's own user agent, from a home connection, and got Irado's JSON. Whether Irado answers the same from data-centre networks (Cloudflare Workers, GitHub's runners) was not verified before release: see "Risks" in the PR and `.github/live-check.md`.
+**Access.** Every request in this file went over ordinary HTTPS with Kliko's own user agent, from a home connection, and got Irado's JSON. Irado answered the same from data-centre networks on 14 December 2026: from Cloudflare Workers (the PR preview's smoke test: lookups and all three calendar tools answered, no block page, no 403) and from GitHub's runners (the live check: every Irado test passed). A later block is handled as an outage: see `.github/live-check.md`.
 
 ## Who the municipalities belong to
 
