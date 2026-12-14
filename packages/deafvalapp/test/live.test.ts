@@ -234,6 +234,8 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
 
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 const timeoutFor = (samples: number) => 120_000 + samples * 20_000
+/** A recheck's own bound, beside the first sample's `timeoutFor(SAMPLES)`. */
+const RECHECK_LIMIT = LiveSample.recheckLimit(10_000)
 
 /** Counts only: one JSON line per municipality or stratum, for VERIFICATION.md and the nightly summary. */
 const report = LiveSample.report
@@ -258,17 +260,19 @@ const strict = (tally: Tally) => {
 const proven = (collector: string, area: LiveSample.Area, line: Record<string, unknown>) =>
   Effect.gen(function*() {
     const samples = yield* LiveSample.samplesWanted
-    const tally = yield* sample(collector, area, samples)
+    const tally = yield* sample(collector, area, samples).pipe(Effect.timeout(timeoutFor(SAMPLES)))
     report({ ...line, ...tally })
     strict(tally)
     // The owner's decision (13 December 2026): at most 1 in 30, as for MijnAfvalwijzer; 1 of 294 in the main run (see VERIFICATION.md).
     // A nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone (14 December 2026).
     const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
-    if (first !== "recheck") return assert.strictEqual(first, "pass", "next year is published for nearly every home (at most 1 in 30)")
-    const recheck = yield* LiveSample.recheckSample((n) => sample(collector, area, n))
+    if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
+    // Its own bound: 10 s an address (forced once: 60 addresses in 288 s).
+    const recheck = yield* LiveSample.recheckSample((n) => sample(collector, area, n)).pipe(Effect.timeout(RECHECK_LIMIT))
     report({ ...line, recheck: true, ...recheck })
     strict(recheck)
-    assert.strictEqual(LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck"), "pass", "next year is published for nearly every home (at most 1 in 30, rechecked at 30 homes)")
+    const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
+    assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
   })
 
 const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (municipality) => ({ collector: entry.id, municipality })))
@@ -276,7 +280,7 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
     proven(collector, { code: municipality.code }, { entry: collector, code: municipality.code }).pipe(Effect.provide(stack)),
-    timeoutFor(SAMPLES + LiveSample.RECHECK_DRAWS))
+    timeoutFor(SAMPLES) + RECHECK_LIMIT + 10_000)
 })
 
 /**
@@ -297,7 +301,7 @@ const STRATA = [
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
   it.live.each(STRATA)("$collector: $name", ({ collector, code, name, filter }) =>
     proven(collector, { code, filter }, { entry: collector, code, stratum: name }).pipe(Effect.provide(stack)),
-    timeoutFor(SAMPLES + LiveSample.RECHECK_DRAWS))
+    timeoutFor(SAMPLES) + RECHECK_LIMIT + 10_000)
 })
 
 /** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
