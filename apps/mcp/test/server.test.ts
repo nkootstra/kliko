@@ -655,6 +655,57 @@ describe("MCP server", () => {
       assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "Andere buurten: De avond vóór de ophaaldag vanaf 19.00 uur")
     }).pipe(Effect.scoped))
 
+  it.effect("answers for a Vlaardingen home, credits Irado, and never says 'tonight' for its GFT: on the day, from 6.00", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z") // Wednesday 19:00 in Vlaardingen; GFT is collected Thursday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0030ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.formatted, found.collector, found.street, found.city], ["1, 0030ZZ", "Irado", "", ""])
+      assert.include(found.source ?? "", "Calendar from Irado")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<unknown>
+        put_out_tomorrow: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "op de ophaaldag tussen 6.00 en 7.30 uur")
+      // Irado's 2027 is published to its last day, and no further.
+      const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.isTrue((calendar.calendar_known_until ?? "").startsWith("2027-12"))
+    }).pipe(Effect.scoped))
+
+  it.effect("Schiedam's GFT goes out the evening before: Irado publishes no time there", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0031ZZ", house_number: 1 })).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREEN"])
+      assert.notInclude(bins.put_out_tonight[0]?.put_out ?? "", "ophaaldag")
+    }).pipe(Effect.scoped))
+
+  it.effect("an Irado unit is found only as Irado knows it, never its bare number or letter alone; Voorne aan Zee is not Irado's", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const unit = yield* call(client, "lookup_address", { postcode: "0031ZZ", house_number: 4, house_letter: "A", addition: "2" })
+      assert.isFalse(unit.isError)
+      for (const other of [{ house_number: 4 }, { house_number: 4, house_letter: "A" }]) {
+        const missing = yield* call(client, "lookup_address", { postcode: "0031ZZ", ...other })
+        assert.isTrue(missing.isError, JSON.stringify(other))
+      }
+      const voorne = yield* call(client, "get_next_pickup", { postcode: "0032ZZ", house_number: 1 })
+      // Irado only cleans the streets there: not covered, never "Irado collects in Voorne aan Zee".
+      assert.include(text(voorne), "Kliko does not cover Voorne aan Zee")
+      assert.notInclude(text(voorne), "Irado")
+    }).pipe(Effect.scoped))
+
   it.effect("answers for a Helmond home with the register's street, credits DeAfvalApp, and quotes Helmond's PMD rule", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z") // Sunday 19:00 in Helmond; GFT and PMD go Monday

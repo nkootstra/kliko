@@ -1,0 +1,107 @@
+# Verification
+
+How each municipality in `src/Registry.ts` was proven or left out, as counts only. No address, address id (`postcode:number:extension`), Irado address text, area code, cookie or response is recorded here or anywhere else. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or the feasibility probes, on 14 December 2026, with Irado's 2027 calendar already published.
+
+## Permission and terms
+
+| Question | Finding |
+| --- | --- |
+| Is the calendar public? | Yes. Irado's site (`/afvalkalender`) and the Irado App show it for a postcode and house number, with no login. The privacy statement: "We gebruiken je postcode en huisnummer om de juiste afvalkalender of containerlocaties te tonen." |
+| Does the calendar need a key, login, cookie or CAPTCHA? | No. `GET /wp-json/wsa/v1/location/address/calendar/pickups` answers without any. It sets a `PHPSESSID` cookie it does not need; the SDK sends none. |
+| What is the endpoint? | A route in Irado's public WordPress REST namespace `wsa/v1`, which lists its own routes at `/wp-json/wsa/v1`. Irado's website does not call it: its calendar page is a form posted back to WordPress. |
+| Terms of use, API terms, licence? | None for visitors. The [disclaimer](https://www.irado.nl/disclaimer): "De gegevens op deze website zijn uitsluitend bedoeld als algemene informatie en ook met dat doel opgenomen. Aan deze algemene gegevens kunnen dan ook op geen enkele wijze rechten worden ontleend en NV Irado is niet aansprakelijk voor schade als gevolg van mogelijke onjuistheden of onvolledigheden." No reuse clause. The footer's [Algemene Voorwaarden NV IRADO](https://www.irado.nl/files/IRADO_Algemene_voorwaarden.pdf) govern services to an "opdrachtgever" (a business client); its Art. 10 Auteursrecht covers documents Irado gives its clients. The shop terms cover web-shop orders. |
+| `robots.txt`? | `User-agent: *` / `Disallow:` (Yoast block): everything allowed; the other block disallows only `/wp-admin/` and WooCommerce paths. The endpoint sends `x-robots-tag: noindex` (indexing, not access). |
+| Rate limit? | None published or signalled. Answers took about two seconds. |
+| Classification | Unclear: no permission and no prohibition. |
+| Decision | **The owner's decision (14 December 2026): proceed, as permitted with conditions.** One lookup and one calendar request per person's question, then Kliko's encrypted cache; an honest user agent (`kliko-irado/0.1.0 (+https://github.com/nkootstra/kliko)`); no address stored; Irado credited on every answer. If Irado objects, the collectors come out (`KLIKO_DISABLED_PROVIDERS=irado` pauses them at once). |
+
+Nothing private is asked for: no waste pass (afvalpas), bulky-waste appointment, report or account.
+
+**Access.** Every request in this file went over ordinary HTTPS with Kliko's own user agent, from a home connection, and got Irado's JSON. Whether Irado answers the same from data-centre networks (Cloudflare Workers, GitHub's runners) was not verified before release: see "Risks" in the PR and `.github/live-check.md`.
+
+## Who the municipalities belong to
+
+- **Schiedam (0606), Vlaardingen (0622): served. Capelle aan den IJssel (0502): left out** (see "Capelle aan den IJssel" below). Irado collects household waste in all three. Its site has a section per municipality (`/capelle`, `/schiedam`, `/vlaardingen`) with the waste types, the calendar and the put-out rules, and its "Waar woon je?" menu lists them.
+- **Voorne aan Zee (1992): not Irado's household waste.** Irado works there since 2026 in the public space only ([irado.nl/voorne-aan-zee](https://www.irado.nl/voorne-aan-zee): "onkruid verwijderen op straten …", "zwerfafval opruimen …", "bovengrondse afvalbakken legen in Hellevoetsluis en Oudenhoorn"). The municipality's own calendar page sends residents to the Reinis-app ("Bekijk wanneer uw afval wordt opgehaald … via de Reinis-app (voorheen AfvalWijzer)", [voorneaanzee.nl/afvalkalender](https://www.voorneaanzee.nl/afvalkalender)). Irado's endpoint knows none of its addresses: 4 of 4 random addresses `{"valid":false}` in the feasibility probe, and 4 of 4 "not found" in the live test. It is not in the registry at all, not even as left out: Kliko answers a left-out municipality with "Irado collects in Voorne aan Zee", which would be untrue. It stays "not covered".
+- **No overlap.** None of the three was served or left out by another collector in Kliko. The production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
+
+## The rule
+
+The same rule as Rd4, ROVA and Circulus, with no allowance. A municipality is served only when, for random addresses there (from PDOK at run time):
+
+- addresses resolve at the expected collector, never at another, and no lookup fails;
+- addresses with a bin at the door have pickups after January 2027;
+- **no** sampled home has pickups in 2026 but none in 2027;
+- every sampled home shows exactly the days and streams **Irado's own website** shows for it. The live test fills in the website's calendar form for each address (a session of its own, from the address PDOK gave, not Kliko's id), reads the month grid with its own parser and stream table, and compares every day and stream from today;
+- every home Kliko answers "no kerbside pickups" has an empty month grid on the website too, counted apart (`emptyOnBoth`, `emptyInKlikoOnly`, which must be 0);
+- every address Kliko answers "not found" is unknown to the website as well (`siteFindsKlikoMisses` must be 0);
+- every stream Irado dates is mapped, or knowingly left as "check with your collector".
+
+## How it was checked
+
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/irado/test/live.test.ts`, 14 December 2026; Capelle aan den IJssel again with `KLIKO_LIVE_SAMPLES=24`, because none of its first 8 homes had a calendar.
+
+### Random addresses
+
+| Municipality | Tried | Next year's pickups | No bin at the door (empty on both) | Not found (website: not found either) | Elsewhere | Failed | Same days as the website |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Capelle aan den IJssel (left out) | 8 + 24 | 0 | 6 + 24 | 2 (plain numbers) | 0 | 0 | 6 + 24 of 30 (all empty) |
+| Schiedam | 8 | 5 | 2 | 1 | 0 | 0 | 7 of 7 |
+| Vlaardingen | 8 | 2 | 5 | 1 (with an addition) | 0 | 0 | 7 of 7 |
+
+In the second Capelle run the empty homes were counted apart: 24 of 24 were empty on Irado's website too (`emptyOnBoth` 24, `emptyInKlikoOnly` 0). No sampled home had pickups in 2026 but none in 2027. Every home with pickups had its last one in December 2027. The website's grid ran 13 months (December 2026 to December 2027) for every known address.
+
+### Units with an addition
+
+Irado keeps its own address list, and many units with an addition in the national register are not on it. Sampled among addresses with an addition only:
+
+| Municipality | Tried | Found | Not found by Kliko | Of those, found by the website |
+| --- | ---: | ---: | ---: | ---: |
+| Capelle aan den IJssel | 7 | 0 | 7 | 0 |
+| Schiedam | 8 | 4 (1 with pickups, 3 without; same days as the website) | 4 | 0 |
+| Vlaardingen | 8 | 0 | 8 | 0 |
+
+The feasibility probe tried each such unit in every spelling (letter and addition together, with a dash, with a space, the addition alone, the letter alone, the bare number): Irado matched none that the exact spelling did not, and ignored only case and separators (`A9`, `A-9`, `A 9` and `a9` were one unit, in 1 Schiedam case). Kliko answers these units "not found", as Irado's own website does, and never with the bare number or another unit. Asking without the suffix never returned a unit's calendar (3 of 3 cases where the unit was known).
+
+### Neighbours
+
+| Municipality | Tried | Not found by Irado |
+| --- | ---: | ---: |
+| Rotterdam (0599) | 4 | 4 |
+| Maassluis (0556) | 4 | 4 |
+| Voorne aan Zee (1992) | 4 | 4 |
+
+A made-up house number (99999) and a made-up addition (ZZ9) at a real Schiedam address were both "not found".
+
+### Breaking the rules once
+
+Each rule's test was checked by breaking the rule: dropping the addition from the extension, reading a block page as "not found", skipping the date cross-check, removing Vlaardingen's GFT rule, mapping `kunststof` silently, reading an address Irado no longer knows as "no pickups", letting the fake fall back to the bare number, and dropping `Upstream.guard` each made unit tests fail. Shifting every day by a week in the SDK made the live test fail on `differentDays` (2 of 2 homes with pickups, against the website).
+
+## Capelle aan den IJssel: left out
+
+Irado collects household waste there, and Kliko agreed with Irado's website for every Capelle home it checked: 30 known homes, all empty on both, and 2 plain numbers and 7 units with an addition unknown to both. But not one of 32 random homes had a calendar, so no home with pickups could be compared with the website, and the rule ("addresses with a bin at the door have pickups after January 2027", checked against the website) was not met. It is listed under `excluded` on the Schiedam entry, so Kliko says Irado collects there and points to Irado's calendar. It can be admitted once a live run finds Capelle homes with pickups and they match the website; the put-out rule for its paper is already known (see "Put-out rules").
+
+## No bin at the door
+
+A home Irado knows but lists no day for is answered "no kerbside pickups". Irado's own text says that is common, and that the calendar is only for bins at the door:
+
+- The calendar page: "Bekijk wanneer Irado jouw minicontainer of kliko aan huis leegt."
+- Capelle aan den IJssel, residual waste ([capelle/afvalsoorten/restafval](https://www.irado.nl/capelle/afvalsoorten/restafval)): "In de wijken zijn boven- en ondergrondse restafvalcontainers geplaatst om je restafval in weg te gooien." and "Heb je een minicontainer voor restafval aan huis, dan kun je daar je restafval in weggooien. Eenmaal per twee weken legen we deze minicontainer."
+- Capelle, GFT: "In verschillende wijken in Capelle staan in buurt van de restafvalcontainers bovengrondse containers voor GFT en etensresten." Paper: "In elke wijk staan verzamelcontainers voor oud papier." beside the "Minicontainer voor papier/karton aan huis".
+- Schiedam, residual waste: a kliko at home only for "een laagbouwwoning, een woning met een tuin/ achterom of andere grondgebonden woning"; others use the "boven- en ondergrondse restafvalcontainers".
+- Vlaardingen, GFT: "Heb je een voor- of achtertuin? Dan is de minicontainer voor gft het door de gemeente aangewezen inzamelmiddel."; residual waste goes in underground containers opened with an afvalpas.
+
+Every such home in the live test had an empty grid on Irado's website as well: each counts under "same days as the website" above, and the second Capelle run counted them apart (`emptyOnBoth` 24, `emptyInKlikoOnly` 0).
+
+## Waste types
+
+Streams seen with days: `rest`, `gft`, `papier`, in Schiedam and Vlaardingen. `kunststof` appears in an address's list of streams but never with a day: plastic, metal and drinks cartons go in the residual waste in all three ("Pmd mag voortaan bij het restafval worden weggegooid", Schiedam; "In Capelle gooi je pmd bij het restafval"; "In Vlaardingen gooi je plastic verpakkingen, metalen verpakkingen en drankenkartons bij het restafval"). It stays unmapped; the live test fails if it, or any other unmapped name, comes with a day.
+
+## Put-out rules
+
+Recorded per municipality from Irado's own pages (14 December 2026); the served ones are quoted in `src/Registry.ts`:
+
+- **Vlaardingen, GFT and paper:** "Zet de minicontainer(s) op de ophaaldag tussen 6.00 en 7.30 uur ’s ochtends aan de stoeprand of op de verzamelplaats." (`/vlaardingen/afvalwijzer`): on the day, from 06:00.
+- **Capelle aan den IJssel, paper (not used while Capelle is left out):** "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan." (`/capelle/afvalsoorten/oud-papier`): on the day; no earliest time stated.
+- **Schiedam, paper: none.** "Maandagavond: Sveaparken en Woudhoek / Dinsdagavond: Vlinderhoven en Gaarden / Donderdagavond: Schiedam West" are emptied in the evening by schools and associations; "In de overige wijken leegt Irado … ’s ochtends de kliko’s. Bied dan de container voor 7.30 uur aan de weg …". The calendar doesn't say which an address is, so no rule is quoted.
+- No time is published for residual waste or GFT in Capelle and Schiedam, or residual waste in Vlaardingen.

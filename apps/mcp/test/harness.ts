@@ -11,6 +11,7 @@ import { Circulus, Registry as CirculusRegistry, Testing as CirculusTesting } fr
 import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
+import { Irado, Testing as IradoTesting } from "@kliko/irado"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -164,6 +165,18 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
 }
 
 /**
+ * The in-memory Irado: a home in Vlaardingen at `0030ZZ 1` and one in Schiedam at
+ * `0031ZZ 1`, both with Irado's calendar from `Testing.defaultEntries` (from
+ * 14 December 2026 through 2027). At `0031ZZ 4` only the unit 4A-2 is known: 4
+ * and 4A are "not found", as on Irado's own site.
+ */
+export const iradoHomes: IradoTesting.FakeIrado = {
+  "0030ZZ:1:": IradoTesting.defaultEntries,
+  "0031ZZ:1:": IradoTesting.defaultEntries,
+  "0031ZZ:4:A-2": IradoTesting.defaultEntries
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -171,8 +184,9 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
  * `0008ZZ` in Apeldoorn (Circulus), `0009ZZ` in Amsterdam (Amsterdam's open data),
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
  * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
- * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then).
- * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out).
+ * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then),
+ * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
+ * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (not covered).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -191,6 +205,9 @@ export const register = {
   "0020ZZ": [Municipality.make("0893", "Bergen (L)")],
   "0021ZZ": [Municipality.make("0826", "Oosterhout")],
   "0022ZZ": [Municipality.make("0415", "Landsmeer")],
+  "0030ZZ": [Municipality.make("0622", "Vlaardingen")],
+  "0031ZZ": [Municipality.make("0606", "Schiedam")],
+  "0032ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -198,7 +215,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp and Afvalinfolijn,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn and Irado,
  * register and KV. `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
@@ -221,7 +238,8 @@ export const calendarWith = (options: {
         Amsterdam.layerTest(amsterdamTable),
         Rd4.layerTest(rd4Homes),
         options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
-        options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes)
+        options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
+        Irado.layerTest(iradoHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

@@ -13,6 +13,7 @@ import { Testing as AmsterdamTesting } from "@kliko/amsterdam"
 import { Testing as CirculusTesting } from "@kliko/circulus"
 import { Testing as CoreTesting } from "@kliko/core"
 import { Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
+import { Testing as IradoTesting } from "@kliko/irado"
 import { Testing as MijnAfvalwijzerTesting } from "@kliko/mijnafvalwijzer"
 import { Testing as OpzetTesting } from "@kliko/opzet"
 import { Testing as Rd4Testing } from "@kliko/rd4"
@@ -38,7 +39,8 @@ const others: ReadonlyArray<Respond> = [
   AmsterdamTesting.respond(AmsterdamTesting.defaultTable),
   Rd4Testing.respond(Rd4Testing.defaultRd4),
   DeAfvalAppTesting.respond(DeAfvalAppTesting.defaultDeAfvalApp),
-  AfvalinfolijnTesting.respond(AfvalinfolijnTesting.defaultAfvalinfolijn)
+  AfvalinfolijnTesting.respond(AfvalinfolijnTesting.defaultAfvalinfolijn),
+  IradoTesting.respond(IradoTesting.defaultIrado)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */

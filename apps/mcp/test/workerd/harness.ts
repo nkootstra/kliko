@@ -19,6 +19,7 @@ import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
 import { Address, type Collector, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
+import * as Irado from "@kliko/irado"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -135,7 +136,8 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     DeAfvalApp.collectors,
     DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
-  platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Irado", Irado.collectors, Irado.Irado.layer.pipe(Layer.provide(fetchLayer)))
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

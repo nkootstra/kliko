@@ -13,6 +13,7 @@ updates:
       - "/packages/rd4"
       - "/packages/deafvalapp"
       - "/packages/afvalinfolijn"
+      - "/packages/irado"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
