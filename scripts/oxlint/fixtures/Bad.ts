@@ -184,6 +184,26 @@ export const die1 = Effect.die("boom")
 // expect: kliko/die-message
 export const die2 = (n: number) => Effect.die(`boom ${n}`)
 
+// non-null: a `!` assertion, on a member, a call or an index.
+// expect: kliko/non-null
+export const nonNull1 = (v: string | undefined) => v!.length
+// expect: kliko/non-null
+export const nonNull2 = (vs: ReadonlyArray<string>) => vs[0]!
+// expect: kliko/non-null
+export const nonNull3 = (f: (() => string) | undefined) => f!()
+
+// hand-union: `_tag` written by hand, in a type, an interface or an object literal.
+// expect: kliko/hand-union, kliko/hand-union
+export type Hand1 = { readonly _tag: "A" } | { readonly _tag: "B" }
+export interface Hand2 {
+  // expect: kliko/hand-union
+  readonly _tag: "C"
+}
+// expect: kliko/hand-union
+export const hand3 = { _tag: "D", value: 1 }
+// expect: kliko/hand-union
+export const hand4 = { "_tag": "E" }
+
 // Disable comments name their rules and give a reason after `--`.
 // expect: kliko/disable-reason
 export const disable1 = (v: unknown) => v as string // oxlint-disable-line kliko/cast

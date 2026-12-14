@@ -36,6 +36,8 @@
     "kliko/native-sort": "error",
     "kliko/unbounded-body": "error",
     "kliko/die-message": "error",
+    "kliko/non-null": "error",
+    "kliko/hand-union": "error",
     "kliko/disable-reason": "error",
     "unicorn/no-abusive-eslint-disable": "error"
   }
