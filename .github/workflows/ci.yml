@@ -66,8 +66,8 @@ jobs:
           echo "Deployed $(grep -oE "url: '[^']+'" deploy.log | tail -1)${KLIKO_DOMAIN:+, custom domain https://$KLIKO_DOMAIN}" >> "$GITHUB_STEP_SUMMARY"
 
   preview:
-    # Secrets are not passed to PRs from forks, so only same-repo PRs get a preview.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Secrets are not passed to PRs from forks or to Dependabot's PRs, so only other same-repo PRs get a preview.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     needs: check
     runs-on: ubuntu-latest
     concurrency:
