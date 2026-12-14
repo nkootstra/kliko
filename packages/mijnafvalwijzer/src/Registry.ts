@@ -57,6 +57,10 @@ const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
 
 const m = (code: string, name: string) => ({ code, name })
 
+/** Rotterdam's own page on collection days, which says which homes the app covers. */
+const ROTTERDAM_PAGE = "https://www.rotterdam.nl/ophaaldagen-afval"
+const ROTTERDAM_CHECKED = "2026-12-14"
+
 /** A municipality that publishes its own calendar on MijnAfvalwijzer. */
 const municipality = (fields: {
   readonly id: string
@@ -168,10 +172,10 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     excluded: [{
       municipality: m("0599", "Rotterdam"),
       reason:
-        `MijnAfvalwijzer does not know many Rotterdam addresses, so Kliko leaves Rotterdam out (checked ${VERIFIED}). See ${HOST}.`
+        `Rotterdam publishes collection days on MijnAfvalwijzer only for homes with their own bins (kliko's). Homes that use neighbourhood containers (wijkcontainers) have no fixed days: sensors decide when those are emptied. Kliko cannot tell the two apart, so it leaves Rotterdam out (checked ${ROTTERDAM_CHECKED}). See ${ROTTERDAM_PAGE}.`
     }],
     types: {},
-    sources: [APP_LISTING]
+    sources: [APP_LISTING, ROTTERDAM_PAGE]
   }),
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),

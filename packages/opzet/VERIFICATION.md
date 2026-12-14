@@ -176,7 +176,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Municipality | CBS | Deployment | Why |
 | --- | --- | --- | --- |
 | Texel | 0448 | hvc | No address has a calendar. |
-| Ridderkerk | 0597 | hvc | No address has a calendar. |
+| Ridderkerk | 0597 | hvc | No address has a calendar at HVC. BAR Afvalbeheer collects there, not HVC (the municipality's afval page, https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/, read 14 December 2026, links https://www.bar-afvalbeheer.nl/afvalkalender); Kliko does not read BAR Afvalbeheer's calendar. BAR Afvalbeheer's site answered Kliko's user agent with 403, so its calendar platform was not checked. |
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
 | Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | | gad | 2027 not published. |
@@ -187,7 +187,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Waalre | 0866 | waalre | 2027 not published. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (Vlissingen and Schouwen-Duiveland are served there). |
-| Oisterwijk | 0824 | afvalstoffendienst | 2027 not published. |
+| Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026). |
 | Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
 
