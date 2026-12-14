@@ -422,10 +422,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1655", "Halderberge"),
       m("1674", "Roosendaal"),
       m("0840", "Rucphen"),
+      m("0851", "Steenbergen"),
       m("0873", "Woensdrecht")
     ],
     excluded: [
-      { municipality: m("0851", "Steenbergen"), reason: partlyPublished("Saver", "Steenbergen", "https://saver.nl") },
       { municipality: m("0879", "Zundert"), reason: partlyPublished("Saver", "Zundert", "https://saver.nl") }
     ]
   })
