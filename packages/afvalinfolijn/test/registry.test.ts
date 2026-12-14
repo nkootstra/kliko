@@ -20,7 +20,7 @@ describe("registry", () => {
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
     const gsd = Arr.map(Registry.entries, (e) => e.municipalityId)
-    assert.deepStrictEqual(gsd, [42, 57])
+    assert.deepStrictEqual(gsd, [42, 57, 38])
   })
 
   it("leaves Texel, Gennep and Venray to the platforms that answer for them", () => {
@@ -30,10 +30,17 @@ describe("registry", () => {
     }
   })
 
+  it("leaves Landsmeer out until its 2027 calendar is published, and says so", () => {
+    const landsmeer = Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === "landsmeer"))
+    assert.deepStrictEqual(landsmeer.served, [])
+    assert.deepStrictEqual(Arr.map(landsmeer.excluded, (x) => x.municipality.code), ["0415"])
+    assert.include(landsmeer.excluded[0]?.reason ?? "", "2027 not yet published")
+  })
+
   it("is the coverage list, entry for entry", () => {
     assert.deepStrictEqual(
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length]),
-      [["Afvalinfolijn", "Gemeente Bergen (L)", 1], ["Afvalinfolijn", "Gemeente Oosterhout", 1]]
+      [["Afvalinfolijn", "Gemeente Bergen (L)", 1], ["Afvalinfolijn", "Gemeente Oosterhout", 1], ["Afvalinfolijn", "Gemeente Landsmeer", 0]]
     )
   })
 

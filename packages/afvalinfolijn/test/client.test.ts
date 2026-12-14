@@ -194,12 +194,13 @@ describe("put-out rules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("are the Gemeente Bergen (L) and the Gemeente Oosterhout, one municipality each, crediting GSD and the municipality", () =>
+  it.effect("are the Gemeente Bergen (L) and the Gemeente Oosterhout, one municipality each, and Landsmeer left out, crediting GSD and the municipality", () =>
     Effect.gen(function*() {
       const list = yield* collectors
       assert.deepStrictEqual(Arr.map(list, (c) => [c.id, c.name, Arr.map(c.coverage.served, (m) => m.code)]), [
         ["bergenlimburg", "Gemeente Bergen (L)", ["0893"]],
-        ["oosterhout", "Gemeente Oosterhout", ["0826"]]
+        ["oosterhout", "Gemeente Oosterhout", ["0826"]],
+        ["landsmeer", "Gemeente Landsmeer", []]
       ])
       for (const c of list) {
         assert.include(c.attribution, "GSD ICT-Services")

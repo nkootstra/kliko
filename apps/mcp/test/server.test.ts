@@ -748,6 +748,9 @@ describe("MCP server", () => {
         put_out_tonight: Array<{ type: string; put_out?: string }>
       }
       assert.deepStrictEqual(bins.put_out_tonight.map((p) => [p.type, p.put_out]), [["GREEN", "The collector states no time; usually the evening before."]])
+      // Landsmeer is on GSD's platform, but its 2027 calendar is not published: Kliko says it leaves Landsmeer out.
+      const landsmeer = yield* call(client, "get_next_pickup", { postcode: "0017ZZ", house_number: 1 })
+      assert.include(text(landsmeer), "Gemeente Landsmeer collects in Landsmeer, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
   it.effect("puts the bin out the evening before a ROVA collection", () =>
