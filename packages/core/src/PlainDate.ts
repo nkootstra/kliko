@@ -131,15 +131,21 @@ export const fromDateTime = (dateTime: DateTime.DateTime, zone: DateTime.TimeZon
   return makeUnchecked(parts.year, parts.month, parts.day)
 }
 
-/** The Amsterdam zone. Every Workers/Node/Bun runtime ships its tz data. */
-export const amsterdam: DateTime.TimeZone = DateTime.zoneMakeNamedUnsafe(AMSTERDAM)
+/**
+ * The Amsterdam zone. Every Workers/Node/Bun runtime ships its tz data.
+ * Made on first use, not when the module loads: building the `Intl` formatter
+ * behind it is a noticeable part of a Worker's cold start, and requests that
+ * never read a date (`initialize`, `tools/list`) need not pay for it. Effect
+ * keeps every zone it makes, so later calls return the same zone.
+ */
+export const amsterdam = (): DateTime.TimeZone => DateTime.zoneMakeNamedUnsafe(AMSTERDAM)
 
 /** Today in `zone` (default Amsterdam), read from the `Clock`, so tests can move it. */
-export const today = (zone: DateTime.TimeZone = amsterdam): Effect.Effect<PlainDate> =>
+export const today = (zone: DateTime.TimeZone = amsterdam()): Effect.Effect<PlainDate> =>
   Effect.map(DateTime.now, (now) => fromDateTime(now, zone))
 
 /** The wall-clock time now in `zone` (Amsterdam by default), as `HH:MM`. */
-export const nowLocalTime = (zone: DateTime.TimeZone = amsterdam): Effect.Effect<string> =>
+export const nowLocalTime = (zone: DateTime.TimeZone = amsterdam()): Effect.Effect<string> =>
   Effect.map(DateTime.now, (now) => {
     const parts = DateTime.toParts(DateTime.setZone(now, zone))
     return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
@@ -154,7 +160,7 @@ export const nowLocalTime = (zone: DateTime.TimeZone = amsterdam): Effect.Effect
 export const atLocalTime = (
   date: PlainDate,
   time: { readonly hours: number; readonly minutes: number },
-  zone: DateTime.TimeZone = amsterdam
+  zone: DateTime.TimeZone = amsterdam()
 ): DateTime.Zoned => {
   const { year, month, day } = toParts(date)
   // `adjustForTimeZone` reads the parts as wall-clock time in `zone`. The parts
