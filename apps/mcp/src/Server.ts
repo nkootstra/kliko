@@ -3,7 +3,7 @@
  * suits Workers) and `GET /healthz`. Runtime-agnostic: the Worker and the
  * tests serve the same `HttpEffect`.
  */
-import { Address, Calendar } from "@kliko/core"
+import { Address, Calendar, ResponseCache } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { McpProtocol, McpSchema, McpServer } from "effect/ai"
 import * as Context from "effect/Context"
@@ -42,7 +42,7 @@ class RateLimited extends Schema.Error<RateLimited>("RateLimited")({
   code: Schema.tag(-32002)
 }) {}
 
-/** Resolves the caller per MCP request and rate limits guests' tool calls. */
+/** Resolves the caller per MCP request, rate limits guests' tool calls, and scopes the cache's reads to the request. */
 const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
   Effect.gen(function*() {
     const settings = yield* Settings
@@ -64,7 +64,8 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
                 : Effect.void
           })
         ),
-        Effect.flatMap((caller) => Effect.provideService(effect, CurrentCaller, caller))
+        // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
+        Effect.flatMap((caller) => ResponseCache.perRequest(Effect.provideService(effect, CurrentCaller, caller)))
       )
   })
 )

@@ -19,10 +19,17 @@
  *   (see `SealedStore.ts`), so the store never holds a postcode or address.
  * - The cache never fails a request: store errors and undecodable entries
  *   count as misses and are logged.
+ * - Within one request (`perRequest`), each schedule window is read once:
+ *   later questions about the same address are answered from what that read
+ *   returned. Nothing is remembered past the request, so freshness is always
+ *   judged against the store.
+ * - Writes go through `defer`, so a host can finish them after the answer is
+ *   sent (the Worker hands them to `waitUntil`). By default they run inline.
  */
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
+import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
@@ -30,7 +37,9 @@ import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import type { KeyValueStore } from "effect/persistence/KeyValueStore"
+import * as Record from "effect/Record"
 import type * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Address, type AddressQuery } from "./Address.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
@@ -62,6 +71,11 @@ export interface Options {
   readonly windowDays: number
   /** Bump to orphan every stored entry after a format change. */
   readonly keyPrefix: string
+  /**
+   * Runs a cache write. The default runs it inline; a host may finish it
+   * after the answer is sent instead. A write never fails, so neither may this.
+   */
+  readonly defer: (write: Effect.Effect<void>) => Effect.Effect<void>
 }
 
 /**
@@ -75,8 +89,38 @@ export const defaults: Options = {
   staleFor: Duration.days(7),
   windowDays: 430,
   // Bumped when what a stored entry means changes (v3: waste-type mappings), so old entries become misses.
-  keyPrefix: "kliko:v3:"
+  keyPrefix: "kliko:v3:",
+  defer: (write) => write
 }
+
+/** A schedule window as one request saw it: its bounds and what the collector lists in them. */
+interface ScheduleWindow {
+  readonly from: PlainDate.PlainDate
+  readonly to: PlainDate.PlainDate
+  readonly schedules: ReadonlyArray<PickupSchedule>
+}
+
+/** The schedule windows one request has read, by cache key, each settled once. */
+type Windows = Record.ReadonlyRecord<string, Deferred.Deferred<ScheduleWindow, CollectorUnavailable>>
+type Seen = Ref.Ref<Windows>
+
+/**
+ * The current request's windows. The default, outside any request, remembers
+ * nothing: every question reads the store.
+ */
+const CurrentRequest = Context.Reference<Option.Option<Seen>>("@kliko/core/ResponseCache/CurrentRequest", {
+  defaultValue: () => Option.none()
+})
+
+/**
+ * Runs `effect` as one request: each schedule window it asks about is read
+ * from the store (or the collector) once, and forgotten when it ends.
+ */
+export const perRequest = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.flatMap(
+    Ref.make<Windows>({}),
+    (seen) => Effect.provideService(effect, CurrentRequest, Option.some(seen))
+  )
 
 const AddressEntry = Schema.Struct({
   fetchedAt: Schema.DateTimeUtcFromMillis,
@@ -132,10 +176,12 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     )
 
   const write = <A>(key: string, codec: Schema.Codec<A, string, never, never>, value: A) =>
-    Schema.encodeEffect(codec)(value).pipe(
-      Effect.flatMap((raw) => store.set(key, raw)),
-      Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
-      Effect.ignore
+    settings.defer(
+      Schema.encodeEffect(codec)(value).pipe(
+        Effect.flatMap((raw) => store.set(key, raw)),
+        Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
+        Effect.ignore
+      )
     )
 
   /** Whether an entry fetched at `fetchedAt` is younger than `limit`. */
@@ -168,6 +214,30 @@ export const make = Effect.fn("ResponseCache.make")(function*(
             Effect.as(Effect.logWarning("ResponseCache: collector failed, serving a stale entry"), value)
         })
       }))
+
+  /**
+   * The window this request already holds under `key` if it covers the
+   * query, else `load`'s, which later questions in the request then share.
+   */
+  const once = (
+    seen: Seen,
+    key: string,
+    load: Effect.Effect<ScheduleWindow, CollectorUnavailable>,
+    covers: (window: ScheduleWindow) => boolean
+  ): Effect.Effect<ScheduleWindow, CollectorUnavailable> =>
+    Effect.gen(function*() {
+      const mine = yield* Deferred.make<ScheduleWindow, CollectorUnavailable>()
+      const held = yield* Ref.modify(seen, (windows) =>
+        Option.match(Record.get(windows, key), {
+          onSome: (theirs) => [Option.some(theirs), windows] as const,
+          onNone: () => [Option.none(), { ...windows, [key]: mine }] as const
+        }))
+      return yield* Option.match(held, {
+        onNone: () => Effect.andThen(Deferred.into(load, mine), Deferred.await(mine)),
+        onSome: (theirs) =>
+          Effect.flatMap(Deferred.await(theirs), (window) => covers(window) ? Effect.succeed(window) : load)
+      })
+    })
 
   const wrap = (collector: WasteCollector): WasteCollector => {
     const findAddresses = Effect.fn("ResponseCache.findAddresses")(function*(query: AddressQuery) {
@@ -215,28 +285,36 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       if (query.from < from || query.to > to) return yield* collector.schedules(query)
 
       const key = `${collector.id}:schedule:${query.addressId}`
-      const covering = Option.filter(
-        yield* read(key, ScheduleJson),
-        (entry) => entry.from <= query.from && entry.to >= query.to
-      )
-      const fresh = yield* Option.match(covering, {
-        onNone: () => Effect.succeedNone,
-        onSome: (entry) =>
-          Effect.map(within(entry.fetchedAt, settings.scheduleFresh), (ok) => ok ? Option.some(entry) : Option.none())
-      })
-      if (Option.isSome(fresh)) return slice(fresh.value.schedules, query.from, query.to)
+      /** The window from the store if it covers the query and is fresh, else from the collector. */
+      const load = Effect.gen(function*() {
+        const covering = Option.filter(
+          yield* read(key, ScheduleJson),
+          (entry) => entry.from <= query.from && entry.to >= query.to
+        )
+        const fresh = yield* Option.match(covering, {
+          onNone: () => Effect.succeedNone,
+          onSome: (entry) =>
+            Effect.map(within(entry.fetchedAt, settings.scheduleFresh), (ok) => ok ? Option.some(entry) : Option.none())
+        })
+        if (Option.isSome(fresh)) return fresh.value
 
-      const fetchedAt = yield* DateTime.now
-      const window = yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
-        Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
-        (fetch) =>
-          orStale(
-            fetch,
-            Option.map(covering, (entry) => ({ fetchedAt: entry.fetchedAt, value: entry.schedules })),
-            settings.scheduleFresh
-          )
-      )
-      return slice(window, query.from, query.to)
+        const fetchedAt = yield* DateTime.now
+        return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
+          Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
+          Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
+          (fetch) =>
+            orStale(
+              fetch,
+              Option.map(covering, (entry) => ({ fetchedAt: entry.fetchedAt, value: entry })),
+              settings.scheduleFresh
+            )
+        )
+      })
+      const window = yield* Option.match(yield* CurrentRequest, {
+        onNone: () => load,
+        onSome: (seen) => once(seen, key, load, (w) => w.from <= query.from && w.to >= query.to)
+      })
+      return slice(window.schedules, query.from, query.to)
     })
 
     return {

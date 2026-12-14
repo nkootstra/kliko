@@ -173,12 +173,14 @@ export const register = {
  * platform, less any switched off, behind the sealed cache) with the in-memory
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp,
  * register and KV. `deafvalapp` replaces DeAfvalApp's in-memory SDK (to count
- * its requests, say) and `store` the KV (to share one cache between servers).
+ * its requests, say), `store` the KV (to share one cache between servers) and
+ * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
  */
 export const calendarWith = (options: {
   readonly disabled?: ReadonlyArray<Provider>
   readonly deafvalapp?: Layer.Layer<DeAfvalApp>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
+  readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
 } = {}) =>
   Calendar.layer(Collectors.enabled(options.disabled ?? [])).pipe(
     Layer.provide(
@@ -194,7 +196,10 @@ export const calendarWith = (options: {
       )
     ),
     Layer.provide(Testing.layerLocator(register)),
-    Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+    Layer.provide(ResponseCache.layer({
+      secret: settings().cacheSecret,
+      ...(options.defer === undefined ? {} : { defer: options.defer })
+    })),
     Layer.provide(options.store ?? KeyValueStore.layerMemory)
   )
 
