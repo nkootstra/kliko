@@ -37,7 +37,7 @@ Observed in December 2026, with Kliko's own user agent and plain HTTPS.
   - Unknown ids get no streams and no days with `"00"`, so the SDK treats no streams as an unreadable answer.
 - **The portals' calendar export is broken.** The `.ics` download on the portals gives every event `DTSTART` 0001-01-01. Kliko doesn't use it.
 
-A cold lookup is three requests: command 1 to find the address, then commands 3 and 4 for the calendar. Kliko's encrypted cache keeps the calendar, so a person asking again within the cache window causes no request.
+A cold lookup makes 3 POSTs to api.afvalinfolijn.nl (find address, stream names, days); repeats are served from the encrypted cache (the owner's decision; `apps/mcp/test/afvalinfolijn.test.ts` counts them).
 
 ## Terms and permission
 

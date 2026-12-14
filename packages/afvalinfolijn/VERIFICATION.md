@@ -17,7 +17,7 @@ How each municipality in `src/Registry.ts` was proven, as counts only. No addres
 | Classification | UNCLEAR on the evidence alone (no API terms; a reuse clause scoped to GSD's own website), taken to the owner. |
 | Decision | **The owner's decision (14 December 2026): proceed as PERMITTED_WITH_CONDITIONS.** Kliko asks only about the address a person asked about, behind its encrypted cache, with its own honest user agent (`kliko-afvalinfolijn/0.1.0 (+https://github.com/nkootstra/kliko)`), and stores no address. Every answer credits the municipality's Afvalinfolijn or Afvalinzicht and GSD ICT-Services. Only Bergen (L) and Oosterhout are served. **If GSD or a municipality objects, the collectors are removed** (`KLIKO_DISABLED_PROVIDERS=afvalinfolijn` pauses them at once). |
 
-A lookup Kliko has not cached costs three requests (command 1 for the address, then 3 and 4 for the calendar); the encrypted cache keeps the calendar, so asking again within the cache window costs none.
+**Requests per lookup, part of the owner's decision (14 December 2026):** a cold lookup makes 3 POSTs to api.afvalinfolijn.nl (find address, stream names, days); repeats are served from the encrypted cache. No fan-out and no enumeration: nothing beyond what one resident's question needs. `apps/mcp/test/afvalinfolijn.test.ts` counts the requests, cold and warm.
 
 Nothing private is ever asked for: no account, waste pass, container request, report or payment.
 
@@ -49,7 +49,7 @@ Survey counts, December 2026:
 
 The SDK still checks every row itself: it accepts only a row whose postcode, number, letter and addition all equal the request (spaces, dashes and case aside), and never the first or only row when it differs. Two different exact rows are an unreadable answer. `test/http.test.ts` covers each way a row can differ, and `test/client.test.ts` the case where the bare number exists and the unit does not.
 
-**Misses.** Some units PDOK lists are unknown to GSD (see the counts below). For every such miss the live test asks the municipality's portal too: in every run so far the portal also refused it ("onbekend"), so "not found" is the truthful answer, and the person can ask for the bare number.
+**Misses.** Some units PDOK lists are unknown to GSD (see the counts below). For every such miss the live test asks the municipality's portal too. In the main run the portal refused all 17 ("onbekend"), so "not found" is the truthful answer, and the person can ask for the bare number.
 
 ## The rule
 
@@ -77,7 +77,44 @@ The live test compares every sampled home with the municipality's portal (`berge
 
 `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_REPORT=… bunx vitest run --project afvalinfolijn test/live.test.ts`, through the full stack: the PDOK locator, the `Calendar` and the collectors. One address at a time, two seconds apart.
 
-RESULTS
+The main run asked about 30 random addresses per municipality (about 18 minutes, 7 of 7 tests passed). A few draws per municipality had no usable PDOK record and were not tried.
+
+## Served municipalities (2): the main run
+
+`KLIKO_LIVE_SAMPLES=30`, 14 December 2026.
+
+| | Bergen (L) | Oosterhout |
+| --- | --- | --- |
+| Addresses tried | 28 | 29 |
+| With a house letter or addition | 8 | 8 |
+| Regular pickups in 2027 | 21 | 19 |
+| Pickups in 2026 but none in 2027 | **0** | **0** |
+| No pickups at the door | 0 | 0 |
+| Not found, no letter or addition | 2 | 2 |
+| Not found, with a letter or addition | 5 | 8 |
+| Of those not found, also refused by the portal ("onbekend") | 7 of 7 | 10 of 10 |
+| Not found by Kliko but known to the portal | **0** | **0** |
+| Resolved at another GSD municipality | 0 | 0 |
+| Lookups failed | 0 | 0 |
+| Stream names without a mapping | 0 | 0 |
+| **Same days and streams as the portal's month view** | **21 of 21** | **19 of 19** |
+
+The days compared run from today through 31 December 2027, the last year with December days: the oracle reads every month view from December 2026 through December 2027.
+
+**Suffix spelling survey** (after the main run, counts only), so that a unit Kliko misses is not a spelling Kliko sends wrong. Each sampled unit was asked in four spellings: `12 A 2` (the SDK's), `12A2`, `12-A2` and `12 A2`.
+
+- Oosterhout, 8 units with a letter: 5 resolved, each to exactly that unit, both spaced and joined; the dash never.
+- Oosterhout, 6 units with an addition: 1 resolved, both spaced and joined.
+- Bergen (L), 4 units with an addition: none in any spelling.
+
+No spelling found a unit that the SDK's spelling misses. GSD does not know many units with an addition, and the portal refuses the same units.
+
+## Neighbours and left out (every run)
+
+| Check | Result |
+| --- | --- |
+| Gennep (0907), Venray (0984), Breda (0758), Dongen (0766), 4 addresses each: resolve at GSD's Bergen (L) or Oosterhout | 0 of 16 |
+| Texel (0448), 4 addresses: resolve on GSD's platform | None: not due |
 
 ## Waste types
 
