@@ -14,11 +14,9 @@ import {
   describeMessageCode,
   isTransient,
   issueOf,
-  retryAfterSeconds,
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,
-  UpstreamHttpError,
   UpstreamRejected
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -65,13 +63,7 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
       const text = yield* client.execute(request).pipe(
         Effect.flatMap((response): Effect.Effect<string, UpstreamError> =>
           response.status < 200 || response.status >= 300
-            ? Effect.fail(
-              new UpstreamHttpError({
-                operation: call.operation,
-                status: response.status,
-                retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
-              })
-            )
+            ? Effect.flatMap(Upstream.httpError(call.operation, response), Effect.fail)
             : Upstream.readText(call.operation, response)
         ),
         // Never follow a redirect: a 307/308 would re-send the address to whatever host it names,

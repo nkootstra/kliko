@@ -18,7 +18,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, UnknownAddress, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, TransportError, UnknownAddress, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { GripInvalidAddressBody, UnknownAddressBody } from "../schemas/Wire.ts"
 
@@ -50,11 +50,8 @@ const answer = (operation: string) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<Answer, UpstreamError> => {
-  const httpError = new UpstreamHttpError({
-    operation,
-    status: response.status,
-    retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
-  })
+  // Fails with the HTTP error, its Retry-After read against Clock.
+  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
   if (response.status === 200) {
     return isJson(response)
       ? Effect.map(Upstream.readJson(operation, response), (body) => Answer.Json({ body }))
@@ -65,10 +62,10 @@ const answer = (operation: string) =>
     // Only ROVA's own "unknown address" answers mean unknown; any other 404 or 500 is an error.
     const unknown = response.status === 404 ? Schema.is(UnknownAddressBody) : Schema.is(GripInvalidAddressBody)
     return Upstream.readJson(operation, response).pipe(
-      Effect.flatMap((body): Effect.Effect<Answer, UpstreamError> => unknown(body) ? Effect.succeed(Answer.Unknown()) : Effect.fail(httpError))
+      Effect.flatMap((body): Effect.Effect<Answer, UpstreamError> => unknown(body) ? Effect.succeed(Answer.Unknown()) : httpError)
     )
   }
-  return Effect.fail(httpError)
+  return httpError
 }
 
 /** Builds the requester once per layer. */

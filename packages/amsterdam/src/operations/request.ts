@@ -29,11 +29,9 @@ import {
   ApiKeyRefused,
   isRetryable,
   issueOf as upstreamIssueOf,
-  retryAfterSeconds,
   TransportError,
   type UpstreamError,
-  UpstreamDecodeError,
-  UpstreamHttpError
+  UpstreamDecodeError
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { InvalidKeyBody, Page } from "../schemas/Wire.ts"
@@ -69,11 +67,8 @@ const answer = (operation: string, keyConfigured: boolean) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<unknown, UpstreamError> => {
-  const httpError = new UpstreamHttpError({
-    operation,
-    status: response.status,
-    retryAfterSeconds: retryAfterSeconds(response.headers["retry-after"])
-  })
+  // Fails with the HTTP error, its Retry-After read against Clock.
+  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
   const refused = new ApiKeyRefused({ operation, status: response.status, keyConfigured })
   if (response.status === 200) {
     return isJson(response)
@@ -84,10 +79,10 @@ const answer = (operation: string, keyConfigured: boolean) =>
   if (response.status === 400 && isJson(response)) {
     // Only Amsterdam's own "invalid API key" answer means the key; any other 400 is an error.
     return Upstream.readJson(operation, response, MAX_PAGE_BYTES).pipe(
-      Effect.flatMap((body) => Effect.fail<UpstreamError>(Schema.is(InvalidKeyBody)(body) ? refused : httpError))
+      Effect.flatMap((body): Effect.Effect<never, UpstreamError> => Schema.is(InvalidKeyBody)(body) ? Effect.fail(refused) : httpError)
     )
   }
-  return Effect.fail(httpError)
+  return httpError
 }
 
 /** Decodes a JSON body, naming where it broke but never quoting it. */

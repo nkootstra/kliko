@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { HOST, type Options, SERVLET_PATH } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type Entry, MAX_BODY_LENGTH, parse } from "../schemas/Wire.ts"
 
@@ -33,9 +33,7 @@ const answer = (operation: string) =>
     ? Upstream.readText(operation, response, MAX_BODY_LENGTH).pipe(
       Effect.flatMap((body) => parse(body).pipe(Effect.mapError((issue) => new UpstreamDecodeError({ operation, issue }))))
     )
-    : Effect.fail(
-      new UpstreamHttpError({ operation, status: response.status, retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"]) })
-    )
+    : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
 
 /** Builds the requester once per layer. */
 export const makeRequester = (client: HttpClient.HttpClient, options: Options, policy: Policy): Requester => {

@@ -26,7 +26,7 @@ import {
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,
-  UpstreamHttpError
+  type UpstreamHttpError
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { CALENDAR_END, CALENDAR_END_LENGTH, type Page, PageFromHtml } from "../schemas/Page.ts"
@@ -80,13 +80,7 @@ const accept = (operation: string) =>
 ): Effect.Effect<HttpClientResponse.HttpClientResponse, UpstreamHttpError> =>
   response.status === 200 || isUnknownAddress(response)
     ? Effect.succeed(response)
-    : Effect.fail(
-      new UpstreamHttpError({
-        operation,
-        status: response.status,
-        retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
-      })
-    )
+    : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
 
 /** What an attempt fetched: the page's HTML up to the end of its calendar, or the site's "unknown address". */
 type Fetched = Data.TaggedEnum<{
