@@ -31,7 +31,7 @@ const answer = (operation: string) =>
   response.status === 200
     // Read no further than Wire's own limit (in bytes here; Wire checks characters too).
     ? Upstream.readText(operation, response, MAX_BODY_LENGTH).pipe(
-      Effect.flatMap((body) => parse(body).pipe(Effect.mapError((issue) => new UpstreamDecodeError({ operation, issue }))))
+      Effect.flatMap((body) => parse(body).pipe(Effect.mapError((problem) => new UpstreamDecodeError({ operation, issue: problem.issue }))))
     )
     : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
 

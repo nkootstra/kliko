@@ -45,6 +45,7 @@ import { type PutOut, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as IsoWeek from "../IsoWeek.ts"
 import { clean, type RuleRow } from "./Wire.ts"
 
@@ -88,6 +89,18 @@ export const Recurrence = Data.taggedEnum<Recurrence>()
 /** Why a row has no pickups at the door. */
 export type NoPickupReason = "containers" | "on request" | "not a collection" | "no days listed"
 
+/** Why a row's frequency gives no recurrence: a fixed label, never upstream text. */
+export type RecurrenceProblem =
+  | "nth weekday with several days"
+  | "4-weekly without a start date"
+  | "4-weekly start date on another weekday"
+  | "frequency"
+  | "date list for no current year"
+  | "interval"
+
+/** Why a kerbside row's dates cannot be worked out: a fixed label, never upstream text. */
+export type UnresolvedReason = RecurrenceProblem | "fraction and route type" | "dated notice" | "notice" | "weekday" | "put-out time"
+
 export type Reading = Data.TaggedEnum<{
   NoPickup: { readonly fraction: string; readonly reason: NoPickupReason }
   Dated: {
@@ -102,7 +115,7 @@ export type Reading = Data.TaggedEnum<{
    * `reason` is a fixed label, never upstream text. `type` is the kerbside
    * type when the fraction and route type are known (only the days are not).
    */
-  Unresolved: { readonly fraction: string; readonly reason: string; readonly type: PickupType.PickupType | undefined }
+  Unresolved: { readonly fraction: string; readonly reason: UnresolvedReason; readonly type: PickupType.PickupType | undefined }
 }>
 export const Reading = Data.taggedEnum<Reading>()
 
@@ -219,41 +232,43 @@ export const readRecurrence = (
   row: RuleRow,
   days: Arr.NonEmptyReadonlyArray<Weekday>,
   today: PlainDate.PlainDate
-): Recurrence | string => {
+): Result.Result<Recurrence, RecurrenceProblem> => {
   const frequency = normalizeFrequency(row.afvalwijzerAfvalkalenderFrequentie)
   const interval = clean(row.afvalwijzerPerXWeken)
   const nth = /^([1-4])e van de maand$/.exec(frequency)
   if (interval === "1") {
-    if (frequency === "") return Recurrence.Weekly({ days })
-    if (EVEN.includes(frequency)) return Recurrence.Parity({ days, even: true })
-    if (ODD.includes(frequency)) return Recurrence.Parity({ days, even: false })
+    if (frequency === "") return Result.succeed(Recurrence.Weekly({ days }))
+    if (EVEN.includes(frequency)) return Result.succeed(Recurrence.Parity({ days, even: true }))
+    if (ODD.includes(frequency)) return Result.succeed(Recurrence.Parity({ days, even: false }))
     if (nth !== null) {
       return days.length === 1
-        ? Recurrence.NthOfMonth({ day: days[0], n: Number(nth[1]) })
-        : "nth weekday with several days"
+        ? Result.succeed(Recurrence.NthOfMonth({ day: days[0], n: Number(nth[1]) }))
+        : Result.fail("nth weekday with several days")
     }
     if (frequency === "om de 4 weken") {
       return Option.match(anchorOf(row.afvalwijzerRoutenaam), {
-        onNone: (): Recurrence | string => "4-weekly without a start date",
+        onNone: () => Result.fail("4-weekly without a start date"),
         onSome: (anchor) =>
           days.length === 1 && PlainDate.isoWeekday(anchor) === days[0]
-            ? Recurrence.EveryFourWeeks({ anchor })
-            : "4-weekly start date on another weekday"
+            ? Result.succeed(Recurrence.EveryFourWeeks({ anchor }))
+            : Result.fail("4-weekly start date on another weekday")
       })
     }
-    return "frequency"
+    return Result.fail("frequency")
   }
   if (interval === "4") {
     if (DATE_LIST.test(frequency)) {
       return Option.match(listYear(frequency, days, today), {
-        onNone: (): Recurrence | string => "date list for no current year",
-        onSome: (dates): Recurrence | string => Recurrence.Listed({ dates })
+        onNone: () => Result.fail("date list for no current year"),
+        onSome: (dates) => Result.succeed(Recurrence.Listed({ dates }))
       })
     }
     // Every 4 weeks with no dates (blank, or only "even/odd week"): which 4th week is not said.
-    return frequency === "" || ODD.includes(frequency) || EVEN.includes(frequency) ? "4-weekly without a start date" : "frequency"
+    return Result.fail(
+      frequency === "" || ODD.includes(frequency) || EVEN.includes(frequency) ? "4-weekly without a start date" : "frequency"
+    )
   }
-  return "interval"
+  return Result.fail("interval")
 }
 
 /** Amsterdam's own words: how, when and where. Markup (the odd link) is dropped. */
@@ -289,20 +304,23 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   return Option.match(readDays(row.afvalwijzerOphaaldagen2), {
     onNone: () => Reading.Unresolved({ fraction, reason: "weekday", type: kerbside.type }),
     onSome: (days) => {
-      const recurrence = readRecurrence(row, days, today)
-      if (typeof recurrence === "string") return Reading.Unresolved({ fraction, reason: recurrence, type: kerbside.type })
-      const putOutText = clean(row.afvalwijzerBuitenzettenVanafTot)
-      const from = putOutText === null ? Option.none() : readPutOutFrom(putOutText, days)
-      return Option.match(from, {
-        onNone: () => Reading.Unresolved({ fraction, reason: "put-out time", type: kerbside.type }),
-        onSome: (f) =>
-          Reading.Dated({
-            fraction,
-            type: kerbside.type,
-            recurrence,
-            putOut: { from: f, instruction: instructionOf(row) },
-            skipsHolidays: kerbside.skipsHolidays
+      return Result.match(readRecurrence(row, days, today), {
+        onFailure: (reason) => Reading.Unresolved({ fraction, reason, type: kerbside.type }),
+        onSuccess: (recurrence) => {
+          const putOutText = clean(row.afvalwijzerBuitenzettenVanafTot)
+          const from = putOutText === null ? Option.none() : readPutOutFrom(putOutText, days)
+          return Option.match(from, {
+            onNone: () => Reading.Unresolved({ fraction, reason: "put-out time", type: kerbside.type }),
+            onSome: (f) =>
+              Reading.Dated({
+                fraction,
+                type: kerbside.type,
+                recurrence,
+                putOut: { from: f, instruction: instructionOf(row) },
+                skipsHolidays: kerbside.skipsHolidays
+              })
           })
+        }
       })
     }
   })
