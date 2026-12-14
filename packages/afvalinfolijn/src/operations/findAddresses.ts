@@ -18,7 +18,7 @@
  * municipality and address ids, which become the address id
  * (`municipality:address`) and are never logged.
  */
-import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kliko/core"
+import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
@@ -38,17 +38,14 @@ export interface Key {
 }
 
 /** An address id: GSD's municipality and address ids, `42:1234567`. The SDK builds them and accepts only those. */
-const ID = /^([1-9]\d{0,5}):([1-9]\d{0,14})$/
+const Id = AddressKey.make(["municipalityId", "addressId"], { municipalityId: /[1-9]\d{0,5}/, addressId: /[1-9]\d{0,14}/ }, "not an Afvalinfolijn address id")
 
-export const idOf = (key: Key): Address.AddressId => Address.AddressId.make(`${key.municipalityId}:${key.addressId}`)
+export const idOf = (key: Key): Address.AddressId =>
+  Id.encode({ municipalityId: String(key.municipalityId), addressId: String(key.addressId) })
 
 /** The ids an address id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not an Afvalinfolijn address id" }))
-    : Effect.succeed({ municipalityId: Number(match[1]), addressId: Number(match[2]) })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> =>
+  Effect.map(Id.decode(id), (key) => ({ municipalityId: Number(key.municipalityId), addressId: Number(key.addressId) }))
 
 /** The house number field as the apps send it: the number, then the letter and the addition, each after a space. */
 export const houseNumberField = (query: Address.AddressQuery): string =>

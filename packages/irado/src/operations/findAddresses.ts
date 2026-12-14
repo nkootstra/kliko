@@ -17,7 +17,7 @@
  * gave the `Calendar`, which routes only addresses in a municipality the
  * collector serves.
  */
-import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kliko/core"
+import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import type { UpstreamError } from "../errors.ts"
 import { Answer, type Key, type Requester } from "./request.ts"
@@ -29,17 +29,12 @@ export const extensionOf = (query: { readonly houseLetter?: string; readonly add
     : `${query.houseLetter ?? ""}${query.addition ?? ""}`
 
 /** An address id: postcode, number and Irado's extension, `0000ZZ:1:A-2`. The SDK builds them and accepts only those. */
-const ID = /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,4}|[A-Z]-[A-Z0-9]{1,4})$/
+const Id = AddressKey.make(["postCode", "houseNumber", "extension"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, extension: /[A-Z0-9]{0,4}|[A-Z]-[A-Z0-9]{1,4}/ }, "not an Irado address id")
 
-export const idOf = (key: Key): Address.AddressId => Address.AddressId.make(`${key.postCode}:${key.houseNumber}:${key.extension}`)
+export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
 /** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not an Irado address id" }))
-    : Effect.succeed({ postCode: match[1] ?? "", houseNumber: match[2] ?? "", extension: match[3] ?? "" })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
 export type FindAddressesError = AddressNotFound | UpstreamError
 
