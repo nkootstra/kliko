@@ -11,7 +11,7 @@
  * for the municipality ROVA puts it in; the collector accepts it only if the
  * registry serves that municipality (see `Client.ts`).
  */
-import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kliko/core"
+import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { AddressResponse } from "../schemas/Wire.ts"
@@ -28,7 +28,7 @@ export const addressParams = (query: Address.AddressQuery): Record<string, strin
 })
 
 /** An address id: postcode, number and ROVA's addition, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
-const ID = /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/
+const Id = AddressKey.make(["postCode", "houseNumber", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, addition: /[A-Z0-9]{0,5}/ }, "not a ROVA address id")
 
 export interface Key {
   readonly postCode: string
@@ -36,15 +36,10 @@ export interface Key {
   readonly addition: string
 }
 
-export const idOf = (key: Key): Address.AddressId => Address.AddressId.make(`${key.postCode}:${key.houseNumber}:${key.addition}`)
+export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
 /** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not a ROVA address id" }))
-    : Effect.succeed({ postCode: match[1] ?? "", houseNumber: match[2] ?? "", addition: match[3] ?? "" })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
 /** A town in capitals in title case: `ZWOLLE` → `Zwolle`, `NIEUWLEUSEN` → `Nieuwleusen`. */
 export const townCase = (town: string): string =>

@@ -20,7 +20,7 @@
  * themselves. Only days from today count. A unit with days, or one whose bare
  * number has none either, is found. The owner's decision (13 December 2026); see `VERIFICATION.md`.
  */
-import { Address, AddressRegister, type AddressNotFound, Collector, InvalidParameters, type LocatorUnavailable, PlainDate } from "@kliko/core"
+import { Address, AddressKey, AddressRegister, type AddressNotFound, Collector, type InvalidParameters, type LocatorUnavailable, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -28,7 +28,7 @@ import type { UpstreamError } from "../errors.ts"
 import type { Requester } from "./request.ts"
 
 /** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
-const ID = /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?):([A-Z0-9]{0,4})$/
+const Id = AddressKey.make(["postCode", "houseNumber", "houseLetter", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/, addition: /[A-Z0-9]{0,4}/ }, "not a DeAfvalApp address id")
 
 export interface Key {
   readonly postCode: string
@@ -37,16 +37,10 @@ export interface Key {
   readonly addition: string
 }
 
-export const idOf = (key: Key): Address.AddressId =>
-  Address.AddressId.make(`${key.postCode}:${key.houseNumber}:${key.houseLetter}:${key.addition}`)
+export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
 /** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not a DeAfvalApp address id" }))
-    : Effect.succeed({ postCode: match[1] ?? "", houseNumber: match[2] ?? "", houseLetter: match[3] ?? "", addition: match[4] ?? "" })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
 /**
  * The query parameters for an address, as DeAfvalApp's own apps send them:

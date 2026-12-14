@@ -19,9 +19,10 @@
  * from the BAG and WOZ) are left out: the household calendar is for homes.
  * The answer must name the postcode and number asked for.
  */
-import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kliko/core"
+import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { clean, UNIT_FIELDS, UnitRow } from "../schemas/Wire.ts"
 import type { Rows } from "./request.ts"
@@ -35,18 +36,12 @@ export interface Key {
 }
 
 /** An address id: `0000ZZ:1:A:2`, Amsterdam's own letter and addition. The SDK builds them and accepts only those. */
-const ID = /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Za-z]?):([A-Za-z0-9]{0,8})$/
+const Id = AddressKey.make(["postCode", "houseNumber", "letter", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, letter: /[A-Za-z]?/, addition: /[A-Za-z0-9]{0,8}/ }, "not an Amsterdam address id")
 
-export const idOf = (key: Key): Address.AddressId =>
-  Address.AddressId.make(`${key.postCode}:${key.houseNumber}:${key.letter}:${key.addition}`)
+export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
 /** The unit an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not an Amsterdam address id" }))
-    : Effect.succeed({ postCode: match[1] ?? "", houseNumber: match[2] ?? "", letter: match[3] ?? "", addition: match[4] ?? "" })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
 /** The filters that select exactly one unit: a missing letter or addition must be missing, not anything. */
 export const filtersOf = (key: Key): ReadonlyArray<readonly [string, string]> => [
@@ -102,7 +97,7 @@ export const findAddresses = (rows: Rows) =>
     const byAddress = (rows: ReadonlyArray<UnitRow>) => Arr.dedupeWith(rows, (a, b) => idOf(keyOf(a)) === idOf(keyOf(b)))
     const units = byAddress(all)
     // A letter or addition an id can't hold (none seen) could never be asked for again: leave it out.
-    const homes = byAddress(Arr.filter(all, (u) => u.gebruiksdoelWoonfunctie !== false && ID.test(idOf(keyOf(u)))))
+    const homes = byAddress(Arr.filter(all, (u) => u.gebruiksdoelWoonfunctie !== false && Option.isSome(Id.read(idOf(keyOf(u))))))
     if (homes.length < units.length) {
       yield* Effect.logDebug("amsterdam units left out (not residential)").pipe(
         Effect.annotateLogs({ count: units.length - homes.length })
