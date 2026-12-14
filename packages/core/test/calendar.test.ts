@@ -472,6 +472,43 @@ describe("Calendar switches", () => {
       )
     }))
 
+  it.effect("before the first day, names the collector outside Kliko that collects until then", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T10:00:00Z")
+      const previous = { collector: "Vorige", website: "https://vorige.example" }
+      const calendar = yield* calendarOver(yield* fresh("2027-01-04", { starts: [{ municipality: muni, firstDay: d("2027-01-04"), previous }] }))
+      const house = yield* calendar.resolve(home_)
+      assert.deepStrictEqual(house.start, { firstDay: d("2027-01-04"), previous })
+      assert.deepStrictEqual(
+        yield* calendar.uncovered(house, { from: d("2027-01-03"), to: d("2027-01-04") }),
+        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-03"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector", previous })]
+      )
+      // Switched off before its first day, the answer keeps the day and the pointer.
+      const paused = yield* calendarOver(Collector.withdraw(yield* fresh("2027-01-04", { starts: [{ municipality: muni, firstDay: d("2027-01-04"), previous }] }), "paused"))
+      const error = yield* Effect.flip(paused.resolve(home_))
+      assert.deepStrictEqual(error._tag === "NotCovered" ? error.starts : undefined, { firstDay: d("2027-01-04"), previous })
+    }))
+
+  it.effect("refuses a collector outside Kliko before a first day that a collector in Kliko hands over", () =>
+    Effect.gen(function*() {
+      const previous = { collector: "Vorige", website: "https://vorige.example" }
+      const exit = yield* Effect.exit(calendarOver(
+        yield* old(),
+        yield* fresh("2027-01-04", { starts: [{ municipality: muni, firstDay: d("2027-01-04"), previous }] })
+      ))
+      assert.include(refusal(exit), "\"new\" names Vorige before it in 9999, which a collector in Kliko hands over")
+    }))
+
+  it.effect("accepts a collector that starts after one outside Kliko and later hands over itself", () =>
+    Effect.gen(function*() {
+      const previous = { collector: "Vorige", website: "https://vorige.example" }
+      const exit = yield* Effect.exit(calendarOver(yield* fresh("2027-01-04", {
+        starts: [{ municipality: muni, firstDay: d("2027-01-04"), previous }],
+        handovers: [{ municipality: muni, lastDay: d("2028-12-31"), to: "Later" }]
+      })))
+      assert.isTrue(Exit.isSuccess(exit))
+    }))
+
   it.effect("a handover with no next collector in Kliko reports the days after, and the calendar ends on the last day", () =>
     Effect.gen(function*() {
       yield* at("2027-01-01T10:00:00Z")

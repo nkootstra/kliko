@@ -144,7 +144,7 @@ Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmi
 | Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Gennep | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Gennep | [Dar](https://afvalkalender.dar.nl) (from 2027-01-01; Remondis until then) | Opzet |
 | Gilze en Rijen | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
 | Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
 | Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |

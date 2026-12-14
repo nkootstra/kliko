@@ -60,6 +60,19 @@ export const prezeroData: OpzetTesting.FakeDeployment = {
   calendar: { "0000070000000001": OpzetTesting.every("2027-06-02", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
 }
 
+const dar = Deployment.deployments.find((d) => d.id === "dar")!
+
+/**
+ * Dar's in-memory Opzet, with one home at `0015ZZ 1` in Gennep, which Dar takes over on 1 January 2027.
+ * Like the live calendar, it lists days from then only.
+ */
+export const darData: OpzetTesting.FakeDeployment = {
+  host: dar.host,
+  addresses: [{ bagid: "0000150000000001", postcode: "0015ZZ", huisnummer: 1, straat: "Teststraat", woonplaats: "Testdorp", gemeenteId: 907 }],
+  streams: { "0000150000000001": [{ id: 1, title: "Restafval", icon: "suez-container" }] },
+  calendar: { "0000150000000001": OpzetTesting.every("2027-01-05", 14, "2027-12-31").map((date) => ({ streamId: 1, date })) }
+}
+
 const cure = Registry.entries[0]
 
 /** The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools). */
@@ -134,7 +147,8 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
  * `0006ZZ` in one ROVA serves, `0007ZZ` in Arnhem (PreZero, handed over to ROVA after 30 June 2027),
  * `0008ZZ` in Apeldoorn (Circulus), `0009ZZ` in Amsterdam (Amsterdam's open data),
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
- * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out).
+ * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
+ * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -149,6 +163,7 @@ export const register = {
   "0012ZZ": [Municipality.make("0794", "Helmond")],
   "0013ZZ": [Municipality.make("1982", "Land van Cuijk")],
   "0014ZZ": [Municipality.make("1991", "Maashorst")],
+  "0015ZZ": [Municipality.make("0907", "Gennep")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -169,7 +184,7 @@ export const calendarWith = (options: {
     Layer.provide(
       Layer.mergeAll(
         Ximmio.layerTest(),
-        Opzet.layerTest(opzetData, prezeroData),
+        Opzet.layerTest(opzetData, prezeroData, darData),
         MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
         Rova.layerTest(rovaData),
         Circulus.layerTest(circulusHomes),

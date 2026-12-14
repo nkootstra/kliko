@@ -15,7 +15,7 @@
  * Ximmio municipality; this stack answers for Opzet municipalities alone.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, Collector, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -39,6 +39,17 @@ const stackOver = (over: typeof collectors) =>
     Layer.provideMerge(http)
   )
 const stack = stackOver(collectors)
+
+/**
+ * The stack as it will route a municipality on the first day of the deployment that starts there
+ * (`CoreTesting.preview`), so that entry is proven before the day rather than failing or counting as elsewhere.
+ */
+const previewStack = (municipality: Municipality.Municipality) =>
+  stackOver(Effect.map(collectors, (list) => CoreTesting.preview(list, municipality)))
+
+/** The deployment's own window in a municipality, from the registry (a preview stack has no start in it). */
+const windowOf = (deployment: Deployment.Deployment, municipality: Municipality.Municipality): Collector.Window =>
+  Collector.windowOf({ served: deployment.served, excluded: [], handovers: deployment.handovers, starts: deployment.starts }, municipality)
 
 /**
  * Candidates to survey, `deployment:code,code;deployment:code`: each is asked
@@ -116,6 +127,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
 
 const classify = (
   deployment: Deployment.Deployment,
+  window: Collector.Window,
   sampled: LiveSample.Sampled,
   last: Array<string>,
   unknown: Array<string>,
@@ -127,16 +139,17 @@ const classify = (
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
-    // Only this deployment's own days: across a switch the Calendar shows the next collector's after its last day.
-    const window = CoreTesting.windowAt(calendar.collectors, at)
+    // From the deployment's first day there when that is still ahead (Kliko never shows a day before it), through
+    // its last day: across a switch the Calendar shows the next collector's days after it.
+    const from = CoreTesting.firstAsked(window, today)
     const to = Option.match(window.lastDay, {
       onNone: () => PlainDate.addDays(today, 400),
       onSome: (last) => (last < PlainDate.addDays(today, 400) ? last : PlainDate.addDays(today, 400))
     })
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const pickups = yield* calendar.pickups(at, { from, to })
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, today, to), shown))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to), shown))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
@@ -167,8 +180,10 @@ const classify = (
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (deployment: Deployment.Deployment, code: string, samples: number) =>
+const sample = (deployment: Deployment.Deployment, municipality: Municipality.Municipality, samples: number) =>
   Effect.gen(function*() {
+    const code = municipality.code
+    const window = windowOf(deployment, municipality)
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const last: Array<string> = []
     const unknown: Array<string> = []
@@ -176,7 +191,7 @@ const sample = (deployment: Deployment.Deployment, code: string, samples: number
     const fidelity: Array<string> = []
     const outcomes = yield* Effect.forEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, s, last, unknown, thisYear, fidelity))
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity))
     )
     return {
       tried: outcomes.length,
@@ -203,23 +218,37 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(deployment, municipality.code, samples)
+      // A deployment that starts here later is checked as it will answer from its first day.
+      const preview = CoreTesting.startsLater(windowOf(deployment, municipality), yield* PlainDate.today())
+      const tally = yield* sample(deployment, municipality, samples).pipe(
+        Effect.provide(preview ? previewStack(municipality) : stack)
+      )
       // Counts only: one JSON line per municipality, for VERIFICATION.md.
-      LiveSample.report({ deployment: deployment.id, code: municipality.code, ...tally })
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
       assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
-    }).pipe(Effect.provide(stack)), 180_000)
+    }).pipe(Effect.provide(sdk)), 180_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
+  // Once a first day has passed, the switch has happened: the entry (and its "from <day>" in the README) should go.
+  it.live("dated starts: due once the first day has passed", () =>
+    Effect.gen(function*() {
+      const due = CoreTesting.startsDue(yield* collectors, yield* PlainDate.today())
+      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+    }).pipe(Effect.provide(sdk)))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("live: candidate municipalities", () => {
   it.live.each(candidates)("%s: candidate %s", ([deployment, code]) => {
-    const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [] }
+    // Only the candidate: the deployment's own handovers and starts name municipalities this survey does not serve.
+    const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [], handovers: [], starts: [] }
     return Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(candidate, code, samples)
+      const tally = yield* sample(candidate, Municipality.make(code, code), samples)
       LiveSample.report({ deployment: deployment.id, code, candidate: true, ...tally })
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
   }, 180_000)

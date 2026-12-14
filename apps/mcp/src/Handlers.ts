@@ -103,7 +103,16 @@ const handoverNote = (at: Calendar.Located, handover: Calendar.UpcomingHandover)
 /** What the model tells the resident about a collector that starts here later, with none before it in Kliko. */
 const startNote = (at: Calendar.Located, start: Municipality.PendingStart): string =>
   `From ${start.firstDay} ${at.collector.name} collects at this address, and Kliko answers with its days from then. ` +
-  `Kliko knows no collection before ${start.firstDay}: never say there is none.`
+  `Kliko knows no collection before ${start.firstDay}: never say there is none.` +
+  (start.previous === undefined
+    ? ""
+    : ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`)
+
+/** Where the user finds the days before a start: the previous collector's calendar, when the registry names it. */
+const untilThen = (previous: Municipality.PreviousCollector | undefined): string =>
+  previous === undefined
+    ? "Point the user to the municipality or their current collector's own calendar."
+    : `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
 
 /** The collector changes on a known day: what the model should say about it. */
 export const collectorChange = (at: Calendar.Located): { readonly collector_change?: string } => {
@@ -119,10 +128,9 @@ export const toToolUncovered = (gap: Calendar.Uncovered): ToolUncovered => ({
   from: gap.days.from,
   to: gap.days.to,
   message: Calendar.Uncovered.$match(gap, {
-    BeforeStart: ({ collector, firstDay }) =>
+    BeforeStart: ({ collector, firstDay, previous }) =>
       `Kliko knows no collection on these days: ${collector} collects here from ${firstDay}, and Kliko does not answer ` +
-      "for the days before. Never say nothing is collected; point the user to the municipality or their current " +
-      "collector's own calendar.",
+      `for the days before. Never say nothing is collected. ${untilThen(previous)}`,
     AfterLastDay: ({ lastDay, next }) =>
       `${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. Never say ` +
       `nothing is collected; point the user to ${next}'s own calendar.`
@@ -173,7 +181,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure(
             `Kliko does not answer for ${e.municipality}: ${e.reason ?? "not verified"}. ${e.collector} starts ` +
               `collecting there on ${e.starts.firstDay}.`,
-            "Point the user to the municipality or their current collector's own calendar."
+            untilThen(e.starts.previous)
           )
           : failure(
             `${e.collector} collects in ${e.municipality}, but Kliko does not answer for it: ${e.reason ?? "not verified"}`,

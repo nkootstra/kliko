@@ -17,7 +17,8 @@ export const entriesFor = (list: ReadonlyArray<Deployment>): ReadonlyArray<Cover
     verifiedAt: deployment.verifiedAt,
     served: deployment.served,
     excluded: deployment.excluded,
-    handovers: deployment.handovers
+    handovers: deployment.handovers,
+    starts: deployment.starts
   }))
 
 /** Every deployment in the registry. */

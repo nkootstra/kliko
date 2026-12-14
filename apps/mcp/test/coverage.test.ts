@@ -92,6 +92,11 @@ describe("coverage", () => {
       const next = "| Testdorp | [Aanvang](https://b.example) (from 2027-01-01) | B |"
       assert.include(markdown, `${old}\n${next}`)
       assert.strictEqual(CoverageReport.municipalityCount(switching), 1)
+      const fromNone = CoverageReport.markdown([{
+        ...switching[0]!,
+        starts: [{ municipality: testdorp, firstDay: "2027-01-01", previous: { collector: "Vorige", website: "https://vorige.example" } }]
+      }])
+      assert.include(fromNone, "| Testdorp | [Aanvang](https://b.example) (from 2027-01-01; Vorige until then) | B |")
     }))
 
   it.effect("lists an upcoming municipality as coming, never as served or counted", () =>

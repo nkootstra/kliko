@@ -23,9 +23,20 @@ export interface Municipality extends Schema.Schema.Type<typeof Municipality> {}
 export const make = (code: string, name: string): Municipality =>
   Municipality.make({ code: MunicipalityCode.make(code), name })
 
-/** A collector's first day in a municipality: Kliko shows its days from then, none before. */
+/** A collector outside Kliko, as residents know it, and where they find its calendar. */
+export const PreviousCollector = Schema.Struct({
+  collector: Schema.String,
+  website: Schema.String
+})
+export interface PreviousCollector extends Schema.Schema.Type<typeof PreviousCollector> {}
+
+/**
+ * A collector's first day in a municipality: Kliko shows its days from then,
+ * none before. `previous` collects until then, when the registry names it.
+ */
 export const PendingStart = Schema.Struct({
-  firstDay: PlainDate
+  firstDay: PlainDate,
+  previous: Schema.optionalKey(PreviousCollector)
 })
 export interface PendingStart extends Schema.Schema.Type<typeof PendingStart> {}
 

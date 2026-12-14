@@ -3,8 +3,13 @@
  * two weeks out otherwise, moved (never lowered otherwise) by a dated switch.
  */
 import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import { type Collector, Municipality, PlainDate, Testing } from "../src/index.ts"
+import { TestClock } from "effect/testing"
+import { Calendar, type Collector, Municipality, PlainDate, ResponseCache, Testing } from "../src/index.ts"
 
 const d = (date: string) => PlainDate.PlainDate.make(date)
 const window = (firstDay?: string, lastDay?: string): Collector.Window => ({
@@ -54,5 +59,46 @@ describe("Testing.startsDue", () => {
     }]
     assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2026-12-31")), [])
     assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2027-01-01")), ["Later (2027-01-01)"])
+  })
+})
+
+describe("Testing.preview", () => {
+  const muni = Testing.testMunicipality
+  const fakes = Effect.gen(function*() {
+    const old = yield* Testing.makeFake({
+      id: "old",
+      coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2027-01-03"), to: "New" }] }
+    })
+    const fresh = yield* Testing.makeFake({
+      id: "new",
+      coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-01-04") }] }
+    })
+    return [old, fresh] as const
+  })
+  const calendarOver = (collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>) =>
+    Effect.provide(
+      Effect.service(Calendar.Calendar),
+      Calendar.layerOf(...collectors).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+    )
+
+  it.effect("routes a municipality to the collector that starts there before its first day, and to nothing else", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-14T10:00:00Z")))
+      const [old, fresh] = yield* fakes
+      const real = yield* calendarOver([fresh, old])
+      assert.strictEqual((yield* real.resolve({ postCode: "0000ZZ", houseNumber: 1 })).collector.id, "old")
+      const previewed = yield* calendarOver(Testing.preview([fresh, old], muni))
+      assert.strictEqual((yield* previewed.resolve({ postCode: "0000ZZ", houseNumber: 1 })).collector.id, "new")
+      assert.strictEqual((yield* old.calls).findAddresses, 1, "the old collector is asked only by the real calendar")
+    }))
+
+  it("compares from the first day while it is ahead, and says whether it is", () => {
+    const starting = window("2027-01-04")
+    assert.isTrue(Testing.startsLater(starting, d("2026-12-14")))
+    assert.strictEqual(Testing.firstAsked(starting, d("2026-12-14")), "2027-01-04")
+    assert.isFalse(Testing.startsLater(starting, d("2027-01-04")))
+    assert.strictEqual(Testing.firstAsked(starting, d("2027-02-01")), "2027-02-01")
+    assert.isFalse(Testing.startsLater(window(), d("2026-12-14")))
+    assert.strictEqual(Testing.firstAsked(window(), d("2026-12-14")), "2026-12-14")
   })
 })

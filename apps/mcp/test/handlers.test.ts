@@ -72,6 +72,14 @@ describe("toToolFailure", () => {
         starts: { firstDay: PlainDate.PlainDate.make("2027-01-01") }
       }), PlainDate.PlainDate.make("2027-02-01"))
       assert.strictEqual(after.error, "Dar collects in Gennep, but Kliko does not answer for it: paused")
+      const pointed = explain(new NotCovered({
+        postCode: "0015ZZ",
+        municipality: "Gennep",
+        collector: "Dar",
+        reason: "paused",
+        starts: { firstDay: PlainDate.PlainDate.make("2027-01-01"), previous: { collector: "Remondis", website: "https://gennep.afvalinfolijn.nl" } }
+      }))
+      assert.strictEqual(pointed.hint, "Until then Remondis collects: point the user to its calendar at https://gennep.afvalinfolijn.nl.")
     }))
 
   it.effect("says which address was not found", () =>

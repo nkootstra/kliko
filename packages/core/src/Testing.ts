@@ -307,3 +307,40 @@ export const reach = (today: PlainDate.PlainDate, window: Collector.Window = alw
     onSome: (last) => (PlainDate.addDays(last, -14) < started ? PlainDate.addDays(last, -14) : started)
   })
 }
+
+/** For live checks: whether the window starts after `today`, so the Calendar does not route there yet. */
+export const startsLater = (window: Collector.Window, today: PlainDate.PlainDate): boolean =>
+  Option.match(window.firstDay, { onNone: () => false, onSome: (first) => today < first })
+
+/** For live checks: the first day to compare a home's days from: today, or the collector's first day if later. */
+export const firstAsked = (window: Collector.Window, today: PlainDate.PlainDate): PlainDate.PlainDate =>
+  Option.match(window.firstDay, { onNone: () => today, onSome: (first) => (today < first ? first : today) })
+
+/**
+ * For live checks: the collectors as they will route a municipality on the
+ * first day of the collector that starts there, so its entry is checked
+ * before that day, through the real `Calendar`. That collector serves it with
+ * no start; every other collector drops it (served, handovers, starts), so an
+ * address there reaches the new collector and nothing else. Pair it with
+ * {@link firstAsked} over the unpreviewed window, so no day before the first
+ * day is compared.
+ */
+export const preview = <C extends WasteCollector>(
+  collectors: Arr.NonEmptyReadonlyArray<C>,
+  municipality: Pick<Municipality.Municipality, "code">
+): Arr.NonEmptyReadonlyArray<C> => {
+  const here = (m: { readonly municipality: Pick<Municipality.Municipality, "code"> }) =>
+    m.municipality.code === municipality.code
+  const starts = (c: C) => Arr.some(c.coverage.starts ?? [], here)
+  return Arr.map(collectors, (c): C => ({
+    ...c,
+    coverage: starts(c)
+      ? { ...c.coverage, starts: Arr.filter(c.coverage.starts ?? [], (s) => !here(s)) }
+      : {
+        ...c.coverage,
+        served: Arr.filter(c.coverage.served, (m) => m.code !== municipality.code),
+        handovers: Arr.filter(c.coverage.handovers ?? [], (h) => !here(h)),
+        starts: Arr.filter(c.coverage.starts ?? [], (s) => !here(s))
+      }
+  }))
+}
