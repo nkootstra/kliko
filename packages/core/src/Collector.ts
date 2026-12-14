@@ -41,6 +41,29 @@ export interface Handover {
   readonly to: string
 }
 
+/**
+ * A served municipality the collector takes over on a known date (a contract
+ * starts). Before `firstDay` it is never routed there; from then on it is, and
+ * its pickups before `firstDay` are never shown. When another collector in
+ * Kliko serves the municipality until then, that one hands it over with
+ * `lastDay` the day before: the switch happens at midnight, with no merge.
+ */
+export interface Start {
+  readonly municipality: Municipality
+  /** The first day this collector collects there. */
+  readonly firstDay: PlainDate
+}
+
+/**
+ * The days a collector answers for one municipality, both ends inclusive:
+ * from its `firstDay` (none: since always) through its `lastDay` (none: for
+ * the foreseeable future).
+ */
+export interface Window {
+  readonly firstDay: Option.Option<PlainDate>
+  readonly lastDay: Option.Option<PlainDate>
+}
+
 /** Where a collector answers. */
 export interface Coverage {
   /** Municipalities whose addresses this collector answers for. */
@@ -52,7 +75,26 @@ export interface Coverage {
   readonly excluded: ReadonlyArray<Exclusion>
   /** Served municipalities this collector stops serving on a known date. */
   readonly handovers?: ReadonlyArray<Handover> | undefined
+  /** Served municipalities this collector starts serving on a known date. */
+  readonly starts?: ReadonlyArray<Start> | undefined
 }
+
+/** The days a collector answers for a municipality: its `starts` and `handovers` entries for it. */
+export const windowOf = (coverage: Coverage, municipality: Pick<Municipality, "code">): Window => ({
+  firstDay: Option.map(
+    Arr.findFirst(coverage.starts ?? [], (s) => s.municipality.code === municipality.code),
+    (s) => s.firstDay
+  ),
+  lastDay: Option.map(
+    Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code),
+    (h) => h.lastDay
+  )
+})
+
+/** Whether a day falls within the window. */
+export const isWithin = (window: Window, day: PlainDate): boolean =>
+  Option.match(window.firstDay, { onNone: () => true, onSome: (first) => first <= day }) &&
+  Option.match(window.lastDay, { onNone: () => true, onSome: (last) => day <= last })
 
 export interface WasteCollector {
   /** Stable machine id, e.g. `twentemilieu`. Part of every cache key, so never change it. */
@@ -80,8 +122,8 @@ export interface WasteCollector {
 /**
  * The collector switched off: every municipality it served is answered as
  * left out, with `reason`, so routing never reaches it and nothing is asked
- * upstream (nor read from the cache, which sits behind routing). Handovers go
- * too: there is nothing left to hand over. Its own exclusions stay. If it is
+ * upstream (nor read from the cache, which sits behind routing). Handovers and
+ * starts go too: there is nothing left to hand over or take over. Its own exclusions stay. If it is
  * asked anyway (a bug), it refuses rather than answer.
  */
 export const withdraw = (collector: WasteCollector, reason: string): WasteCollector => {

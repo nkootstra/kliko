@@ -723,6 +723,12 @@ describe("MCP server", () => {
       const body = upcoming.structuredContent as { pickups: Array<{ date: string }>; calendar_known_until: string }
       assert.deepStrictEqual(body.pickups.map((p) => p.date), ["2027-06-16", "2027-06-30"])
       assert.strictEqual(body.calendar_known_until, "2027-06-30")
+      // ROVA is not yet verified for Arnhem: the answer says so, not that Kliko switches.
+      assert.strictEqual(
+        (upcoming.structuredContent as { collector_change?: string }).collector_change,
+        "From 2027-07-01 ROVA collects at this address. Kliko does not answer for ROVA there yet, " +
+          "so no pickups after 2027-06-30 are shown: point the user to ROVA for those."
+      )
       yield* at("2027-07-02T08:00:00Z")
       const after = yield* connect(yield* serve())
       const lookup = yield* call(after, "lookup_address", address)
@@ -730,6 +736,64 @@ describe("MCP server", () => {
       assert.include(text(lookup), "ROVA")
       assert.notInclude(text(lookup), "Teststraat")
     }).pipe(Effect.scoped))
+
+  describe("a dated switch between collectors", () => {
+    const muni = Testing.testMunicipality
+    const d = (date: string) => PlainDate.PlainDate.make(date)
+    const fakeOld = Testing.makeFake({
+      id: "old",
+      name: "Old Collector",
+      coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2026-12-31"), to: "Nieuw" }] }
+    })
+    const fakeNew = Testing.makeFake({
+      id: "new",
+      name: "New Collector",
+      coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-01-01") }] }
+    })
+    const over = (...collectors: Parameters<typeof Calendar.layerOf>) =>
+      Calendar.layerOf(...collectors).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator({ "0000ZZ": [muni] }))
+      )
+    const address = { postcode: "0000ZZ", house_number: 1 }
+
+    it.effect("before the switch says who collects from the switch day; from that day answers with the new collector", () =>
+      Effect.gen(function*() {
+        const calendar = over(yield* fakeOld, yield* fakeNew)
+        yield* at("2026-12-31T10:00:00Z")
+        const before = yield* connect(yield* serve({ calendar }))
+        const upcoming = yield* call(before, "get_upcoming_pickups", { ...address, days: 14 })
+        const body = upcoming.structuredContent as { pickups: Array<{ date: string }>; calendar_known_until: string; collector_change?: string }
+        const change = "From 2027-01-01 New Collector collects at this address; Kliko switches to New Collector's calendar then. " +
+          "Old Collector's pickups end on 2026-12-31."
+        assert.strictEqual(body.collector_change, change)
+        assert.deepStrictEqual(body.pickups, [])
+        assert.strictEqual(body.calendar_known_until, "2026-12-31")
+        const lookup = yield* call(before, "lookup_address", address)
+        assert.strictEqual((lookup.structuredContent as { collector_change?: string }).collector_change, change)
+        const bins = yield* call(before, "get_bins_to_put_out", address)
+        assert.strictEqual((bins.structuredContent as { collector_change?: string }).collector_change, change)
+        // Just after midnight in Amsterdam, the new collector answers, and there is nothing to announce.
+        yield* at("2026-12-31T23:30:00Z")
+        const after = yield* connect(yield* serve({ calendar }))
+        const next = yield* call(after, "get_next_pickup", address)
+        const afterBody = next.structuredContent as { next: { date: string } | null; collector_change?: string }
+        assert.isUndefined(afterBody.collector_change)
+        assert.strictEqual(afterBody.next?.date, "2027-01-02")
+        const found = yield* call(after, "lookup_address", address)
+        assert.strictEqual((found.structuredContent as { address: { collector: string } }).address.collector, "New Collector")
+      }).pipe(Effect.scoped))
+
+    it.effect("a collector with a first day and none before it in Kliko is not answered until then, and says so", () =>
+      Effect.gen(function*() {
+        yield* at("2026-12-20T10:00:00Z")
+        const client = yield* connect(yield* serve({ calendar: over(yield* fakeNew) }))
+        const lookup = yield* call(client, "lookup_address", address)
+        assert.isTrue(lookup.isError ?? false)
+        assert.include(text(lookup), "New Collector collects in Testgemeente from 2027-01-01; Kliko answers for it from then.")
+        assert.notInclude(text(lookup), "Teststraat")
+      }).pipe(Effect.scoped))
+  })
 
   it.effect("rate limits guests' tool calls but not the owner's", () =>
     Effect.gen(function*() {

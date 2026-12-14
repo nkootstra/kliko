@@ -161,8 +161,8 @@ const classify = (
     // published only with a pickup after January.
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
-    const year = Number(today.slice(0, 4))
-    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
     if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))

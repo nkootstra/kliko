@@ -8,6 +8,10 @@
  * no collector serves is `NotCovered`, and a locator outage is an outage.
  * Kliko never falls back to asking every collector, so an address only ever
  * reaches the provider that serves it.
+ *
+ * Coverage can be dated (`starts`, `handovers`): a collector answers for a
+ * municipality only within its window, so on a switch day the next collector
+ * answers and the last one stops, at midnight in Amsterdam, with no merge.
  */
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
@@ -17,7 +21,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import { type Address, type AddressInput, type AddressQuery, toQuery } from "./Address.ts"
-import { type Coverage, notFoundFor, selectAddress, type WasteCollector } from "./Collector.ts"
+import { type Coverage, isWithin, notFoundFor, selectAddress, type WasteCollector, type Window, windowOf } from "./Collector.ts"
 import { type CalendarError, InvalidParameters, NotCovered, type ResolveError } from "./errors.ts"
 import { Locator } from "./Locator.ts"
 import type { Municipality } from "./Municipality.ts"
@@ -32,11 +36,25 @@ export const MAX_RANGE_DAYS = 366
 /** The longest range `pickups` takes: two calendar years, from today through next year's end at most. */
 export const MAX_PICKUPS_RANGE_DAYS = 731
 
+/**
+ * The collector hands the municipality over on a known day: its pickups stop
+ * after `lastDay`, and who collects from the day after.
+ */
+export interface UpcomingHandover {
+  readonly lastDay: PlainDate.PlainDate
+  /** Who collects from the day after: the next collector's name in Kliko when `answered`. */
+  readonly to: string
+  /** Whether Kliko answers with the next collector's calendar from the day after `lastDay`. */
+  readonly answered: boolean
+}
+
 /** An address, the collector that serves it, and the served municipality it was found under. */
 export interface Located {
   readonly collector: Pick<WasteCollector, "id" | "name" | "attribution">
   readonly address: Address
   readonly municipality: Municipality
+  /** Present when the collector hands this municipality over on a known day. */
+  readonly handover?: UpcomingHandover
 }
 
 /** A registered collector as consumers see it: who, and where. */
@@ -151,9 +169,25 @@ const servedOf = (coverage: Coverage, municipalities: ReadonlyArray<Municipality
 const handedOver = (coverage: Coverage, municipality: Municipality, today: PlainDate.PlainDate) =>
   Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code && h.lastDay < today)
 
-/** The last day a collector collects in a municipality, if it hands it over. */
-const lastDayOf = (coverage: Coverage, municipality: Municipality): Option.Option<PlainDate.PlainDate> =>
-  Option.map(Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code), (h) => h.lastDay)
+/** The first day of a municipality the collector starts serving after today: it does not serve it yet. */
+const notStarted = (coverage: Coverage, municipality: Municipality, today: PlainDate.PlainDate) =>
+  Option.filter(windowOf(coverage, municipality).firstDay, (first) => today < first)
+
+/** The later of two days. */
+const later = (a: PlainDate.PlainDate, b: PlainDate.PlainDate) => (a < b ? b : a)
+
+/** The earlier of two days. */
+const earlier = (a: PlainDate.PlainDate, b: PlainDate.PlainDate) => (a < b ? a : b)
+
+/** A range narrowed to the window; `None` when they don't meet. */
+const clamp = (
+  window: Window,
+  range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate }
+): Option.Option<{ readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate }> => {
+  const from = Option.match(window.firstDay, { onNone: () => range.from, onSome: (first) => later(first, range.from) })
+  const to = Option.match(window.lastDay, { onNone: () => range.to, onSome: (last) => earlier(last, range.to) })
+  return from <= to ? Option.some({ from, to }) : Option.none()
+}
 
 /**
  * Why no collector answers for these municipalities: the reason a collector
@@ -179,21 +213,79 @@ const notCovered = (
       Option.getOrElse(() => new NotCovered({ postCode, municipality: Arr.headNonEmpty(municipalities).name }))
     )
 
+const duplicates = (values: ReadonlyArray<string>) =>
+  Record.keys(Record.filter(Arr.groupBy(values, (value) => value), (group) => group.length > 1))
+
+/** One collector serving one municipality, over its window there. */
+interface Placement {
+  readonly collector: WasteCollector
+  readonly code: string
+  readonly window: Window
+}
+
+/**
+ * A municipality two collectors serve is a switch only when one hands it over
+ * the day before the other starts there. Anything else (a gap, an overlap, a
+ * start with no handover, a third collector) is a registry mistake.
+ */
+const switchProblems = (code: string, placements: ReadonlyArray<Placement>): ReadonlyArray<string> => {
+  if (placements.length < 2) return []
+  const [a, b] = placements
+  if (placements.length > 2 || a === undefined || b === undefined) {
+    return [`municipality ${code} is served by ${placements.length} collectors`]
+  }
+  const pairing = (before: Placement, after: Placement) =>
+    Option.flatMap(before.window.lastDay, (last) => Option.map(after.window.firstDay, (first) => ({ before, after, last, first })))
+  return Option.match(Option.orElse(pairing(a, b), () => pairing(b, a)), {
+    onNone: () => [
+      `municipality ${code} is served by two collectors ("${a.collector.id}", "${b.collector.id}") ` +
+      "without a switch: one must hand it over the day before the other starts"
+    ],
+    onSome: ({ after, before, first, last }) =>
+      PlainDate.addDays(last, 1) === first
+        ? []
+        : [
+          `municipality ${code} switches from "${before.collector.id}" (last day ${last}) to "${after.collector.id}" ` +
+          `(first day ${first}) with ${first <= last ? "an overlap" : "a gap"}`
+        ]
+  })
+}
+
 /** A registry mistake (a municipality served twice, a duplicate id) is a bug: the layer refuses to build. */
 const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): Effect.Effect<void> => {
   const ids = Arr.map(collectors, (c) => c.id)
-  const codes = Arr.flatMap(collectors, (c) => Arr.map(c.coverage.served, (m) => m.code))
-  const duplicates = (values: ReadonlyArray<string>) =>
-    Record.keys(Record.filter(Arr.groupBy(values, (value) => value), (group) => group.length > 1))
-  const strayHandovers = Arr.flatMap(collectors, (c) =>
-    Arr.map(
-      Arr.filter(c.coverage.handovers ?? [], (h) => !Arr.some(c.coverage.served, (m) => m.code === h.municipality.code)),
-      (h) => `"${c.id}" hands over ${h.municipality.code}, which it does not serve`
-    ))
+  const placements = Arr.flatMap(collectors, (collector) =>
+    Arr.map(collector.coverage.served, (m): Placement => ({ collector, code: m.code, window: windowOf(collector.coverage, m) })))
+  const shared = Arr.flatMap(
+    Record.toEntries(Arr.groupBy(placements, (p) => p.code)),
+    ([code, group]) => switchProblems(code, group)
+  )
+  const dated = (
+    label: string,
+    entries: (coverage: Coverage) => ReadonlyArray<{ readonly municipality: Municipality }>
+  ) =>
+    Arr.flatMap(collectors, (c) => [
+      ...Arr.map(
+        Arr.filter(entries(c.coverage), (e) => !Arr.some(c.coverage.served, (m) => m.code === e.municipality.code)),
+        (e) => `"${c.id}" ${label} ${e.municipality.code}, which it does not serve`
+      ),
+      ...Arr.map(
+        duplicates(Arr.map(entries(c.coverage), (e) => e.municipality.code)),
+        (code) => `"${c.id}" ${label} ${code} twice`
+      )
+    ])
+  const emptyWindows = Arr.flatMap(placements, (p) =>
+    Option.match(Option.flatMap(p.window.firstDay, (first) => Option.map(p.window.lastDay, (last) => ({ first, last }))), {
+      onNone: () => [],
+      onSome: ({ first, last }) =>
+        first <= last ? [] : [`"${p.collector.id}" starts ${p.code} on ${first}, after its last day ${last}`]
+    }))
   const problems = [
     ...Arr.map(duplicates(ids), (id) => `collector id "${id}" is registered twice`),
-    ...Arr.map(duplicates(codes), (code) => `municipality ${code} is served by two collectors`),
-    ...strayHandovers
+    ...shared,
+    ...dated("hands over", (coverage) => coverage.handovers ?? []),
+    ...dated("starts", (coverage) => coverage.starts ?? []),
+    ...emptyWindows
   ]
   return Arr.isReadonlyArrayNonEmpty(problems)
     ? Effect.die(new InvalidParameters({ message: `Calendar registry: ${Arr.join(problems, "; ")}` }))
@@ -211,6 +303,22 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       onNone: () => Effect.fail(new InvalidParameters({ message: `No collector "${id}" in this calendar` }))
     })
 
+  /** The handover ahead of a collector in a municipality, and whether Kliko answers for the next collector then. */
+  const handoverOf = (collectorId: string, municipality: Municipality): Option.Option<UpcomingHandover> =>
+    Option.flatMap(Arr.findFirst(collectors, (c) => c.id === collectorId), (collector) =>
+      Option.map(
+        Arr.findFirst(collector.coverage.handovers ?? [], (h) => h.municipality.code === municipality.code),
+        (h): UpcomingHandover => {
+          const next = Arr.findFirst(collectors, (c) =>
+            c.id !== collector.id && Arr.some(c.coverage.served, (m) => m.code === municipality.code) &&
+            Option.contains(windowOf(c.coverage, municipality).firstDay, PlainDate.addDays(h.lastDay, 1)))
+          return Option.match(next, {
+            onNone: () => ({ lastDay: h.lastDay, to: h.to, answered: false }),
+            onSome: (c) => ({ lastDay: h.lastDay, to: c.name, answered: true })
+          })
+        }
+      ))
+
   const resolve = Effect.fn("Calendar.resolve")(function*(input: AddressInput) {
     const query = yield* toQuery(input)
     const municipalities = yield* locator.municipalities(query.postCode)
@@ -218,9 +326,10 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const today = yield* PlainDate.today()
     const routes = Arr.getSomes(Arr.map(cached, (collector) =>
       Option.map(servedOf(collector.coverage, municipalities), (m) => [collector, m] as const)))
-    // A collector past its last day in a municipality no longer answers there: say who does, never "no pickups".
-    const serving = Arr.filter(routes, ([collector, m]) => Option.isNone(handedOver(collector.coverage, m, today)))
+    // Only the collector whose window holds today answers: never one past its last day, never one before its first.
+    const serving = Arr.filter(routes, ([collector, m]) => isWithin(windowOf(collector.coverage, m), today))
     if (!Arr.isReadonlyArrayNonEmpty(serving)) {
+      // Past its last day: say who collects now, never "no pickups".
       const gone = Arr.findFirst(routes, ([collector, m]) =>
         Option.map(handedOver(collector.coverage, m, today), (h) =>
           new NotCovered({
@@ -230,9 +339,26 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
             reason: `${collector.name} collected in ${m.name} until ${h.lastDay}; ${h.to} collects there now. ` +
               `Kliko answers for ${m.name} again once ${h.to}'s calendar there is verified.`
           })))
-      return yield* Option.getOrElse(gone, () => notCovered(collectors, query.postCode, municipalities))
+      // Before its first day: say when Kliko starts answering, never the new collector's days ahead of time.
+      const coming = Arr.findFirst(routes, ([collector, m]) =>
+        Option.map(notStarted(collector.coverage, m, today), (first) =>
+          new NotCovered({
+            postCode: query.postCode,
+            municipality: m.name,
+            collector: collector.name,
+            startsOn: first,
+            reason: `${collector.name} collects in ${m.name} from ${first}; Kliko answers from then.`
+          })))
+      return yield* Option.getOrElse(
+        Option.orElse(gone, () => coming),
+        () => notCovered(collectors, query.postCode, municipalities)
+      )
     }
-    return yield* findAcross(serving, query)
+    const at = yield* findAcross(serving, query)
+    return Option.match(handoverOf(at.collector.id, at.municipality), {
+      onNone: () => at,
+      onSome: (handover): Located => ({ ...at, handover })
+    })
   })
 
   const pickups = Effect.fn("Calendar.pickups")(function*(
@@ -246,12 +372,13 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       return yield* new InvalidParameters({ message: `The range may span at most ${MAX_PICKUPS_RANGE_DAYS} days` })
     }
     const collector = yield* byId(at.collector.id)
-    // After a handover the old collector's days are not the ones residents get: none are shown.
-    const lastDay = lastDayOf(collector.coverage, at.municipality)
-    const to = Option.match(lastDay, { onNone: () => range.to, onSome: (last) => last < range.to ? last : range.to })
-    if (range.from > to) return []
-    const schedules = yield* collector.schedules({ addressId: at.address.id, from: range.from, to })
-    return Arr.filter(flatten(schedules), (pickup) => pickup.date <= to)
+    // Only the collector's own window is shown: none of its days before it starts or after it hands over,
+    // because those are not the days residents get.
+    const window = clamp(windowOf(collector.coverage, at.municipality), range)
+    if (Option.isNone(window)) return []
+    const { from, to } = window.value
+    const schedules = yield* collector.schedules({ addressId: at.address.id, from, to })
+    return Arr.filter(flatten(schedules), (pickup) => from <= pickup.date && pickup.date <= to)
   })
 
   const upcoming = Effect.fn("Calendar.upcoming")(function*(
@@ -281,8 +408,16 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const knownUntil = Effect.fn("Calendar.knownUntil")(function*(at: Located) {
     const today = yield* PlainDate.today()
-    const all = yield* pickups(at, { from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) })
-    return Option.map(Arr.last(all), (pickup) => pickup.date)
+    const collector = yield* byId(at.collector.id)
+    const window = windowOf(collector.coverage, at.municipality)
+    // The same window as unresolved, so the cache answers both from one entry.
+    const published = flatten(
+      yield* collector.schedules({ addressId: at.address.id, from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) })
+    )
+    const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
+    // A collector that publishes past its last day is known through that day, the last it collects.
+    const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
+    return Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
   })
 
   const unresolved = Effect.fn("Calendar.unresolved")(function*(at: Located) {

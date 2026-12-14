@@ -1,0 +1,40 @@
+/**
+ * The live checks' bar for "the calendar runs ahead": next year in December,
+ * two weeks out otherwise, moved (never lowered otherwise) by a dated switch.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Option from "effect/Option"
+import { type Collector, PlainDate, Testing } from "../src/index.ts"
+
+const d = (date: string) => PlainDate.PlainDate.make(date)
+const window = (firstDay?: string, lastDay?: string): Collector.Window => ({
+  firstDay: firstDay === undefined ? Option.none() : Option.some(d(firstDay)),
+  lastDay: lastDay === undefined ? Option.none() : Option.some(d(lastDay))
+})
+
+describe("Testing.reach", () => {
+  it("asks for next year in December and two weeks out otherwise", () => {
+    assert.strictEqual(Testing.reach(d("2026-12-14")), "2027-01-31")
+    assert.strictEqual(Testing.reach(d("2026-12-01")), "2027-01-31")
+    assert.strictEqual(Testing.reach(d("2026-11-30")), "2026-12-14")
+    assert.strictEqual(Testing.reach(d("2027-06-10"), window()), "2027-06-24")
+  })
+
+  it("holds a collector that starts later to two weeks past its first day", () => {
+    assert.strictEqual(Testing.reach(d("2026-12-14"), window("2027-01-01")), "2027-01-31")
+    assert.strictEqual(Testing.reach(d("2026-12-14"), window("2027-07-01")), "2027-07-15")
+    // A first day already past changes nothing.
+    assert.strictEqual(Testing.reach(d("2027-06-10"), window("2027-01-01")), "2027-06-24")
+  })
+
+  it("holds a collector that hands over before the bar to its own calendar, up to its last day", () => {
+    // Arnhem's handover: in December next year's calendar is required while the window reaches past January.
+    assert.strictEqual(Testing.reach(d("2026-12-14"), window(undefined, "2027-06-30")), "2027-01-31")
+    // Two weeks out from mid-June is past the last day: a pickup in its last two weeks is enough.
+    assert.strictEqual(Testing.reach(d("2027-06-20"), window(undefined, "2027-06-30")), "2027-06-16")
+    // In December, a collector handing over on 31 December owes no January.
+    assert.strictEqual(Testing.reach(d("2026-12-14"), window(undefined, "2026-12-31")), "2026-12-17")
+    // A last day after the bar changes nothing.
+    assert.strictEqual(Testing.reach(d("2027-06-10"), window(undefined, "2027-06-30")), "2027-06-24")
+  })
+})

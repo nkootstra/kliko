@@ -163,8 +163,8 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const containers = Arr.filter(pickups, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
     if (containers.length === 0) return "noSchedule" satisfies Outcome
-    const year = Number(today.slice(0, 4))
-    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
     return (Arr.some(containers, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {

@@ -77,11 +77,29 @@ sequenceDiagram
   W->>Cal: upcoming(located, 1 day)
   Cal->>K: schedule window
   Cal->>S: schedules(addressId, window) on miss
-  Cal-->>W: pickups (clamped at a handover's last day)
+  Cal-->>W: pickups (clamped to the collector's window: its first and last day there)
   W-->>C: put_out_tonight / put_out_tomorrow / ...
 ```
 
 The handlers decode the input, call the `Calendar`, and translate the result. The rules they apply are presentational: which bucket a pickup goes in, and the put-out note.
+
+### A dated switch between collectors
+
+A collector's coverage can date its municipalities: `starts` gives its first day in one, `handovers` its last. Together they give a window, and routing picks the one collector whose window holds today in Amsterdam:
+
+```mermaid
+graph LR
+  q["resolve(address), today"] --> r{"served, and today<br/>within the window?"}
+  r -->|"A: through lastDay"| a["A answers; pickups up to lastDay;<br/>handover {lastDay, to: B, answered}"]
+  r -->|"B: from firstDay = lastDay + 1"| b["B answers; pickups from firstDay"]
+  r -->|"none: A past lastDay, no B"| g["NotCovered: who collects now"]
+  r -->|"none: B before firstDay, no A"| s["NotCovered {startsOn}: Kliko answers from then"]
+```
+
+- **No merge.** On A's last day Kliko shows only A's days; from B's first day only B's, never A's later days nor B's earlier ones, even for a past range. The evening before the first day, `put_out_tonight` cannot show B's first collection; `collector_change` says who collects from then.
+- **Before the switch.** Every tool answer from A carries `collector_change`: "From <firstDay> B collects at this address; Kliko switches to B's calendar then." When B is not in Kliko (Arnhem's handover to ROVA today), it says Kliko does not answer for B there yet.
+- **Startup.** The `Calendar` refuses two collectors on one municipality unless one hands it over the day before the other starts; see "Registries and coverage".
+- **Cache.** Windows are applied after the cache, like handovers, so a switch takes effect at midnight whatever is cached.
 
 ## Who learns what
 
@@ -166,7 +184,7 @@ graph LR
 
 ## The calendar's limits
 
-- **`calendar_known_until`.** This is the last pickup date within the next 366 days, over the types that have dates. It says nothing about a type listed under `unresolved_schedules`. A handover's last day can cut it shorter. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
+- **`calendar_known_until`.** This is the last pickup date within the next 366 days, over the types that have dates. It says nothing about a type listed under `unresolved_schedules`. A handover's last day cuts it: when the collector publishes past its last day, it is that last day. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
 - **Unpublished periods.** Kliko never says "no collection" for a period it cannot see, and every tool returns `calendar_known_until`.
 - **Undatable streams.** A collector can return a `PickupSchedule` with `unresolved` set (`start_date_unknown` or `rule_not_understood`) and no dates: the collection exists, its days are unknown.
   - `flatten` drops its dates whatever they are, so it never becomes a pickup, a next pickup, a day's collection or a bin to put out, and never moves `calendar_known_until`.
@@ -197,7 +215,7 @@ graph LR
 - **Keys.** Each key is named with HMAC and each value sealed with AES-GCM, with the key name as AAD.
 - **Selection.** The cache stores the candidates. The selection runs on every request, so a fix in `selectAddress` applies at once.
 - **Format changes.** Bump `keyPrefix` when what an entry means changes.
-- **Handovers.** These are applied after the cache, so a handover takes effect on its date whatever is cached.
+- **Handovers and starts.** These are applied after the cache, so a switch takes effect on its date whatever is cached.
 - **Concurrency.** Concurrent misses for one address in one isolate are not de-duplicated. An `effect/Cache` in front of KV could do that. It is not worth the complexity at Kliko's traffic.
 
 ## Rate limits
@@ -209,9 +227,9 @@ Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. 
 ## Registries and coverage
 
 - **Allowlists.** Each provider has its own registry, an allowlist of municipalities proven by its live test, because the providers differ: tenants, deployments, codes, put-out rules and upcoming moves.
-- **Startup checks.** The `Calendar` refuses to start if two collectors claim one municipality or one id.
+- **Startup checks.** The `Calendar` refuses to start if two collectors claim one id, or one municipality other than in a dated switch: exactly two collectors, one handing it over (`lastDay`) the day before the other starts (`firstDay`). A gap, an overlap, a start or handover with no partner, a third collector, a start or handover of a municipality the collector does not serve (or twice), and a first day after the same collector's last day all refuse to start.
 - **Switching a platform off.** `KLIKO_DISABLED_PROVIDERS` (read through `Config` when the Worker is built; unset means all on, an unknown name fails the deploy) names platforms to pause, e.g. while a permission question is open.
-  - `Collectors.enabled` passes each of their collectors through `Collector.withdraw`: every served municipality becomes an exclusion with the reason "paused", and handovers go. Withdrawn collectors come first, so their reason wins over another platform's old exclusion of the same municipality.
+  - `Collectors.enabled` passes each of their collectors through `Collector.withdraw`: every served municipality becomes an exclusion with the reason "paused", and handovers and starts go. Either side of a switch can be withdrawn and the `Calendar` still starts: the other keeps its window alone. Withdrawn collectors come first, so their reason wins over another platform's old exclusion of the same municipality.
   - Routing then answers `NotCovered` naming the collector, before the cache or the SDK is reached, so no request goes out and no cached answer from before is served. The withdrawn collector itself refuses any call, in case of a bug.
   - Coverage stays truthful: the server's instructions name only collectors that serve somewhere, and the "Kliko covers N municipalities" count drops. The README coverage list is written from the registries and still lists them; it describes what Kliko can serve, not the live switch.
 - **Coverage drift.** `scripts/coverage.ts` writes the README's coverage list from the registries, and `apps/mcp/test/coverage.test.ts` fails when the list drifts.
@@ -224,6 +242,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 |---|---|---|
 | ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
 | Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers` | applied by the Calendar on the date; ROVA's `upcoming` adds it |
+| A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
@@ -250,6 +269,8 @@ Only the address sampling is shared, because it is not the logic under test. `@k
 - privacy: an address is returned, never logged, and a failed draw carries only the upstream error's tag.
 
 Everything else stays in each live test: the oracle, the outcomes and tallies, the strata (Amsterdam also draws from its own table), the report's leading keys, concurrency, pacing and time limits.
+
+One rule is shared from `@kliko/core`'s `Testing`, because a dated switch changes it the same way everywhere: `reach(today, windowAt(calendar.collectors, at))`, the day a home's last regular pickup must come after to count as "next year". It is the end of January next year in December and two weeks out otherwise; at least two weeks past a collector's first day; and, when its last day comes on or before that bar, a pickup in the two weeks before its last day, since Kliko shows nothing past it.
 
 The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
 
@@ -302,3 +323,5 @@ Ranked, each its own PR:
    - What could be added: fail a page that has the calendar scaffolding (`month-sections`, `jaaroverzicht`) but no year sections. That catches a renamed anchor, not a removed block, and needs empty pages from collectors other than Cure first.
    - Such pages are read to the 2,000,000-character cap (their first waste-guide anchor comes later). The nightly check covers drift meanwhile.
 5. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
+6. **Live tests before a first day.** A live test resolves through the `Calendar`, which routes nothing to a collector before its first day, so a `starts` entry cannot be sampled until then: it fails "no lookup failed" (`NotCovered`), or counts as "elsewhere" when the previous collector is on the same platform. Each live test needs a preview path that resolves at the new collector and compares from its first day. Likewise a served entry past its last day fails until it is removed, which is the signal to remove it.
+7. **ROVA's `upcoming` as `starts`.** ROVA's moves (Leusden, De Bilt, Arnhem) can become `starts` entries once proven, with PreZero's Arnhem handover as the matching partner, instead of being added on the day.
