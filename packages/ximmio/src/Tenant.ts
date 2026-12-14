@@ -12,7 +12,7 @@
  * Every entry is decoded with {@link Tenant} when this module loads, so a typo
  * in a code, host or date fails at startup and in the tests, never per request.
  */
-import { Municipality, PlainDate } from "@kliko/core"
+import { Municipality, PickupType, PlainDate, PutOut } from "@kliko/core"
 import type * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
 
@@ -33,6 +33,12 @@ export const TenantId = Schema.String.check(Schema.isPattern(/^[a-z]+$/, { expec
 
 const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
 
+/**
+ * Put-out rules by Kliko's known type keys only (every type Ximmio's codes map to), so a typo such as
+ * `GRAY` is refused when the registry loads instead of silently matching nothing.
+ */
+export const PutOutRules = Schema.Record(PickupType.KnownPickupTypeKey, Schema.optionalKey(PutOut))
+
 export const Tenant = Schema.Struct({
   id: TenantId,
   /** The collector's name as residents know it. */
@@ -45,18 +51,42 @@ export const Tenant = Schema.Struct({
   verifiedAt: PlainDate.PlainDate,
   served: Schema.NonEmptyArray(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /**
+   * The credit the collector's terms ask for, shown with every answer from
+   * this tenant. Absent for tenants whose terms ask for none.
+   */
+  attribution: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * The collector's own put-out rule per Kliko type key (`GREY`, `PACKAGES`,
+   * …), quoted from its own pages. A type without one keeps the default
+   * (out the evening before), as for tenants that publish none.
+   */
+  putOut: Schema.optionalKey(PutOutRules),
   /** Public pages that show this collector uses this code at this host. */
   sources: Schema.NonEmptyArray(HttpsUrl)
 })
 export interface Tenant extends Schema.Schema.Type<typeof Tenant> {}
 
-const tenant = Schema.decodeSync(Tenant)
+/** Refuses unknown fields and keys (a mistyped put-out key among them) rather than dropping them. */
+export const decodeTenant = Schema.decodeUnknownSync(Tenant, { onExcessProperty: "error" })
+
+const tenant = (input: typeof Tenant.Encoded): Tenant => decodeTenant(input)
 
 const VERIFIED = "2026-12-11"
 const A = "https://wasteapi.ximmio.com"
 const B = "https://wasteprod2api.ximmio.com"
 
 const m = (code: string, name: string) => ({ code, name })
+
+/**
+ * Avri's put-out rule for its minicontainers and PMD bags, quoted from
+ * https://www.avri.nl/nl/inwoners/afval/aanbiedregels (read 2026-12-14).
+ */
+const AVRI_PUT_OUT = {
+  from: "EveningBefore" as const,
+  instruction: "Zet uw container of pmd-zak de avond van tevoren vanaf 18.00 uur of op de ophaaldag uiterlijk 7.30 uur aan de straat.",
+  earliest: "18:00"
+}
 
 export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
   tenant({
@@ -241,6 +271,30 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     served: [m("0983", "Venlo")],
     excluded: [],
     sources: ["https://www.venlo.nl/afvalkalender"]
+  }),
+  tenant({
+    id: "avri",
+    name: "Avri",
+    companyCode: "78cd4156-394b-413d-8936-d407e334559a",
+    host: A,
+    website: "https://www.avri.nl/nl/inwoners/afval/afvalkalender",
+    verifiedAt: "2026-12-14",
+    served: [
+      m("0214", "Buren"),
+      m("0216", "Culemborg"),
+      m("0263", "Maasdriel"),
+      m("1740", "Neder-Betuwe"),
+      m("0281", "Tiel"),
+      m("1960", "West Betuwe"),
+      m("0668", "West Maas en Waal"),
+      m("0297", "Zaltbommel")
+    ],
+    excluded: [],
+    // Avri's disclaimer allows personal, non-commercial use only and no distribution without its
+    // permission; proceeding is the owner's decision (see VERIFICATION.md), with Avri credited.
+    attribution: "Calendar from Avri (avri.nl), read by Kliko. Kliko is not affiliated with Avri.",
+    // Only the bins and bags Avri empties at the door; never trees or textiles.
+    putOut: { GREY: AVRI_PUT_OUT, GREEN: AVRI_PUT_OUT, PAPER: AVRI_PUT_OUT, PACKAGES: AVRI_PUT_OUT },
+    sources: ["https://www.avri.nl/nl/inwoners/afval/afvalkalender"]
   })
 ]
-

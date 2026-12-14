@@ -79,7 +79,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
+Kliko answers for 241 municipalities through 89 collectors on 12 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -118,8 +118,10 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brunssum | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Buren | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
+| Culemborg | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
 | De Bilt | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01; PreZero until then) | ROVA |
@@ -201,6 +203,7 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Lochem | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Loon op Zand | [Gemeente Loon op Zand](https://www.loonopzand.nl/afval/afvalwijzer) | MijnAfvalwijzer |
 | Losser | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Maasdriel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Maasgouw | [Gemeente Maasgouw](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Maastricht | [Gemeente Maastricht](https://mijnafval.maastricht.nl/kalender) | Rd4 |
 | Medemblik | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -214,6 +217,7 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Montfoort | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Mook en Middelaar | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Neder-Betuwe | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Nederweert | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Nieuwkoop | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Nijmegen | [Dar](https://afvalkalender.dar.nl) | Opzet |
@@ -272,6 +276,7 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Terneuzen | [Gemeente Terneuzen](https://www.terneuzen.nl/direct-regelen/de-afvalapp-afvalhulp/) (addresses in Afvalhulp's own address list) | Afvalhulp |
 | Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
 | Tholen | [ZRD](https://zrd.nl) | Opzet |
+| Tiel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Twenterand | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -297,6 +302,8 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Waterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| West Betuwe | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| West Maas en Waal | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Westerkwartier | [Gemeente Westerkwartier](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Westerveld | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Westervoort | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
@@ -309,6 +316,7 @@ Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximm
 | Wormerland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Woudenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Zaanstad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zaltbommel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |

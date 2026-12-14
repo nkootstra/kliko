@@ -3,7 +3,7 @@
  * upstream failure typed; and `collectors`, one `WasteCollector` per tenant in
  * the registry, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
+import { type Address, type Collector, CollectorUnavailable, type PickupSchedule, PickupType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -11,6 +11,8 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { layer as configLayer, layerConfig, type Options, XimmioConfig } from "./Config.ts"
 import { isTransient, type UpstreamError } from "./errors.ts"
 import { fetchAddress, type FetchAddressError } from "./operations/fetchAddress.ts"
@@ -81,7 +83,19 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
       })
   })
 
-/** One tenant as a `WasteCollector`: its id, name and coverage come from the registry. */
+const isKnownKey = Schema.is(PickupType.KnownPickupTypeKey)
+
+/** The tenant's own put-out rule for a schedule's type, when its registry entry has one. */
+const withPutOut = (tenant: Tenant) => (schedule: PickupSchedule): PickupSchedule =>
+  Option.liftPredicate(PickupType.key(schedule.type), isKnownKey).pipe(
+    Option.flatMap((key) => Option.fromNullishOr(tenant.putOut?.[key])),
+    Option.match({
+      onNone: () => schedule,
+      onSome: (putOut) => ({ ...schedule, putOut })
+    })
+  )
+
+/** One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry. */
 export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
   const upstream = {
@@ -94,9 +108,11 @@ export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteColl
     id: tenant.id,
     name: tenant.name,
     coverage: { served: tenant.served, excluded: tenant.excluded },
+    ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
     findAddresses: (query) => api.fetchAddress(query).pipe(Effect.catchTags(upstream)),
     schedules: (query) =>
       api.getCalendar(query).pipe(
+        Effect.map(Arr.map(withPutOut(tenant))),
         Effect.catchTags({
           ...upstream,
           // The Calendar checks the range before asking, so this would be a bug.
