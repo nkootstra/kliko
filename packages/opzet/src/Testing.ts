@@ -53,6 +53,8 @@ export interface FakeDeployment {
   readonly streams: Readonly<Record<string, ReadonlyArray<FakeStream>>>
   /** Every published pickup per BAG id, across years. */
   readonly calendar: Readonly<Record<string, ReadonlyArray<FakeEntry>>>
+  /** The host ignores the year in `kalender/{year}` and returns every entry (Purmerend, Middelburg). */
+  readonly ignoresYear?: boolean
 }
 
 /** Every `stepDays` days from `start` through `end`. */
@@ -196,7 +198,8 @@ export const respond = (all: ReadonlyArray<FakeDeployment>) => (request: HttpCli
     const calendar = CALENDAR.exec(path)
     if (calendar !== null) {
       const window = yearWindow(Number(calendar[2]))
-      const list = (data.calendar[calendar[1] ?? ""] ?? []).filter((e) => e.date >= window.from && e.date <= window.to)
+      const all = data.calendar[calendar[1] ?? ""] ?? []
+      const list = data.ignoresYear === true ? all : all.filter((e) => e.date >= window.from && e.date <= window.to)
       return jsonResponse(request, 200, list.map((e) => ({ afvalstroom_id: e.streamId, ophaaldatum: e.date })))
     }
 

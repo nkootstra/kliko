@@ -76,7 +76,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
+Kliko answers for 222 municipalities through 79 collectors on 8 platforms (Ximmio: 11, Opzet: 27, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -103,6 +103,7 @@ Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmi
 | Bergen op Zoom | [Saver](https://saver.nl) | Opzet |
 | Berkelland | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Bernheze | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Best | [Gemeente Best](https://afvalkalender.gemeentebest.nl) | Opzet |
 | Beuningen | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Beverwijk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
@@ -201,6 +202,7 @@ Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmi
 | Meerssen | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
 | Meierijstad | [Gemeente Meierijstad](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Meppel | [Gemeente Meppel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Middelburg | [Gemeente Middelburg](https://afvalwijzer.middelburg.nl) | Opzet |
 | Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Midden-Drenthe | [Gemeente Midden-Drenthe](https://www.middendrenthe.nl/afval/ophaaldagen-afval) | MijnAfvalwijzer |
 | Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
@@ -318,8 +320,6 @@ Left out, though the collector uses the same system:
 | Laren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. |
-| Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | The municipality of Middelburg has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalwijzer.middelburgvlissingen.nl. |
-| Middelburg | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. See https://afvalwijzer.middelburgvlissingen.nl. |
 | Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalstoffendienst.nl. |
 | Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Cyclus's API has no calendar for most addresses in Duivendrecht (checked 2026-12-12), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender. |
 | Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Ridderkerk. |

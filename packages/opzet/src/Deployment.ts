@@ -88,13 +88,15 @@ const own = (fields: {
   readonly icons?: IconMapping
   readonly titles?: ReadonlyArray<TitleRule>
   readonly website?: string
+  /** When this entry was proven, if not with the rest on {@link VERIFIED}. */
+  readonly verifiedAt?: string
 }) =>
   deployment({
     id: fields.id,
     name: fields.name,
     host: fields.host,
     website: fields.website ?? fields.host,
-    verifiedAt: VERIFIED,
+    verifiedAt: fields.verifiedAt ?? VERIFIED,
     served: fields.served,
     excluded: fields.excluded ?? [],
     handovers: fields.handovers ?? [],
@@ -217,6 +219,16 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     icons: { "busje": "MOBILE_DROP_OFF" }
   }),
   own({
+    id: "best",
+    name: "Gemeente Best",
+    host: "https://afvalkalender.gemeentebest.nl",
+    verifiedAt: "2026-12-14",
+    served: [m("0753", "Best")],
+    // "Restafval" under the grey-bags icon is the grey minicontainer: "Zet de minicontainer op de
+    // inzameldag uit de afvalkalender aan de straat" (the stream's own text, checked 2026-12-14).
+    icons: { "zakken-grijs-rest": "GREY" }
+  }),
+  own({
     id: "cranendonck",
     name: "Gemeente Cranendonck",
     host: "https://afvalkalender.cranendonck.nl",
@@ -238,8 +250,18 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     served: [m("0718", "Vlissingen")],
     excluded: [{
       municipality: m("0687", "Middelburg"),
-      reason: notPublished("The municipality of Middelburg", "https://afvalwijzer.middelburgvlissingen.nl")
+      reason: "The municipality of Middelburg has its own calendar from 1 January 2027. See https://afvalwijzer.middelburg.nl."
     }]
+  }),
+  own({
+    id: "middelburg",
+    name: "Gemeente Middelburg",
+    host: "https://afvalwijzer.middelburg.nl",
+    verifiedAt: "2026-12-14",
+    // Middelburg's own calendar from 1 January 2027 ("de huidige App werkt niet meer na 1 januari 2027
+    // voor adressen in Middelburg", https://www.middelburg.nl/afval). Its host ignores the year in
+    // `kalender/{year}` and returns the whole list; the SDK keeps each entry's own date.
+    served: [m("0687", "Middelburg")]
   }),
   own({
     id: "peelenmaas",
@@ -365,7 +387,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       { municipality: m("0654", "Borsele"), reason: `${noCalendars("ZRD")} Ask the municipality of Borsele.` },
       { municipality: m("0664", "Goes"), reason: `${noCalendars("ZRD")} Ask the municipality of Goes.` },
       { municipality: m("0715", "Terneuzen"), reason: `${noCalendars("ZRD")} Ask the municipality of Terneuzen.` },
-      { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
+      { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
       { municipality: m("0718", "Vlissingen"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
       { municipality: m("1676", "Schouwen-Duiveland"), reason: `${noCalendars("ZRD")} See https://afvalkalender.schouwen-duiveland.nl.` }
     ]
