@@ -12,23 +12,40 @@
 import { PlainDate } from "@kliko/core"
 import * as Schema from "effect/Schema"
 
-/** The commands the SDK sends, numbered as the apps number them. */
-export const Command = {
-  /** The addresses at a postcode and house number (with letter or addition when given). No password: the apps' "log in" is choosing an address. */
-  addresses: 1,
-  /** The municipality's waste streams: an id and a name each. */
-  streams: 3,
-  /** The address's pickup days: a stream id and a day each. */
-  days: 4
-} as const satisfies Record<string, number>
+/**
+ * The commands the SDK sends, numbered as the apps number them:
+ * - `1`: the addresses at a postcode and house number (with letter or addition when given). No password: the apps' "log in" is choosing an address.
+ * - `3`: the municipality's waste streams, an id and a name each.
+ * - `4`: the address's pickup days, a stream id and a day each.
+ */
+export const Command = Schema.Literals([1, 3, 4])
+export type Command = typeof Command.Type
 
-/** `response`: `"00"` means the command worked; anything else is an upstream failure. */
-export const Status = Schema.Struct({
-  ResponseCode: Schema.String
+/** Command 1's `info`: the postcode, and the number with letter and addition each after a space (`"12 A 2"`). */
+export const AddressInfo = Schema.Struct({
+  adr_postcode: Schema.String,
+  adr_huisnr: Schema.String
 })
 
-/** The code of an answer that worked. */
-export const OK = "00"
+/** Command 3's and 4's `info`: GSD's municipality and address ids. */
+export const IdsInfo = Schema.Struct({
+  adm_id: Schema.Int,
+  adr_id: Schema.Int
+})
+
+/** Every request: `{"Request":{"cmd":N,"info":{…}}}`. */
+export const RequestBody = Schema.Struct({
+  Request: Schema.Struct({
+    cmd: Command,
+    info: Schema.Union([AddressInfo, IdsInfo])
+  })
+})
+export interface RequestBody extends Schema.Schema.Type<typeof RequestBody> {}
+
+/** `response`: `"00"` means the command worked; any other code fails to decode, an upstream failure. */
+export const Status = Schema.Struct({
+  ResponseCode: Schema.Literal("00")
+})
 
 /** A text field that may also come as `null`; read as the empty string. */
 const Text = Schema.Union([Schema.String, Schema.Null])

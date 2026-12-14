@@ -16,49 +16,39 @@
  */
 import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import * as HttpBody from "effect/http/HttpBody"
 import type * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
 import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
-import { OK, Status } from "../schemas/Wire.ts"
+import { type Command, RequestBody } from "../schemas/Wire.ts"
 
 /** Where a decoded response broke the schema, without any value from it. */
 export const issueOf = Upstream.issueOf
 
-/** The `info` of a command: postcode and number for command 1, GSD's ids for 3 and 4. */
-export type Info = Readonly<Record<string, string | number>>
+/** One command: its number and `info`, and the schema of its answer (which holds `ResponseCode: "00"`); the answer, decoded once. */
+export type Requester = <A>(
+  operation: string,
+  request: RequestBody["Request"],
+  answer: Schema.Decoder<A>
+) => Effect.Effect<A, UpstreamError>
 
-/** One command: its number and `info`; the answer as decoded JSON, after its code said OK. */
-export type Requester = (operation: string, cmd: number, info: Info) => Effect.Effect<unknown, UpstreamError>
-
-/** Decodes a JSON body, naming where it broke but never quoting it. */
-export const decode = <A>(schema: Schema.Decoder<A>, operation: string) => (body: unknown): Effect.Effect<A, UpstreamDecodeError> =>
-  Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
-  )
+/** A command's request, `info` as its number needs. */
+export const command = (cmd: Command, info: RequestBody["Request"]["info"]): RequestBody["Request"] => ({ cmd, info })
 
 const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
   (response.headers["content-type"] ?? "").startsWith("application/json")
 
-const Answered = Schema.Struct({ response: Status })
-
-/** The body of a 200 JSON answer whose code is OK; anything else fails. */
-const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<unknown, UpstreamError> => {
+/** A 200 JSON answer, decoded with its schema (code `"00"` included), naming where it broke but never quoting it; anything else fails. */
+const answer = <A>(operation: string, schema: Schema.Decoder<A>) =>
+(response: HttpClientResponse.HttpClientResponse): Effect.Effect<A, UpstreamError> => {
   if (response.status !== 200) return Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
   if (!isJson(response)) return Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
   return Upstream.readJson(operation, response).pipe(
-    Effect.flatMap((body) =>
-      decode(Answered, operation)(body).pipe(
-        Effect.flatMap(({ response: status }) =>
-          status.ResponseCode === OK
-            ? Effect.succeed(body)
-            : Effect.fail(new UpstreamDecodeError({ operation, issue: "the answer's ResponseCode is not OK" }))
-        )
-      )
-    )
+    Effect.flatMap((body) => Schema.decodeUnknownEffect(schema)(body)),
+    Effect.catchTag("SchemaError", (error) => Effect.fail(new UpstreamDecodeError({ operation, issue: issueOf(error) })))
   )
 }
 
@@ -69,14 +59,17 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
     host: HOST,
     headers: { "User-Agent": options.userAgent, Accept: "application/json" }
   })
-  return (operation, cmd, info) => {
+  return <A>(operation: string, request: RequestBody["Request"], schema: Schema.Decoder<A>) => {
     const timedOut = () =>
       new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    const body = HttpBody.text(JSON.stringify({ Request: { cmd, info } }), "application/json")
-    return api.post("/", { body }).pipe(
+    return HttpClientRequest.post("/").pipe(
+      HttpClientRequest.schemaBodyJson(RequestBody)({ Request: request }),
+      // Encoding a body the SDK built itself from strings and integers cannot fail; if it ever does, that is a bug.
+      Effect.orDie,
+      Effect.flatMap((built) => api.execute(built)),
       Effect.catchTag("HttpClientError", (error) =>
         Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation)),
+      Effect.flatMap(answer(operation, schema)),
       Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
       Effect.tapError((error) => Effect.logDebug("afvalinfolijn request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))),
       Effect.retry({ schedule: policy, while: isRetryable }),

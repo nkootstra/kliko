@@ -23,17 +23,17 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
-import { Command, DaysAnswer, type Entry, StreamsAnswer } from "../schemas/Wire.ts"
+import { DaysAnswer, type Entry, StreamsAnswer } from "../schemas/Wire.ts"
 import { keyFromId } from "./findAddresses.ts"
-import { decode, type Requester } from "./request.ts"
+import { command, type Requester } from "./request.ts"
 
 export type CalendarError = InvalidParameters | UpstreamError
 
 /** The last day worth showing: 31 December of the last year with December days, if any. */
 export const publishedThrough = (dates: ReadonlyArray<PlainDate.PlainDate>): Option.Option<PlainDate.PlainDate> =>
-  Option.map(
+  Option.flatMap(
     Arr.last(Arr.sort(Arr.filter(dates, (d) => PlainDate.toParts(d).month === 12), PlainDate.Order)),
-    (d) => PlainDate.PlainDate.make(`${PlainDate.toParts(d).year}-12-31`)
+    (d) => PlainDate.fromParts({ year: PlainDate.toParts(d).year, month: 12, day: 31 })
   )
 
 const byDateThenStream: Order.Order<Entry> = Order.combine(
@@ -54,12 +54,12 @@ export const calendar = (request: Requester) =>
     }
     const key = yield* keyFromId(query.addressId)
     const info = { adm_id: key.municipalityId, adr_id: key.addressId }
-    const streams = yield* request("streams", Command.streams, info).pipe(Effect.flatMap(decode(StreamsAnswer, "streams")))
+    const streams = yield* request("streams", command(3, info), StreamsAnswer)
     if (!Arr.isReadonlyArrayNonEmpty(streams.afvalstromen)) {
       return yield* new UpstreamDecodeError({ operation: "streams", issue: "the municipality has no streams" })
     }
     const names = Record.fromEntries(Arr.map(streams.afvalstromen, (s) => [String(s.fra_id), s.fra_name.trim()]))
-    const days = yield* request("calendar", Command.days, info).pipe(Effect.flatMap(decode(DaysAnswer, "calendar")))
+    const days = yield* request("calendar", command(4, info), DaysAnswer)
     const listed = yield* Effect.forEach(days.inzameldagen, (day) =>
       Option.match(Record.get(names, String(day.fra_id)), {
         onNone: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "a day names a stream the list lacks" })),
