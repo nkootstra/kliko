@@ -64,7 +64,8 @@ export type ToolPickup = typeof ToolPickup.Type
 
 const KnownUntil = described(
   Schema.NullOr(Schema.String),
-  "The last day (YYYY-MM-DD) the collector has published pickups for, within a year. Nothing after it is known yet. " +
+  "The last day (YYYY-MM-DD) the collector has published pickups for, within a year, or its last day here when it " +
+    "hands over (see collector_change). Nothing after it is known yet. " +
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 

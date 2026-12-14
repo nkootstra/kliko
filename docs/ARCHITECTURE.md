@@ -270,7 +270,7 @@ Only the address sampling is shared, because it is not the logic under test. `@k
 
 Everything else stays in each live test: the oracle, the outcomes and tallies, the strata (Amsterdam also draws from its own table), the report's leading keys, concurrency, pacing and time limits.
 
-One rule is shared from `@kliko/core`'s `Testing`, because a dated switch changes it the same way everywhere: `reach(today, windowAt(calendar.collectors, at))`, the day a home's last regular pickup must come after to count as "next year". It is the end of January next year in December and two weeks out otherwise; at least two weeks past a collector's first day; and, when its last day comes on or before that bar, a pickup in the two weeks before its last day, since Kliko shows nothing past it.
+One rule is shared from `@kliko/core`'s `Testing`, because a dated switch changes it the same way everywhere: `reach(today, windowAt(calendar.collectors, at))`, the day a home's last regular pickup must come after to count as "next year". It is the end of January next year in December and two weeks out otherwise; at least two weeks past a collector's first day; and never later than two weeks before its last day, since Kliko shows nothing past it (the window to find a pickup in never shrinks under two weeks).
 
 The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
 

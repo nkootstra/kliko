@@ -274,11 +274,12 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
  * published: a pickup after January. The rest of the year the calendar must
  * still run two weeks out, so January isn't "this year only".
  *
- * A dated window moves the bar, never lowers it otherwise. A collector that
- * starts later is held to two weeks past its first day at least, since Kliko
- * shows none of its days before. One whose last day comes on or before the bar
- * is held to its own calendar: a pickup in the two weeks before its last day,
- * since Kliko shows nothing past it and the next collector's year is not its own.
+ * A dated window moves the bar. A collector that starts later is held to two
+ * weeks past its first day at least, since Kliko shows none of its days
+ * before. One that hands over is held to its own calendar, never past two
+ * weeks before its last day: Kliko shows nothing past that day, the next
+ * collector's year is not its own, and a window under two weeks would fail
+ * homes whose next collection falls just outside it.
  */
 export const reach = (today: PlainDate.PlainDate, window: Collector.Window = always): PlainDate.PlainDate => {
   const twoWeeks = PlainDate.addDays(today, 14)
@@ -290,6 +291,6 @@ export const reach = (today: PlainDate.PlainDate, window: Collector.Window = alw
   })
   return Option.match(window.lastDay, {
     onNone: () => started,
-    onSome: (last) => (last <= started ? PlainDate.addDays(last, -14) : started)
+    onSome: (last) => (PlainDate.addDays(last, -14) < started ? PlainDate.addDays(last, -14) : started)
   })
 }
