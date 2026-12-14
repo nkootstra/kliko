@@ -236,6 +236,21 @@ The oracles stay separate per provider. Sharing parsing between the SDK and its 
 
 The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
 
+## Runtime verification
+
+The unit and live tests run under Bun; production runs under workerd. Two checks cover the difference:
+
+- **`bun run test:workerd`** (CI, every push; no network). `scripts/workerd-check.ts` bundles `apps/mcp/test/workerd/harness.ts` and starts it in workerd with the Worker's compatibility date and flags. workerd's `globalOutbound` sends every request the harness makes to `fixtures.ts`, which answers provider hosts with each SDK's own in-memory upstream (`Testing.respond`, postcode 0000ZZ) and serves misbehaving bodies on a fake host. It checks, in workerd:
+  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's session cookie and redirect, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, and Amsterdam with and without a key;
+  - PDOK's locator and address register;
+  - the shared safeguards: a body past the cap fails and its download stops, a body that breaks off is a `TransportError`, UTF-8 split across chunks decodes, a redirect is not followed, a stalled body yields to a timeout, `Retry-After` reaches the SDK;
+  - the sealed cache's WebCrypto round trip, and a failing encrypt staying in the error channel.
+
+  Breaking the body cap in `Upstream.readText` makes two cases fail (about 512 MB downloaded before workerd stopped it).
+- **`bun scripts/smoke.ts <mcp url> [samples]`** (by hand, live traffic). After a PR preview or a production deploy, it asks the deployed Worker, over MCP, about one random PDOK address per platform (never printed): lookup, upcoming pickups, the calendar, bins tonight, and the lookup again from the sealed KV cache. It prints counts, collector names and error kinds. It is not run on every PR, to keep traffic to the providers down.
+
+Not covered by either: request isolation across concurrent requests in one isolate, and real KV latency or write limits.
+
 ## Exceptions to Effect-native code
 
 - **Worker entrypoint.** `apps/mcp/src/worker.ts` is the Alchemy boundary. The test harness uses `Effect.promise` around the web handler.

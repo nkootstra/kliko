@@ -19,6 +19,8 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
 - `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup, and the nightly live check (`live.yml`), whose public log shows only pass/fail per municipality and counts (`scripts/live-summary.ts`). A failing run opens a `live-check` issue; `.github/live-check.md` is the brief for fixing it.
 - `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
+- `scripts/workerd-check.ts`: runs every SDK, PDOK, the shared upstream safeguards and the sealed cache inside workerd against local fixtures (`apps/mcp/test/workerd/`), with no network (`bun run test:workerd`, also in CI).
+- `scripts/smoke.ts`: asks a deployed Worker (a PR preview or production) about one random address per platform over MCP, counts only (`bun scripts/smoke.ts <mcp url>`). Live traffic: run it by hand.
 - `scripts/coverage.ts`: rewrites the README coverage list from every provider registry (`bun run coverage`); `apps/mcp/test/coverage.test.ts` fails when they differ.
 - `docs/ARCHITECTURE.md`: the design and why (layers, data flows, caching, errors, upstream safeguards, scheduled maintenance). Keep it in step with the code.
 - `INSTALL.md`: instructions an agent follows to connect a client to the public server. Keep its commands in step with "Connecting a client" in the README.
@@ -29,6 +31,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - Test what a person sees, over the real layers: `@kliko/core`'s `Testing.makeFake()` for the calendar and the cache, `Testing.makeLocator()` for the municipality register, `Testing.makeRegister()` for the address register, the SDKs' in-memory Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp (`Ximmio.layerTest`, `Opzet.layerTest`, `MijnAfvalwijzer.layerTest`, `Rova.layerTest`, `Circulus.layerTest`, `Amsterdam.layerTest`, `Rd4.layerTest`, `DeAfvalApp.layerTest`) for the adapters, and the MCP client over HTTP for the server.
 - Use `TestClock` for "now", `it.effect.prop` with `effect/Arbitrary` for laws that must hold for every input, and add a provider's adapter tests next to its SDK.
 - A test that guards a rule (privacy, guests never get the default address, stale data only during outages) should fail when that rule is broken. Check it by breaking the rule once.
+- After a change to how an SDK or `Upstream` talks HTTP, also run `bun run test:workerd`.
 - Before you finish, run `vitest run` once for the whole suite.
 
 Shortcuts from the repo root: `bun run test:changed` runs only the affected tests; `bun run test` runs the full suite through Turborepo. `bun run typecheck` and `bun run lint` must pass too.

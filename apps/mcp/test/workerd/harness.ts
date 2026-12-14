@@ -1,0 +1,238 @@
+/**
+ * The harness Worker for the workerd check (`bun run test:workerd`). It runs
+ * inside workerd with the production compatibility date and flags, and its
+ * outbound requests all go to `fixtures.ts`, so nothing leaves the machine.
+ *
+ * `GET /run` exercises, through `FetchHttpClient` and workerd's own `fetch`:
+ * - each of the eight provider platforms' real SDK and collectors, from
+ *   address lookup to a year of schedules (0000ZZ only);
+ * - PDOK's locator and address register;
+ * - the shared upstream safeguards against bodies that never end, break off,
+ *   split UTF-8 across chunks, stall, redirect or ask to retry later;
+ * - the sealed cache's WebCrypto, including a failing encrypt.
+ *
+ * It answers one JSON line per case: `{ name, ok, detail }`, with counts and
+ * error tags only, never an address.
+ */
+import * as Amsterdam from "@kliko/amsterdam"
+import * as Circulus from "@kliko/circulus"
+import { Address, type Collector, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
+import * as DeAfvalApp from "@kliko/deafvalapp"
+import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
+import * as Opzet from "@kliko/opzet"
+import { Pdok } from "@kliko/pdok"
+import * as Rd4 from "@kliko/rd4"
+import * as Rova from "@kliko/rova"
+import * as Ximmio from "@kliko/ximmio"
+import * as ConfigProvider from "effect/ConfigProvider"
+import { Aead, Mac, SecureRandom } from "effect/crypto"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
+import * as KVS from "effect/persistence/KeyValueStore"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+
+interface Result {
+  readonly name: string
+  readonly ok: boolean
+  readonly detail: string
+}
+
+const FAULT = "https://fault.kliko.test"
+const postCode = Schema.decodeUnknownSync(PostCode)("0000ZZ")
+
+/** A case's outcome, never its data: a failure is reported by its tag. */
+const check = <A, E, R>(
+  name: string,
+  effect: Effect.Effect<A, E, R>,
+  judge: (a: A) => readonly [boolean, string]
+): Effect.Effect<Result, never, R> =>
+  effect.pipe(
+    Effect.timeout(Duration.seconds(20)),
+    Effect.matchCause({
+      onSuccess: (a) => {
+        const [ok, detail] = judge(a)
+        return { name, ok, detail }
+      },
+      onFailure: (cause) => ({ name, ok: false, detail: `failed: ${String(cause).slice(0, 160)}` })
+    })
+  )
+
+/** Expect a typed failure with the given tag (and optionally more). */
+const expectFailure = <A, E, R>(
+  name: string,
+  effect: Effect.Effect<A, E, R>,
+  tag: string
+): Effect.Effect<Result, never, R> =>
+  effect.pipe(
+    Effect.timeout(Duration.seconds(20)),
+    Effect.exit,
+    Effect.map((exit): Result =>
+      Exit.match(exit, {
+        onSuccess: () => ({ name, ok: false, detail: "succeeded, expected a failure" }),
+        onFailure: (cause) => {
+          const failure = cause.reasons.find((r) => r._tag === "Fail")
+          const error = failure?._tag === "Fail" ? failure.error : undefined
+          const seen = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "defect"
+          const ok = seen === tag
+          return { name, ok, detail: `failed with ${seen}` }
+        }
+      })
+    )
+  )
+
+/** One platform: at least one of its collectors that knows 0000ZZ 1 (or 2) must yield a year of schedules. */
+const platform = <R>(
+  name: string,
+  collectors: Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, R>,
+  layer: Layer.Layer<R, unknown>
+): Effect.Effect<Result> =>
+  check(
+    `${name}: lookup and a year of schedules`,
+    Effect.gen(function*() {
+      const all = yield* collectors
+      // Number 1 in most fakes; Circulus's fake has only units at 1, and a home at 2.
+      const queries = yield* Effect.all([
+        Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }),
+        Address.toQuery({ postCode: "0000ZZ", houseNumber: "2" })
+      ])
+      const today = yield* PlainDate.today()
+      const answered = yield* Effect.forEach(all, (collector) =>
+        Effect.firstSuccessOf(queries.map((query) => collector.findAddresses(query))).pipe(
+          Effect.flatMap((found) =>
+            collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })
+          ),
+          Effect.map((schedules) => schedules.length),
+          Effect.result
+        ))
+      const counts = answered.flatMap((r) => (r._tag === "Success" ? [r.success] : []))
+      const failures = [...new Set(answered.flatMap((r) => (r._tag === "Failure" ? [r.failure._tag] : [])))]
+      return { collectors: all.length, answered: counts.length, schedules: counts.reduce((a, b) => a + b, 0), failures }
+    }).pipe(Effect.provide(layer)),
+    (r) => [r.answered > 0 && r.schedules > 0, `${r.collectors} collectors, ${r.answered} answered, ${r.schedules} schedules${r.failures.length === 0 ? "" : `; others: ${r.failures.join(", ")}`}`]
+  )
+
+const fetchLayer = FetchHttpClient.layer
+const noKey = ConfigProvider.layer(ConfigProvider.fromUnknown({}))
+const withKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ AMSTERDAM_API_KEY: "test-key-not-real" }))
+
+const platforms: ReadonlyArray<Effect.Effect<Result>> = [
+  platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Opzet", Opzet.collectors, Opzet.Opzet.layer.pipe(Layer.provide(fetchLayer))),
+  platform("MijnAfvalwijzer", MijnAfvalwijzer.collectors, MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(fetchLayer))),
+  platform("ROVA", Rova.collectors, Rova.Rova.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Circulus", Circulus.collectors, Circulus.Circulus.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Amsterdam (no key)", Amsterdam.collectors, Amsterdam.Amsterdam.layer.pipe(Layer.provide([fetchLayer, noKey]))),
+  platform("Amsterdam (key)", Amsterdam.collectors, Amsterdam.Amsterdam.layer.pipe(Layer.provide([fetchLayer, withKey]))),
+  platform("Rd4", Rd4.collectors, Rd4.Rd4.layer.pipe(Layer.provide(fetchLayer))),
+  platform(
+    "DeAfvalApp",
+    DeAfvalApp.collectors,
+    DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  )
+]
+
+const pdok: ReadonlyArray<Effect.Effect<Result>> = [
+  check(
+    "PDOK: locator",
+    Effect.flatMap(Pdok.make(), (locator) => locator.municipalities(postCode)).pipe(Effect.provide(fetchLayer)),
+    (found) => [found.length === 1 && found[0]?.code === CoreTesting.testMunicipality.code, `${found.length} municipalities`]
+  ),
+  check(
+    "PDOK: address register",
+    Effect.flatMap(Pdok.makeRegister(), (register) => register.addresses(postCode)).pipe(Effect.provide(fetchLayer)),
+    (found) => [found.length === CoreTesting.testAddresses.length, `${found.length} addresses`]
+  )
+]
+
+/** A guarded client on the fault host, as every SDK builds its own. */
+const faulty = Effect.map(Effect.service(HttpClient.HttpClient), (client) => Upstream.guard(client, { host: FAULT, headers: {} }))
+const get = (path: string) => Effect.flatMap(faulty, (client) => client.get(path))
+const text = (path: string, maxBytes?: number) =>
+  Effect.flatMap(get(path), (response) => Upstream.readText("fault", response, maxBytes))
+
+const pulledBytes = Effect.flatMap(
+  Effect.service(HttpClient.HttpClient),
+  (client) => Effect.flatMap(client.get(`${FAULT}/pulled`), (r) => r.text)
+).pipe(Effect.map(Number))
+
+const faults: ReadonlyArray<Effect.Effect<Result>> = ([
+  check("Upstream: a small body", text("/ok"), (body) => [body === "{\"ok\":true}", `${body.length} characters`]),
+  expectFailure("Upstream: a body past the cap fails", text("/endless", 64 * 1024), "UpstreamDecodeError"),
+  check(
+    "Upstream: past the cap, the download stops",
+    Effect.flatMap(Effect.exit(text("/endless", 64 * 1024)), () => pulledBytes),
+    (pulled) => [pulled > 0 && pulled < 4 * 1024 * 1024, `${pulled} bytes pulled before the reader stopped`]
+  ),
+  expectFailure("Upstream: a body that breaks off is a transport failure", text("/broken"), "TransportError"),
+  check("Upstream: UTF-8 split across chunks", text("/utf8"), (body) => [body === "prijs €5, müll", "decoded"]),
+  check(
+    "Upstream: a redirect is never followed",
+    get("/redirect"),
+    (r) => [r.status === 302, `answered ${r.status}`]
+  ),
+  check(
+    "Upstream: a stalled body is interrupted by a timeout",
+    Effect.flatMap(get("/stall"), (r) => Upstream.readText("fault", r)).pipe(
+      Effect.timeoutOption(Duration.millis(500)),
+      Effect.timed
+    ),
+    ([elapsed, result]) => [
+      result._tag === "None" && Duration.toMillis(elapsed) < 5_000,
+      `gave up after ${Math.round(Duration.toMillis(elapsed))} ms`
+    ]
+  ),
+  check(
+    "Upstream: Retry-After reaches the SDK",
+    get("/retry-after"),
+    (r) => [r.status === 503 && r.headers["retry-after"] === "1", `answered ${r.status}`]
+  )
+] satisfies ReadonlyArray<Effect.Effect<Result, never, HttpClient.HttpClient>>).map((effect) => Effect.provide(effect, fetchLayer))
+
+const secret = Redacted.make(SealedStore.CacheSecret.make("w".repeat(SealedStore.MIN_SECRET_LENGTH)))
+const crypto = Layer.mergeAll(Aead.layerWebCrypto, Mac.layerWebCrypto, KVS.layerMemory).pipe(
+  Layer.provideMerge(SecureRandom.layerWebCrypto)
+)
+const brokenAead = Layer.effect(
+  Aead.Aead,
+  Effect.map(Effect.service(Aead.Aead), (real) =>
+    Aead.Aead.of({ ...real, encrypt: (key, plaintext) => real.encrypt(key, plaintext, { nonce: new Uint8Array(1) }) }))
+).pipe(Layer.provide(Aead.layerWebCrypto))
+
+const sealed: ReadonlyArray<Effect.Effect<Result>> = [
+  check(
+    "SealedStore: WebCrypto round trip",
+    Effect.gen(function*() {
+      const store = yield* SealedStore.make({ secret, prefix: "t:" })
+      yield* store.set("k", "Teststraat 1, 0000ZZ Testdorp")
+      return yield* store.get("k")
+    }).pipe(Effect.provide(crypto)),
+    (value) => [value === "Teststraat 1, 0000ZZ Testdorp", "read back"]
+  ),
+  expectFailure(
+    "SealedStore: a failing encrypt stays in the error channel",
+    Effect.gen(function*() {
+      const store = yield* SealedStore.make({ secret, prefix: "t:" })
+      return yield* store.set("k", "v")
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(brokenAead, Mac.layerWebCrypto, KVS.layerMemory).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
+      )
+    ),
+    "CryptoError"
+  )
+]
+
+const run = Effect.all([...platforms, ...pdok, ...faults, ...sealed], { concurrency: 1 })
+
+export default {
+  fetch(request: Request): Promise<Response> { // rules-allow: Promise (workerd fetch handler boundary)
+    return new URL(request.url).pathname === "/run"
+      ? Effect.runPromise(run).then((results) => new Response(results.map((r) => JSON.stringify(r)).join("\n")))
+      : Promise.resolve(new Response("not found", { status: 404 }))
+  }
+}
