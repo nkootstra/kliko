@@ -245,6 +245,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 | ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
 | Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers` | applied by the Calendar on the date; ROVA's `upcoming` adds it |
 | A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before. Once the first day has passed, the nightly check fails with "due": remove the `starts` entry and the previous collector's served municipality and handover, and run `bun run coverage` |
+| Gennep moves from Remondis (outside Kliko) to Dar on 2027-01-01 | `packages/opzet/src/Deployment.ts` Dar's `starts` | nothing to do on the day; once it has passed, the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
@@ -269,6 +270,8 @@ Only the address sampling is shared, because it is not the logic under test. `@k
 - the PDOK draw: count the addresses in an area (a municipality, or a town or district through one more filter), then read one row at a random offset below PDOK's 10,000-row limit, two requests a draw;
 - `randomAddresses` (draws one after another, a failed one skipped), `someAddress` (draws again up to three times), `samplesWanted` (`KLIKO_LIVE_SAMPLES`, 4 by default) and `report` (one JSON line per call to `KLIKO_LIVE_REPORT`);
 - privacy: an address is returned, never logged, and a failed draw carries only the upstream error's tag.
+
+A served entry whose first day is still ahead is checked through the same `Calendar` over `Testing.preview(collectors, municipality)`, which routes that municipality only to the collector that starts there, and from `Testing.firstAsked(window, today)`, so it is proven before the day without counting as elsewhere when the previous collector is on the same platform. Its report line carries `preview: true`. The preview checks the new collector's data, not the real routing, which the `Calendar`'s own tests cover.
 
 Everything else stays in each live test: the oracle, the outcomes and tallies, the strata (Amsterdam also draws from its own table), the report's leading keys, concurrency, pacing and time limits.
 
@@ -325,5 +328,5 @@ Ranked, each its own PR:
    - What could be added: fail a page that has the calendar scaffolding (`month-sections`, `jaaroverzicht`) but no year sections. That catches a renamed anchor, not a removed block, and needs empty pages from collectors other than Cure first.
    - Such pages are read to the 2,000,000-character cap (their first waste-guide anchor comes later). The nightly check covers drift meanwhile.
 5. **Maastricht's district rules.** The centre puts residual waste and GFT out on the day, other districts the evening before, and the calendar does not say which an address is. Both rules are quoted under `put_out_tomorrow`. A district source would let Kliko say which.
-6. **Live tests before a first day.** A live test resolves through the `Calendar`, which resolves an address at the previous collector until the first day, so a `starts` entry with a previous collector on the same platform counts as "elsewhere" until then. Each live test needs a preview path that resolves at the new collector and compares from its first day. Likewise a served entry past its last day fails until it is removed, which is the signal to remove it.
+6. **`starts` on the other platforms.** Opzet's registry declares `starts`, and its live test checks an entry before its first day through `Testing.preview` and fails with "due" once a first day has passed. Ximmio, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp need the same: a `starts` field in their registry schema, passed to their collectors' coverage and coverage entries, the preview path and the due check in their live test, and the live comparison capped at the window. A served entry past its last day still fails until it is removed, which is the signal to remove it.
 7. **ROVA's `upcoming` as `starts`.** ROVA's moves (Leusden, De Bilt, Arnhem) can become `starts` entries once proven, with PreZero's Arnhem handover as the matching partner, instead of being added on the day.

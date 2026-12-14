@@ -77,7 +77,7 @@ Every left-out municipality's check passed: its addresses never reach the deploy
 | Berg en Dal | 1945 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Beuningen | 0209 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Druten | 0225 | dar | 8 | 5 | 0 | 3 | 0 | 0 | served |
-| Gennep | 0907 | dar | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Gennep | 0907 | dar | 7 | 6 | 0 | 1 | 0 | 0 | served from 1 January 2027 (see below) |
 | Heumen | 0252 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Mook en Middelaar | 0944 | dar | 8 | 7 | 0 | 1 | 0 | 0 | served |
 | Nijmegen | 0268 | dar | 6 | 6 | 0 | 0 | 0 | 0 | served |
@@ -205,7 +205,7 @@ PreZero said in March 2024 that it would stop collecting household waste for mun
 | 1525 | Teylingen | true | 27 of 28 | 22 with 2027 | PreZero, to December 2029 | served by PreZero |
 | 0352 | Wijk bij Duurstede | false | 28 of 28 | 25 with 2026 only, 3 none | PreZero until 31 December 2026, then ACV ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1), [ACV](https://acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op)) | excluded: no 2027 at PreZero, nor on MijnAfvalwijzer (29 of 29 sampled homes 2026 only) |
 | 1734 | Overbetuwe | true | 12 of 12 | 0 | Dar since 2026 | served by Dar; excluded at PreZero |
-| 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | served by Dar |
+| 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | served by Dar from 1 January 2027 |
 | 0317 | Eemnes | true | 0 of 11 | 0 | GAD since 1 July 2026 | excluded at GAD (no 2027) |
 | 0226 | Duiven | true | 0 of 12 | 0 | Circulus since 2025 | not covered |
 | 0275 | Rheden | true | 0 of 12 | 0 | Circulus since 2026 | not covered |
@@ -268,3 +268,17 @@ The share of addresses without regular pickups (16 of 58) is close to Bergen op 
 | De Heen | 4 | 0 |
 
 The 8 addresses without regular pickups are spread over three towns, and in every town most addresses have a 2027 calendar, unlike Duivendrecht (3 with, 12 without). As in Ouder-Amstel, each of the 8 gets Saver's generic list of streams (44 titles, bins, bring points and drop-off services alike) with no dates. Steenbergen stays served. Zundert stays left out.
+
+## Gennep, served by Dar from 1 January 2027 (checked 14 December 2026)
+
+Dar takes over waste collection in Gennep on 1 January 2027: "Vanaf 1 januari 2027 regelt Dar de afvalinzameling in de gemeente Gennep" ([gennep.nl](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling), 24 November 2026). Until then Remondis collects and publishes the calendar: "Afvalinzamelaar Remondis haalt het afval in de gemeente Gennep op", with the 2026 calendar at [gennep.afvalinfolijn.nl](https://gennep.afvalinfolijn.nl) ([gennep.nl/afvalkalender](https://www.gennep.nl/afvalkalender)). Dar's calendar for Gennep starts in 2027, so serving Gennep from Dar in December showed January's days and none of Remondis's.
+
+Gennep is therefore listed under Dar's `starts` with first day 2027-01-01 and Remondis as the collector until then (outside Kliko, so no handover). Until 1 January, a Gennep address resolves at Dar with Dar's days from 2027-01-01 only; every earlier day is answered as not covered (`not_covered`, or a refusal when every day asked about is earlier), saying Dar collects from 2027-01-01 and pointing to Remondis's calendar, never as "no pickups". None of Dar's days before 2027-01-01 are ever shown. Once the first day has passed, the live test fails with "due" until the `starts` entry is dropped.
+
+The live test checks Gennep through the preview path (`Testing.preview` in `@kliko/core`): it routes Gennep's addresses to Dar as Kliko will from 1 January, and compares days from the first day on. Run on 14 December 2026 with `KLIKO_LIVE_SAMPLES=30` (one PDOK draw came back empty):
+
+| Tried | Next year | This year only | No schedule | Elsewhere | Not found | Failed | Same days as Dar | Pickups this year | Last pickup |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 29 | 26 | 0 | 3 | 0 | 0 | 0 | 29 of 29 | 0 | 2027-12-20 to 2027-12-30 |
+
+An earlier run of 30 homes against Dar's API directly (closed PR #38) agreed: 20 with 2027 pickups, 0 with 2026 only, 10 without a schedule, and 30 of 30 showing exactly Dar's days. The preview checks Dar's data for Gennep's addresses, not Kliko's real routing; the routing is covered by the `Calendar`'s own tests and the MCP tests for Gennep.

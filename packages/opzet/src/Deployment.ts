@@ -40,6 +40,19 @@ export interface Handover extends Schema.Schema.Type<typeof Handover> {}
 
 const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
 
+/**
+ * A served municipality this deployment takes over on a known date (see `Collector.Start` in the core):
+ * never routed there before `firstDay`, and none of its days before then shown.
+ */
+export const Start = Schema.Struct({
+  municipality: Municipality.Municipality,
+  /** The first day this collector collects there. */
+  firstDay: PlainDate.PlainDate,
+  /** Who collects until then, when no collector in Kliko does, and where residents find its calendar. */
+  previous: Schema.optionalKey(Schema.Struct({ collector: Schema.NonEmptyString, website: HttpsUrl }))
+})
+export interface Start extends Schema.Schema.Type<typeof Start> {}
+
 export const Deployment = Schema.Struct({
   id: DeploymentId,
   /** The collector or municipality as residents know it. */
@@ -54,6 +67,8 @@ export const Deployment = Schema.Struct({
   excluded: Schema.Array(Municipality.Exclusion),
   /** Served municipalities it hands over to another collector on a known date. */
   handovers: Schema.Array(Handover),
+  /** Served municipalities it takes over on a known date. */
+  starts: Schema.Array(Start),
   /** This deployment's own stream icons, over the shared table in `schemas/PickupType.ts`. */
   icons: IconMapping,
   /** Its rules by stream title, after the icons (see `TitleRule`). */
@@ -85,6 +100,7 @@ const own = (fields: {
   readonly served: ReadonlyArray<{ readonly code: string; readonly name: string }>
   readonly excluded?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly reason: string }>
   readonly handovers?: ReadonlyArray<{ readonly municipality: { readonly code: string; readonly name: string }; readonly lastDay: string; readonly to: string }>
+  readonly starts?: ReadonlyArray<typeof Start.Encoded>
   readonly icons?: IconMapping
   readonly titles?: ReadonlyArray<TitleRule>
   readonly website?: string
@@ -98,6 +114,7 @@ const own = (fields: {
     served: fields.served,
     excluded: fields.excluded ?? [],
     handovers: fields.handovers ?? [],
+    starts: fields.starts ?? [],
     icons: fields.icons ?? {},
     titles: fields.titles ?? [],
     sources: [fields.website ?? fields.host]
@@ -156,7 +173,14 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("0268", "Nijmegen"),
       m("1734", "Overbetuwe"),
       m("0296", "Wijchen")
-    ]
+    ],
+    // Dar takes Gennep over on 1 January 2027; Remondis collects until then and publishes the 2026 calendar
+    // (gennep.nl, checked 2026-12-14). Proven at Dar ahead of the day through the live test's preview (VERIFICATION.md).
+    starts: [{
+      municipality: m("0907", "Gennep"),
+      firstDay: "2027-01-01",
+      previous: { collector: "Remondis", website: "https://gennep.afvalinfolijn.nl" }
+    }]
   }),
   own({
     id: "cyclus",

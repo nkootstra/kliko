@@ -27,7 +27,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import { type Address, type AddressInput, type AddressQuery, toQuery } from "./Address.ts"
-import { type Coverage, isWithin, notFoundFor, selectAddress, type WasteCollector, type Window, windowOf } from "./Collector.ts"
+import { type Coverage, isWithin, notFoundFor, pendingOf, selectAddress, type WasteCollector, type Window, windowOf } from "./Collector.ts"
 import {
   type AddressNotFound,
   type AmbiguousAddress,
@@ -38,7 +38,7 @@ import {
   type ResolveError
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
-import type { Municipality, PendingStart } from "./Municipality.ts"
+import type { Municipality, PendingStart, PreviousCollector } from "./Municipality.ts"
 import type { Pickup, PickupSchedule, UnresolvedSchedule, UpcomingPickup } from "./PickupSchedule.ts"
 import * as PickupType from "./PickupType.ts"
 import * as PlainDate from "./PlainDate.ts"
@@ -75,7 +75,13 @@ export const UpcomingHandover = Data.taggedEnum<UpcomingHandover>()
  * Kliko or does not know the address.
  */
 export type Uncovered = Data.TaggedEnum<{
-  BeforeStart: { readonly days: DateRange; readonly firstDay: PlainDate.PlainDate; readonly collector: string }
+  BeforeStart: {
+    readonly days: DateRange
+    readonly firstDay: PlainDate.PlainDate
+    readonly collector: string
+    /** Who collects until then, when the registry names it. */
+    readonly previous?: PreviousCollector | undefined
+  }
   AfterLastDay: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
 }>
 export const Uncovered = Data.taggedEnum<Uncovered>()
@@ -267,9 +273,12 @@ const placeOf = (
 const handedOver = (coverage: Coverage, municipality: Municipality, today: PlainDate.PlainDate) =>
   Arr.findFirst(coverage.handovers ?? [], (h) => h.municipality.code === municipality.code && h.lastDay < today)
 
-/** The first day of a municipality the collector starts serving after today: it does not serve it yet. */
+/** The start of a municipality the collector takes over after today: it does not serve it yet. */
 const notStarted = (coverage: Coverage, municipality: Municipality, today: PlainDate.PlainDate) =>
-  Option.filter(windowOf(coverage, municipality).firstDay, (first) => today < first)
+  Option.map(
+    Arr.findFirst(coverage.starts ?? [], (s) => s.municipality.code === municipality.code && today < s.firstDay),
+    pendingOf
+  )
 
 /** The later of two days. */
 const later = (a: PlainDate.PlainDate, b: PlainDate.PlainDate) => (a < b ? b : a)
@@ -373,6 +382,16 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
         (code) => `"${c.id}" ${label} ${code} twice`
       )
     ])
+  // A collector in Kliko that hands the municipality over answers until then: naming another before it is a
+  // contradiction. The collector's own handover (it starts, then leaves) is not.
+  const doublePrevious = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.starts ?? [], (s) =>
+        s.previous !== undefined &&
+        Arr.some(collectors, (other) =>
+          other.id !== c.id && Arr.some(other.coverage.handovers ?? [], (h) => h.municipality.code === s.municipality.code))),
+      (s) => `"${c.id}" names ${s.previous?.collector ?? ""} before it in ${s.municipality.code}, which a collector in Kliko hands over`
+    ))
   const emptyWindows = Arr.flatMap(placements, (p) =>
     Option.match(Option.flatMap(p.window.firstDay, (first) => Option.map(p.window.lastDay, (last) => ({ first, last }))), {
       onNone: () => [],
@@ -384,7 +403,8 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
     ...shared,
     ...dated("hands over", (coverage) => coverage.handovers ?? []),
     ...dated("starts", (coverage) => coverage.starts ?? []),
-    ...emptyWindows
+    ...emptyWindows,
+    ...doublePrevious
   ]
   return Arr.isReadonlyArrayNonEmpty(problems)
     ? Effect.die(new InvalidParameters({ message: `Calendar registry: ${Arr.join(problems, "; ")}` }))
@@ -441,13 +461,13 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       Option.map(notStarted(collector.coverage, m, today), (first) => [collector, m, first] as const)))
     if (Arr.isReadonlyArrayNonEmpty(pending)) {
       const at = yield* findAcross(Arr.map(pending, ([c, m]): readonly [WasteCollector, Municipality] => [c, m]), query)
-      const firstDay = Option.getOrElse(
+      const start = Option.getOrElse(
         Arr.findFirst(pending, ([c]) => c.id === at.collector.id).pipe(Option.map(([, , first]) => first)),
-        () => today
+        (): PendingStart => ({ firstDay: today })
       )
       return Option.match(handoverOf(at.collector.id, at.municipality), {
-        onNone: (): Located => ({ ...at, start: { firstDay } }),
-        onSome: (handover): Located => ({ ...at, handover, start: { firstDay } })
+        onNone: (): Located => ({ ...at, start }),
+        onSome: (handover): Located => ({ ...at, handover, start })
       })
     }
     // Past its last day, with no collector in Kliko after it: say who collects now, never "no pickups".
@@ -537,11 +557,15 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const uncovered = Effect.fn("Calendar.uncovered")(function*(at: Located, range: DateRange) {
     const pieces = yield* piecesFor(at, yield* checkRange(range))
     const handover = at.handover
-    // The collector's first day here: pending, or already passed (a past question before it).
+    // The collector's start here: pending, or already passed (a past question before it).
     const collector = yield* byId(at.collector.id)
-    const firstDay = Option.orElse(
-      Option.fromNullishOr(at.start?.firstDay),
-      () => windowOf(collector.coverage, at.municipality).firstDay
+    const start = Option.orElse(
+      Option.fromNullishOr(at.start),
+      () =>
+        Option.map(
+          Arr.findFirst(collector.coverage.starts ?? [], (s) => s.municipality.code === at.municipality.code),
+          pendingOf
+        )
     )
     const afterLast = (days: DateRange, next: string) =>
       Option.match(Option.fromNullishOr(handover), {
@@ -556,8 +580,13 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
             Option.isSome(next) || handover === undefined ? Option.none<Uncovered>() : afterLast(days, handover.to)),
         Nobody: ({ days }) =>
           Effect.succeed(
-            Option.isSome(firstDay) && days.from < firstDay.value
-              ? Option.some(Uncovered.BeforeStart({ days, firstDay: firstDay.value, collector: at.collector.name }))
+            Option.isSome(start) && days.from < start.value.firstDay
+              ? Option.some(Uncovered.BeforeStart({
+                days,
+                firstDay: start.value.firstDay,
+                collector: at.collector.name,
+                ...(start.value.previous === undefined ? {} : { previous: start.value.previous })
+              }))
               : handover === undefined
               ? Option.none<Uncovered>()
               : afterLast(days, handover.to)

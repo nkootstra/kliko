@@ -85,7 +85,12 @@ export const toCollector = (deployment: Deployment, api: DeploymentApi): Collect
   return {
     id: deployment.id,
     name: deployment.name,
-    coverage: { served: deployment.served, excluded: deployment.excluded, handovers: deployment.handovers },
+    coverage: {
+      served: deployment.served,
+      excluded: deployment.excluded,
+      handovers: deployment.handovers,
+      starts: deployment.starts
+    },
     findAddresses: (query) => api.findAddresses(query).pipe(Effect.catchTags(upstream)),
     schedules: (query) =>
       api.schedules(query).pipe(

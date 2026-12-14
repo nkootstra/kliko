@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { AddressNotFound, AmbiguousAddress, CollectorUnavailable } from "./errors.ts"
-import type { Exclusion, Municipality } from "./Municipality.ts"
+import type { Exclusion, Municipality, PendingStart } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -55,6 +55,20 @@ export interface Start {
   readonly municipality: Municipality
   /** The first day this collector collects there. */
   readonly firstDay: PlainDate
+  /**
+   * Who collects until then and where residents find its calendar, when no
+   * collector in Kliko does (a switch from no collector). Answers before
+   * `firstDay` point there. Refused when another collector in Kliko hands the
+   * municipality over: that one answers until then.
+   */
+  readonly previous?: Previous | undefined
+}
+
+/** A collector outside Kliko, as residents know it, and its own calendar. */
+export interface Previous {
+  readonly collector: string
+  /** Where residents find its calendar, e.g. `https://example.nl/afvalkalender`. */
+  readonly website: string
 }
 
 /**
@@ -122,6 +136,12 @@ export interface WasteCollector {
   readonly schedules: (query: ScheduleQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable>
 }
 
+/** A start as answers carry it: the day, and who collects until then when the registry names it. */
+export const pendingOf = (start: Start): PendingStart =>
+  start.previous === undefined
+    ? { firstDay: start.firstDay }
+    : { firstDay: start.firstDay, previous: { collector: start.previous.collector, website: start.previous.website } }
+
 /**
  * The collector switched off: every municipality it served is answered as
  * left out, with `reason`, so routing never reaches it and nothing is asked
@@ -137,11 +157,12 @@ export const withdraw = (collector: WasteCollector, reason: string): WasteCollec
     coverage: {
       served: [],
       excluded: [
-        // A start keeps its day, so the answer never says the collector collects there before it.
+        // A start keeps its day and who collects until then, so the answer never says the collector collects
+        // there before it.
         ...Arr.map(collector.coverage.served, (municipality): Exclusion =>
-          Option.match(windowOf(collector.coverage, municipality).firstDay, {
+          Option.match(Arr.findFirst(collector.coverage.starts ?? [], (s) => s.municipality.code === municipality.code), {
             onNone: () => ({ municipality, reason }),
-            onSome: (firstDay) => ({ municipality, reason, starts: { firstDay } })
+            onSome: (start) => ({ municipality, reason, starts: pendingOf(start) })
           })),
         ...collector.coverage.excluded
       ]

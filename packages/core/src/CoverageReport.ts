@@ -36,7 +36,12 @@ export interface Entry {
   /** Served municipalities this collector hands over on a known date: shown as served "until" then. */
   readonly handovers?: ReadonlyArray<{ readonly municipality: Municipality; readonly lastDay: string; readonly to: string }> | undefined
   /** Served municipalities this collector starts serving on a known date: shown as served "from" then. */
-  readonly starts?: ReadonlyArray<{ readonly municipality: Municipality; readonly firstDay: string }> | undefined
+  readonly starts?: ReadonlyArray<{
+    readonly municipality: Municipality
+    readonly firstDay: string
+    /** Who collects until then, when no collector in Kliko does. */
+    readonly previous?: { readonly collector: string; readonly website: string } | undefined
+  }> | undefined
 }
 
 /** A municipality announced to move to a collector. */
@@ -57,8 +62,9 @@ interface Row {
   readonly entry: Entry
 }
 
-const firstDayOf = (row: Row): Option.Option<string> =>
-  Option.map(Arr.findFirst(row.entry.starts ?? [], (s) => s.municipality.code === row.municipality.code), (s) => s.firstDay)
+const startOf = (row: Row) => Arr.findFirst(row.entry.starts ?? [], (s) => s.municipality.code === row.municipality.code)
+
+const firstDayOf = (row: Row): Option.Option<string> => Option.map(startOf(row), (s) => s.firstDay)
 
 /** By municipality, then (on a switch) the collector serving first, then by collector. */
 const byName: Order.Order<Row> = Order.combine(
@@ -75,7 +81,10 @@ const link = (entry: Entry) => `[${entry.name}](${entry.website})`
 const untilOf = (row: Row): string => {
   const handover = Arr.findFirst(row.entry.handovers ?? [], (h) => h.municipality.code === row.municipality.code)
   const parts = [
-    ...Option.match(firstDayOf(row), { onNone: () => [], onSome: (first) => [`from ${first}`] }),
+    ...Option.match(startOf(row), {
+      onNone: () => [],
+      onSome: (s) => [s.previous === undefined ? `from ${s.firstDay}` : `from ${s.firstDay}; ${s.previous.collector} until then`]
+    }),
     ...Option.match(handover, { onNone: () => [], onSome: (h) => [`until ${h.lastDay}, then ${h.to}`] })
   ]
   return Arr.isReadonlyArrayNonEmpty(parts) ? ` (${Arr.join(parts, "; ")})` : ""
