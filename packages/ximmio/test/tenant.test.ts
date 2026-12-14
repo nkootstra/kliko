@@ -3,11 +3,15 @@
  * company code, and no municipality or company code belongs to two tenants.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Calendar, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import { TestClock } from "effect/testing"
 import { collectors, Tenant, Testing, Ximmio } from "../src/index.ts"
 
 const byId = (id: string) => {
@@ -68,5 +72,58 @@ describe("the tenant registry", () => {
     Effect.sync(() => {
       const twente = Tenant.tenants.find((t) => t.companyCode === "8d97bb56-5afd-4cbc-a651-b4f7314264b4")
       assert.strictEqual(twente?.id, "twentemilieu")
+    }))
+
+  it.effect("credits Avri and gives Avri's own put-out rule for its bins and bags, never for trees", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-14T12:00:00Z")))
+      const avri = byId("avri")
+      const sdk = Ximmio.layerTest(
+        Testing.defaultData,
+        { ...Testing.defaultData, host: avri.host, companyCode: avri.companyCode,
+          addresses: Testing.defaultData.addresses.map((a) => ({ ...a, postCode: "0001ZZ" })) }
+      )
+      const register = CoreTesting.layerLocator({ "0000ZZ": [byId("twentemilieu").served[0]], "0001ZZ": [avri.served[0]] })
+      const [avriAnswer, twenteAnswer] = yield* Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const ask = (postCode: string) =>
+          Effect.gen(function*() {
+            const at = yield* calendar.resolve({ postCode, houseNumber: 1 })
+            const pickups = yield* calendar.pickups(at, {
+              from: PlainDate.PlainDate.make("2026-12-14"),
+              to: PlainDate.PlainDate.make("2027-01-31")
+            })
+            return { attribution: at.collector.attribution, pickups }
+          })
+        return [yield* ask("0001ZZ"), yield* ask("0000ZZ")] as const
+      }).pipe(
+        Effect.provide(
+          Calendar.layer(collectors).pipe(Layer.provide(sdk), Layer.provide(ResponseCache.layerNone), Layer.provide(register))
+        )
+      )
+      assert.include(avriAnswer.attribution ?? "", "Avri")
+      const rules = Arr.dedupe(Arr.map(avriAnswer.pickups, (p) => `${PickupType.key(p.type)}:${p.putOut?.earliest ?? "none"}`))
+      assert.deepStrictEqual(Arr.sort(rules, Order.String), [
+        "GREEN:18:00",
+        "GREY:18:00",
+        "PACKAGES:18:00",
+        "PAPER:18:00",
+        "TREE:none"
+      ])
+      const rule = Arr.findFirst(avriAnswer.pickups, (p) => p.putOut !== undefined)
+      assert.include(Option.getOrUndefined(rule)?.putOut?.instruction ?? "", "vanaf 18.00 uur")
+      // Tenants whose terms ask nothing keep answering without a credit or a put-out rule.
+      assert.isUndefined(twenteAnswer.attribution)
+      assert.isTrue(Arr.every(twenteAnswer.pickups, (p) => p.putOut === undefined))
+    }))
+
+  it.effect("refuses a put-out rule under a key Kliko does not know, such as GRAY", () =>
+    Effect.sync(() => {
+      const avri = byId("avri")
+      const rule = avri.putOut?.GREY
+      assert.isDefined(rule)
+      assert.doesNotThrow(() => Tenant.decodeTenant({ ...avri, putOut: { GREY: rule } }))
+      assert.throws(() => Tenant.decodeTenant({ ...avri, putOut: { GRAY: rule } }))
+      assert.throws(() => Tenant.decodeTenant({ ...avri, putOut: { GREY: rule, Grey: rule } }))
     }))
 })

@@ -76,6 +76,31 @@ Every served municipality, 30 random homes each. The live test now compares ever
 
 A first run seemed to show 2027 published for only some homes in Enschede (7 of 24), Haarlemmermeer (13 of 25) and Heemstede (4 of 26), all ending 7 to 15 January. That was the test, not Ximmio: unlike the other platforms' checks, it counted the Christmas-tree round as a pickup, so a flat whose only entry is the January tree round looked like a home without 2027. Counting only regular bins, as the others do, a rerun of 30 homes each found 0 without 2027 in all three (14 of 14, 16 of 16 and 24 of 24 homes with bins have 2027).
 
+## Avri, added 14 December 2026
+
+Avri collects for Buren (0214), Culemborg (0216), Maasdriel (0263), Neder-Betuwe (1740), Tiel (0281), West Betuwe (1960), West Maas en Waal (0668) and Zaltbommel (0297), the eight municipalities of its joint arrangement (https://lokaleregelgeving.overheid.nl/CVDR722701).
+
+- **Tenant code and host** (2026-12-14): Avri's own calendar page, https://www.avri.nl/nl/inwoners/afval/afvalkalender, embeds company code `78cd4156-394b-413d-8936-d407e334559a`. It answers on `wasteapi.ximmio.com` (`status: true`, message code 107 for the impossible postcode `0000ZZ`) and is unknown (164) on `wasteprod2api.ximmio.com`.
+- **Terms.** Avri's disclaimer, https://www.avri.nl/nl/disclaimer (read 2026-12-14), says under "Rechten op inhoud": "Alle teksten, foto's, logo's en andere inhoud op onze website zijn eigendom van Avri. Deze inhoud mag u alleen gebruiken voor persoonlijke, niet-commerciële doeleinden. U mag de inhoud niet kopiëren, aanpassen, of verspreiden zonder toestemming van Avri." Classified as permitted with conditions. **The owner's decision (14 December 2026): proceed.** Kliko asks only about the address a person asked about, with its own user agent, and credits Avri on every answer (a Ximmio answer otherwise names the collector but not its website or that the data is Avri's) ("Calendar from Avri (avri.nl), read by Kliko. Kliko is not affiliated with Avri."). It never crawls, lists or republishes calendars in bulk.
+- **Put-out rule**, from https://www.avri.nl/nl/inwoners/afval/aanbiedregels: "Zet uw container of pmd-zak de avond van tevoren vanaf 18.00 uur of op de ophaaldag uiterlijk 7.30 uur aan de straat." Kliko gives it for residual waste, GFT, paper and PMD, the bins and bags Avri empties at the door, and for no other type.
+- **Residual waste is mostly brought, not collected.** Many homes have no residual-waste (`GREY`) pickup, and that is Avri's own arrangement, not missing data. https://avri.nl/nl/inwoners/afval/afvalinzameling/meer-informatie-over-containers: "Grondstoffen zamelen wij in aan huis en restafval brengt u zelf weg. In sommige gevallen is dat anders." The tariffs page, https://avri.nl/nl/inwoners/afval/betaal-mijn-afval/tarieven, puts in the basic rate "één restafvalcontainer of toegang met een afvalpas tot een ondergrondse container voor restafval". https://www.avri.nl/nl/inwoners/afval/scheid-mijn-afval/restafval: "Restafval kan in de ondergrondse container voor restafval of in de container voor restafval die sommige inwoners (uit het buitengebied en kleine dorpen) thuis hebben." For a house in a built-up area (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-binnen-bebouwde-kom), "Dit halen we op aan huis" lists GFT, PMD and paper, and residual waste is under "Dit brengt u zelf weg: met afvalpas (betaald)"; only the rural page (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-buitengebied) lists residual waste under "Dit halen wij op aan huis". In the city centres of Culemborg, Tiel and Zaltbommel residents bring all of it to shared containers (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-stadscentrum).
+- **2027.** The API already holds 2027 for every sampled home with a schedule, but Avri announces its 2027 calendar for 16 December 2026. The live test must be run again on or after that day, before this is released.
+
+`test/live.test.ts` with `KLIKO_LIVE_SAMPLES=30`, 2026-12-14. Every municipality passed: no lookup failed, none resolved at another collector, no home with a schedule lacks 2027 pickups, every dated type is mapped, and every home that resolved showed exactly the days Ximmio publishes (202 of 202). The last regular pickup listed is between 10 and 31 December 2027.
+
+| Municipality | CBS | Tried | 2027 pickups | This year only | No schedule | Not found (plain) | Not found (letter/addition) | Same days as published |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Buren | 0214 | 30 | 25 | 0 | 1 | 2 | 2 | 26 of 26 |
+| Culemborg | 0216 | 30 | 30 | 0 | 0 | 0 | 0 | 30 of 30 |
+| Maasdriel | 0263 | 30 | 23 | 0 | 0 | 5 | 2 | 23 of 23 |
+| Neder-Betuwe | 1740 | 29 | 24 | 0 | 0 | 3 | 2 | 24 of 24 |
+| Tiel | 0281 | 28 | 23 | 0 | 1 | 2 | 2 | 24 of 24 |
+| West Betuwe | 1960 | 30 | 26 | 0 | 0 | 2 | 2 | 26 of 26 |
+| West Maas en Waal | 0668 | 29 | 25 | 0 | 1 | 0 | 3 | 26 of 26 |
+| Zaltbommel | 0297 | 29 | 23 | 0 | 0 | 2 | 4 | 23 of 23 |
+
+Totals: 235 homes tried, 199 with 2027 pickups, 0 with pickups this year but none in 2027, 3 without any schedule, 16 not found (no letter or addition), 17 not found or ambiguous (with a letter or addition). For some municipalities the sampler returned fewer than 30 homes.
+
 ## Left out
 
 | Municipality | Tenant | Why |
@@ -86,7 +111,6 @@ A first run seemed to show 2027 published for only some homes in Enschede (7 of 
 | Helmond (0794) | Blink | Ximmio returns every waste type on every day (over 1,100 entries per address). Helmond uses its own app. |
 | Voorschoten (0626) | Avalex | The municipality collects its own waste and has its own app. |
 | Westland (1783) | own tenant | Moved to HVC; Ximmio holds stale addresses. |
-| Buren, Culemborg, Maasdriel, Neder-Betuwe, Tiel, West Betuwe, West Maas en Waal, Zaltbommel | Avri | Data for 2025 and 2026, nothing yet for 2027. Add them back once Avri publishes 2027. |
 
 Tenants that moved, whose codes answer 164 on every host: BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
 

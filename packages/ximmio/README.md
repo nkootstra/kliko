@@ -1,6 +1,6 @@
 # @kliko/ximmio
 
-An Effect-native SDK for the Ximmio waste collection API. Ximmio runs one API for many Dutch collectors (Twente Milieu, Meerlanden, Blink, Avalex and others); each is a *tenant*, a company code on one of Ximmio's hosts. Inputs are validated, outputs are decoded, failures are typed and transient errors are retried. It runs on Cloudflare Workers, Node and Bun. Its peer dependencies are `effect` and [`@kliko/core`](../core), which holds the provider-neutral model: addresses, pickup types, `PlainDate` and the `Calendar`.
+An Effect-native SDK for the Ximmio waste collection API. Ximmio runs one API for many Dutch collectors (Twente Milieu, Meerlanden, Blink, Avalex, Avri and others); each is a *tenant*, a company code on one of Ximmio's hosts. Inputs are validated, outputs are decoded, failures are typed and transient errors are retried. It runs on Cloudflare Workers, Node and Bun. Its peer dependencies are `effect` and [`@kliko/core`](../core), which holds the provider-neutral model: addresses, pickup types, `PlainDate` and the `Calendar`.
 
 The SDK does two things:
 
@@ -57,7 +57,7 @@ Pickup days are `PlainDate`s: branded `YYYY-MM-DD` strings with no time and no z
 
 ## Tenants
 
-`Tenant.ts` is the registry: per tenant its id (part of cache keys, never changed), name, company code, host, website, the municipalities it serves and the ones it leaves out with the reason, the day it was verified and the public pages that show the code. It is an allowlist: a municipality is listed only after it passed the check in [`VERIFICATION.md`](VERIFICATION.md). Every entry is decoded with Schema when the module loads, and the tests check that no company code or municipality appears twice.
+`Tenant.ts` is the registry: per tenant its id (part of cache keys, never changed), name, company code, host, website, the municipalities it serves and the ones it leaves out with the reason, the day it was verified and the public pages that show the code. Where the collector's terms ask for a credit (`attribution`, Avri), every answer carries it as its source line. Where it publishes when to put a bin out (`putOut`, keyed by Kliko's known type keys, so a mistyped key fails when the registry loads; quoted from its own pages), each pickup of that type carries the rule. It is an allowlist: a municipality is listed only after it passed the check in [`VERIFICATION.md`](VERIFICATION.md). Every entry is decoded with Schema when the module loads, and the tests check that no company code or municipality appears twice.
 
 To add a tenant or municipality: find the company code in the collector's own web calendar (it embeds `modules.ximmio.com?companyCode=…`), prove it with the live test, add the entry, and run `bun run coverage` to update the root README.
 
