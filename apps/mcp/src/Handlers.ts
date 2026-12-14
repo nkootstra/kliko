@@ -9,6 +9,7 @@ import {
   Collector,
   type Municipality,
   outTheEveningBefore,
+  type Pickup,
   PickupType,
   PlainDate,
   type ResolveError,
@@ -23,7 +24,7 @@ import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { Caller, CurrentCaller } from "./Caller.ts"
 import { Settings } from "./Settings.ts"
-import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolUncovered, type ToolUnresolved } from "./Tools.ts"
+import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolGap, type ToolUnresolved } from "./Tools.ts"
 
 interface AddressArgs {
   readonly postcode?: string | undefined
@@ -103,7 +104,7 @@ const handoverNote = (at: Calendar.Located, handover: Calendar.UpcomingHandover)
 /** What the model tells the resident about a collector that starts here later, with none before it in Kliko. */
 const startNote = (at: Calendar.Located, start: Municipality.PendingStart): string =>
   `From ${start.firstDay} ${at.collector.name} collects at this address, and Kliko answers with its days from then. ` +
-  `Kliko knows no collection before ${start.firstDay}: never say there is none.` +
+  `Kliko has no data for the days before ${start.firstDay}: never say nothing is collected then.` +
   (start.previous === undefined
     ? ""
     : ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`)
@@ -123,19 +124,69 @@ export const collectorChange = (at: Calendar.Located): { readonly collector_chan
   return Arr.isReadonlyArrayNonEmpty(notes) ? { collector_change: Arr.join(notes, " ") } : {}
 }
 
-/** Days of a question no collector in Kliko answers for, as the model reads them. */
-export const toToolUncovered = (gap: Calendar.Uncovered): ToolUncovered => ({
-  from: gap.days.from,
-  to: gap.days.to,
-  message: Calendar.Uncovered.$match(gap, {
+const noData = "Kliko has no data for these days"
+
+/** A gap as the model reads it: never "nothing is collected" on its days. */
+const gapMessage = (gap: Calendar.Gap): string =>
+  Calendar.Gap.$match(gap, {
     BeforeStart: ({ collector, firstDay, previous }) =>
-      `Kliko knows no collection on these days: ${collector} collects here from ${firstDay}, and Kliko does not answer ` +
-      `for the days before. Never say nothing is collected. ${untilThen(previous)}`,
+      `${noData}: ${collector} collects here from ${firstDay}, and Kliko does not answer for the days before. ` +
+      `Never say nothing is collected. ${untilThen(previous)}`,
     AfterLastDay: ({ lastDay, next }) =>
-      `${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. Never say ` +
-      `nothing is collected; point the user to ${next}'s own calendar.`
+      `${noData}: ${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. ` +
+      `Never say nothing is collected; point the user to ${next}'s own calendar.`,
+    NotFoundAtNext: ({ lastDay, next }) =>
+      `${noData}: ${next} collects here after ${lastDay}, but ${next} did not find this address. Never say nothing ` +
+      `is collected; point the user to ${next}'s own calendar, and to check the address with ${next}.`,
+    Unavailable: ({ collector }) =>
+      `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
+      "in a few minutes."
   })
-})
+
+export const toToolGap = (gap: Calendar.Gap): ToolGap => ({ from: gap.days.from, to: gap.days.to, message: gapMessage(gap) })
+
+/**
+ * The gaps of an answer, in two fields so the model can tell "ask elsewhere" (`not_covered`) from "ask again later"
+ * (`unavailable`); each only when there are any, so other answers keep their shape.
+ */
+export const gapFields = (gaps: ReadonlyArray<Calendar.Gap>): {
+  readonly not_covered?: ReadonlyArray<ToolGap>
+  readonly unavailable?: ReadonlyArray<ToolGap>
+} => {
+  const down = Arr.filter(gaps, Calendar.Gap.$is("Unavailable"))
+  const elsewhere = Arr.filter(gaps, (gap) => !Calendar.Gap.$is("Unavailable")(gap))
+  return {
+    ...(Arr.isReadonlyArrayNonEmpty(elsewhere) ? { not_covered: Arr.map(elsewhere, toToolGap) } : {}),
+    ...(Arr.isReadonlyArrayNonEmpty(down) ? { unavailable: Arr.map(down, toToolGap) } : {})
+  }
+}
+
+/** The days of a range the gaps hold. Gaps never overlap. */
+const gapDays = (gaps: ReadonlyArray<Calendar.Gap>) =>
+  Arr.reduce(gaps, 0, (sum, gap) => sum + PlainDate.daysBetween(gap.days.from, gap.days.to) + 1)
+
+/**
+ * A question Kliko can answer nothing of: every day is a gap. It fails with what each gap says, so the model never
+ * reads an empty answer as "nothing is collected".
+ */
+export const nothingToSay = (answer: Calendar.Answer, hint: string): Option.Option<ToolFailure> =>
+  gapDays(answer.gaps) > PlainDate.daysBetween(answer.range.from, answer.range.to)
+    ? Option.some(failure(Arr.join(Arr.map(answer.gaps, gapMessage), " "), hint))
+    : Option.none()
+
+/** What to do instead of asking for the next pickup on a day Kliko has no data for. */
+const nextHint = (gap: Calendar.Gap): string =>
+  Calendar.Gap.$match(gap, {
+    BeforeStart: ({ collector, firstDay }) =>
+      `For ${collector}'s first pickups, call get_upcoming_pickups with enough days to reach ${firstDay}.`,
+    AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    Unavailable: () => "Ask again in a few minutes."
+  })
+
+/** Who collects at this address today, as residents know them: never a collector before its first day there. */
+export const collectsToday = (at: Calendar.Located): string | null =>
+  at.start === undefined ? at.collector.name : at.start.previous?.collector ?? null
 
 /** The collector's credit line, when its data's licence asks for one. */
 const sourceOf = (at: Calendar.Located): { readonly source?: string } =>
@@ -143,7 +194,7 @@ const sourceOf = (at: Calendar.Located): { readonly source?: string } =>
 
 export const toResolvedAddress = (at: Calendar.Located): ResolvedAddress => ({
   formatted: Address.format(at.address),
-  collector: at.collector.name,
+  collector: collectsToday(at),
   ...sourceOf(at),
   street: at.address.street,
   house_number: at.address.houseNumber,
@@ -280,45 +331,38 @@ export const HandlersLive = KlikoTools.toLayer(
       return { at, isDefault: chosen.isDefault, label: Address.format(at.address) }
     })
 
-    /** As far as the calendar is known; across a switch, the next collector counts only when the question reached it. */
-    const knownUntil = (at: Calendar.Located, asked: Calendar.DateRange) =>
-      calendar.knownUntil(at, asked).pipe(Effect.map(Option.getOrNull), Effect.catch(toFailure))
-
     /** `unresolved_schedules`, only when there are any, so answers without them keep their shape. */
-    const unresolvedOf = (at: Calendar.Located, asked: Calendar.DateRange) =>
-      calendar.unresolved(at, asked).pipe(
-        Effect.map((list) =>
-          Arr.isReadonlyArrayNonEmpty(list) ? { unresolved_schedules: Arr.map(list, toToolUnresolved) } : {}
-        ),
-        Effect.catch(toFailure)
-      )
+    const unresolvedOf = (answer: Calendar.Answer) =>
+      Arr.isReadonlyArrayNonEmpty(answer.unresolved) ? { unresolved_schedules: Arr.map(answer.unresolved, toToolUnresolved) } : {}
 
-    const upcomingTyped = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
-      calendar.upcoming(at, { days, types: types === undefined ? undefined : Arr.map(types, PickupType.fromKey) }).pipe(
-        Effect.catch(toFailure)
-      )
-
-    const upcoming = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
-      Effect.map(upcomingTyped(at, days, types), Arr.map(toToolPickup))
+    /** What every range answer carries besides its pickups. */
+    const extrasOf = (at: Calendar.Located, answer: Calendar.Answer) => ({
+      ...gapFields(answer.gaps),
+      calendar_known_until: Option.getOrNull(answer.knownUntil),
+      ...unresolvedOf(answer),
+      ...collectorChange(at),
+      ...sourceOf(at)
+    })
 
     /**
-     * `not_covered`, only when some days of the question are no collector's in Kliko, so other answers keep their
-     * shape. A question whose days are all uncovered fails instead, as does one that needs today (the next
-     * pickup) when today is: an answer then would read as "nothing is collected".
+     * One question about a range: answered as far as Kliko can (a collector that is down leaves an `unavailable`
+     * gap), failing only when nothing of it can be answered.
      */
-    const coverageOf = Effect.fn("Handlers.coverageOf")(function*(
-      at: Calendar.Located,
-      range: Calendar.DateRange,
-      needsToday: boolean
-    ) {
-      const gaps = yield* calendar.uncovered(at, range).pipe(Effect.catch(toFailure))
-      const blocking = Arr.findFirst(gaps, (gap) =>
-        (gap.days.from <= range.from && range.to <= gap.days.to) || (needsToday && gap.days.from <= range.from))
-      if (Option.isSome(blocking)) {
-        return yield* Effect.fail(failure(toToolUncovered(blocking.value).message, "Kliko has no days to give here."))
-      }
-      return Arr.isReadonlyArrayNonEmpty(gaps) ? { not_covered: Arr.map(gaps, toToolUncovered) } : {}
+    const answerOf = Effect.fn("Handlers.answerOf")(function*(at: Calendar.Located, range: Calendar.DateRange) {
+      const answer = yield* calendar.answer(at, range).pipe(Effect.catch(toFailure))
+      const nothing = nothingToSay(answer, "Kliko has no days to give here.")
+      return Option.isSome(nothing) ? yield* Effect.fail(nothing.value) : answer
     })
+
+    const typesOf = (types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
+      (pickup: Pickup) =>
+        types === undefined || Arr.some(types, (key) => PickupType.equals(PickupType.fromKey(key), pickup.type))
+
+    const upcomingOf = (answer: Calendar.Answer, today: PlainDate.PlainDate, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
+      Arr.map(
+        Arr.filter(answer.pickups, typesOf(types)),
+        (pickup): UpcomingPickup => ({ ...pickup, daysFromToday: PlainDate.daysBetween(today, pickup.date) })
+      )
 
     return {
       lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
@@ -329,18 +373,13 @@ export const HandlersLive = KlikoTools.toLayer(
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
-        const asked = { from: today, to: PlainDate.addDays(today, args.days ?? 14) }
-        const covered = yield* coverageOf(at, asked, false)
-        const pickups = yield* upcoming(at, args.days ?? 14, args.types)
+        const days = args.days ?? 14
+        const answer = yield* answerOf(at, { from: today, to: PlainDate.addDays(today, days) })
         return {
           address: label,
           today,
-          pickups,
-          ...covered,
-          calendar_known_until: yield* knownUntil(at, asked),
-          ...(yield* unresolvedOf(at, asked)),
-          ...collectorChange(at),
-          ...sourceOf(at)
+          pickups: Arr.map(upcomingOf(answer, today, args.types), toToolPickup),
+          ...extrasOf(at, answer)
         }
       }),
 
@@ -350,45 +389,32 @@ export const HandlersLive = KlikoTools.toLayer(
         )
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
-        // A day no collector in Kliko holds fails: never "nothing is collected" that day.
-        const asked = { from: date, to: date }
-        yield* coverageOf(at, asked, false)
-        const types = yield* calendar.on(at, date).pipe(Effect.catch(toFailure))
-        const daysFromToday = PlainDate.daysBetween(today, date)
+        // A day Kliko has no data for fails: never "nothing is collected" that day.
+        const answer = yield* answerOf(at, { from: date, to: date })
         return {
           address: label,
           date,
-          pickups: Arr.map(types, (type) => toToolPickup({ date, type, daysFromToday })),
-          calendar_known_until: yield* knownUntil(at, asked),
-          ...(yield* unresolvedOf(at, asked)),
-          ...collectorChange(at),
-          ...sourceOf(at)
+          pickups: Arr.map(upcomingOf(answer, today), toToolPickup),
+          ...extrasOf(at, answer)
         }
       }),
 
       get_next_pickup: Effect.fn("Tools.get_next_pickup")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
-        // The next pickup needs today: if no collector in Kliko holds it, a later day is not "the next pickup".
-        yield* coverageOf(at, { from: today, to: today }, true)
-        const next = yield* calendar.next(at, args.type === undefined ? undefined : PickupType.fromKey(args.type)).pipe(
+        const { answer, next } = yield* calendar.answerNext(at, args.type === undefined ? undefined : PickupType.fromKey(args.type)).pipe(
           Effect.catch(toFailure)
         )
-        // The days up to the next pickup (or a year without one): the next collector is asked only if they reach it.
-        const asked = {
-          from: today,
-          to: Option.getOrElse(Option.map(next, (p) => p.date), () => PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS))
+        // The next pickup needs today: if Kliko has no data for it, a later day is not "the next pickup".
+        const today_ = Arr.findFirst(answer.gaps, (gap) => gap.days.from <= today && today <= gap.days.to)
+        if (Option.isSome(today_)) {
+          return yield* Effect.fail(failure(gapMessage(today_.value), nextHint(today_.value)))
         }
-        const covered = yield* coverageOf(at, asked, false)
         return {
           address: label,
           today,
           next: Option.getOrNull(Option.map(next, toToolPickup)),
-          ...covered,
-          calendar_known_until: yield* knownUntil(at, asked),
-          ...(yield* unresolvedOf(at, asked)),
-          ...collectorChange(at),
-          ...sourceOf(at)
+          ...extrasOf(at, answer)
         }
       }),
 
@@ -396,9 +422,8 @@ export const HandlersLive = KlikoTools.toLayer(
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const days = Math.min((args.months ?? 3) * 31, Calendar.MAX_RANGE_DAYS)
-        const asked = { from: today, to: PlainDate.addDays(today, days) }
-        const covered = yield* coverageOf(at, asked, false)
-        const pickups = yield* upcoming(at, days)
+        const answer = yield* answerOf(at, { from: today, to: PlainDate.addDays(today, days) })
+        const pickups = Arr.map(upcomingOf(answer, today), toToolPickup)
         // Pickups arrive sorted by date, so month groups come out in calendar order.
         const byMonth = Arr.groupBy(pickups, (pickup) => pickup.date.slice(0, 7))
         return {
@@ -406,11 +431,7 @@ export const HandlersLive = KlikoTools.toLayer(
           from: today,
           to: PlainDate.addDays(today, days),
           months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
-          ...covered,
-          calendar_known_until: yield* knownUntil(at, asked),
-          ...(yield* unresolvedOf(at, asked)),
-          ...collectorChange(at),
-          ...sourceOf(at)
+          ...extrasOf(at, answer)
         }
       }),
 
@@ -418,9 +439,8 @@ export const HandlersLive = KlikoTools.toLayer(
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         // Tonight and tomorrow: on a switch's last evening, tomorrow's collection is the next collector's.
-        const asked = { from: today, to: PlainDate.addDays(today, 1) }
-        const covered = yield* coverageOf(at, asked, false)
-        const pickups = yield* upcomingTyped(at, 1)
+        const answer = yield* answerOf(at, { from: today, to: PlainDate.addDays(today, 1) })
+        const pickups = upcomingOf(answer, today)
         const where = (keep: (type: PickupType.PickupType) => boolean, day?: number) =>
           Arr.map(
             Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
@@ -437,7 +457,7 @@ export const HandlersLive = KlikoTools.toLayer(
           address: label,
           today,
           ...sourceOf(at),
-          ...covered,
+          ...gapFields(answer.gaps),
           // Only what is known to go out at the door: never a drop-off truck, never an unmapped type,
           // and tonight only if the collector allows it out the evening before.
           put_out_tonight: whereOut(true),
@@ -445,7 +465,7 @@ export const HandlersLive = KlikoTools.toLayer(
           collected_today: where(PickupType.isKerbside, 0),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified),
-          ...(yield* unresolvedOf(at, asked)),
+          ...unresolvedOf(answer),
           ...collectorChange(at)
         }
       })

@@ -15,8 +15,13 @@
  * whose window holds it: a range across a switch is stitched (the old
  * collector's days through its last day, the next one's from its first), so
  * the next collector learns the address only when a question reaches its days.
- * Days no collector in Kliko holds are reported by `uncovered`, never shown as
- * "no pickups".
+ *
+ * `answer` and `answerNext` give everything one question needs (pickups, the
+ * days Kliko has no data for, how far the calendar is known, what it cannot
+ * date) from one lookup at the next collector. They degrade: when the next
+ * collector, or a collector that starts later, is down, the days it holds come
+ * back as an `Unavailable` gap and the rest is still answered. Days Kliko
+ * has no data for are gaps, never shown as "no pickups".
  */
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
@@ -69,12 +74,17 @@ export type UpcomingHandover = Data.TaggedEnum<{
 export const UpcomingHandover = Data.taggedEnum<UpcomingHandover>()
 
 /**
- * Days of a question no collector in Kliko answers for. `BeforeStart`: before
- * the located collector's first day, with no collector in Kliko before it.
- * `AfterLastDay`: after its last day, when `next` (who collects then) is not in
- * Kliko or does not know the address.
+ * Days of a question Kliko has no data for, and why. Never "no pickups":
+ * - `BeforeStart`: before the located collector's first day, with no
+ *   collector in Kliko before it (`previous` collects then, when named);
+ * - `AfterLastDay`: after its last day, when `next` (who collects then) is
+ *   not in Kliko;
+ * - `NotFoundAtNext`: after its last day, when `next` is in Kliko but does
+ *   not know the address (or knows several that match);
+ * - `Unavailable`: the collector that holds these days (the next one, or one
+ *   that starts later) could not be reached. Ask again later.
  */
-export type Uncovered = Data.TaggedEnum<{
+export type Gap = Data.TaggedEnum<{
   BeforeStart: {
     readonly days: DateRange
     readonly firstDay: PlainDate.PlainDate
@@ -83,8 +93,23 @@ export type Uncovered = Data.TaggedEnum<{
     readonly previous?: PreviousCollector | undefined
   }
   AfterLastDay: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
+  NotFoundAtNext: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
+  Unavailable: { readonly days: DateRange; readonly collector: string; readonly error: CollectorUnavailable }
 }>
-export const Uncovered = Data.taggedEnum<Uncovered>()
+export const Gap = Data.taggedEnum<Gap>()
+
+/** Everything one question about a range needs, from one lookup at the next collector. */
+export interface Answer {
+  readonly range: DateRange
+  /** Sorted by date then type, each day from the collector whose window holds it. */
+  readonly pickups: ReadonlyArray<Pickup>
+  /** The days of the range Kliko has no data for, in date order. */
+  readonly gaps: ReadonlyArray<Gap>
+  /** As `knownUntil`, with this range as the question. */
+  readonly knownUntil: Option.Option<PlainDate.PlainDate>
+  /** As `unresolved`, with this range as the question. */
+  readonly unresolved: ReadonlyArray<UnresolvedSchedule>
+}
 
 /**
  * A question's days, cut by the located collector's window: `Own` inside it,
@@ -168,8 +193,22 @@ export class Calendar extends Context.Service<Calendar, {
     at: Located,
     asked?: DateRange | undefined
   ) => Effect.Effect<ReadonlyArray<UnresolvedSchedule>, CalendarError>
-  /** The days of a range no collector in Kliko answers for: never "no pickups", always someone else's. */
-  readonly uncovered: (at: Located, range: DateRange) => Effect.Effect<ReadonlyArray<Uncovered>, CalendarError>
+  /**
+   * One question about a range, answered as far as it can be: a collector
+   * that holds some of its days but is down (the next one, or one that starts
+   * later) leaves an `Unavailable` gap instead of failing the question. The
+   * located collector's own outage still fails it.
+   */
+  readonly answer: (at: Located, range: DateRange) => Effect.Effect<Answer, CalendarError>
+  /**
+   * The next pickup from today (as `next`), and the answer over the days up to
+   * it (a year when there is none): the next collector is asked only when
+   * nothing comes before its days.
+   */
+  readonly answerNext: (
+    at: Located,
+    type?: PickupType.PickupType | undefined
+  ) => Effect.Effect<{ readonly next: Option.Option<UpcomingPickup>; readonly answer: Answer }, CalendarError>
 }>()("@kliko/core/Calendar") {}
 
 /**
@@ -411,6 +450,36 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
     : Effect.void
 }
 
+/** The next collector's lookup for one question, as a value: an outage is a gap, not a failure. */
+type Lookup = Data.TaggedEnum<{
+  Found: { readonly at: Located }
+  Missing: {}
+  Down: { readonly error: CollectorUnavailable }
+}>
+const Lookup = Data.taggedEnum<Lookup>()
+
+/** One question: the address, and the next collector's lookup (memoized: asked at most once). */
+interface Asked {
+  readonly at: Located
+  readonly next: Effect.Effect<Option.Option<Lookup>, InvalidParameters>
+}
+
+/** One piece of a question, answered: its pickups, or why Kliko has no data for its days. */
+interface Part {
+  readonly pickups: ReadonlyArray<Pickup>
+  readonly gap: Option.Option<Gap>
+}
+
+/** A scan for the next pickup: the pieces asked so far, and the pickup once found. */
+interface Scan {
+  readonly parts: ReadonlyArray<Part>
+  readonly found: Option.Option<Pickup>
+}
+
+/** A collector that holds some days of a question is down: logged, and the days become a gap. */
+const warnDown = (error: CollectorUnavailable) =>
+  Effect.logWarning("collector unavailable", { collector: error.collector, transient: error.transient, detail: error.detail })
+
 export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmptyReadonlyArray<WasteCollector>) {
   yield* checkRegistry(collectors)
   const cache = yield* ResponseCache
@@ -456,11 +525,28 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       })
     }
     // None yet, but one starts later with none before it in Kliko: it answers, with its days from its first day
-    // only, and every earlier day reported as uncovered (never as "no pickups").
+    // only, and every earlier day reported as a gap (never as "no pickups").
     const pending = Arr.getSomes(Arr.map(routes, ([collector, m]) =>
       Option.map(notStarted(collector.coverage, m, today), (first) => [collector, m, first] as const)))
     if (Arr.isReadonlyArrayNonEmpty(pending)) {
-      const at = yield* findAcross(Arr.map(pending, ([c, m]): readonly [WasteCollector, Municipality] => [c, m]), query)
+      const [, firstMunicipality, firstStart] = pending[0]
+      // Down before its first day: answer as not covered yet, keeping the day and who collects until then, so the
+      // resident is still pointed to a calendar (never an outage for days that are not its own yet).
+      const at = yield* findAcross(Arr.map(pending, ([c, m]): readonly [WasteCollector, Municipality] => [c, m]), query).pipe(
+        Effect.catchTag("CollectorUnavailable", (error) =>
+          Effect.andThen(
+            warnDown(error),
+            Effect.fail(
+              new NotCovered({
+                postCode: query.postCode,
+                municipality: firstMunicipality.name,
+                collector: error.collector,
+                starts: firstStart,
+                reason: `${error.collector}'s calendar cannot be reached right now`
+              })
+            )
+          ))
+      )
       const start = Option.getOrElse(
         Arr.findFirst(pending, ([c]) => c.id === at.collector.id).pipe(Option.map(([, , first]) => first)),
         (): PendingStart => ({ firstDay: today })
@@ -484,32 +570,38 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   })
 
   /**
-   * The address at the next collector of a switch, looked up with the same query. Not found or ambiguous there:
-   * `None`, and its days are reported as uncovered. An outage fails, as any collector's would.
+   * The address at the next collector of a switch, looked up with the same query, as a value: `Found`, `Missing`
+   * (not found or ambiguous there) or `Down`. `None` when the handover is not a switch inside Kliko.
    */
-  const nextOf = (at: Located): Effect.Effect<Option.Option<Located>, CollectorUnavailable | InvalidParameters> => {
+  const lookupNext = (at: Located): Effect.Effect<Option.Option<Lookup>, InvalidParameters> => {
     const handover = at.handover
     if (handover === undefined) return Effect.succeed(Option.none())
     return UpcomingHandover.$match(handover, {
-      Ends: () => Effect.succeed(Option.none<Located>()),
+      Ends: () => Effect.succeed(Option.none<Lookup>()),
       Switches: ({ id }) =>
         Effect.flatMap(byId(id), (collector) =>
           findAcross([[collector, at.municipality]], at.query).pipe(
-            Effect.map(Option.some),
+            Effect.map((found) => Lookup.Found({ at: found })),
             Effect.catchTags({
-              AddressNotFound: () => Effect.succeed(Option.none<Located>()),
-              AmbiguousAddress: () => Effect.succeed(Option.none<Located>())
-            })
+              AddressNotFound: () => Effect.succeed(Lookup.Missing()),
+              AmbiguousAddress: () => Effect.succeed(Lookup.Missing()),
+              CollectorUnavailable: (error) => Effect.as(warnDown(error), Lookup.Down({ error }))
+            }),
+            Effect.map(Option.some)
           ))
     })
   }
+
+  /** One question: the address, and the next collector's lookup, made at most once and only when needed. */
+  const ask = (at: Located): Effect.Effect<Asked> =>
+    Effect.map(Effect.cached(lookupNext(at)), (next) => ({ at, next }))
 
   /** One collector's own pickups for an address within a range, the range already inside its window. */
   const ownPickups = (at: Located, days: DateRange) =>
     Effect.flatMap(byId(at.collector.id), (collector) =>
       Effect.map(
         collector.schedules({ addressId: at.address.id, from: days.from, to: days.to }),
-        (schedules) => Arr.filter(flatten(schedules), (pickup) => days.from <= pickup.date && pickup.date <= days.to)
+        (schedules) => Arr.sort(Arr.filter(flatten(schedules), (pickup) => days.from <= pickup.date && pickup.date <= days.to), byDateThenType)
       ))
 
   const piecesFor = (at: Located, range: DateRange) =>
@@ -527,73 +619,195 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       ? Effect.fail(new InvalidParameters({ message: `The range may span at most ${MAX_PICKUPS_RANGE_DAYS} days` }))
       : Effect.succeed(range)
 
-  /** One piece's pickups, sorted: the next collector is asked only for a `Next` piece. */
-  const piecePickups = (at: Located, piece: Piece) =>
-    Effect.map(
-      Piece.$match(piece, {
-        Own: ({ days }) => ownPickups(at, days),
-        Next: ({ days }) =>
-          Effect.flatMap(nextOf(at), Option.match({
-            onNone: () => Effect.succeed<ReadonlyArray<Pickup>>([]),
-            onSome: (next) => ownPickups(next, days)
-          })),
-        Nobody: () => Effect.succeed<ReadonlyArray<Pickup>>([])
-      }),
-      (list) => Arr.sort(list, byDateThenType)
-    )
+  /** The collector's start in the located municipality: pending, or already passed (a past question before it). */
+  const startOf = (at: Located) =>
+    Effect.map(byId(at.collector.id), (collector) =>
+      Option.orElse(
+        Option.fromNullishOr(at.start),
+        () =>
+          Option.map(
+            Arr.findFirst(collector.coverage.starts ?? [], (s) => s.municipality.code === at.municipality.code),
+            pendingOf
+          )
+      ))
 
-  /** Whether a question's range reaches the next collector's days. */
-  const reachesNext = (at: Located, asked: DateRange | undefined) =>
+  const answered = (pickups: ReadonlyArray<Pickup>): Part => ({ pickups, gap: Option.none() })
+  const missing = (gap: Gap): Part => ({ pickups: [], gap: Option.some(gap) })
+
+  /**
+   * The located collector's own days. A collector that starts here later is down: those days are `Unavailable`.
+   * One that serves today is down: the question fails, as any outage.
+   */
+  const ownPart = (at: Located, days: DateRange): Effect.Effect<Part, CalendarError> =>
+    at.start === undefined
+      ? Effect.map(ownPickups(at, days), answered)
+      : ownPickups(at, days).pipe(
+        Effect.map(answered),
+        Effect.catchTag("CollectorUnavailable", (error) =>
+          Effect.as(warnDown(error), missing(Gap.Unavailable({ days, collector: at.collector.name, error }))))
+      )
+
+  /** One piece of a question: the next collector is asked only for a `Next` piece. */
+  const partOf = (q: Asked, piece: Piece): Effect.Effect<Part, CalendarError> =>
+    Piece.$match(piece, {
+      Own: ({ days }) => ownPart(q.at, days),
+      Next: ({ days }) =>
+        Effect.flatMap(q.next, (lookup) =>
+          Option.match(Option.flatMap(Option.fromNullishOr(q.at.handover), (h) => Option.map(lookup, (l) => [h, l] as const)), {
+            onNone: () => Effect.succeed(answered([])),
+            onSome: ([handover, found]) =>
+              Lookup.$match(found, {
+                Found: ({ at: next }) =>
+                  ownPickups(next, days).pipe(
+                    Effect.map(answered),
+                    Effect.catchTag("CollectorUnavailable", (error) =>
+                      Effect.as(warnDown(error), missing(Gap.Unavailable({ days, collector: next.collector.name, error }))))
+                  ),
+                Missing: () => Effect.succeed(missing(Gap.NotFoundAtNext({ days, lastDay: handover.lastDay, next: handover.to }))),
+                Down: ({ error }) => Effect.succeed(missing(Gap.Unavailable({ days, collector: handover.to, error })))
+              })
+          })),
+      Nobody: ({ days }) =>
+        Effect.map(startOf(q.at), (start) => {
+          if (Option.isSome(start) && days.from < start.value.firstDay) {
+            return missing(Gap.BeforeStart({
+              days,
+              firstDay: start.value.firstDay,
+              collector: q.at.collector.name,
+              ...(start.value.previous === undefined ? {} : { previous: start.value.previous })
+            }))
+          }
+          const handover = q.at.handover
+          return handover === undefined
+            ? answered([])
+            : missing(Gap.AfterLastDay({ days, lastDay: handover.lastDay, next: handover.to }))
+        })
+    })
+
+  const partsFor = (q: Asked, range: DateRange) =>
+    Effect.flatMap(piecesFor(q.at, range), (pieces) => Effect.forEach(pieces, (piece) => partOf(q, piece)))
+
+  const gapsOf = (parts: ReadonlyArray<Part>) => Arr.getSomes(Arr.map(parts, (part) => part.gap))
+
+  /** Strict: the first outage among the gaps fails, so a missing day is never read as "no pickups". */
+  const strict = (parts: ReadonlyArray<Part>): Effect.Effect<ReadonlyArray<Pickup>, CollectorUnavailable> =>
+    Option.match(Arr.findFirst(gapsOf(parts), Gap.$is("Unavailable")), {
+      onNone: () => Effect.succeed(Arr.flatMap(parts, (part) => part.pickups)),
+      onSome: (gap) => Effect.fail(gap.error)
+    })
+
+  const year = Effect.map(PlainDate.today(), (today): DateRange => ({ from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) }))
+
+  /** A year of the located collector's schedules (none when one that starts later is down). */
+  const ownYear = (at: Located): Effect.Effect<ReadonlyArray<PickupSchedule>, CalendarError> =>
+    Effect.flatMap(year, (days) =>
+      Effect.flatMap(byId(at.collector.id), (collector) => {
+        const published = collector.schedules({ addressId: at.address.id, ...days })
+        return at.start === undefined
+          ? published
+          : published.pipe(Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), [])))
+      }))
+
+  /** The next collector's address, when the question reaches its days and it was found there. */
+  const nextReached = (q: Asked, asked: DateRange | undefined): Effect.Effect<Option.Option<Located>, InvalidParameters> =>
     asked === undefined
-      ? Effect.succeed(false)
-      : Effect.map(piecesFor(at, asked), Arr.some(Piece.$is("Next")))
+      ? Effect.succeed(Option.none())
+      : Effect.flatMap(piecesFor(q.at, asked), (pieces) =>
+        Arr.some(pieces, Piece.$is("Next"))
+          ? Effect.map(q.next, Option.flatMap((lookup) => Lookup.$is("Found")(lookup) ? Option.some(lookup.at) : Option.none()))
+          : Effect.succeed(Option.none()))
+
+  const knownUntilOf = Effect.fn("Calendar.knownUntilOf")(function*(q: Asked, asked: DateRange | undefined) {
+    const collector = yield* byId(q.at.collector.id)
+    const window = windowOf(collector.coverage, q.at.municipality)
+    // The same window as unresolved, so the cache answers both from one entry.
+    const published = flatten(yield* ownYear(q.at))
+    const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
+    // A collector that publishes past its last day is known through that day, the last it collects.
+    const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
+    const own = Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
+    // Across a switch, the next collector's days are shown, so they are known as far as it publishes them.
+    const next = yield* nextReached(q, asked)
+    const after = Arr.findFirst(yield* piecesFor(q.at, yield* year), Piece.$is("Next"))
+    if (Option.isNone(next) || Option.isNone(after)) return own
+    const days = yield* ownPickups(next.value, after.value.days).pipe(
+      Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), []))
+    )
+    return Option.orElse(Option.map(Arr.last(days), (pickup) => pickup.date), () => own)
+  })
+
+  const unresolvedOf = Effect.fn("Calendar.unresolvedOf")(function*(q: Asked, asked: DateRange | undefined) {
+    const days = yield* year
+    const next = yield* nextReached(q, asked)
+    const theirs = yield* Option.match(next, {
+      onNone: () => Effect.succeed<ReadonlyArray<PickupSchedule>>([]),
+      onSome: (l) =>
+        Effect.flatMap(byId(l.collector.id), (c) => c.schedules({ addressId: l.address.id, ...days })).pipe(
+          Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), []))
+        )
+    })
+    // The same window as knownUntil, so the cache answers both from one entry.
+    return Arr.dedupeWith(
+      Arr.flatMap([...(yield* ownYear(q.at)), ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
+        schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
+      (a: UnresolvedSchedule, b: UnresolvedSchedule) => PickupType.equals(a.type, b.type) && a.reason === b.reason
+    )
+  })
+
+  const answerOf = (q: Asked, range: DateRange, parts: ReadonlyArray<Part>) =>
+    Effect.gen(function*() {
+      return {
+        range,
+        pickups: Arr.sort(Arr.flatMap(parts, (part) => part.pickups), byDateThenType),
+        gaps: gapsOf(parts),
+        knownUntil: yield* knownUntilOf(q, range),
+        unresolved: yield* unresolvedOf(q, range)
+      } satisfies Answer
+    })
+
+  const answer = Effect.fn("Calendar.answer")(function*(at: Located, range: DateRange) {
+    const checked = yield* checkRange(range)
+    const q = yield* ask(at)
+    return yield* answerOf(q, checked, yield* partsFor(q, checked))
+  })
+
+  /** Pieces in date order until one holds a wanted pickup: later pieces (the next collector's) are not asked. */
+  const scanNext = (q: Asked, wanted: (pickup: Pickup) => boolean) =>
+    Effect.flatMap(Effect.flatMap(year, (days) => piecesFor(q.at, days)), (pieces) =>
+      Effect.reduce(
+        pieces,
+        (): Scan => ({ parts: [], found: Option.none() }),
+        (scan, piece): Effect.Effect<Scan, CalendarError> =>
+          Option.isSome(scan.found)
+            ? Effect.succeed(scan)
+            : Effect.map(partOf(q, piece), (part) => ({ parts: [...scan.parts, part], found: Arr.findFirst(part.pickups, wanted) }))
+      ))
+
+  const wantedOf = (type: PickupType.PickupType | undefined) => (pickup: Pickup) =>
+    // Without a type, "next pickup" means the next kerbside collection.
+    type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.equals(type, pickup.type)
+
+  const toUpcoming = (today: PlainDate.PlainDate) => (pickup: Pickup): UpcomingPickup => ({
+    ...pickup,
+    daysFromToday: PlainDate.daysBetween(today, pickup.date)
+  })
+
+  const answerNext = Effect.fn("Calendar.answerNext")(function*(at: Located, type?: PickupType.PickupType | undefined) {
+    const today = yield* PlainDate.today()
+    const q = yield* ask(at)
+    const scan = yield* scanNext(q, wantedOf(type))
+    // The question's days: up to the next pickup, or the year when there is none.
+    const range = { from: today, to: Option.getOrElse(Option.map(scan.found, (p) => p.date), () => PlainDate.addDays(today, MAX_RANGE_DAYS)) }
+    const trimmed = Arr.map(scan.parts, (part): Part => ({ ...part, pickups: Arr.filter(part.pickups, (p) => p.date <= range.to) }))
+    return { next: Option.map(scan.found, toUpcoming(today)), answer: yield* answerOf(q, range, trimmed) }
+  })
 
   const pickups = Effect.fn("Calendar.pickups")(function*(at: Located, range: DateRange) {
-    const pieces = yield* piecesFor(at, yield* checkRange(range))
-    // Each day from the collector whose window holds it: the next collector is asked only when the range reaches its days.
-    return Arr.flatten(yield* Effect.forEach(pieces, (piece) => piecePickups(at, piece)))
+    const checked = yield* checkRange(range)
+    const q = yield* ask(at)
+    return Arr.sort(yield* strict(yield* partsFor(q, checked)), byDateThenType)
   })
 
-  const uncovered = Effect.fn("Calendar.uncovered")(function*(at: Located, range: DateRange) {
-    const pieces = yield* piecesFor(at, yield* checkRange(range))
-    const handover = at.handover
-    // The collector's start here: pending, or already passed (a past question before it).
-    const collector = yield* byId(at.collector.id)
-    const start = Option.orElse(
-      Option.fromNullishOr(at.start),
-      () =>
-        Option.map(
-          Arr.findFirst(collector.coverage.starts ?? [], (s) => s.municipality.code === at.municipality.code),
-          pendingOf
-        )
-    )
-    const afterLast = (days: DateRange, next: string) =>
-      Option.match(Option.fromNullishOr(handover), {
-        onNone: () => Option.none<Uncovered>(),
-        onSome: (h) => Option.some(Uncovered.AfterLastDay({ days, lastDay: h.lastDay, next }))
-      })
-    const gaps = yield* Effect.forEach(pieces, (piece) =>
-      Piece.$match(piece, {
-        Own: () => Effect.succeed(Option.none<Uncovered>()),
-        Next: ({ days }) =>
-          Effect.map(nextOf(at), (next) =>
-            Option.isSome(next) || handover === undefined ? Option.none<Uncovered>() : afterLast(days, handover.to)),
-        Nobody: ({ days }) =>
-          Effect.succeed(
-            Option.isSome(start) && days.from < start.value.firstDay
-              ? Option.some(Uncovered.BeforeStart({
-                days,
-                firstDay: start.value.firstDay,
-                collector: at.collector.name,
-                ...(start.value.previous === undefined ? {} : { previous: start.value.previous })
-              }))
-              : handover === undefined
-              ? Option.none<Uncovered>()
-              : afterLast(days, handover.to)
-          )
-      }))
-    return Arr.getSomes(gaps)
-  })
   const upcoming = Effect.fn("Calendar.upcoming")(function*(
     at: Located,
     options: { readonly days: number; readonly types?: ReadonlyArray<PickupType.PickupType> | undefined }
@@ -604,7 +818,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const wanted = options.types
     return Arr.map(
       Arr.filter(all, (pickup) => wanted === undefined || Arr.some(wanted, (type) => PickupType.equals(type, pickup.type))),
-      (pickup): UpcomingPickup => ({ ...pickup, daysFromToday: PlainDate.daysBetween(today, pickup.date) })
+      toUpcoming(today)
     )
   })
 
@@ -615,49 +829,17 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const next = Effect.fn("Calendar.next")(function*(at: Located, type?: PickupType.PickupType | undefined) {
     const today = yield* PlainDate.today()
-    const pieces = yield* piecesFor(at, { from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) })
-    // Without a type, "next pickup" means the next kerbside collection.
-    const wanted = (pickup: Pickup) =>
-      type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.equals(type, pickup.type)
-    // Piece by piece, in date order: the next collector is asked only when nothing comes before its days.
-    const found = yield* Effect.reduce(pieces, () => Option.none<Pickup>(), (found, piece) =>
-      Option.isSome(found) ? Effect.succeed(found) : Effect.map(piecePickups(at, piece), Arr.findFirst(wanted)))
-    return Option.map(found, (pickup): UpcomingPickup => ({ ...pickup, daysFromToday: PlainDate.daysBetween(today, pickup.date) }))
+    const scan = yield* scanNext(yield* ask(at), wantedOf(type))
+    yield* strict(scan.parts)
+    return Option.map(scan.found, toUpcoming(today))
   })
 
   const knownUntil = Effect.fn("Calendar.knownUntil")(function*(at: Located, asked?: DateRange | undefined) {
-    const today = yield* PlainDate.today()
-    const collector = yield* byId(at.collector.id)
-    const window = windowOf(collector.coverage, at.municipality)
-    const year = { from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) }
-    // The same window as unresolved, so the cache answers both from one entry.
-    const published = flatten(yield* collector.schedules({ addressId: at.address.id, ...year }))
-    const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
-    // A collector that publishes past its last day is known through that day, the last it collects.
-    const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
-    const own = Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
-    // Across a switch, the next collector's days are shown, so they are known as far as it publishes them.
-    const next = Arr.findFirst(yield* piecesFor(at, year), Piece.$is("Next"))
-    if (Option.isNone(next) || !(yield* reachesNext(at, asked))) return own
-    const after = Option.isSome(yield* nextOf(at)) ? yield* pickups(at, next.value.days) : []
-    return Option.orElse(Option.map(Arr.last(after), (pickup) => pickup.date), () => own)
+    return yield* knownUntilOf(yield* ask(at), asked)
   })
 
   const unresolved = Effect.fn("Calendar.unresolved")(function*(at: Located, asked?: DateRange | undefined) {
-    const today = yield* PlainDate.today()
-    const year = { from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) }
-    const nextAt = (yield* reachesNext(at, asked)) ? yield* nextOf(at) : Option.none<Located>()
-    // The same window as knownUntil, so the cache answers both from one entry.
-    const lists = yield* Effect.forEach([Option.some(at), nextAt], (located) =>
-      Option.match(located, {
-        onNone: () => Effect.succeed<ReadonlyArray<PickupSchedule>>([]),
-        onSome: (l) => Effect.flatMap(byId(l.collector.id), (c) => c.schedules({ addressId: l.address.id, ...year }))
-      }))
-    return Arr.dedupeWith(
-      Arr.flatMap(Arr.flatten(lists), (schedule): ReadonlyArray<UnresolvedSchedule> =>
-        schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
-      (a: UnresolvedSchedule, b: UnresolvedSchedule) => PickupType.equals(a.type, b.type) && a.reason === b.reason
-    )
+    return yield* unresolvedOf(yield* ask(at), asked)
   })
 
   return Calendar.of({
@@ -669,7 +851,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     next,
     knownUntil,
     unresolved,
-    uncovered
+    answer,
+    answerNext
   })
 })
 

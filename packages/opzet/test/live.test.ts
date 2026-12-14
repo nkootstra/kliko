@@ -41,11 +41,13 @@ const stackOver = (over: typeof collectors) =>
 const stack = stackOver(collectors)
 
 /**
- * The stack as it will route a municipality on the first day of the deployment that starts there
- * (`CoreTesting.preview`), so that entry is proven before the day rather than failing or counting as elsewhere.
+ * A deployment that starts in a municipality another deployment serves until then: the real stack resolves its
+ * addresses at the other one until the first day. Asked alone (with its start, as the Calendar answers a start with
+ * no collector before it), it is proven before the day. Otherwise the real stack routes to it already.
  */
-const previewStack = (municipality: Municipality.Municipality) =>
-  stackOver(Effect.map(collectors, (list) => CoreTesting.preview(list, municipality)))
+const aloneBeforeStart = (deployment: Deployment.Deployment, municipality: Municipality.Municipality, today: PlainDate.PlainDate) =>
+  CoreTesting.startsLater(windowOf(deployment, municipality), today) &&
+  Arr.some(Deployment.deployments, (d) => d.id !== deployment.id && Arr.some(d.served, (m) => m.code === municipality.code))
 
 /** The deployment's own window in a municipality, from the registry (a preview stack has no start in it). */
 const windowOf = (deployment: Deployment.Deployment, municipality: Municipality.Municipality): Collector.Window =>
@@ -218,10 +220,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      // A deployment that starts here later is checked as it will answer from its first day.
-      const preview = CoreTesting.startsLater(windowOf(deployment, municipality), yield* PlainDate.today())
+      // A deployment that starts here later, after another deployment, is asked alone until its first day.
+      const preview = aloneBeforeStart(deployment, municipality, yield* PlainDate.today())
       const tally = yield* sample(deployment, municipality, samples).pipe(
-        Effect.provide(preview ? previewStack(municipality) : stack)
+        Effect.provide(preview ? stackOver(collectorsFor([deployment])) : stack)
       )
       // Counts only: one JSON line per municipality, for VERIFICATION.md.
       LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })

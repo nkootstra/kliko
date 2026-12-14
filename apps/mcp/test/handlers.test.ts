@@ -1,8 +1,8 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import { toToolFailure } from "../src/Handlers.ts"
+import { gapFields, toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -105,5 +105,22 @@ describe("toToolFailure", () => {
     Effect.sync(() => {
       const failure = explain(new CollectorUnavailable({ collector: "Twente Milieu", transient: false, detail: "rejected 0000ZZ 1" }))
       assert.notInclude(JSON.stringify(failure), "0000ZZ")
+    }))
+})
+
+describe("gapFields", () => {
+  const day = PlainDate.PlainDate.make("2027-01-04")
+  const days = { from: day, to: day }
+  it.effect("tells ask-elsewhere from ask-again, and says when the next collector did not find the address", () =>
+    Effect.sync(() => {
+      const fields = gapFields([
+        Calendar.Gap.NotFoundAtNext({ days, lastDay: PlainDate.PlainDate.make("2027-01-03"), next: "Nieuw" }),
+        Calendar.Gap.Unavailable({ days, collector: "Nieuw", error: new CollectorUnavailable({ collector: "Nieuw", transient: true, detail: "HTTP 503" }) })
+      ])
+      assert.deepStrictEqual([fields.not_covered?.length, fields.unavailable?.length], [1, 1])
+      assert.include(fields.not_covered?.[0]?.message ?? "", "Kliko has no data for these days: Nieuw collects here after 2027-01-03, but Nieuw did not find this address.")
+      assert.include(fields.unavailable?.[0]?.message ?? "", "Nieuw's calendar could not be reached")
+      assert.notInclude(JSON.stringify(fields), "HTTP 503")
+      assert.deepStrictEqual(gapFields([]), {})
     }))
 })
