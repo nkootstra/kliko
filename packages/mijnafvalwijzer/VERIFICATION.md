@@ -113,6 +113,25 @@ The earlier survey (8 addresses) found no 2027 calendar yet. A candidate survey 
 
 The municipality collects household waste itself and sends residents to MijnAfvalwijzer and the AfvalWijzer app for the calendar (gilzerijen.nl, "Ophaaldagen afval"), so the entry is "Gemeente Gilze en Rijen". No type needed a rule of its own.
 
+## Rechecked 14 December 2026: Maasgouw (1641) and Roerdalen (1669)
+
+A live run of 6 homes per municipality (14 December 2026, on a branch, not the nightly on `main`) found one home without 2027 in each: 1 of 5 homes with a calendar, which breaks the 1-in-30 allowance at that sample size. Two runs of 40 homes each, filtered to the two municipalities, then found none:
+
+| | Maasgouw | Roerdalen |
+| --- | --- | --- |
+| Addresses tried | 78 (19 with a letter or addition) | 77 (10 with a letter or addition) |
+| Regular pickups after January 2027 | 59 | 71 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 5 | 1 |
+| Not found, with a letter or addition | 14 | 5 |
+| Resolved at another collector | 0 | 0 |
+| Failed (unreadable page, outage) | 0 | 0 |
+| Dated types no rule covers | 0 (only known ones) | 0 (only known ones) |
+| Homes showing exactly the page's days (separate parser) | 59 of 59 | 71 of 71 |
+
+With the 12 December runs (one home without 2027 in the first 30 there, none of the next 50 and 51), that is 2 homes without 2027 among about 140 in Maasgouw and about 150 in Roerdalen, within the 1-in-30 allowance. Both stay served; nothing changed in the registry.
+
 ## Candidates not added
 
 | Municipality | Finding |
