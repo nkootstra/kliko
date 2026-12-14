@@ -259,6 +259,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 | A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before. From the day after the first day, the nightly check fails with "due": remove the `starts` entry and the previous collector's served municipality and handover, and run `bun run coverage` |
 | Gennep moves from Remondis (outside Kliko) to Dar on 2027-01-01 | `packages/opzet/src/Deployment.ts` Dar's `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
+| Landsmeer's 2027 calendar | `packages/afvalinfolijn/test/live.test.ts` | when GSD lists December 2027 for Landsmeer |
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |

@@ -34,7 +34,12 @@ The CBS codes were checked against PDOK.
 - **Gennep (0907), GSD id 43: served by Dar (Opzet).** Gennep's own page (`https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling`) says Dar collects from 1 January 2027. Yet in December 2026 GSD's API still listed 2027 and 2028 days for Gennep (3 of 3 addresses surveyed). That is the evidence for two rules here: GSD's rolling window is not a published calendar, so days are shown only through 31 December of the last year with December days; and a collector answers only for its own GSD id. Gennep is not registered.
 - **Texel (0448): stays excluded under HVC (Opzet).** 0 of 4 sampled Texel addresses resolve on GSD's API. Texel announces a personal calendar on texel.nl from 21 December and a new app from 1 January 2027. The live test fails with "due" once Texel addresses resolve on GSD's platform; HVC's exclusion is left as it is.
 - **Venray (0984): excluded under Opzet, not claimed.** Venray's portal on `afvalinfolijn.nl` exists, but 0 of 2 sampled Venray addresses resolve on GSD's API, and `venray.nl` answers 403 to Kliko's user agent. Recorded only.
-- **Landsmeer (0415):** reported by another agent as on `landsmeer.afvalinfolijn.nl` (collector Remondis). Not surveyed or claimed here.
+- **Landsmeer (0415), GSD id 38: left out, 2027 not yet published (checked 14 Dec 2026).** Landsmeer's own pages send residents to Afvalinfolijn ("Vul uw postcode en huisnummer in op Afvalinfolijn en bekijk direct uw ophaalschema", `https://publieksbalie.landsmeer.nl/producten/afvalkalender`; landsmeer.nl's afval page links `landsmeer.afvalinfolijn.nl`) and name the Gemeente Landsmeer, no other collector.
+  - Survey of 6 random addresses, counts only: 6 of 6 resolve exactly on GSD (adm_id 38, ResponseCode `00`). All 27 days GSD lists fall in December 2026; 0 fall in 2027.
+  - Streams listed: GFT afval, Rest afval, OPK afval, Grofvuil.
+  - The registry lists it as the `landsmeer` entry, which serves nothing and excludes Landsmeer with that reason. The portal oracle was not tried, since the 2027 gate already fails.
+  - The live test's "Landsmeer: not due until GSD lists its next calendar" fails with "due" once GSD lists December 2027 days for Landsmeer. Checked with 2027: not due. With the year set to 2026 as a test of the check itself, it failed with "due", as it should.
+- **Zoetermeer (0637): checked, not claimed.** GSD's API certificate names a `zoetermeer` tenant, but `https://www.zoetermeer.nl/afvalkalender` redirects to mijnafvalwijzer.nl. Zoetermeer sends residents to MijnAfvalwijzer, so it is a MijnAfvalwijzer candidate, not this platform's. Its addresses were not asked of GSD's API.
 
 ## Addresses: exact units only
 

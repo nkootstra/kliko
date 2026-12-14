@@ -172,7 +172,7 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
  * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
  * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then).
- * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn).
+ * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -190,6 +190,7 @@ export const register = {
   "0015ZZ": [Municipality.make("0907", "Gennep")],
   "0020ZZ": [Municipality.make("0893", "Bergen (L)")],
   "0021ZZ": [Municipality.make("0826", "Oosterhout")],
+  "0022ZZ": [Municipality.make("0415", "Landsmeer")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }

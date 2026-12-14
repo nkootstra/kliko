@@ -20,6 +20,7 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 | --- | --- | --- | --- |
 | Gemeente Bergen (L) (`bergenlimburg`) | Bergen (L) (0893) | 42 | [bergen.afvalinfolijn.nl](https://bergen.afvalinfolijn.nl), the Afvalinfolijn app |
 | Gemeente Oosterhout (`oosterhout`) | Oosterhout (0826) | 57 | [afvalinzicht.nl](https://afvalinzicht.nl), the Afvalinzicht app |
+| Gemeente Landsmeer (`landsmeer`) | none: Landsmeer (0415) is left out until its 2027 calendar is published | 38 | [landsmeer.afvalinfolijn.nl](https://landsmeer.afvalinfolijn.nl) |
 
 Each municipality is its own entry on GSD's platform, with its own stream names and ids. A collector answers only for addresses the API places in its own `adm_id`; an address in another of GSD's municipalities is an upstream error, never an answer.
 

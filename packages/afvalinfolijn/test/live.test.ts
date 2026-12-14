@@ -196,6 +196,42 @@ const municipalitiesKnowing = (input: LiveSample.Sampled["input"]) =>
     return Arr.dedupe(Arr.map(body.adressen, (row) => row.adm_id))
   })
 
+/** GSD's API, read raw: how many December days of a year GSD lists for an address it knows exactly. For the due checks only; never logged. */
+const decemberDays = (input: LiveSample.Sampled["input"], year: number) =>
+  Effect.gen(function*() {
+    const http = yield* HttpClient.HttpClient
+    const ask = (cmd: number, info: Record<string, string | number>) =>
+      Effect.gen(function*() {
+        const r = yield* http.post("https://api.afvalinfolijn.nl/", {
+          body: HttpBody.text(JSON.stringify({ Request: { cmd, info } }), "application/json")
+        })
+        if (r.status !== 200) return yield* new OracleError({ what: `api HTTP ${r.status}` })
+        return yield* r.json
+      }).pipe(Effect.mapError((e) => (e instanceof OracleError ? e : new OracleError({ what: "api transport" }))))
+    const huisnr = Arr.join(Arr.filter([String(input.houseNumber), input.houseLetter, input.addition], (p) => p !== ""), " ")
+    const squash = (t: string | null) => (t ?? "").replace(/[\s-]/g, "").toUpperCase()
+    const rows = yield* Schema.decodeUnknownEffect(Schema.Struct({
+      adressen: Schema.Array(Schema.Struct({
+        adm_id: Schema.Int,
+        adr_id: Schema.Int,
+        adr_postcode: Schema.String,
+        adr_huisnummer: Schema.Union([Schema.String, Schema.Int]),
+        adr_huisletter: Schema.NullOr(Schema.String),
+        adr_toevoeging: Schema.NullOr(Schema.String)
+      }))
+    }))(yield* ask(1, { adr_postcode: input.postCode, adr_huisnr: huisnr })).pipe(Effect.mapError(() => new OracleError({ what: "an api answer it cannot read" })))
+    const exact = Arr.filter(rows.adressen, (r) =>
+      squash(r.adr_postcode) === input.postCode && String(r.adr_huisnummer).trim() === String(input.houseNumber) &&
+      squash(r.adr_huisletter) === input.houseLetter.toUpperCase() && squash(r.adr_toevoeging) === input.addition.toUpperCase())
+    const row = exact[0]
+    if (row === undefined) return 0
+    yield* Effect.sleep("1200 millis")
+    const days = yield* Schema.decodeUnknownEffect(Schema.Struct({ inzameldagen: Schema.Array(Schema.Struct({ rtd_datum: Schema.String })) }))(
+      yield* ask(4, { adm_id: row.adm_id, adr_id: row.adr_id })
+    ).pipe(Effect.mapError(() => new OracleError({ what: "an api answer it cannot read" })))
+    return Arr.filter(days.inzameldagen, (d) => d.rtd_datum.startsWith(`${year}-12`)).length
+  })
+
 interface Tallies {
   readonly seen: Array<string>
   readonly fidelity: Array<string>
@@ -351,6 +387,24 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
       assert.isFalse(
         Arr.some(found, (ids) => ids.length > 0),
         "due: Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)"
+      )
+    }).pipe(Effect.provide(http)), 90_000)
+
+  /** The first year Landsmeer's calendar lacks (December 2026: GSD lists only December 2026 days). */
+  const LANDSMEER_MISSING_YEAR = 2027
+
+  it.live("Landsmeer: not due until GSD lists its next calendar", () =>
+    Effect.gen(function*() {
+      const counts = yield* Effect.forEach(Arr.makeBy(4, () => "0415"), (c) =>
+        LiveSample.someAddress({ code: c }).pipe(
+          // Published means to its end, as the SDK reads it: a day in December.
+          Effect.flatMap((s) => decemberDays(s.input, LANDSMEER_MISSING_YEAR)),
+          Effect.mapError(tagOnly),
+          Effect.tap(() => Effect.sleep("2 seconds"))
+        ))
+      assert.isFalse(
+        Arr.some(counts, (n) => n > 0),
+        `due: Landsmeer now lists December ${LANDSMEER_MISSING_YEAR} on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)`
       )
     }).pipe(Effect.provide(http)), 90_000)
 })

@@ -12,6 +12,9 @@
  * stream name, quoted as published, only where the municipality publishes
  * one (see `VERIFICATION.md`, "Put-out rules").
  *
+ * An entry that serves nothing (Landsmeer) only says why Kliko leaves its
+ * municipality out; it is never asked about an address.
+ *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
  * loads, so a typo fails at startup and in the tests, never per request.
@@ -24,7 +27,7 @@ const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expec
 
 export const Entry = Schema.Struct({
   /** The collector id: part of every cache key, so never change it. */
-  id: Schema.Literals(["bergenlimburg", "oosterhout"]),
+  id: Schema.Literals(["bergenlimburg", "oosterhout", "landsmeer"]),
   name: Schema.NonEmptyString,
   /** Where residents find the calendar themselves. */
   website: HttpsUrl,
@@ -32,7 +35,7 @@ export const Entry = Schema.Struct({
   verifiedAt: PlainDate.PlainDate,
   /** GSD's id for the municipality (`adm_id`): the only one whose addresses this collector answers for. */
   municipalityId: Schema.Int,
-  served: Schema.NonEmptyArray(Municipality.Municipality),
+  served: Schema.Array(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
   /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
   attribution: Schema.NonEmptyString,
@@ -110,5 +113,22 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       "https://www.oosterhout.nl/afval/ophaaldagen-afval",
       "https://www.oosterhout.nl/afval/container"
     ]
+  },
+  {
+    id: "landsmeer",
+    name: "Gemeente Landsmeer",
+    website: "https://landsmeer.afvalinfolijn.nl",
+    verifiedAt: VERIFIED,
+    municipalityId: 38,
+    served: [],
+    excluded: [{
+      municipality: m("0415", "Landsmeer"),
+      reason: "2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender."
+    }],
+    attribution:
+      "Calendar from the Afvalinfolijn of the Gemeente Landsmeer, run by GSD ICT-Services, read by Kliko. Kliko is not affiliated with either.",
+    streams: {},
+    putOut: {},
+    sources: ["https://publieksbalie.landsmeer.nl/producten/afvalkalender", "https://www.landsmeer.nl/inwoners/wonen_en_verhuizen/afval"]
   }
 ])
