@@ -63,12 +63,12 @@ const pdok = (url: URL): Response => {
 const encoder = new TextEncoder()
 
 /** How many bytes the last `/endless` body handed out before its reader stopped. */
-let pulled = 0 // rules-allow: let (test fixture state, outside application code)
+let pulled = 0
 
 /** The misbehaving bodies: each path is one way an upstream can go wrong mid-response. */
 const fault = (url: URL): Response => {
   const chunk = encoder.encode("x".repeat(16 * 1024))
-  switch (url.pathname) { // rules-allow: switch (test fixture, outside application code)
+  switch (url.pathname) {
     case "/ok":
       return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } })
     case "/endless": {
@@ -85,7 +85,7 @@ const fault = (url: URL): Response => {
       return new Response(String(pulled))
     case "/broken": {
       // Half a body, then the connection breaks.
-      let sent = false // rules-allow: let (test fixture state)
+      let sent = false
       return new Response(new ReadableStream({
         pull(controller) {
           if (sent) return controller.error(new Error("connection reset"))
@@ -124,14 +124,14 @@ const toRequest = (request: Request, body: Uint8Array): HttpClientRequest.HttpCl
   return body.length === 0 ? base : HttpClientRequest.bodyUint8Array(base, body, request.headers.get("content-type") ?? undefined)
 }
 
-const provider = (request: Request): Promise<Response> => // rules-allow: Promise (workerd fetch handler boundary)
+const provider = (request: Request): Promise<Response> =>
   request.arrayBuffer().then((buffer) => {
     const url = new URL(request.url)
     const req = toRequest(request, new Uint8Array(buffer))
     const candidates = ximmioHosts.has(url.host) ? [ximmio] : others
     const answer = Effect.gen(function*() {
       // The first upstream that knows this host and path answers; the rest say 404.
-      for (const respond of candidates) { // rules-allow: for (test fixture, outside application code)
+      for (const respond of candidates) {
         const response = yield* respond(req, url)
         if (response.status !== 404) return response
       }
@@ -145,7 +145,7 @@ const provider = (request: Request): Promise<Response> => // rules-allow: Promis
   })
 
 export default {
-  fetch(request: Request): Response | Promise<Response> { // rules-allow: Promise (workerd fetch handler boundary)
+  fetch(request: Request): Response | Promise<Response> {
     const url = new URL(request.url)
     if (url.host === FAULT_HOST) return fault(url)
     if (url.host === PDOK_HOST) return pdok(url)

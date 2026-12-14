@@ -1,17 +1,15 @@
 /**
  * Kliko's code rules (AGENTS.md, "Code rules") as an oxlint JS plugin, run by
- * `.oxlintrc.json` on every `packages/<pkg>/src` and `apps/<app>/src` beside
- * `scripts/check-rules.ts`. Each rule id matches a check-rules id, with the same
- * message, so `kliko/<id>` names the same rule in both tools.
+ * `.oxlintrc.json` on every `packages/<pkg>/src` and `apps/<app>/src`.
+ * `kliko/<id>` names each rule; the message says what to use instead.
  *
- * Unlike the line scanner this reads the syntax tree: string contents and
+ * It reads the syntax tree: string contents and
  * comments never match, imports are checked by their specifier, and the globals
  * (`fetch`, `Promise`, `Date`, `Bun`, `Map`, ...) only count when they are not
  * shadowed by a local binding, including through `globalThis`, `self` or `window`.
  *
- * An exception is a trailing `// oxlint-disable-line kliko/<id> -- <reason>`,
- * followed by check-rules' `// rules-allow: <id> (<reason>)` on the same line while
- * both run (AGENTS.md); `kliko/disable-reason` rejects a disable comment
+ * An exception is a trailing `// oxlint-disable-line kliko/<id> -- <reason>`
+ * (AGENTS.md); `kliko/disable-reason` rejects a disable comment
  * without a `-- <reason>`; oxlint's `unicorn/no-abusive-eslint-disable` refuses
  * one that names no rule. The plugin API is alpha, so `oxlint` is pinned exactly.
  *
@@ -273,7 +271,7 @@ const rules = {
     }
   }),
 
-  // Name-based, like check-rules: a body read on a value called response, res or r
+  // Name-based: a body read on a value called response, res or r
   // (`response.json`, `this.response.text`).
   "unbounded-body": rule(
     "read upstream bodies with Upstream.readText/readJson (a size cap), or a streamed read with its own cap",

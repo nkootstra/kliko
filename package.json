@@ -16,7 +16,6 @@
     "test": "turbo run test",
     "test:changed": "vitest run --since-last-run",
     "lint": "turbo run lint",
-    "check-rules": "bun scripts/check-rules.ts",
     "dev": "turbo run build && alchemy dev",
     "deploy": "turbo run build && alchemy deploy",
     "destroy": "alchemy destroy",

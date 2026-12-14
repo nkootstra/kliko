@@ -7,7 +7,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "bun ../../scripts/check-rules.ts && bun --bun oxlint -c ../../.oxlintrc.json --deny-warnings --report-unused-disable-directives-severity=error src"
+    "lint": "bun --bun oxlint -c ../../.oxlintrc.json --deny-warnings --report-unused-disable-directives-severity=error src"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",

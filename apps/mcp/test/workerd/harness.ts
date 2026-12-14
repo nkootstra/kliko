@@ -230,7 +230,7 @@ const sealed: ReadonlyArray<Effect.Effect<Result>> = [
 const run = Effect.all([...platforms, ...pdok, ...faults, ...sealed], { concurrency: 1 })
 
 export default {
-  fetch(request: Request): Promise<Response> { // rules-allow: Promise (workerd fetch handler boundary)
+  fetch(request: Request): Promise<Response> {
     return new URL(request.url).pathname === "/run"
       ? Effect.runPromise(run).then((results) => new Response(results.map((r) => JSON.stringify(r)).join("\n")))
       : Promise.resolve(new Response("not found", { status: 404 }))

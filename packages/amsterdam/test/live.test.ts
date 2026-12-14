@@ -179,13 +179,13 @@ const rawRows = (input: Address.AddressInput) =>
 
 const DAY = 86_400_000
 const toMs = (date: string) => Date.parse(`${date}T00:00:00Z`)
-const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10) // rules-allow: new-date (test oracle, not src)
-const isoWeekday = (ms: number) => ((new Date(ms).getUTCDay() + 6) % 7) + 1 // rules-allow: new-date (test oracle)
+const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+const isoWeekday = (ms: number) => ((new Date(ms).getUTCDay() + 6) % 7) + 1
 
 /** ISO week and week-year, the textbook way: the week holding this week's Thursday. */
 const isoWeek = (ms: number) => {
   const thursday = ms + (4 - isoWeekday(ms)) * DAY
-  const year = new Date(thursday).getUTCFullYear() // rules-allow: new-date (test oracle)
+  const year = new Date(thursday).getUTCFullYear()
   return { year, week: Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * DAY)) + 1 }
 }
 /** The Sunday ending an ISO week-year. */
@@ -270,7 +270,7 @@ const oracle = (row: RawRow, today: string): Oracle => {
     const month = start === null ? undefined : MONTHS[start[2] ?? ""]
     if (start === null || month === undefined) return { kind: "undatable" }
     const anchor = Date.UTC(Number(start[3]), month - 1, Number(start[1]))
-    if (new Date(anchor).getUTCDate() !== Number(start[1]) || !days.includes(isoWeekday(anchor))) return { kind: "undatable" } // rules-allow: new-date (test oracle)
+    if (new Date(anchor).getUTCDate() !== Number(start[1]) || !days.includes(isoWeekday(anchor))) return { kind: "undatable" }
     const cycle = (ms: number) => Math.round((ms - anchor) / DAY) % 28 === 0
     // The dates Amsterdam's app shows (its note) must all be on the cycle; if not, the start date in
     // the route name no longer tells the truth, and nothing should be dated.
@@ -289,7 +289,7 @@ const oracle = (row: RawRow, today: string): Oracle => {
     const listYear = [year, year + 1].find((y) =>
       pairs.every((p) => {
         const ms = Date.UTC(y, Number(p?.[2]) - 1, Number(p?.[1]))
-        return new Date(ms).getUTCMonth() === Number(p?.[2]) - 1 && days.includes(isoWeekday(ms)) // rules-allow: new-date (test oracle)
+        return new Date(ms).getUTCMonth() === Number(p?.[2]) - 1 && days.includes(isoWeekday(ms))
       }))
     if (listYear === undefined) return { kind: "undatable" }
     const listed = pairs.map((p) => fromMs(Date.UTC(listYear, Number(p?.[2]) - 1, Number(p?.[1]))))
