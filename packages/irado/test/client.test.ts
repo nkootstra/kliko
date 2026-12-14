@@ -167,7 +167,7 @@ describe("collectors", () => {
       // Capelle: Irado collects there, but no home with pickups was proven. Voorne aan Zee: Irado collects
       // no household waste there, so not even "left out" (that would say Irado collects there).
       assert.deepStrictEqual(Arr.map(excluded, (x) => x.municipality.code), ["0502"])
-      assert.include(excluded[0]?.reason, "none of 32 random homes had a calendar")
+      assert.include(excluded[0]?.reason, "lists no pickups for any of 32 sampled Capelle addresses")
       assert.isFalse(Arr.some(list, (c) => Arr.some(c.coverage.served, (m) => m.code === "1992")))
     }).pipe(Effect.provide(Irado.layerTest())))
 })

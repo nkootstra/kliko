@@ -70,9 +70,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     served: [m("0606", "Schiedam")],
     excluded: [{
       municipality: m("0502", "Capelle aan den IJssel"),
-      reason: "Not yet proven: many homes in Capelle aan den IJssel use neighbourhood containers, and in " +
-        "Kliko's check (14 December 2026) none of 32 random homes had a calendar, so none with pickups could be " +
-        "compared with Irado's website. See https://www.irado.nl/afvalkalender."
+      reason: "Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), " +
+        "so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender."
     }],
     attribution: ATTRIBUTION,
     // None: in Sveaparken, Woudhoek, Vlinderhoven, Gaarden and Schiedam West schools and associations
