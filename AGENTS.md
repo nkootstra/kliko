@@ -18,7 +18,7 @@ Kliko is a remote MCP server on Cloudflare Workers that answers questions about 
 - `alchemy.run.ts`: the Alchemy v2 stack, with the Worker, KV, rate limit, secrets and domain.
 - `patches/effect@4.2.1.patch`: backports Effect's stateless MCP mode (#11748). Delete it when upgrading to Effect 4.3.
 - `.github/workflows/`: CI, the prod deploy from `main`, PR previews and their cleanup, and the nightly live check (`live.yml`), whose public log shows only pass/fail per municipality and counts (`scripts/live-summary.ts`). A failing run opens a `live-check` issue; `.github/live-check.md` is the brief for fixing it.
-- `scripts/check-rules.ts`: enforces the code rules below. Run it with `bun run lint`.
+- `scripts/check-rules.ts` and `scripts/oxlint/`: enforce the code rules below, side by side. check-rules is the original line scanner; `scripts/oxlint/kliko.ts` is an oxlint plugin (`oxlint` pinned exactly, its plugin API is alpha) that reads the syntax tree, with one rule per check-rules id (`kliko/<id>`, same message) and the `.oxlintrc.json` at the root turning on only those. Each package's `lint` runs both on its `src`; run them with `bun run lint`. `scripts/oxlint/fixtures/` is their corpus (`Bad.ts` names the expected rule per line, `Good.ts` must stay clean), checked by `apps/mcp/test/rules.test.ts`. check-rules retires once the two have agreed in CI for a while.
 - `scripts/workerd-check.ts`: runs every SDK, PDOK, the shared upstream safeguards and the sealed cache inside workerd against local fixtures (`apps/mcp/test/workerd/`), with no network (`bun run test:workerd`, also in CI).
 - `scripts/smoke.ts`: asks a deployed Worker (a PR preview or production) about one random address per platform over MCP, counts only (`bun scripts/smoke.ts <mcp url>`). Live traffic: run it by hand.
 - `scripts/coverage.ts`: rewrites the README coverage list from every provider registry (`bun run coverage`); `apps/mcp/test/coverage.test.ts` fails when they differ.
@@ -42,7 +42,8 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - Never write an Effect, Schema or Alchemy API from memory. Read the pinned source first (see Sources).
 - Don't use `async`/`await`, `try`/`catch`, raw `fetch`, Promises, `throw`, `any`, `as` casts, `process.env`, `new Date()` or `Date.now()`.
   - The only exception is the Worker entrypoint boundary, and only if Alchemy requires it.
-  - `bun run lint` checks these rules. An exception needs a trailing `// rules-allow: <rule> (reason)`.
+  - `bun run lint` checks these rules, with both checkers. An exception must satisfy both on the line it excuses, in one trailing comment: `// oxlint-disable-line kliko/<rule> -- <reason> // rules-allow: <rule> (<reason>)`. oxlint requires the `-- <reason>` (`kliko/disable-reason`), refuses a disable that names no rule, and fails on a disable that silences nothing. None exists in `src` today.
+  - `kliko/unbounded-body` is still name-based, as in check-rules: it flags `.text`, `.json` and `.arrayBuffer` on a value called `response`, `res` or `r`.
 - Use `Match` instead of `switch`, and the `.match` of a `Schema.TaggedUnion` for unions.
 - Use `Effect.catchTag`/`catchTags` or `Match.valueTags` for errors and unions, never a hand-written `._tag ===` comparison.
 - Typed errors are `Schema.TaggedError`, never `Data.TaggedError` or `Data.Error`.
