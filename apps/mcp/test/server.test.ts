@@ -703,7 +703,7 @@ describe("MCP server", () => {
       assert.include(text(maashorst), "Gemeente Maashorst collects in Maashorst, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
-  it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out on the day itself", () =>
+  it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out tonight with Bergen (L)'s text", () =>
     Effect.gen(function*() {
       yield* at("2027-01-12T18:00:00Z") // Tuesday 19:00 in Bergen (L); GFT+E is collected Wednesday
       const client = yield* connect(yield* serve())
@@ -715,12 +715,12 @@ describe("MCP server", () => {
       assert.include(found.source ?? "", "Afvalinfolijn")
       assert.include(found.source ?? "", "GSD ICT-Services")
       const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
-        put_out_tonight: Array<unknown>
-        put_out_tomorrow: Array<{ type: string; put_out?: string }>
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+        put_out_tomorrow: Array<unknown>
       }
-      assert.deepStrictEqual(bins.put_out_tonight, [])
-      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => p.type), ["GREEN"])
-      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "In de overige maanden om 7.30 uur")
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tonight[0]?.put_out ?? "", "In de overige maanden om 7.30 uur")
+      assert.deepStrictEqual(bins.put_out_tomorrow, [])
       // The API's window runs into January 2028; Kliko shows 2027 to its end, and no further.
       const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
         calendar_known_until: string | null
