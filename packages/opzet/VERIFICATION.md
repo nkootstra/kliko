@@ -167,7 +167,8 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Status | Deployments |
 | --- | --- |
 | Verified active, serving | 25 (91 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
-| Active, 2027 not yet published (registered, serving nothing) | 3: gad (7 municipalities), venray, waalre |
+| Active, 2027 not yet published (registered, serving nothing) | 2: gad (7 municipalities), waalre |
+| Active, 2027 published for only some addresses (registered, serving nothing) | 1: venray |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
 
@@ -183,7 +184,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Middelburg | 0687 | middelburgvlissingen | 2027 not published. |
 | Wijk bij Duurstede | 0352 | prezero | 2027 not published. |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
-| Venray | 0984 | venray | 2027 not published. |
+| Venray | 0984 | venray | 2027 published for only some addresses (see below). |
 | Waalre | 0866 | waalre | 2027 not published. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (Vlissingen and Schouwen-Duiveland are served there). |
@@ -333,3 +334,17 @@ Checked on 14 December 2026 (counts only):
 | `KLIKO_LIVE_SAMPLES=30`, no edit | 30 | 25 | 0 | 5 | passed |
 
 Every run: 0 elsewhere, 0 failed, 0 unmapped streams, and every home with the same days as RWM publishes; the last regular pickup falls between 21 and 30 December 2027. The rule was broken once to see it fail: forcing two homes without 2027 into the recheck failed Stein ("fail: next year is published for nearly every home"), and forcing one into Zandvoort's first sample (Spaarnelanden) failed it at once on the strict rule.
+
+## Venray, rechecked 14 December 2026
+
+Venray (0984) was left out because the municipality had not published its 2027 calendar. On 14 December 2026 it has, for most addresses but not every one. Random PDOK addresses, picked at run time, asked at Venray's deployment (counts only):
+
+| Run | Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Candidate survey (`KLIKO_LIVE_CANDIDATES=venray:0984`, `KLIKO_LIVE_SAMPLES=30`) | 29 | 23 | 0 | 6 | 0 | 0 | 0 | 0 | 29 of 29 |
+| Full-stack served test (Venray moved to `served` locally, `KLIKO_LIVE_SAMPLES=30`) | 30 | 25 | 1 | 4 | 0 | 0 | 0 | 0 | 30 of 30 |
+
+The served test failed: one home's last regular pickup was 19 December 2026. A count of 60 more random addresses read straight from the API (town names and stream titles only) found 55 with a calendar: 53 with pickups after January 2027 and 2 whose only dated stream, "Oud papier & karton", stops in 2026 (one in Oirlo, one in Leunen); 3 had no calendar. Across the three runs 3 of 104 homes with a calendar lack 2027, the same pattern as Stein's paper-only gap at RWM.
+
+Every Opzet deployment except RWM allows no such home, so Venray stays left out, now as published for only some addresses. Serving it with the 1 in 30 tolerance would be the owner's decision. Last regular pickup listed: 27 to 31 December 2027 for the homes that have 2027.
+

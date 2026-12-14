@@ -341,7 +341,8 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     served: [],
     excluded: [{
       municipality: m("0984", "Venray"),
-      reason: notPublished("The municipality of Venray", "https://afvalkalender.venray.nl")
+      reason:
+        "The municipality of Venray has published the 2027 Venray calendar for only some addresses in its API (checked 2026-12-14). See https://afvalkalender.venray.nl."
     }]
   }),
   own({

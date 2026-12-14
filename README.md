@@ -335,7 +335,7 @@ Left out, though the collector uses the same system:
 | Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
-| Venray | [Gemeente Venray](https://afvalkalender.venray.nl) | The municipality of Venray has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.venray.nl. |
+| Venray | [Gemeente Venray](https://afvalkalender.venray.nl) | The municipality of Venray has published the 2027 Venray calendar for only some addresses in its API (checked 2026-12-14). See https://afvalkalender.venray.nl. |
 | Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | The municipality of Waalre has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.waalre.nl. |
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar; ACV collects from 1 January 2027 and has not published its calendar yet (checked 2026-12-12). See https://www.wijkbijduurstede.nl/afval/afvalwijzer. |
@@ -742,7 +742,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Ten platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn and Irado are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst, Venray, Waalre and others; see [Coverage](#coverage)).
+- **Ten platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn and Irado are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst, Waalre and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
