@@ -27,7 +27,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import { collectors, collectorsFor, Deployment, Opzet } from "../src/index.ts"
+import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, windowOf } from "./liveStart.ts"
 
 const http = FetchHttpClient.layer
@@ -294,8 +294,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
           if (streams.length === 0) return "absent"
           const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
           if (Arr.some(entries, (e) => Arr.some(streams, (st) => st.id === e.afvalstroom_id))) return "dated"
+          // The note must be for this stream's own type (paper for Best's paper), not any not-published type.
+          const types = Arr.map(
+            Arr.getSomes(Arr.map(streams, (st) =>
+              OpzetPickupType.fromStream({ id: st.id, title: st.title ?? "", icon: st.icon ?? null }, deployment.icons, deployment.titles))),
+            PickupType.key
+          )
           const notes = yield* calendar.unresolved(at)
-          return Arr.some(notes, (n) => n.reason === "not_published") ? "noted" : "missing"
+          return Arr.some(notes, (n) => n.reason === "not_published" && Arr.contains(types, PickupType.key(n.type))) ? "noted" : "missing"
         }).pipe(Effect.catch(() => Effect.succeed("notAnswered"))))
       const n = (outcome: string) => Arr.filter(outcomes, (o) => o === outcome).length
       const tally = {

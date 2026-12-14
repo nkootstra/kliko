@@ -91,6 +91,11 @@ export type Gap = Data.TaggedEnum<{
     readonly collector: string
     /** Who collects until then, when the registry names it. */
     readonly previous?: PreviousCollector | undefined
+    /**
+     * The collector in Kliko that handed the municipality over the day before (a past switch), and whether only
+     * the calendar moved then (`sameCollector` on its handover).
+     */
+    readonly handedOverBy?: { readonly collector: string; readonly sameCollector?: true } | undefined
   }
   AfterLastDay: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
   NotFoundAtNext: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
@@ -622,6 +627,16 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       ? Effect.fail(new InvalidParameters({ message: `The range may span at most ${MAX_PICKUPS_RANGE_DAYS} days` }))
       : Effect.succeed(range)
 
+  /** The collector in Kliko that hands a municipality over the day before a first day, as `BeforeStart` names it. */
+  const handedOverBy = (municipality: Municipality, firstDay: PlainDate.PlainDate) =>
+    Arr.findFirst(collectors, (c) =>
+      Option.map(
+        Arr.findFirst(c.coverage.handovers ?? [], (h) =>
+          h.municipality.code === municipality.code && h.lastDay === PlainDate.addDays(firstDay, -1)),
+        (h): { readonly collector: string; readonly sameCollector?: true } =>
+          h.sameCollector === true ? { collector: c.name, sameCollector: true } : { collector: c.name }
+      ))
+
   /** The collector's start in the located municipality: pending, or already passed (a past question before it). */
   const startOf = (at: Located) =>
     Effect.map(byId(at.collector.id), (collector) =>
@@ -673,11 +688,13 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       Nobody: ({ days }) =>
         Effect.map(startOf(q.at), (start) => {
           if (Option.isSome(start) && days.from < start.value.firstDay) {
+            const by = handedOverBy(q.at.municipality, start.value.firstDay)
             return missing(Gap.BeforeStart({
               days,
               firstDay: start.value.firstDay,
               collector: q.at.collector.name,
-              ...(start.value.previous === undefined ? {} : { previous: start.value.previous })
+              ...(start.value.previous === undefined ? {} : { previous: start.value.previous }),
+              ...Option.match(by, { onNone: () => ({}), onSome: (handedOverBy) => ({ handedOverBy }) })
             }))
           }
           const handover = q.at.handover

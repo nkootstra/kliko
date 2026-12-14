@@ -83,13 +83,12 @@ export const toSchedules = (
     type: Arr.headNonEmpty(group).type,
     dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
   }))
-  // Listed, not dated yet: no day in any year fetched (not only the range), and no type already shown.
-  const notYet = Arr.filter(streams, (stream) =>
-    Arr.contains(undated, (stream.icon ?? "").trim().toLowerCase()) &&
-    !Arr.some(entries, (entry) => entry.streamId === stream.id))
+  // Listed, not dated yet: no day in any year fetched (not only the range) for any stream of its type.
+  const datedTypes = Arr.map(Arr.getSomes(Arr.map(entries, (entry) => typeOf(entry.streamId))), PickupType.key)
+  const notYet = Arr.filter(streams, (stream) => Arr.contains(undated, (stream.icon ?? "").trim().toLowerCase()))
   const unresolved = Arr.getSomes(Arr.map(notYet, (stream) => OpzetPickupType.fromStream(stream, icons, titles)))
   const pending = Arr.dedupeWith(
-    Arr.filter(unresolved, (type) => !Record.has(byType, PickupType.key(type))),
+    Arr.filter(unresolved, (type) => !Arr.contains(datedTypes, PickupType.key(type))),
     (a: PickupType.PickupType, b: PickupType.PickupType) => PickupType.key(a) === PickupType.key(b)
   )
   return Arr.sort(

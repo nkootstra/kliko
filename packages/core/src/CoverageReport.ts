@@ -34,7 +34,13 @@ export interface Entry {
    */
   readonly upcoming?: ReadonlyArray<Upcoming> | undefined
   /** Served municipalities this collector hands over on a known date: shown as served "until" then. */
-  readonly handovers?: ReadonlyArray<{ readonly municipality: Municipality; readonly lastDay: string; readonly to: string }> | undefined
+  readonly handovers?: ReadonlyArray<{
+    readonly municipality: Municipality
+    readonly lastDay: string
+    readonly to: string
+    /** Only the calendar moves to `to`'s; the collector stays. */
+    readonly sameCollector?: boolean | undefined
+  }> | undefined
   /** Served municipalities this collector starts serving on a known date: shown as served "from" then. */
   readonly starts?: ReadonlyArray<{
     readonly municipality: Municipality
@@ -89,7 +95,10 @@ const untilOf = (row: Row): string => {
           : `from ${s.firstDay}; ${s.previous.calendar ?? s.previous.collector} until then`
       ]
     }),
-    ...Option.match(handover, { onNone: () => [], onSome: (h) => [`until ${h.lastDay}, then ${h.to}`] })
+    ...Option.match(handover, {
+      onNone: () => [],
+      onSome: (h) => [h.sameCollector === true ? `until ${h.lastDay}; only the calendar moves, to ${h.to}'s own` : `until ${h.lastDay}, then ${h.to}`]
+    })
   ]
   return Arr.isReadonlyArrayNonEmpty(parts) ? ` (${Arr.join(parts, "; ")})` : ""
 }

@@ -36,7 +36,7 @@ export const Handover = Schema.Struct({
   /** Who collects from the day after. */
   to: Schema.NonEmptyString,
   /** The same collector goes on: only its calendar moves to `to`'s host (see `Collector.Handover` in the core). */
-  sameCollector: Schema.optionalKey(Schema.Boolean)
+  sameCollector: Schema.optionalKey(Schema.Literal(true))
 })
 export interface Handover extends Schema.Schema.Type<typeof Handover> {}
 

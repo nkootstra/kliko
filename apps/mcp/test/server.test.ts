@@ -1001,6 +1001,14 @@ describe("MCP server", () => {
         assert.strictEqual(next.next?.date, "2027-01-01")
         assert.isUndefined(next.collector_change)
         assert.strictEqual(body(yield* call(after, "lookup_address", middelburg)).address?.collector, "Gemeente Middelburg")
+        // A second after midnight, a day before the switch: only the calendar moved, and the old one holds the day.
+        yield* at("2026-12-31T23:00:01Z")
+        const past = yield* call(yield* connect(yield* serve()), "get_pickups_on_date", { ...middelburg, date: "2026-12-30" })
+        assert.isTrue(past.isError ?? false, "a day before the first is never answered as no pickups")
+        assert.include(text(past), "Gemeente Middelburg moves its calendar on 2027-01-01, and Kliko reads the new one from then")
+        assert.include(text(past), "Before then the days were in Gemeenten Middelburg en Vlissingen's calendar")
+        assert.notInclude(text(past), "collects here from")
+        assert.notInclude(text(past), "current collector")
       }).pipe(Effect.scoped))
 
     it.effect("Best: its own host's days from 1 January, Best's 2026 calendar on MijnAfvalwijzer named for the days before", () =>
