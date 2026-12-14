@@ -27,7 +27,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, RegisterResponse } from "../schemas/Wire.ts"
 
@@ -105,24 +105,23 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
     operation: string,
     send: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError | HttpBody.HttpBodyError>,
     read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, UpstreamError>
-  ): Effect.Effect<A, UpstreamError> => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return send.pipe(
-      Effect.catchTags({
-        HttpClientError: (error) => Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag })),
+  ): Effect.Effect<A, UpstreamError> =>
+    Upstream.send(
+      send.pipe(
         // The SDK's own body (postcode and number) could not be encoded: never sent, nothing to retry.
-        HttpBodyError: () => Effect.fail(new UpstreamDecodeError({ operation, issue: "the request body could not be encoded" }))
-      }),
-      Effect.flatMap(read),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) =>
-        Effect.logDebug("circulus request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))
+        Effect.catchTag("HttpBodyError", () =>
+          Effect.fail(new UpstreamDecodeError({ operation, issue: "the request body could not be encoded" })))
       ),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`Circulus.http.${operation}`)
+      read,
+      {
+        operation,
+        timeout: options.requestTimeout,
+        policy,
+        retryable: isRetryable,
+        log: "circulus request failed",
+        span: `Circulus.http.${operation}`
+      }
     )
-  }
   return Effect.map(Ref.make<ReadonlyArray<Cookies.Cookie>>([]), (jar): Session => {
     const http = base.pipe(HttpClient.withCookiesRef(jar))
     return {

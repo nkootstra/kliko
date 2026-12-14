@@ -21,7 +21,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { BASE_PATH, HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type Entry, entriesOf, PickupsResponse } from "../schemas/Wire.ts"
 
@@ -80,17 +80,13 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
     host: `${HOST}${BASE_PATH}`,
     headers: { "User-Agent": options.userAgent, Accept: "application/json" }
   })
-  return (operation, key) => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return api.get("/location/address/calendar/pickups", { urlParams: paramsOf(key) }).pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) => Effect.logDebug("irado request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`Irado.http.${operation}`)
-    )
-  }
+  return (operation, key) =>
+    Upstream.send(api.get("/location/address/calendar/pickups", { urlParams: paramsOf(key) }), answer(operation), {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "irado request failed",
+      span: `Irado.http.${operation}`
+    })
 }

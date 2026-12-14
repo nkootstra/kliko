@@ -112,22 +112,16 @@ export const makeReader = (client: HttpClient.HttpClient, options: Options, poli
     headers: { "User-Agent": options.userAgent, Accept: "text/html" }
   })
   const operation = "page"
-  const timedOut = () =>
-    new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
   // Retried, as one attempt: getting an understood response and reading its
   // body. Not retried: decoding it, which gives the same answer twice.
   const attempt = (path: string): Effect.Effect<Fetched, UpstreamError> =>
-    site.get(path).pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(accept(operation)),
-      Effect.flatMap(fetched(operation, options.maxBytes)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) =>
-        Effect.logDebug("mijnafvalwijzer page request failed").pipe(Effect.annotateLogs({ error: error._tag }))
-      ),
-      Effect.retry({ schedule: policy, while: isRetryable })
-    )
+    Upstream.send(site.get(path), (response) => Effect.flatMap(accept(operation)(response), fetched(operation, options.maxBytes)), {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "mijnafvalwijzer page request failed"
+    })
   return (path) =>
     attempt(path).pipe(
       Effect.flatMap(Fetched.$match({

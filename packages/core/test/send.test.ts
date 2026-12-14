@@ -1,0 +1,237 @@
+/**
+ * `Upstream.send`, the request pipeline every SDK shares: transport failures
+ * typed, a timeout per attempt, transient failures retried by the SDK's
+ * policy; and the shared pieces around it (`makePolicy`, `toUnavailable`,
+ * `clientConfig`, `makeRetry`).
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as ConfigProvider from "effect/ConfigProvider"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as HttpClientError from "effect/http/HttpClientError"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
+import { Upstream } from "../src/index.ts"
+
+const request = HttpClientRequest.get("https://upstream.test/calendar")
+
+type Reply = { readonly status: number; readonly retryAfter?: string } | "network" | "hang"
+
+/** A request that answers each attempt with the next reply (the last one repeats), counting attempts. */
+const scripted = (replies: ReadonlyArray<Reply>, attempts: Ref.Ref<number>) =>
+  Ref.getAndUpdate(attempts, (n) => n + 1).pipe(
+    Effect.flatMap((n) => {
+      const reply = replies[Math.min(n, replies.length - 1)] ?? "hang"
+      if (reply === "hang") return Effect.never
+      if (reply === "network") {
+        return Effect.fail(
+          new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({ request, description: "connection reset" })
+          })
+        )
+      }
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response("ok", {
+            status: reply.status,
+            headers: reply.retryAfter === undefined ? {} : { "retry-after": reply.retryAfter }
+          })
+        )
+      )
+    })
+  )
+
+/** An SDK's `read`: 200 is the body, anything else the shared HTTP error. */
+const read = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, Upstream.UpstreamError> =>
+  response.status === 200
+    ? Upstream.readText("calendar", response)
+    : Effect.flatMap(Upstream.httpError("calendar", response), Effect.fail)
+
+const options = {
+  operation: "calendar",
+  timeout: Duration.seconds(10),
+  policy: Upstream.defaultPolicy,
+  retryable: Upstream.isRetryable,
+  log: "test request failed",
+  span: "Test.http.calendar"
+}
+
+/** Runs `send` over the replies, with time moved far enough for every retry and timeout. */
+const run = (replies: ReadonlyArray<Reply>, policy: Upstream.Policy = Upstream.defaultPolicy) =>
+  Effect.gen(function*() {
+    const attempts = yield* Ref.make(0)
+    const fiber = yield* Upstream.send(scripted(replies, attempts), read, { ...options, policy }).pipe(
+      Effect.result,
+      Effect.forkChild
+    )
+    yield* TestClock.adjust("2 minutes")
+    const result = yield* Fiber.join(fiber)
+    return { result, attempts: yield* Ref.get(attempts) }
+  })
+
+describe("Upstream.send", () => {
+  it.effect("answers with what read makes of the response, in one attempt", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run([{ status: 200 }])
+      assert.strictEqual(result._tag, "Success")
+      if (result._tag === "Success") assert.strictEqual(result.success, "ok")
+      assert.strictEqual(attempts, 1)
+    }))
+
+  it.effect("a transport failure is a network TransportError, retried three times", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run(["network"])
+      assert.strictEqual(result._tag, "Failure")
+      if (result._tag === "Failure") {
+        assert.deepStrictEqual(
+          result.failure,
+          new Upstream.TransportError({ operation: "calendar", reason: "network", detail: "TransportError" })
+        )
+      }
+      assert.strictEqual(attempts, 4)
+    }))
+
+  it.effect("an attempt past the timeout is a timeout TransportError naming it", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run(["hang"], Upstream.noRetries)
+      assert.strictEqual(result._tag, "Failure")
+      if (result._tag === "Failure") {
+        assert.deepStrictEqual(
+          result.failure,
+          new Upstream.TransportError({
+            operation: "calendar",
+            reason: "timeout",
+            detail: `no response within ${Duration.seconds(10).toString()}`
+          })
+        )
+      }
+      assert.strictEqual(attempts, 1)
+    }))
+
+  it.effect("each attempt gets its own timeout, and a later answer wins", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run(["hang", "hang", { status: 200 }])
+      assert.strictEqual(result._tag, "Success")
+      assert.strictEqual(attempts, 3)
+    }))
+
+  it.effect("a transient status is retried until it answers", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run([{ status: 503 }, { status: 502 }, { status: 200 }])
+      assert.strictEqual(result._tag, "Success")
+      assert.strictEqual(attempts, 3)
+    }))
+
+  it.effect("an answer that is not transient is never retried", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run([{ status: 404 }])
+      assert.strictEqual(result._tag, "Failure")
+      if (result._tag === "Failure") assert.strictEqual(result.failure._tag, "UpstreamHttpError")
+      assert.strictEqual(attempts, 1)
+    }))
+
+  it.effect("a Retry-After past the maximum is not waited for", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run([{ status: 429, retryAfter: "60" }, { status: 200 }])
+      assert.strictEqual(result._tag, "Failure")
+      assert.strictEqual(attempts, 1)
+    }))
+
+  it.effect("a Retry-After within the maximum is waited for, then retried", () =>
+    Effect.gen(function*() {
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Upstream.send(scripted([{ status: 429, retryAfter: "3" }, { status: 200 }], attempts), read, options)
+        .pipe(Effect.forkChild)
+      yield* TestClock.adjust("2999 millis")
+      assert.strictEqual(yield* Ref.get(attempts), 1)
+      yield* TestClock.adjust("1 millis")
+      assert.strictEqual(yield* Fiber.join(fiber), "ok")
+      assert.strictEqual(yield* Ref.get(attempts), 2)
+    }))
+
+  it.effect("the SDK's own retryable decides, and its own failures from request pass through", () =>
+    Effect.gen(function*() {
+      class Refused extends Schema.TaggedError<Refused>()("Refused", {}) {}
+      const attempts = yield* Ref.make(0)
+      const error = yield* Upstream.send(
+        Ref.update(attempts, (n) => n + 1).pipe(Effect.flatMap(() => Effect.fail(new Refused()))),
+        (_: HttpClientResponse.HttpClientResponse) => Effect.fail(new Refused()),
+        { ...options, policy: Upstream.noRetries, retryable: () => true }
+      ).pipe(Effect.flip)
+      assert.strictEqual(error._tag, "Refused")
+      // no retries under noRetries even though retryable says yes
+      assert.strictEqual(yield* Ref.get(attempts), 1)
+      const retried = yield* Ref.make(0)
+      yield* Upstream.send(
+        Ref.update(retried, (n) => n + 1).pipe(Effect.flatMap(() => Effect.fail(new Refused()))),
+        (_: HttpClientResponse.HttpClientResponse) => Effect.fail(new Refused()),
+        { ...options, policy: Upstream.makePolicy(() => Option.none()), retryable: () => false }
+      ).pipe(Effect.flip)
+      assert.strictEqual(yield* Ref.get(retried), 1)
+    }))
+})
+
+describe("Upstream.makePolicy", () => {
+  it.effect("waits as long as the SDK's own reading of its failure asks", () =>
+    Effect.gen(function*() {
+      class Busy extends Schema.TaggedError<Busy>()("Busy", { seconds: Schema.Number }) {}
+      const policy = Upstream.makePolicy((error: Busy) => Option.some(Duration.seconds(error.seconds)))
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Ref.getAndUpdate(attempts, (n) => n + 1).pipe(
+        Effect.flatMap((n) => n === 0 ? Effect.fail(new Busy({ seconds: 2 })) : Effect.succeed("ok")),
+        Effect.retry(policy),
+        Effect.forkChild
+      )
+      yield* TestClock.adjust("1999 millis")
+      assert.strictEqual(yield* Ref.get(attempts), 1)
+      yield* TestClock.adjust("1 millis")
+      assert.strictEqual(yield* Fiber.join(fiber), "ok")
+    }))
+})
+
+describe("Upstream.toUnavailable", () => {
+  it.effect("names the operation and the failure, transient as isTransient says", () =>
+    Effect.sync(() => {
+      const network = Upstream.toUnavailable("Test", new Upstream.TransportError({ operation: "x", reason: "timeout", detail: "d" }))
+      assert.deepStrictEqual([network.collector, network.transient, network.detail], ["Test", true, "x: timeout"])
+      const http = Upstream.toUnavailable("Test", new Upstream.UpstreamHttpError({ operation: "x", status: 404, retryAfterSeconds: null }))
+      assert.deepStrictEqual([http.transient, http.detail], [false, "x: HTTP 404"])
+      const decode = new Upstream.UpstreamDecodeError({ operation: "x", issue: "secret" })
+      assert.strictEqual(Upstream.toUnavailable("Test", decode).detail, "x: unreadable response")
+      assert.strictEqual(Upstream.toUnavailable("Test", decode, "unreadable page").detail, "x: unreadable page")
+    }))
+})
+
+describe("Upstream.clientConfig and makeRetry", () => {
+  const defaults = { userAgent: "kliko-test/0", requestTimeout: Duration.seconds(10) }
+
+  it.effect("reads <PREFIX>_USER_AGENT and <PREFIX>_REQUEST_TIMEOUT, else the defaults", () =>
+    Effect.gen(function*() {
+      const read = (env: Record<string, string>) =>
+        Effect.gen(function*() {
+          return yield* Upstream.clientConfig("TEST", defaults)
+        }).pipe(
+          Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(env))
+        )
+      assert.deepStrictEqual(yield* read({}), defaults)
+      const set = yield* read({ TEST_USER_AGENT: "other", TEST_REQUEST_TIMEOUT: "3 seconds" })
+      assert.strictEqual(set.userAgent, "other")
+      assert.isTrue(Duration.equals(set.requestTimeout, Duration.seconds(3)))
+      assert.strictEqual((yield* Effect.flip(read({ TEST_REQUEST_TIMEOUT: "soon" })))._tag, "ConfigError")
+    }))
+
+  it.effect("the retry reference defaults to its policy, and its layer replaces it", () =>
+    Effect.gen(function*() {
+      const { layer, Retry } = Upstream.makeRetry("@kliko/test/Retry", Upstream.defaultPolicy)
+      assert.strictEqual(yield* Retry, Upstream.defaultPolicy)
+      const replaced = yield* Effect.provide(Effect.service(Retry), layer(Upstream.noRetries) satisfies Layer.Layer<never>)
+      assert.strictEqual(replaced, Upstream.noRetries)
+    }))
+})

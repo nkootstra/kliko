@@ -2,6 +2,7 @@
  * How the SDK talks to MijnAfvalwijzer. The host is fixed (see `HOST`); only
  * the user agent, the timeout and the most it reads of a page can change.
  */
+import { Upstream } from "@kliko/core"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -24,11 +25,7 @@ export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
  */
 export const DEFAULT_MAX_BYTES = 2_000_000
 
-export interface Options {
-  /** Sent on every request, so MijnAfvalwijzer can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
+export interface Options extends Upstream.ClientOptions {
   /** See {@link DEFAULT_MAX_BYTES}. */
   readonly maxBytes: number
 }
@@ -56,12 +53,7 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<MijnAfvalwijz
 export const layerConfig: Layer.Layer<MijnAfvalwijzerConfig, Config.ConfigError> = Layer.effect(
   MijnAfvalwijzerConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("MIJNAFVALWIJZER_USER_AGENT").pipe(
-      Config.withDefault(DEFAULT_USER_AGENT)
-    )
-    const requestTimeout = yield* Config.Duration("MIJNAFVALWIJZER_REQUEST_TIMEOUT").pipe(
-      Config.withDefault(DEFAULT_REQUEST_TIMEOUT)
-    )
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("MIJNAFVALWIJZER", defaults)
     return MijnAfvalwijzerConfig.of({ userAgent, requestTimeout, maxBytes: DEFAULT_MAX_BYTES })
   })
 )

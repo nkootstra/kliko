@@ -10,16 +10,10 @@
  * ```
  */
 import { Upstream } from "@kliko/core"
-import * as Context from "effect/Context"
-import * as Layer from "effect/Layer"
 
 export type Policy = Upstream.Policy
 
 export const { defaultPolicy, noRetries } = Upstream
 
-export const Retry = Context.Reference<Policy>("@kliko/rova/Retry", {
-  defaultValue: () => defaultPolicy
-})
-
-/** Replaces the retry policy for everything below it. */
-export const layer = (policy: Policy): Layer.Layer<never> => Layer.succeed(Retry, policy)
+/** The policy, read when the SDK's layer is built, and `layer`, which replaces it for everything below it. */
+export const { layer, Retry } = Upstream.makeRetry("@kliko/rova/Retry", defaultPolicy)

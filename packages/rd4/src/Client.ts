@@ -3,18 +3,17 @@
  * and `collectors`, one `WasteCollector` per registry entry (Rd4, Gemeente
  * Maastricht, Geul en Maas) for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Address, Collector, type CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, Rd4Config } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import { type UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
@@ -79,15 +78,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
  * reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: isTransient(error),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`
-    })
-  })
+  Upstream.toUnavailable(collector, error)
 
 /**
  * A registry entry as a `WasteCollector`. Rd4's answer names no

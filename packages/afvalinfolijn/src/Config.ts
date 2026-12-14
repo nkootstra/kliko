@@ -2,6 +2,7 @@
  * How the SDK talks to Afvalinfolijn. The host is fixed (see `HOST`); only the
  * user agent and the timeout can change.
  */
+import { Upstream } from "@kliko/core"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -17,12 +18,7 @@ export const HOST = "https://api.afvalinfolijn.nl"
 export const DEFAULT_USER_AGENT = `kliko-afvalinfolijn/${VERSION} (+https://github.com/nkootstra/kliko)`
 export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
 
-export interface Options {
-  /** Sent on every request, so GSD can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
-}
+export type Options = Upstream.ClientOptions
 
 export const defaults: Options = {
   userAgent: DEFAULT_USER_AGENT,
@@ -45,8 +41,7 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<Afvalinfolijn
 export const layerConfig: Layer.Layer<AfvalinfolijnConfig, Config.ConfigError> = Layer.effect(
   AfvalinfolijnConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("AFVALINFOLIJN_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("AFVALINFOLIJN_REQUEST_TIMEOUT").pipe(Config.withDefault(DEFAULT_REQUEST_TIMEOUT))
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("AFVALINFOLIJN", defaults)
     return AfvalinfolijnConfig.of({ userAgent, requestTimeout })
   })
 )

@@ -11,6 +11,7 @@
  * blank or missing key must never be sent. Apply for a key at
  * https://keys.api.data.amsterdam.nl/clients/v1/register/.
  */
+import { Upstream } from "@kliko/core"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -31,11 +32,7 @@ export const TABLE = "/v1/afvalwijzer/afvalwijzer/"
 export const DEFAULT_USER_AGENT = `kliko-amsterdam/${VERSION} (+https://github.com/nkootstra/kliko)`
 export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
 
-export interface Options {
-  /** Sent on every request, so Amsterdam can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
+export interface Options extends Upstream.ClientOptions {
   /** Sent as `X-Api-Key` when present; never logged. */
   readonly apiKey: Option.Option<Redacted.Redacted<string>>
 }
@@ -73,10 +70,7 @@ export const apiKey: Config.Config<Option.Option<Redacted.Redacted<string>>> = C
 export const layerConfig: Layer.Layer<AmsterdamConfig, Config.ConfigError> = Layer.effect(
   AmsterdamConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("AMSTERDAM_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("AMSTERDAM_REQUEST_TIMEOUT").pipe(
-      Config.withDefault(DEFAULT_REQUEST_TIMEOUT)
-    )
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("AMSTERDAM", defaults)
     return AmsterdamConfig.of({ userAgent, requestTimeout, apiKey: yield* apiKey })
   })
 )
