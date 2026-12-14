@@ -92,6 +92,8 @@ const Live = Calendar.layer(Ximmio.collectors).pipe(
 - **Outages:** when a collector fails with a transient `CollectorUnavailable`, an expired entry is served for up to 7 more days. Answers like "not found", and failures that aren't transient, are never covered up.
 - **Privacy:** nothing readable is stored. Keys are `kliko:v3:` plus `HMAC-SHA256(secret, …)`, so a key doesn't reveal a postcode. A plain hash would not be enough, because there are only a few million postcode and number pairs to try. Values are AES-256-GCM encrypted, with the stored key as associated data, so an entry copied to another key doesn't open. Rotating the secret turns every entry into a miss.
 - **Failures:** the cache never fails a question. Store errors and unreadable entries count as misses.
+- **One request, one read:** inside `ResponseCache.perRequest(effect)`, each schedule window is read from the store (or fetched) once, and every question in `effect` about that address is answered from it. Nothing is kept after `effect` ends, so the next request judges freshness against the store again. Outside `perRequest` every question reads the store. The MCP server opens one per tool call.
+- **Writes:** the `defer` option decides how a write runs. By default it runs inline; the Worker hands it to `Cloudflare.waitUntil`, so the answer does not wait for KV. A write never fails a question either way.
 
 These lifetimes are assumptions, not provider guarantees: collectors publish a year at a time and announce holiday shifts weeks ahead. All of them can be changed through the layer options.
 
