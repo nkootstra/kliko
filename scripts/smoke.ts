@@ -28,7 +28,8 @@ const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0200", "Circulus"],
   ["0363", "Amsterdam"],
   ["0935", "Rd4"],
-  ["0794", "DeAfvalApp"]
+  ["0794", "DeAfvalApp"],
+  ["0826", "Afvalinfolijn"]
 ]
 
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
