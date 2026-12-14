@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
@@ -119,6 +119,7 @@ graph LR
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK keeps them, because its postcode is a `Redacted` URL parameter, which Effect redacts in span attributes. |
+| Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
 | Provider session state | Circulus only: one cookie jar per lookup, never shared, stored or logged. |
 | Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. The owner token and cache secret never leave the Worker. |
 
@@ -137,6 +138,7 @@ Each collector checks addresses its own way:
 |---|---|
 | Ximmio, Opzet, ROVA, Circulus, MijnAfvalwijzer, Amsterdam | The upstream itself says whether it knows the address. The SDK keeps only the units that match. |
 | Rd4 | The current year's calendar is the check. A 422 "no such address" means not found. Rd4 gives no street or town, so those stay blank. |
+| Afvalinfolijn | Upstream returns only rows that match the unit asked for. The SDK still keeps only a row whose postcode, number, letter and addition all equal the request, and one in the collector's own GSD municipality; anything else is "not found" or an upstream error. |
 | DeAfvalApp | Upstream answers an unknown address with an empty body. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only). A unit with no days while its bare number has days is "not found". |
 
 `Collector.selectAddress` is the last guard, shared by every collector:
@@ -193,7 +195,7 @@ graph LR
 
 ## The calendar's limits
 
-- **`calendar_known_until`.** This is the last pickup date within the next 366 days, over the types that have dates. It says nothing about a type listed under `unresolved_schedules`. A handover's last day cuts it: when the collector publishes past its last day, it is that last day. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
+- **`calendar_known_until`.** This is the last pickup date within the next 366 days, over the types that have dates. It says nothing about a type listed under `unresolved_schedules`. A handover's last day cuts it: when the collector publishes past its last day, it is that last day. DeAfvalApp and Afvalinfolijn also cut at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
 - **Unpublished periods.** Kliko never says "no collection" for a period it cannot see, and every tool returns `calendar_known_until`.
 - **Undatable streams.** A collector can return a `PickupSchedule` with `unresolved` set (`start_date_unknown` or `rule_not_understood`) and no dates: the collection exists, its days are unknown.
   - `flatten` drops its dates whatever they are, so it never becomes a pickup, a next pickup, a day's collection or a bin to put out, and never moves `calendar_known_until`.
@@ -206,7 +208,7 @@ graph LR
 `PutOut { from: EveningBefore | SameDay, instruction, earliest? }` comes only from what a collector publishes:
 
 - **Amsterdam** gives a rule per row.
-- **Rd4 and DeAfvalApp** have rules recorded by hand in their registries.
+- **Rd4, DeAfvalApp and Afvalinfolijn** have rules recorded by hand in their registries.
 - **`earliest`** (`HH:MM`, Amsterdam time) is recorded only where the collector's text states one time for everyone. A registry test pins each `earliest` to that text.
 - **Without a rule,** a collection still counts as "out the evening before", as residents expect. `get_bins_to_put_out` says that the collector states no time (the owner's decision).
 - **`put_out_from` and `not_before_now`.** When an earliest time is known, the pickup carries `put_out_from`. Before that hour it also carries `not_before_now: true`, so the model says "from 22:00", not "now".
@@ -257,6 +259,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 | A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before. From the day after the first day, the nightly check fails with "due": remove the `starts` entry and the previous collector's served municipality and handover, and run `bun run coverage` |
 | Gennep moves from Remondis (outside Kliko) to Dar on 2027-01-01 | `packages/opzet/src/Deployment.ts` Dar's `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
+| Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
 | Amsterdam planned-runs table | live test | when it has rows |

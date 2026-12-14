@@ -703,6 +703,53 @@ describe("MCP server", () => {
       assert.include(text(maashorst), "Gemeente Maashorst collects in Maashorst, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
+  it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out on the day itself", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-12T18:00:00Z") // Tuesday 19:00 in Bergen (L); GFT+E is collected Wednesday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0015ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string }
+      }).address
+      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0015ZZ Testdorp", "Gemeente Bergen (L)"])
+      assert.include(found.source ?? "", "Afvalinfolijn")
+      assert.include(found.source ?? "", "GSD ICT-Services")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<unknown>
+        put_out_tomorrow: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "In de overige maanden om 7.30 uur")
+      // The API's window runs into January 2028; Kliko shows 2027 to its end, and no further.
+      const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.isTrue((calendar.calendar_known_until ?? "").startsWith("2027-12"), calendar.calendar_known_until ?? "")
+      // Paper ended with 2026: no paper in 2027.
+      const paper = (yield* call(client, "get_next_pickup", { ...address, type: "PAPER" })).structuredContent as { next: unknown }
+      assert.isNull(paper.next)
+      // 3 is known, its unit 3B is not: "not found", never the bare number's calendar.
+      assert.isNotTrue((yield* call(client, "lookup_address", { postcode: "0015ZZ", house_number: 3 })).isError)
+      assert.isTrue((yield* call(client, "lookup_address", { postcode: "0015ZZ", house_number: 3, house_letter: "B" })).isError)
+    }).pipe(Effect.scoped))
+
+  it.effect("answers for an Oosterhout home on Afvalinzicht, with no put-out rule of its own", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T18:00:00Z") // Monday 19:00 in Oosterhout; GFT is collected Tuesday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0016ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string }
+      }).address
+      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0016ZZ Testdorp", "Gemeente Oosterhout"])
+      assert.include(found.source ?? "", "Afvalinzicht")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => [p.type, p.put_out]), [["GREEN", "The collector states no time; usually the evening before."]])
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")

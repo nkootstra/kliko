@@ -12,6 +12,7 @@ updates:
       - "/packages/amsterdam"
       - "/packages/rd4"
       - "/packages/deafvalapp"
+      - "/packages/afvalinfolijn"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

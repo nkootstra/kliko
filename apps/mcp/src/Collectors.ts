@@ -4,6 +4,7 @@
  * serving it, so adding a platform is one more entry here; the MCP tools
  * never learn which platform answered.
  */
+import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
 import { Collector } from "@kliko/core"
@@ -31,6 +32,7 @@ type Sdks =
   | Amsterdam.Amsterdam
   | Rd4.Rd4
   | DeAfvalApp.DeAfvalApp
+  | Afvalinfolijn.Afvalinfolijn
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -56,7 +58,8 @@ export const enabled = (
       Effect.map(Circulus.collectors, tagged("circulus")),
       Effect.map(Amsterdam.collectors, tagged("amsterdam")),
       Effect.map(Rd4.collectors, tagged("rd4")),
-      Effect.map(DeAfvalApp.collectors, tagged("deafvalapp"))
+      Effect.map(DeAfvalApp.collectors, tagged("deafvalapp")),
+      Effect.map(Afvalinfolijn.collectors, tagged("afvalinfolijn"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -82,7 +85,8 @@ export const sdks: Layer.Layer<
   | Circulus.Circulus
   | Amsterdam.Amsterdam
   | Rd4.Rd4
-  | DeAfvalApp.DeAfvalApp,
+  | DeAfvalApp.DeAfvalApp
+  | Afvalinfolijn.Afvalinfolijn,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -93,5 +97,6 @@ export const sdks: Layer.Layer<
   Circulus.Circulus.layer,
   Amsterdam.Amsterdam.layer,
   Rd4.Rd4.layer,
-  DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()))
+  DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  Afvalinfolijn.Afvalinfolijn.layer
 )
