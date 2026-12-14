@@ -40,7 +40,7 @@ export interface Entry {
     readonly municipality: Municipality
     readonly firstDay: string
     /** Who collects until then, when no collector in Kliko does. */
-    readonly previous?: { readonly collector: string; readonly website: string } | undefined
+    readonly previous?: { readonly collector: string; readonly website: string; readonly calendar?: string | undefined } | undefined
   }> | undefined
 }
 
@@ -83,7 +83,11 @@ const untilOf = (row: Row): string => {
   const parts = [
     ...Option.match(startOf(row), {
       onNone: () => [],
-      onSome: (s) => [s.previous === undefined ? `from ${s.firstDay}` : `from ${s.firstDay}; ${s.previous.collector} until then`]
+      onSome: (s) => [
+        s.previous === undefined
+          ? `from ${s.firstDay}`
+          : `from ${s.firstDay}; ${s.previous.calendar ?? s.previous.collector} until then`
+      ]
     }),
     ...Option.match(handover, { onNone: () => [], onSome: (h) => [`until ${h.lastDay}, then ${h.to}`] })
   ]

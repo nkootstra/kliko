@@ -72,6 +72,29 @@ describe("toSchedules", () => {
         )
       })
   )
+
+  it.effect.prop(
+    "lists a stream the registry calls undated as not published exactly when no year fetched dates it",
+    { raw: Schema.Array(entry), a: offset, b: offset },
+    ({ raw, a, b }) =>
+      Effect.sync(() => {
+        const range = { from: day(Math.min(a, b)), to: day(Math.max(a, b)) }
+        const entries = Arr.map(raw, (e) => ({ streamId: e.streamId, date: day(e.offset) }))
+        const schedules = toSchedules(streams, entries, range, {}, [], ["papier-en-karton"])
+        const paper = Arr.filter(schedules, (s) => PickupType.key(s.type) === "PAPER")
+        const datedAnywhere = Arr.some(entries, (e) => e.streamId === 3)
+        // Never "not published" once a day is published (even outside the range), never a day invented for it.
+        assert.deepStrictEqual(
+          Arr.map(Arr.filter(paper, (s) => s.unresolved !== undefined), (s) => [s.unresolved, s.dates.length]),
+          datedAnywhere ? [] : [["not_published", 0]]
+        )
+        // Every other type exactly as without the rule.
+        assert.deepStrictEqual(
+          Arr.filter(schedules, (s) => s.unresolved === undefined),
+          toSchedules(streams, entries, range, {})
+        )
+      })
+  )
 })
 
 describe("yearsOf", () => {

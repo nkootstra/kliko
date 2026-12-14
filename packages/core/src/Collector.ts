@@ -41,6 +41,11 @@ export interface Handover {
   readonly lastDay: PlainDate
   /** Who collects from the day after, as residents know them. */
   readonly to: string
+  /**
+   * The same collector goes on collecting: only the calendar Kliko reads moves to `to`'s (a municipality moving
+   * its calendar to a host of its own). Answers then never announce a new collector.
+   */
+  readonly sameCollector?: boolean | undefined
 }
 
 /**
@@ -69,6 +74,11 @@ export interface Previous {
   readonly collector: string
   /** Where residents find its calendar, e.g. `https://example.nl/afvalkalender`. */
   readonly website: string
+  /**
+   * Set when the collector stays and only its calendar moves on the first day: the calendar residents use until
+   * then, as they know it (e.g. "Best's 2026 calendar on MijnAfvalwijzer").
+   */
+  readonly calendar?: string | undefined
 }
 
 /**
@@ -140,7 +150,14 @@ export interface WasteCollector {
 export const pendingOf = (start: Start): PendingStart =>
   start.previous === undefined
     ? { firstDay: start.firstDay }
-    : { firstDay: start.firstDay, previous: { collector: start.previous.collector, website: start.previous.website } }
+    : {
+      firstDay: start.firstDay,
+      previous: {
+        collector: start.previous.collector,
+        website: start.previous.website,
+        ...(start.previous.calendar === undefined ? {} : { calendar: start.previous.calendar })
+      }
+    }
 
 /**
  * The collector switched off: every municipality it served is answered as

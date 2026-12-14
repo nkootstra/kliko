@@ -76,9 +76,10 @@ const ToolUnresolved = Schema.Struct({
   label: Schema.String,
   dutch_name: Schema.NullOr(Schema.String),
   reason: described(
-    Schema.Literals(["start_date_unknown", "rule_not_understood"]),
+    Schema.Literals(["start_date_unknown", "rule_not_understood", "not_published"]),
     "start_date_unknown: a recurring schedule whose start week the collector does not publish; " +
-      "rule_not_understood: a rule Kliko cannot read reliably"
+      "rule_not_understood: a rule Kliko cannot read reliably; " +
+      "not_published: the collector lists the collection but has not published its days yet"
   ),
   message: Schema.String
 })

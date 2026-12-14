@@ -268,6 +268,51 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
     }).pipe(Effect.provide(sdk)))
 })
 
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not dated yet", () => {
+  // Each `undated` icon, per served municipality: answered as "not published" while undated, "due" once dated.
+  const cases = Arr.flatMap(Deployment.deployments, (deployment) =>
+    Arr.flatMap(deployment.undated, (icon) => Arr.map(deployment.served, (m) => [deployment, m, icon] as const)))
+
+  it.live.each(cases)("%s: %s, %s not dated yet", ([deployment, municipality, icon]) =>
+    Effect.gen(function*() {
+      const calendar = yield* Calendar.Calendar
+      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+      const today = yield* PlainDate.today()
+      const years = [Number(today.slice(0, 4)), Number(today.slice(0, 4)) + 1]
+      const sampled = yield* LiveSample.randomAddresses({ code: municipality.code }, yield* LiveSample.samplesWanted)
+      // Per home: "dated" (the deployment now dates it), "noted" (listed, answered as not published), "missing"
+      // (listed, undated, yet no note), "absent" (no such stream), "notAnswered" (not found here, or a failed lookup). Counts only.
+      const outcomes = yield* Effect.forEach(sampled, (s) =>
+        Effect.gen(function*() {
+          const at = yield* calendar.resolve(s.input)
+          const get = <S extends Schema.Top>(path: string, schema: S) =>
+            client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
+            )
+          const streams = Arr.filter(yield* get("/afvalstromen", Schema.Array(RawStream)), (st) =>
+            (st.icon ?? "").trim().toLowerCase() === icon)
+          if (streams.length === 0) return "absent"
+          const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
+          if (Arr.some(entries, (e) => Arr.some(streams, (st) => st.id === e.afvalstroom_id))) return "dated"
+          const notes = yield* calendar.unresolved(at)
+          return Arr.some(notes, (n) => n.reason === "not_published") ? "noted" : "missing"
+        }).pipe(Effect.catch(() => Effect.succeed("notAnswered"))))
+      const n = (outcome: string) => Arr.filter(outcomes, (o) => o === outcome).length
+      const tally = {
+        tried: outcomes.length,
+        dated: n("dated"),
+        noted: n("noted"),
+        missing: n("missing"),
+        absent: n("absent"),
+        notAnswered: n("notAnswered")
+      }
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, undated: icon, ...tally })
+      assert.strictEqual(tally.dated, 0, `due: ${deployment.id} now dates ${icon}; drop it from \`undated\` in Deployment.ts`)
+      assert.strictEqual(tally.missing, 0, `every home with ${icon} is told its days are not published yet`)
+      assert.isAbove(tally.noted, 0, `some home lists ${icon}`)
+    }).pipe(Effect.provide(stackOver(collectorsFor([deployment])))), 180_000)
+})
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("live: candidate municipalities", () => {
   it.live.each(candidates)("%s: candidate %s", ([deployment, code]) => {
     // Only the candidate: the deployment's own handovers and starts name municipalities this survey does not serve.
