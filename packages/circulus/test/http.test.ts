@@ -252,8 +252,10 @@ describe("answers", () => {
 
   it.effect("the calendar without a session is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
-      const { layer } = yield* scripted((n) =>
-        n === 1 ? { json: one } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : {
+      // The calendar and the year's file are asked at once: the file is fine, so the calendar is what fails.
+      const file = { text: "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270111\nEND:VEVENT\nEND:VCALENDAR\n", headers: { "content-type": "text/calendar" } }
+      const { layer } = yield* scripted((n, url) =>
+        n === 1 ? { json: one } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : url.pathname === "/afvalkalender.ics" ? file : {
           json: { success: false, flashMessage: "Er heeft zich een onverwachte fout voorgedaan" }
         }
       )
@@ -273,8 +275,8 @@ describe("answers", () => {
     Effect.gen(function*() {
       const calendarOk = { success: true, customData: { response: { garbage: [{ code: "GFT", dates: ["2027-01-11"] }] } } }
       for (const file of [{ text: "<html>Log in</html>" }, { text: "", status: 302, headers: { location: "/login" } }]) {
-        const { layer, seen } = yield* scripted((n) =>
-          n === 1 ? { json: one } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : n === 3 ? { json: calendarOk } : file
+        const { layer, seen } = yield* scripted((n, url) =>
+          n === 1 ? { json: one } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : url.pathname === "/afvalkalender.json" ? { json: calendarOk } : file
         )
         const error = yield* Effect.gen(function*() {
           const c = toCollector(Registry.registry, yield* Circulus)
@@ -286,8 +288,35 @@ describe("answers", () => {
         }).pipe(Effect.provide(layer))
         assert.strictEqual(error._tag, "CollectorUnavailable")
         assert.strictEqual(error.detail, "published: unreadable response")
-        assert.strictEqual((yield* seen)[3]?.url, "https://mijn.circulus.nl/afvalkalender.ics?year=2027")
+        assert.isTrue(Arr.some(yield* seen, (r) => r.url === "https://mijn.circulus.nl/afvalkalender.ics?year=2027"))
       }
+    }))
+
+  it.effect("asks the calendar and each later year's file at once, in the lookup's own session", () =>
+    Effect.gen(function*() {
+      // Nothing after the confirmed page answers: every request that is sent at once shows up here.
+      const { layer, seen } = yield* scripted((n) =>
+        n === 1 ? { json: one, headers: { "set-cookie": "CB_SESSION=test; Path=/" } } : n === 2 ? { text: page("Teststraat 2, 0000ZZ Testdorp") } : { hang: true }
+      )
+      const fiber = yield* Effect.forkChild(Effect.gen(function*() {
+        const c = toCollector(Registry.registry, yield* Circulus)
+        return yield* Effect.flip(c.schedules({
+          addressId: Address.AddressId.make("0000ZZ:2:"),
+          from: PlainDate.PlainDate.make("2027-01-01"),
+          to: PlainDate.PlainDate.make("2028-01-31")
+        }))
+      }).pipe(Effect.provide(layer)))
+      yield* TestClock.adjust("1 second")
+      const sent = yield* seen
+      assert.deepStrictEqual(Arr.map(Arr.drop(sent, 2), (r) => r.url.replace(/from=.*$/, "")).sort(), [
+        "https://mijn.circulus.nl/afvalkalender.ics?year=2027",
+        "https://mijn.circulus.nl/afvalkalender.ics?year=2028",
+        "https://mijn.circulus.nl/afvalkalender.json?"
+      ])
+      // One session: every request carries the same cookie header as registering set up.
+      assert.deepStrictEqual(Arr.dedupe(Arr.map(Arr.drop(sent, 1), (r) => r.cookie)), ["CB_SESSION=test"])
+      yield* TestClock.adjust("11 seconds")
+      assert.match((yield* Fiber.join(fiber)).detail, /: timeout$/)
     }))
 
   it.effect("errors never carry the address, a cookie or Circulus's own ids", () =>

@@ -71,14 +71,21 @@ export const schedules = (sessions: Sessions) =>
     if (Option.isNone(yield* enter(session, key))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Circulus no longer knows this address" })
     }
-    const calendar = yield* session.calendar(query.from, query.to)
     // Every later year the range touches, asked in the same session: published or not.
     const thisYear = Number((yield* PlainDate.today()).slice(0, 4))
     const later = Arr.range(Math.max(thisYear + 1, Number(query.from.slice(0, 4))), Number(query.to.slice(0, 4)))
-    const published = Arr.filter(
-      yield* Effect.forEach(Arr.filter(later, (y) => y > thisYear), (year) => Effect.map(session.published(year), (yes) => ({ year, yes }))),
-      (p) => p.yes
-    )
+    // The calendar and the year checks only read the address the session holds, so they are asked
+    // at once, at most three in flight (the calendar and two years). Results match asking them one
+    // after another (proven live, see the README, "What the live site does"); any failure fails the whole answer.
+    const { calendar, checked } = yield* Effect.all({
+      calendar: session.calendar(query.from, query.to),
+      checked: Effect.forEach(
+        Arr.filter(later, (y) => y > thisYear),
+        (year) => Effect.map(session.published(year), (yes) => ({ year, yes })),
+        { concurrency: 2 }
+      )
+    }, { concurrency: 2 })
+    const published = Arr.filter(checked, (p) => p.yes)
     const shown = (year: number) => year <= thisYear || Arr.some(published, (p) => p.year === year)
     // No `garbage` at all: a home with only shared (underground) containers. The session was
     // confirmed above, so this is an answer, not a lost session.
