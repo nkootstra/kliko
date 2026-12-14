@@ -4,8 +4,6 @@
  * which Alchemy binds as Worker secrets; `fetch` serves the app.
  */
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { Calendar, ResponseCache } from "@kliko/core"
-import { Pdok } from "@kliko/pdok"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import { Stage } from "alchemy/Stage"
 import * as Deferred from "effect/Deferred"
@@ -14,8 +12,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { KeyValueStore } from "effect/persistence/KeyValueStore"
+import * as Answers from "./Answers.ts"
 import * as Availability from "./Availability.ts"
-import * as Collectors from "./Collectors.ts"
 import { fromKv } from "./KvStore.ts"
 import { GuestLimiter, makeHttpEffect } from "./Server.ts"
 import * as Settings from "./Settings.ts"
@@ -79,19 +77,13 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
           Effect.andThen(Effect.logWarning("ResponseCache: could not defer a write; writing inline"), write))
       )
 
-    // Every collector Kliko knows (see Collectors.ts), less any platform switched off
-    // (KLIKO_DISABLED_PROVIDERS); PDOK says which municipality a postcode is in, and
-    // only the collector serving it is asked.
-    const Answers = Calendar.layer(Collectors.enabled(disabled)).pipe(
-      Layer.provide(Collectors.sdks),
-      Layer.provide(Pdok.layer()),
-      Layer.provide(ResponseCache.layer({ secret: settings.cacheSecret, defer })),
+    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer }).pipe(
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )
 
     const app = yield* makeHttpEffect.pipe(
-      Effect.provide(Layer.mergeAll(Answers, Settings.layerWith(settings), Layer.succeed(GuestLimiter, limiter))),
+      Effect.provide(Layer.mergeAll(answers, Settings.layerWith(settings), Layer.succeed(GuestLimiter, limiter))),
       Effect.orDie
     )
 
