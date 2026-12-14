@@ -15,8 +15,6 @@
  * ```
  */
 import { Upstream } from "@kliko/core"
-import * as Context from "effect/Context"
-import * as Layer from "effect/Layer"
 import * as Schedule from "effect/Schedule"
 import type { UpstreamError } from "./errors.ts"
 
@@ -35,9 +33,5 @@ export const defaultPolicy: Policy = Schedule.exponential("250 millis").pipe(
 /** Never retry. */
 export const noRetries: Policy = Upstream.noRetries
 
-export const Retry = Context.Reference<Policy>("@kliko/ximmio/Retry", {
-  defaultValue: () => defaultPolicy
-})
-
-/** Replaces the retry policy for everything below it. */
-export const layer = (policy: Policy): Layer.Layer<never> => Layer.succeed(Retry, policy)
+/** The policy, read when the SDK's layer is built, and `layer`, which replaces it for everything below it. */
+export const { layer, Retry } = Upstream.makeRetry("@kliko/ximmio/Retry", defaultPolicy)

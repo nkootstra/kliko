@@ -3,7 +3,7 @@
  * upstream failure typed; and `collectors`, the one Amsterdam
  * `WasteCollector` for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, type InvalidParameters, type PickupSchedule } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, type InvalidParameters, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -60,15 +60,16 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Amste
  * never reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: isTransient(error),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      ApiKeyRefused: (e) => `${e.operation}: ${e.keyConfigured ? "API key refused" : "API key required"}`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`
-    })
+  Match.valueTags(error, {
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
+    ApiKeyRefused: (e) =>
+      new CollectorUnavailable({
+        collector,
+        transient: isTransient(e),
+        detail: `${e.operation}: ${e.keyConfigured ? "API key refused" : "API key required"}`
+      })
   })
 
 /** The registry as a `WasteCollector`. Amsterdam's table holds only Amsterdam, so a home found there is served. */

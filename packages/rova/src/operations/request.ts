@@ -18,7 +18,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, UnknownAddress, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, UnknownAddress, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { GripInvalidAddressBody, UnknownAddressBody } from "../schemas/Wire.ts"
 
@@ -75,21 +75,15 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
     host: HOST,
     headers: { "User-Agent": options.userAgent, Accept: "application/json" }
   })
-  return (operation, path, params) => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return api.get(path, { urlParams: params }).pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) =>
-        Effect.logDebug("rova request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))
-      ),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`Rova.http.${operation}`)
-    )
-  }
+  return (operation, path, params) =>
+    Upstream.send(api.get(path, { urlParams: params }), answer(operation), {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "rova request failed",
+      span: `Rova.http.${operation}`
+    })
 }
 
 /** Decodes a JSON body, naming where it broke but never quoting it. */

@@ -29,7 +29,6 @@ import {
   ApiKeyRefused,
   isRetryable,
   issueOf as upstreamIssueOf,
-  TransportError,
   type UpstreamError,
   UpstreamDecodeError
 } from "../errors.ts"
@@ -104,20 +103,14 @@ export const makeRows = (client: HttpClient.HttpClient, options: Options, policy
       ...Option.match(options.apiKey, { onNone: () => ({}), onSome: (key) => ({ "X-Api-Key": Redacted.value(key) }) })
     }
   })
-  const page = (operation: string, params: ReadonlyArray<readonly [string, string]>, number: number) => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return api.get(TABLE, { urlParams: [...params, ["page", String(number)]] }).pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation, keyConfigured)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) =>
-        Effect.logDebug("amsterdam request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))
-      ),
-      Effect.retry({ schedule: policy, while: isRetryable })
-    )
-  }
+  const page = (operation: string, params: ReadonlyArray<readonly [string, string]>, number: number) =>
+    Upstream.send(api.get(TABLE, { urlParams: [...params, ["page", String(number)]] }), answer(operation, keyConfigured), {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "amsterdam request failed"
+    })
   return <S extends Schema.Decoder<unknown>>(
     operation: string,
     filters: ReadonlyArray<readonly [string, string]>,

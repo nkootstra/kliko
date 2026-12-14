@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { HOST, type Options, SERVLET_PATH } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type Entry, MAX_BODY_LENGTH, parse } from "../schemas/Wire.ts"
 
@@ -39,18 +39,13 @@ const answer = (operation: string) =>
 export const makeRequester = (client: HttpClient.HttpClient, options: Options, policy: Policy): Requester => {
   // Fixed host, no redirects followed, no client spans (they would record the URL, which is the address).
   const api = Upstream.guard(client, { host: HOST, headers: { "User-Agent": options.userAgent } })
-  return (operation, params) => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return api.get(SERVLET_PATH, { urlParams: params }).pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) =>
-        Effect.logDebug("deafvalapp request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`DeAfvalApp.http.${operation}`)
-    )
-  }
+  return (operation, params) =>
+    Upstream.send(api.get(SERVLET_PATH, { urlParams: params }), answer(operation), {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "deafvalapp request failed",
+      span: `DeAfvalApp.http.${operation}`
+    })
 }

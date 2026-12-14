@@ -2,6 +2,7 @@
  * How the SDK talks to Irado. The host is fixed (see `HOST`); only the user
  * agent and the timeout can change.
  */
+import { Upstream } from "@kliko/core"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -22,12 +23,7 @@ export const DEFAULT_USER_AGENT = `kliko-irado/${VERSION} (+https://github.com/n
 /** Irado took about two seconds per answer in December 2026; this leaves room without hanging a question. */
 export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(15)
 
-export interface Options {
-  /** Sent on every request, so Irado can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
-}
+export type Options = Upstream.ClientOptions
 
 export const defaults: Options = {
   userAgent: DEFAULT_USER_AGENT,
@@ -49,8 +45,7 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<IradoConfig> 
 export const layerConfig: Layer.Layer<IradoConfig, Config.ConfigError> = Layer.effect(
   IradoConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("IRADO_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("IRADO_REQUEST_TIMEOUT").pipe(Config.withDefault(DEFAULT_REQUEST_TIMEOUT))
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("IRADO", defaults)
     return IradoConfig.of({ userAgent, requestTimeout })
   })
 )

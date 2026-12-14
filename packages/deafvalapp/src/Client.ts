@@ -4,7 +4,7 @@
  * `collectors`, one `WasteCollector` per registry entry for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -15,7 +15,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { DeAfvalAppConfig, layer as configLayer, layerConfig, type Options } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import { type UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
@@ -87,20 +87,11 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
  * content. An outage is never reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: Match.valueTags(error, {
-      TransportError: isTransient,
-      UpstreamHttpError: isTransient,
-      UpstreamDecodeError: isTransient,
-      LocatorUnavailable: (e) => e.transient
-    }),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`,
-      LocatorUnavailable: (e) => `address register: ${e.detail}`
-    })
+  Match.valueTags(error, {
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
+    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, detail: `address register: ${e.detail}` })
   })
 
 /**

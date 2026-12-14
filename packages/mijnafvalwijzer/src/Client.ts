@@ -3,7 +3,7 @@
  * failure typed; and `collectors`, one `WasteCollector` per registry entry,
  * for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, CollectorUnavailable, type PickupSchedule } from "@kliko/core"
+import { type Address, type Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Cache from "effect/Cache"
 import type * as Config from "effect/Config"
@@ -13,9 +13,8 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Match from "effect/Match"
 import { layer as configLayer, layerConfig, MijnAfvalwijzerConfig, type Options } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import { type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeReader, type Reader } from "./operations/request.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
@@ -89,15 +88,7 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | MijnA
  * reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: isTransient(error),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable page`
-    })
-  })
+  Upstream.toUnavailable(collector, error, "unreadable page")
 
 /** One registry entry as a `WasteCollector`: its id, name and coverage come from the registry. */
 export const toCollector = (entry: Entry, api: EntryApi): Collector.WasteCollector => {

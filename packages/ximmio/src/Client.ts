@@ -3,7 +3,7 @@
  * upstream failure typed; and `collectors`, one `WasteCollector` per tenant in
  * the registry, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, CollectorUnavailable, type PickupSchedule } from "@kliko/core"
+import { type Address, type Collector, CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -69,15 +69,16 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Ximmi
  * again may help, and a reason without the payload (which can echo an address).
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: isTransient(error),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      UpstreamRejected: (e) => `${e.operation}: rejected (code ${e.messageCode}, ${e.meaning})`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`
-    })
+  Match.valueTags(error, {
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamRejected: (e) =>
+      new CollectorUnavailable({
+        collector,
+        transient: isTransient(e),
+        detail: `${e.operation}: rejected (code ${e.messageCode}, ${e.meaning})`
+      })
   })
 
 /** One tenant as a `WasteCollector`: its id, name and coverage come from the registry. */

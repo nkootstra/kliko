@@ -21,7 +21,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type Command, RequestBody } from "../schemas/Wire.ts"
 
@@ -59,21 +59,22 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
     host: HOST,
     headers: { "User-Agent": options.userAgent, Accept: "application/json" }
   })
-  return <A>(operation: string, request: RequestBody["Request"], schema: Schema.Decoder<A>) => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return HttpClientRequest.post("/").pipe(
-      HttpClientRequest.schemaBodyJson(RequestBody)({ Request: request }),
-      // Encoding a body the SDK built itself from strings and integers cannot fail; if it ever does, that is a bug.
-      Effect.orDie,
-      Effect.flatMap((built) => api.execute(built)),
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(answer(operation, schema)),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) => Effect.logDebug("afvalinfolijn request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`Afvalinfolijn.http.${operation}`)
+  return <A>(operation: string, request: RequestBody["Request"], schema: Schema.Decoder<A>) =>
+    Upstream.send(
+      HttpClientRequest.post("/").pipe(
+        HttpClientRequest.schemaBodyJson(RequestBody)({ Request: request }),
+        // Encoding a body the SDK built itself from strings and integers cannot fail; if it ever does, that is a bug.
+        Effect.orDie,
+        Effect.flatMap((built) => api.execute(built))
+      ),
+      answer(operation, schema),
+      {
+        operation,
+        timeout: options.requestTimeout,
+        policy,
+        retryable: isRetryable,
+        log: "afvalinfolijn request failed",
+        span: `Afvalinfolijn.http.${operation}`
+      }
     )
-  }
 }

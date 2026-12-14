@@ -3,6 +3,7 @@
  * and host) a call goes to is part of the call, from the registry in
  * `Tenant.ts`.
  */
+import { Upstream } from "@kliko/core"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -15,12 +16,7 @@ export const VERSION = "0.2.0"
 export const DEFAULT_USER_AGENT = `kliko-ximmio/${VERSION} (+https://github.com/nkootstra/kliko)`
 export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
 
-export interface Options {
-  /** Sent on every request, so Ximmio can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
-}
+export type Options = Upstream.ClientOptions
 
 export const defaults: Options = {
   userAgent: DEFAULT_USER_AGENT,
@@ -41,10 +37,7 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<XimmioConfig>
 export const layerConfig: Layer.Layer<XimmioConfig, Config.ConfigError> = Layer.effect(
   XimmioConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("XIMMIO_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("XIMMIO_REQUEST_TIMEOUT").pipe(
-      Config.withDefault(DEFAULT_REQUEST_TIMEOUT)
-    )
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("XIMMIO", defaults)
     return XimmioConfig.of({ userAgent, requestTimeout })
   })
 )

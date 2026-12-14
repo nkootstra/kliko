@@ -3,16 +3,15 @@
  * typed; and `collectors`, the one ROVA `WasteCollector` for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, type PickupSchedule } from "@kliko/core"
+import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Match from "effect/Match"
 import { layer as configLayer, layerConfig, type Options, RovaConfig } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import { type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
@@ -53,15 +52,7 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | RovaC
  * reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
-    transient: isTransient(error),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      UpstreamDecodeError: (e) => `${e.operation}: unreadable response`
-    })
-  })
+  Upstream.toUnavailable(collector, error)
 
 /**
  * The registry as a `WasteCollector`: its id, name and coverage come from the

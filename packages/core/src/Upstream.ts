@@ -12,27 +12,36 @@
  *   headers, never follows a redirect and records no client span (its
  *   attributes would hold the URL, often the address);
  * - `readText`/`readJson`, which read a body only up to a size cap and stop
- *   downloading past it.
+ *   downloading past it;
+ * - `send`, the request pipeline (transport failures typed, a timeout per
+ *   attempt, a debug log per failed attempt, transient failures retried, an
+ *   optional span), with `makePolicy`, `makeRetry`, `clientConfig` and
+ *   `toUnavailable` around it.
  *
  * What an answer means (which statuses are answers, how "unknown address"
  * looks) stays in each SDK: upstreams differ there, and it is what their
  * tests pin.
  */
 import * as Arr from "effect/Array"
+import * as Config from "effect/Config"
+import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
+import { CollectorUnavailable } from "./errors.ts"
 
 /**
  * An HTTP status the SDK does not expect, including any redirect (an SDK never
@@ -212,20 +221,26 @@ export type Policy<E = UpstreamError> = Schedule.Schedule<unknown, E>
 
 /**
  * Exponential backoff from 250 ms (×2), jittered to 80–120 %, at most three
- * retries; never shorter than the `Retry-After` upstream sent.
+ * retries; never shorter than the wait `waitOf` reads from the failure (the
+ * `Retry-After` upstream sent). An SDK whose failures add tags of its own
+ * passes its own `waitOf`, so its policy is typed over exactly its failures.
  */
-export const defaultPolicy: Policy = Schedule.exponential("250 millis").pipe(
-  Schedule.jittered,
-  Schedule.upTo({ times: 3 }),
-  Schedule.modifyDelay(({ input, duration }) =>
-    Effect.succeed(
-      Option.match(retryAfter(input), {
-        onNone: () => duration,
-        onSome: (wait) => Duration.max(duration, wait)
-      })
+export const makePolicy = <E>(waitOf: (error: E) => Option.Option<Duration.Duration>): Policy<E> =>
+  Schedule.exponential("250 millis").pipe(
+    Schedule.jittered,
+    Schedule.upTo({ times: 3 }),
+    Schedule.modifyDelay(({ input, duration }: { readonly input: E; readonly duration: Duration.Duration }) =>
+      Effect.succeed(
+        Option.match(waitOf(input), {
+          onNone: () => duration,
+          onSome: (wait) => Duration.max(duration, wait)
+        })
+      )
     )
   )
-)
+
+/** {@link makePolicy} over the shared failures: the policy every SDK uses unless it says otherwise. */
+export const defaultPolicy: Policy = makePolicy(retryAfter)
 
 /** Never retry. */
 export const noRetries: Policy<unknown> = Schedule.recurs(0)
@@ -306,3 +321,114 @@ export const readJson = (
       )
     )
   )
+
+/**
+ * How an SDK's requests are sent: the user agent upstream sees, and how long
+ * one attempt may take (retries get their own).
+ */
+export interface ClientOptions {
+  /** Sent on every request, so upstream can tell who is calling. */
+  readonly userAgent: string
+  /** Per attempt; retries get their own timeout. */
+  readonly requestTimeout: Duration.Duration
+}
+
+/**
+ * {@link ClientOptions} from `<PREFIX>_USER_AGENT` and `<PREFIX>_REQUEST_TIMEOUT`
+ * in the current `ConfigProvider`, each falling back to `defaults`. A value
+ * that is set but malformed fails with a `ConfigError`.
+ */
+export const clientConfig = (prefix: string, defaults: ClientOptions): Config.Config<ClientOptions> =>
+  Config.all({
+    userAgent: Config.NonEmptyString(`${prefix}_USER_AGENT`).pipe(Config.withDefault(defaults.userAgent)),
+    requestTimeout: Config.Duration(`${prefix}_REQUEST_TIMEOUT`).pipe(Config.withDefault(defaults.requestTimeout))
+  })
+
+/**
+ * An SDK's retry policy as a `Context.Reference` under the SDK's own `key`,
+ * defaulting to `policy`, and the layer that replaces it. It is read when the
+ * SDK's layer is built, so replace it under that layer.
+ */
+export const makeRetry = <E = UpstreamError>(key: string, policy: Policy<E>) => {
+  const Retry = Context.Reference<Policy<E>>(key, { defaultValue: () => policy })
+  return {
+    Retry,
+    /** Replaces the retry policy for everything below it. */
+    layer: (replacement: Policy<E>): Layer.Layer<never> => Layer.succeed(Retry, replacement)
+  }
+}
+
+/** How {@link send} runs one request. */
+export interface SendOptions<E extends { readonly _tag: string }> {
+  /** The label on errors, logs and the span, e.g. `findAddresses`. Never an address. */
+  readonly operation: string
+  /** Per attempt: past it the attempt fails with a `timeout` {@link TransportError}. */
+  readonly timeout: Duration.Duration
+  /** The SDK's retry policy, from its `Retry` reference. */
+  readonly policy: Policy<E | TransportError>
+  /** Which failures to retry: {@link isRetryable}, or the SDK's own when its failures add tags. */
+  readonly retryable: (error: E | TransportError) => boolean
+  /** The debug message logged on each failed attempt, e.g. `rova request failed`. */
+  readonly log: string
+  /** The span around every attempt, e.g. `Rova.http.findAddresses`; none if left out. */
+  readonly span?: string
+}
+
+/**
+ * One request to upstream, end to end, the way every SDK sends it: a transport
+ * failure becomes a `network` {@link TransportError}; `read` turns the
+ * response into an answer or the SDK's failure; the attempt (request and
+ * `read`) runs under `timeout`, past which it fails as a `timeout`
+ * `TransportError`; each failed attempt is logged at debug level with the
+ * operation and the failure's tag only; the failures `retryable` accepts are
+ * retried by `policy`, each retry a whole new attempt; and the lot runs in
+ * `span` when one is given.
+ *
+ * `request` is the SDK's call through its {@link guard}ed client. It may also
+ * fail with the SDK's own failures (`E`), which pass through unchanged.
+ */
+export const send = <A, E extends { readonly _tag: string }, R, R2>(
+  request: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError | NoInfer<E>, R>,
+  read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E, R2>,
+  options: SendOptions<NoInfer<E>>
+): Effect.Effect<A, E | TransportError, R | R2> => {
+  const { operation, timeout } = options
+  const attempts: Effect.Effect<A, E | TransportError, R | R2> = request.pipe(
+    Effect.catchIf(HttpClientError.isHttpClientError, (error) =>
+      Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
+    Effect.flatMap(read),
+    Effect.timeoutOrElse({
+      duration: timeout,
+      orElse: () =>
+        Effect.fail(new TransportError({ operation, reason: "timeout", detail: `no response within ${timeout.toString()}` }))
+    }),
+    Effect.tapError((error) =>
+      Effect.logDebug(options.log).pipe(
+        Effect.annotateLogs({ operation, error: error._tag })
+      )
+    ),
+    Effect.retry({ schedule: options.policy, while: options.retryable })
+  )
+  return options.span === undefined ? attempts : Effect.withSpan(attempts, options.span)
+}
+
+/**
+ * A shared failure as the `CollectorUnavailable` a `WasteCollector` answers
+ * with: transient when asking again may help, and a detail that names the
+ * operation and what went wrong, never a body, URL or address. `unreadable`
+ * is how a response the SDK could not read is described.
+ */
+export const toUnavailable = (
+  collector: string,
+  error: UpstreamError,
+  unreadable = "unreadable response"
+): CollectorUnavailable =>
+  new CollectorUnavailable({
+    collector,
+    transient: isTransient(error),
+    detail: Match.valueTags(error, {
+      TransportError: (e) => `${e.operation}: ${e.reason}`,
+      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
+      UpstreamDecodeError: (e) => `${e.operation}: ${unreadable}`
+    })
+  })
