@@ -116,11 +116,20 @@ describe("Retry-After", () => {
       assert.strictEqual(at(IMF, T + 86_400_000), 0)
     }))
 
-  it.effect("reads an RFC 850 year more than 50 years ahead as last century", () =>
+  it.effect("reads an RFC 850 year with Effect's fixed pivot, not RFC 9110's 50 years", () =>
     Effect.sync(() => {
-      // 2076 is 50 years ahead: kept; 2077 would be 51, so 77 is 1977, long past
-      assert.isTrue((at("Wednesday, 21-Oct-76 07:28:00 GMT") ?? 0) > 3)
+      // Accepted difference (Headers.parseRetryAfter): 00-69 is 2000-2069, 70-99 is 1970-1999.
+      // RFC 9110 would read 76 as 2076 (50 years ahead); Effect reads 1976, long past, so 0.
+      // Either reading is never retried early: 2076 is far past the maximum, 1976 asks for no wait.
+      assert.isTrue((at("Wednesday, 21-Oct-69 07:28:00 GMT") ?? 0) > 3)
+      assert.strictEqual(at("Wednesday, 21-Oct-76 07:28:00 GMT"), 0)
       assert.strictEqual(at("Thursday, 21-Oct-77 07:28:00 GMT"), 0)
+    }))
+
+  it.effect("reads day and month names in any case, as Effect does", () =>
+    Effect.sync(() => {
+      // Accepted difference: RFC 9110's names are case-sensitive; Headers.parseRetryAfter is not.
+      assert.strictEqual(at("wed, 21 oct 2026 07:28:00 gmt", T - 2_000), 2)
     }))
 
   it.effect("a malformed date is no Retry-After", () =>
@@ -131,7 +140,6 @@ describe("Retry-After", () => {
         "Wed, 21 Oct 2026 07:60:00 GMT",
         "Wed, 21 Oct 2026 07:28:00 UTC", // not GMT
         "Wed, 21 Oct 2026 07:28:00 +0000",
-        "wed, 21 oct 2026 07:28:00 GMT", // names are case-sensitive
         "Wed, 21 Oct 26 07:28:00 GMT",
         "Wed, 1 Oct 2026 07:28:00 GMT",
         "2026-10-21T07:28:00Z",

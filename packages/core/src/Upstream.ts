@@ -30,6 +30,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as Headers from "effect/http/Headers"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -37,6 +38,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
@@ -91,87 +93,32 @@ export type UpstreamError = UpstreamHttpError | UpstreamDecodeError | TransportE
 /** The longest `Retry-After` an SDK waits for: a Worker request should not hang. */
 export const MAX_RETRY_AFTER: Duration.Duration = Duration.seconds(3)
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const MONTH = MONTHS.join("|")
-const DAY = "Mon|Tue|Wed|Thu|Fri|Sat|Sun"
-const TIME = "(\\d{2}):(\\d{2}):(\\d{2})"
-/** `Sun, 06 Nov 1994 08:49:37 GMT` (RFC 9110 §5.6.7, the preferred form). */
-const IMF_FIXDATE = new RegExp(`^(?:${DAY}), (\\d{2}) (${MONTH}) (\\d{4}) ${TIME} GMT$`)
-/** `Sunday, 06-Nov-94 08:49:37 GMT` (obsolete RFC 850 form). */
-const RFC_850 = new RegExp(`^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\\d{2})-(${MONTH})-(\\d{2}) ${TIME} GMT$`)
-/** `Sun Nov  6 08:49:37 1994` (obsolete asctime form, always UTC). */
-const ASCTIME = new RegExp(`^(?:${DAY}) (${MONTH}) ( \\d|\\d{2}) ${TIME} (\\d{4})$`)
-
 /** The largest delay a header can ask for here: far past {@link MAX_RETRY_AFTER}, and still finite. */
 const SATURATED = Number.MAX_SAFE_INTEGER
 
 /**
- * An RFC 850 two-digit year: in the current century, unless that is more than
- * 50 years ahead of now, then the century before (RFC 9110 §5.6.7).
- */
-const fullYear = (twoDigits: number, nowYear: number): number => {
-  const sameCentury = Math.floor(nowYear / 100) * 100 + twoDigits
-  return sameCentury > nowYear + 50 ? sameCentury - 100 : sameCentury
-}
-
-/** The instant of a UTC calendar date and time, unless a part is out of range (31 February, 24:00). */
-const instant = (parts: DateTime.DateTime.Parts): Option.Option<DateTime.Utc> =>
-  DateTime.make(parts).pipe(
-    Option.map(DateTime.toUtc),
-    Option.filter((utc) => {
-      const read = DateTime.toPartsUtc(utc)
-      return read.year === parts.year && read.month === parts.month && read.day === parts.day &&
-        read.hour === parts.hour && read.minute === parts.minute && read.second === parts.second
-    })
-  )
-
-const at = (year: number, month: string, day: string, hour: string, minute: string, second: string) =>
-  instant({
-    year,
-    month: MONTHS.indexOf(month) + 1,
-    day: Number(day),
-    hour: Number(hour),
-    minute: Number(minute),
-    second: Number(second),
-    millisecond: 0
-  })
-
-/** The instant an HTTP-date names, in any of its three forms; anything else is none. */
-const httpDate = (value: string, now: DateTime.Utc): Option.Option<DateTime.Utc> => {
-  const imf = IMF_FIXDATE.exec(value)
-  if (imf !== null) {
-    const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = imf
-    return at(Number(year), month, day, hour, minute, second)
-  }
-  const rfc850 = RFC_850.exec(value)
-  if (rfc850 !== null) {
-    const [, day = "", month = "", year = "", hour = "", minute = "", second = ""] = rfc850
-    return at(fullYear(Number(year), DateTime.toPartsUtc(now).year), month, day, hour, minute, second)
-  }
-  const asctime = ASCTIME.exec(value)
-  if (asctime !== null) {
-    const [, month = "", day = "", hour = "", minute = "", second = "", year = ""] = asctime
-    return at(Number(year), month, day.trim(), hour, minute, second)
-  }
-  return Option.none()
-}
-
-/**
  * A `Retry-After` header as whole seconds to wait from `now` (RFC 9110
- * §10.2.3): delay-seconds as given (saturated far past
- * {@link MAX_RETRY_AFTER}, so a huge one is never retried early), or an
- * HTTP-date as the seconds until it, rounded up and 0 once it has passed.
- * Anything else (a sign, a fraction, a bad date) is null: no `Retry-After`.
+ * §10.2.3), read by `Headers.parseRetryAfter` from `effect/http`:
+ * delay-seconds as given (saturated far past {@link MAX_RETRY_AFTER}, so a
+ * huge one is never retried early), or an HTTP-date in any of its three forms
+ * as the seconds until it, rounded up and 0 once it has passed. Anything else
+ * (a sign, a fraction, a bad date) is null: no `Retry-After`.
+ *
+ * Effect reads an RFC 850 two-digit year with a fixed pivot (`70`–`99` as
+ * 1970–1999, `00`–`69` as 2000–2069), not RFC 9110's "never more than 50
+ * years ahead"; day and month names are case-insensitive. Both only change
+ * dates decades away or misspelt, which are either long past (0) or far past
+ * the maximum (not retried) either way.
  */
-export const retryAfterSecondsAt = (value: string | undefined, now: DateTime.Utc): number | null => {
-  if (value === undefined) return null
-  const trimmed = value.trim()
-  if (/^\d+$/.test(trimmed)) return Math.min(Number(trimmed), SATURATED)
-  return Option.match(httpDate(trimmed, now), {
-    onNone: () => null,
-    onSome: (date) => Math.max(0, Math.ceil((DateTime.toEpochMillis(date) - DateTime.toEpochMillis(now)) / 1000))
+export const retryAfterSecondsAt = (value: string | undefined, now: DateTime.Utc): number | null =>
+  value === undefined ? null : Result.match(Headers.parseRetryAfter(value), {
+    onFailure: () => null,
+    onSuccess: (retryAfter) =>
+      Math.min(
+        SATURATED,
+        Math.ceil(Duration.toMillis(Headers.retryAfterDelay(retryAfter, DateTime.toEpochMillis(now))) / 1000)
+      )
   })
-}
 
 /**
  * The {@link UpstreamHttpError} for a response the SDK does not accept, with
