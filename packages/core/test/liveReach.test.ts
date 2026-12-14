@@ -20,6 +20,8 @@ describe("Testing.reach", () => {
     assert.strictEqual(Testing.reach(d("2027-06-10"), window()), "2027-06-24")
   })
 
+  // Today the Calendar routes nothing to a collector before its first day, so this only matters once a live
+  // test can preview a start (see the follow-ups in docs/ARCHITECTURE.md).
   it("holds a collector that starts later to two weeks past its first day", () => {
     assert.strictEqual(Testing.reach(d("2026-12-14"), window("2027-01-01")), "2027-01-31")
     assert.strictEqual(Testing.reach(d("2026-12-14"), window("2027-07-01")), "2027-07-15")
@@ -34,7 +36,10 @@ describe("Testing.reach", () => {
     assert.strictEqual(Testing.reach(d("2027-06-20"), window(undefined, "2027-06-30")), "2027-06-16")
     // In December, a collector handing over on 31 December owes no January.
     assert.strictEqual(Testing.reach(d("2026-12-14"), window(undefined, "2026-12-31")), "2026-12-17")
-    // A last day after the bar changes nothing.
-    assert.strictEqual(Testing.reach(d("2027-06-10"), window(undefined, "2027-06-30")), "2027-06-24")
+    // Never a window under two weeks: from early June, the bar stops at two weeks before the last day.
+    assert.strictEqual(Testing.reach(d("2027-06-10"), window(undefined, "2027-06-30")), "2027-06-16")
+    assert.strictEqual(Testing.reach(d("2027-06-15"), window(undefined, "2027-06-30")), "2027-06-16")
+    // A last day well after the bar changes nothing.
+    assert.strictEqual(Testing.reach(d("2027-05-01"), window(undefined, "2027-06-30")), "2027-05-15")
   })
 })
