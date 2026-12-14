@@ -6,6 +6,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arbitrary from "effect/Arbitrary"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Calendar, PickupType, PlainDate, PostCode } from "../src/index.ts"
@@ -112,4 +113,40 @@ describe("Calendar.flatten", () => {
         if (previous !== undefined) assert.isTrue(byDateThenType(previous, pickup) <= 0, `${previous.date} before ${pickup.date}`)
       })
     }))
+})
+
+describe("Calendar.piecesOf", () => {
+  const small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60 }))
+  const maybe = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: -30, maximum: 90 })))
+  it.effect.prop(
+    "cuts a range into ordered pieces that never overlap and are exactly the range",
+    [date, small, maybe, maybe, Schema.Boolean],
+    ([from, length, first, last, switches]) =>
+      Effect.sync(() => {
+        const range = { from, to: PlainDate.addDays(from, length) }
+        const firstDay = first === null ? Option.none() : Option.some(PlainDate.addDays(from, first))
+        const lastDay = last === null ? Option.none() : Option.map(firstDay, (f) => PlainDate.addDays(f, Math.abs(last))).pipe(
+          Option.orElse(() => Option.some(PlainDate.addDays(from, last)))
+        )
+        const pieces = Calendar.piecesOf(range, { firstDay, lastDay }, switches)
+        const days = pieces.map((p) => p.days)
+        assert.isAbove(days.length, 0)
+        assert.strictEqual(days[0]?.from, range.from)
+        assert.strictEqual(days[days.length - 1]?.to, range.to)
+        days.forEach((d, i) => {
+          assert.isTrue(d.from <= d.to)
+          const next = days[i + 1]
+          if (next !== undefined) assert.strictEqual(PlainDate.addDays(d.to, 1), next.from)
+        })
+        // A day is Own exactly when the window holds it.
+        pieces.forEach((p) => {
+          const inside = (day: PlainDate.PlainDate) =>
+            Option.match(firstDay, { onNone: () => true, onSome: (f) => f <= day }) &&
+            Option.match(lastDay, { onNone: () => true, onSome: (l) => day <= l })
+          assert.strictEqual(inside(p.days.from), p._tag === "Own")
+          assert.strictEqual(inside(p.days.to), p._tag === "Own")
+          if (p._tag === "Next") assert.isTrue(switches)
+        })
+      })
+  )
 })

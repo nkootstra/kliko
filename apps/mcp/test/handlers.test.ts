@@ -1,14 +1,16 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, NotCovered, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
-const explain = toToolFailure([
+const TODAY = PlainDate.PlainDate.make("2026-12-14")
+const explainOn = toToolFailure([
   { id: "twentemilieu", name: "Twente Milieu", coverage },
   { id: "elsewhere", name: "Elsewhere Afval", coverage }
 ])
+const explain = (error: Parameters<typeof explainOn>[0]) => explainOn(error, TODAY)
 
 describe("toToolFailure", () => {
   it.effect("names the collector that is down, and says to try again", () =>
@@ -36,6 +38,31 @@ describe("toToolFailure", () => {
       // Both fakes serve Testgemeente, as the old and new collector do around a switch.
       const failure = explain(new NotCovered({ postCode: "0003ZZ", municipality: "Nergenshuizen" }))
       assert.include(failure.hint ?? "", "Kliko covers 1 municipalities")
+    }))
+
+  it.effect("does not count a municipality before its first day, and counts it from then", () =>
+    Effect.sync(() => {
+      const later = Municipality.make("9997", "Later")
+      const starting = toToolFailure([{
+        id: "new",
+        name: "New",
+        coverage: { served: [later], excluded: [], starts: [{ municipality: later, firstDay: PlainDate.PlainDate.make("2027-01-01") }] }
+      }])
+      const unknown = new NotCovered({ postCode: "0003ZZ", municipality: "Nergenshuizen" })
+      assert.include(starting(unknown, TODAY).hint ?? "", "Kliko covers 0 municipalities")
+      assert.include(starting(unknown, PlainDate.PlainDate.make("2027-01-01")).hint ?? "", "Kliko covers 1 municipalities")
+    }))
+
+  it.effect("never says a switched-off collector collects somewhere before its first day", () =>
+    Effect.sync(() => {
+      const failure = explain(new NotCovered({
+        postCode: "0015ZZ",
+        municipality: "Gennep",
+        collector: "Dar",
+        reason: "paused",
+        starts: { firstDay: PlainDate.PlainDate.make("2027-01-01") }
+      }))
+      assert.strictEqual(failure.error, "Kliko does not answer for Gennep: paused. Dar starts collecting there on 2027-01-01.")
     }))
 
   it.effect("says which address was not found", () =>

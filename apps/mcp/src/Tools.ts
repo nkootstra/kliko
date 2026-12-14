@@ -64,8 +64,9 @@ export type ToolPickup = typeof ToolPickup.Type
 
 const KnownUntil = described(
   Schema.NullOr(Schema.String),
-  "The last day (YYYY-MM-DD) the collector has published pickups for, within a year, or its last day here when it " +
-    "hands over (see collector_change). Nothing after it is known yet. " +
+  "The last day (YYYY-MM-DD) pickups are published for, within a year. When the collector hands over (see " +
+    "collector_change), the next collector's last published day if this question reached its days and Kliko " +
+    "answers for it, else the handover's last day. Nothing after it is known yet. " +
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 
@@ -94,6 +95,20 @@ const UnresolvedSchedules = Schema.optionalKey(described(
 const Source = Schema.optionalKey(
   described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
 )
+
+const ToolUncovered = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  message: Schema.String
+})
+export type ToolUncovered = typeof ToolUncovered.Type
+
+/** Present only when some days of the question are no collector's in Kliko. */
+const NotCoveredDays = Schema.optionalKey(described(
+  Schema.Array(ToolUncovered),
+  "Days of this question no collector in Kliko answers for (before a collector starts here, or after one stops). " +
+    "Kliko knows nothing about them: never say nothing is collected on them; tell the resident as message says"
+))
 
 /** Present only when the collector hands this address's municipality over on a known day. */
 const CollectorChange = Schema.optionalKey(described(
@@ -157,6 +172,7 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     pickups: Schema.Array(ToolPickup),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
+    not_covered: NotCoveredDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -181,6 +197,7 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
     pickups: Schema.Array(ToolPickup),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
+    not_covered: NotCoveredDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -204,6 +221,7 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     next: Schema.NullOr(ToolPickup),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
+    not_covered: NotCoveredDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -231,6 +249,7 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) })),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
+    not_covered: NotCoveredDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -266,6 +285,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
         "bin to put out or something to bring in. Name it as the collector does and tell the resident to check with the collector"
     ),
     unresolved_schedules: UnresolvedSchedules,
+    not_covered: NotCoveredDays,
     collector_change: CollectorChange
   }),
   ...common
