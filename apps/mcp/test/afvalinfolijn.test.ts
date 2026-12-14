@@ -38,7 +38,7 @@ describe("Afvalinfolijn's requests per lookup", () => {
       yield* at("2027-01-12T18:00:00Z")
       const requests = yield* Ref.make(0)
       const client = yield* connect(yield* serve({ calendar: calendarWith({ afvalinfolijn: counted(requests) }) }))
-      const home = { postcode: "0015ZZ", house_number: 1 }
+      const home = { postcode: "0020ZZ", house_number: 1 }
       const cold = yield* call(client, "get_upcoming_pickups", home)
       assert.isNotTrue(cold.isError)
       assert.strictEqual(yield* Ref.get(requests), 3, "cold")

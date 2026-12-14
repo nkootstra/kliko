@@ -100,10 +100,23 @@ describe("requests", () => {
       yield* TestClock.setTime(DEC_14)
       const { layer, seen } = yield* scripted([known])
       yield* described(schedules).pipe(Effect.provide(layer))
-      assert.deepStrictEqual((yield* seen).map((s) => s.body), [
+      // Asked together, so in either order.
+      assert.sameMembers((yield* seen).map((s) => s.body), [
         `{"Request":{"cmd":3,"info":{"adm_id":42,"adr_id":1001}}}`,
         `{"Request":{"cmd":4,"info":{"adm_id":42,"adr_id":1001}}}`
       ])
+    }))
+})
+
+describe("the calendar's two requests", () => {
+  it.effect("are in flight together: the days are asked before the streams have answered", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([{ byCommand: { 3: { hang: true }, 4: { hang: true } } }])
+      const fiber = yield* described(schedules).pipe(Effect.provide(layer), Effect.forkChild)
+      yield* TestClock.adjust("10 millis")
+      assert.sameMembers((yield* seen).map((s) => JSON.parse(s.body).Request.cmd), [3, 4])
+      yield* Fiber.interrupt(fiber)
     }))
 })
 
@@ -161,19 +174,22 @@ describe("answers", () => {
     }))
 
   it.effect.each([
-    ["no streams", [{ json: { response: ok, afvalstromen: [] } }], "streams: unreadable response"],
-    ["a day whose stream the list lacks", [
-      { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
-      { json: { response: ok, inzameldagen: [{ fra_id: 2, rtd_datum: "2027-01-04T00:00:00" }] } }
-    ], "calendar: unreadable response"],
-    ["a day it can't read", [
-      { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
-      { json: { response: ok, inzameldagen: [{ fra_id: 1, rtd_datum: "04-01-2027" }] } }
-    ], "calendar: unreadable response"],
-    ["days that answer with another code", [
-      { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
-      { json: { response: { ResponseCode: "99" } } }
-    ], "calendar: unreadable response"]
+    ["no streams", [{ byCommand: {
+      3: { json: { response: ok, afvalstromen: [] } },
+      4: { json: { response: ok, inzameldagen: [{ fra_id: 1, rtd_datum: "2027-01-04T00:00:00" }] } }
+    } }], "streams: unreadable response"],
+    ["a day whose stream the list lacks", [{ byCommand: {
+      3: { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
+      4: { json: { response: ok, inzameldagen: [{ fra_id: 2, rtd_datum: "2027-01-04T00:00:00" }] } }
+    } }], "calendar: unreadable response"],
+    ["a day it can't read", [{ byCommand: {
+      3: { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
+      4: { json: { response: ok, inzameldagen: [{ fra_id: 1, rtd_datum: "04-01-2027" }] } }
+    } }], "calendar: unreadable response"],
+    ["days that answer with another code", [{ byCommand: {
+      3: { json: { response: ok, afvalstromen: [{ fra_id: 1, fra_name: "Restafval" }] } },
+      4: { json: { response: { ResponseCode: "99" } } }
+    } }], "calendar: unreadable response"]
   ] as const)("a calendar with %s is unavailable, never 'no pickups'", ([, replies, expected]) =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)

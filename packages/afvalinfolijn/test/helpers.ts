@@ -12,6 +12,8 @@ import { Afvalinfolijn, Retry, Testing } from "../src/index.ts"
 
 export type Reply =
   | { readonly fake: Testing.FakeAfvalinfolijn }
+  /** A reply per command (`cmd` in the body), for requests that run together. */
+  | { readonly byCommand: Readonly<Record<number, Reply>> }
   | { readonly json: unknown; readonly status?: number; readonly headers?: Readonly<Record<string, string>> }
   | { readonly text: string; readonly status?: number; readonly headers?: Readonly<Record<string, string>> }
   | { readonly transportError: true }
@@ -47,7 +49,10 @@ export const scripted = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = R
           contentType: Match.value(request.body).pipe(Match.tag("Uint8Array", (b) => b.contentType), Match.orElse(() => "")),
           body: Match.value(request.body).pipe(Match.tag("Uint8Array", (b) => new TextDecoder().decode(b.body)), Match.orElse(() => ""))
         }])
-        const reply = replies[Math.min(all.length, replies.length) - 1] ?? { text: "" }
+        const scriptedReply = replies[Math.min(all.length, replies.length) - 1] ?? { text: "" }
+        const cmd = Number(/"cmd":(\d+)/.exec(all[all.length - 1]?.body ?? "")?.[1] ?? "0")
+        const reply: Reply = "byCommand" in scriptedReply ? scriptedReply.byCommand[cmd] ?? { text: "" } : scriptedReply
+        if ("byCommand" in reply) return yield* Effect.die("nested byCommand")
         if ("transportError" in reply) {
           return yield* new HttpClientError.HttpClientError({
             reason: new HttpClientError.TransportError({ request, description: "connection reset" })

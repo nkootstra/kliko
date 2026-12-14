@@ -1,6 +1,6 @@
 /**
  * The calendar, over command 3 (the municipality's streams) and command 4
- * (the address's days), with GSD's ids.
+ * (the address's days), with GSD's ids, asked together.
  *
  * Command 4 answers with a rolling window: the days from today to about a
  * year ahead, not a calendar year the municipality published. In December
@@ -54,12 +54,15 @@ export const calendar = (request: Requester) =>
     }
     const key = yield* keyFromId(query.addressId)
     const info = { adm_id: key.municipalityId, adr_id: key.addressId }
-    const streams = yield* request("streams", command(3, info), StreamsAnswer)
+    // Independent of each other: asked together, so a cold lookup waits for one round trip, not two.
+    const [streams, days] = yield* Effect.all([
+      request("streams", command(3, info), StreamsAnswer),
+      request("calendar", command(4, info), DaysAnswer)
+    ], { concurrency: 2 })
     if (!Arr.isReadonlyArrayNonEmpty(streams.afvalstromen)) {
       return yield* new UpstreamDecodeError({ operation: "streams", issue: "the municipality has no streams" })
     }
     const names = Record.fromEntries(Arr.map(streams.afvalstromen, (s) => [String(s.fra_id), s.fra_name.trim()]))
-    const days = yield* request("calendar", command(4, info), DaysAnswer)
     const listed = yield* Effect.forEach(days.inzameldagen, (day) =>
       Option.match(Record.get(names, String(day.fra_id)), {
         onNone: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "a day names a stream the list lacks" })),

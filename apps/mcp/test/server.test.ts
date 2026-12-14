@@ -707,11 +707,11 @@ describe("MCP server", () => {
     Effect.gen(function*() {
       yield* at("2027-01-12T18:00:00Z") // Tuesday 19:00 in Bergen (L); GFT+E is collected Wednesday
       const client = yield* connect(yield* serve())
-      const address = { postcode: "0015ZZ", house_number: 1 }
+      const address = { postcode: "0020ZZ", house_number: 1 }
       const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
         address: { formatted: string; collector: string; source?: string }
       }).address
-      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0015ZZ Testdorp", "Gemeente Bergen (L)"])
+      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0020ZZ Testdorp", "Gemeente Bergen (L)"])
       assert.include(found.source ?? "", "Afvalinfolijn")
       assert.include(found.source ?? "", "GSD ICT-Services")
       const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
@@ -730,26 +730,26 @@ describe("MCP server", () => {
       const paper = (yield* call(client, "get_next_pickup", { ...address, type: "PAPER" })).structuredContent as { next: unknown }
       assert.isNull(paper.next)
       // 3 is known, its unit 3B is not: "not found", never the bare number's calendar.
-      assert.isNotTrue((yield* call(client, "lookup_address", { postcode: "0015ZZ", house_number: 3 })).isError)
-      assert.isTrue((yield* call(client, "lookup_address", { postcode: "0015ZZ", house_number: 3, house_letter: "B" })).isError)
+      assert.isNotTrue((yield* call(client, "lookup_address", { postcode: "0020ZZ", house_number: 3 })).isError)
+      assert.isTrue((yield* call(client, "lookup_address", { postcode: "0020ZZ", house_number: 3, house_letter: "B" })).isError)
     }).pipe(Effect.scoped))
 
   it.effect("answers for an Oosterhout home on Afvalinzicht, with no put-out rule of its own", () =>
     Effect.gen(function*() {
       yield* at("2026-12-14T18:00:00Z") // Monday 19:00 in Oosterhout; GFT is collected Tuesday
       const client = yield* connect(yield* serve())
-      const address = { postcode: "0016ZZ", house_number: 1 }
+      const address = { postcode: "0021ZZ", house_number: 1 }
       const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
         address: { formatted: string; collector: string; source?: string }
       }).address
-      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0016ZZ Testdorp", "Gemeente Oosterhout"])
+      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0021ZZ Testdorp", "Gemeente Oosterhout"])
       assert.include(found.source ?? "", "Afvalinzicht")
       const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
         put_out_tonight: Array<{ type: string; put_out?: string }>
       }
       assert.deepStrictEqual(bins.put_out_tonight.map((p) => [p.type, p.put_out]), [["GREEN", "The collector states no time; usually the evening before."]])
       // Landsmeer is on GSD's platform, but its 2027 calendar is not published: Kliko says it leaves Landsmeer out.
-      const landsmeer = yield* call(client, "get_next_pickup", { postcode: "0017ZZ", house_number: 1 })
+      const landsmeer = yield* call(client, "get_next_pickup", { postcode: "0022ZZ", house_number: 1 })
       assert.include(text(landsmeer), "Gemeente Landsmeer collects in Landsmeer, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
