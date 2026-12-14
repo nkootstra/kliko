@@ -72,6 +72,28 @@ It also fails on any dated `code|label` no rule covers. Each one found was decid
 - **Drop-off:** Veldhoven's "KCA Wagen" (the chemical-waste truck's schedule), Horst aan de Maas's "KCA / dorp" (handed in at the village in May and November) and Zoeterwoude's chemical waste (handed in on set Wednesdays).
 - **Left as "check with your collector"** (`KNOWN_UNMAPPED` in the live test, each with its reason): chemical waste elsewhere and scrap metal (the guide lists what, not how); Meierijstad's GFT outside the towns (emptied only on request); Zoeterwoude's bulky, coarse garden and leaf waste (collected only after booking); Meppel's "VET-goed" and Roerdalen's "Tuinafval" (what, not how); Leudal's "Papiercontainer" and a "GFE" entry (no guide entry at all).
 
+## Pages without a calendar (14 December 2026)
+
+A page without year sections is read as "no kerbside pickups" (container homes). The question was whether such a page carries a positive "no calendar" notice, so that a page with neither sections nor notice (a markup change) could fail instead of reading as empty. A survey script outside the repo fetched pages for random PDOK addresses as the SDK does (same URL shape and `User-Agent`, about one request a second) and recorded only whether fixed structural markers and phrases were present, and where they first appeared relative to the 2,000,000-character read cap. No address, page path or page text was kept.
+
+| | Count |
+| --- | --- |
+| Page requests (Eindhoven, Geldrop-Mierlo, Valkenswaard, Amstelveen, Katwijk, Smallingerland) | 54, plus the site's `/error` page once |
+| Pages with year sections | 39 |
+| Pages without year sections | 7 (6 Eindhoven, 1 Valkenswaard: all Cure) |
+| Redirects to `/error` (unknown address) | 8 |
+
+What the 7 pages without a calendar show:
+
+- **No notice.** None of the 5 checked for text had a phrase such as "geen afvalkalender", "geen ophaaldagen", "Er zijn geen", "geen gegevens" or "niet gevonden", and in 2 of them no text at all appeared only on pages without a calendar, other than the parts that come after the stop point on calendar pages (news, the waste-guide icons). The phrases "ondergrondse container", "verzamelcontainer" and "minicontainer" are in the waste guide of every page, with a calendar or not.
+- **The whole calendar block is left out**, not emptied: no `jaar-YYYY` sections, no `month-sections` or month ids, no `jaaroverzicht`, no `selectedYear`, no `span-line-break` dates, no notification or pickup-request forms, no `waste-info-sections`. All 20 calendar pages checked for these markers had every one of them; the 4 empty pages checked had none, nor had the `/error` page.
+- **The title is the normal address heading** (`De Afvalwijzer - …`) on all 7, so the SDK's heading check passes.
+- **They are read to the cap.** In at least 5 of the 7, the first waste-guide anchor (`id="waste-`, where reading stops) comes after 2,000,000 characters (about 2.4 MB), so the SDK reads 2,000,000 characters of such a page. Within the cap, a page with a calendar always reached its anchor.
+
+**Decision: no change to the reader.** There is no positive marker for an intentional empty calendar: the page simply lacks the calendar. Telling a markup change from a container home would rest on the absence of other markers, and all 7 empty pages came from one collector (Cure), so nothing shows how the other municipalities' empty pages look. The nightly live check stays the guard: its independent oracle reads the month sections, and a markup change that removed year sections everywhere would turn every sampled home into "no schedule".
+
+**A possible consistency check, not adopted:** fail the page when it has no year sections but does have the calendar scaffolding (`id="month-sections"` or `id="jaaroverzicht"`). In this sample those markers were present on 20 of 20 calendar pages checked, absent from 4 of 4 empty pages checked and from the `/error` page, and always within the cap. It would catch a renamed year-section anchor, not a removed calendar block. It needs empty pages from collectors other than Cure before it is relied on.
+
 ## Candidates not added
 
 | Municipality | Finding |

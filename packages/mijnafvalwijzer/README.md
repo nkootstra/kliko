@@ -70,6 +70,7 @@ A lookup and the calendar that follows it share one request: decoded pages are k
 - Dates are written `donderdag 10 december` without a year; the year comes from the section.
 - Each date appears twice: in the year sections and in a month grid outside them.
 - Some municipalities trim this year's past dates; others show the whole year.
+- An address without kerbside pickups (container homes) gets its normal page, heading included, with the whole calendar block left out: no year sections, no month grid, and no notice saying so. Such a page can run past the read cap before its first waste-guide anchor, so it is read to the cap.
 - The heading names the town in capitals (some show the municipality instead), and never the letter or addition.
 
 ## Layers
