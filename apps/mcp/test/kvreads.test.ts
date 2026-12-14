@@ -12,7 +12,12 @@ import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
-import { calendarWith, connect, serve } from "./harness.ts"
+import * as HttpEffect from "effect/http/HttpEffect"
+import * as Option from "effect/Option"
+import { makeHttpEffect } from "../src/Server.ts"
+import * as Settings from "../src/Settings.ts"
+import { GuestLimiter } from "../src/Server.ts"
+import { calendarWith, connect, serve, settings } from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
@@ -87,5 +92,26 @@ describe("KV round trips per tool call", () => {
       yield* TestClock.adjust("13 hours")
       // The locator and address entries are fresh for 30 days; only the window is refetched and written.
       assert.deepStrictEqual(yield* ask, { reads: 3, writes: 1 })
+    }).pipe(Effect.scoped))
+
+  it.effect("defers each write from inside the request, where the Worker's waitUntil can see the event", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      // Stands in for Alchemy's per-event WorkerExecutionContext, which the Worker host provides around
+      // each fetch and Cloudflare.waitUntil reads from the calling fiber.
+      const Event = Context.Reference<Option.Option<string>>("test/Event", { defaultValue: () => Option.none() })
+      const seen = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([])
+      const defer = (write: Effect.Effect<void>) =>
+        Effect.andThen(Effect.flatMap(Effect.service(Event), (event) => Ref.update(seen, (all) => [...all, event])), write)
+      const handler = yield* makeHttpEffect.pipe(
+        Effect.provide(Layer.mergeAll(calendarWith({ defer }), Settings.layerWith(settings()), GuestLimiter.unlimited))
+      )
+      const web = HttpEffect.toWebHandler(Effect.provideService(handler, Event, Option.some("this event")))
+      const context = yield* Effect.context<never>()
+      const client = yield* connect((request) => Effect.promise(() => web(request, context)))
+      const tool = (yield* client.listTools()).find((t) => t.name === "get_upcoming_pickups")!
+      const result = yield* client.callTool({ tool, arguments: { ...address, days: 14 } })
+      assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+      assert.deepStrictEqual(yield* Ref.get(seen), [Option.some("this event"), Option.some("this event"), Option.some("this event")])
     }).pipe(Effect.scoped))
 })
