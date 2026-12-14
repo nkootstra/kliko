@@ -104,11 +104,13 @@ const SATURATED = Number.MAX_SAFE_INTEGER
  * as the seconds until it, rounded up and 0 once it has passed. Anything else
  * (a sign, a fraction, a bad date) is null: no `Retry-After`.
  *
- * Effect reads an RFC 850 two-digit year with a fixed pivot (`70`–`99` as
- * 1970–1999, `00`–`69` as 2000–2069), not RFC 9110's "never more than 50
- * years ahead"; day and month names are case-insensitive. Both only change
- * dates decades away or misspelt, which are either long past (0) or far past
- * the maximum (not retried) either way.
+ * Three readings differ from RFC 9110 as written, and are accepted:
+ * - an RFC 850 two-digit year uses a fixed pivot (`70`–`99` as 1970–1999,
+ *   `00`–`69` as 2000–2069), not "never more than 50 years ahead": `-71`
+ *   is long past (0, so retried on the backoff), not 2071 (not retried);
+ * - day and month names are read in any case (`wed, 21 oct 2026 … gmt`);
+ * - a leap second (`23:59:60`) is read as the next second.
+ * The last two were no `Retry-After` before; now their wait counts.
  */
 export const retryAfterSecondsAt = (value: string | undefined, now: DateTime.Utc): number | null =>
   value === undefined ? null : Result.match(Headers.parseRetryAfter(value), {

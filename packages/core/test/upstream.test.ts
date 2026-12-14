@@ -120,10 +120,16 @@ describe("Retry-After", () => {
     Effect.sync(() => {
       // Accepted difference (Headers.parseRetryAfter): 00-69 is 2000-2069, 70-99 is 1970-1999.
       // RFC 9110 would read 76 as 2076 (50 years ahead); Effect reads 1976, long past, so 0.
-      // Either reading is never retried early: 2076 is far past the maximum, 1976 asks for no wait.
+      // So a 503 with such a date is now retried on the backoff, where before it failed at once.
       assert.isTrue((at("Wednesday, 21-Oct-69 07:28:00 GMT") ?? 0) > 3)
       assert.strictEqual(at("Wednesday, 21-Oct-76 07:28:00 GMT"), 0)
       assert.strictEqual(at("Thursday, 21-Oct-77 07:28:00 GMT"), 0)
+    }))
+
+  it.effect("reads a leap second as the next second, as Effect does", () =>
+    Effect.sync(() => {
+      // Accepted difference: 07:27:60 was no Retry-After before; Headers.parseRetryAfter reads it as 07:28:00.
+      assert.strictEqual(at("Wed, 21 Oct 2026 07:27:60 GMT", T - 2_000), 2)
     }))
 
   it.effect("reads day and month names in any case, as Effect does", () =>
