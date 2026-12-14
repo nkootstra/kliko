@@ -27,7 +27,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Rec from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
-import { datesOf, knownUntil, type ParitySettings, read, Reading } from "../schemas/Rule.ts"
+import { datesOf, knownUntil, type ParitySettings, read, Reading, type UnresolvedReason as RowReason } from "../schemas/Rule.ts"
 import { RULE_FIELDS, RuleRow } from "../schemas/Wire.ts"
 import { filtersOf, keyFromId, keyOf } from "./findAddresses.ts"
 import type { Rows } from "./request.ts"
@@ -83,7 +83,7 @@ const undated = (readings: ReadonlyArray<Reading>): ReadonlyArray<PickupSchedule
   )
 
 /** A start week Amsterdam doesn't publish is not a rule Kliko misreads: the two are told apart. */
-const reasonOf = (reason: string): UnresolvedReason =>
+const reasonOf = (reason: RowReason): UnresolvedReason =>
   reason === "4-weekly without a start date" ? "start_date_unknown" : "rule_not_understood"
 
 /** A unit's rules, apart from which listing they came from: equal when two listings say the same. */

@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import { IsoWeek, Rule, Testing, type Wire } from "../src/index.ts"
 
 const d = (value: string) => PlainDate.PlainDate.make(value)
@@ -56,6 +57,21 @@ const tagOf = (reading: Rule.Reading) => Rule.Reading.$match(reading, {
   NoPickup: ({ reason }) => `NoPickup(${reason})`,
   Dated: ({ recurrence }) => `Dated(${recurrence._tag})`,
   Unresolved: ({ reason }) => `Unresolved(${reason})`
+})
+
+describe("reading a recurrence", () => {
+  const thursday: Arr.NonEmptyReadonlyArray<Rule.Weekday> = [4]
+  const recurrenceOf = (rule: Testing.FakeRule) => Rule.readRecurrence(row(rule), thursday, TODAY)
+  it.each([
+    ["an unknown frequency", bin({ frequency: "om de week" }), "frequency"],
+    ["an interval other than 1 or 4", bin({ interval: "2" }), "interval"],
+    ["every 4 weeks without a start date", bin({ interval: "4" }), "4-weekly without a start date"],
+    ["a day-month list that fits no year", bin({ interval: "4", frequency: "31-2" }), "date list for no current year"]
+  ])("%s fails with the fixed reason, typed", (_, rule, reason) => {
+    const read = recurrenceOf(rule)
+    assert.isTrue(Result.isFailure(read))
+    assert.deepStrictEqual(Result.getFailure(read), Option.some(reason))
+  })
 })
 
 describe("reading a row", () => {

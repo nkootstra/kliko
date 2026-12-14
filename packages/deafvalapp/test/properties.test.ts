@@ -36,6 +36,20 @@ describe("the wire format", () => {
     }))
 })
 
+describe("an unreadable answer", () => {
+  it.effect("fails with a typed reason and the line, and the same words as before, never the text", () =>
+    Effect.gen(function*() {
+      const notALine = yield* Effect.flip(Wire.parse("GFT;14-12-2026;\nTeststraat 1;14-12-2026;"))
+      assert.deepStrictEqual([notALine._tag, notALine.reason, notALine.line], ["WireProblem", "not_a_line", 2])
+      assert.strictEqual(notALine.issue, "line 2 is not a code and its days")
+      const notADate = yield* Effect.flip(Wire.parse("GFT;31-02-2026;"))
+      assert.deepStrictEqual([notADate.reason, notADate.line, notADate.issue], ["not_a_date", 1, "line 1 has a day that is not a date"])
+      const tooLong = yield* Effect.flip(Wire.parse("GFT;14-12-2026;\n".repeat(Wire.MAX_BODY_LENGTH)))
+      assert.deepStrictEqual([tooLong.reason, tooLong.line, tooLong.issue], ["too_long", null, "the answer is too long"])
+      assert.notInclude(notALine.message, "Teststraat")
+    }))
+})
+
 describe("toSchedules", () => {
   it.effect.prop(
     "keeps exactly the mapped entries, each day once, dates ascending per type",

@@ -19,7 +19,9 @@
  */
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Match from "effect/Match"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { PlainDate } from "@kliko/core"
 
 /** One collection: the stream's code and a day. */
@@ -34,24 +36,43 @@ export const MAX_BODY_LENGTH = 256 * 1024
 const LINE = /^([A-Z][A-Z0-9_]*)((?:;\d{2}-\d{2}-\d{4})*);?$/
 const DAY = /(\d{2})-(\d{2})-(\d{4})/g
 
-/** Why an answer could not be read: where, never what. */
-export type Problem = string
+/**
+ * Why an answer could not be read: where, never what. `line` is the 1-based
+ * line that broke, for the reasons about one line; `issue` says it in words.
+ */
+export class WireProblem extends Schema.TaggedError<WireProblem>()("WireProblem", {
+  reason: Schema.Literals(["not_a_line", "not_a_date", "too_long"]),
+  line: Schema.NullOr(Schema.Int)
+}) {
+  get issue(): string {
+    return Match.value(this.reason).pipe(
+      Match.when("not_a_line", () => `line ${this.line} is not a code and its days`),
+      Match.when("not_a_date", () => `line ${this.line} has a day that is not a date`),
+      Match.when("too_long", () => "the answer is too long"),
+      Match.exhaustive
+    )
+  }
 
-const lineEntries = (line: string, index: number): Effect.Effect<ReadonlyArray<Entry>, Problem> => {
+  override get message(): string {
+    return this.issue
+  }
+}
+
+const lineEntries = (line: string, index: number): Effect.Effect<ReadonlyArray<Entry>, WireProblem> => {
   const match = LINE.exec(line)
-  if (match === null) return Effect.fail(`line ${index + 1} is not a code and its days`)
+  if (match === null) return Effect.fail(new WireProblem({ reason: "not_a_line", line: index + 1 }))
   const code = match[1] ?? ""
   const days = Array.from((match[2] ?? "").matchAll(DAY), (d) => ({ year: Number(d[3]), month: Number(d[2]), day: Number(d[1]) }))
   return Effect.forEach(days, (parts) =>
     Option.match(PlainDate.fromParts(parts), {
-      onNone: () => Effect.fail<Problem>(`line ${index + 1} has a day that is not a date`),
+      onNone: () => Effect.fail(new WireProblem({ reason: "not_a_date", line: index + 1 })),
       onSome: (date) => Effect.succeed<Entry>({ code, date })
     }))
 }
 
 /** Every collection the answer lists, in its order. An empty answer lists none. */
-export const parse = (body: string): Effect.Effect<ReadonlyArray<Entry>, Problem> => {
-  if (body.length > MAX_BODY_LENGTH) return Effect.fail("the answer is too long")
+export const parse = (body: string): Effect.Effect<ReadonlyArray<Entry>, WireProblem> => {
+  if (body.length > MAX_BODY_LENGTH) return Effect.fail(new WireProblem({ reason: "too_long", line: null }))
   const lines = Arr.filter(Arr.map(body.split(/\r?\n/), (l) => l.trim()), (l) => l !== "")
   return Effect.map(Effect.forEach(lines, lineEntries), Arr.flatten)
 }
