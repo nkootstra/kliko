@@ -53,6 +53,8 @@ Everything above is built once per isolate, the first time the Worker's `fetch` 
 - **Circulus session.** Circulus's cookie jar is made inside each lookup and dropped after it.
 - **Runtime context.** Alchemy's `RuntimeContext` is captured from the first request (`apps/mcp/src/worker.ts`). It is one object per isolate: it reads bindings from the running fiber and holds no request data.
 
+A cold isolate pays for loading the bundle and for building these layers before it answers. Module load does no work that a request may not need: the `Europe/Amsterdam` zone (an `Intl` formatter, about 10 ms to make) is made the first time a date is read (`PlainDate.amsterdam()`), so `initialize` and `tools/list` never make it. The provider SDK layers are built with the rest, though those two requests never use them. Building all eight takes about 5 ms, and Effect 4.2 has no lazily built layer. Deferring them would take a hand-written wrapper per SDK, and a malformed setting such as `XIMMIO_REQUEST_TIMEOUT` would then fail only tool calls instead of every request.
+
 ## A question, end to end
 
 ```mermaid

@@ -165,6 +165,13 @@ describe("PlainDate", () => {
       assert.strictEqual(utc("2027-10-31", 21, 30), "2027-10-31T20:30:00.000Z") // CET
       assert.strictEqual(utc("2026-12-11", 6), "2026-12-11T05:00:00.000Z")
     }))
+
+  it("makes the Amsterdam zone once, on first use, and hands back that same zone", () => {
+    const zone = PlainDate.amsterdam()
+    assert.isTrue(DateTime.isTimeZoneNamed(zone))
+    assert.strictEqual(DateTime.zoneToString(zone), "Europe/Amsterdam")
+    assert.strictEqual(PlainDate.amsterdam(), zone)
+  })
 })
 
 describe("PickupType", () => {
