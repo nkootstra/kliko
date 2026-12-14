@@ -6,7 +6,9 @@
  *
  *   bun scripts/smoke.ts https://kliko-…-pr-13-….workers.dev/mcp [samples]
  *
- * Prints counts, collector names and error kinds only. Exits non-zero when a
+ * Paced under the guest rate limit (30 calls a minute), so a run takes about
+ * two minutes per sample per platform set. Prints counts, collector names and
+ * error kinds only. Exits non-zero when a
  * tool answers with something other than a result or a known refusal.
  */
 
@@ -66,8 +68,14 @@ const randomAddress = async (code: string): Promise<Record<string, string | numb
   }
 }
 
+/** Guests may make 30 tool calls a minute; one every 2.2 s stays under it. */
+const PACE_MS = 2_200
+let last = 0
+
 /** A tool call over MCP's HTTP transport: the result, or the refusal's text with digits masked. */
 const call = async (name: string, args: Record<string, unknown>): Promise<{ error?: string; result?: any }> => {
+  await Bun.sleep(Math.max(0, last + PACE_MS - Date.now()))
+  last = Date.now()
   const response = await fetch(url, {
     method: "POST",
     headers: {
@@ -119,7 +127,6 @@ for (const [code, platform] of PLATFORMS) {
       if (answer.error !== undefined) unexpected++
       count(`${platform}: ${tool} ${answer.error === undefined ? "ok" : `FAILED: ${answer.error}`}`)
     }
-    await Bun.sleep(1_000)
   }
 }
 
