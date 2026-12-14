@@ -63,6 +63,15 @@ describe("toToolFailure", () => {
         starts: { firstDay: PlainDate.PlainDate.make("2027-01-01") }
       }))
       assert.strictEqual(failure.error, "Kliko does not answer for Gennep: paused. Dar starts collecting there on 2027-01-01.")
+      // Once the first day has passed, it collects there: the plain switched-off wording.
+      const after = explainOn(new NotCovered({
+        postCode: "0015ZZ",
+        municipality: "Gennep",
+        collector: "Dar",
+        reason: "paused",
+        starts: { firstDay: PlainDate.PlainDate.make("2027-01-01") }
+      }), PlainDate.PlainDate.make("2027-02-01"))
+      assert.strictEqual(after.error, "Dar collects in Gennep, but Kliko does not answer for it: paused")
     }))
 
   it.effect("says which address was not found", () =>

@@ -113,9 +113,9 @@ const NotCoveredDays = Schema.optionalKey(described(
 /** Present only when the collector hands this address's municipality over on a known day. */
 const CollectorChange = Schema.optionalKey(described(
   Schema.String,
-  "The collector changes on a known day: who collects from then, and whether Kliko answers for them from that day. " +
-    "Tell the resident when it matters to the question (pickups near or after that day). The pickups shown stop " +
-    "the day before"
+  "The collector changes on a known day: who collects from then, and whether Kliko answers for them from that day; " +
+    "or this collector starts here on a known day, and Kliko knows no collection before it. Tell the resident when it " +
+    "matters to the question (pickups near that day). Days Kliko cannot answer for are listed in not_covered"
 ))
 
 const ResolvedAddress = Schema.Struct({
