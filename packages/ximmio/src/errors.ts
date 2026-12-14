@@ -9,7 +9,7 @@ import { Upstream } from "@kliko/core"
 import * as Match from "effect/Match"
 import * as Schema from "effect/Schema"
 
-export const { issueOf, retryAfterSeconds, TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
+export const { issueOf, TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
 export type TransportError = Upstream.TransportError
 export type UpstreamDecodeError = Upstream.UpstreamDecodeError
 export type UpstreamHttpError = Upstream.UpstreamHttpError

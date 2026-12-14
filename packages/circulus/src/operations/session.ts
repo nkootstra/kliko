@@ -27,7 +27,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, RegisterResponse } from "../schemas/Wire.ts"
 
@@ -62,12 +62,9 @@ export type Sessions = Effect.Effect<Session>
 
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
+/** Fails with the HTTP error, its Retry-After read against Clock. */
 const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  new UpstreamHttpError({
-    operation,
-    status: response.status,
-    retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
-  })
+  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
 
 /** The JSON of a 200 response, decoded; anything else is an error that quotes nothing. */
 const json = <A>(schema: Schema.Decoder<A>, operation: string) =>
@@ -75,7 +72,7 @@ const json = <A>(schema: Schema.Decoder<A>, operation: string) =>
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<A, UpstreamError> =>
   response.status !== 200
-    ? Effect.fail(httpError(operation, response))
+    ? httpError(operation, response)
     : !contentType(response).startsWith("application/json")
     ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
     : Upstream.readJson(operation, response).pipe(
@@ -145,12 +142,12 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
             // Circulus answers a chosen unit with a redirect (to a page on another host, not followed).
             response.status === 302 || response.status === 303 || response.status === 200
               ? Effect.void
-              : Effect.fail(httpError("select", response)))),
+              : httpError("select", response))),
       page: run("page", http.get("/afvalkalender/", { headers: { Accept: "text/html" } }), (response) =>
         response.status === 302
           ? Effect.fail(new UpstreamDecodeError({ operation: "page", issue: "the session holds no address" }))
           : response.status !== 200
-          ? Effect.fail(httpError("page", response))
+          ? httpError("page", response)
           : !contentType(response).startsWith("text/html")
           ? Effect.fail(new UpstreamDecodeError({ operation: "page", issue: "the body is not HTML" }))
           : Upstream.readText("page", response)),
@@ -165,7 +162,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
           response.status === 302
             ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the session holds no address" }))
             : response.status !== 200
-            ? Effect.fail(httpError("published", response))
+            ? httpError("published", response)
             : !contentType(response).startsWith("text/calendar")
             ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the body is not a calendar" }))
             : Upstream.readText("published", response).pipe(

@@ -20,7 +20,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { BASE_PATH, HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, refusalOf, RefusalBody } from "../schemas/Wire.ts"
 
@@ -55,11 +55,8 @@ export const decode = <A>(schema: Schema.Decoder<A>, operation: string) => (body
 
 /** The calendar of a 200, or the refusal of a 422; anything else fails. */
 const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> => {
-  const httpError = new UpstreamHttpError({
-    operation,
-    status: response.status,
-    retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
-  })
+  // Fails with the HTTP error, its Retry-After read against Clock.
+  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
   if (response.status === 200) {
     return isJson(response)
       ? Upstream.readJson(operation, response).pipe(
@@ -76,11 +73,11 @@ const answer = (operation: string) => (response: HttpClientResponse.HttpClientRe
           ? Effect.succeed(Answer.NoAddress())
           : refusal === "NoYear"
           ? Effect.succeed(Answer.NoYear())
-          : Effect.fail(httpError)
+          : httpError
       })
     )
   }
-  return Effect.fail(httpError)
+  return httpError
 }
 
 /** Builds the requester once per layer. */

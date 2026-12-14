@@ -13,7 +13,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
-export const { issueOf, MAX_RETRY_AFTER, retryAfterSeconds, TransportError, UpstreamDecodeError, UpstreamHttpError } =
+export const { issueOf, MAX_RETRY_AFTER, TransportError, UpstreamDecodeError, UpstreamHttpError } =
   Upstream
 export type TransportError = Upstream.TransportError
 export type UpstreamDecodeError = Upstream.UpstreamDecodeError

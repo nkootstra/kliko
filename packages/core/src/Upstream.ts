@@ -7,7 +7,7 @@
  *   of them asking again may help (`isTransient`, `isRetryable`);
  * - the retry policy (`defaultPolicy`): jittered exponential backoff, at most
  *   three retries, never shorter than a `Retry-After` upstream sent (as
- *   delay-seconds or an HTTP-date, `retryAfterSeconds`);
+ *   delay-seconds or an HTTP-date, read by `httpError`);
  * - `guard`, which narrows an `HttpClient` to one fixed host with the SDK's
  *   headers, never follows a redirect and records no client span (its
  *   attributes would hold the URL, often the address);
@@ -19,11 +19,9 @@
  * tests pin.
  */
 import * as Arr from "effect/Array"
-import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Fiber from "effect/Fiber"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
@@ -40,7 +38,8 @@ import * as Stream from "effect/Stream"
  * An HTTP status the SDK does not expect, including any redirect (an SDK never
  * follows one). No body is kept: it can echo the request (an address).
  * `retryAfterSeconds` is the `Retry-After` header as seconds to wait, from
- * delay-seconds or an HTTP-date ({@link retryAfterSeconds}).
+ * delay-seconds or an HTTP-date ({@link retryAfterSecondsAt}). Build it with
+ * {@link httpError}, which reads "now" from `Clock`.
  */
 export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("UpstreamHttpError", {
   operation: Schema.String,
@@ -166,23 +165,22 @@ export const retryAfterSecondsAt = (value: string | undefined, now: DateTime.Utc
 }
 
 /**
- * A `Retry-After` header as whole seconds to wait ({@link retryAfterSecondsAt}),
- * with "now" from the `Clock` of the fiber reading the response, so a test's
- * `TestClock` governs it. It stays a plain function because every SDK builds
- * its `UpstreamHttpError` synchronously. Outside a fiber an HTTP-date is null
- * (there is no clock to measure it by); delay-seconds never need one.
+ * The {@link UpstreamHttpError} for a response the SDK does not accept, with
+ * its `Retry-After` read against "now" from `Clock` (an HTTP-date needs it;
+ * under `TestClock` that is the test's time). Every SDK builds its HTTP
+ * error here.
  */
-export const retryAfterSeconds = (value: string | undefined): number | null => {
-  if (value === undefined) return null
-  if (/^\d+$/.test(value.trim())) return retryAfterSecondsAt(value, EPOCH)
-  const fiber = Fiber.getCurrent()
-  return fiber === undefined
-    ? null
-    : retryAfterSecondsAt(value, DateTime.makeUnsafe(fiber.getRef(Clock.Clock).currentTimeMillisUnsafe()))
-}
-
-/** Delay-seconds need no "now"; any instant serves. */
-const EPOCH: DateTime.Utc = DateTime.makeUnsafe(0)
+export const httpError = Effect.fn("Upstream.httpError")(function*(
+  operation: string,
+  response: HttpClientResponse.HttpClientResponse
+) {
+  const now = yield* DateTime.now
+  return new UpstreamHttpError({
+    operation,
+    status: response.status,
+    retryAfterSeconds: retryAfterSecondsAt(response.headers["retry-after"], now)
+  })
+})
 
 /** How long upstream asked to wait, if it did. */
 export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duration> =>

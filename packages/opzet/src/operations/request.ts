@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as Schema from "effect/Schema"
 import type { Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 
 
@@ -44,13 +44,7 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
         Effect.fail(new TransportError({ operation: call.operation, reason: "network", detail: error.reason._tag }))),
       Effect.flatMap((response): Effect.Effect<string, UpstreamError> =>
         response.status < 200 || response.status >= 300
-          ? Effect.fail(
-            new UpstreamHttpError({
-              operation: call.operation,
-              status: response.status,
-              retryAfterSeconds: Upstream.retryAfterSeconds(response.headers["retry-after"])
-            })
-          )
+          ? Effect.flatMap(Upstream.httpError(call.operation, response), Effect.fail)
           : Upstream.readText(call.operation, response)
       ),
       Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut(call.operation)()) }),
