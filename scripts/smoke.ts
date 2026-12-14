@@ -115,7 +115,7 @@ for (const [code, platform] of PLATFORMS) {
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
       continue
     }
-    count(`${platform}: lookup ok (${lookup.result.address.collector})`)
+    count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
     for (const [tool, extra] of [
       ["get_upcoming_pickups", { days: 60 }],
       ["get_pickup_calendar", { months: 2 }],

@@ -19,6 +19,7 @@ import {
   Address,
   Calendar,
   Collector,
+  CollectorUnavailable,
   Locator,
   Municipality,
   PickupType,
@@ -307,6 +308,10 @@ describe("Calendar handovers", () => {
     }))
 })
 
+/** The days of a range the calendar has no data for. */
+const gapsIn = (calendar: Calendar.Calendar["Service"], at: Calendar.Located, range: Calendar.DateRange) =>
+  Effect.map(calendar.answer(at, range), (answer) => answer.gaps)
+
 describe("Calendar switches", () => {
   const d = (date: string) => PlainDate.PlainDate.make(date)
   const muni = Testing.testMunicipality
@@ -347,7 +352,7 @@ describe("Calendar switches", () => {
       const inside = { from: d("2027-01-01"), to: d("2027-01-03") }
       assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-02")), [PickupType.Grey])
       assert.deepStrictEqual(yield* calendar.pickups(house, inside).pipe(Effect.map(Arr.map((p) => p.date))), ["2027-01-02"])
-      assert.deepStrictEqual(yield* calendar.uncovered(house, inside), [])
+      assert.deepStrictEqual(yield* gapsIn(calendar, house, inside), [])
       assert.deepStrictEqual(yield* calendar.knownUntil(house, inside), Option.some(d("2027-01-03")))
       assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
       assert.deepStrictEqual(yield* calendar.unresolved(house, inside), [])
@@ -363,7 +368,7 @@ describe("Calendar switches", () => {
         )),
         ["2027-01-02 GREY +0", "2027-01-04 PAPER +0", "2027-01-11 PAPER +0"]
       )
-      assert.deepStrictEqual(yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-02-01") }), [])
+      assert.deepStrictEqual(yield* gapsIn(calendar, house, { from: d("2027-01-01"), to: d("2027-02-01") }), [])
       // Known as far as the next collector publishes, once a question reaches its days.
       assert.deepStrictEqual(yield* calendar.knownUntil(house, { from: d("2027-01-03"), to: d("2027-01-04") }), Option.some(d("2027-06-28")))
     }))
@@ -393,8 +398,8 @@ describe("Calendar switches", () => {
       const house = yield* calendar.resolve(home_)
       assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [])
       assert.deepStrictEqual(
-        yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-01-10") }),
-        [Calendar.Uncovered.AfterLastDay({ days: { from: d("2027-01-04"), to: d("2027-01-10") }, lastDay: d("2027-01-03"), next: "New Collector" })]
+        yield* gapsIn(calendar, house, { from: d("2027-01-01"), to: d("2027-01-10") }),
+        [Calendar.Gap.NotFoundAtNext({ days: { from: d("2027-01-04"), to: d("2027-01-10") }, lastDay: d("2027-01-03"), next: "New Collector" })]
       )
       assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
       // An outage at the next collector is an outage, never "no pickups".
@@ -442,6 +447,82 @@ describe("Calendar switches", () => {
       assert.strictEqual((yield* after.calls).schedules, asked)
     }))
 
+  it.effect("one question asks the next collector once, and degrades when it is down", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T20:00:00Z")
+      const { after, calendar } = yield* switching
+      const house = yield* calendar.resolve(home_)
+      const across = { from: d("2027-01-01"), to: d("2027-01-11") }
+      const answer = yield* calendar.answer(house, across)
+      assert.deepStrictEqual(Arr.map(answer.pickups, (p) => p.date), ["2027-01-02", "2027-01-04", "2027-01-11"])
+      assert.deepStrictEqual(answer.knownUntil, Option.some(d("2027-06-28")))
+      assert.strictEqual((yield* after.calls).findAddresses, 1, "pickups, gaps, knownUntil and unresolved share one lookup")
+      // Down: the old collector's days still come, and the next one's are an Unavailable gap, not "no pickups".
+      yield* after.setDown(true)
+      const degraded = yield* calendar.answer(house, across)
+      assert.deepStrictEqual(Arr.map(degraded.pickups, (p) => p.date), ["2027-01-02"])
+      assert.deepStrictEqual(
+        Arr.map(degraded.gaps, (g) => [g._tag, g.days.from, g.days.to]),
+        [["Unavailable", "2027-01-04", "2027-01-11"]]
+      )
+      assert.deepStrictEqual(degraded.knownUntil, Option.some(d("2027-01-03")))
+      // The strict questions still fail: a missing day is never read as "no pickups".
+      assert.strictEqual((yield* Effect.flip(calendar.on(house, d("2027-01-04"))))._tag, "CollectorUnavailable")
+    }))
+
+  it.effect("the next collector finds the address but its calendar is down: an Unavailable gap, the rest answered", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T20:00:00Z")
+      const after = yield* fresh()
+      const failing: Collector.WasteCollector = {
+        ...after,
+        schedules: () => Effect.fail(new CollectorUnavailable({ collector: "New Collector", transient: true, detail: "test" }))
+      }
+      const calendar = yield* calendarOver(failing, yield* old())
+      const house = yield* calendar.resolve(home_)
+      const answer = yield* calendar.answer(house, { from: d("2027-01-01"), to: d("2027-01-11") })
+      assert.deepStrictEqual(Arr.map(answer.pickups, (p) => p.date), ["2027-01-02"])
+      assert.deepStrictEqual(Arr.map(answer.gaps, (g) => g._tag), ["Unavailable"])
+      assert.deepStrictEqual(answer.knownUntil, Option.some(d("2027-01-03")))
+    }))
+
+  it.effect("the next pickup asks the next collector only when the old one has none, once", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const { after, calendar } = yield* switching
+      const house = yield* calendar.resolve(home_)
+      const soon = yield* calendar.answerNext(house)
+      assert.deepStrictEqual(Option.map(soon.next, (p) => p.date), Option.some(d("2027-01-02")))
+      assert.deepStrictEqual(soon.answer.range, { from: d("2027-01-01"), to: d("2027-01-02") })
+      assert.deepStrictEqual(yield* after.calls, { findAddresses: 0, schedules: 0 })
+      const paper = yield* calendar.answerNext(house, PickupType.Paper)
+      assert.deepStrictEqual(Option.map(paper.next, (p) => p.date), Option.some(d("2027-01-04")))
+      assert.strictEqual((yield* after.calls).findAddresses, 1)
+      yield* after.setDown(true)
+      const down = yield* calendar.answerNext(house, PickupType.Paper)
+      assert.isTrue(Option.isNone(down.next))
+      assert.isTrue(Arr.some(down.answer.gaps, Calendar.Gap.$is("Unavailable")), "no next pickup without the marker")
+    }))
+
+  it.effect("a collector that starts later and is down: the days before stay a gap, its own days an Unavailable one", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T22:00:00Z")
+      const fake = yield* fresh("2027-01-04")
+      const calendar = yield* calendarOver(fake)
+      const house = yield* calendar.resolve(home_)
+      yield* fake.setDown(true)
+      const answer = yield* calendar.answer(house, { from: d("2027-01-01"), to: d("2027-01-10") })
+      assert.deepStrictEqual(Arr.map(answer.gaps, (g) => g._tag), ["BeforeStart", "Unavailable"])
+      assert.deepStrictEqual(answer.pickups, [])
+      // Down when the address is looked up: not covered yet, keeping the day, never an outage for days not its own.
+      const error = yield* Effect.flip(calendar.resolve(home_))
+      assert.strictEqual(error._tag, "NotCovered")
+      if (error._tag === "NotCovered") {
+        assert.deepStrictEqual(error.starts, { firstDay: d("2027-01-04") })
+        assert.strictEqual(error.reason, "New Collector's calendar cannot be reached right now")
+      }
+    }))
+
   it.effect("a collector with a first day and none before it answers from that day, and reports the days before", () =>
     Effect.gen(function*() {
       yield* at("2026-12-31T22:00:00Z")
@@ -459,16 +540,16 @@ describe("Calendar switches", () => {
       assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-01")), [])
       assert.deepStrictEqual(summary(yield* calendar.upcoming(house, { days: 4 })), ["2027-01-04 PAPER +4"])
       assert.deepStrictEqual(
-        yield* calendar.uncovered(house, { from: d("2027-01-01"), to: d("2027-01-05") }),
-        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-01"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
+        yield* gapsIn(calendar, house, { from: d("2027-01-01"), to: d("2027-01-05") }),
+        [Calendar.Gap.BeforeStart({ days: { from: d("2027-01-01"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
       )
       yield* at("2027-01-04T06:00:00Z")
       const later = yield* calendar.resolve(home_)
       assert.isUndefined(later.start)
       // After the start, a past day before it is still nobody's in Kliko, never a day without pickups.
       assert.deepStrictEqual(
-        yield* calendar.uncovered(later, { from: d("2027-01-02"), to: d("2027-01-04") }),
-        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-02"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
+        yield* gapsIn(calendar, later, { from: d("2027-01-02"), to: d("2027-01-04") }),
+        [Calendar.Gap.BeforeStart({ days: { from: d("2027-01-02"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector" })]
       )
     }))
 
@@ -480,8 +561,8 @@ describe("Calendar switches", () => {
       const house = yield* calendar.resolve(home_)
       assert.deepStrictEqual(house.start, { firstDay: d("2027-01-04"), previous })
       assert.deepStrictEqual(
-        yield* calendar.uncovered(house, { from: d("2027-01-03"), to: d("2027-01-04") }),
-        [Calendar.Uncovered.BeforeStart({ days: { from: d("2027-01-03"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector", previous })]
+        yield* gapsIn(calendar, house, { from: d("2027-01-03"), to: d("2027-01-04") }),
+        [Calendar.Gap.BeforeStart({ days: { from: d("2027-01-03"), to: d("2027-01-03") }, firstDay: d("2027-01-04"), collector: "New Collector", previous })]
       )
       // Switched off before its first day, the answer keeps the day and the pointer.
       const paused = yield* calendarOver(Collector.withdraw(yield* fresh("2027-01-04", { starts: [{ municipality: muni, firstDay: d("2027-01-04"), previous }] }), "paused"))
@@ -518,8 +599,8 @@ describe("Calendar switches", () => {
       assert.deepStrictEqual(yield* calendar.knownUntil(house), Option.some(d("2027-01-03")))
       assert.deepStrictEqual(yield* calendar.on(house, d("2027-01-04")), [])
       assert.deepStrictEqual(
-        yield* calendar.uncovered(house, { from: d("2027-01-03"), to: d("2027-01-04") }),
-        [Calendar.Uncovered.AfterLastDay({ days: { from: d("2027-01-04"), to: d("2027-01-04") }, lastDay: d("2027-01-03"), next: "Nieuw" })]
+        yield* gapsIn(calendar, house, { from: d("2027-01-03"), to: d("2027-01-04") }),
+        [Calendar.Gap.AfterLastDay({ days: { from: d("2027-01-04"), to: d("2027-01-04") }, lastDay: d("2027-01-03"), next: "Nieuw" })]
       )
     }))
 

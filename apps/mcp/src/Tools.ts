@@ -96,31 +96,43 @@ const Source = Schema.optionalKey(
   described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
 )
 
-const ToolUncovered = Schema.Struct({
+const ToolGap = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
   message: Schema.String
 })
-export type ToolUncovered = typeof ToolUncovered.Type
+export type ToolGap = typeof ToolGap.Type
 
 /** Present only when some days of the question are no collector's in Kliko. */
 const NotCoveredDays = Schema.optionalKey(described(
-  Schema.Array(ToolUncovered),
-  "Days of this question no collector in Kliko answers for (before a collector starts here, or after one stops). " +
-    "Kliko knows nothing about them: never say nothing is collected on them; tell the resident as message says"
+  Schema.Array(ToolGap),
+  "Days of this question Kliko has no data for: before a collector starts here, or after one stops (another " +
+    "collector, or one that did not find the address). Never say nothing is collected on them; tell the resident as " +
+    "message says"
+))
+
+/** Present only when a collector that holds some days of the question could not be reached. */
+const UnavailableDays = Schema.optionalKey(described(
+  Schema.Array(ToolGap),
+  "Days of this question Kliko has no data for right now: the collector that holds them could not be reached. The " +
+    "other days are answered. Never say nothing is collected on them; ask again in a few minutes"
 ))
 
 /** Present only when the collector hands this address's municipality over on a known day. */
 const CollectorChange = Schema.optionalKey(described(
   Schema.String,
   "The collector changes on a known day: who collects from then, and whether Kliko answers for them from that day; " +
-    "or this collector starts here on a known day, and Kliko knows no collection before it. Tell the resident when it " +
-    "matters to the question (pickups near that day). Days Kliko cannot answer for are listed in not_covered"
+    "or this collector starts here on a known day, and Kliko has no data before it. Tell the resident when it " +
+    "matters to the question (pickups near that day). Days Kliko has no data for are listed in not_covered"
 ))
 
 const ResolvedAddress = Schema.Struct({
   formatted: Schema.String,
-  collector: described(Schema.String, "Who collects waste at this address, e.g. Twente Milieu"),
+  collector: described(
+    Schema.NullOr(Schema.String),
+    "Who collects waste at this address today, e.g. Twente Milieu. Before a collector starts here (see " +
+      "collector_change), the one collecting until then; null when Kliko does not know who that is"
+  ),
   source: Source,
   street: Schema.String,
   house_number: Schema.String,
@@ -173,6 +185,7 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
+    unavailable: UnavailableDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -198,6 +211,7 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
+    unavailable: UnavailableDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -222,6 +236,7 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
+    unavailable: UnavailableDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -250,6 +265,7 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
+    unavailable: UnavailableDays,
     collector_change: CollectorChange,
     source: Source
   }),
@@ -286,6 +302,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
     ),
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
+    unavailable: UnavailableDays,
     collector_change: CollectorChange
   }),
   ...common

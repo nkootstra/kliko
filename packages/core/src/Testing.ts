@@ -269,7 +269,8 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
   })
 
 /**
- * For the nightly "due" check: the starts whose first day has come, as
+ * For the nightly "due" check: the starts whose first day has passed (from the
+ * day after it, so the switch day itself never races the run), as
  * "<municipality> (<firstDay>)". Once a collector has started, its `starts`
  * entry (and the previous collector's handover with its served municipality)
  * should come out, so the coverage list stops saying "from <day>".
@@ -277,7 +278,7 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
 export const startsDue = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
   Arr.flatMap(collectors, (c) =>
     Arr.map(
-      Arr.filter(c.coverage.starts ?? [], (start) => start.firstDay <= today),
+      Arr.filter(c.coverage.starts ?? [], (start) => start.firstDay < today),
       (start) => `${start.municipality.name} (${start.firstDay})`
     ))
 
@@ -316,31 +317,3 @@ export const startsLater = (window: Collector.Window, today: PlainDate.PlainDate
 export const firstAsked = (window: Collector.Window, today: PlainDate.PlainDate): PlainDate.PlainDate =>
   Option.match(window.firstDay, { onNone: () => today, onSome: (first) => (today < first ? first : today) })
 
-/**
- * For live checks: the collectors as they will route a municipality on the
- * first day of the collector that starts there, so its entry is checked
- * before that day, through the real `Calendar`. That collector serves it with
- * no start; every other collector drops it (served, handovers, starts), so an
- * address there reaches the new collector and nothing else. Pair it with
- * {@link firstAsked} over the unpreviewed window, so no day before the first
- * day is compared.
- */
-export const preview = <C extends WasteCollector>(
-  collectors: Arr.NonEmptyReadonlyArray<C>,
-  municipality: Pick<Municipality.Municipality, "code">
-): Arr.NonEmptyReadonlyArray<C> => {
-  const here = (m: { readonly municipality: Pick<Municipality.Municipality, "code"> }) =>
-    m.municipality.code === municipality.code
-  const starts = (c: C) => Arr.some(c.coverage.starts ?? [], here)
-  return Arr.map(collectors, (c): C => ({
-    ...c,
-    coverage: starts(c)
-      ? { ...c.coverage, starts: Arr.filter(c.coverage.starts ?? [], (s) => !here(s)) }
-      : {
-        ...c.coverage,
-        served: Arr.filter(c.coverage.served, (m) => m.code !== municipality.code),
-        handovers: Arr.filter(c.coverage.handovers ?? [], (h) => !here(h)),
-        starts: Arr.filter(c.coverage.starts ?? [], (s) => !here(s))
-      }
-  }))
-}

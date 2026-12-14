@@ -15,7 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { authenticate, Caller, CurrentCaller } from "./Caller.ts"
-import { HandlersLive } from "./Handlers.ts"
+import { collectsToday, HandlersLive } from "./Handlers.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools } from "./Tools.ts"
 
@@ -84,7 +84,8 @@ const DefaultAddressResource = Layer.unwrap(Effect.gen(function*() {
         onNone: () => Effect.succeed("No default address for this connection. Pass postcode and house_number to the tools."),
         onSome: (address) =>
           calendar.resolve(address).pipe(
-            Effect.map((at) => `${Address.format(at.address)} (${at.collector.name})`),
+            // Who collects there today: never a collector before its first day.
+            Effect.map((at) => `${Address.format(at.address)} (${collectsToday(at) ?? "collector not known to Kliko"})`),
             Effect.orElseSucceed(() => "The configured default address could not be resolved right now.")
           )
       })

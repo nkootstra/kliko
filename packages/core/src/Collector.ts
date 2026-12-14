@@ -33,7 +33,7 @@ export interface ScheduleQuery {
  * (a contract ends). Its pickups after `lastDay` are never shown: the old
  * collector's calendar for those days is not the one residents will get. The
  * `Calendar` answers those days from the next collector when it is in Kliko,
- * and reports them as uncovered otherwise.
+ * and reports them as a gap otherwise.
  */
 export interface Handover {
   readonly municipality: Municipality
@@ -49,7 +49,7 @@ export interface Handover {
  * collector in Kliko serves the municipality until then, that one hands it
  * over with `lastDay` the day before, and each day is answered by the one
  * whose window holds it. Otherwise addresses there resolve to this collector
- * before its first day too, and the days before it are reported as uncovered.
+ * before its first day too, and the days before it are reported as a gap.
  */
 export interface Start {
   readonly municipality: Municipality
