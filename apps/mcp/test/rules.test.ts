@@ -1,7 +1,7 @@
 /**
  * The code rules' oxlint plugin (`scripts/oxlint/kliko.ts`) over its corpus:
  * every line of `Bad.ts` reports exactly the ids its `// expect:` comment names,
- * `Good.ts` reports nothing, and every check-rules rule has its oxlint twin.
+ * `Good.ts` reports nothing, and every rule the plugin defines is on.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { spawnSync } from "node:child_process"
@@ -80,7 +80,7 @@ describe("code rules (oxlint)", () => {
       assert.strictEqual(status, 0)
     }))
 
-  it.effect("a `node:` import is reported, which check-rules never saw (it strips strings)", () =>
+  it.effect("a `node:` import is reported (the regex scanner this replaced never saw it)", () =>
     Effect.sync(() => {
       const line = read(bad).split("\n").indexOf(`import * as Fs from "node:fs"`) + 1
       assert.isAbove(line, 0)
@@ -93,15 +93,14 @@ describe("code rules (oxlint)", () => {
       Record.keys(config.rules).forEach((rule) => assert.isTrue(exercised.has(rule), `${rule} has no bad case`))
     }))
 
-  it.effect("every check-rules rule is an oxlint error with the same id and message", () =>
+  it.effect("every rule the plugin defines is an error in the config, and the config names no other kliko rule", () =>
     Effect.sync(() => {
-      const checkRules = read("scripts/check-rules.ts")
       const plugin = read("scripts/oxlint/kliko.ts")
-      const ids = Arr.map([...checkRules.matchAll(/\{\s*id: "([\w-]+)",[\s\S]*?why: ("[^"]+")/g)], (m) => [m[1] ?? "", m[2] ?? ""] as const)
-      assert.strictEqual(ids.length, 20)
-      ids.forEach(([id, why]) => {
-        assert.strictEqual(config.rules[`kliko/${id}`], "error", `kliko/${id} is on`)
-        assert.include(plugin, why, `kliko/${id} says ${why}`)
-      })
+      const body = plugin.slice(plugin.indexOf("const rules = {"), plugin.indexOf("export default"))
+      const defined = Arr.map([...body.matchAll(/^  (?:"([\w-]+)"|([a-z]+)): (?:rule\(|\{)/gm)], (m) => `kliko/${m[1] ?? m[2] ?? ""}`)
+      assert.strictEqual(defined.length, 21)
+      defined.forEach((rule) => assert.strictEqual(config.rules[rule], "error", `${rule} is on`))
+      Record.keys(config.rules).filter((rule) => rule.startsWith("kliko/")).forEach((rule) =>
+        assert.isTrue(defined.includes(rule), `${rule} is defined`))
     }))
 })

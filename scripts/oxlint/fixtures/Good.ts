@@ -82,6 +82,6 @@ export const body2 = (page: { readonly text: string }) => page.text
 export const die1 = Effect.die(new Error("boom"))
 
 // A reasoned exception, in the form both checkers accept on one line.
-export const allowed = (v: unknown) => v as string // oxlint-disable-line kliko/cast -- corpus example // rules-allow: cast (corpus example)
+export const allowed = (v: unknown) => v as string // oxlint-disable-line kliko/cast -- corpus example
 // oxlint-disable-next-line kliko/let -- corpus example
 export const allowed2 = () => { let y = 1; return y }

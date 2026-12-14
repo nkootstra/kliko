@@ -4,8 +4,8 @@
 // that silences nothing), and no other line may report anything.
 // apps/mcp/test/rules.test.ts runs it. Not application code: never imported.
 
-// node: imports by their specifier (check-rules strips string contents, so it
-// never saw these), Node builtins with or without `node:`, and every module form.
+// node: imports by their specifier (the regex scanner this replaced stripped
+// string contents, so it never saw these), Node builtins with or without `node:`, and every module form.
 // expect: kliko/node
 import * as Fs from "node:fs"
 // expect: kliko/node
@@ -168,7 +168,7 @@ export const sort2 = [2, 1].toSorted()
 // expect: kliko/native-sort
 export const sort3 = ["a"].map((s) => s.localeCompare("b"))
 
-// unbounded-body: still name-based, as in check-rules.
+// unbounded-body: name-based.
 // expect: kliko/unbounded-body
 export const body1 = (response: Response) => response.json()
 // expect: kliko/unbounded-body

@@ -207,7 +207,7 @@ describe("LiveSample.samplesWanted and report", () => {
     const dir = mkdtempSync(join(tmpdir(), "kliko-live-"))
     const file = join(dir, "report.jsonl")
     const before = process.env["KLIKO_LIVE_REPORT"]
-    try { // rules-allow: try (restores the environment)
+    try {
       delete process.env["KLIKO_LIVE_REPORT"]
       LiveSample.report({ entry: "test", code: "9999", tried: 1 })
       process.env["KLIKO_LIVE_REPORT"] = file
