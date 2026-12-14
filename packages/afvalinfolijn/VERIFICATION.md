@@ -128,7 +128,7 @@ Every stream name in the sampled answers is mapped (README, "Waste types"), from
 
 ## Put-out rules
 
-Bergen (L)'s rule for its grey and green containers is quoted from `bergen.nl/afvalsoorten` (14 December 2026): "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." The time is when the collection starts, a deadline on the day, so the rule is `SameDay` with no `earliest`. Oosterhout publishes no time; its collections go out the evening before, as usual.
+Bergen (L)'s rule for its grey and green containers is quoted from `bergen.nl/afvalsoorten` (14 December 2026): "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." The time is when the collection starts. **The owner's decision (14 December 2026): `EveningBefore`, not `SameDay`.** No Bergen (L) text says to put the container out on the day itself, and 7.30 (6.30 in July and August) is early, so residents are told the evening before, with the text quoted. There is no `earliest`: Bergen (L) states no time from which it may go out. Oosterhout publishes no time; its collections go out the evening before, as usual.
 
 ## Known limits
 

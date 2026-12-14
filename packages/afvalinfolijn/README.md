@@ -92,9 +92,9 @@ Any other name is shown under the name itself as "check with your collector", ne
 
 | Collector | Streams | From | The municipality's text, quoted |
 | --- | --- | --- | --- |
-| Bergen (L) | Restafval, GFT+E afval | same day | "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." |
+| Bergen (L) | Restafval, GFT+E afval | evening before | "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." |
 
-Bergen (L)'s 7.30 (6.30 in July and August) is when the collection starts: a deadline on the day, so the rule has no `earliest`. Oosterhout publishes no put-out time, so its collections get no rule and go out the evening before, as usual.
+Bergen (L)'s 7.30 (6.30 in July and August) is when the collection starts. That is early, and no Bergen (L) text says to put the container out on the day itself, so the rule is the evening before, with the text quoted and no `earliest` (the owner's decision, 14 December 2026). Oosterhout publishes no put-out time, so its collections get no rule and go out the evening before, as usual.
 
 ## Testing
 

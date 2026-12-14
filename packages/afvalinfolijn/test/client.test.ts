@@ -173,12 +173,12 @@ describe("put-out rules", () => {
   const putOutOf = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly putOut?: { readonly from: string; readonly instruction: string; readonly earliest?: string } }>, key: string) =>
     schedules.find((s) => PickupType.key(s.type) === key)?.putOut
 
-  it.effect("Bergen (L)'s grey and green containers go out on the day, before the collection starts, with no earliest time", () =>
+  it.effect("Bergen (L)'s grey and green containers go out the evening before, with Bergen (L)'s text quoted and no earliest time", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("42:1001"), ...range("2026-12-14", "2027-12-31") })
       for (const key of ["GREY", "GREEN"]) {
         const putOut = putOutOf(got, key)
-        assert.strictEqual(putOut?.from, "SameDay", key)
+        assert.strictEqual(putOut?.from, "EveningBefore", key)
         assert.include(putOut?.instruction, "In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur.")
         assert.isUndefined(putOut?.earliest)
       }

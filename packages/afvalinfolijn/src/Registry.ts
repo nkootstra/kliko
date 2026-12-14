@@ -81,9 +81,10 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       KCA: "MOBILE_DROP_OFF"
     },
     putOut: {
-      // The collection starts at 7.30 (6.30 in July and August): a deadline on the day, not a time from which it may go out.
-      Restafval: { from: "SameDay", instruction: BERGEN_CONTAINER },
-      "GFT+E afval": { from: "SameDay", instruction: BERGEN_CONTAINER }
+      // The collection starts at 7.30 (6.30 in July and August), early, and no Bergen (L) text says "on the day":
+      // out the evening before, with the text quoted (the owner's decision, 14 December 2026). No earliest time.
+      Restafval: { from: "EveningBefore", instruction: BERGEN_CONTAINER },
+      "GFT+E afval": { from: "EveningBefore", instruction: BERGEN_CONTAINER }
     },
     sources: [
       "https://www.bergen.nl/afvalkalender",
