@@ -81,6 +81,20 @@ export const body2 = (page: { readonly text: string }) => page.text
 // die-message: die with an Error.
 export const die1 = Effect.die(new Error("boom"))
 
+// non-null: comparisons, negation and Option are not assertions.
+export const nonNull1 = (v: string | undefined) => v !== undefined && !v.includes("x") ? v.length : 0
+
+// hand-union: Data.taggedEnum builds them; reading `_tag` or destructuring it is fine.
+export type Shape = Data.TaggedEnum<{ Circle: { readonly r: number }; Square: { readonly s: number } }>
+export const Shape = Data.taggedEnum<Shape>()
+export const hand1 = Shape.Circle({ r: 1 })
+export const hand2 = ({ _tag }: Shape) => _tag
+// A Schema field named `_tag` is a schema, not a tag written by hand.
+export const hand3 = Schema.Struct({ _tag: Schema.tag("A"), n: Schema.Number })
+export interface Hand4 {
+  readonly _tag: Shape["_tag"]
+}
+
 // A reasoned exception, in the form both checkers accept on one line.
 export const allowed = (v: unknown) => v as string // oxlint-disable-line kliko/cast -- corpus example
 // oxlint-disable-next-line kliko/let -- corpus example

@@ -98,7 +98,7 @@ describe("code rules (oxlint)", () => {
       const plugin = read("scripts/oxlint/kliko.ts")
       const body = plugin.slice(plugin.indexOf("const rules = {"), plugin.indexOf("export default"))
       const defined = Arr.map([...body.matchAll(/^  (?:"([\w-]+)"|([a-z]+)): (?:rule\(|\{)/gm)], (m) => `kliko/${m[1] ?? m[2] ?? ""}`)
-      assert.strictEqual(defined.length, 21)
+      assert.strictEqual(defined.length, 23)
       defined.forEach((rule) => assert.strictEqual(config.rules[rule], "error", `${rule} is on`))
       Record.keys(config.rules).filter((rule) => rule.startsWith("kliko/")).forEach((rule) =>
         assert.isTrue(defined.includes(rule), `${rule} is defined`))
