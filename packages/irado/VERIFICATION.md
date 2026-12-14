@@ -39,7 +39,7 @@ The same rule as Rd4, ROVA and Circulus, with no allowance. A municipality is se
 
 ## How it was checked
 
-`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/irado/test/live.test.ts`, 14 December 2026; Capelle aan den IJssel again with `KLIKO_LIVE_SAMPLES=24`, because none of its first 8 homes had a calendar.
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/irado/test/live.test.ts`, 14 December 2026; Capelle aan den IJssel again with `KLIKO_LIVE_SAMPLES=24`, because none of its first 8 homes had a calendar; then Schiedam and Vlaardingen with `KLIKO_LIVE_SAMPLES=30` (3 seconds between homes), counting empty homes apart (`emptyOnBoth`, `emptyInKlikoOnly`).
 
 ### Random addresses
 
@@ -48,8 +48,11 @@ The same rule as Rd4, ROVA and Circulus, with no allowance. A municipality is se
 | Capelle aan den IJssel (left out) | 8 + 24 | 0 | 6 + 24 | 2 (plain numbers) | 0 | 0 | 6 + 24 of 30 (all empty) |
 | Schiedam | 8 | 5 | 2 | 1 | 0 | 0 | 7 of 7 |
 | Vlaardingen | 8 | 2 | 5 | 1 (with an addition) | 0 | 0 | 7 of 7 |
+| Schiedam, 30 samples | 29 | 15 | 6 (empty on both 6, in Kliko only 0) | 8 (3 plain, 5 with an addition) | 0 | 0 | 21 of 21 |
+| Vlaardingen, 30 samples, first run | 30 | 14 | 7 (empty on both 7, in Kliko only 0) | 3 (2 plain, 1 with an addition) | 0 | **6** | 21 of 21 |
+| Vlaardingen, 30 samples, again | 29 | 13 | 13 (empty on both 13, in Kliko only 0) | 3 (1 plain, 2 with an addition) | 0 | 0 | 26 of 26 |
 
-In the second Capelle run the empty homes were counted apart: 24 of 24 were empty on Irado's website too (`emptyOnBoth` 24, `emptyInKlikoOnly` 0). No sampled home had pickups in 2026 but none in 2027. Every home with pickups had its last one in December 2027. The website's grid ran 13 months (December 2026 to December 2027) for every known address.
+In the second Capelle run the empty homes were counted apart: 24 of 24 were empty on Irado's website too (`emptyOnBoth` 24, `emptyInKlikoOnly` 0). The first 30-sample Vlaardingen run failed its "no lookup failed" check: Irado answered 6 lookups with HTTP 503 after every retry (and 1 more recovered on a retry), during the run. Kliko answered each as "can't be read right now", never as "not found" or "no pickups", and every home it did read matched the website. The run was repeated about ten minutes later and passed with none failed. No sampled home had pickups in 2026 but none in 2027. The website's grid ran 13 months (December 2026 to December 2027) for every known address.
 
 ### Units with an addition
 
