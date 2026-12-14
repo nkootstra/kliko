@@ -28,6 +28,7 @@
         "@kliko/circulus": "workspace:*",
         "@kliko/core": "workspace:*",
         "@kliko/deafvalapp": "workspace:*",
+        "@kliko/irado": "workspace:*",
         "@kliko/mijnafvalwijzer": "workspace:*",
         "@kliko/opzet": "workspace:*",
         "@kliko/pdok": "workspace:*",
@@ -107,6 +108,22 @@
     },
     "packages/deafvalapp": {
       "name": "@kliko/deafvalapp",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/irado": {
+      "name": "@kliko/irado",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
@@ -344,6 +361,8 @@
     "@kliko/core": ["@kliko/core@workspace:packages/core"],
 
     "@kliko/deafvalapp": ["@kliko/deafvalapp@workspace:packages/deafvalapp"],
+
+    "@kliko/irado": ["@kliko/irado@workspace:packages/irado"],
 
     "@kliko/mcp": ["@kliko/mcp@workspace:apps/mcp"],
 

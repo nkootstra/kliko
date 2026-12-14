@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Nine platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, and Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html). Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **Ten platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, and Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html). Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -69,6 +69,7 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                                               ├─ Rd4's calendar API (@kliko/rd4)
                                               ├─ DeAfvalApp's data service (@kliko/deafvalapp)
                                               └─ GSD's Afvalinfolijn API (@kliko/afvalinfolijn)
+                                              └─ Irado's calendar endpoint (@kliko/irado)
 ```
 
 A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality, on whichever platform it runs. The tools never take a provider parameter. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
@@ -78,6 +79,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
 Kliko answers for 222 municipalities through 79 collectors on 9 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
+Kliko answers for 222 municipalities through 79 collectors on 9 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Irado: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -245,6 +247,7 @@ Kliko answers for 222 municipalities through 79 collectors on 9 platforms (Ximmi
 | Rozendaal | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Rucphen | [Saver](https://saver.nl) | Opzet |
 | Schagen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Schiedam | [Irado](https://www.irado.nl/afvalkalender) | Irado |
 | Schouwen-Duiveland | [Gemeente Schouwen-Duiveland](https://afvalkalender.schouwen-duiveland.nl) | Opzet |
 | Simpelveld | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Sittard-Geleen | [RWM](https://rwm.nl) | Opzet |
@@ -274,6 +277,7 @@ Kliko answers for 222 municipalities through 79 collectors on 9 platforms (Ximmi
 | Velsen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) | Ximmio |
 | Vijfheerenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Vlaardingen | [Irado](https://www.irado.nl/afvalkalender) | Irado |
 | Vlissingen | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | Opzet |
 | Voerendaal | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
@@ -312,6 +316,7 @@ Left out, though the collector uses the same system:
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
+| Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Not yet proven: many homes in Capelle aan den IJssel use neighbourhood containers, and in Kliko's check (14 December 2026) none of 32 random homes had a calendar, so none with pickups could be compared with Irado's website. See https://www.irado.nl/afvalkalender. |
 | Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
@@ -507,7 +512,7 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |
-| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
+| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
 | `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
 
 ## Local development
@@ -649,6 +654,11 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The API's JSON commands and answers
 │   ├── VERIFICATION.md            #   The terms, the owner's decision, how each municipality was proven
 │   └── README.md                  #   SDK docs, terms, how the live API behaves
+├── packages/irado/                # @kliko/irado: Effect SDK for Irado's calendar endpoint (Schiedam, Vlaardingen)
+│   ├── src/Registry.ts            #   One entry per municipality, with Irado's own put-out rules
+│   ├── src/schemas/Wire.ts        #   The endpoint's JSON, read strictly (dates checked against where they are filed)
+│   ├── VERIFICATION.md            #   How each municipality was proven, and the owner's decision on reuse
+│   └── README.md                  #   SDK docs, terms, how the live endpoint behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
@@ -693,7 +703,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **Core tests** run the `Calendar` and the cache over an in-memory collector and register with Effect's `TestClock`: routing by municipality (an address never reaches a collector that doesn't serve it, and none is asked when the register is down), outages, stale data, cache lifetimes, and that nothing readable reaches the store. Property tests (`effect/Arbitrary`) check postcode normalization and date arithmetic for every input, not just examples.
 - **SDK tests** check each platform's wire format, retries and timeouts, how each upstream failure reaches the `Calendar` (an outage is never "not found" or "no pickups"), and that each collector is asked on its own host. Ximmio's use recorded fixtures under `packages/ximmio/test/fixtures`; Opzet's run the real SDK over an in-memory Opzet and also cover address matching, merging calendar years into a date range, and stream names. `packages/pdok/test` checks that only the postcode is sent and that it is redacted.
 - **Coverage tests** (`apps/mcp/test/coverage.test.ts`) check that the README coverage list matches the registries, that counts cannot be inflated, and that the production calendar refuses a municipality claimed twice.
-- **The live contract tests** ask the real PDOK, Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp and Afvalinfolijn services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
+- **The live contract tests** ask the real PDOK, Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn and Irado services about random addresses in every covered and left-out municipality, picked at run time and never stored. They are skipped unless you opt in, and take a few minutes each:
 
   ```bash
   KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
@@ -705,6 +715,7 @@ bunx vitest run packages/core/test/cache.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/rd4/test/live.test.ts         # paced under Rd4's 60 requests a minute
   KLIKO_LIVE=1 bunx vitest run packages/deafvalapp/test/live.test.ts  # compares with DeAfvalApp's own calendar file
   KLIKO_LIVE=1 bunx vitest run packages/afvalinfolijn/test/live.test.ts  # compares with the municipality's own month view
+  KLIKO_LIVE=1 bunx vitest run packages/irado/test/live.test.ts       # compares with Irado's own calendar page
   # Also check one address of your own in a Ximmio municipality (kept in your environment):
   KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
     bunx vitest run packages/ximmio/test/live.test.ts
@@ -732,11 +743,11 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Nine platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp and Afvalinfolijn are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst, Venray, Waalre and others; see [Coverage](#coverage)).
+- **Ten platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn and Irado are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst, Venray, Waalre and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
-- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, the Gemeente Amsterdam, Rd4, DeAfvalApp or Certus.biz, GSD ICT-Services, any collector or PDOK, and can break if they change their APIs.
+- **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, the Gemeente Amsterdam, Rd4, DeAfvalApp or Certus.biz, GSD ICT-Services, Irado, any collector or PDOK, and can break if they change their APIs.
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
 - **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, and only up to 30 June 2027: PreZero lists later days too, but they are not the ones ROVA will collect on, so Kliko never shows them (`calendar_known_until` ends there).
@@ -746,6 +757,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **ROVA's GRIP-wagen.** Kliko lists the days ROVA's drop-off truck stops near an address (only the few weeks ROVA lists) as a mobile drop-off, never as a bin to put out. Where it stops is not shown yet.
 - **Amsterdam's days are worked out, not published.** Amsterdam publishes rules ("odd weeks", "2nd Monday of the month"), and Kliko turns them into dates (source: Gemeente Amsterdam, Afval en Grondstoffen, open data, CC BY 4.0). Kliko reads the rules the way Amsterdam's own app does (its code is open), including week numbering after week 53 of 2026. One kind of schedule is not dated rather than guessed: residual waste every 4 weeks in Weesp, where the data does not say which weeks; those homes see their other bins only. Amsterdam's app shows six weeks ahead and holds holiday changes its staff enter by hand, which are not public; Kliko's longer calendar does not know them. Bags and some paper routes go out on the day itself, not the evening before: `get_bins_to_put_out` lists them under `put_out_tomorrow`, with Amsterdam's own instruction (`put_out`).
 - **Rd4 names no street or town.** Its API confirms the exact address (letter and addition as typed) but returns no street, town or municipality, so Rd4, Maastricht, Meerssen and Valkenburg addresses read `12A, 0000ZZ`. Rd4 can't list a building's units either: leave out a letter and you get "not found", not a list to choose from, and about 2 in 5 addresses with a letter or addition (garages and shops among them) are not known to Rd4 as typed. Pruning-waste rounds are by appointment only and never shown as a collection. Maastricht's city centre puts residual waste and GFT out on the day itself, the rest of the city the evening before, and the calendar doesn't say which an address is: both rules are quoted, under `put_out_tomorrow`, never "tonight".
+- **Irado's own address list.** Irado's calendar does not know many flats with an addition (in the live check, 12 of 16 sampled units with an addition in Schiedam and Vlaardingen), and its own website doesn't either: such a unit is "not found", never answered with the bare number. Irado lists days only from today, so a question about a past day has none.
 - **DeAfvalApp without permission.** DeAfvalApp's disclaimer forbids reusing its information without written permission, which Kliko does not have. Kliko answers for Helmond, Land van Cuijk and Boekel anyway, one address at a time and with credit, as the owner's decision; if Certus objects, they come out. Only addresses the national register lists are answered, and DeAfvalApp has no calendar for about 1 in 4 units with a letter or addition (its own website shows nothing for them either): such a unit is "not found", so ask for the bare house number. Days are shown through the end of the last year published to December, so the first days of the next January appear only once that year is out.
 - **Afvalinfolijn without written terms.** GSD's API publishes no terms of use; Kliko reads it for Bergen (L) and Oosterhout one address at a time, with credit to GSD and the municipality, as the owner's decision (see `packages/afvalinfolijn/VERIFICATION.md`). GSD's window runs about a year ahead; Kliko shows days through 31 December of the last year with December days. From 1 January 2027 Bergen (L) no longer collects paper at the door (residents take it to collection containers), so its calendar lists no paper from then.
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
