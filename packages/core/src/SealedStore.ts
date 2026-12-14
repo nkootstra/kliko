@@ -45,8 +45,8 @@ const decoder = new TextDecoder()
 const NONCE_BYTES = 12
 
 /** A {@link CacheSecret} is checked when decoded, so a short one never gets here. */
-export const make = (options: { readonly secret: Redacted.Redacted<CacheSecret>; readonly prefix: string }) =>
-  Effect.gen(function*() {
+export const make = Effect.fn("SealedStore.make")(
+  function*(options: { readonly secret: Redacted.Redacted<CacheSecret>; readonly prefix: string }) {
     const store = yield* KeyValueStore
     const mac = yield* Mac.Mac
     const aead = yield* Aead.Aead
@@ -91,4 +91,6 @@ export const make = (options: { readonly secret: Redacted.Redacted<CacheSecret>;
 
     const sealedStore: SealedStore = { get, set }
     return sealedStore
-  }).pipe(Effect.catchTag("CryptoError", (error) => Effect.die(error)))
+  },
+  Effect.catchTag("CryptoError", (error) => Effect.die(error))
+)
