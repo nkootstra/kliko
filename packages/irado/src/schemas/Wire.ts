@@ -65,21 +65,23 @@ export interface Entry {
   readonly type: string
 }
 
-/** Why an answer could not be read: where, never what. */
-export type Problem = string
+/** Why an answer could not be read: where, never what (no date, stream or address). */
+export class WireProblem extends Schema.TaggedError<WireProblem>()("WireProblem", {
+  issue: Schema.String
+}) {}
 
 const DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/
 
 const readPickup = (place: { readonly year: string; readonly month: string; readonly day: string }) =>
-(pickup: RawPickup): Effect.Effect<Entry, Problem> => {
+(pickup: RawPickup): Effect.Effect<Entry, WireProblem> => {
   const match = DATE.exec(pickup.date)
   const parts = match === null ? null : { year: Number(match[3]), month: Number(match[2]), day: Number(match[1]) }
-  if (parts === null) return Effect.fail("a pickup date is not DD/MM/YYYY")
+  if (parts === null) return Effect.fail(new WireProblem({ issue: "a pickup date is not DD/MM/YYYY" }))
   const agrees = parts.year === pickup.year && parts.month === pickup.month && parts.day === pickup.day &&
     String(parts.year) === place.year && String(parts.month) === place.month && String(parts.day) === place.day
-  if (!agrees) return Effect.fail("a pickup date disagrees with where it is filed")
+  if (!agrees) return Effect.fail(new WireProblem({ issue: "a pickup date disagrees with where it is filed" }))
   return Option.match(PlainDate.fromParts(parts), {
-    onNone: () => Effect.fail<Problem>("a pickup date is not a real date"),
+    onNone: () => Effect.fail(new WireProblem({ issue: "a pickup date is not a real date" })),
     onSome: (date) => Effect.succeed<Entry>({ date, type: pickup.type })
   })
 }
@@ -87,7 +89,7 @@ const readPickup = (place: { readonly year: string; readonly month: string; read
 const isNone = Schema.is(NoPickups)
 
 /** Every pickup the calendar lists, in Irado's order. `[]` lists none. */
-export const entriesOf = (pickups: Grid | readonly []): Effect.Effect<ReadonlyArray<Entry>, Problem> =>
+export const entriesOf = (pickups: Grid | readonly []): Effect.Effect<ReadonlyArray<Entry>, WireProblem> =>
   isNone(pickups)
     ? Effect.succeed([])
     : Effect.map(
