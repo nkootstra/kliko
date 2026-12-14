@@ -134,8 +134,9 @@ What every SDK shares lives in `@kliko/core`'s `Upstream`:
 - `guard(client, { host, headers })` fixes the host and refuses to follow redirects. A 307/308 would re-send the address elsewhere. It also turns off client spans. Opzet guards once per call, with the deployment's host. Ximmio (a host per tenant, address in the body) and PDOK (redacted parameter) keep their own redirect refusal instead.
 - `readText` and `readJson` read a body up to a cap (2 MiB by default) and stop the download past it. MijnAfvalwijzer streams its large HTML page with its own cap and stops at the end of the calendar.
 - The failures `UpstreamHttpError`, `UpstreamDecodeError` and `TransportError` never carry a body, URL or address.
-- `isTransient` covers network errors, timeouts, 5xx, 408 and 429. `isRetryable` adds that `Retry-After` must be at most 3 s.
-- `defaultPolicy` retries at most three times, with jittered exponential backoff from 250 ms, never shorter than `Retry-After`.
+- `retryAfterSeconds` reads `Retry-After` in both RFC 9110 forms: delay-seconds, or an HTTP-date (IMF-fixdate, and the obsolete RFC 850 and asctime forms) as the seconds until it, rounded up, and 0 once past. "Now" comes from the `Clock` of the fiber reading the response, so `TestClock` governs it; the function stays synchronous because every SDK builds its `UpstreamHttpError` in place. Anything malformed (a sign, a fraction, a bad date) counts as no `Retry-After`. A huge delay is saturated, never dropped, so it is never retried early.
+- `isTransient` covers network errors, timeouts, 5xx, 408 and 429. `isRetryable` adds that `Retry-After` must be at most 3 s. A longer one is not waited for: the call fails at once with its transient error.
+- `defaultPolicy` retries at most three times, with jittered exponential backoff from 250 ms, never shorter than `Retry-After` (the header's delay is a floor under the backoff). Ximmio's own policy does not stretch for `Retry-After`.
 
 Each SDK wraps every attempt in a timeout (`Config.requestTimeout`) and has its own `Retry` reference, so tests can turn retries off per SDK. The `WasteCollector` adapter maps these failures onto `CollectorUnavailable { transient }`. The MCP tool then says "try again in a few minutes" only when `transient` is true.
 
