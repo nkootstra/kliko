@@ -51,14 +51,19 @@
         "testing/**",
         "*.ts",
         "package.json",
-        "tsconfig*.json"
+        "tsconfig*.json",
+        "$TURBO_ROOT$/scripts/oxlint/**",
+        "$TURBO_ROOT$/scripts/check-rules.ts",
+        "$TURBO_ROOT$/.oxlintrc.json"
       ],
       "outputs": []
     },
     "lint": {
       "inputs": [
         "src/**",
-        "$TURBO_ROOT$/scripts/check-rules.ts"
+        "$TURBO_ROOT$/scripts/check-rules.ts",
+        "$TURBO_ROOT$/scripts/oxlint/kliko.ts",
+        "$TURBO_ROOT$/.oxlintrc.json"
       ],
       "outputs": []
     }

@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "unicorn"
+  ],
+  "jsPlugins": [
+    "./scripts/oxlint/kliko.ts"
+  ],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "restriction": "off",
+    "style": "off",
+    "nursery": "off"
+  },
+  "rules": {
+    "kliko/async": "error",
+    "kliko/try-catch": "error",
+    "kliko/fetch": "error",
+    "kliko/promise": "error",
+    "kliko/throw": "error",
+    "kliko/any": "error",
+    "kliko/cast": "error",
+    "kliko/process-env": "error",
+    "kliko/date": "error",
+    "kliko/switch": "error",
+    "kliko/bun": "error",
+    "kliko/node": "error",
+    "kliko/data-error": "error",
+    "kliko/tag-compare": "error",
+    "kliko/mutable-collection": "error",
+    "kliko/loop": "error",
+    "kliko/let": "error",
+    "kliko/native-sort": "error",
+    "kliko/unbounded-body": "error",
+    "kliko/die-message": "error",
+    "kliko/disable-reason": "error",
+    "unicorn/no-abusive-eslint-disable": "error"
+  }
+}

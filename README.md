@@ -641,6 +641,7 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   └── README.md                  #   SDK docs, why addresses are checked against the BAG, how the live service behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/check-rules.ts         # Enforces the code rules in AGENTS.md
+├── scripts/oxlint/               # The same rules as an oxlint plugin, run beside check-rules, and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
 └── .github/workflows/             # CI, deploy, PR previews and cleanup
 ```
