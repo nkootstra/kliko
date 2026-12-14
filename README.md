@@ -502,6 +502,7 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |
+| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
 | `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
 
 ## Local development

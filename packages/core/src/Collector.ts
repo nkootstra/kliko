@@ -16,7 +16,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
-import { AddressNotFound, AmbiguousAddress, type CollectorUnavailable } from "./errors.ts"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable } from "./errors.ts"
 import type { Exclusion, Municipality } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
@@ -75,6 +75,30 @@ export interface WasteCollector {
   ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
   /** Pickups for one address, grouped by type. An unknown id may yield an empty list. */
   readonly schedules: (query: ScheduleQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable>
+}
+
+/**
+ * The collector switched off: every municipality it served is answered as
+ * left out, with `reason`, so routing never reaches it and nothing is asked
+ * upstream (nor read from the cache, which sits behind routing). Handovers go
+ * too: there is nothing left to hand over. Its own exclusions stay. If it is
+ * asked anyway (a bug), it refuses rather than answer.
+ */
+export const withdraw = (collector: WasteCollector, reason: string): WasteCollector => {
+  const refused = new CollectorUnavailable({ collector: collector.name, transient: false, detail: "switched off in Kliko's configuration" })
+  return {
+    id: collector.id,
+    name: collector.name,
+    coverage: {
+      served: [],
+      excluded: [
+        ...Arr.map(collector.coverage.served, (municipality): Exclusion => ({ municipality, reason })),
+        ...collector.coverage.excluded
+      ]
+    },
+    findAddresses: () => Effect.fail(refused),
+    schedules: () => Effect.fail(refused)
+  }
 }
 
 /** The `AddressNotFound` for a query. */

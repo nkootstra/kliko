@@ -51,7 +51,8 @@ The site also calls `/waste-calendar/types` (the codes an address has). The SDK 
 - **`robots.txt`:** `data.rd4.nl/robots.txt` disallows every path to every agent. Rd4's main site (`rd4.nl`) disallows only its admin pages.
 - **The owner's decision (13 December 2026):** treat that file as a rule for crawlers, not an access control, and use the API as Rd4's own site does. Kliko never crawls. It asks only about the address a person asked about, behind its encrypted cache, with its own user agent, under Rd4's limit of 60 requests a minute.
 - **Credit:** every answer carries a source line naming Rd4 (or the MilieuApp), saying Kliko reads it and is not affiliated. No licence is claimed.
-- **If Rd4 objects:** remove the collectors.
+- **If Rd4 objects:** remove the collectors, or pause them at once with `KLIKO_DISABLED_PROVIDERS=rd4`.
+- **Evaluated again (14 December 2026): stays on.** Unlike DeAfvalApp, Rd4 publishes no terms forbidding reuse; the only signal is a `robots.txt` aimed at crawlers, and Kliko does not crawl. The owner's decision above stands; the switch is there if that changes.
 
 **Safeguards.**
 

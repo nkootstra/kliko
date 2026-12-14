@@ -6,7 +6,7 @@
  */
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
-import type { Collector } from "@kliko/core"
+import { Collector } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
@@ -16,14 +16,13 @@ import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
+import * as Order from "effect/Order"
+import { PAUSED, type Provider } from "./Availability.ts"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 
-/** Every collector of every platform, for `Calendar.layer`. */
-export const all: Effect.Effect<
-  Arr.NonEmptyReadonlyArray<Collector.WasteCollector>,
-  never,
+type Sdks =
   | Ximmio.Ximmio
   | Opzet.Opzet
   | MijnAfvalwijzer.MijnAfvalwijzer
@@ -32,20 +31,43 @@ export const all: Effect.Effect<
   | Amsterdam.Amsterdam
   | Rd4.Rd4
   | DeAfvalApp.DeAfvalApp
-> = Effect.map(
-  Effect.all([
-    Ximmio.collectors,
-    Opzet.collectors,
-    MijnAfvalwijzer.collectors,
-    Rova.collectors,
-    Circulus.collectors,
-    Amsterdam.collectors,
-    Rd4.collectors,
-    DeAfvalApp.collectors
-  ]),
-  ([ximmio, opzet, mijnafvalwijzer, rova, circulus, amsterdam, rd4, deafvalapp]) =>
-    Arr.appendAll(ximmio, [...opzet, ...mijnafvalwijzer, ...rova, ...circulus, ...amsterdam, ...rd4, ...deafvalapp])
-)
+
+/**
+ * Every collector of every platform, for `Calendar.layer`. Those of a
+ * `disabled` platform are withdrawn (`Collector.withdraw`): their
+ * municipalities are answered as not covered, and nothing is asked of them.
+ * Withdrawn collectors come first, so a municipality another platform also
+ * lists as left out is told why it is off now, not why it was once left out.
+ */
+export const enabled = (
+  disabled: ReadonlyArray<Provider>
+): Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Sdks> => {
+  /** Each collector with whether its platform is switched off. */
+  const tagged = (provider: Provider) => (collectors: ReadonlyArray<Collector.WasteCollector>) =>
+    Arr.map(collectors, (collector) => ({ collector, off: Arr.contains(disabled, provider) }))
+  return Effect.map(
+    Effect.all([
+      // Ximmio's list is never empty, which keeps the whole list non-empty for the Calendar.
+      Effect.map(Ximmio.collectors, (collectors) =>
+        Arr.map(collectors, (collector) => ({ collector, off: Arr.contains(disabled, "ximmio") }))),
+      Effect.map(Opzet.collectors, tagged("opzet")),
+      Effect.map(MijnAfvalwijzer.collectors, tagged("mijnafvalwijzer")),
+      Effect.map(Rova.collectors, tagged("rova")),
+      Effect.map(Circulus.collectors, tagged("circulus")),
+      Effect.map(Amsterdam.collectors, tagged("amsterdam")),
+      Effect.map(Rd4.collectors, tagged("rd4")),
+      Effect.map(DeAfvalApp.collectors, tagged("deafvalapp"))
+    ]),
+    ([ximmio, ...others]) =>
+      Arr.map(
+        Arr.sort(Arr.appendAll(ximmio, Arr.flatten(others)), Order.mapInput(Order.Boolean, (t: { readonly off: boolean }) => !t.off)),
+        ({ collector, off }) => off ? Collector.withdraw(collector, PAUSED) : collector
+      )
+  )
+}
+
+/** Every collector of every platform, none switched off. */
+export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Sdks> = enabled([])
 
 /**
  * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address

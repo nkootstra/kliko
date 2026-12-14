@@ -125,6 +125,7 @@ Quoted from the collectors' own pages (13 December 2026): Helmond's PMD (helmond
 ## Known limits
 
 - **No written permission** (above): the collectors come out if Certus objects.
+- **Recommendation (14 December 2026): switch DeAfvalApp off until written permission is in hand** (`KLIKO_DISABLED_PROVIDERS=deafvalapp`, a repository variable; it takes effect on the next deploy). The disclaimer is explicit, unlike Rd4's `robots.txt`, and pausing costs residents of Helmond, Land van Cuijk and Boekel only a "paused for now" answer pointing to their collector. This is a recommendation; production is unchanged until the owner sets the variable. Kliko has not asked Certus for permission.
 - **Units DeAfvalApp doesn't know** are "not found" (28 of 118 sampled units across runs 2 to 4, about 1 in 4); ask for the bare number.
 - **High-rise homes** in Land van Cuijk use shared GFT cocoons or containers with a pass; DeAfvalApp then lists fewer or no days, which Kliko shows as they are.
 - **Helmond's pilot** (residual waste four-weekly in Dierdonk and part of Mierlo-Hout) runs through 31 December 2027; the dates show it, nothing is assumed.
