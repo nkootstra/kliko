@@ -176,7 +176,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
   it.live.each(cases)("%s: %s is never asked", ([, municipality]) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
-      const sampled = yield* Effect.flatMap(LiveSample.randomAddress({ code: municipality.code }), Effect.fromOption)
+      // Drawn again when a draw comes back empty: some PDOK addresses have no postcode (about 6% in Helmond).
+      const sampled = yield* LiveSample.someAddress({ code: municipality.code })
       // Reduced to a tag first: a surprise success would otherwise print the address.
       const outcome = yield* calendar.resolve(sampled.input).pipe(
         Effect.as("resolved"),
