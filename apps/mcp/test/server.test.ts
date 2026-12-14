@@ -847,6 +847,10 @@ describe("MCP server", () => {
           assert.include(text(down), "Until then Vorige collects: point the user to its calendar at https://vorige.example.", tool)
           assert.include(text(down), "Ask again in a few minutes for days from 2027-01-01.", tool)
         }
+        // Asking again once it is back answers: the outage is never remembered.
+        yield* fake.setDown(false)
+        const back = body(yield* call(client, "lookup_address", address))
+        assert.strictEqual(back.address?.collector, "Vorige")
       }).pipe(Effect.scoped))
 
     it.effect("Gennep: Dar's days from 1 January, Remondis named for the days before", () =>

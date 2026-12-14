@@ -66,7 +66,8 @@ const KnownUntil = described(
   Schema.NullOr(Schema.String),
   "The last day (YYYY-MM-DD) pickups are published for, within a year. When the collector hands over (see " +
     "collector_change), the next collector's last published day if this question reached its days and Kliko " +
-    "answers for it, else the handover's last day. Nothing after it is known yet. " +
+    "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
+    "day before its first day (see unavailable). Nothing after it is known yet. " +
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 
