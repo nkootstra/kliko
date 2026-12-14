@@ -264,9 +264,9 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const regular = Arr.filter(pickups, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     if (regular.length === 0) return (sampled.hasSuffix ? "noScheduleSuffix" : "noSchedulePlain") satisfies Outcome
     // In December, next year must be published: a pickup after January. The rest of the year the
-    // calendar must still run ahead (a pickup more than two weeks out).
-    const year = Number(today.slice(0, 4))
-    const reach = today.slice(5) >= "12-01" ? `${year + 1}-01-31` : PlainDate.addDays(today, 14)
+    // calendar must still run ahead (a pickup more than two weeks out). A dated switch moves the bar
+    // to this collector's own window in the municipality (see `reach`).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {

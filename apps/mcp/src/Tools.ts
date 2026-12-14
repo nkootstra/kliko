@@ -92,7 +92,7 @@ const UnresolvedSchedules = Schema.optionalKey(described(
     "check the collector's own calendar for it. The pickups shown are complete for every other type"
 ))
 
-/** Present for collectors with a source line: Amsterdam's open data (its licence asks for credit) and Rd4's platform. */
+/** Present for collectors with a source line: Amsterdam's open data (its licence asks for credit), Rd4's platform, DeAfvalApp and Afvalinfolijn. */
 const Source = Schema.optionalKey(
   described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
 )

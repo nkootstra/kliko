@@ -142,9 +142,9 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
 }
 
 /**
- * The in-memory Afvalinfolijn (GSD): a home in Bergen (L) at `0015ZZ 1` and the bare
- * number `0015ZZ 3` (its unit 3B is unknown), and a home in Oosterhout at `0016ZZ 1`
- * (spelled `0016 ZZ`, as Oosterhout's answers spell postcodes). Their days run from
+ * The in-memory Afvalinfolijn (GSD): a home in Bergen (L) at `0020ZZ 1` and the bare
+ * number `0020ZZ 3` (its unit 3B is unknown), and a home in Oosterhout at `0021ZZ 1`
+ * (spelled `0021 ZZ`, as Oosterhout's answers spell postcodes). Their days run from
  * 14 December 2026 into January 2028, as the API's rolling window does.
  */
 const gsdHome = (id: number, postCode: string, houseNumber: string, days: ReadonlyArray<AfvalinfolijnTesting.FakeDay>): AfvalinfolijnTesting.FakeAddress => ({
@@ -154,12 +154,12 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
   "42": {
     name: "Bergen (L)",
     streams: AfvalinfolijnTesting.BERGEN_STREAMS,
-    addresses: [gsdHome(1501, "0015ZZ", "1", AfvalinfolijnTesting.bergenDays), gsdHome(1503, "0015ZZ", "3", AfvalinfolijnTesting.bergenDays)]
+    addresses: [gsdHome(1501, "0020ZZ", "1", AfvalinfolijnTesting.bergenDays), gsdHome(1503, "0020ZZ", "3", AfvalinfolijnTesting.bergenDays)]
   },
   "57": {
     name: "Oosterhout",
     streams: AfvalinfolijnTesting.OOSTERHOUT_STREAMS,
-    addresses: [gsdHome(1601, "0016 ZZ", "1", AfvalinfolijnTesting.oosterhoutDays)]
+    addresses: [gsdHome(1601, "0021 ZZ", "1", AfvalinfolijnTesting.oosterhoutDays)]
   }
 }
 
