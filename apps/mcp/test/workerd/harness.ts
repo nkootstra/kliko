@@ -4,7 +4,7 @@
  * outbound requests all go to `fixtures.ts`, so nothing leaves the machine.
  *
  * `GET /run` exercises, through `FetchHttpClient` and workerd's own `fetch`:
- * - each of the eight provider platforms' real SDK and collectors, from
+ * - each of the nine provider platforms' real SDK and collectors, from
  *   address lookup to a year of schedules (0000ZZ only);
  * - PDOK's locator and address register;
  * - the shared upstream safeguards against bodies that never end, break off,
@@ -14,6 +14,7 @@
  * It answers one JSON line per case: `{ name, ok, detail }`, with counts and
  * error tags only, never an address.
  */
+import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Circulus from "@kliko/circulus"
 import { Address, type Collector, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
@@ -133,7 +134,8 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     "DeAfvalApp",
     DeAfvalApp.collectors,
     DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
-  )
+  ),
+  platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer)))
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

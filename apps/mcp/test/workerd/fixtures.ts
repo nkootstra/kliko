@@ -8,6 +8,7 @@
  * `fault.kliko.test` serves the misbehaving bodies the shared upstream
  * safeguards must survive.
  */
+import { Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Testing as AmsterdamTesting } from "@kliko/amsterdam"
 import { Testing as CirculusTesting } from "@kliko/circulus"
 import { Testing as CoreTesting } from "@kliko/core"
@@ -36,7 +37,8 @@ const others: ReadonlyArray<Respond> = [
   CirculusTesting.respond(CirculusTesting.defaultHomes),
   AmsterdamTesting.respond(AmsterdamTesting.defaultTable),
   Rd4Testing.respond(Rd4Testing.defaultRd4),
-  DeAfvalAppTesting.respond(DeAfvalAppTesting.defaultDeAfvalApp)
+  DeAfvalAppTesting.respond(DeAfvalAppTesting.defaultDeAfvalApp),
+  AfvalinfolijnTesting.respond(AfvalinfolijnTesting.defaultAfvalinfolijn)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */

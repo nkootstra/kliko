@@ -10,6 +10,7 @@ import { Amsterdam, Testing as AmsterdamTesting } from "@kliko/amsterdam"
 import { Circulus, Registry as CirculusRegistry, Testing as CirculusTesting } from "@kliko/circulus"
 import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
+import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -141,6 +142,28 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
 }
 
 /**
+ * The in-memory Afvalinfolijn (GSD): a home in Bergen (L) at `0015ZZ 1` and the bare
+ * number `0015ZZ 3` (its unit 3B is unknown), and a home in Oosterhout at `0016ZZ 1`
+ * (spelled `0016 ZZ`, as Oosterhout's answers spell postcodes). Their days run from
+ * 14 December 2026 into January 2028, as the API's rolling window does.
+ */
+const gsdHome = (id: number, postCode: string, houseNumber: string, days: ReadonlyArray<AfvalinfolijnTesting.FakeDay>): AfvalinfolijnTesting.FakeAddress => ({
+  id, postCode, houseNumber, houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", days
+})
+export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
+  "42": {
+    name: "Bergen (L)",
+    streams: AfvalinfolijnTesting.BERGEN_STREAMS,
+    addresses: [gsdHome(1501, "0015ZZ", "1", AfvalinfolijnTesting.bergenDays), gsdHome(1503, "0015ZZ", "3", AfvalinfolijnTesting.bergenDays)]
+  },
+  "57": {
+    name: "Oosterhout",
+    streams: AfvalinfolijnTesting.OOSTERHOUT_STREAMS,
+    addresses: [gsdHome(1601, "0016 ZZ", "1", AfvalinfolijnTesting.oosterhoutDays)]
+  }
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -149,6 +172,7 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
  * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
  * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then).
+ * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -164,6 +188,8 @@ export const register = {
   "0013ZZ": [Municipality.make("1982", "Land van Cuijk")],
   "0014ZZ": [Municipality.make("1991", "Maashorst")],
   "0015ZZ": [Municipality.make("0907", "Gennep")],
+  "0020ZZ": [Municipality.make("0893", "Bergen (L)")],
+  "0021ZZ": [Municipality.make("0826", "Oosterhout")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -171,7 +197,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4 and DeAfvalApp,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp and Afvalinfolijn,
  * register and KV. `deafvalapp` replaces DeAfvalApp's in-memory SDK (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
@@ -192,7 +218,8 @@ export const calendarWith = (options: {
         Circulus.layerTest(circulusHomes),
         Amsterdam.layerTest(amsterdamTable),
         Rd4.layerTest(rd4Homes),
-        options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes)
+        options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
+        Afvalinfolijn.layerTest(afvalinfolijnHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),
