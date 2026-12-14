@@ -616,6 +616,60 @@ describe("ResponseCache within one request", () => {
     }).pipe(Effect.scoped))
 })
 
+describe("ResponseCache within one request, when the collector is down", () => {
+  const over = (fake: Collector.WasteCollector, store: Layer.Layer<KVS.KeyValueStore>) =>
+    Calendar.layerOf(fake).pipe(
+      Layer.provide(ResponseCache.layer({ secret })),
+      Layer.provide(Testing.layerLocator()),
+      Layer.provide(store)
+    )
+
+  it.effect("replays a failed window for the rest of the request instead of asking again", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const store = Layer.succeedContext(yield* Layer.build(KVS.layerMemory))
+      const calendar = yield* Layer.build(over(fake, store))
+      const home = yield* Effect.provide(Effect.map(ask, (a) => a.home), calendar)
+      yield* fake.setDown(true)
+      const failures = yield* Effect.provide(
+        ResponseCache.perRequest(Effect.gen(function*() {
+          const calendar = yield* Calendar.Calendar
+          const upcoming = yield* Effect.flip(calendar.upcoming(home, { days: 14 }))
+          const knownUntil = yield* Effect.flip(calendar.knownUntil(home))
+          return [upcoming._tag, knownUntil._tag]
+        })),
+        calendar
+      )
+      assert.deepStrictEqual(failures, ["CollectorUnavailable", "CollectorUnavailable"])
+      assert.strictEqual((yield* fake.calls).schedules, 1, "asked once; the second question replayed the failure")
+    }).pipe(Effect.scoped))
+
+  it.effect("keeps a stale window for what it covers when a wider question fails", () =>
+    Effect.gen(function*() {
+      yield* at("2026-11-30T20:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const calendar = yield* Layer.build(over(fake, Layer.succeedContext(yield* Layer.build(KVS.layerMemory))))
+      const run = <A, E>(body: Effect.Effect<A, E, Calendar.Calendar>) => Effect.provide(body, calendar)
+      const { home } = yield* run(ask)
+      const before = yield* run(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.upcoming(home, { days: 14 })))
+      // The next month: the stored window (from 1 November) is 14 hours old and the collector is down.
+      yield* fake.setDown(true)
+      yield* at("2026-12-01T10:00:00Z")
+      const seen = yield* run(ResponseCache.perRequest(Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const first = yield* calendar.upcoming(home, { days: 14 })
+        // Past the stored window's end, inside this month's: not covered, so the collector is asked, and fails.
+        const wider = yield* Effect.flip(calendar.pickups(home, { from: PlainDate.PlainDate.make("2026-12-01"), to: PlainDate.PlainDate.make("2028-01-20") }))
+        const again = yield* calendar.upcoming(home, { days: 14 })
+        return { first, wider: wider._tag, again }
+      })))
+      assert.strictEqual(seen.wider, "CollectorUnavailable")
+      assert.deepStrictEqual(seen.again, seen.first, "the stale window still answers what it covers")
+      assert.isTrue(before.length > 0)
+    }).pipe(Effect.scoped))
+})
+
 describe("SealedStore when the platform's crypto fails", () => {
   it.effect("fails a write in the error channel (which the cache ignores), never as a defect", () =>
     Effect.gen(function*() {

@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
+import { Calendar, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import * as HttpEffect from "effect/http/HttpEffect"
 import * as Option from "effect/Option"
 import { makeHttpEffect } from "../src/Server.ts"
@@ -113,5 +114,49 @@ describe("KV round trips per tool call", () => {
       const result = yield* client.callTool({ tool, arguments: { ...address, days: 14 } })
       assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
       assert.deepStrictEqual(yield* Ref.get(seen), [Option.some("this event"), Option.some("this event"), Option.some("this event")])
+    }).pipe(Effect.scoped))
+
+  it.effect("a call across a dated switch reads both collectors' entries once", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T18:00:00Z")
+      const muni = Testing.testMunicipality
+      const day = (date: string) => PlainDate.PlainDate.make(date)
+      const old = yield* Testing.makeFake({
+        id: "old",
+        name: "Old Collector",
+        coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: day("2026-12-31"), to: "New Collector" }] }
+      })
+      const fresh = yield* Testing.makeFake({
+        id: "new",
+        name: "New Collector",
+        coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: day("2027-01-01") }] }
+      })
+      const kv = yield* countingStore
+      const calendar = Calendar.layerOf(old, fresh).pipe(
+        Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+        Layer.provide(Testing.layerLocator({ "0000ZZ": [muni] })),
+        Layer.provide(kv.layer)
+      )
+      const client = yield* connect(yield* serve({ calendar }))
+      const budgets: Record<string, unknown> = {}
+      for (const [name, args] of TOOLS) {
+        const tool = (yield* client.listTools()).find((t) => t.name === name)!
+        const ask = Effect.gen(function*() {
+          const result = yield* client.callTool({ tool, arguments: { ...address, ...args } })
+          assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+          return yield* kv.take
+        })
+        yield* ask
+        budgets[name] = yield* ask
+      }
+      // Warm: the postcode, then each collector's candidates and window, every entry once.
+      assert.deepStrictEqual(budgets, {
+        lookup_address: { reads: 2, writes: 0 },
+        get_upcoming_pickups: { reads: 5, writes: 0 },
+        get_next_pickup: { reads: 5, writes: 0 },
+        get_pickups_on_date: { reads: 5, writes: 0 },
+        get_pickup_calendar: { reads: 5, writes: 0 },
+        get_bins_to_put_out: { reads: 5, writes: 0 }
+      })
     }).pipe(Effect.scoped))
 })
