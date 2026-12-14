@@ -22,8 +22,8 @@ import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kl
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
-import { type AddressRow, AddressesAnswer, Command } from "../schemas/Wire.ts"
-import { decode, type Requester } from "./request.ts"
+import { type AddressRow, AddressesAnswer } from "../schemas/Wire.ts"
+import { command, type Requester } from "./request.ts"
 
 /** What the SDK found: the address, and GSD's municipality it belongs to (Bergen (L) 42, Oosterhout 57). */
 export interface Found {
@@ -74,9 +74,7 @@ export type FindAddressesError = AddressNotFound | UpstreamError
  */
 export const findAddresses = (request: Requester) =>
   Effect.fn("Afvalinfolijn.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Found, FindAddressesError> {
-    const answered = yield* request("address", Command.addresses, { adr_postcode: query.postCode, adr_huisnr: houseNumberField(query) }).pipe(
-      Effect.flatMap(decode(AddressesAnswer, "address"))
-    )
+    const answered = yield* request("address", command(1, { adr_postcode: query.postCode, adr_huisnr: houseNumberField(query) }), AddressesAnswer)
     const exact = Arr.dedupeWith(Arr.filter(answered.adressen, isExactly(query)), (a: AddressRow, b: AddressRow) => a.adm_id === b.adm_id && a.adr_id === b.adr_id)
     const [row, ...others] = exact
     if (row === undefined) return yield* Collector.notFoundFor(query)
