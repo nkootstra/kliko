@@ -843,8 +843,9 @@ describe("MCP server", () => {
         ] as const) {
           const down = yield* call(client, tool, args)
           assert.isTrue(down.isError ?? false, tool)
-          assert.include(text(down), "Kliko does not answer for Testgemeente: New Collector's calendar cannot be reached right now.", tool)
+          assert.include(text(down), "Kliko cannot reach New Collector's calendar right now. New Collector starts collecting in Testgemeente on 2027-01-01.", tool)
           assert.include(text(down), "Until then Vorige collects: point the user to its calendar at https://vorige.example.", tool)
+          assert.include(text(down), "Ask again in a few minutes for days from 2027-01-01.", tool)
         }
       }).pipe(Effect.scoped))
 
@@ -904,6 +905,15 @@ describe("MCP server", () => {
         const day = yield* call(evening, "get_pickups_on_date", { ...address, date: "2027-01-08" })
         assert.isTrue(day.isError ?? false)
         assert.include(text(day), "could not be reached")
+        assert.include(text(day), "Ask again in a few minutes.")
+        assert.notInclude(text(day), "Kliko has no days to give here")
+        // No next pickup before the switch, and the next collector down: never "none within a year".
+        const tree = yield* call(evening, "get_next_pickup", { ...address, type: "TREE" })
+        assert.isTrue(tree.isError ?? false)
+        assert.include(text(tree), "Ask again in a few minutes.")
+        yield* next.setDown(false)
+        const none = body(yield* call(evening, "get_next_pickup", { ...address, type: "TREE" }))
+        assert.isNull(none.next ?? null, "up, and no tree pickup: a plain null")
       }).pipe(Effect.scoped))
 
     it.effect("one question asks the next collector once", () =>
@@ -947,7 +957,10 @@ describe("MCP server", () => {
           const refused = yield* call(client, tool, args)
           assert.isTrue(refused.isError ?? false, tool)
           assert.include(text(refused), "Kliko has no data for these days: New Collector collects here from 2027-01-01", tool)
+          assert.notInclude(text(refused), "Kliko has no days to give here", tool)
         }
+        const december = yield* call(client, "get_pickups_on_date", { ...address, date: "2026-12-24" })
+        assert.include(text(december), "New Collector's days start on 2027-01-01: ask for days from then.")
         // The last evening: tomorrow is the new collector's first day.
         yield* at("2026-12-31T18:00:00Z")
         const evening = yield* connect(yield* serve({ calendar }))

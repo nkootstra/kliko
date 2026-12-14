@@ -169,10 +169,31 @@ const gapDays = (gaps: ReadonlyArray<Calendar.Gap>) =>
  * A question Kliko can answer nothing of: every day is a gap. It fails with what each gap says, so the model never
  * reads an empty answer as "nothing is collected".
  */
-export const nothingToSay = (answer: Calendar.Answer, hint: string): Option.Option<ToolFailure> =>
+export const nothingToSay = (answer: Calendar.Answer): Option.Option<ToolFailure> =>
   gapDays(answer.gaps) > PlainDate.daysBetween(answer.range.from, answer.range.to)
-    ? Option.some(failure(Arr.join(Arr.map(answer.gaps, gapMessage), " "), hint))
+    ? Option.some(failure(Arr.join(Arr.map(answer.gaps, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(answer.gaps, gapHint)), " ")))
     : Option.none()
+
+/**
+ * No next pickup in the days answered, but a collector that holds later days was down: "none within a year" would
+ * be wrong, so it fails as an outage.
+ */
+export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.Answer): Option.Option<ToolFailure> => {
+  const down = Arr.filter(answer.gaps, Calendar.Gap.$is("Unavailable"))
+  return Option.isNone(next) && Arr.isReadonlyArrayNonEmpty(down)
+    ? Option.some(failure(Arr.join(Arr.map(down, gapMessage), " "), "Ask again in a few minutes."))
+    : Option.none()
+}
+
+/** What to do about a gap in a range question. */
+const gapHint = (gap: Calendar.Gap): string =>
+  Calendar.Gap.$match(gap, {
+    BeforeStart: ({ collector, firstDay, previous }) =>
+      `${untilThen(previous)} ${collector}'s days start on ${firstDay}: ask for days from then.`,
+    AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    Unavailable: () => "Ask again in a few minutes."
+  })
 
 /** What to do instead of asking for the next pickup on a day Kliko has no data for. */
 const nextHint = (gap: Calendar.Gap): string =>
@@ -227,6 +248,13 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       NotCovered: (e) =>
         e.collector === undefined
           ? failure(`Kliko does not cover ${e.municipality} (yet).`, `${coverage} Elsewhere, ask the municipality.`)
+          : e.starts !== undefined && today < e.starts.firstDay && e.transient === true
+          // A collector that starts later is down: the days from its first day are worth asking for again.
+          ? failure(
+            `Kliko cannot reach ${e.collector}'s calendar right now. ${e.collector} starts collecting in ` +
+              `${e.municipality} on ${e.starts.firstDay}.`,
+            `${untilThen(e.starts.previous)} Ask again in a few minutes for days from ${e.starts.firstDay}.`
+          )
           : e.starts !== undefined && today < e.starts.firstDay
           // A collector switched off before its first day: never "collects in" before then.
           ? failure(
@@ -350,7 +378,7 @@ export const HandlersLive = KlikoTools.toLayer(
      */
     const answerOf = Effect.fn("Handlers.answerOf")(function*(at: Calendar.Located, range: Calendar.DateRange) {
       const answer = yield* calendar.answer(at, range).pipe(Effect.catch(toFailure))
-      const nothing = nothingToSay(answer, "Kliko has no days to give here.")
+      const nothing = nothingToSay(answer)
       return Option.isSome(nothing) ? yield* Effect.fail(nothing.value) : answer
     })
 
@@ -410,6 +438,8 @@ export const HandlersLive = KlikoTools.toLayer(
         if (Option.isSome(today_)) {
           return yield* Effect.fail(failure(gapMessage(today_.value), nextHint(today_.value)))
         }
+        const down = noNextWhileDown(next, answer)
+        if (Option.isSome(down)) return yield* Effect.fail(down.value)
         return {
           address: label,
           today,

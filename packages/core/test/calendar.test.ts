@@ -514,12 +514,15 @@ describe("Calendar switches", () => {
       const answer = yield* calendar.answer(house, { from: d("2027-01-01"), to: d("2027-01-10") })
       assert.deepStrictEqual(Arr.map(answer.gaps, (g) => g._tag), ["BeforeStart", "Unavailable"])
       assert.deepStrictEqual(answer.pickups, [])
+      // Known through the day before its first: never "nothing published" because it is down.
+      assert.deepStrictEqual(answer.knownUntil, Option.some(d("2027-01-03")))
       // Down when the address is looked up: not covered yet, keeping the day, never an outage for days not its own.
       const error = yield* Effect.flip(calendar.resolve(home_))
       assert.strictEqual(error._tag, "NotCovered")
       if (error._tag === "NotCovered") {
         assert.deepStrictEqual(error.starts, { firstDay: d("2027-01-04") })
         assert.strictEqual(error.reason, "New Collector's calendar cannot be reached right now")
+        assert.isTrue(error.transient)
       }
     }))
 

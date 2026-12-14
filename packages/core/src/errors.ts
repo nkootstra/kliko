@@ -76,7 +76,13 @@ export class NotCovered extends Schema.TaggedError<NotCovered>()("NotCovered", {
    * day is kept so the answer never says it collects there before then.
    */
   starts: Schema.optionalKey(PendingStart),
-  reason: Schema.optionalKey(Schema.String)
+  reason: Schema.optionalKey(Schema.String),
+  /**
+   * `collector` starts there later and could not be reached right now: the
+   * days from its first day are worth asking for again shortly. Absent when
+   * Kliko does not answer for it at all (switched off, not proven).
+   */
+  transient: Schema.optionalKey(Schema.Boolean)
 }) {
   override get message(): string {
     return `Kliko does not cover ${this.municipality} (${this.postCode})${this.reason === undefined ? "" : `: ${this.reason}`}`

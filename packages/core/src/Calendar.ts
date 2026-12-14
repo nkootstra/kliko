@@ -542,7 +542,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
                 municipality: firstMunicipality.name,
                 collector: error.collector,
                 starts: firstStart,
-                reason: `${error.collector}'s calendar cannot be reached right now`
+                reason: `${error.collector}'s calendar cannot be reached right now`,
+                transient: true
               })
             )
           ))
@@ -698,14 +699,16 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const year = Effect.map(PlainDate.today(), (today): DateRange => ({ from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) }))
 
-  /** A year of the located collector's schedules (none when one that starts later is down). */
-  const ownYear = (at: Located): Effect.Effect<ReadonlyArray<PickupSchedule>, CalendarError> =>
+  /** A year of the located collector's schedules; `None` when one that starts later is down. */
+  const ownYear = (at: Located): Effect.Effect<Option.Option<ReadonlyArray<PickupSchedule>>, CalendarError> =>
     Effect.flatMap(year, (days) =>
       Effect.flatMap(byId(at.collector.id), (collector) => {
-        const published = collector.schedules({ addressId: at.address.id, ...days })
+        const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days }), Option.some)
         return at.start === undefined
           ? published
-          : published.pipe(Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), [])))
+          : published.pipe(
+            Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), Option.none()))
+          )
       }))
 
   /** The next collector's address, when the question reaches its days and it was found there. */
@@ -721,7 +724,12 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const collector = yield* byId(q.at.collector.id)
     const window = windowOf(collector.coverage, q.at.municipality)
     // The same window as unresolved, so the cache answers both from one entry.
-    const published = flatten(yield* ownYear(q.at))
+    const schedules = yield* ownYear(q.at)
+    // A collector that starts later is down: known through the day before its first, never "nothing published".
+    if (Option.isNone(schedules)) {
+      return Option.map(Option.fromNullishOr(q.at.start), (start) => PlainDate.addDays(start.firstDay, -1))
+    }
+    const published = flatten(schedules.value)
     const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
     // A collector that publishes past its last day is known through that day, the last it collects.
     const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
@@ -747,8 +755,9 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         )
     })
     // The same window as knownUntil, so the cache answers both from one entry.
+    const mine: ReadonlyArray<PickupSchedule> = Option.getOrElse(yield* ownYear(q.at), () => [])
     return Arr.dedupeWith(
-      Arr.flatMap([...(yield* ownYear(q.at)), ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
+      Arr.flatMap([...mine, ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
         schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
       (a: UnresolvedSchedule, b: UnresolvedSchedule) => PickupType.equals(a.type, b.type) && a.reason === b.reason
     )
