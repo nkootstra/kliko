@@ -77,7 +77,7 @@ Every left-out municipality's check passed: its addresses never reach the deploy
 | Berg en Dal | 1945 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Beuningen | 0209 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Druten | 0225 | dar | 8 | 5 | 0 | 3 | 0 | 0 | served |
-| Gennep | 0907 | dar | 7 | 6 | 0 | 1 | 0 | 0 | served |
+| Gennep | 0907 | dar | 7 | 6 | 0 | 1 | 0 | 0 | excluded until 1 January 2027 (see below) |
 | Heumen | 0252 | dar | 8 | 8 | 0 | 0 | 0 | 0 | served |
 | Mook en Middelaar | 0944 | dar | 8 | 7 | 0 | 1 | 0 | 0 | served |
 | Nijmegen | 0268 | dar | 6 | 6 | 0 | 0 | 0 | 0 | served |
@@ -190,6 +190,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Oisterwijk | 0824 | afvalstoffendienst | 2027 not published. |
 | Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
+| Gennep | 0907 | dar | Remondis collects until 31 December 2026; Dar lists no days before 1 January 2027. |
 
 Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.
 
@@ -205,7 +206,7 @@ PreZero said in March 2024 that it would stop collecting household waste for mun
 | 1525 | Teylingen | true | 27 of 28 | 22 with 2027 | PreZero, to December 2029 | served by PreZero |
 | 0352 | Wijk bij Duurstede | false | 28 of 28 | 25 with 2026 only, 3 none | PreZero until 31 December 2026, then ACV ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1), [ACV](https://acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op)) | excluded: no 2027 at PreZero, nor on MijnAfvalwijzer (29 of 29 sampled homes 2026 only) |
 | 1734 | Overbetuwe | true | 12 of 12 | 0 | Dar since 2026 | served by Dar; excluded at PreZero |
-| 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | served by Dar |
+| 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | excluded at Dar until 1 January 2027 |
 | 0317 | Eemnes | true | 0 of 11 | 0 | GAD since 1 July 2026 | excluded at GAD (no 2027) |
 | 0226 | Duiven | true | 0 of 12 | 0 | Circulus since 2025 | not covered |
 | 0275 | Rheden | true | 0 of 12 | 0 | Circulus since 2026 | not covered |
@@ -268,3 +269,11 @@ The share of addresses without regular pickups (16 of 58) is close to Bergen op 
 | De Heen | 4 | 0 |
 
 The 8 addresses without regular pickups are spread over three towns, and in every town most addresses have a 2027 calendar, unlike Duivendrecht (3 with, 12 without). As in Ouder-Amstel, each of the 8 gets Saver's generic list of streams (44 titles, bins, bring points and drop-off services alike) with no dates. Steenbergen stays served. Zundert stays left out.
+
+## Gennep, left out at Dar until 1 January 2027 (checked 14 December 2026)
+
+Gennep was served by Dar, whose calendar for it starts in 2027. The municipality says Dar takes over on 1 January 2027 ("Vanaf 1 januari 2027 regelt Dar de afvalinzameling in de gemeente Gennep", [gennep.nl](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) and that Remondis collects until then ("Afvalinzamelaar Remondis haalt het afval in de gemeente Gennep op", with the 2026 calendar at [gennep.afvalinfolijn.nl](https://gennep.afvalinfolijn.nl); "Vanaf medio december vindt u uw persoonlijke afvalkalender voor 2027 in de gratis Dar-app en via www.dar.nl/afvalwijzer", [gennep.nl/afvalkalender](https://www.gennep.nl/afvalkalender)).
+
+A run of 30 homes at Dar: 30 tried, 20 with 2027 pickups, 0 with 2026 only, 10 without a schedule, 0 not found, 30 of 30 showing exactly the days Dar publishes, and 0 of 30 with any pickup in 2026; the last listed pickups fall between 2027-12-22 and 2027-12-30. Through Dar, Kliko answered a Gennep home in December with January's days and none of Remondis's, so Gennep is left out at Dar until 1 January 2027 and answered as not covered, with the reason, meanwhile.
+
+From 1 January 2027 the live test "Gennep at Dar" samples Gennep at Dar and fails with "due". Then run it with `KLIKO_LIVE_SAMPLES=30`, and if it passes the usual rule, move Gennep back to Dar's `served` and remove the exclusion, the due test and this note's "left out" row. Serving Gennep from GSD's Afvalinfolijn until 31 December 2026 with a handover to Dar would need the Afvalinfolijn provider first.

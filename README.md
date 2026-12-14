@@ -76,7 +76,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
+Kliko answers for 219 municipalities through 77 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -144,7 +144,6 @@ Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmi
 | Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Gennep | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Gilze en Rijen | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
 | Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
 | Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
@@ -310,6 +309,7 @@ Left out, though the collector uses the same system:
 | Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
 | Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
+| Gennep | [Dar](https://afvalkalender.dar.nl) | Remondis collects in Gennep until 31 December 2026; Dar collects from 1 January 2027 and lists no days before then (checked 2026-12-14). See https://gennep.afvalinfolijn.nl for 2026 and https://www.dar.nl/afvalwijzer for 2027. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen. |

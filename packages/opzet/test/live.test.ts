@@ -220,6 +220,35 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("l
   }, 180_000)
 })
 
+/**
+ * Gennep moves to Dar on this day (gennep.nl: "Vanaf 1 januari 2027 regelt Dar de afvalinzameling in de
+ * gemeente Gennep"). Until then it is excluded at Dar, which lists no Gennep days before it. From then on
+ * this test samples Gennep at Dar and fails with "due": prove it and move it back to Dar's `served`.
+ */
+const GENNEP_AT_DAR_FROM = "2027-01-01"
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities a deployment takes over, due once their date passes", () => {
+  it.live(`Gennep at Dar, from ${GENNEP_AT_DAR_FROM}`, () =>
+    Effect.gen(function*() {
+      const today = yield* PlainDate.today()
+      if (today < GENNEP_AT_DAR_FROM) return // not due yet: nothing to do
+      const dar = Arr.findFirst(Deployment.deployments, (d) => d.id === "dar")
+      assert.isTrue(Option.isSome(dar), "Dar is in the registry")
+      if (Option.isNone(dar)) return
+      const gennep = Municipality.make("0907", "Gennep")
+      const candidate: Deployment.Deployment = { ...dar.value, served: [gennep], excluded: [], handovers: [] }
+      const tally = yield* sample(candidate, gennep.code, yield* LiveSample.samplesWanted).pipe(
+        Effect.provide(stackOver(collectorsFor([candidate])))
+      )
+      LiveSample.report({ deployment: "dar", code: gennep.code, due: GENNEP_AT_DAR_FROM, ...tally })
+      // Always fails once due: the reminder to verify it and serve it from Dar (see .github/live-check.md).
+      assert.fail(
+        `due since ${GENNEP_AT_DAR_FROM}: ${tally.nextYear} of ${tally.tried} sampled Gennep homes have Dar pickups ahead, ` +
+          `${tally.differentDays.length} differ from Dar's own days. Verify with more samples, then move Gennep back to Dar's served.`
+      )
+    }), 180_000)
+})
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
   const servedCodes = Arr.flatMap(Deployment.deployments, (d) => Arr.map(d.served, (m) => m.code))
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.excluded, (e) => [deployment, e.municipality] as const))

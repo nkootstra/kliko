@@ -150,13 +150,20 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1945", "Berg en Dal"),
       m("0209", "Beuningen"),
       m("0225", "Druten"),
-      m("0907", "Gennep"),
       m("0252", "Heumen"),
       m("0944", "Mook en Middelaar"),
       m("0268", "Nijmegen"),
       m("1734", "Overbetuwe"),
       m("0296", "Wijchen")
-    ]
+    ],
+    // Dar takes Gennep over on 1 January 2027 and lists no Gennep days before then; until then Remondis
+    // collects and publishes the calendar (gennep.nl, checked 2026-12-14). Serve it from Dar again once
+    // that date comes: the live test fails with "due" from then on.
+    excluded: [{
+      municipality: m("0907", "Gennep"),
+      reason:
+        "Remondis collects in Gennep until 31 December 2026; Dar collects from 1 January 2027 and lists no days before then (checked 2026-12-14). See https://gennep.afvalinfolijn.nl for 2026 and https://www.dar.nl/afvalwijzer for 2027."
+    }]
   }),
   own({
     id: "cyclus",
