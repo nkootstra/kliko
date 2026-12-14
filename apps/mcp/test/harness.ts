@@ -79,7 +79,8 @@ const deploymentById = (id: string) => Deployment.deployments.find((d) => d.id =
 
 /**
  * The shared Middelburg and Vlissingen host, with one home at `0016ZZ 1` in Middelburg, which it hands over to
- * Middelburg's own host after 31 December 2026. Like the live calendar, it lists 2027 days too.
+ * Middelburg's own host after 31 December 2026. It lists January 2027 days too (the live host lists none for
+ * Middelburg), so the tests show days after the last day are never taken from it.
  */
 export const middelburgVlissingenData: OpzetTesting.FakeDeployment = {
   host: deploymentById("middelburgvlissingen").host,

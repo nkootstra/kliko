@@ -124,13 +124,23 @@ const startNote = (at: Calendar.Located, start: Municipality.PendingStart): stri
     ? ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`
     : ` Until then the days are in ${start.previous.calendar}, at ${start.previous.website}.`)
 
-/** Where the user finds the days before a start: the previous collector's calendar, when the registry names it. */
-const untilThen = (previous: Municipality.PreviousCollector | undefined): string =>
-  previous === undefined
+/** Who answered before a start: the collector in Kliko that handed the municipality over, after a past switch. */
+type HandedOverBy = Exclude<Extract<Calendar.Gap, { readonly _tag: "BeforeStart" }>["handedOverBy"], undefined>
+
+/**
+ * Where the user finds the days before a start: the previous collector's calendar when the registry names it,
+ * else the calendar of the collector in Kliko that handed the municipality over (a past switch).
+ */
+const untilThen = (previous: Municipality.PreviousCollector | undefined, handedOverBy?: HandedOverBy): string =>
+  previous !== undefined
+    ? previous.calendar === undefined
+      ? `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
+      : `Until then the days are in ${previous.calendar}: point the user to ${previous.website}.`
+    : handedOverBy === undefined
     ? "Point the user to the municipality or their current collector's own calendar."
-    : previous.calendar === undefined
-    ? `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
-    : `Until then the days are in ${previous.calendar}: point the user to ${previous.website}.`
+    : handedOverBy.sameCollector === true
+    ? `Before then the days were in ${handedOverBy.collector}'s calendar: point the user there, or to the municipality.`
+    : `Until then ${handedOverBy.collector} collected: point the user to its calendar.`
 
 /** "<collector> starts collecting <where> on <day>", or, when only its calendar moves, that it moves then. */
 const startsIn = (collector: string, where: string, start: Municipality.PendingStart): string =>
@@ -139,8 +149,13 @@ const startsIn = (collector: string, where: string, start: Municipality.PendingS
     : `${collector} moves its calendar ${where} on ${start.firstDay}`
 
 /** "<collector> collects here from <day>", or, when only its calendar moves, that the new calendar starts then. */
-const startsHere = (collector: string, firstDay: string, previous: Municipality.PreviousCollector | undefined): string =>
-  previous?.calendar === undefined
+const startsHere = (
+  collector: string,
+  firstDay: string,
+  previous: Municipality.PreviousCollector | undefined,
+  handedOverBy: HandedOverBy | undefined
+): string =>
+  previous?.calendar === undefined && handedOverBy?.sameCollector !== true
     ? `${collector} collects here from ${firstDay}`
     : `${collector} moves its calendar on ${firstDay}, and Kliko reads the new one from then`
 
@@ -158,9 +173,9 @@ const noData = "Kliko has no data for these days"
 /** A gap as the model reads it: never "nothing is collected" on its days. */
 const gapMessage = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
-    BeforeStart: ({ collector, firstDay, previous }) =>
-      `${noData}: ${startsHere(collector, firstDay, previous)}, and Kliko does not answer for the days before. ` +
-      `Never say nothing is collected. ${untilThen(previous)}`,
+    BeforeStart: ({ collector, firstDay, handedOverBy, previous }) =>
+      `${noData}: ${startsHere(collector, firstDay, previous, handedOverBy)}, and Kliko does not answer for the days ` +
+      `before. Never say nothing is collected. ${untilThen(previous, handedOverBy)}`,
     AfterLastDay: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. ` +
       `Never say nothing is collected; point the user to ${next}'s own calendar.`,
@@ -217,8 +232,8 @@ export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.A
 /** What to do about a gap in a range question. */
 const gapHint = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
-    BeforeStart: ({ collector, firstDay, previous }) =>
-      `${untilThen(previous)} ${collector}'s days start on ${firstDay}: ask for days from then.`,
+    BeforeStart: ({ collector, firstDay, handedOverBy, previous }) =>
+      `${untilThen(previous, handedOverBy)} ${collector}'s days start on ${firstDay}: ask for days from then.`,
     AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
     Unavailable: () => "Ask again in a few minutes."

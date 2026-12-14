@@ -1,8 +1,8 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, PostCode, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import { gapFields, toToolFailure } from "../src/Handlers.ts"
+import { collectorChange, gapFields, toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -82,6 +82,20 @@ describe("toToolFailure", () => {
       assert.strictEqual(pointed.hint, "Until then Remondis collects: point the user to its calendar at https://gennep.afvalinfolijn.nl.")
     }))
 
+  it.effect("says only the calendar moves, never that the collector starts, when the previous names a calendar", () =>
+    Effect.sync(() => {
+      const starts = {
+        firstDay: PlainDate.PlainDate.make("2027-01-01"),
+        previous: { collector: "Gemeente Test", website: "https://example.nl", calendar: "Testdorp's 2026 calendar on Elders" }
+      }
+      const paused = explain(new NotCovered({ postCode: "0017ZZ", municipality: "Testdorp", collector: "Gemeente Test", reason: "paused", starts }))
+      assert.strictEqual(paused.error, "Kliko does not answer for Testdorp: paused. Gemeente Test moves its calendar there on 2027-01-01.")
+      assert.strictEqual(paused.hint, "Until then the days are in Testdorp's 2026 calendar on Elders: point the user to https://example.nl.")
+      const down = explain(new NotCovered({ postCode: "0017ZZ", municipality: "Testdorp", collector: "Gemeente Test", reason: "down", starts, transient: true }))
+      assert.strictEqual(down.error, "Kliko cannot reach Gemeente Test's calendar right now. Gemeente Test moves its calendar in Testdorp on 2027-01-01.")
+      assert.notInclude(JSON.stringify([paused, down]), "starts collecting")
+    }))
+
   it.effect("says which address was not found", () =>
     Effect.sync(() => {
       const failure = explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "9", houseLetter: "C" }))
@@ -122,5 +136,29 @@ describe("gapFields", () => {
       assert.include(fields.unavailable?.[0]?.message ?? "", "Nieuw's calendar could not be reached")
       assert.notInclude(JSON.stringify(fields), "HTTP 503")
       assert.deepStrictEqual(gapFields([]), {})
+    }))
+})
+
+describe("collectorChange", () => {
+  const at = (handover: Calendar.UpcomingHandover): Calendar.Located => ({
+    collector: { id: "old", name: "Oude Kalender" },
+    address: Testing.testAddress("1", "1", null, null),
+    municipality: Testing.testMunicipality,
+    query: { postCode: PostCode.make("0000ZZ"), houseNumber: HouseNumber.make("1") },
+    handover
+  })
+  const lastDay = PlainDate.PlainDate.make("2026-12-31")
+
+  it.effect("a handover where only the calendar moves never announces a new collector, in Kliko or not", () =>
+    Effect.sync(() => {
+      const ends = collectorChange(at(Calendar.UpcomingHandover.Ends({ lastDay, to: "Nieuwe Kalender", sameCollector: true })))
+      assert.strictEqual(
+        ends.collector_change,
+        "The collector does not change on 2027-01-01, only its calendar: from then this address's days are in Nieuwe " +
+          "Kalender's own calendar, which Kliko does not answer for yet, so no pickups after 2026-12-31 are shown: point " +
+          "the user to Nieuwe Kalender for those."
+      )
+      const plain = collectorChange(at(Calendar.UpcomingHandover.Ends({ lastDay, to: "Nieuwe Kalender" })))
+      assert.include(plain.collector_change ?? "", "From 2027-01-01 Nieuwe Kalender collects at this address.")
     }))
 })

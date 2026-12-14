@@ -2,7 +2,7 @@
  * The MCP tool surface: names, parameters (each with a description, since a
  * model reads them), results and annotations. Handlers live in Handlers.ts.
  */
-import { PickupType } from "@kliko/core"
+import { PickupType, UnresolvedReason } from "@kliko/core"
 import { Tool, Toolkit } from "effect/ai"
 import * as Schema from "effect/Schema"
 import { CurrentCaller } from "./Caller.ts"
@@ -76,7 +76,7 @@ const ToolUnresolved = Schema.Struct({
   label: Schema.String,
   dutch_name: Schema.NullOr(Schema.String),
   reason: described(
-    Schema.Literals(["start_date_unknown", "rule_not_understood", "not_published"]),
+    UnresolvedReason,
     "start_date_unknown: a recurring schedule whose start week the collector does not publish; " +
       "rule_not_understood: a rule Kliko cannot read reliably; " +
       "not_published: the collector lists the collection but has not published its days yet"

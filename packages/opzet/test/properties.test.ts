@@ -95,6 +95,18 @@ describe("toSchedules", () => {
         )
       })
   )
+
+  it.effect("does not call a stream undated while another stream of its type is dated, even outside the range", () =>
+    Effect.sync(() => {
+      const twoPapers = [...streams, { id: 6, title: "papier vereniging", icon: "papier" }]
+      const range = { from: day(0), to: day(30) }
+      const outside = [{ streamId: 6, date: day(200) }]
+      assert.deepStrictEqual(toSchedules(twoPapers, outside, range, {}, [], ["papier-en-karton"]), [])
+      assert.deepStrictEqual(
+        Arr.map(toSchedules(twoPapers, [], range, {}, [], ["papier-en-karton"]), (s) => [PickupType.key(s.type), s.unresolved]),
+        [["PAPER", "not_published"]]
+      )
+    }))
 })
 
 describe("yearsOf", () => {
