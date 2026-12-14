@@ -257,4 +257,14 @@ Steenbergen (0851) was left out because Saver had published 2027 for only some a
 
 No address with pickups this year lacked them after January 2027 (42 of 42 across both runs), and every home showed exactly the days Saver's API publishes. The last regular pickup listed falls between 25 and 31 March 2027, the same quarter as the other Saver municipalities. In the second run the other five Saver municipalities (30 asked each) and Zundert's exclusion check passed too.
 
-The share of addresses without regular pickups (16 of 58) is close to Bergen op Zoom's (8 of 29) and Woensdrecht's (9 of 26) in the same run. It was not broken down by town, as Ouder-Amstel's was. Zundert stays left out.
+The share of addresses without regular pickups (16 of 58) is close to Bergen op Zoom's (8 of 29) and Woensdrecht's (9 of 26) in the same run. To rule out a cluster like Ouder-Amstel's, 40 more random addresses were counted per town (town names only; 39 drawn, all resolved at Saver, none with 2026 pickups only, none failed):
+
+| Town | With 2027 | Without regular pickups |
+| --- | --- | --- |
+| Steenbergen | 14 | 5 |
+| Dinteloord | 5 | 1 |
+| Kruisland | 3 | 2 |
+| Nieuw-Vossemeer | 5 | 0 |
+| De Heen | 4 | 0 |
+
+The 8 addresses without regular pickups are spread over three towns, and in every town most addresses have a 2027 calendar, unlike Duivendrecht (3 with, 12 without). As in Ouder-Amstel, each of the 8 gets Saver's generic list of streams (44 titles, bins, bring points and drop-off services alike) with no dates. Steenbergen stays served. Zundert stays left out.
