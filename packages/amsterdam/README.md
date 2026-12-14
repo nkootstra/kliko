@@ -60,7 +60,7 @@ Each row is read into one of three things (`src/schemas/Rule.ts`):
 | --- | --- |
 | No pickup | No route type (neighbourhood containers), `GROFAFSPR` and `THUISAFSPR` (by appointment), `BIJREST` and `OGRSTAT` (listed every day, but not collections at the door), and any row with no days in `afvalwijzerOphaaldagen2` (underground systems, businesses), as Amsterdam's own apps show none |
 | Dated | A kerbside route whose days, frequency and put-out time it can read |
-| Unresolved | Anything else, with a fixed reason: the schedule is left out, never guessed |
+| Unresolved | Anything else, with a fixed reason: no days, never guessed; named under `unresolved_schedules` when its type is known |
 
 Dated rules:
 
@@ -84,11 +84,11 @@ Waste types: `Rest` on `ROLCONTAIN` (wheelie bin), `ZAKKENRT` (bags), `ZAKWITROO
 - a date list: until the end of its year;
 - even/odd weeks (ISO week numbers, as Amsterdam's own app reads them; see `VERIFICATION.md`): up to two ISO week-years ahead, as far as `parity.turns` in `src/Registry.ts` says how the weeks after a 53-week year are numbered. After 2026's week 53, numbering restarts (week 1 of 2027 is odd), as in Amsterdam's app. The next 53-week year is 2032; the nightly live check fails with "due" five days before it ends.
 
-An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin past a 53-week year with no `turns` entry) is left out like any rule Kliko does not date, and the address's other bins still show.
+An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin past a 53-week year with no `turns` entry) gets no days, like any rule Kliko does not date, and the address's other bins still show.
 
 ## Rules Kliko does not date
 
-These schedules are left out of the answer, not shown as "check with your collector": the tools have no way to list a bin without a day. The address's other bins still show. Seen in the live table (counts in `VERIFICATION.md`), each left out with a reason the live test accepts:
+These schedules get no days, ever. When the row's waste type is known (only its days are not), the collector returns it as an unresolved schedule (`@kliko/core`'s `unresolvedSchedule`): the tools list it under `unresolved_schedules`, with reason `start_date_unknown` for a missing start week and `rule_not_understood` for anything else, and tell the resident to check Amsterdam's calendar. A row whose fraction and route type are unknown is not named. The address's other bins still show. Seen in the live table (counts in `VERIFICATION.md`), each with a reason the live test accepts:
 
 | Reason | Rows |
 | --- | --- |

@@ -98,8 +98,11 @@ export type Reading = Data.TaggedEnum<{
     /** Bulky waste is not collected on Christmas Day, Boxing Day and New Year's Day. */
     readonly skipsHolidays: boolean
   }
-  /** `reason` is a fixed label, never upstream text. */
-  Unresolved: { readonly fraction: string; readonly reason: string }
+  /**
+   * `reason` is a fixed label, never upstream text. `type` is the kerbside
+   * type when the fraction and route type are known (only the days are not).
+   */
+  Unresolved: { readonly fraction: string; readonly reason: string; readonly type: PickupType.PickupType | undefined }
 }>
 export const Reading = Data.taggedEnum<Reading>()
 
@@ -275,23 +278,23 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   // (underground systems such as OAT, and businesses).
   if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
   const kerbside = KERBSIDE[`${fraction}|${route}`]
-  if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type" })
+  if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type", type: undefined })
   if (clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null) {
-    return Reading.Unresolved({ fraction, reason: "dated notice" })
+    return Reading.Unresolved({ fraction, reason: "dated notice", type: kerbside.type })
   }
   const notice = clean(row.afvalwijzerAfvalkalenderMelding)
   if (notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
-    return Reading.Unresolved({ fraction, reason: "notice" })
+    return Reading.Unresolved({ fraction, reason: "notice", type: kerbside.type })
   }
   return Option.match(readDays(row.afvalwijzerOphaaldagen2), {
-    onNone: () => Reading.Unresolved({ fraction, reason: "weekday" }),
+    onNone: () => Reading.Unresolved({ fraction, reason: "weekday", type: kerbside.type }),
     onSome: (days) => {
       const recurrence = readRecurrence(row, days, today)
-      if (typeof recurrence === "string") return Reading.Unresolved({ fraction, reason: recurrence })
+      if (typeof recurrence === "string") return Reading.Unresolved({ fraction, reason: recurrence, type: kerbside.type })
       const putOutText = clean(row.afvalwijzerBuitenzettenVanafTot)
       const from = putOutText === null ? Option.none() : readPutOutFrom(putOutText, days)
       return Option.match(from, {
-        onNone: () => Reading.Unresolved({ fraction, reason: "put-out time" }),
+        onNone: () => Reading.Unresolved({ fraction, reason: "put-out time", type: kerbside.type }),
         onSome: (f) =>
           Reading.Dated({
             fraction,

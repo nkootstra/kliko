@@ -106,7 +106,8 @@ const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDa
       ...schedule,
       dates: Arr.filter(schedule.dates, (date) => date >= from && date <= to)
     })),
-    (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
+    // A schedule Kliko cannot date has no dates, but it is still part of the answer.
+    (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
 
 /** A cached value and when it was fetched. */

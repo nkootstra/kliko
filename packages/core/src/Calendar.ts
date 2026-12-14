@@ -21,7 +21,7 @@ import { type Coverage, notFoundFor, selectAddress, type WasteCollector } from "
 import { type CalendarError, InvalidParameters, NotCovered, type ResolveError } from "./errors.ts"
 import { Locator } from "./Locator.ts"
 import type { Municipality } from "./Municipality.ts"
-import type { Pickup, PickupSchedule, UpcomingPickup } from "./PickupSchedule.ts"
+import type { Pickup, PickupSchedule, UnresolvedSchedule, UpcomingPickup } from "./PickupSchedule.ts"
 import * as PickupType from "./PickupType.ts"
 import * as PlainDate from "./PlainDate.ts"
 import { ResponseCache } from "./ResponseCache.ts"
@@ -75,6 +75,13 @@ export class Calendar extends Context.Service<Calendar, {
    * date" means "not published yet", not "no collection".
    */
   readonly knownUntil: (at: Located) => Effect.Effect<Option.Option<PlainDate.PlainDate>, CalendarError>
+  /**
+   * Collections the collector lists for this address whose dates Kliko cannot
+   * work out (a 4-weekly route without a start week, say), one per type and
+   * reason. They are never pickups: the calendar is incomplete for these types,
+   * whatever `knownUntil` says.
+   */
+  readonly unresolved: (at: Located) => Effect.Effect<ReadonlyArray<UnresolvedSchedule>, CalendarError>
 }>()("@kliko/core/Calendar") {}
 
 const byDateThenType: Order.Order<Pickup> = Order.combine(
@@ -82,11 +89,14 @@ const byDateThenType: Order.Order<Pickup> = Order.combine(
   Order.mapInput(PickupType.Order, (pickup: Pickup) => pickup.type)
 )
 
-/** Flattens grouped schedules into single pickups, sorted by date then type. */
+/**
+ * Flattens grouped schedules into single pickups, sorted by date then type.
+ * A schedule Kliko cannot date (`unresolved`) yields none, whatever dates it carries.
+ */
 export const flatten = (schedules: ReadonlyArray<PickupSchedule>): ReadonlyArray<Pickup> =>
   Arr.sort(
     Arr.flatMap(schedules, (schedule) =>
-      Arr.map(schedule.dates, (date): Pickup => ({
+      Arr.map(schedule.unresolved === undefined ? schedule.dates : [], (date): Pickup => ({
         date,
         type: schedule.type,
         ...(schedule.putOut === undefined ? {} : { putOut: schedule.putOut })
@@ -275,6 +285,18 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     return Option.map(Arr.last(all), (pickup) => pickup.date)
   })
 
+  const unresolved = Effect.fn("Calendar.unresolved")(function*(at: Located) {
+    const today = yield* PlainDate.today()
+    const collector = yield* byId(at.collector.id)
+    // The same window as knownUntil, so the cache answers both from one entry.
+    const schedules = yield* collector.schedules({ addressId: at.address.id, from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) })
+    return Arr.dedupeWith(
+      Arr.flatMap(schedules, (schedule): ReadonlyArray<UnresolvedSchedule> =>
+        schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
+      (a: UnresolvedSchedule, b: UnresolvedSchedule) => PickupType.equals(a.type, b.type) && a.reason === b.reason
+    )
+  })
+
   return Calendar.of({
     collectors: Arr.map(collectors, (collector) => ({ id: collector.id, name: collector.name, coverage: collector.coverage })),
     resolve,
@@ -282,7 +304,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     upcoming,
     on,
     next,
-    knownUntil
+    knownUntil,
+    unresolved
   })
 })
 

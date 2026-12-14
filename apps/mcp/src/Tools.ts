@@ -68,6 +68,27 @@ const KnownUntil = described(
     "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
 )
 
+const ToolUnresolved = Schema.Struct({
+  type: Schema.String,
+  label: Schema.String,
+  dutch_name: Schema.NullOr(Schema.String),
+  reason: described(
+    Schema.Literals(["start_date_unknown", "rule_not_understood"]),
+    "start_date_unknown: a recurring schedule whose start week the collector does not publish; " +
+      "rule_not_understood: a rule Kliko cannot read reliably"
+  ),
+  message: Schema.String
+})
+export type ToolUnresolved = typeof ToolUnresolved.Type
+
+/** Present only when the collector lists a collection here that Kliko cannot date. */
+const UnresolvedSchedules = Schema.optionalKey(described(
+  Schema.Array(ToolUnresolved),
+  "Collections the collector lists for this address whose days Kliko cannot work out. They exist, so never say " +
+    "there is no such collection, and never guess a day for them: name each (dutch_name) and tell the resident to " +
+    "check the collector's own calendar for it. The pickups shown are complete for every other type"
+))
+
 /** Present for collectors with a source line: Amsterdam's open data (its licence asks for credit) and Rd4's platform. */
 const Source = Schema.optionalKey(
   described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
@@ -126,6 +147,7 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     today: Schema.String,
     pickups: Schema.Array(ToolPickup),
     calendar_known_until: KnownUntil,
+    unresolved_schedules: UnresolvedSchedules,
     source: Source
   }),
   ...common
@@ -148,6 +170,7 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
     date: Schema.String,
     pickups: Schema.Array(ToolPickup),
     calendar_known_until: KnownUntil,
+    unresolved_schedules: UnresolvedSchedules,
     source: Source
   }),
   ...common
@@ -169,6 +192,7 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     today: Schema.String,
     next: Schema.NullOr(ToolPickup),
     calendar_known_until: KnownUntil,
+    unresolved_schedules: UnresolvedSchedules,
     source: Source
   }),
   ...common
@@ -194,6 +218,7 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     to: Schema.String,
     months: Schema.Array(Schema.Struct({ month: Schema.String, pickups: Schema.Array(ToolPickup) })),
     calendar_known_until: KnownUntil,
+    unresolved_schedules: UnresolvedSchedules,
     source: Source
   }),
   ...common
@@ -226,7 +251,8 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
       Schema.Array(ToolPickup),
       "Today or tomorrow, something the collector lists under its own name that Kliko can't classify: it may be a " +
         "bin to put out or something to bring in. Name it as the collector does and tell the resident to check with the collector"
-    )
+    ),
+    unresolved_schedules: UnresolvedSchedules
   }),
   ...common
 }).annotate(Tool.Title, "Bins to put out")

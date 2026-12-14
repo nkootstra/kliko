@@ -21,7 +21,17 @@ export {
 export * as Locator from "./Locator.ts"
 export * as Municipality from "./Municipality.ts"
 export { HouseLetter, HouseNumber, HouseNumberAddition } from "./HouseNumber.ts"
-export { LocalTime, outTheEveningBefore, Pickup, PickupSchedule, PutOut, UpcomingPickup } from "./PickupSchedule.ts"
+export {
+  LocalTime,
+  outTheEveningBefore,
+  Pickup,
+  PickupSchedule,
+  PutOut,
+  unresolvedSchedule,
+  UnresolvedReason,
+  UnresolvedSchedule,
+  UpcomingPickup
+} from "./PickupSchedule.ts"
 export * as PickupType from "./PickupType.ts"
 export * as PlainDate from "./PlainDate.ts"
 export { PostCode } from "./PostCode.ts"

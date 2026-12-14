@@ -166,10 +166,16 @@ describe("schedules", () => {
       assert.deepStrictEqual(yield* schedulesOf("0000ZZ:3::", "2026-12-13", "2027-12-31"), [])
     }).pipe(Effect.provide(Amsterdam.layerTest())))
 
-  it.effect("a schedule Kliko can't date is left out; the dated one stays", () =>
+  it.effect("a schedule Kliko can't date comes back undated, with its reason; the dated one stays", () =>
     Effect.gen(function*() {
-      const got = yield* schedulesOf("0000ZZ:5::", "2026-12-13", "2027-01-31")
-      assert.deepStrictEqual(got, [{ type: "PAPER", dates: ["2026-12-25", "2027-01-22"], from: "EveningBefore" }])
+      yield* TestClock.setTime(DEC_13)
+      const all = yield* (yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:5::"), ...range("2026-12-13", "2027-01-31") })
+      assert.deepStrictEqual(flat(all), [
+        { type: "GREY", dates: [], from: null },
+        { type: "PAPER", dates: ["2026-12-25", "2027-01-22"], from: "EveningBefore" }
+      ])
+      // Weesp's 4-weekly residual waste: Amsterdam names no start week, so Kliko gives no days at all.
+      assert.deepStrictEqual(Arr.map(all, (s) => s.unresolved ?? null), ["start_date_unknown", null])
       const readings = yield* (yield* Amsterdam).readings("0000ZZ:5::")
       assert.deepStrictEqual(
         [Arr.filter(readings, Rule.Reading.$is("Dated")).length, Arr.filter(readings, Rule.Reading.$is("Unresolved")).length],

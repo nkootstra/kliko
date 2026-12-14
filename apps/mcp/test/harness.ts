@@ -85,12 +85,14 @@ const apeldoorn = CirculusRegistry.registry.served.find((s) => s.circulusId === 
 
 /**
  * The in-memory Amsterdam table: a home with wheelie bins at `0009ZZ 1`, a home with
- * morning bags at `0009ZZ 2A` and a flat with only containers at `0009ZZ 3`.
+ * morning bags at `0009ZZ 2A`, a flat with only containers at `0009ZZ 3` and a
+ * Weesp home at `0009ZZ 4` whose residual waste goes every 4 weeks from a week Amsterdam doesn't name.
  */
 export const amsterdamTable: AmsterdamTesting.FakeAmsterdam = {
   "0009ZZ:1::": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000011", rules: AmsterdamTesting.binRules },
   "0009ZZ:2:A:": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000012", rules: AmsterdamTesting.bagRules },
-  "0009ZZ:3::": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000013", rules: AmsterdamTesting.containerRules }
+  "0009ZZ:3::": { street: "Teststraat", city: "Amsterdam", bagId: "0000000000000013", rules: AmsterdamTesting.containerRules },
+  "0009ZZ:4::": { street: "Teststraat", city: "Weesp", bagId: "0000000000000014", rules: AmsterdamTesting.fourWeeklyRules }
 }
 
 /**
