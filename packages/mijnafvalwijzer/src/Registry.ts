@@ -64,12 +64,14 @@ const municipality = (fields: {
   readonly name: string
   readonly website?: string
   readonly types?: Rules
+  /** When this municipality was proven later than the rest. */
+  readonly verifiedAt?: string
 }) =>
   entry({
     id: fields.id,
     name: `Gemeente ${fields.name}`,
     website: fields.website ?? HOST,
-    verifiedAt: VERIFIED,
+    verifiedAt: fields.verifiedAt ?? VERIFIED,
     served: [m(fields.code, fields.name)],
     excluded: [],
     types: fields.types ?? {},
@@ -116,6 +118,14 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "dongen", code: "0766", name: "Dongen" }),
   municipality({ id: "dronten", code: "0303", name: "Dronten" }),
   municipality({ id: "eersel", code: "0770", name: "Eersel" }),
+  municipality({
+    id: "gilzeenrijen",
+    code: "0784",
+    name: "Gilze en Rijen",
+    // The municipality collects itself: "U krijgt dan een bericht, voordat wij uw afval ophalen" (its page).
+    website: "https://www.gilzerijen.nl/ophaaldagenafval",
+    verifiedAt: "2026-12-14"
+  }),
   municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
   municipality({
     id: "horstaandemaas",

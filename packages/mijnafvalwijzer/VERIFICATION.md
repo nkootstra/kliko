@@ -94,13 +94,32 @@ What the 7 pages without a calendar show:
 
 **A possible consistency check, not adopted:** fail the page when it has no year sections but does have the calendar scaffolding (`id="month-sections"` or `id="jaaroverzicht"`). In this sample those markers were present on 20 of 20 calendar pages checked, absent from 4 of 4 empty pages checked and from the `/error` page, and always within the cap. It would catch a renamed year-section anchor, not a removed calendar block. It needs empty pages from collectors other than Cure before it is relied on.
 
+## Admitted 14 December 2026: Gilze en Rijen (0784)
+
+The earlier survey (8 addresses) found no 2027 calendar yet. A candidate survey on 14 December 2026 found 6 of 6 homes with a calendar showing 2027, so it was added and the served live test was run once, filtered to Gilze en Rijen, with `KLIKO_LIVE_SAMPLES=30`. It passed:
+
+| | Count |
+| --- | --- |
+| Addresses tried | 30 (8 with a letter or addition) |
+| Regular pickups after January 2027 | 22 |
+| Pickups in 2026 but none in 2027 | 0 |
+| No regular pickups (no kerbside collection) | 0 |
+| Not found, no letter or addition | 1 |
+| Not found, with a letter or addition | 7 |
+| Resolved at another collector | 0 |
+| Failed (unreadable page, outage) | 0 |
+| Dated types no rule covers | 0 |
+| Homes showing exactly the page's days (separate parser) | 22 of 22 |
+
+The municipality collects household waste itself and sends residents to MijnAfvalwijzer and the AfvalWijzer app for the calendar (gilzerijen.nl, "Ophaaldagen afval"), so the entry is "Gemeente Gilze en Rijen". No type needed a rule of its own.
+
 ## Candidates not added
 
 | Municipality | Finding |
 | --- | --- |
 | Groningen (0014), Breda (0758), Tilburg (0855), Steenbergen (0851) | No sampled address is known to the site (8, 8, 7 and 8 tried) |
 | Wijk bij Duurstede (0352) | 7 of 7 homes with a calendar have no 2027 yet |
-| Stadskanaal, Veendam, Doetinchem, De Bilt, Houten, Leusden, Lopik, Utrecht, Leiden, Oegstgeest, Zoetermeer, Best, Boxtel, Gilze en Rijen, Oosterhout, Oss, Sint-Michielsgestel, Roermond, Utrechtse Heuvelrug, Borger-Odoorn, Bladel, Tynaarlo, Midden-Groningen, Altena | No 2027 calendar yet (earlier survey, 8 addresses each) |
+| Stadskanaal, Veendam, Doetinchem, De Bilt, Houten, Leusden, Lopik, Utrecht, Leiden, Oegstgeest, Zoetermeer, Best, Boxtel, Oosterhout, Oss, Sint-Michielsgestel, Roermond, Utrechtse Heuvelrug, Borger-Odoorn, Bladel, Tynaarlo, Midden-Groningen, Altena | No 2027 calendar yet (earlier survey, 8 addresses each) |
 | Ermelo, Goirle, De Wolden, Moerdijk, Voorne aan Zee | No sampled address worked (earlier survey) |
 | Elburg, Harderwijk, Oldebroek, Nunspeet | Addresses resolve but show no calendar (earlier survey) |
 | Geertruidenberg, De Ronde Venen, Stichtse Vecht, Waterland | Already served through Opzet; one municipality, one collector |
