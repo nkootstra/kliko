@@ -76,7 +76,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 219 municipalities through 76 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 31, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13.
+Kliko answers for 220 municipalities through 77 collectors on 8 platforms (Ximmio: 11, Opzet: 25, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -145,6 +145,7 @@ Kliko answers for 219 municipalities through 76 collectors on 8 platforms (Ximmi
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Gennep | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Gilze en Rijen | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
 | Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
 | Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
 | Gouda | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
