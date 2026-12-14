@@ -66,7 +66,7 @@ const answer = (operation: string) => (response: HttpClientResponse.HttpClientRe
       decoded.valid
         ? entriesOf(decoded.calendar_data.pickups).pipe(
           Effect.map((entries) => Answer.Known({ entries })),
-          Effect.mapError((issue) => new UpstreamDecodeError({ operation, issue }))
+          Effect.mapError((problem) => new UpstreamDecodeError({ operation, issue: problem.issue }))
         )
         : Effect.succeed(Answer.Unknown())
     )
