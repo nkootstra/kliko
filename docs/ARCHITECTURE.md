@@ -73,7 +73,7 @@ sequenceDiagram
   Cal->>K: candidates for (collector, full query)
   Cal->>S: findAddresses(query) — only the collector serving that municipality
   S-->>Cal: candidates
-  Cal->>Cal: selectAddress (exact letter/addition; never another household)
+  Cal->>Cal: selectAddress (exact letter and addition, never another household)
   W->>Cal: upcoming(located, 1 day)
   Cal->>K: schedule window
   Cal->>S: schedules(addressId, window) on miss
