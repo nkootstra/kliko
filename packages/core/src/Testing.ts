@@ -98,7 +98,7 @@ const inRange = (query: ScheduleQuery, schedules: ReadonlyArray<PickupSchedule>)
       ...schedule,
       dates: Arr.filter(schedule.dates, (date) => date >= query.from && date <= query.to)
     })),
-    (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
+    (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
 
 export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {

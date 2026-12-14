@@ -10,6 +10,7 @@ import {
   PickupType,
   PlainDate,
   type ResolveError,
+  type UnresolvedSchedule,
   type UpcomingPickup
 } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -20,7 +21,7 @@ import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { Caller, CurrentCaller } from "./Caller.ts"
 import { Settings } from "./Settings.ts"
-import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup } from "./Tools.ts"
+import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolUnresolved } from "./Tools.ts"
 
 interface AddressArgs {
   readonly postcode?: string | undefined
@@ -42,6 +43,27 @@ export const toToolPickup = (pickup: UpcomingPickup): ToolPickup => {
     days_from_today: pickup.daysFromToday,
     ...(pickup.putOut === undefined ? {} : { put_out: pickup.putOut.instruction }),
     ...(pickup.putOut?.earliest === undefined ? {} : { put_out_from: pickup.putOut.earliest })
+  }
+}
+
+/** What the model should tell the resident about a collection Kliko cannot date, by reason. */
+export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], string>> = {
+  start_date_unknown:
+    "The collector lists this collection, but does not publish which week its schedule starts, so Kliko cannot " +
+    "give its days. It is collected: check the collector's own calendar for the days.",
+  rule_not_understood:
+    "The collector lists this collection with a rule Kliko cannot read reliably, so Kliko gives no days for it. " +
+    "It is collected: check the collector's own calendar for the days."
+}
+
+export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
+  const label = PickupType.label(schedule.type)
+  return {
+    type: PickupType.key(schedule.type),
+    label: label.en,
+    dutch_name: label.nl,
+    reason: schedule.reason,
+    message: UNRESOLVED_MESSAGE[schedule.reason]
   }
 }
 
@@ -196,6 +218,15 @@ export const HandlersLive = KlikoTools.toLayer(
     const knownUntil = (at: Calendar.Located) =>
       calendar.knownUntil(at).pipe(Effect.map(Option.getOrNull), Effect.catch(toFailure))
 
+    /** `unresolved_schedules`, only when there are any, so answers without them keep their shape. */
+    const unresolvedOf = (at: Calendar.Located) =>
+      calendar.unresolved(at).pipe(
+        Effect.map((list) =>
+          Arr.isReadonlyArrayNonEmpty(list) ? { unresolved_schedules: Arr.map(list, toToolUnresolved) } : {}
+        ),
+        Effect.catch(toFailure)
+      )
+
     const upcomingTyped = (at: Calendar.Located, days: number, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       calendar.upcoming(at, { days, types: types === undefined ? undefined : Arr.map(types, PickupType.fromKey) }).pipe(
         Effect.catch(toFailure)
@@ -213,7 +244,14 @@ export const HandlersLive = KlikoTools.toLayer(
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const pickups = yield* upcoming(at, args.days ?? 14, args.types)
-        return { address: label, today: yield* PlainDate.today(), pickups, calendar_known_until: yield* knownUntil(at), ...sourceOf(at) }
+        return {
+          address: label,
+          today: yield* PlainDate.today(),
+          pickups,
+          calendar_known_until: yield* knownUntil(at),
+          ...(yield* unresolvedOf(at)),
+          ...sourceOf(at)
+        }
       }),
 
       get_pickups_on_date: Effect.fn("Tools.get_pickups_on_date")(function*(args) {
@@ -229,6 +267,7 @@ export const HandlersLive = KlikoTools.toLayer(
           date,
           pickups: Arr.map(types, (type) => toToolPickup({ date, type, daysFromToday })),
           calendar_known_until: yield* knownUntil(at),
+          ...(yield* unresolvedOf(at)),
           ...sourceOf(at)
         }
       }),
@@ -243,6 +282,7 @@ export const HandlersLive = KlikoTools.toLayer(
           today: yield* PlainDate.today(),
           next: Option.getOrNull(Option.map(next, toToolPickup)),
           calendar_known_until: yield* knownUntil(at),
+          ...(yield* unresolvedOf(at)),
           ...sourceOf(at)
         }
       }),
@@ -260,6 +300,7 @@ export const HandlersLive = KlikoTools.toLayer(
           to: PlainDate.addDays(today, days),
           months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
           calendar_known_until: yield* knownUntil(at),
+          ...(yield* unresolvedOf(at)),
           ...sourceOf(at)
         }
       }),
@@ -289,7 +330,8 @@ export const HandlersLive = KlikoTools.toLayer(
           put_out_tomorrow: whereOut(false),
           collected_today: where(PickupType.isKerbside, 0),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
-          check_with_collector: where(PickupType.isUnverified)
+          check_with_collector: where(PickupType.isUnverified),
+          ...(yield* unresolvedOf(at))
         }
       })
     }

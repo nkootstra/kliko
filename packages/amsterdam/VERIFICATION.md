@@ -61,9 +61,9 @@ The centre's paper bundles (`PKPAKKET`, 18,047 rows) also have a blank frequency
 | `4-weekly without a start date` | Rest, `ROLCONTAIN`, every 4 weeks, "oneven week" (Weesp, Tuesdays): which odd weeks is not said | 1,278 | 11 homes |
 | `4-weekly without a start date` | Rest, `ZAKKENRT`, every 4 weeks, frequency blank, no dates (Weesp, Wednesdays) | 56 | 1 home |
 
-Amsterdam's own app shows these every odd week, or every week: it ignores the every-4-weeks field (`afvalwijzerPerXWeken`), so it would show two or four times too many days. Kliko leaves them out (the owner's decision, December 2026).
+Amsterdam's own app shows these every odd week, or every week: it ignores the every-4-weeks field (`afvalwijzerPerXWeken`), so it would show two or four times too many days. Kliko gives them no days (the owner's decision, December 2026). Since December 2026 they are not silently missing either: each answer for such a home lists the stream under `unresolved_schedules` (residual waste, reason `start_date_unknown`) and tells the resident to check Amsterdam's own calendar for it.
 
-Those homes see their other bins; the left-out one is missing, never wrong. Ask Amsterdam (or wait for `v2/planningen`) to date them.
+Those homes see their other bins with their days; the undated one is named, never given a day. Ask Amsterdam (or wait for `v2/planningen`) to date them.
 
 ## Even/odd weeks
 

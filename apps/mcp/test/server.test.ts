@@ -533,6 +533,39 @@ describe("MCP server", () => {
       }
     }).pipe(Effect.scoped))
 
+  it.effect("a Weesp home's 4-weekly residual waste is named as undated in every answer, never given a day", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0009ZZ", house_number: 4 }
+      type Answer = {
+        unresolved_schedules?: Array<{ type: string; dutch_name: string | null; reason: string; message: string }>
+      }
+      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date", "get_upcoming_pickups", "get_bins_to_put_out"]) {
+        const result = yield* call(client, tool, { ...address, date: "2026-12-17", days: 366, months: 12 })
+        assert.isFalse(result.isError ?? false, tool)
+        const answer = result.structuredContent as Answer
+        assert.deepStrictEqual(
+          Arr.map(answer.unresolved_schedules ?? [], (u) => [u.type, u.dutch_name, u.reason]),
+          [["GREY", "restafval", "start_date_unknown"]],
+          tool
+        )
+        assert.include(answer.unresolved_schedules?.[0]?.message ?? "", "check the collector's own calendar", tool)
+        // No day anywhere for it: not as a pickup, a next pickup, or a bin to put out.
+        assert.notInclude(JSON.stringify(Object.assign({}, answer, { unresolved_schedules: undefined })), "\"GREY\"", tool)
+      }
+      const nextGrey = (yield* call(client, "get_next_pickup", { ...address, type: "GREY" })).structuredContent as { next: unknown }
+      assert.isNull(nextGrey.next)
+    }).pipe(Effect.scoped))
+
+  it.effect("an answer without undated collections has no unresolved_schedules field", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-16T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const upcoming = (yield* call(client, "get_upcoming_pickups", { postcode: "0009ZZ", house_number: 1 })).structuredContent
+      assert.notProperty(upcoming, "unresolved_schedules")
+    }).pipe(Effect.scoped))
+
   it.effect("after week 53 of 2026, an Amsterdam home's even/odd bin carries on with week 1 as odd, as in Amsterdam's app", () =>
     Effect.gen(function*() {
       yield* at("2027-01-05T10:00:00Z")

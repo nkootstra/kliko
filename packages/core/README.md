@@ -10,7 +10,8 @@ The provider-neutral part of Kliko: what an address, a pickup type and a pickup 
 | `Address` | `AddressInput` (what a person types), `AddressQuery` (validated), `Address` (what a collector knows), `toQuery`, `format` |
 | `PlainDate` | A `YYYY-MM-DD` calendar day with no time and no zone, its `Order`, day arithmetic, and `today()` in `Europe/Amsterdam` from Effect's `Clock` |
 | `PickupType` | `Grey`, `Green`, `Paper`, `Tree`, `Packages`, …, `MobileDropOff`, `OtherKerbside { text }` (put out, under the collector's own name, only when a registry declares it) or `Unknown { text }` (never shown as a bin to put out), with Dutch and English labels |
-| `PickupSchedule` | `{ type, dates }` as a collector returns it; `Pickup` and `UpcomingPickup` as the `Calendar` returns them |
+| `PickupSchedule` | `{ type, dates, putOut?, unresolved? }` as a collector returns it; `Pickup` and `UpcomingPickup` as the `Calendar` returns them |
+| `unresolvedSchedule` | A collection the collector lists but Kliko cannot date (`start_date_unknown`, `rule_not_understood`): no dates, never shown as days; `Calendar.unresolved` lists them |
 | `AddressRegister` | The addresses under a postcode (number, letter, addition, street, town), for a collector that cannot check an address itself, and `exactMatch`, which accepts only the unit asked for, never dropping or adding a letter or addition (`@kliko/pdok` is one) |
 | `errors` | `InvalidParameters`, `AddressNotFound`, `AmbiguousAddress`, `CollectorUnavailable` |
 

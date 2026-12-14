@@ -7,10 +7,19 @@
  * green bin's even/odd weeks are known only until 3 January, the calendar
  * ends there for the bulky waste too, and `calendar_known_until` says how far
  * the whole calendar goes, never that one bin silently stopped. A collection
- * Kliko can't date (`Unresolved`) gets no dates and is counted in the log by
- * reason.
+ * Kliko can't date (`Unresolved`) gets no dates: when its type is known it is
+ * returned as an unresolved schedule (shown as "dates unknown", never as
+ * days), and it is counted in the log by reason.
  */
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import {
+  type Collector,
+  InvalidParameters,
+  type PickupSchedule,
+  PickupType,
+  PlainDate,
+  type UnresolvedReason,
+  unresolvedSchedule
+} from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -58,8 +67,24 @@ export const toSchedules = (
     })),
     (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
-  return Arr.sort(schedules, ScheduleOrder)
+  return Arr.sort([...schedules, ...undated(readings)], ScheduleOrder)
 }
+
+/**
+ * The kerbside collections Amsterdam lists but Kliko can't date, one per type
+ * and reason: shown as such, never as days. A row whose type is not known
+ * (an unfamiliar fraction and route type) is not a collection Kliko can name.
+ */
+const undated = (readings: ReadonlyArray<Reading>): ReadonlyArray<PickupSchedule> =>
+  Arr.dedupeWith(
+    Arr.flatMap(Arr.filter(readings, Reading.$is("Unresolved")), (u: Data.TaggedEnum.Value<Reading, "Unresolved">) =>
+      u.type === undefined ? [] : [unresolvedSchedule(u.type, reasonOf(u.reason))]),
+    (a: PickupSchedule, b: PickupSchedule) => PickupType.equals(a.type, b.type) && a.unresolved === b.unresolved
+  )
+
+/** A start week Amsterdam doesn't publish is not a rule Kliko misreads: the two are told apart. */
+const reasonOf = (reason: string): UnresolvedReason =>
+  reason === "4-weekly without a start date" ? "start_date_unknown" : "rule_not_understood"
 
 /** A unit's rules, apart from which listing they came from: equal when two listings say the same. */
 const rulesOf = (rows: ReadonlyArray<RuleRow>): string =>

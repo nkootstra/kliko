@@ -29,13 +29,43 @@ export const PutOut = Schema.Struct({
 })
 export interface PutOut extends Schema.Schema.Type<typeof PutOut> {}
 
-/** One type and all its dates in the requested range, as the API groups them. */
+/**
+ * Why a collection the collector does list has no dates Kliko can give:
+ * - `start_date_unknown`: a recurring schedule (every 4 weeks, say) whose
+ *   start week the collector does not publish;
+ * - `rule_not_understood`: a rule Kliko cannot read reliably.
+ *
+ * Kliko never guesses dates for either: the collection exists, its days are unknown.
+ */
+export const UnresolvedReason = Schema.Literals(["start_date_unknown", "rule_not_understood"])
+export type UnresolvedReason = typeof UnresolvedReason.Type
+
+/**
+ * One type and all its dates in the requested range, as the API groups them.
+ * With `unresolved`, the collector lists the type but Kliko cannot date it:
+ * its `dates` are empty and never shown (the calendar drops them).
+ */
 export const PickupSchedule = Schema.Struct({
   type: PickupType,
   dates: Schema.Array(PlainDate),
-  putOut: Schema.optionalKey(PutOut)
+  putOut: Schema.optionalKey(PutOut),
+  unresolved: Schema.optionalKey(UnresolvedReason)
 })
 export interface PickupSchedule extends Schema.Schema.Type<typeof PickupSchedule> {}
+
+/** A collection the collector lists for an address whose dates Kliko cannot work out. */
+export const UnresolvedSchedule = Schema.Struct({
+  type: PickupType,
+  reason: UnresolvedReason
+})
+export interface UnresolvedSchedule extends Schema.Schema.Type<typeof UnresolvedSchedule> {}
+
+/** A schedule Kliko cannot date, for a collector to return: no dates, ever. */
+export const unresolvedSchedule = (type: PickupType, reason: UnresolvedReason): PickupSchedule => ({
+  type,
+  dates: [],
+  unresolved: reason
+})
 
 /** One collection: a type on a day. */
 export const Pickup = Schema.Struct({

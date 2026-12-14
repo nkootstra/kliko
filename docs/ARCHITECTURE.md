@@ -166,9 +166,13 @@ graph LR
 
 ## The calendar's limits
 
-- **`calendar_known_until`.** This is the last pickup date within the next 366 days. A handover's last day can cut it shorter. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
+- **`calendar_known_until`.** This is the last pickup date within the next 366 days, over the types that have dates. It says nothing about a type listed under `unresolved_schedules`. A handover's last day can cut it shorter. DeAfvalApp also cuts at 31 December of the last year with December days. It is the last *published* pickup, not a publication date, which no upstream provides. `null` means no kerbside pickups at the address.
 - **Unpublished periods.** Kliko never says "no collection" for a period it cannot see, and every tool returns `calendar_known_until`.
-- **Undatable streams.** Amsterdam publishes rules rather than dates. One rule cannot be dated: Weesp's 4-weekly residual waste, about 1,334 table rows, publishes no start week. It is left out rather than guessed, until Amsterdam's planned-runs table or the city itself gives a start week.
+- **Undatable streams.** A collector can return a `PickupSchedule` with `unresolved` set (`start_date_unknown` or `rule_not_understood`) and no dates: the collection exists, its days are unknown.
+  - `flatten` drops its dates whatever they are, so it never becomes a pickup, a next pickup, a day's collection or a bin to put out, and never moves `calendar_known_until`.
+  - The cache keeps it (an undated schedule survives the window slice), and old cache entries without the key still decode.
+  - `Calendar.unresolved(at)` lists them, one per type and reason, over the same window as `knownUntil`. Every calendar tool adds `unresolved_schedules: [{type, label, dutch_name, reason, message}]`, only when there is one, so other answers keep their shape.
+  - Today only Amsterdam uses it: Weesp's 4-weekly residual waste, about 1,334 table rows, publishes no start week. It is named rather than guessed or hidden, until Amsterdam's planned-runs table or the city itself gives a start week.
 
 ## Putting bins out
 
@@ -277,7 +281,7 @@ Ranked, each its own PR:
 1. **Weesp's 4-weekly residual waste (Amsterdam).**
    - About 1,334 table rows say "every 4 weeks" (Tuesdays odd weeks, or Wednesdays on the Ossenmarkt bag route) without a start week, so two Tuesday series fit.
    - It can be dated once one confirmed date per route is known: from Amsterdam's planned-runs table (`v2/planningen`, watched by the live test), from the city, or from a published Weesp calendar. Record it as an anchor in `packages/amsterdam/src/Registry.ts`, with its source, as `parity.turns` does.
-   - Until then the stream is left out, and the README says so.
+   - Until then the stream has no days: answers name it under `unresolved_schedules` (reason `start_date_unknown`), so residents are told to check Amsterdam's calendar instead of seeing no residual waste at all.
    - Checked in December 2026, with no start week found: every field of the table's rows (start, end and note are empty), its acceptance copy (`acc_afvalwijzer`, no rows for the route), the planned-runs table (0 rows), Mijn Amsterdam and the Amsterdam App backend (both need dates in the note), two Home Assistant integrations (both ignore the interval and show every odd week), GAD's Opzet calendar (Weesp's collector before 2025; it no longer knows Weesp addresses), news and the Gemeenteblad. Not checked: weesp-afval.nl, a resident's site that computes its own calendar (a lead to confirm with the city, not a source). The Afvalstoffenverordening Amsterdam 2023 (art. 5.1a) says residual waste is collected at least every two weeks, which conflicts with the table's 4 weeks; the city's "Klopt de afvalwijzer?" form is the way to ask.
 2. **Lint rules through [reed](https://github.com/kndwin/reed).**
    - It would replace the regex `scripts/check-rules.ts` with AST lints (oxlint, ast-grep, visitors) whose examples test themselves.
