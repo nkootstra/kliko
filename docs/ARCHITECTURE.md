@@ -75,10 +75,13 @@ sequenceDiagram
   S-->>Cal: candidates
   Cal->>Cal: selectAddress (exact letter and addition, never another household)
   W->>Cal: upcoming(located, 1 day)
-  Cal->>K: schedule window
+  Cal->>K: schedule window (read once per tool call)
   Cal->>S: schedules(addressId, window) on miss
   Cal-->>W: pickups (clamped to the collector's window: its first and last day there)
+  W->>Cal: unresolved(located)
+  Cal->>K: the same window, from this call's memory
   W-->>C: put_out_tonight / put_out_tomorrow / ...
+  K->>K: writes after the answer (waitUntil)
 ```
 
 The handlers decode the input, call the `Calendar`, and translate the result. The rules they apply are presentational: which bucket a pickup goes in, and the put-out note.
@@ -220,7 +223,10 @@ graph LR
 - **Selection.** The cache stores the candidates. The selection runs on every request, so a fix in `selectAddress` applies at once.
 - **Format changes.** Bump `keyPrefix` when what an entry means changes.
 - **Handovers and starts.** These are applied after the cache, so a switch takes effect on its date whatever is cached.
-- **Concurrency.** Concurrent misses for one address in one isolate are not de-duplicated. An `effect/Cache` in front of KV could do that. It is not worth the complexity at Kliko's traffic.
+- **One read per tool call.** A tool asks the calendar up to three questions about one address (its pickups, `knownUntil`, `unresolved`), all answered from the same schedule window. The MCP middleware runs each call in `ResponseCache.perRequest`, which holds each window it read, or fetched, for that call only. A cached call is three KV reads: the postcode, the candidates and the window (`apps/mcp/test/kvreads.test.ts` keeps that budget per tool). Nothing is held past the call: an isolate-wide memory would answer from a window older than 12 hours, or keep serving one after an outage ends.
+- **Writes after the answer.** Writes go through the cache's `defer` option. The Worker hands them to `Cloudflare.waitUntil`, so a first lookup answers without waiting for its three writes; the event stays alive until they land. If a write cannot be handed off (outside an event), it runs inline. A write that has not landed yet only makes the next request a miss, as a failed write would.
+- **One key per address, considered and not done.** Caching the resolved address under one key would save the postcode read (2 reads instead of 3). It would need routing in `Calendar.resolve` to trust a cached verdict, or to re-check one against the registry, handovers and switched-off platforms; keep two freshness clocks (30 days, 1 hour for "not found") in one entry; and add a KV write per new address, where writes are the scarce quota. Not worth one read.
+- **Concurrency.** Concurrent misses for one address across requests in one isolate are not de-duplicated. An `effect/Cache` in front of KV could do that. It is not worth the complexity at Kliko's traffic.
 
 ## Rate limits
 
@@ -325,7 +331,7 @@ Ranked, each its own PR:
    - Until then the stream has no days: answers name it under `unresolved_schedules` (reason `start_date_unknown`), so residents are told to check Amsterdam's calendar instead of seeing no residual waste at all.
    - Checked in December 2026, with no start week found: every field of the table's rows (start, end and note are empty), its acceptance copy (`acc_afvalwijzer`, no rows for the route), the planned-runs table (0 rows), Mijn Amsterdam and the Amsterdam App backend (both need dates in the note), two Home Assistant integrations (both ignore the interval and show every odd week), GAD's Opzet calendar (Weesp's collector before 2025; it no longer knows Weesp addresses), news and the Gemeenteblad. Not checked: weesp-afval.nl, a resident's site that computes its own calendar (a lead to confirm with the city, not a source). The Afvalstoffenverordening Amsterdam 2023 (art. 5.1a) says residual waste is collected at least every two weeks, which conflicts with the table's 4 weeks; the city's "Klopt de afvalwijzer?" form is the way to ask.
 2. **`unbounded-body` by type.** The rule flags body reads on values named `response`, `res` or `r`. Following the value's type (an `HttpClientResponse`) would catch every name; oxlint's JS plugins have no type information yet.
-3. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses within one isolate. It is worth doing only if traffic grows.
+3. **Concurrent cache misses.** An `effect/Cache` in front of KV would de-duplicate misses across requests within one isolate (within one tool call they already are). It is worth doing only if traffic grows.
 4. **MijnAfvalwijzer's empty page.** A page without year sections reads as "no pickups", by design for container homes.
    - Surveyed 14 December 2026 (counts in `packages/mijnafvalwijzer/VERIFICATION.md`): the 7 pages without a calendar carry no "no calendar" notice; the whole calendar block is left out. So there is no positive marker to require, and the reader is unchanged.
    - What could be added: fail a page that has the calendar scaffolding (`month-sections`, `jaaroverzicht`) but no year sections. That catches a renamed anchor, not a removed block, and needs empty pages from collectors other than Cure first.
