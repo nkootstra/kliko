@@ -16,8 +16,9 @@ import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Address, type AddressId, type AddressQuery } from "./Address.ts"
 import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
+import type { CollectorInfo, Located } from "./Calendar.ts"
 import type * as Collector from "./Collector.ts"
-import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
+import { notFoundFor, type ScheduleQuery, type WasteCollector, windowOf } from "./Collector.ts"
 import { CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
 import { type Interface as LocatorInterface, Locator } from "./Locator.ts"
 import * as Municipality from "./Municipality.ts"
@@ -252,4 +253,43 @@ export const compareDays = (published: ReadonlyArray<string>, shown: ReadonlyArr
   const missing = Arr.difference(published, shown).length
   const extra = Arr.difference(shown, published).length
   return missing === 0 && extra === 0 ? "same" : `differs:${missing} missing, ${extra} extra`
+}
+
+/** A window with neither a first nor a last day: a collector that answers for the foreseeable future. */
+const always: Collector.Window = { firstDay: Option.none(), lastDay: Option.none() }
+
+/**
+ * For live checks: the window the collector that answered `at` has in its
+ * municipality, read from the calendar's registry (`starts`, `handovers`).
+ */
+export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located): Collector.Window =>
+  Option.match(Arr.findFirst(collectors, (c) => c.id === at.collector.id), {
+    onNone: () => always,
+    onSome: (collector) => windowOf(collector.coverage, at.municipality)
+  })
+
+/**
+ * For live checks: the day a home's last regular pickup must come after for
+ * its calendar to count as running ahead. In December, next year must be
+ * published: a pickup after January. The rest of the year the calendar must
+ * still run two weeks out, so January isn't "this year only".
+ *
+ * A dated window moves the bar, never lowers it otherwise. A collector that
+ * starts later is held to two weeks past its first day at least, since Kliko
+ * shows none of its days before. One whose last day comes on or before the bar
+ * is held to its own calendar: a pickup in the two weeks before its last day,
+ * since Kliko shows nothing past it and the next collector's year is not its own.
+ */
+export const reach = (today: PlainDate.PlainDate, window: Collector.Window = always): PlainDate.PlainDate => {
+  const twoWeeks = PlainDate.addDays(today, 14)
+  const { month, year } = PlainDate.toParts(today)
+  const base = month === 12 ? Option.getOrElse(PlainDate.fromParts({ year: year + 1, month: 1, day: 31 }), () => twoWeeks) : twoWeeks
+  const started = Option.match(window.firstDay, {
+    onNone: () => base,
+    onSome: (first) => (PlainDate.addDays(first, 14) > base ? PlainDate.addDays(first, 14) : base)
+  })
+  return Option.match(window.lastDay, {
+    onNone: () => started,
+    onSome: (last) => (last <= started ? PlainDate.addDays(last, -14) : started)
+  })
 }

@@ -70,6 +70,12 @@ export class NotCovered extends Schema.TaggedError<NotCovered>()("NotCovered", {
   municipality: Schema.String,
   /** Who collects there, when known. */
   collector: Schema.optionalKey(Schema.String),
+  /**
+   * `YYYY-MM-DD`: the day `collector` starts collecting there, when Kliko
+   * answers for it only from then. Until that day `collector` does not collect
+   * there yet, and who does is not known to Kliko.
+   */
+  startsOn: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String)
 }) {
   override get message(): string {

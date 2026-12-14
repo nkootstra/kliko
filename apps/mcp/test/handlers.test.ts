@@ -1,6 +1,6 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, InvalidParameters, LocatorUnavailable, NotCovered, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { toToolFailure } from "../src/Handlers.ts"
 
@@ -29,6 +29,13 @@ describe("toToolFailure", () => {
       })
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
+    }))
+
+  it.effect("counts a municipality two collectors serve on a dated switch once", () =>
+    Effect.sync(() => {
+      // Both fakes serve Testgemeente, as the old and new collector do around a switch.
+      const failure = explain(new NotCovered({ postCode: "0003ZZ", municipality: "Nergenshuizen" }))
+      assert.include(failure.hint ?? "", "Kliko covers 1 municipalities")
     }))
 
   it.effect("says which address was not found", () =>

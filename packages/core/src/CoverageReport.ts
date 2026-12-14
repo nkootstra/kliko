@@ -4,9 +4,10 @@
  * keeps the README in step, and `bun run coverage` rewrites the section.
  *
  * Counts are of distinct municipalities, so a municipality listed twice can
- * never inflate them (and the `Calendar` refuses to start if one is served
- * twice). A municipality one collector leaves out but another serves is
- * listed only as served.
+ * never inflate them (the `Calendar` refuses to start if one is served twice,
+ * except on a dated switch, where both collectors are listed with their days).
+ * A municipality one collector leaves out but another serves is listed only
+ * as served.
  */
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
@@ -34,6 +35,8 @@ export interface Entry {
   readonly upcoming?: ReadonlyArray<Upcoming> | undefined
   /** Served municipalities this collector hands over on a known date: shown as served "until" then. */
   readonly handovers?: ReadonlyArray<{ readonly municipality: Municipality; readonly lastDay: string; readonly to: string }> | undefined
+  /** Served municipalities this collector starts serving on a known date: shown as served "from" then. */
+  readonly starts?: ReadonlyArray<{ readonly municipality: Municipality; readonly firstDay: string }> | undefined
 }
 
 /** A municipality announced to move to a collector. */
@@ -54,19 +57,29 @@ interface Row {
   readonly entry: Entry
 }
 
+const firstDayOf = (row: Row): Option.Option<string> =>
+  Option.map(Arr.findFirst(row.entry.starts ?? [], (s) => s.municipality.code === row.municipality.code), (s) => s.firstDay)
+
+/** By municipality, then (on a switch) the collector serving first, then by collector. */
 const byName: Order.Order<Row> = Order.combine(
-  Order.mapInput(Order.String, (row: Row) => row.municipality.name),
+  Order.combine(
+    Order.mapInput(Order.String, (row: Row) => row.municipality.name),
+    Order.mapInput(Order.String, (row: Row) => Option.getOrElse(firstDayOf(row), () => ""))
+  ),
   Order.mapInput(Order.String, (row: Row) => row.entry.name)
 )
 
 const link = (entry: Entry) => `[${entry.name}](${entry.website})`
 
-/** " (until …, then …)" for a municipality the collector hands over, else nothing. */
-const untilOf = (row: Row): string =>
-  Option.match(Arr.findFirst(row.entry.handovers ?? [], (h) => h.municipality.code === row.municipality.code), {
-    onNone: () => "",
-    onSome: (h) => ` (until ${h.lastDay}, then ${h.to})`
-  })
+/** " (from …)", " (until …, then …)", both, or nothing: the days the collector serves the municipality. */
+const untilOf = (row: Row): string => {
+  const handover = Arr.findFirst(row.entry.handovers ?? [], (h) => h.municipality.code === row.municipality.code)
+  const parts = [
+    ...Option.match(firstDayOf(row), { onNone: () => [], onSome: (first) => [`from ${first}`] }),
+    ...Option.match(handover, { onNone: () => [], onSome: (h) => [`until ${h.lastDay}, then ${h.to}`] })
+  ]
+  return Arr.isReadonlyArrayNonEmpty(parts) ? ` (${Arr.join(parts, "; ")})` : ""
+}
 
 /** The served rows, one per collector and municipality, sorted by municipality. */
 export const servedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>

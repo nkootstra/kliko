@@ -74,6 +74,26 @@ describe("coverage", () => {
       assert.notInclude(markdown, "no calendar")
     }))
 
+  it.effect("shows a dated switch as both collectors with their days, old first, counted once", () =>
+    Effect.sync(() => {
+      const testdorp = Municipality.make("9995", "Testdorp")
+      const switching: ReadonlyArray<CoverageReport.Entry> = [
+        {
+          platform: "B", name: "Aanvang", website: "https://b.example", verifiedAt: "2026-12-12", served: [testdorp], excluded: [],
+          starts: [{ municipality: testdorp, firstDay: "2027-01-01" }]
+        },
+        {
+          platform: "A", name: "Zuid", website: "https://a.example", verifiedAt: "2026-12-12", served: [testdorp], excluded: [],
+          handovers: [{ municipality: testdorp, lastDay: "2026-12-31", to: "Aanvang" }]
+        }
+      ]
+      const markdown = CoverageReport.markdown(switching)
+      const old = "| Testdorp | [Zuid](https://a.example) (until 2026-12-31, then Aanvang) | A |"
+      const next = "| Testdorp | [Aanvang](https://b.example) (from 2027-01-01) | B |"
+      assert.include(markdown, `${old}\n${next}`)
+      assert.strictEqual(CoverageReport.municipalityCount(switching), 1)
+    }))
+
   it.effect("lists an upcoming municipality as coming, never as served or counted", () =>
     Effect.sync(() => {
       const testdorp = Municipality.make("9995", "Testdorp")
