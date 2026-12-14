@@ -232,7 +232,10 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
   success: Schema.Struct({
     address: Schema.String,
     today: Schema.String,
-    next: Schema.NullOr(ToolPickup),
+    next: described(
+      Schema.NullOr(ToolPickup),
+      "The next pickup. null: none in the days answered; see not_covered and unavailable"
+    ),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
