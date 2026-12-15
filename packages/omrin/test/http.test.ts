@@ -1,0 +1,184 @@
+/**
+ * How the SDK talks to Omrin: one fixed host, no redirect followed, no client
+ * span, Kliko's own user agent, one cookie jar per lookup, and every answer it
+ * cannot trust an error, never "not found" or "no pickups".
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import { Omrin, OmrinConfig, Registry, Testing, toCollector } from "../src/index.ts"
+import { isLookup, isResult, type Override, site } from "./helpers.ts"
+
+const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
+const id = (value: string) => Address.AddressId.make(value)
+const january = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.PlainDate.make("2027-01-31") }
+const testEntry: Registry.Registry = { ...Registry.registry, served: [CoreTesting.testMunicipality], excluded: [] }
+const collector = Effect.map(Effect.service(Omrin), (api) => toCollector(testEntry, api))
+
+/** The fake's result page for what was sent, with `edit` applied. */
+const page = (sent: { readonly zipCode: string; readonly houseNumber: string; readonly addition: string }, edit: (html: string) => string = (h) => h) =>
+  edit(Testing.resultPage(Testing.defaultHomes, Option.some(sent)))
+
+/** What the collector answers for home 1's January, as a tag. */
+const outcome = (override: Parameters<typeof site>[0]) =>
+  Effect.gen(function*() {
+    const { layer } = yield* site(override)
+    return yield* Effect.provide(
+      Effect.flatMap(collector, (c) =>
+        c.schedules({ addressId: id("0000ZZ:1::"), ...january }).pipe(
+          Effect.map(() => "answered"),
+          Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`))
+        )),
+      layer
+    )
+  })
+
+const when = (pick: (url: URL, method: string) => boolean, reply: Override) => (request: { readonly method: string }, url: URL) =>
+  pick(url, request.method) ? Option.some(reply) : Option.none()
+
+describe("requests", () => {
+  it.effect("go to omrin.nl alone, with Kliko's user agent, no redirect followed and no client span", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.provide(
+        Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:2:A:1"), ...january })),
+        layer
+      )
+      const requests = yield* seen
+      assert.deepStrictEqual(Arr.map(requests, (r) => `${r.method} ${new URL(r.url).pathname}${new URL(r.url).search}`), [
+        "GET /api/postcodeapi/0000ZZ/2/A1",
+        "GET /zelf-regelen/afvalkalender",
+        "POST /zelf-regelen/afvalkalender",
+        "GET /zelf-regelen/afvalkalender?step=1"
+      ])
+      assert.isTrue(Arr.every(requests, (r) => new URL(r.url).origin === "https://www.omrin.nl"))
+      assert.isTrue(Arr.every(requests, (r) => r.redirect === "manual" && r.tracerDisabled))
+      assert.isTrue(Arr.every(requests, (r) => r.userAgent === OmrinConfig.DEFAULT_USER_AGENT))
+    }))
+
+  it.effect("finding an address asks the lookup alone", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.provide(Effect.flatMap(collector, (c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses)), layer)
+      assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("each lookup has its own cookie jar: the next starts with no cookie at all", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          Effect.all([
+            c.schedules({ addressId: id("0000ZZ:1::"), ...january }),
+            c.schedules({ addressId: id("0000ZZ:3::2"), ...january })
+          ])),
+        layer
+      )
+      const requests = yield* seen
+      // The second session's lookup and form page carry no cookie from the first.
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
+      assert.isTrue(Arr.every(Arr.filter(requests, (r) => r.method === "POST"), (r) => r.cookie.includes("Antiforgery")))
+    }))
+})
+
+describe("an answer Kliko cannot trust is an error, never not found or no pickups", () => {
+  it.effect("the lookup failing, or answering with something else than its JSON", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* outcome(when(isLookup, { status: 503 })), "unavailable:true")
+      assert.strictEqual(yield* outcome(when(isLookup, { status: 200, body: "<html>maintenance</html>" })), "unavailable:false")
+      assert.strictEqual(yield* outcome(when(isLookup, { transportError: true })), "unavailable:true")
+    }))
+
+  it.effect("the lookup answering for another number, or with a suffix it never writes", () =>
+    Effect.gen(function*() {
+      const json = (body: unknown): Override => ({ status: 200, body: JSON.stringify(body), headers: { "content-type": "application/json" } })
+      const lookup = { id: 1, street: "Teststraat", houseNr: 1, houseNrAddition: "", zipcode: "0000ZZ", city: "TESTDORP" }
+      assert.strictEqual(yield* outcome(when(isLookup, json({ ...lookup, houseNr: 11 }))), "unavailable:false")
+      assert.strictEqual(yield* outcome(when(isLookup, json({ ...lookup, zipcode: "0000ZY" }))), "unavailable:false")
+      // Asked for no suffix, answered with a unit: that unit is not the address asked for.
+      const unit = yield* Effect.gen(function*() {
+        const { layer } = yield* site(when(isLookup, json({ ...lookup, houseNrAddition: "A   1" })))
+        return yield* Effect.provide(
+          Effect.flatMap(collector, (c) => Effect.flip(Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses))),
+          layer
+        )
+      })
+      assert.strictEqual(unit._tag, "AddressNotFound")
+    }))
+
+  it.effect("a form page without its tokens, and a form Omrin does not accept", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(
+        yield* outcome(when((url, method) => method === "GET" && url.pathname === "/zelf-regelen/afvalkalender" && !isResult(url), {
+          status: 200,
+          body: "<html>no form</html>"
+        })),
+        "unavailable:false"
+      )
+      assert.strictEqual(yield* outcome(when((_, method) => method === "POST", { status: 200, body: "<html>form again</html>" })), "unavailable:false")
+      // A redirect elsewhere stops the lookup there: the result page is never asked for.
+      const elsewhere = yield* site(when((_, method) => method === "POST", { status: 302, headers: { location: "https://elsewhere.example/" } }))
+      const answer = yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          c.schedules({ addressId: id("0000ZZ:1::"), ...january }).pipe(
+            Effect.map(() => "answered"),
+            Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`))
+          )),
+        elsewhere.layer
+      )
+      assert.strictEqual(answer, "unavailable:false")
+      assert.deepStrictEqual(Arr.map(yield* elsewhere.seen, (r) => r.method), ["GET", "GET", "POST"])
+      assert.strictEqual(yield* outcome(when((_, method) => method === "POST", { status: 500 })), "unavailable:true")
+    }))
+
+  it.effect("a result page without a year for a home the lookup knows", () =>
+    Effect.gen(function*() {
+      const empty = page({ zipCode: "0000ZZ", houseNumber: "1", addition: "" }, (h) => h.replace(/<div class="tabs">[\s\S]*<\/div>\n<\/div>\n<h3>/, "<div class=\"tabs\">\n</div>\n</div>\n<h3>"))
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: empty })), "unavailable:false")
+    }))
+
+  it.effect("a result page whose links name another address than was sent", () =>
+    Effect.gen(function*() {
+      const other = page({ zipCode: "0000ZZ", houseNumber: "1", addition: "" }, (h) => h.replace(/houseNumber=1&/g, "houseNumber=11&"))
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: other })), "unavailable:false")
+      const noLinks = page({ zipCode: "0000ZZ", houseNumber: "1", addition: "" }, (h) => h.replace(/<a id="trash-calender-download"[^\n]*/g, ""))
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: noLinks })), "unavailable:false")
+    }))
+
+  it.effect("a result page for another unit at the number than was sent", () =>
+    Effect.gen(function*() {
+      // The form sent `A   1`; this page has a calendar, but its links echo another addition: never the unit's days.
+      const bare = page({ zipCode: "0000ZZ", houseNumber: "2", addition: "A   1" }, (h) => h.replace(/&amp;addition=[^&]*/g, "&amp;addition=A"))
+      assert.notStrictEqual(bare, page({ zipCode: "0000ZZ", houseNumber: "2", addition: "A   1" }))
+      const { layer } = yield* site(when(isResult, { status: 200, body: bare }))
+      const answer = yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          c.schedules({ addressId: id("0000ZZ:2:A:1"), ...january }).pipe(
+            Effect.map(() => "answered"),
+            Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`))
+          )),
+        layer
+      )
+      assert.strictEqual(answer, "unavailable:false")
+    }))
+
+  it.effect("a result page with a cell that is not a day", () =>
+    Effect.gen(function*() {
+      const sent = { zipCode: "0000ZZ", houseNumber: "1", addition: "" }
+      const word = page(sent, (h) => h.replace(/<td>\n 12\n<\/td>/, "<td>\n twaalf\n</td>"))
+      assert.notStrictEqual(word, page(sent))
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: word })), "unavailable:false")
+    }))
+
+  it.effect("a home the lookup no longer knows when its calendar is asked for", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* outcome(when(isLookup, { status: 204 })), "unavailable:false")
+    }))
+
+  it.effect("the result page failing", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* outcome(when(isResult, { status: 502 })), "unavailable:true")
+    }))
+})

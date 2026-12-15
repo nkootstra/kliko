@@ -1,0 +1,390 @@
+/**
+ * Contract test against Omrin's site: the proof behind the registry, and the
+ * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`.
+ *
+ * For every municipality in the registry (served, and those listed as not yet
+ * proven when `KLIKO_LIVE_CANDIDATES=1`) it picks random addresses from PDOK at
+ * run time and asks the full stack (PDOK locator, the Omrin collector) about
+ * them. Every sampled home's calendar is compared with the calendar PDF Omrin's
+ * own site offers for it (`/api/CalendarPdf?zipCode=&houseNumber=&addition=&year=`,
+ * the "Afvalkalender 2027" download on the result page). The PDF is asked for
+ * directly, without the form or a session, and read with this file's own PDF
+ * text reader and stream table, sharing no code with the SDK. An address Kliko
+ * cannot find is checked against the PDF too: Omrin must refuse it there
+ * (`400`).
+ *
+ * Addresses, cookies, PDFs and responses are never written down or logged:
+ * only counts are, and the names of streams no rule covers. The PDF prints the
+ * address: nothing from it but day numbers, column positions and stream names
+ * is ever read.
+ *
+ * Omrin publishes no rate limit; the test keeps to about one request a second.
+ *
+ *   KLIKO_LIVE=1 bun run test
+ *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_CANDIDATES=1 bun run test   # survey the candidates too
+ *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/omrin.jsonl ...                       # counts per municipality, one JSON line each
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Layer from "effect/Layer"
+import * as Result from "effect/Result"
+import * as Schema from "effect/Schema"
+import { constants, inflateRawSync } from "node:zlib"
+import { Omrin, Registry, toCollector } from "../src/index.ts"
+
+const http = FetchHttpClient.layer
+const sdk = Omrin.layer.pipe(Layer.provide(http))
+
+const CANDIDATES = process.env["KLIKO_LIVE_CANDIDATES"] === "1"
+
+/** The registry, with the candidates served too when surveying them. */
+const entry: Registry.Registry = CANDIDATES
+  ? { ...Registry.registry, served: [...Registry.registry.served, ...Arr.map(Registry.registry.excluded, (e) => e.municipality)], excluded: [] }
+  : Registry.registry
+
+/** The full stack: PDOK routes, the Omrin collector answers. */
+const stack = Calendar.layer(Effect.map(Effect.service(Omrin), (api) => Arr.of(toCollector(entry, api)))).pipe(
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+  Layer.provideMerge(sdk),
+  Layer.provideMerge(http)
+)
+
+/** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
+type Outcome =
+  | "nextYear" // resolved at Omrin; regular pickups after January next year
+  | "thisYearOnly" // resolved; pickups, but none next calendar year
+  | "noSchedule" // resolved; no bin at the door
+  | "elsewhere" // resolved at another collector
+  | "missedPlain" // not found, no letter or addition; Omrin's PDF refuses it too
+  | "missedSuffix" // not found, with a letter or addition; Omrin's PDF refuses it too
+  | "pdfFindsKlikoMisses" // not found by Kliko, but Omrin's PDF has a calendar for it
+  | "pdfRefusesFound" // found by Kliko, but Omrin's PDF refuses the address: no oracle for it
+  | `failed:${string}` // anything else, by error tag, twice in a row
+  | `flaky:${string}` // failed once, then answered: reported, not failing
+
+/** Stream names no rule maps, seen and accepted as "check with your collector" (see `schemas/PickupType.ts`). */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = [
+  "Grofvuil",
+  "Grofvuil aanmelden",
+  "Grofvuil en elektrische apparaten",
+  "Elektrische apparaten",
+  "Snoeiafval",
+  "Grof tuinafval en takken",
+  "Klein tuinafval",
+  "Klein tuinafval zomer",
+  "Restafvalcontainers"
+]
+
+/** The PDF's stream names as Kliko names them: the oracle's own table, not the SDK's. */
+const ORACLE_KEYS: Record<string, string> = {
+  "Sortibak": "GREY_PACKAGES",
+  "Restafval": "GREY",
+  "Biobak": "GREEN",
+  "Biobak extra route": "GREEN",
+  "GFT afval": "GREEN",
+  "GFT-afval": "GREEN",
+  "GFT Afval": "GREEN",
+  "Oud papier en karton": "PAPER",
+  "Kerstbomen": "TREE",
+  "Chemisch afval": "MOBILE_DROP_OFF",
+  "Klein chemisch afval": "MOBILE_DROP_OFF"
+}
+
+const PDF = "https://www.omrin.nl/api/CalendarPdf"
+const USER_AGENT = "kliko-omrin-live-test (+https://github.com/nkootstra/kliko)"
+
+/** The PDF's month columns: January's left edge, and the step to the next month (December 2026). */
+const FIRST_COLUMN = 240.3
+const COLUMN_STEP = 29.692
+
+/** The PDF answered in a way this test does not know: says what, never the content. */
+class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { what: Schema.String }) {}
+
+/** One piece of text the PDF draws: where, in which font, and what. */
+interface Drawn {
+  readonly x: number
+  readonly y: number
+  readonly font: string
+  readonly text: string
+}
+
+const latin1 = new TextDecoder("latin1")
+
+/**
+ * A Flate stream, inflated; none for a stream that is not one (an image, say).
+ * Read past its two-byte zlib header as raw deflate with the full window: the
+ * PDF's text stream declares a smaller window than it uses, which PDF readers
+ * forgive and zlib does not. `Z_SYNC_FLUSH` keeps what inflated when bytes
+ * follow the stream's end.
+ */
+const inflate = (bytes: Uint8Array): ReadonlyArray<string> =>
+  bytes.length < 2 || ((bytes[0] ?? 0) & 0x0f) !== 8
+    ? []
+    : Result.match(Result.try(() => inflateRawSync(bytes.subarray(2), { finishFlush: constants.Z_SYNC_FLUSH }).toString("latin1")), {
+      onSuccess: (text) => [text],
+      onFailure: () => []
+    })
+
+/** Every piece of text the PDF draws, with its position: text blocks' `Tf`, `Td`, `Tm` and `Tj`. */
+const drawn = (pdf: Uint8Array) =>
+  Effect.gen(function*() {
+    const raw = latin1.decode(pdf)
+    const bodies = Array.from(raw.matchAll(/(?<!end)stream\r?\n/g), (m) => {
+      const start = (m.index ?? 0) + m[0].length
+      return pdf.subarray(start, raw.indexOf("endstream", start))
+    })
+    const texts = bodies.flatMap(inflate)
+    const blocks = texts.filter((t) => t.includes("BT")).flatMap((text) =>
+      Array.from(text.matchAll(/\bBT\b([\s\S]*?)\bET\b/g), (b) => b[1] ?? "")
+    )
+    const operator = /\/(\w+) ([\d.]+) Tf|([-\d.]+) ([-\d.]+) Td|(?:[-\d.]+ ){4}([-\d.]+) ([-\d.]+) Tm|\(((?:\\.|[^\\)])*)\) ?Tj/g
+    return blocks.flatMap((block): ReadonlyArray<Drawn> => {
+      const state = { x: 0, y: 0, font: "" }
+      return Array.from(block.matchAll(operator)).flatMap((t): ReadonlyArray<Drawn> => {
+        if (t[1] !== undefined) state.font = `${t[1]} ${t[2]}`
+        else if (t[3] !== undefined) state.x += Number(t[3]), state.y += Number(t[4])
+        else if (t[5] !== undefined) state.x = Number(t[5]), state.y = Number(t[6])
+        else if (t[7] !== undefined) return [{ x: state.x, y: state.y, font: state.font, text: t[7] }]
+        return []
+      })
+    })
+  })
+
+/** Omrin's own form of a letter and addition, built here: `A`, `2`, or `A   1`. */
+const omrinAddition = (input: LiveSample.Sampled["input"]) =>
+  input.houseLetter !== "" && input.addition !== ""
+    ? `${input.houseLetter.toUpperCase()}${input.addition.toUpperCase().padStart(4, " ")}`
+    : `${input.houseLetter}${input.addition}`.toUpperCase()
+
+/**
+ * One year of the PDF as `date|stream`: a stream's name in the left margin
+ * (`F2 9`), its days to the right in twelve month columns, each day on the
+ * stream's own row (at or just below its name). None: Omrin refuses the address.
+ */
+const pdfYear = (input: LiveSample.Sampled["input"], year: number) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
+    const addition = omrinAddition(input)
+    const response = yield* client.get(PDF, {
+      urlParams: {
+        zipCode: `${postCode.slice(0, 4)} ${postCode.slice(4)}`,
+        houseNumber: String(input.houseNumber),
+        ...(addition === "" ? {} : { addition }),
+        year: String(year)
+      }
+    })
+    if (response.status === 400) return { known: false, days: [] as ReadonlyArray<string> }
+    if (response.status !== 200 || !(response.headers["content-type"] ?? "").startsWith("application/pdf")) {
+      return yield* new OracleError({ what: `PDF HTTP ${response.status}` })
+    }
+    const pieces = yield* drawn(new Uint8Array(yield* response.arrayBuffer))
+    const titles = Arr.filter(pieces, (p) => p.font === "F2 9" && p.x < 10 && !/\d/.test(p.text))
+    const days = Arr.filter(pieces, (p) => p.font === "F2 9" && p.x > 200 && /^\s*\d{1,2}\*?$/.test(p.text))
+    const read = yield* Effect.forEach(days, (p) => {
+      // A day is drawn a few points into its month's column (its row's text starts at the column's left edge).
+      const column = Math.floor((p.x - FIRST_COLUMN + 1) / COLUMN_STEP)
+      const into = p.x - (FIRST_COLUMN + column * COLUMN_STEP)
+      const title = Arr.reduce(titles, undefined as Drawn | undefined, (best, t) =>
+        t.y >= p.y - 0.5 && (best === undefined || t.y < best.y) ? t : best)
+      const date = PlainDate.fromParts({ year, month: column + 1, day: Number(p.text.trim().replace("*", "")) })
+      if (column < 0 || column > 11 || into < -1 || into > COLUMN_STEP - 4 || title === undefined || date._tag === "None") {
+        return Effect.fail(new OracleError({ what: "a day outside the month columns" }))
+      }
+      return Effect.succeed(`${date.value}|${ORACLE_KEYS[title.text] ?? title.text}`)
+    })
+    return { known: true, days: Arr.dedupe(read) }
+  }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `PDF ${e.reason._tag}` })) }))
+
+/**
+ * The oracle: every day Omrin's PDFs list for the address from today, for this
+ * year and the next. A year whose PDF lists no day at all is not published for
+ * the address, and is left out (the SDK's rule, decided here on the PDF).
+ */
+const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
+  Effect.gen(function*() {
+    const year = Number(today.slice(0, 4))
+    const years = yield* Effect.forEach([year, year + 1], (y) => Effect.tap(pdfYear(input, y), () => Effect.sleep("1 second")))
+    const known = Arr.every(years, (y) => y.known)
+    if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
+    return { known, days: Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today) }
+  })
+
+interface Tallies {
+  readonly seen: Array<string>
+  readonly fidelity: Array<string>
+  readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
+}
+
+const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    if (resolved._tag === "Failure") {
+      const error = resolved.failure
+      if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
+      // Kliko says "not found": Omrin's PDF must refuse it too.
+      const pdf = yield* pdfDays(sampled.input, today)
+      if (pdf.known) return "pdfFindsKlikoMisses" satisfies Outcome
+      return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
+    }
+    const at = resolved.success
+    if (at.collector.id !== "omrin") return "elsewhere" satisfies Outcome
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
+      // Says where Omrin's answer broke (the SDK's own fixed wording, never content), asked once more of the SDK.
+      Effect.catchTag("CollectorUnavailable", (unavailable) =>
+        Effect.flatMap(
+          Effect.result(Effect.flatMap(Effect.service(Omrin), (api) => api.schedules({ addressId: at.address.id, from: today, to }))),
+          (again) =>
+            Effect.fail(
+              new OracleError({
+                what: `sdk ${unavailable.detail}: ${
+                  again._tag === "Success" ? "answered when asked again" : "issue" in again.failure ? again.failure.issue : again.failure._tag
+                }`
+              })
+            )
+        ))
+    )
+    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    const pdf = yield* pdfDays(sampled.input, today)
+    if (!pdf.known) return "pdfRefusesFound" satisfies Outcome
+    if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
+    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
+    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
+    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome> =>
+      Effect.succeed(
+        // Our own fixed wording, never response content: safe to count.
+        error._tag === "CollectorUnavailable"
+          ? `failed:${error.detail}` satisfies Outcome
+          : error._tag === "OracleError"
+          ? `failed:oracle ${error.what}` satisfies Outcome
+          : `failed:${error._tag}` satisfies Outcome
+      ))
+  )
+
+const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
+
+/** Five requests to the form and two PDFs per address, a second apart at least. */
+const PACE = "2 seconds"
+
+/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
+const sample = (area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [] }
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const outcomes = yield* Effect.forEach(sampled, (s) =>
+      CoreTesting.retryFailedOnce(classify(s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    return {
+      tried: outcomes.length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      nextYear: count(outcomes, "nextYear"),
+      thisYearOnly: count(outcomes, "thisYearOnly"),
+      noSchedule: count(outcomes, "noSchedule"),
+      elsewhere: count(outcomes, "elsewhere"),
+      missedPlain: count(outcomes, "missedPlain"),
+      missedSuffix: count(outcomes, "missedSuffix"),
+      pdfFindsKlikoMisses: count(outcomes, "pdfFindsKlikoMisses"),
+      pdfRefusesFound: count(outcomes, "pdfRefusesFound"),
+      emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
+      emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(tallies.seen),
+      samePdfDays: Arr.filter(tallies.fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
+    }
+  })
+
+const timeoutFor = (samples: number) => 120_000 + samples * 30_000
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
+const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "omrin", ...line })
+
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/** What every municipality must show (AGENTS.md, "Add a municipality to a registry only after …"). */
+const faithful = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams Omrin's PDF shows")
+  assert.strictEqual(tally.pdfFindsKlikoMisses, 0, "no address Omrin's PDF knows is 'not found' in Kliko")
+  assert.strictEqual(tally.pdfRefusesFound, 0, "every address Kliko finds is compared with Omrin's PDF")
+  assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home Kliko answers 'no kerbside pickups' has no day in Omrin's PDF either")
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+  assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Omrin dates is mapped or known")
+}
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
+  it.live.each(entry.served.length === 0 ? [{ code: "", name: "none served yet" }] : entry.served)("$name", (municipality) =>
+    Effect.gen(function*() {
+      if (municipality.code === "") return
+      const tally = yield* sample({ code: municipality.code }, yield* LiveSample.samplesWanted)
+      report({ code: municipality.code, ...tally })
+      faithful(tally)
+      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+})
+
+/** Neighbours Omrin does not collect for: its lookup must not know their addresses. */
+const NEIGHBOURS = [
+  { code: "1900", name: "Súdwest-Fryslân" },
+  { code: "0090", name: "Smallingerland" },
+  { code: "1970", name: "Noardeast-Fryslân" },
+  { code: "0096", name: "Vlieland" }
+]
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach Omrin", () => {
+  it.live.each(NEIGHBOURS)("$name is not Omrin's", ({ code }) =>
+    Effect.gen(function*() {
+      const collector = toCollector(entry, yield* Omrin)
+      const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
+        LiveSample.someAddress({ code: c }).pipe(
+          Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
+          Effect.flatMap(collector.findAddresses),
+          // Reduced to a tag first: a surprise success would otherwise print the address.
+          Effect.map(() => "found"),
+          Effect.catch((error) =>
+            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
+          Effect.tap(() => Effect.sleep("1 second"))
+        ))
+      report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
+      assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Omrin's own answers", () => {
+  it.live("a house number that does not exist, and a unit that does not exist, are AddressNotFound", () =>
+    Effect.gen(function*() {
+      const sampled = yield* LiveSample.someAddress({ code: "0080" }) // Leeuwarden
+      const collector = toCollector(entry, yield* Omrin)
+      // No real address has the number 99999 or the addition ZZ9: Omrin must not answer for either.
+      const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
+        Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
+          Effect.flatMap(collector.findAddresses),
+          Effect.map(() => "found"),
+          Effect.catch((e) => Effect.succeed(e._tag)),
+          Effect.tap(() => Effect.sleep("1 second"))
+        ))
+      assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
+})

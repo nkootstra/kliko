@@ -12,6 +12,7 @@ import { Collector } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
+import * as Omrin from "@kliko/omrin"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
@@ -39,6 +40,7 @@ type Sdks =
   | Irado.Irado
   | Reinis.Reinis
   | Burgerportaal.Burgerportaal
+  | Omrin.Omrin
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -68,7 +70,8 @@ export const enabled = (
       Effect.map(Afvalinfolijn.collectors, tagged("afvalinfolijn")),
       Effect.map(Irado.collectors, tagged("irado")),
       Effect.map(Reinis.collectors, tagged("reinis")),
-      Effect.map(Burgerportaal.collectors, tagged("burgerportaal"))
+      Effect.map(Burgerportaal.collectors, tagged("burgerportaal")),
+      Effect.map(Omrin.collectors, tagged("omrin"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -102,7 +105,8 @@ export const sdks: Layer.Layer<
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
   | Reinis.Reinis
-  | Burgerportaal.Burgerportaal,
+  | Burgerportaal.Burgerportaal
+  | Omrin.Omrin,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -117,5 +121,6 @@ export const sdks: Layer.Layer<
   Afvalinfolijn.Afvalinfolijn.layer,
   Irado.Irado.layer,
   Reinis.Reinis.layer,
-  Burgerportaal.Burgerportaal.layer
+  Burgerportaal.Burgerportaal.layer,
+  Omrin.Omrin.layer
 )

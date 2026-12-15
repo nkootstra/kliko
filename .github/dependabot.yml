@@ -16,6 +16,7 @@ updates:
       - "/packages/afvalinfolijn"
       - "/packages/irado"
       - "/packages/reinis"
+      - "/packages/omrin"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
