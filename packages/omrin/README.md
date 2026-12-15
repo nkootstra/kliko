@@ -48,6 +48,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 - **Years.** On 15 December 2026 the page had tabs for 2026 and 2027. In some places (Ameland, Schiermonnikoog, Westerwolde) the 2027 tab listed streams with no day yet.
 - **Days.** Two mobile tables per stream (January to June, July to December), a column per month and a day number per cell. A day marked `*` ("Let op gewijzigde inzameldag") is a moved day, still a pickup. The page also has a desktop table with the same days; the SDK ignores it.
 - **Unknown address.** `204` at the lookup; the form, sent anyway, gives a page with empty tabs.
+- **Known address without a calendar.** Rarely, the lookup knows an address and the form still gives the page with empty tabs (seen only in Eemsdelta, 15 December 2026). The SDK answers it as unreadable, never "no pickups", until it is known what Omrin means by it.
 - Omrin publishes no rate limit.
 
 **The SDK fails closed.** A lookup answering for another number or postcode, a form without its tokens, a send that is not redirected to `?step=1`, a result page without the calendar section, with links that disagree with each other or with the request, with no year, a month it does not know, a cell that is not a day, or a day that does not exist: each is an upstream error. So a block page, an outage or a changed page is never read as "not found" or "no pickups". An address the lookup knew but the form no longer does is an upstream error too.
@@ -75,12 +76,12 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 | --- | --- | --- |
 | Sortibak | `GREY_PACKAGES` | "Plastic, blik, drinkpakken en restafval stop je in je grijze bak (Sortibak)" ([omrin.nl/zelf-regelen/scheiden](https://www.omrin.nl/zelf-regelen/scheiden)) |
 | Restafval | `GREY` | The residual-waste container at the door |
-| Biobak, Biobak extra route, GFT afval | `GREEN` | Vegetable, fruit and garden waste |
+| Biobak, Biobak extra route, GFT afval, GFTe afval | `GREEN` | Vegetable, fruit and garden waste (`GFTe`: with food scraps, the Gelderland name) |
 | Oud papier en karton | `PAPER` | Paper and cardboard |
 | Kerstbomen | `TREE` | Christmas trees, collected in January |
 | Chemisch afval, Klein chemisch afval | `MOBILE_DROP_OFF` | A chemical-waste vehicle at a stop: bring it, nothing at the door |
 
-Names are matched with case, spaces and hyphens ignored (`GFT-afval`, `GFT Afval`). Any other dated stream (Grofvuil, Grofvuil aanmelden, Elektrische apparaten, Snoeiafval, Grof tuinafval en takken, Klein tuinafval, Restafvalcontainers) stays `Unknown` under Omrin's name: "check with your collector", never a bin to put out. Streams with no day (Textiel, Kringloopgoederen) are not shown.
+Names are matched with case, spaces and hyphens ignored (`GFT-afval`, `GFT Afval`). Any other dated stream (Grofvuil, Grofvuil aanmelden, Grofvuil en elektrische apparaten, Elektrische apparaten, Snoeiafval, Grof tuinafval en takken, Takken en snoeiafval, Klein tuinafval, Klein tuinafval zomer, Restafvalcontainers, and Textiel, dated in the Gelderland municipalities) stays `Unknown` under Omrin's name: "check with your collector", never a bin to put out. Streams with no day (Kringloopgoederen, and Textiel elsewhere) are not shown.
 
 ## Put-out rules
 

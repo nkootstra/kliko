@@ -18,7 +18,10 @@
  * address: nothing from it but day numbers, column positions and stream names
  * is ever read.
  *
- * Omrin publishes no rate limit; the test keeps to about one request a second.
+ * Omrin publishes no rate limit. A home costs about seven requests: five
+ * from Kliko (lookup, then the form's four steps), then two PDFs a second
+ * apart; then the test waits five seconds before the next home, about one
+ * request a second on average.
  *
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_CANDIDATES=1 bun run test   # survey the candidates too
@@ -80,6 +83,8 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "Grof tuinafval en takken",
   "Klein tuinafval",
   "Klein tuinafval zomer",
+  "Takken en snoeiafval",
+  "Textiel",
   "Restafvalcontainers"
 ]
 
@@ -92,6 +97,7 @@ const ORACLE_KEYS: Record<string, string> = {
   "GFT afval": "GREEN",
   "GFT-afval": "GREEN",
   "GFT Afval": "GREEN",
+  "GFTe afval": "GREEN",
   "Oud papier en karton": "PAPER",
   "Kerstbomen": "TREE",
   "Chemisch afval": "MOBILE_DROP_OFF",
@@ -133,6 +139,13 @@ const inflate = (bytes: Uint8Array): ReadonlyArray<string> =>
       onFailure: () => []
     })
 
+/** A PDF string's text: `\(`, `\)`, `\\` and octal escapes (`\226`) read as the characters they stand for. */
+const unescape = (raw: string): string =>
+  raw.replace(/\\([0-7]{1,3}|[\s\S])/g, (_, escaped: string) =>
+    /^[0-7]+$/.test(escaped)
+      ? String.fromCharCode(parseInt(escaped, 8))
+      : ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" } as Record<string, string>)[escaped] ?? escaped)
+
 /** Every piece of text the PDF draws, with its position: text blocks' `Tf`, `Td`, `Tm` and `Tj`. */
 const drawn = (pdf: Uint8Array) =>
   Effect.gen(function*() {
@@ -152,7 +165,7 @@ const drawn = (pdf: Uint8Array) =>
         if (t[1] !== undefined) state.font = `${t[1]} ${t[2]}`
         else if (t[3] !== undefined) state.x += Number(t[3]), state.y += Number(t[4])
         else if (t[5] !== undefined) state.x = Number(t[5]), state.y = Number(t[6])
-        else if (t[7] !== undefined) return [{ x: state.x, y: state.y, font: state.font, text: t[7] }]
+        else if (t[7] !== undefined) return [{ x: state.x, y: state.y, font: state.font, text: unescape(t[7]) }]
         return []
       })
     })
@@ -209,8 +222,7 @@ const pdfYear = (input: LiveSample.Sampled["input"], year: number) =>
 
 /**
  * The oracle: every day Omrin's PDFs list for the address from today, for this
- * year and the next. A year whose PDF lists no day at all is not published for
- * the address, and is left out (the SDK's rule, decided here on the PDF).
+ * year and the next. A year Omrin has not dated adds no day, here as in Kliko.
  */
 const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
   Effect.gen(function*() {
@@ -282,8 +294,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Five requests to the form and two PDFs per address, a second apart at least. */
-const PACE = "2 seconds"
+/** The wait after each home (about seven requests): about one request a second on average. */
+const PACE = "5 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (area: LiveSample.Area, samples: number) =>
@@ -313,7 +325,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
     }
   })
 
-const timeoutFor = (samples: number) => 120_000 + samples * 30_000
+const timeoutFor = (samples: number) => 120_000 + samples * 40_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
