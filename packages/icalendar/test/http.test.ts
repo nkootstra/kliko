@@ -163,6 +163,20 @@ describe("calendar files", () => {
       assert.isTrue(result.startsWith(expected), result)
     }))
 
+  it.effect("a result page is read up to 512 KiB and refused past it, never read on", () =>
+    Effect.gen(function*() {
+      const padded = (size: number) => {
+        const text = Testing.page("0000ZZ", "1", ["2027"])
+        return { text: `${text}<!--${"x".repeat(size - text.length - 7)}-->` }
+      }
+      const cap = 512 * 1024
+      const within = yield* outcome([padded(cap), ics("2027", [{ date: "2027-01-11", summary: "Grijze container" }])])
+      assert.strictEqual(within.result, "days: 1")
+      const over = yield* outcome([padded(cap + 1)])
+      assert.isTrue(over.result.startsWith("unavailable(lasting): calendar: unreadable response"), over.result)
+      assert.strictEqual(over.seen.length, 1)
+    }))
+
   it.effect("a file larger than the cap is refused, not read on", () =>
     Effect.gen(function*() {
       const huge = ics("2027", Array.from({ length: 4000 }, () => ({ date: "2027-01-11", summary: "Grijze container" })))
