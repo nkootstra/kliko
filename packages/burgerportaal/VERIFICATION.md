@@ -132,3 +132,5 @@ Units with a letter, an addition or both, 174 in all (each stratum takes what PD
 ### Rerun
 
 Pending, after review: 30 unit homes across RMN's municipalities and one Utrecht home, plus random homes to bring Baarn and IJsselstein up to 30. It runs under the lock, after gad.
+
+The counts above came from this change's own earlier oracle, before #120 replaced it with the shared oracle now on main. The rerun uses #120's oracle. Where its unit counts differ from those above, the rerun's counts supersede them.
