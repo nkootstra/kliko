@@ -195,19 +195,22 @@ export const makePolicy = <E>(waitOf: (error: E) => Option.Option<Duration.Durat
 export const defaultPolicy: Policy = makePolicy(retryAfter)
 
 /**
- * `policy`, retried only while less than `timeout` (one attempt's own limit)
- * has passed since the first failure. Fast failures (a reset connection, a
+ * `policy`, retried only while the retry would start less than `timeout` (one
+ * attempt's own limit) after the first failure, counting the wait before it:
+ * a backoff or `Retry-After` is never slept for past the budget. Fast failures (a reset connection, a
  * 503) are retried as `policy` says; an attempt that hangs to its timeout is
  * retried once at most, since the retry after it starts past the budget. A
  * host that never answers then costs two timeouts, not four, so the caller
  * hears "unavailable" (and is served a stale entry, if there is one) while
  * it is still waiting. The budget is the configured timeout, so with a
- * `<PREFIX>_REQUEST_TIMEOUT` shorter than the waits it covers (about 6 s, three
+ * `<PREFIX>_REQUEST_TIMEOUT` shorter than the waits it covers (about 9 s, three
  * `Retry-After` waits of 3 s), `Retry-After` and backoff retries are cut short too.
  */
 export const budgeted = <E>(policy: Policy<E>, timeout: Duration.Duration): Policy<E> =>
-  // Strictly less: with no backoff, the second timeout comes exactly one timeout after the first.
-  Schedule.while(policy, ({ elapsed }) => elapsed < Duration.toMillis(timeout))
+  // The wait before the retry counts too: a retry is never slept for past the budget
+  // (a `Retry-After` of 3 s under a 2 s timeout fails at once). Strictly less: with no
+  // backoff, the second timeout comes exactly one timeout after the first.
+  Schedule.while(policy, ({ elapsed, duration }) => elapsed + Duration.toMillis(duration) < Duration.toMillis(timeout))
 
 /** Never retry. */
 export const noRetries: Policy<unknown> = Schedule.recurs(0)
