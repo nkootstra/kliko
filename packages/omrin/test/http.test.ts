@@ -177,6 +177,36 @@ describe("an answer Kliko cannot trust is an error, never not found or no pickup
       assert.strictEqual(yield* outcome(when(isLookup, { status: 204 })), "unavailable:false")
     }))
 
+  it.effect("a result page past the size cap is unreadable, never days, even when it is a valid calendar", () =>
+    Effect.gen(function*() {
+      // Home 1's own page, padded past the 2 MiB cap after its last tag: without the cap it would be read as home 1's days.
+      const own = page({ zipCode: "0000ZZ", houseNumber: "1", addition: "" })
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: own })), "answered")
+      const padded = own + `<!-- ${"x".repeat(3 * 1024 * 1024)} -->`
+      assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: padded })), "unavailable:false")
+    }))
+
+  it.effect("a lookup answer past the size cap is unreadable, never found or 'not found'", () =>
+    Effect.gen(function*() {
+      const answer = { id: 1, street: "Teststraat", houseNr: 1, houseNrAddition: null, zipcode: "0000ZZ", city: "TESTDORP" }
+      const find = (body: string) =>
+        Effect.gen(function*() {
+          const { layer } = yield* site(when(isLookup, { status: 200, body, headers: { "content-type": "application/json; charset=utf-8" } }))
+          return yield* Effect.provide(
+            Effect.flatMap(collector, (c) =>
+              Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses).pipe(
+                Effect.map(() => "found"),
+                Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`)),
+                Effect.catchTag("AddressNotFound", () => Effect.succeed("not found"))
+              )),
+            layer
+          )
+        })
+      assert.strictEqual(yield* find(JSON.stringify(answer)), "found")
+      // The same answer with a padded field past the 2 MiB cap: valid JSON, and the Schema would accept it.
+      assert.strictEqual(yield* find(JSON.stringify({ ...answer, pad: "x".repeat(3 * 1024 * 1024) })), "unavailable:false")
+    }))
+
   it.effect("the result page failing", () =>
     Effect.gen(function*() {
       assert.strictEqual(yield* outcome(when(isResult, { status: 502 })), "unavailable:true")
