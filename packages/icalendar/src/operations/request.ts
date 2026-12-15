@@ -9,12 +9,14 @@
  *
  * - The result page: a 200 is a known address, read for the years it links
  *   (`schemas/Page.ts`). The site's answer to an address it does not know is
- *   a redirect to the same page with `command=Default` (December 2026); that,
- *   and only that, is "unknown". Any other status is an upstream error.
+ *   a redirect whose `Location` carries the source's `unknown` marker
+ *   (Borsele: back to the page with `command=Default`; Goes: to its home
+ *   page with `errorGarbageAddress=true`; December 2026); that, and only
+ *   that, is "unknown". Any other status is an upstream error.
  * - A calendar file: only a 200 is an answer, read by `Ics.ts`, which fails
- *   closed. The site answers 200 with an empty calendar for an unknown
- *   address, letter or year alike, so a file is only ever asked for a year
- *   the page links.
+ *   closed. Borsele answers 200 with an empty calendar for an unknown
+ *   address, letter or year alike (Goes redirects to its home page), so a
+ *   file is only ever asked for a year the page links.
  *
  * Transient failures are retried by the policy, as a whole: request and body.
  */

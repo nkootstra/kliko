@@ -54,7 +54,7 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | ICale
     const register = yield* AddressRegister.AddressRegister
     const requester = (source: Sitebox) => makeRequester(client, options, policy, source)
     return ICalendar.of({
-      findAddresses: (source, query) => findAddresses(requester(source), register)(query),
+      findAddresses: (source, query) => findAddresses(source, requester(source), register)(query),
       calendar: (source, query) => calendar(requester(source))(query)
     })
   }

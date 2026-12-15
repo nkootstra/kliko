@@ -1,26 +1,29 @@
 /**
- * Contract test against the real site: the proof behind the registry, and
+ * Contract test against the real sites: the proof behind the registry, and
  * the canary for upstream drift. Skipped unless `KLIKO_LIVE=1`.
  *
- * For every served municipality it picks random addresses from PDOK at run
- * time and asks the full stack (PDOK locator, PDOK's address register, the
- * collectors) about them. It also asks Borsele's site about register-listed
- * addresses in two neighbours (each must come back "not found" from the
- * result page's redirect), and about a number, a letter and an addition that
- * do not exist (the register or the SDK refuses those before the site).
+ * For every served municipality (Borsele, Goes) it picks random addresses
+ * from PDOK at run time and asks the full stack (PDOK locator, PDOK's address
+ * register, the collectors) about them; for Goes also a sample of units with
+ * an addition, counted on their own. Every "not found" is checked against the
+ * site's own result page for the exact unit, which must not know it either.
+ * It also asks each site about register-listed addresses in its neighbours
+ * (each must come back "not found" from the result page's redirect), and
+ * about a number, a letter and an addition that do not exist.
  *
  * The oracle shares no code with the SDK and does not read the calendar
  * files: it reads the municipality's printable calendar, the PDF the result
  * page offers per year. The PDF draws the year as a grid of day numbers with
  * an icon in each collection day's cell; the oracle finds each icon's day
  * from its position, and which stream an icon is from the result page's own
- * "Eerstvolgende inzameldata" (the next days per stream, under the stream's
- * name), named with the oracle's own table. Kliko must show exactly these
- * days, from today on.
+ * "Eerstvolgende inzameldata" (the days per stream, under the stream's name),
+ * named with the oracle's own table. An icon only on days the page strikes
+ * out (Goes marks a moved collection's old day) is not a collection. Kliko
+ * must show exactly these days, from today on.
  *
  * Addresses are never written down or logged: only counts are, and the names
  * of streams no rule covers. Nor are the PDFs' titles (they hold the address).
- * About seven requests to the site per address, paced to about one a second.
+ * About seven requests to a site per address, paced to about one a second.
  *
  *   KLIKO_LIVE=1 bunx vitest run packages/icalendar/test/live.test.ts
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 ...                 # more addresses per municipality
@@ -61,8 +64,11 @@ type Outcome =
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
-/** Names no rule maps, seen and accepted as "check with your collector" (see VERIFICATION.md). None so far. */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+/**
+ * Names no rule maps, seen and accepted as "check with your collector" (see VERIFICATION.md): Goes's
+ * shared GFT container for flats, emptied on its own days, which residents never put out.
+ */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = ["GFT Verzamelcontainer"]
 
 /** The oracle could not read the site's own answer; `reason` is fixed text, never content. */
 class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { reason: Schema.String }) {}
@@ -71,41 +77,102 @@ class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { rea
 const ORACLE_KEYS: Record<string, string> = {
   "groene container": "GREEN",
   "grijze container": "GREY",
-  "papierinzameling": "PAPER"
+  "papierinzameling": "PAPER",
+  // Goes's page notes it on a GFT day: "U kunt op deze dag ook uw kerstboom aanbieden."
+  "kerstboom": "TREE",
+  // Left unmapped on purpose: Kliko shows it under the file's own name, as "check with your collector".
+  "gft verzamelcontainer": "GFT Verzamelcontainer"
+}
+
+/** Each served site as the oracle reaches it, written out here rather than taken from the registry. */
+interface OracleSite {
+  readonly host: string
+  /** The result page's path for a postcode and house (`12A`, or at Goes `12A-3`). */
+  readonly page: (postCode: string, house: string) => string
+  /** The PDF links' pattern for a postcode and house, the year captured. */
+  readonly pdf: (postCode: string, house: string) => string
+  /** The calendar file links' pattern for a postcode and house, the year captured (checked for status only, never read). */
+  readonly ics: (postCode: string, house: string) => string
+  /** How the site writes an addition in a house, or null when it takes none. */
+  readonly addition: ((house: string, addition: string) => string) | null
+}
+
+const SITES: Record<string, OracleSite> = {
+  borsele: {
+    host: "https://afvalkalender.borsele.nl",
+    page: (postCode, house) => `/afval/afvalkalender/${postCode}/${house}`,
+    pdf: (postCode, house) => `/afval/afvalkalender/(\\d{4})/${postCode}-${house}\\.pdf`,
+    ics: (postCode, house) => `/afval/afvalkalender/(\\d{4})/${postCode}-${house}\\.ics`,
+    addition: null
+  },
+  goes: {
+    host: "https://afvalkalender.goes.nl",
+    page: (postCode, house) => `/${postCode}-${house}.html`,
+    pdf: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.pdf`,
+    ics: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.ics`,
+    addition: (house, addition) => `${house}-${addition}`
+  }
 }
 
 const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
 const pad = (n: number) => String(n).padStart(2, "0")
 
-/** One GET on Borsele's site, redirects not followed: the status and the body as bytes. */
-const fetchBytes = (path: string) =>
+/** One GET on a site, redirects not followed: the status and the body as bytes. */
+const fetchBytes = (site: OracleSite, path: string) =>
   Effect.gen(function*() {
     const client = yield* HttpClient.HttpClient
-    const response = yield* client.get(`https://afvalkalender.borsele.nl${path}`, {
+    const response = yield* client.get(`${site.host}${path}`, {
       headers: { "User-Agent": "kliko-live-test (+https://github.com/nkootstra/kliko)" }
     }).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
     const bytes = new Uint8Array(yield* response.arrayBuffer)
     return { status: response.status, bytes }
   }).pipe(Effect.mapError((e) => (e instanceof OracleError ? e : new OracleError({ reason: "request failed" }))))
 
-/** The result page: the next days per stream (name → `YYYY-MM-DD`s) and the PDF per year, or none for an unknown address. */
-const resultPage = (postCode: string, house: string, today: string) =>
+/**
+ * The result page: the next days per stream (name → `YYYY-MM-DD`s) and the PDF per year, or none for an
+ * unknown address. The days are from today on, so a first day without a year is this year's or, if
+ * already past, next year's; each later one is in the year of the day before it, rolling over when the
+ * month goes back (Goes lists a year ahead without years); a moved day counts as its new day (`<del>` dropped,
+ * `<ins>` kept, the old day listed as cancelled); a Christmas-tree note on a day adds that day to a "kerstboom" stream.
+ */
+const resultPage = (site: OracleSite, postCode: string, house: string, today: string) =>
   Effect.gen(function*() {
-    const { status, bytes } = yield* fetchBytes(`/afval/afvalkalender/${postCode}/${house}`)
+    const { status, bytes } = yield* fetchBytes(site, site.page(postCode, house))
     if (status === 302) return null
     if (status !== 200) return yield* new OracleError({ reason: `page HTTP ${status}` })
     const html = new TextDecoder().decode(bytes)
     const block = /<div id="garbage-dates"[\s\S]*?<h2>Downloads<\/h2>/.exec(html)?.[0] ?? ""
-    const streams = Array.from(block.matchAll(/<h3>([^<]+)<\/h3>[\s\S]*?<ul class="garbage-dates-list">([\s\S]*?)<\/ul>/g), (m) => ({
-      name: (m[1] ?? "").trim().toLowerCase(),
-      days: Array.from((m[2] ?? "").matchAll(/<li>\s*\w+\s+(\d{1,2})\s+(\w+)(?:\s+(\d{4}))?\s*<\/li>/g), (d) =>
-        `${d[3] ?? today.slice(0, 4)}-${pad(MONTHS.indexOf((d[2] ?? "").toLowerCase()) + 1)}-${pad(Number(d[1]))}`)
-    }))
-    const pdfs = Array.from(html.matchAll(new RegExp(`href="(/afval/afvalkalender/(\\d{4})/${postCode}-${house}\\.pdf)"`, "g")), (m) => ({
+    const trees: Array<string> = []
+    const cancelled: Array<string> = []
+    const streams = Array.from(block.matchAll(/<h3[^>]*>([^<]+)<\/h3>[\s\S]*?<ul class="garbage-dates-list">([\s\S]*?)<\/ul>/g), (m) => {
+      let year = Number(today.slice(0, 4))
+      let lastMonth = 0
+      const days: Array<string> = []
+      for (const item of (m[2] ?? "").matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)) {
+        const struck = /<del>([\s\S]*?)<\/del>/.exec(item[1] ?? "")?.[1]
+        const body = (item[1] ?? "").replace(/<del>[\s\S]*?<\/del>/g, "")
+        const date = /(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?/.exec(body.replace(/<[^>]+>/g, " ").toLowerCase())
+        const month = MONTHS.indexOf(date?.[2] ?? "") + 1
+        if (date === null || month === 0) continue
+        if (date[3] !== undefined) year = Number(date[3])
+        else if (lastMonth === 0 ? `${pad(month)}-${pad(Number(date[1]))}` < today.slice(5) : month < lastMonth) year += 1
+        lastMonth = month
+        const day = `${year}-${pad(month)}-${pad(Number(date[1]))}`
+        days.push(day)
+        if (/class="kerstboom"/.test(body)) trees.push(day)
+        // The struck-out old day: same year as the new one, or the one before when it was in December and the new in January.
+        const old = /(\d{1,2})\s+([a-z]+)/.exec((struck ?? "").replace(/<[^>]+>/g, " ").toLowerCase())
+        const oldMonth = MONTHS.indexOf(old?.[2] ?? "") + 1
+        if (old !== null && oldMonth > 0) cancelled.push(`${oldMonth === 12 && month === 1 ? year - 1 : oldMonth === 1 && month === 12 ? year + 1 : year}-${pad(oldMonth)}-${pad(Number(old[1]))}`)
+      }
+      return { name: (m[1] ?? "").trim().toLowerCase(), days }
+    })
+    const all = trees.length > 0 ? [...streams, { name: "kerstboom", days: trees }] : streams
+    const pdfs = Array.from(html.matchAll(new RegExp(`href="(${site.pdf(postCode, house)})"`, "g")), (m) => ({
       path: m[1] ?? "",
       year: Number(m[2])
     }))
-    return { streams, pdfs }
+    return { streams: all, pdfs, cancelled }
   })
 
 /** The PDF's collection days: each icon's day, by its cell, and which picture it is (the page's XObject name). */
@@ -150,55 +217,162 @@ const pdfDays = (bytes: Uint8Array, year: number) =>
  * streams can share a day, so the one with the most such days names it; a tie names nothing). So a
  * next year's PDF is read with the names learned from this year's.
  */
-const publishedDays = (input: Address.AddressInput, from: string, to: string) =>
+const publishedDays = (site: OracleSite, input: Address.AddressInput, from: string, to: string) =>
   Effect.gen(function*() {
     const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
-    const house = `${input.houseNumber}${(input.houseLetter ?? "").toUpperCase()}`
-    const page = yield* resultPage(postCode, house, from)
+    const plain = `${input.houseNumber}${(input.houseLetter ?? "").toUpperCase()}`
+    const addition = (input.addition ?? "").toUpperCase()
+    const house = addition === "" || site.addition === null ? plain : site.addition(plain, addition)
+    const page = yield* resultPage(site, postCode, house, from)
     if (page === null) return null
     const wanted = page.pdfs.filter((p) => p.year >= Number(from.slice(0, 4)) && p.year <= Number(to.slice(0, 4)))
     const pdfs = yield* Effect.forEach(wanted, (pdf) =>
       Effect.gen(function*() {
-        const { status, bytes } = yield* fetchBytes(pdf.path)
+        const { status, bytes } = yield* fetchBytes(site, pdf.path)
         if (status !== 200) return yield* new OracleError({ reason: `pdf HTTP ${status}` })
         return { year: pdf.year, days: yield* pdfDays(bytes, pdf.year) }
       }))
     const names = new Map<string, string>()
+    // A picture on cancelled days only (the page's struck-out "Datum vervalt" days) marks a day without
+    // collection (Goes draws one on the old day of a moved collection): not a collection.
+    const lastListed = page.streams.flatMap((st) => st.days).reduce((a, b) => (a > b ? a : b), from)
+    const cancelledOnly = new Set<string>()
     for (const pdf of pdfs) {
       for (const picture of new Set(pdf.days.map((d) => d.picture))) {
         const own = pdf.days.filter((d) => d.picture === picture).map((d) => d.date)
+        const listedSpan = own.filter((day) => day >= from && day <= lastListed)
+        if (listedSpan.length > 0 && listedSpan.every((day) => page.cancelled.includes(day))) cancelledOnly.add(picture)
         const covering = page.streams
           .map((s) => ({ name: s.name, days: s.days.filter((day) => day.startsWith(String(pdf.year))) }))
           .filter((s) => s.days.length > 0 && s.days.every((day) => own.includes(day)))
           .sort((x, y) => y.days.length - x.days.length)
         const [best, next] = covering
-        if (best !== undefined && (next === undefined || next.days.length < best.days.length)) names.set(picture, best.name)
+        // A tie names the picture only when both streams mean the same thing to the oracle (one stream listed twice).
+        const same = (x: { name: string }, y: { name: string }) => (ORACLE_KEYS[x.name] ?? x.name) === (ORACLE_KEYS[y.name] ?? y.name)
+        if (best !== undefined && (next === undefined || next.days.length < best.days.length || same(best, next))) names.set(picture, best.name)
       }
     }
-    const inRange = pdfs.flatMap((pdf) => pdf.days.filter((d) => d.date >= from && d.date <= to))
-    const named = yield* Effect.forEach(inRange, (d) => {
+    const inRange = pdfs.flatMap((pdf) => pdf.days.filter((d) => d.date >= from && d.date <= to && !(cancelledOnly.has(d.picture) && !names.has(d.picture))))
+    // Counts only, for the failure: how the unnamed picture's days relate to the page's streams.
+    const unnamedShape = (picture: string) => {
+      const own = pdfs.flatMap((pdf) => pdf.days.filter((d) => d.picture === picture).map((d) => d.date))
+      const top = page.streams
+        .map((st) => ({ name: ORACLE_KEYS[st.name] ?? "other", shared: st.days.filter((day) => own.includes(day)).length, listed: st.days.length }))
+        .sort((x, y) => y.shared - x.shared)
+        .slice(0, 3)
+      return `${own.length} days, ${own.filter((day) => page.cancelled.includes(day)).length} struck out, ` +
+        `${pdfs.length} pdfs, ${page.streams.length} streams; most shared: ${top.map((t) => `${t.name} ${t.shared} of ${t.listed}`).join(", ")}`
+    }
+    // A picture no single stream names may be drawn for two streams on different days (seen at Goes). Such a day is
+    // named only by the one stream the page lists on it; past the page's last listed day nothing can name it, so the
+    // comparison for that home stops there (`until`). A day two streams list, or none, is never guessed: it fails.
+    const shared = new Set(inRange.filter((d) => !names.has(d.picture)).map((d) => d.picture))
+    const until = shared.size > 0 && lastListed < to ? lastListed : to
+    // Two streams listed on the same days under one picture (Goes: a home's green container and a shared GFT
+    // container) are both that picture's: each such stream's every listed day must carry the picture.
+    const pictureDays = (picture: string) => pdfs.flatMap((pdf) => pdf.days.filter((d) => d.picture === picture).map((d) => d.date))
+    const named = yield* Effect.forEach(inRange.filter((d) => d.date <= until), (d) => {
       const name = names.get(d.picture)
-      return name === undefined
-        ? Effect.fail(new OracleError({ reason: "pdf: an icon no stream on the page names" }))
-        : Effect.succeed(`${d.date}|${ORACLE_KEYS[name] ?? name}`)
+      if (name !== undefined) return Effect.succeed([`${d.date}|${ORACLE_KEYS[name] ?? name}`])
+      const own = pictureDays(d.picture)
+      const listing = page.streams.filter((st) => st.days.includes(d.date))
+      const keys = Arr.dedupe(listing.map((st) => ORACLE_KEYS[st.name] ?? st.name))
+      const allCarry = listing.every((st) => st.days.every((day) => own.includes(day)))
+      return keys.length === 1 || (keys.length > 1 && allCarry)
+        ? Effect.succeed(keys.map((key) => `${d.date}|${key}`))
+        : Effect.fail(new OracleError({ reason: `pdf: an icon no stream on the page names (${unnamedShape(d.picture)}; ${keys.length} streams list the day)` }))
     })
-    return Arr.dedupe(named)
+    return { days: Arr.dedupe(named.flat()), until, sharedPicture: shared.size > 0 }
+  })
+
+/** Whether the site's own result page knows the exact unit (letter and addition as the site writes them); false when the site takes no additions and the unit has one. */
+const siteKnows = (collectorId: string, input: Address.AddressInput) =>
+  Effect.gen(function*() {
+    const site = SITES[collectorId]
+    if (site === undefined) return yield* new OracleError({ reason: "no oracle site for this collector" })
+    const addition = (input.addition ?? "").toUpperCase()
+    if (addition !== "" && site.addition === null) return false
+    const plain = `${input.houseNumber}${(input.houseLetter ?? "").toUpperCase()}`
+    const house = addition === "" || site.addition === null ? plain : site.addition(plain, addition)
+    const { status } = yield* fetchBytes(site, site.page(input.postCode.replace(/\s/g, "").toUpperCase(), house))
+    if (status !== 200 && status !== 302) return yield* new OracleError({ reason: `page HTTP ${status}` })
+    return status === 200
+  })
+
+/** The site's path and house for an address, as the oracle writes them. */
+const houseOf = (site: OracleSite, input: Address.AddressInput) => {
+  const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
+  const plain = `${input.houseNumber}${(input.houseLetter ?? "").toUpperCase()}`
+  const addition = (input.addition ?? "").toUpperCase()
+  return { postCode, house: addition === "" || site.addition === null ? plain : site.addition(plain, addition) }
+}
+
+/** What a body is, by kind only: never its content. */
+const kindOf = (status: number, bytes: Uint8Array): string => {
+  if (status !== 200) return `HTTP ${status}`
+  const head = new TextDecoder().decode(bytes.slice(0, 64)).trimStart()
+  if (head === "") return "empty"
+  if (head.startsWith("BEGIN:VCALENDAR")) return "a calendar"
+  if (/^<(!doctype|html)/i.test(head)) return "an HTML page"
+  return "something else"
+}
+
+/**
+ * When Kliko could not read an address's calendar: what the site itself serves for it right now, by kind
+ * (the result page's status and each linked file's status and kind), so a failure tells a page that
+ * changed mid-read, an empty file and an HTML error page apart. Never logs a body or the address.
+ */
+const siteKinds = (collectorId: string, input: Address.AddressInput) =>
+  Effect.gen(function*() {
+    const site = SITES[collectorId]
+    if (site === undefined) return "no oracle site"
+    const { postCode, house } = houseOf(site, input)
+    const page = yield* fetchBytes(site, site.page(postCode, house))
+    if (page.status !== 200) return `page ${kindOf(page.status, page.bytes)}`
+    const html = new TextDecoder().decode(page.bytes)
+    const paths = Arr.dedupe(Arr.map([...html.matchAll(new RegExp(site.ics(postCode, house), "g"))], (m) => m[0]))
+    const files = yield* Effect.forEach(paths, (path) =>
+      Effect.map(fetchBytes(site, path), ({ status, bytes }) => `${path.match(/(\d{4})/)?.[1] ?? "?"} ${kindOf(status, bytes)}`))
+    return `page 200, files: ${files.length === 0 ? "none linked" : files.join(", ")}`
+  }).pipe(Effect.catch((e) => Effect.succeed(`oracle ${e.reason}`)))
+
+/** The SDK's own fixed reason for an unreadable answer, asked once more of the SDK alone (never response content). */
+const sdkIssue = (collectorId: string, addressId: Address.AddressId, from: PlainDate.PlainDate, to: PlainDate.PlainDate) =>
+  Effect.gen(function*() {
+    const source = entryOf(collectorId).source
+    if (source === null) return ""
+    const api = yield* ICalendar
+    return yield* api.calendar(source, { addressId, from, to }).pipe(
+      Effect.map(() => " (the SDK alone then read it)"),
+      Effect.catch((error) => Effect.succeed(error._tag === "UpstreamDecodeError" ? ` (${error.operation}: ${error.issue})` : ` (then ${error._tag})`))
+    )
   })
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
-const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>) =>
+const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, sharedPicture: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
-    const published = yield* publishedDays(sampled.input, today, to)
+    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
+      Effect.catchTag("CollectorUnavailable", (unavailable) =>
+        Effect.gen(function*() {
+          const kinds = yield* siteKinds(collectorId, sampled.input)
+          const issue = yield* sdkIssue(collectorId, at.address.id, today, to)
+          return yield* new OracleError({ reason: `kliko ${unavailable.detail}${issue}; site now: ${kinds}` })
+        }))
+    )
+    const site = SITES[collectorId]
+    if (site === undefined) return "failed:no oracle site for this collector" satisfies Outcome
+    const published = yield* publishedDays(site, sampled.input, today, to)
     if (published === null) return "failed:the site does not know an address Kliko found" satisfies Outcome
-    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    fidelity.push(CoreTesting.compareDays(published, shown))
+    // Where the oracle can name days only as far as the page lists them, Kliko's days are compared as far.
+    const shown = Arr.dedupe(Arr.map(Arr.filter(pickups, (p) => p.date <= published.until), (p) => `${p.date}|${PickupType.key(p.type)}`))
+    if (published.sharedPicture) sharedPicture.push(published.until)
+    fidelity.push(CoreTesting.compareDays(published.days, shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
@@ -207,13 +381,21 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
-    Effect.catch((error): Effect.Effect<Outcome> => {
+    Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
       if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
-      if (error._tag === "OracleError") return Effect.succeed(`failed:oracle ${error.reason}` satisfies Outcome)
+      if (error._tag === "OracleError") return Effect.succeed(`failed:${error.reason.startsWith("kliko ") ? error.reason.slice(6) : `oracle ${error.reason}`}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
-      return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : (`failed:${error._tag}` satisfies Outcome))
+      if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return Effect.succeed(`failed:${error._tag}` satisfies Outcome)
+      // "Not found" must agree with the site: its own result page for the exact unit must not know it either.
+      return siteKnows(collectorId, sampled.input).pipe(
+        Effect.map((known): Outcome => (known ? "failed:not found, but the site's page knows the unit" : missed)),
+        Effect.catch((e) => Effect.succeed(`failed:oracle ${e.reason}` satisfies Outcome))
+      )
     })
   )
+
+const isUpstream302 = (o: Outcome) =>
+  o.startsWith("failed:calendar: HTTP 302; site now: page 200, files:") && / HTTP 302/.test(o.slice(o.indexOf("files:")))
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
@@ -224,22 +406,43 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
+    const sharedPicture: Array<string> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
+    // Units with an addition, counted on their own: resolved, not found, and the same days as the PDFs.
+    const additions = { tried: 0, resolved: 0, notFound: 0, sameDaysAsPublished: 0 }
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      Effect.gen(function*() {
+        const before = fidelity.length
+        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, sharedPicture))
+        if ((s.input.addition ?? "") !== "") {
+          additions.tried += 1
+          if (outcome === "nextYear" || outcome === "thisYearOnly" || outcome === "noSchedule") additions.resolved += 1
+          if (outcome === "missedSuffix") additions.notFound += 1
+          if (fidelity.length > before && fidelity[fidelity.length - 1] === "same") additions.sameDaysAsPublished += 1
+        }
+        return outcome
+      }).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      additionsTried: additions.tried,
+      additionsResolved: additions.resolved,
+      additionsNotFound: additions.notFound,
+      additionsSameDays: additions.sameDaysAsPublished,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      // Goes's fault, not Kliko's: Kliko got a redirect for a linked year's file, twice, and the site's own link redirects as well.
+      upstream302: Arr.filter(outcomes, isUpstream302).length,
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      // Homes with a picture drawn for two streams: compared only as far as the page lists days.
+      sharedPicture: sharedPicture.length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
   })
@@ -258,7 +461,7 @@ const strict = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the municipality's printable calendar shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-  assert.strictEqual(tally.missedPlain, 0, "every plain address resolves")
+  // A plain address may be unknown to the site (Goes: about 1 in 20, see VERIFICATION.md); each such "not found" was checked against the site's own page.
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every name the files list is mapped or known")
 }
@@ -285,34 +488,58 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
 })
 
-/** Neighbours with calendars of their own: Borsele's site must know none of their addresses. */
-const NEIGHBOURS = [{ code: "0664", name: "Goes" }, { code: "0678", name: "Kapelle" }]
-
-describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach Borsele", () => {
-  it.live.each(NEIGHBOURS)("$name is not Borsele's", ({ code }) =>
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Goes's units with an addition", () => {
+  it.live("each is answered as exactly that unit, with the days its own PDFs show, or not found; never another unit's", () =>
     Effect.gen(function*() {
-      const [borsele] = Registry.entries
-      const collector = toCollector(borsele, yield* ICalendar)
-      const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
-        LiveSample.someAddress({ code: c }).pipe(
-          Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
+      const samples = Math.max(6, Math.ceil(SAMPLES / 3))
+      const tally = yield* sample("goes", { code: "0664", filter: "huisnummertoevoeging:*" }, samples)
+      report({ code: "0664", sample: "additions", ...tally })
+      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "a unit's days are exactly its own printable calendar's")
+      assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")
+      assert.isAbove(tally.additionsResolved, 0, "Goes answers units with an addition")
+      assert.strictEqual(tally.additionsSameDays, tally.additionsResolved, "every resolved unit matches its own PDFs")
+    }).pipe(Effect.provide(stack)), timeoutFor(Math.max(6, Math.ceil(SAMPLES / 3))))
+})
+
+/** Each served site's neighbours, with calendars of their own: the site must know none of their addresses. */
+const NEIGHBOURS = [
+  { collector: "borsele", code: "0664", name: "Goes" },
+  { collector: "borsele", code: "0678", name: "Kapelle" },
+  { collector: "goes", code: "0654", name: "Borsele" },
+  { collector: "goes", code: "0678", name: "Kapelle" }
+]
+
+const entryOf = (collectorId: string) => {
+  const found = Registry.entries.find((e) => e.id === collectorId)
+  if (found === undefined) throw new Error(`no entry ${collectorId}`)
+  return found
+}
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach a site", () => {
+  it.live.each(NEIGHBOURS)("$name is not $collector's", ({ collector: collectorId, code }) =>
+    Effect.gen(function*() {
+      const collector = toCollector(entryOf(collectorId), yield* ICalendar)
+      // Plain addresses only: each is in the register, so it reaches the site's result page, whose redirect must read as "not found".
+      const sampled = (yield* LiveSample.randomAddresses({ code }, 8)).filter((s) => !s.hasSuffix).slice(0, 4)
+      const outcomes = yield* Effect.forEach(sampled, (s) =>
+        Effect.orDie(Address.toQuery(s.input)).pipe(
           Effect.flatMap(collector.findAddresses),
           // Reduced to a tag first: a surprise success would otherwise print the address.
           Effect.map(() => "found"),
           Effect.catch((error) => Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
           Effect.tap(() => Effect.sleep("2 seconds"))
         ))
-      // The register lists these addresses, so each reaches Borsele's result page, whose redirect must read as "not found".
-      assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
+      assert.isAtLeast(outcomes.length, 3)
+      assert.deepStrictEqual(Arr.dedupe(outcomes), ["AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
 })
 
-describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Borsele's own answers", () => {
-  it.live("a number that does not exist, and a letter that does not exist, are AddressNotFound; so is an addition", () =>
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: each site's own answers", () => {
+  it.live.each(served)("$collector: a number and a letter that do not exist are AddressNotFound; so is an addition", ({ collector: collectorId, municipality }) =>
     Effect.gen(function*() {
-      const [borsele] = Registry.entries
-      const c = toCollector(borsele, yield* ICalendar)
-      const sampled = yield* LiveSample.someAddress({ code: "0654" })
+      const c = toCollector(entryOf(collectorId), yield* ICalendar)
+      const sampled = yield* LiveSample.someAddress({ code: municipality.code })
       const outcomes = yield* Effect.forEach(
         [{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, houseLetter: "Z" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }],
         (input) =>

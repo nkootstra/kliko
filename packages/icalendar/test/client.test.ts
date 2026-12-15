@@ -21,6 +21,7 @@ const id = (value: string) => Address.AddressId.make(value)
 const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
 const entry = (collectorId: string) => Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === collectorId))
 const borsele = Effect.map(Effect.service(ICalendar), (api) => toCollector(entry("borsele"), api))
+const goes = Effect.map(Effect.service(ICalendar), (api) => toCollector(entry("goes"), api))
 const flat = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly dates: ReadonlyArray<string> }>) =>
   Arr.map(schedules, (s) => ({ type: PickupType.key(s.type), dates: Arr.map(s.dates, String) }))
 
@@ -43,7 +44,7 @@ describe("findAddresses", () => {
     Effect.gen(function*() {
       const [address] = yield* (yield* borsele).findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
       assert.deepStrictEqual(address, {
-        id: id("0000ZZ:1:"),
+        id: id("0000ZZ:1::"),
         street: "Teststraat",
         houseNumber: "1",
         houseLetter: null,
@@ -57,7 +58,7 @@ describe("findAddresses", () => {
     Effect.gen(function*() {
       const c = yield* borsele
       const [lettered] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
-      assert.deepStrictEqual([lettered.id, lettered.houseLetter], ["0000ZZ:2:A", "A"])
+      assert.deepStrictEqual([lettered.id, lettered.houseLetter], ["0000ZZ:2:A:", "A"])
       // 9: not in the register. 2: in the register, but the site doesn't know it (only 2A). 2B, 1A: not in the register.
       for (const input of [{ houseNumber: 9 }, { houseNumber: 2 }, { houseNumber: 2, houseLetter: "B" }, { houseNumber: 1, houseLetter: "A" }]) {
         const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
@@ -100,7 +101,7 @@ describe("findAddresses", () => {
 describe("schedules", () => {
   it.effect("lists 2026's rest and 2027 for a home with both, each type once, put-out rule attached", () =>
     Effect.gen(function*() {
-      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1:"), ...range("2026-12-14", "2027-01-31") })
+      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-14", "2027-01-31") })
       const year = (y: number) => Testing.yearOf(y)
       const want = (summary: string) =>
         Arr.sort(
@@ -121,7 +122,7 @@ describe("schedules", () => {
     Effect.gen(function*() {
       const { layer, asked } = yield* counted()
       const c = yield* borsele.pipe(Effect.provide(layer))
-      const schedules = yield* c.schedules({ addressId: id("0000ZZ:3:"), ...range("2026-12-14", "2027-12-31") })
+      const schedules = yield* c.schedules({ addressId: id("0000ZZ:3::"), ...range("2026-12-14", "2027-12-31") })
       assert.isTrue(Arr.every(schedules, (s) => Arr.every(s.dates, (d) => d >= "2027-01-01")))
       assert.isAbove(schedules.length, 0)
       assert.deepStrictEqual(yield* asked, ["/afval/afvalkalender/0000ZZ/3", "/afval/afvalkalender/2027/0000ZZ-3.ics"])
@@ -129,7 +130,7 @@ describe("schedules", () => {
 
   it.effect("stops where the published years stop: nothing after the last year the page links", () =>
     Effect.gen(function*() {
-      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1:"), ...range("2027-12-01", "2028-12-31") })
+      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1::"), ...range("2027-12-01", "2028-12-31") })
       const last = Arr.reduce(Arr.flatMap(schedules, (s) => s.dates), "", (a, b) => (b > a ? b : a))
       assert.isTrue(last >= "2027-12-01" && last <= "2027-12-31", last)
     }).pipe(Effect.provide(ICalendar.layerTest())))
@@ -138,7 +139,7 @@ describe("schedules", () => {
     Effect.gen(function*() {
       const { layer, asked } = yield* counted()
       const c = yield* borsele.pipe(Effect.provide(layer))
-      assert.deepStrictEqual(yield* c.schedules({ addressId: id("0000ZZ:1:"), ...range("2025-01-01", "2025-12-31") }), [])
+      assert.deepStrictEqual(yield* c.schedules({ addressId: id("0000ZZ:1::"), ...range("2025-01-01", "2025-12-31") }), [])
       assert.deepStrictEqual(yield* asked, ["/afval/afvalkalender/0000ZZ/1"])
     }))
 
@@ -156,10 +157,88 @@ describe("schedules", () => {
           ? Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)))
           : Testing.respond({ ...Testing.defaultSite, homes: { "0000ZZ/1": { "2027": [] } } })(request, url))
       const layer = ICalendar.layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)), Layer.provide(Testing.fakeRegister()))
-      const schedules = yield* Effect.flatMap(borsele, (c) => c.schedules({ addressId: id("0000ZZ:1:"), ...range("2027-01-01", "2027-12-31") })).pipe(
+      const schedules = yield* Effect.flatMap(borsele, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...range("2027-01-01", "2027-12-31") })).pipe(
         Effect.provide(layer)
       )
       assert.deepStrictEqual(flat(schedules), [{ type: "GREY", dates: ["2027-01-11"] }])
+    }))
+})
+
+describe("Goes", () => {
+  it.effect("finds a unit with an addition as Goes knows it (4A-2), and never answers it with another unit", () =>
+    Effect.gen(function*() {
+      const { layer, asked } = yield* counted()
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      assert.deepStrictEqual([unit.id, unit.houseLetter, unit.addition], ["0000ZZ:4:A:2", "A", "2"])
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+      // 4: in the register, unknown to Goes (its redirect to errorGarbageAddress). 4A: not in the register. 2A: unknown to Goes.
+      for (const input of [{ houseNumber: 4 }, { houseNumber: 4, houseLetter: "A" }, { houseNumber: 2, houseLetter: "A" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+        assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
+      }
+      // Only the unit itself was ever asked for: 4A-2, then 4 and 2A on their own behalf; 4A is not in the register.
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html", "/0000ZZ-4.html", "/0000ZZ-2A.html"])
+    }))
+
+  it.effect("a unit Goes does not know is not found, never answered with its bare number's days, and the bare number is not asked", () =>
+    Effect.gen(function*() {
+      // Goes knows 1 but not 1-1 (here: the register lists 4A-2; Goes knows 1 and 4, not 4A-2).
+      const site = { ...Testing.defaultSite, goes: { "0000ZZ/4": Testing.defaultSite.goes["0000ZZ/1"] ?? {} } }
+      const { layer, asked } = yield* counted(site)
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
+      assert.strictEqual(error._tag, "AddressNotFound")
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+    }))
+
+  it.effect("a page that links another unit's files, not this unit's, is never this unit's calendar", () =>
+    Effect.gen(function*() {
+      // Goes's page for 4A-2 that links only 4's files.
+      const client = HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response(Testing.goesPage("0000ZZ", "4", ["2026", "2027"]), { status: 200 }))))
+      const register = yield* CoreTesting.makeRegister(Testing.defaultSite.register)
+      const layer = ICalendar.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(Layer.succeed(AddressRegister.AddressRegister, register))
+      )
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+    }))
+
+  it.effect("lists the Christmas tree as its own collection, and puts the containers out from 22.00 the evening before", () =>
+    Effect.gen(function*() {
+      const c = yield* goes
+      const schedules = yield* c.schedules({ addressId: id("0000ZZ:4:A:2"), ...range("2027-01-01", "2027-01-31") })
+      assert.deepStrictEqual(flat(schedules), [
+        { type: "GREEN", dates: ["2027-01-11", "2027-01-25"] },
+        { type: "GREY", dates: ["2027-01-04", "2027-01-18"] },
+        { type: "PAPER", dates: ["2027-01-05"] },
+        { type: "TREE", dates: ["2027-01-25"] }
+      ])
+      const green = schedules[0]
+      assert.deepStrictEqual([green?.putOut?.from, green?.putOut?.earliest], ["EveningBefore", "22:00"])
+      assert.isUndefined(schedules[3]?.putOut)
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect.each([
+    "/maintenance",
+    "/onderhoud?errorGarbageAddress=true",
+    "/?next=/&errorGarbageAddress=false",
+    "https://elsewhere.example/?errorGarbageAddress=true"
+  ])("a Goes page that redirects to %s is an error, never 'not found'", (location) =>
+    Effect.gen(function*() {
+      const client = HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("", { status: 302, headers: { location } }))))
+      const register = yield* CoreTesting.makeRegister(Testing.defaultSite.register)
+      const layer = ICalendar.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(Layer.succeed(AddressRegister.AddressRegister, register))
+      )
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
     }))
 })
 
@@ -179,15 +258,15 @@ describe("toSchedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per entry: Borsele serves 0654; Goes and Edam-Volendam are left out with a reason and refuse if asked", () =>
+  it.effect("one per entry: Borsele serves 0654, Goes 0664; Edam-Volendam is left out with a reason and refuses if asked", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(
         Arr.map(all, (c) => [c.id, Arr.map(c.coverage.served, (m) => m.code), Arr.map(c.coverage.excluded, (x) => x.municipality.code)]),
-        [["borsele", ["0654"], []], ["goes", [], ["0664"]], ["edamvolendam", [], ["0385"]]]
+        [["borsele", ["0654"], []], ["goes", ["0664"], []], ["edamvolendam", [], ["0385"]]]
       )
-      const goes = Option.getOrThrow(Arr.findFirst(all, (c) => c.id === "goes"))
-      const error = yield* Effect.flip(goes.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
+      const edam = Option.getOrThrow(Arr.findFirst(all, (c) => c.id === "edamvolendam"))
+      const error = yield* Effect.flip(edam.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
       assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", false])
     }).pipe(Effect.provide(ICalendar.layerTest())))
 

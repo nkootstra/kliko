@@ -25,7 +25,7 @@ const schedules = (addressId: string) =>
     }))
 
 /** The calendar's outcome as text, and what was sent. */
-const outcome = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = Retry.noRetries, addressId = "0000ZZ:1:") =>
+const outcome = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = Retry.noRetries, addressId = "0000ZZ:1::") =>
   Effect.gen(function*() {
     const { layer, seen } = yield* scripted(replies, policy)
     const result = yield* schedules(addressId).pipe(
@@ -77,7 +77,7 @@ describe("requests", () => {
 
   it.effect("write the letter after the number, as the site's own links do", () =>
     Effect.gen(function*() {
-      const { seen } = yield* outcome([site], Retry.noRetries, "0000ZZ:2:A")
+      const { seen } = yield* outcome([site], Retry.noRetries, "0000ZZ:2:A:")
       assert.deepStrictEqual(seen.map((s) => s.url.replace("https://afvalkalender.borsele.nl", "")), [
         "/afval/afvalkalender/0000ZZ/2A",
         "/afval/afvalkalender/2026/0000ZZ-2A.ics",
@@ -94,7 +94,7 @@ describe("requests", () => {
 
   it.effect("refuse an address id the SDK did not build, without asking", () =>
     Effect.gen(function*() {
-      for (const id of ["0000ZZ:1", "0000ZZ:4:A:2", "0000ZZ:1:a", "../0000ZZ:1:"]) {
+      for (const id of ["0000ZZ:1", "0000ZZ:1:", "0000ZZ:4:A:2:1", "0000ZZ:1:a:", "0000ZZ:1::a", "../0000ZZ:1::"]) {
         const { layer, seen } = yield* scripted([site])
         const exit = yield* Effect.exit(schedules(id).pipe(Effect.provide(layer)))
         assert.isTrue(exit._tag === "Failure", id)
@@ -106,7 +106,7 @@ describe("requests", () => {
 describe("the result page", () => {
   it.effect("a 200 that links the address's files is a known address; the site's redirect is an unknown one", () =>
     Effect.gen(function*() {
-      assert.strictEqual((yield* lookup([page(["2026", "2027"])])).result, "found 0000ZZ:1:")
+      assert.strictEqual((yield* lookup([page(["2026", "2027"])])).result, "found 0000ZZ:1::")
       const unknown = { text: "Found", status: 302, headers: { location: "/afval/afvalkalender/0000ZZ/1?module=GemeenteGarbage&command=Default" } }
       assert.strictEqual((yield* lookup([unknown])).result, "not found")
     }))

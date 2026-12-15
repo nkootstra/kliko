@@ -1,11 +1,15 @@
 /**
- * An in-memory Borsele calendar site (Sitebox) and address register, for tests.
+ * In-memory Borsele and Goes calendar sites (Sitebox) and an address register, for tests.
  *
  * The site answers like the live one (December 2026): the result page for a
  * known address is a 200 linking a PDF and a calendar file per published
  * year; for an address it does not know, a 302 back to the page with
  * `command=Default`. A calendar file is a 200 for any address and year, empty
- * when the site has nothing for it. The register lists the addresses under
+ * when the site has nothing for it. Goes's differs where the live one does:
+ * pages at `/{postcode}-{house}.html` and files at `/{year}/{postcode}-{house}.ics`,
+ * an addition after a hyphen (`4A-2`), an unknown address redirected to
+ * `/?errorGarbageAddress=true`, and a file it has nothing for redirected to
+ * its home page. The register lists the addresses under
  * each postcode, as PDOK does. Every address is on the fake postcode `0000ZZ`
  * (real postcodes start at 1000), in Teststraat, Testdorp.
  */
@@ -22,6 +26,9 @@ import * as Record from "effect/Record"
 /** Borsele's calendar site. */
 export const HOST = "https://afvalkalender.borsele.nl"
 
+/** Goes's calendar site. */
+export const GOES_HOST = "https://afvalkalender.goes.nl"
+
 /** One collection: a `YYYY-MM-DD` day and the name the file gives it. */
 export interface FakeEntry {
   readonly date: string
@@ -31,6 +38,8 @@ export interface FakeEntry {
 export interface FakeSite {
   /** What the site knows, by `postcode/house` (`0000ZZ/2A`), then by year: that year's collections. */
   readonly homes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
+  /** What Goes's site knows, the same way (`0000ZZ/4A-2`). */
+  readonly goes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
   /** What the register lists, by postcode. */
   readonly register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>
 }
@@ -59,16 +68,29 @@ export const yearOf = (year: number): ReadonlyArray<FakeEntry> => {
 export const published = (...years: ReadonlyArray<number>): Readonly<Record<string, ReadonlyArray<FakeEntry>>> =>
   Record.fromEntries(Arr.map(years, (year) => [String(year), yearOf(year)] as const))
 
+/** A Goes-style home's year: a Borsele-style year, with the Christmas tree on the second GFT day. */
+export const goesYearOf = (year: number): ReadonlyArray<FakeEntry> => {
+  const days = yearOf(year)
+  const tree = Arr.filter(days, (e) => e.summary === "Groene container")[1]
+  return tree === undefined ? days : [...days, { date: tree.date, summary: "Kerstboom" }]
+}
+
 /**
- * The default: Teststraat 1 and 2A have 2026 and 2027; 3 is a new home with
- * only 2027. Teststraat 2 and 4 are in the register but the site does not
- * know them; 4A-2 has an addition.
+ * The default: at Borsele, Teststraat 1 and 2A have 2026 and 2027; 3 is a
+ * new home with only 2027. Teststraat 2 and 4 are in the register but
+ * Borsele's site does not know them; 4A-2 has an addition. At Goes,
+ * Teststraat 1 and 4A-2 have 2026 and 2027 (with the Christmas tree); Goes
+ * does not know the others.
  */
 export const defaultSite: FakeSite = {
   homes: {
     "0000ZZ/1": published(2026, 2027),
     "0000ZZ/2A": published(2026, 2027),
     "0000ZZ/3": published(2027)
+  },
+  goes: {
+    "0000ZZ/1": { "2026": goesYearOf(2026), "2027": goesYearOf(2027) },
+    "0000ZZ/4A-2": { "2026": goesYearOf(2026), "2027": goesYearOf(2027) }
   },
   register: { "0000ZZ": CoreTesting.testAddresses }
 }
@@ -97,6 +119,17 @@ export const render = (year: string, list: ReadonlyArray<FakeEntry>): string =>
     ""
   ].join("\r\n")
 
+/** The result page's downloads for an address, as Goes's lists them. */
+export const goesPage = (postCode: string, house: string, years: ReadonlyArray<string>): string =>
+  [
+    "<html><body><main><h2>Eerstvolgende inzameldata</h2><h2>Downloads</h2>",
+    ...Arr.map(years, (year) =>
+      `<h3>Afvalkalender ${year}</h3>` +
+      `<p><a href="/${year}/${postCode}-${house}.pdf" class="file-pdf">Persoonlijke afvalkalender ${year}</a></p>` +
+      `<p><a href="/${year}/${postCode}-${house}.ics" class="file-ical">Persoonlijke afvalkalender ${year}</a></p>`),
+    "</main></body></html>"
+  ].join("\n")
+
 /** The result page's downloads for an address, as Borsele's lists them. */
 export const page = (postCode: string, house: string, years: ReadonlyArray<string>): string =>
   [
@@ -114,9 +147,36 @@ const response = (request: HttpClientRequest.HttpClientRequest, status: number, 
 const PAGE = /^\/afval\/afvalkalender\/(\d{4}[A-Z]{2})\/(\d+[A-Z]?)$/
 const ICS = /^\/afval\/afvalkalender\/(\d{4})\/(\d{4}[A-Z]{2})-(\d+[A-Z]?)\.ics$/
 
-/** Answers like the live site; anything else is a plain 404. */
+const GOES_PAGE = /^\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-[A-Z0-9]+)?)\.html$/
+const GOES_ICS = /^\/(\d{4})\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-[A-Z0-9]+)?)\.ics$/
+
+const html = { "content-type": "text/html; charset=UTF-8" }
+
+/** Answers like Goes's live site. */
+const respondGoes = (fake: FakeSite, request: HttpClientRequest.HttpClientRequest, url: URL) => {
+  const asPage = GOES_PAGE.exec(url.pathname)
+  if (asPage !== null) {
+    const [, postCode = "", house = ""] = asPage
+    return Option.match(Record.get(fake.goes, `${postCode}/${house}`), {
+      onNone: () => response(request, 302, "Found", { location: "/?errorGarbageAddress=true", ...html }),
+      onSome: (years) => response(request, 200, goesPage(postCode, house, Record.keys(years)), html)
+    })
+  }
+  const asIcs = GOES_ICS.exec(url.pathname)
+  if (asIcs !== null) {
+    const [, year = "", postCode = "", house = ""] = asIcs
+    return Option.match(Option.flatMap(Record.get(fake.goes, `${postCode}/${house}`), (years) => Record.get(years, year)), {
+      onNone: () => response(request, 302, "Found", { location: `${GOES_HOST}/`, ...html }),
+      onSome: (list) => response(request, 200, render(year, list), { "content-type": "text/calendar;charset=UTF-8" })
+    })
+  }
+  return response(request, 404, "Not Found")
+}
+
+/** Answers like the live sites; anything else is a plain 404. */
 export const respond = (fake: FakeSite) => (request: HttpClientRequest.HttpClientRequest, url: URL) =>
   Effect.sync(() => {
+    if (url.origin === GOES_HOST) return respondGoes(fake, request, url)
     if (url.origin !== HOST) return response(request, 404, "Not Found")
     const asPage = PAGE.exec(url.pathname)
     if (asPage !== null) {

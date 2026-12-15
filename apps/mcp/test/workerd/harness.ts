@@ -188,7 +188,7 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
   platform(
-    "iCalendar (Borsele)",
+    "iCalendar (Borsele, Goes)",
     ICalendar.collectors,
     ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   )
