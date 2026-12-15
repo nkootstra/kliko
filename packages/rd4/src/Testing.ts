@@ -28,6 +28,8 @@ export interface FakeEntry {
 /** One address: its published calendar years. A year missing here is "not published". */
 export interface FakeAddress {
   readonly years: Readonly<Record<string, ReadonlyArray<FakeEntry>>>
+  /** The first year Rd4 knows the address (a home built since): earlier years answer "no such address". */
+  readonly knownFrom?: number
 }
 
 /** Addresses by `postcode:number:extension`, the extension being the letter and addition together (`A2`). */
@@ -102,7 +104,8 @@ const wasteCalendar = (rd4: FakeRd4, request: HttpClientRequest.HttpClientReques
     })
   }
   const key = `${postCode}:${param(url, "house_number")}:${param(url, "house_number_extension").toUpperCase()}`
-  return Option.match(Record.get(rd4, key), {
+  const known = Option.filter(Record.get(rd4, key), (found) => Number(param(url, "year")) >= (found.knownFrom ?? 0))
+  return Option.match(known, {
     onNone: () => refusal(request, `${NO_ADDRESS} voor de ingevulde gegevens.`),
     onSome: (found) =>
       Option.match(Record.get(found.years, param(url, "year")), {

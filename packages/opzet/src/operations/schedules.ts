@@ -14,9 +14,11 @@
  * 3. Each entry is joined with its stream and mapped to a `PickupType`. An
  *    entry whose stream is missing is kept as `Unknown`, never guessed.
  * 4. Only days inside the range remain, grouped by type and sorted.
- * 5. A stream the registry lists as not dated yet (`undated`), with no day in
- *    any year fetched, is returned as unresolved (`not_published`): the
- *    collection exists, its days are not published.
+ * 5. A stream the registry lists as not dated yet (`undated`), with no day
+ *    from 1 January of the current year in any year fetched, is returned as
+ *    unresolved (`not_published`): the collection exists, its days are not
+ *    published. Last year's days (fetched in January and February, for the
+ *    Calendar's look-back) do not date it.
  *
  * A year upstream has not published is `[]`: it adds nothing, and nothing is
  * extrapolated. So the last date returned is the last date published, which
@@ -66,7 +68,13 @@ export const toSchedules = (
   range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
   icons: OpzetPickupType.IconMapping,
   titles: ReadonlyArray<OpzetPickupType.TitleRule> = [],
-  undated: ReadonlyArray<string> = []
+  undated: ReadonlyArray<string> = [],
+  /**
+   * The first day whose entries count as dating an `undated` stream: 1 January of the current year.
+   * The schedule window reaches back into last year from January to early March (the Calendar's
+   * look-back), and a stream dated last year but not this year is still not dated.
+   */
+  since?: PlainDate.PlainDate
 ): ReadonlyArray<PickupSchedule> => {
   // None: a stream the registry says is not a collection (a repair café); its days are left out.
   const typeOf = (streamId: number): Option.Option<PickupType.PickupType> =>
@@ -83,8 +91,9 @@ export const toSchedules = (
     type: Arr.headNonEmpty(group).type,
     dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
   }))
-  // Listed, not dated yet: no day in any year fetched (not only the range) for any stream of its type.
-  const datedTypes = Arr.map(Arr.getSomes(Arr.map(entries, (entry) => typeOf(entry.streamId))), PickupType.key)
+  // Listed, not dated yet: no day from `since` in any year fetched (not only the range) for any stream of its type.
+  const current = since === undefined ? entries : Arr.filter(entries, (entry) => entry.date >= since)
+  const datedTypes = Arr.map(Arr.getSomes(Arr.map(current, (entry) => typeOf(entry.streamId))), PickupType.key)
   const notYet = Arr.filter(streams, (stream) => Arr.contains(undated, (stream.icon ?? "").trim().toLowerCase()))
   const unresolved = Arr.getSomes(Arr.map(notYet, (stream) => OpzetPickupType.fromStream(stream, icons, titles)))
   const pending = Arr.dedupeWith(
@@ -134,5 +143,6 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
       )
     }
-    return toSchedules(streams, entries, query, target.icons, target.titles, target.undated)
+    const since = PlainDate.PlainDate.make(`${PlainDate.toParts(yield* PlainDate.today()).year}-01-01`)
+    return toSchedules(streams, entries, query, target.icons, target.titles, target.undated, since)
   })
