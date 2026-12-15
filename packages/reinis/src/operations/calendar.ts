@@ -23,7 +23,10 @@
  * (`publishedThrough`) when a range runs past it. Its page shows the days
  * after it as "nog niet gepubliceerd". The SDK drops every day after the
  * earliest `publishedThrough` of the answers it read, so `knownUntil` in the
- * core stops at the last published day; a coming year with no published day
+ * core stops at the last published day. Reinis leaves the field out of some
+ * answers; when none of them carries it, the SDK shows days only through
+ * 31 December of the last year with December days in the coming year
+ * ({@link lastDecember}), never the route's endless repeats; a coming year with no published day
  * left is {@link NO_DATA} too. Parts of the range outside the coming year are
  * read in further requests of at most 366 days each.
  *
@@ -62,6 +65,22 @@ export const piecesOf = (range: Range): ReadonlyArray<Range> =>
 
 const byDate = Order.mapInput(PlainDate.Order, (event: Event) => event.date)
 
+/** The earliest `publishedThrough` among the answers, if any carries one. */
+export const earliestPublishedThrough = (chunks: ReadonlyArray<Chunk>): Option.Option<PlainDate.PlainDate> =>
+  Arr.head(Arr.sort(Arr.getSomes(Arr.map(chunks, (chunk) => chunk.publishedThrough)), PlainDate.Order))
+
+/**
+ * The last day to show when no answer says where Reinis's calendar ends:
+ * 31 December of the last year with December days in the coming year's
+ * answer, as DeAfvalApp and Afvalinfolijn do, never every day the route
+ * projects. Without any December day, the end of the coming year.
+ */
+export const lastDecember = (events: ReadonlyArray<Event>, end: PlainDate.PlainDate): PlainDate.PlainDate =>
+  Option.match(
+    Arr.last(Arr.sort(Arr.filter(Arr.map(events, (e) => e.date), (d) => PlainDate.toParts(d).month === 12), PlainDate.Order)),
+    { onNone: () => end, onSome: (d) => PlainDate.PlainDate.make(`${PlainDate.toParts(d).year}-12-31`) }
+  )
+
 /**
  * Reinis's events for an address between two dates (inclusive), each day and
  * stream once, in date order, up to the last day Reinis has published.
@@ -94,12 +113,8 @@ export const calendar = (sessions: Sessions) =>
     const after = query.to > coming.to ? piecesOf({ from: Arr.max([query.from, PlainDate.addDays(coming.to, 1)], PlainDate.Order), to: query.to }) : []
     const others = yield* Effect.forEach([...before, ...after], read)
     const chunks: ReadonlyArray<Chunk> = [year, ...others]
-    const horizon = Arr.reduce(chunks, Option.none<PlainDate.PlainDate>(), (earliest, chunk) =>
-      Option.match(chunk.publishedThrough, {
-        onNone: () => earliest,
-        onSome: (day) => Option.some(Option.match(earliest, { onNone: () => day, onSome: (e) => (e < day ? e : day) }))
-      }))
-    const published = (event: Event) => Option.match(horizon, { onNone: () => true, onSome: (last) => event.date <= last })
+    const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => lastDecember(year.events, coming.to))
+    const published = (event: Event) => event.date <= horizon
     if (!Arr.some(year.events, published)) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: NO_DATA })
     }
