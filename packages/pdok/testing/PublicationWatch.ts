@@ -58,6 +58,14 @@ export const tally = (judgements: ReadonlyArray<Judgement>, failed: ReadonlyArra
   failed
 })
 
+/**
+ * Counts judged only beside a control: when the control (homes the collector
+ * must know, asked in the same run) is not "not yet", no home of the watch is
+ * judged either, so the watch is "due" or "could not judge", never "not yet".
+ */
+export const controlled = (counts: Counts, control: Counts): Counts =>
+  verdict(control) === "notYet" ? counts : { ...counts, notYet: 0, unjudged: counts.unjudged + counts.notYet }
+
 /** An error reduced to its tag: a request or response in it could print the address. */
 export const tagOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"

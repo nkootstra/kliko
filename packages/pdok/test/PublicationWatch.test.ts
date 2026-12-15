@@ -63,6 +63,25 @@ describe("PublicationWatch.verdict", () => {
   })
 })
 
+describe("PublicationWatch.controlled", () => {
+  const watch = counts({ asked: 4, notYet: 3, unjudged: 1 })
+
+  it("keeps the counts when the control was judged", () => {
+    assert.deepStrictEqual(PublicationWatch.controlled(watch, counts({ asked: 2, notYet: 1, unjudged: 1 })), watch)
+  })
+
+  it("judges no home when the control could not be judged, or failed", () => {
+    const none = counts({ asked: 4, unjudged: 4 })
+    assert.deepStrictEqual(PublicationWatch.controlled(watch, counts({ asked: 2, unjudged: 2 })), none)
+    assert.deepStrictEqual(PublicationWatch.controlled(watch, counts({ asked: 2, notYet: 2, failed: ["ProbeFailed"] })), none)
+    assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(watch, counts({}))), "unjudged")
+  })
+
+  it("is still due when a home shows it published, control or not", () => {
+    assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(counts({ asked: 4, published: 1, notYet: 3 }), counts({}))), "due")
+  })
+})
+
 describe("PublicationWatch.probe", () => {
   it.effect("counts each home's judgement", () =>
     Effect.gen(function*() {
