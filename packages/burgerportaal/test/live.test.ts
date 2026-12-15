@@ -11,8 +11,9 @@
  * (`./oracle.ts`, sharing no code with the SDK), from the collector's first
  * day there. A unit Kliko cannot find is checked on the portal too: the portal
  * must not find it either. An admission adds its organisation's row to
- * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and,
- * optionally, to `NEIGHBOURS`; nothing else here.
+ * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and to
+ * `NEIGHBOURS` (required: at least one municipality it does not collect for,
+ * whose addresses must be not found or placed elsewhere); nothing else here.
  *
  * Addresses, ids, tokens, session cookies and responses are never written
  * down or logged: only counts are, and the names of streams no rule covers.
@@ -33,6 +34,7 @@ import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import { Burgerportaal, collectors, Registry, toCollector } from "../src/index.ts"
+import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -218,8 +220,11 @@ const STRATA = [
   { name: "units with a letter and an addition", filter: "huisletter:[* TO *] AND huisnummertoevoeging:[* TO *]" }
 ]
 
-/** Neighbours this organisation does not collect for: its API must not answer for their addresses. */
-const NEIGHBOURS: Record<string, ReadonlyArray<{ readonly code: string; readonly name: string }>> = {}
+/**
+ * Neighbours this organisation does not collect for: its API must not answer for their addresses.
+ * Required: every organisation that serves a municipality names at least one, or the live test fails.
+ */
+const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {}
 const neighbours = Arr.flatMap(served, ({ collector }) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n })))
 
 describe.skipIf(!LIVE)("live", () => {
@@ -228,6 +233,10 @@ describe.skipIf(!LIVE)("live", () => {
       Effect.gen(function*() {
         assert.isTrue((yield* Burgerportaal).configured, "BURGERPORTAAL_API_KEY is set")
       }))
+
+    it("every organisation that serves a municipality names its neighbours", () => {
+      assert.deepStrictEqual(missingNeighbours(Arr.map(served, (s) => s.collector), NEIGHBOURS), [])
+    })
 
     it.effect.each(served)("$collector: $municipality.name", (target) =>
       Effect.gen(function*() {
@@ -261,11 +270,12 @@ describe.skipIf(!LIVE)("live", () => {
             Effect.flatMap(collector.findAddresses),
             // Reduced to a tag first: a surprise success would otherwise print the address.
             Effect.map(() => "found"),
-            Effect.catch((error) => Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
+            // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
+            Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
             Effect.tap(() => Effect.sleep("2 seconds"))
           ))
-        report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
-        assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
+        report({ code, stratum: "neighbour", refused: Arr.filter(outcomes, (o) => o === "refused").length, tried: outcomes.length })
+        assert.deepStrictEqual(outcomes, ["refused", "refused", "refused", "refused"])
       }), 90_000)
 
     it.effect("a house number that does not exist, and a unit that does not exist, are AddressNotFound", () =>
