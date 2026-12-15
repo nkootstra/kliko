@@ -180,7 +180,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
 | Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
-| Wijk bij Duurstede | 0352 | prezero | 2027 not published. |
+| Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (from 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
 | Venray | 0984 | venray | 2027 not published. |
 | Waalre | 0866 | waalre | 2027 not published. |
