@@ -3,7 +3,7 @@
  * which Kliko never keeps (the owner's condition): each call looks the unit up
  * again by postcode and number, takes exactly the row the address id names,
  * and asks for its calendar. One answer holds every day BurgerPortaal has
- * published, from the first of the current month through the end of the last
+ * published, from today through the end of the last
  * published year.
  *
  * The SDK reports exactly the days BurgerPortaal lists inside the range and
