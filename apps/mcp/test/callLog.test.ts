@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Logger from "effect/Logger"
 import * as References from "effect/References"
+import * as Tracer from "effect/Tracer"
 import { TestClock } from "effect/testing"
 import { logged, toolName } from "../src/CallLog.ts"
 import { connect, OWNER_TOKEN, serve } from "./harness.ts"
@@ -64,19 +65,34 @@ describe("one log line per tool call", () => {
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
       const log = capturing()
+      // Every span the call opens, kept to read its name and attributes afterwards.
+      const native = yield* Effect.tracer
+      const spans: Array<Tracer.Span> = []
+      const recording = Tracer.make({
+        span(options) {
+          const span = native.span(options)
+          spans.push(span)
+          return span
+        }
+      })
       yield* Effect.gen(function*() {
         const client = yield* connect(yield* serve(), { ip: "192.0.2.77" })
-        const answer = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 41, house_letter: "Q" })
+        const args = { postcode: "0003ZZ", house_number: 41, house_letter: "Q", addition: "Z9" }
+        const answer = yield* call(client, "get_next_pickup", args)
         assert.isTrue(answer.isError)
-      }).pipe(Effect.provide(log.layer))
+      }).pipe(Effect.provide(log.layer), Effect.withTracer(recording))
       const [line] = callLines(log.lines)
       assert.include(line, "\"caller\":\"guest\"")
       assert.include(line, "\"ending\":\"answered\"")
       assert.include(line, "\"toolError\":true")
       assert.include(line, "\"lookups\":[\"fake-register municipality miss\"]", "the call reached the register: not refused as invalid")
+      // Names and attributes, without timestamps (digits that could match by chance).
+      const traced = JSON.stringify(spans.map((span) => [span.name, [...span.attributes]]))
+      assert.isAbove(spans.length, 0, "the call was traced")
       const all = log.lines.join("\n")
-      for (const secret of ["0003ZZ", "0003", "41", "\"Q\"", "192.0.2.77", "postcode", "house_number", "house_letter"]) {
+      for (const secret of ["0003ZZ", "0003", "41", "\"Q\"", "Z9", "192.0.2.77", "postcode", "house_number", "house_letter", "addition"]) {
         assert.notInclude(all, secret)
+        assert.notInclude(traced, secret, "nor in any span's name or attributes")
       }
     }).pipe(Effect.scoped))
 })
