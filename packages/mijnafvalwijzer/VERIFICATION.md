@@ -67,7 +67,7 @@ Admitted on 15 December 2026 on the owner's decision, for homes with their own b
 
 - a home the site lists gets the site's days, plus Rotterdam's note on what the calendar leaves out (`partial_calendar`);
 - a real address the site does not know is `NotListed` with Rotterdam's own reasons. It must be an exact unit in the national address register (PDOK, asked by postcode only), never "not found" and never "no pickups";
-- an address the register lacks stays "not found", and a register outage is an outage.
+- an address the register lacks, or places in another municipality (a postcode can cross Rotterdam's border), stays "not found", and a register outage is an outage.
 
 The README's coverage list says "homes with their own bins (kliko's) only".
 
@@ -91,10 +91,11 @@ Rotterdam's page also says glass and textiles go to neighbourhood containers for
 
 The live test proves Rotterdam differently from other municipalities:
 
-- Every sampled address either shows exactly the page's days (the oracle reads the month grid, as for every municipality), or is `NotListed`. A `NotListed` counts only when the site itself, asked without the SDK (its own path, no redirect followed), answers with its redirect to "unknown address".
+- Every sampled address either shows exactly the page's days (the oracle reads the month grid, as for every municipality), or is `NotListed`. A `NotListed` counts only when the site itself, asked without the SDK (its own path, no redirect followed), has no calendar for it under any spelling of its letter and addition (`A-2`, `A2`, `A 2`, upper and lower case). The site's own spelling (the SDK's) must redirect to "unknown address"; another spelling may redirect there or answer 404 (a path the site does not route, which has no calendar either). A calendar page under any spelling fails the run (`notListedButShown`), and so does any other status.
 - No sampled address may be "not found": every one is real.
 - None may resolve at another collector. Every dated type must be mapped, and the 1-in-30 rule for next year applies to the homes with a calendar.
-- Rotterdam is sampled at 30 addresses at least, also at night.
+- Rotterdam is sampled at 30 addresses at least, also at night. Its 1-in-30 rule is judged on the homes with a calendar, not on addresses: a first sample of fewer than 30 such homes that breaks it is rechecked, never failed at once, and the recheck draws 60 addresses a round, up to 180, until it has 30 such homes (fewer is `tooFew`, a failure). Every other rule fails at once, on the first sample and on the recheck.
+- A PDOK draw that fails or comes back empty is drawn again, up to three times, and then fails the run: the sample never shrinks.
 - The test draws addresses over the whole municipality. PDOK pages stop at 10,000, so each draw first picks one of 256 buckets by the first two hex digits of PDOK's own address id (a hash, about 1,500 Rotterdam addresses each), then an address in it.
 
 | Run | Addresses | With a calendar (next year) | This year only | `NotListed`, confirmed by the site | Not found | Same days as the page |
@@ -103,6 +104,19 @@ The live test proves Rotterdam differently from other municipalities:
 | 2 (first 10,000 in PDOK's order) | 29 | 16 | 0 | 13 | 0 | 16 of 16 |
 | 3 (over the whole municipality) | 30 | 10 | 0 | 20 | 0 | 10 of 10 |
 | 4 (over the whole municipality) | 30 | 11 | 0 | 19 | 0 | 11 of 11 |
+
+After the review (15 December 2026: the oracle tries every spelling, a failed draw fails, the recheck counts homes):
+
+| Run | Addresses | With a calendar (next year) | This year only | `NotListed`, confirmed by the site | Not found | Same days as the page | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 | 30 | 7 | 0 | 22 | 0 | 7 of 7 | failed: one spelling other than the site's own answered 404; the oracle then counted 404 as above |
+| 6 | 30 | 10 | 0 | 20 | 0 | 10 of 10 | passed |
+| 7, first sample | 30 | 7 | 0 | 23 | 0 | 7 of 7 | passed (the recheck below was forced once, to time it) |
+| 7, recheck | 120 | 34 | 0 | 85 | 0 | 34 of 34 | failed: 1 address lies under a postcode with more than 1,000 addresses, which the register refuses to read, so Kliko answers it as unavailable (open; see below) |
+
+The forced recheck reached 34 homes with a calendar in 120 addresses (4 rounds of 30, before the rounds became 60), in 85 seconds with the first sample.
+
+**Open: postcodes over the register's limit.** PDOK's register reads at most 1,000 addresses under a postcode and refuses more. An address Rotterdam's calendar does not list, under such a postcode, cannot be checked, so Kliko answers that the calendar cannot be reached, never "not found" or "no pickups". So far 1 of about 270 addresses drawn over the whole municipality. It fails the live check's "no lookup failed" rule on such a night; the fix is a decision for the shared register.
 
 Runs 1 and 2 drew only among the first 10,000 of about 394,000 addresses, so their share is not Rotterdam's. Runs 3 and 4 found a calendar for 21 of 60 addresses, letters and additions included (35%). That frame counts every address, not only homes in use, so it differs from the probe's 11 of 60 homes. No run had a lookup failure, an unmapped type (Rotterdam's calendars use `restafval`, `gft` and `papier`), a `NotListed` the site knew, or a home without 2027.
 

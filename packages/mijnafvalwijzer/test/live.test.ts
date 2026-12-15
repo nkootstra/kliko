@@ -141,19 +141,24 @@ const pageDays = (entry: Registry.Entry, html: string, from: string, to: string)
 }
 
 /**
- * The oracle for `NotListed`: the site's own answer for the address, asked
- * here without the SDK (its own path, no redirect followed). `unknown` is the
- * site's redirect to its "unknown address" page; `page` is a calendar page.
- * Fixed words only, never the address or the response.
+ * Every way the site's path can spell a unit's letter and addition: the SDK's
+ * (`A`, `2`, `A-2`) and the others a resident might type (`A2`, `A 2`,
+ * lower case). Written here, sharing nothing with the SDK.
  */
-const siteAnswer = (input: LiveSample.Sampled["input"]) =>
+const suffixForms = (houseLetter: string, addition: string): ReadonlyArray<string> => {
+  const letter = houseLetter.trim()
+  const extra = addition.trim()
+  const both = letter !== "" && extra !== ""
+  const forms = both
+    ? [`${letter}-${extra}`, `${letter}${extra}`, `${letter} ${extra}`]
+    : [`${letter}${extra}`]
+  return Arr.dedupe(Arr.flatMap(forms, (form) => [form.toUpperCase(), form.toLowerCase()]))
+}
+
+/** The site's answer for one path, without the SDK and without following a redirect. Fixed words only. */
+const pathAnswer = (path: string) =>
   Effect.gen(function*() {
-    const letter = (input.houseLetter ?? "").toUpperCase()
-    const addition = (input.addition ?? "").toUpperCase()
-    const suffix = `${letter}${letter !== "" && addition !== "" ? "-" : ""}${addition}`
-    const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
-    const url = `${MijnAfvalwijzerConfig.HOST}/nl/${postCode}/${String(input.houseNumber).trim()}/${encodeURIComponent(suffix)}`
-    const response = yield* (yield* HttpClient.HttpClient).execute(HttpClientRequest.get(url)).pipe(
+    const response = yield* (yield* HttpClient.HttpClient).execute(HttpClientRequest.get(`${MijnAfvalwijzerConfig.HOST}${path}`)).pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
     )
     const location = response.headers["location"] ?? ""
@@ -162,6 +167,31 @@ const siteAnswer = (input: LiveSample.Sampled["input"]) =>
       : response.status === 200
       ? "page"
       : `status ${response.status}`
+  })
+
+/**
+ * The oracle for `NotListed`: the site's own answer for the address, asked
+ * here without the SDK, under every spelling of its letter and addition, one
+ * at a time. `page` when any spelling has a calendar page. `unknown` only when
+ * the site sends its own spelling (the first) to its "unknown address" page
+ * and every other one there too or to a 404 (a path it does not route, which
+ * is no calendar either); else the first other status. Fixed words only,
+ * never the address or the response.
+ */
+const siteAnswer = (input: LiveSample.Sampled["input"]) =>
+  Effect.gen(function*() {
+    const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
+    const base = `/nl/${postCode}/${String(input.houseNumber).trim()}/`
+    const answers = yield* Effect.forEach(
+      suffixForms(input.houseLetter ?? "", input.addition ?? ""),
+      (form) => pathAnswer(`${base}${encodeURIComponent(form)}`)
+    )
+    const [own, ...others] = answers
+    return Arr.contains(answers, "page")
+      ? "page"
+      : own !== "unknown"
+      ? own ?? "no spelling"
+      : Option.getOrElse(Arr.findFirst(others, (a) => a !== "unknown" && a !== "status 404"), () => "unknown")
   })
 
 const classify = (
@@ -227,17 +257,20 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
  * draw only ever sees the first 10,000 in PDOK's order. Each draw here first
  * picks one of 256 buckets by the first two hex digits of PDOK's own id (a
  * hash: about 1,500 Rotterdam addresses each, unrelated to place), then an
- * address in it.
+ * address in it. An empty bucket or a failed draw is drawn again (a fresh
+ * bucket each time, up to three times); after that the test fails, so the
+ * sample never quietly shrinks.
  */
 const spread = (code: string, samples: number) =>
-  Effect.map(
-    Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
-      Effect.flatMap(Random.nextIntBetween(0, 256, { halfOpen: true }), (bucket) =>
-        LiveSample.randomAddress({ code: c, filter: `id:adr-${bucket.toString(16).padStart(2, "0")}*` }).pipe(
-          Effect.orElseSucceed(() => Option.none<LiveSample.Sampled>())
-        ))),
-    Arr.getSomes
-  )
+  Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
+    Effect.flatMap(Random.nextIntBetween(0, 256, { halfOpen: true }), (bucket) =>
+      LiveSample.randomAddress({ code: c, filter: `id:adr-${bucket.toString(16).padStart(2, "0")}*` })).pipe(
+        Effect.flatMap(Option.match({
+          onNone: () => Effect.fail(new LiveSample.SampleFailed({ reason: "NoAddress" })),
+          onSome: Effect.succeed
+        })),
+        Effect.retry({ times: 3 })
+      ))
 
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
 const sample = (deployment: Registry.Entry, code: string, samples: number) =>
@@ -273,6 +306,15 @@ type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** The first sample's time limit, as before the recheck; a recheck gets its own (forced once: 56 addresses in 81 s). */
 const FIRST_LIMIT = 180_000
+
+/**
+ * Where the calendar lists some addresses only, a recheck draws this many
+ * times the usual addresses per round, so its rounds (at most 3 x 60 = 180
+ * addresses) reach 30 homes with a calendar: Rotterdam's four proof runs had
+ * one in about three (42 in 119).
+ */
+const PARTIAL_DRAW_FACTOR = 2
+/** The usual recheck's limit (5 s an address drawn); a partial entry's is scaled with its draws. */
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
@@ -308,14 +350,21 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
       LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
       strict(tally, partial)
-      const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
+      // Where the calendar lists some addresses only, 30 addresses hold far fewer homes with a calendar (about 10 in
+      // Rotterdam): recheck-or-fail is decided on those homes, so one home without next year among ten is rechecked,
+      // never failed at once, and the recheck draws until it has 30 such homes.
+      const homes = tally.nextYear + tally.thisYearOnly
+      const first = LiveSample.nextYearVerdict({ asked: partial ? homes : samples, ...tally }, "first")
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
-      const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n)).pipe(Effect.timeout(RECHECK_LIMIT))
+      const draws = partial ? PARTIAL_DRAW_FACTOR : 1
+      const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n * draws)).pipe(
+        Effect.timeout(RECHECK_LIMIT * draws)
+      )
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
       strict(recheck, partial)
-      const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
+      const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS * draws, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
-    }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
+    }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT * PARTIAL_DRAW_FACTOR + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
