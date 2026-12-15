@@ -41,11 +41,6 @@ export const optionalString = (name: string): Config.Config<Option.Option<string
     Config.map((value) => Option.filter(Option.map(value, (s) => s.trim()), (s) => s.length > 0))
   )
 
-/**
- * The owner's default address: unset when all three variables are blank, otherwise a postcode and a house number
- * (and a letter, if set), each decoded as a tool's address is. A postcode without a number, a number or a letter
- * without a postcode, or a value that is not one fails, naming the variable, never its value.
- */
 /** Which variable a half-set address lacks, and which set one made it required. Names only, never a value. */
 const halfSet = (postCode: Option.Option<string>, houseNumber: Option.Option<string>): string =>
   Option.isSome(postCode)
@@ -54,6 +49,11 @@ const halfSet = (postCode: Option.Option<string>, houseNumber: Option.Option<str
     ? "KLIKO_DEFAULT_POSTCODE is required when KLIKO_DEFAULT_HOUSE_NUMBER is set"
     : "KLIKO_DEFAULT_POSTCODE and KLIKO_DEFAULT_HOUSE_NUMBER are required when KLIKO_DEFAULT_HOUSE_LETTER is set"
 
+/**
+ * The owner's default address: unset when all three variables are blank, otherwise a postcode and a house number
+ * (and a letter, if set), each decoded as a tool's address is. A postcode without a number, a number or a letter
+ * without a postcode, or a value that is not one fails, naming the variable, never its value.
+ */
 export const defaultAddress: Config.Config<Option.Option<Address.AddressInput>> = Config.all({
   postCode: optionalString("KLIKO_DEFAULT_POSTCODE"),
   houseNumber: optionalString("KLIKO_DEFAULT_HOUSE_NUMBER"),
