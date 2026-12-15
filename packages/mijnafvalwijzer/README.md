@@ -54,7 +54,7 @@ const program = Effect.gen(function*() {
 | `findAddresses(query)` | `GET /nl/{postcode}/{number}/{suffix}` | One address, as typed. Its id is the page path. A redirect to `/error` is `AddressNotFound`; any other redirect is an `UpstreamHttpError`, never followed. |
 | `schedules({ addressId, from, to })` | The same page | The year sections on the page (this year's remaining dates and next year's, as far as published), grouped by type within the range. An id the SDK did not build is `InvalidParameters`. A page that is now unknown is unavailable, never "no pickups". |
 
-A lookup and the calendar that follows it share one request: decoded pages are kept for 30 seconds in the Worker's memory (`PAGE_TTL`), never in a store, and failures are never kept.
+A lookup and the calendar that follows it share one request: decoded pages are kept for 30 seconds in the Worker's memory (`PAGE_TTL`, at most 32 pages, `Upstream.keepAnswers`), never in a store, and failures are never kept. Only a finished page is shared: a page still being read is never joined by another request, because on Workers a request woken by another request's read hung on its own next fetch (seen in workerd, `bun run test:workerd`). Two requests asking for one page at the same moment each read it.
 
 ## Registry
 

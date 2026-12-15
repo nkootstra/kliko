@@ -114,13 +114,61 @@ const crossRequest = async (): Promise<ReadonlyArray<{ name: string; ok: boolean
   return [atOnce, untouched, reused]
 }
 
+/** One `/maw/ask`, or how it ended when aborted. */
+const askMaw = (query: string, signal?: AbortSignal): Promise<Asked> =>
+  fetch(`http://127.0.0.1:${port}/maw/ask?${query}`, signal === undefined ? {} : { signal }).then(
+    (response) => response.json() as Promise<Asked>,
+    () => ({ ok: false, error: "aborted" })
+  )
+const pages = (): Promise<number> =>
+  fetch(`http://127.0.0.1:${port}/maw/stats`).then((response) => response.json() as Promise<{ pages: number }>).then((s) => s.pages)
+
+/**
+ * MijnAfvalwijzer's page cache across requests, the same three cases as `keepAnswers` (each on its own address,
+ * so none reads another's page): a page in flight is never joined, an abort strands no one, a finished page is
+ * read by a later request.
+ */
+const mawCrossRequest = async (): Promise<ReadonlyArray<{ name: string; ok: boolean; detail: string }>> => {
+  const before = await pages()
+  const all = await Promise.all([
+    askMaw("number=1"),
+    after(100).then(() => askMaw("number=1&after=1")),
+    after(200).then(() => askMaw("number=1&after=1"))
+  ])
+  const first = await pages()
+  const atOnce = {
+    name: "MijnAfvalwijzer: requests asking for one page at once never wait on another's read, and each fetches afterwards",
+    ok: all.every((r) => r?.ok === true) && first - before === 3,
+    detail: `${all.filter((r) => r.ok).length} of 3 answered${all.map((w) => w.ok ? "" : ` (${w.error})`).join("")}, ${first - before} page reads`
+  }
+  const abort = new AbortController()
+  setTimeout(() => abort.abort(), 150)
+  const [aborted, other] = await Promise.all([askMaw("number=2A", abort.signal), after(100).then(() => askMaw("number=2A&after=1"))])
+  const untouched = {
+    name: "MijnAfvalwijzer: a request is answered when another asking for the page at once is aborted",
+    ok: aborted.error === "aborted" && other.ok,
+    detail: `other ${other.ok ? `answered in ${other.ms} ms` : `failed: ${other.error}`}`
+  }
+  const second = await pages()
+  const warm = await askMaw("number=3")
+  const later = await askMaw("number=3&after=1")
+  const third = await pages()
+  const reused = {
+    name: "MijnAfvalwijzer: a later request reads a finished page without asking again, and fetches afterwards",
+    ok: warm.ok && later.ok && third - second === 1,
+    detail: `${[warm, later].filter((r) => r.ok).length} of 2 answered${later.ok ? "" : ` (${later.error})`}, ${third - second} page read`
+  }
+  return [atOnce, untouched, reused]
+}
+
 const exitCode = await waitUntilUp(Date.now() + 30_000)
   .then(() => fetch(`http://127.0.0.1:${port}/run`))
   .then((response) => response.text())
   .then(async (body) => {
     const results = [
       ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
-      ...(await crossRequest())
+      ...(await crossRequest()),
+      ...(await mawCrossRequest())
     ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
