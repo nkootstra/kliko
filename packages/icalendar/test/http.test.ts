@@ -135,10 +135,10 @@ describe("the result page", () => {
 })
 
 describe("calendar files", () => {
-  it.effect("an empty file for a year the page links is that year without days", () =>
+  it.effect("an empty file for a year the page links is an error, never 'no pickups' (the site sends the same file for unknown addresses)", () =>
     Effect.gen(function*() {
       const { result } = yield* outcome([page(["2027"]), ics("2027", [])])
-      assert.strictEqual(result, "days: 0")
+      assert.isTrue(result.startsWith("unavailable(lasting): calendar: unreadable response"), result)
     }))
 
   it.effect.each([

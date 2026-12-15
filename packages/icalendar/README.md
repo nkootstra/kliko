@@ -47,7 +47,7 @@ Observed in December 2026, with random addresses and counts only:
   - For an address it does not know, the page answers 302 back to itself with `?module=GemeenteGarbage&command=Default`. This includes a letter the address does not have.
 - **The calendar file never says no.**
   - It answers 200 with an empty `VCALENDAR` for an unknown address, a made-up letter and an unpublished year alike.
-  - So the SDK asks for a file only for a year the page links, and treats an empty file as "no days" only when the page has confirmed the address and listed that year.
+  - So the SDK asks for a file only for a year the page links, and an empty file for such a year is an error (`UpstreamDecodeError`, answered as "unavailable"), never "no pickups": it is the same file the site sends for an address it does not know, so it cannot be told from a fault on the site's side. No sampled Borsele home had one (see `VERIFICATION.md`).
 - **The file's format:** CRLF lines, `PRODID:-//CARE Internet Services//Sitebox CMS`, and one `VEVENT` per collection:
   - `DTSTART;VALUE=DATE:20270111`;
   - `SUMMARY` set to the bin ("Groene container", "Grijze container", "Papierinzameling");

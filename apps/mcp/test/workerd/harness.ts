@@ -194,6 +194,18 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   )
 ]
 
+/** iCalendar: 0000ZZ 2 is in the register but not on Borsele's site, whose result page redirects back with `command=Default`. */
+const icalendarUnknown = expectFailure(
+  "iCalendar (Borsele): an address the site redirects is not found",
+  Effect.gen(function*() {
+    const all = yield* ICalendar.collectors
+    const borsele = all.find((c) => c.id === "borsele")
+    if (borsele === undefined) return yield* Effect.die(new Error("no Borsele collector"))
+    return yield* borsele.findAddresses(yield* Address.toQuery({ postCode: "0000ZZ", houseNumber: "2" }))
+  }).pipe(Effect.provide(ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer)))),
+  "AddressNotFound"
+)
+
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [
   check(
     "PDOK: locator",
@@ -285,7 +297,7 @@ const sealed: ReadonlyArray<Effect.Effect<Result>> = [
   )
 ]
 
-const run = Effect.all([...platforms, ...pdok, ...faults, ...sealed], { concurrency: 1 })
+const run = Effect.all([...platforms, icalendarUnknown, ...pdok, ...faults, ...sealed], { concurrency: 1 })
 
 /** The current request's `waitUntil`, as Alchemy's per-event context gives the Worker's `defer` its own. */
 const CurrentWaitUntil = Context.Reference<(promise: Promise<unknown>) => void>("harness/CurrentWaitUntil", {
