@@ -113,9 +113,16 @@ const readRoute = (body: unknown) =>
     const answer = body as { ok?: boolean; data?: { days?: ReadonlyArray<Day>; noKerbsideRounds?: boolean; publishedThrough?: string } }
     const listed: ReadonlyArray<Day> | undefined = answer.data?.days
     if (answer.ok !== true || listed === undefined) return yield* new OracleError({ what: "the calendar route answered in another form" })
-    const through = answer.data?.publishedThrough ?? "9999-12-31"
     const days = listed.flatMap((d) => d.pickups.map((p) => `${p.date}|${PAGE_KEYS[p.streamId] ?? p.streamId}`))
-    return { days: Arr.dedupe(days.filter((d) => d.slice(0, 10) <= through)), noRounds: answer.data?.noKerbsideRounds === true }
+    // Without publishedThrough, the last year with December days ends what is shown, never "every day".
+    const decembers = days.map((d) => d.slice(0, 10)).filter((d) => d.slice(5, 7) === "12").map((d) => d.slice(0, 4))
+    const lastYear = decembers.reduce((max, y) => (y > max ? y : max), "")
+    const through = answer.data?.publishedThrough ?? (lastYear === "" ? undefined : `${lastYear}-12-31`)
+    return {
+      days: Arr.dedupe(through === undefined ? days : days.filter((d) => d.slice(0, 10) <= through)),
+      noRounds: answer.data?.noKerbsideRounds === true,
+      publishedThrough: answer.data?.publishedThrough
+    }
   })
 
 type Site =
@@ -126,6 +133,8 @@ type Site =
     /** The coming year's published days from the calendar route. */
     readonly route: ReadonlyArray<string>
     readonly noRounds: boolean
+    /** Where Reinis says its published calendar ends, when the coming year runs past it. */
+    readonly publishedThrough: string | undefined
   }
 
 /**
@@ -173,7 +182,7 @@ const siteDays = (input: LiveSample.Sampled["input"]) =>
     })
     if (routeResponse.status !== 200) return yield* new OracleError({ what: `route HTTP ${routeResponse.status}` })
     const route = yield* readRoute(yield* routeResponse.json)
-    return { found: true, page, route: route.days, noRounds: route.noRounds } satisfies Site
+    return { found: true, page, route: route.days, noRounds: route.noRounds, publishedThrough: route.publishedThrough } satisfies Site
   }).pipe(Effect.catchTags({
     HttpClientError: (e) => Effect.fail(new OracleError({ what: `site ${e.reason._tag}` }))
   }))
@@ -183,6 +192,7 @@ interface Tallies {
   readonly pageFidelity: Array<string>
   readonly routeFidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
+  readonly publishedThrough: Array<string>
 }
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
@@ -205,6 +215,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const asked = yield* Effect.result(calendar.pickups(at, { from: today, to }))
     const site = yield* siteDays(sampled.input)
     if (!site.found) return yield* new OracleError({ what: "the site does not find an address Kliko found" })
+    if (site.publishedThrough !== undefined) tallies.publishedThrough.push(site.publishedThrough)
     if (site.route.length === 0 && !site.noRounds) {
       // Reinis has no published day for this address and does not say it has no rounds: Kliko must
       // say Reinis's calendar can't be read, never "no pickups", and the page must not show days either.
@@ -251,7 +262,7 @@ const PACE = "4 seconds"
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], pageFidelity: [], routeFidelity: [], empty: [] }
+    const tallies: Tallies = { seen: [], pageFidelity: [], routeFidelity: [], empty: [], publishedThrough: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
@@ -275,7 +286,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       sameDaysAsPage: Arr.filter(tallies.pageFidelity, (f) => f === "same").length,
       differentFromPage: Arr.filter(tallies.pageFidelity, (f) => f !== "same"),
       sameDaysAsRoute: Arr.filter(tallies.routeFidelity, (f) => f === "same").length,
-      differentFromRoute: Arr.filter(tallies.routeFidelity, (f) => f !== "same")
+      differentFromRoute: Arr.filter(tallies.routeFidelity, (f) => f !== "same"),
+      // A date, not an address: the earliest end of Reinis's published calendar the sample saw.
+      earliestPublishedThrough: tallies.publishedThrough.reduce<string | undefined>((min, d) => (min === undefined || d < min ? d : min), undefined)
     }
   })
 
@@ -300,6 +313,43 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Reinis dates is mapped or known")
 }
 
+/**
+ * How close to the end of Reinis's published calendar the nightly check may run before it fails
+ * with "due". Kliko stops at that end (the SDK cuts every later day), so past it Kliko answers
+ * nothing new for these homes: Reinis must publish its next year first.
+ */
+const DUE_DAYS = 30
+
+/** Fails with "due" when Reinis's published calendar ends within {@link DUE_DAYS} days. */
+const assertNotDue = (today: string, earliest: string | undefined) => {
+  if (earliest === undefined) return
+  const daysLeft = PlainDate.daysBetween(PlainDate.PlainDate.make(today), PlainDate.PlainDate.make(earliest))
+  assert.isAbove(
+    daysLeft,
+    DUE_DAYS,
+    `due: Reinis has published its calendar only through ${earliest} (${daysLeft} days from today). ` +
+      "Check that it publishes its next year (https://reinis.nl/kalender) and rerun this test (see .github/live-check.md)."
+  )
+}
+
+/** The oracle's own rules, checked without the network: they guard every live run. */
+describe("live oracle rules", () => {
+  it("fails with 'due' only within the last days of the published calendar", () => {
+    assertNotDue("2026-12-15", undefined)
+    assertNotDue("2026-12-15", "2027-12-31")
+    assert.throws(() => assertNotDue("2027-12-15", "2027-12-31"), /due: Reinis has published its calendar only through 2027-12-31/)
+  })
+
+  it.effect("reads a route answer without publishedThrough only through the last December, never every day", () =>
+    Effect.gen(function*() {
+      const day = (date: string) => ({ date, pickups: [{ date, streamId: "gft" }] })
+      const route = yield* readRoute({ ok: true, data: { days: [day("2026-12-21"), day("2027-12-06"), day("2028-01-03")] } })
+      assert.deepStrictEqual(route.days, ["2026-12-21|GREEN", "2027-12-06|GREEN"])
+      const said = yield* readRoute({ ok: true, data: { days: [day("2026-12-21"), day("2027-01-04")], publishedThrough: "2026-12-31" } })
+      assert.deepStrictEqual(said.days, ["2026-12-21|GREEN"])
+    }))
+})
+
 const served = Arr.map(Registry.registry.served, (s) => ({ collector: Registry.registry.id, municipality: s.municipality }))
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
@@ -309,6 +359,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       report({ code: municipality.code, ...tally })
       faithful(tally)
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+      assertNotDue(yield* PlainDate.today(), tally.earliestPublishedThrough)
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 

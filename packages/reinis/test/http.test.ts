@@ -234,6 +234,20 @@ describe("calendar", () => {
       assert.strictEqual(result, "days:2") // GFT and residual waste; PMD in 2028 is not published
     }))
 
+  it.effect("without any publishedThrough, shows days only through 31 December of the last year with December days", () =>
+    Effect.gen(function*() {
+      // No answer says where the calendar ends: the route's repeats past December 2027 are not shown.
+      const { result } = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
+        chosen(),
+        calendarReply([day("2026-12-21", "gft"), day("2027-12-01", "rest")]),
+        calendarReply([day("2027-12-20", "pmd"), day("2028-01-10", "opk")])
+      ])
+      assert.strictEqual(result, "days:3") // GFT, residual waste and PMD; paper in 2028 is past the last December
+      // A coming year whose December days are all in 2026: nothing in 2027 is shown, so the year has no published day left after it.
+      const early = yield* withYear(calendarReply([day("2026-12-21", "gft"), day("2027-01-05", "rest")]))
+      assert.strictEqual(early.result, "days:1")
+    }))
+
   it.effect.each([
     ["days for an address Reinis says has no rounds", calendarReply([day("2026-12-21", "gft")], { noKerbsideRounds: true }), "calendar: unreadable response"],
     ["a pickup filed under another day", calendarReply([{ date: "2026-12-21", pickups: [{ date: "2026-12-22", streamId: "gft" }] }]), "calendar: unreadable response"],
