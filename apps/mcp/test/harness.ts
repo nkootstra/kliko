@@ -13,6 +13,7 @@ import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Irado, Testing as IradoTesting } from "@kliko/irado"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
+import { Straatbeeld } from "@kliko/straatbeeld"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -258,7 +259,8 @@ export const reinisHomes: ReinisTesting.FakeReinis = {
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
- * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then).
+ * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
+ * `0070ZZ` in Drimmelen (Straatbeeld, left out until its next year is published).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -285,6 +287,7 @@ export const register = {
   "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
+  "0070ZZ": [Municipality.make("1719", "Drimmelen")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -292,7 +295,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis and Straatbeeld,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
@@ -318,7 +321,8 @@ export const calendarWith = (options: {
         options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),
-        Reinis.layerTest(reinisHomes)
+        Reinis.layerTest(reinisHomes),
+        Straatbeeld.layerTest()
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

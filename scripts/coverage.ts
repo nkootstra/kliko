@@ -4,7 +4,8 @@
  * `packages/mijnafvalwijzer/src/Registry.ts`, `packages/rova/src/Registry.ts`,
  * `packages/circulus/src/Registry.ts`, `packages/amsterdam/src/Registry.ts`,
  * `packages/rd4/src/Registry.ts`, `packages/deafvalapp/src/Registry.ts`,
- * `packages/afvalinfolijn/src/Registry.ts`, `packages/irado/src/Registry.ts`, `packages/reinis/src/Registry.ts`).
+ * `packages/afvalinfolijn/src/Registry.ts`, `packages/irado/src/Registry.ts`, `packages/reinis/src/Registry.ts`,
+ * `packages/straatbeeld/src/Registry.ts`).
  * Run with `bun run coverage`.
  */
 import { BunRuntime, BunServices } from "@effect/platform-bun"
@@ -22,6 +23,7 @@ import { Coverage as AfvalinfolijnCoverage } from "../packages/afvalinfolijn/src
 import { Coverage as IradoCoverage } from "../packages/irado/src/index.ts"
 import { Coverage as ReinisCoverage } from "../packages/reinis/src/index.ts"
 import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
+import { Coverage as StraatbeeldCoverage } from "../packages/straatbeeld/src/index.ts"
 import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
 
 const program = Effect.gen(function*() {
@@ -38,7 +40,8 @@ const program = Effect.gen(function*() {
     ...DeAfvalAppCoverage.entries,
     ...AfvalinfolijnCoverage.entries,
     ...IradoCoverage.entries,
-    ...ReinisCoverage.entries
+    ...ReinisCoverage.entries,
+    ...StraatbeeldCoverage.entries
   ])
   if (next === readme) return yield* Console.log("README.md coverage is up to date")
   yield* fs.writeFileString("README.md", next)

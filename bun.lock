@@ -35,6 +35,7 @@
         "@kliko/rd4": "workspace:*",
         "@kliko/reinis": "workspace:*",
         "@kliko/rova": "workspace:*",
+        "@kliko/straatbeeld": "workspace:*",
         "@kliko/ximmio": "workspace:*",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.1",
@@ -234,6 +235,22 @@
         "effect": "4.2.1",
       },
     },
+    "packages/straatbeeld": {
+      "name": "@kliko/straatbeeld",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
     "packages/ximmio": {
       "name": "@kliko/ximmio",
       "version": "0.1.0",
@@ -394,6 +411,8 @@
     "@kliko/reinis": ["@kliko/reinis@workspace:packages/reinis"],
 
     "@kliko/rova": ["@kliko/rova@workspace:packages/rova"],
+
+    "@kliko/straatbeeld": ["@kliko/straatbeeld@workspace:packages/straatbeeld"],
 
     "@kliko/ximmio": ["@kliko/ximmio@workspace:packages/ximmio"],
 

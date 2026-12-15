@@ -16,6 +16,7 @@ import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
 import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
+import * as Straatbeeld from "@kliko/straatbeeld"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
@@ -37,6 +38,7 @@ type Sdks =
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
   | Reinis.Reinis
+  | Straatbeeld.Straatbeeld
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -65,7 +67,8 @@ export const enabled = (
       Effect.map(DeAfvalApp.collectors, tagged("deafvalapp")),
       Effect.map(Afvalinfolijn.collectors, tagged("afvalinfolijn")),
       Effect.map(Irado.collectors, tagged("irado")),
-      Effect.map(Reinis.collectors, tagged("reinis"))
+      Effect.map(Reinis.collectors, tagged("reinis")),
+      Effect.map(Straatbeeld.collectors, tagged("straatbeeld"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -79,9 +82,9 @@ export const enabled = (
 export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Sdks> = enabled([])
 
 /**
- * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address
- * from a made-up one, so its SDK checks each address against PDOK's address
- * register, asked by postcode alone.
+ * The live SDKs behind {@link all}. DeAfvalApp and Straatbeeld cannot tell a
+ * real address from a made-up one, so their SDKs check each address against
+ * PDOK's address register, asked by postcode alone.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio
@@ -94,7 +97,8 @@ export const sdks: Layer.Layer<
   | DeAfvalApp.DeAfvalApp
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
-  | Reinis.Reinis,
+  | Reinis.Reinis
+  | Straatbeeld.Straatbeeld,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -108,5 +112,6 @@ export const sdks: Layer.Layer<
   DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister())),
   Afvalinfolijn.Afvalinfolijn.layer,
   Irado.Irado.layer,
-  Reinis.Reinis.layer
+  Reinis.Reinis.layer,
+  Straatbeeld.Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()))
 )

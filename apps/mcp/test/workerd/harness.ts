@@ -26,6 +26,7 @@ import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
 import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
+import * as Straatbeeld from "@kliko/straatbeeld"
 import * as Ximmio from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
@@ -139,7 +140,12 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   ),
   platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer))),
   platform("Irado", Irado.collectors, Irado.Irado.layer.pipe(Layer.provide(fetchLayer))),
-  platform("Reinis", Reinis.collectors, Reinis.Reinis.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Reinis", Reinis.collectors, Reinis.Reinis.layer.pipe(Layer.provide(fetchLayer))),
+  platform(
+    "Straatbeeld",
+    Straatbeeld.collectors,
+    Straatbeeld.Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  )
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

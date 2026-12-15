@@ -19,6 +19,7 @@
     "@kliko/deafvalapp": "workspace:*",
     "@kliko/irado": "workspace:*",
     "@kliko/reinis": "workspace:*",
+    "@kliko/straatbeeld": "workspace:*",
     "@kliko/rd4": "workspace:*",
     "@kliko/rova": "workspace:*",
     "@kliko/amsterdam": "workspace:*",
