@@ -12,6 +12,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
+import * as Tracer from "effect/Tracer"
 import { Pdok } from "../src/index.ts"
 
 const postCode = Schema.decodeUnknownSync(PostCode)("0000ZZ")
@@ -25,6 +26,8 @@ interface Seen {
   readonly url: string
   readonly inspected: string
   readonly redirect: string
+  /** Whether the request carried a W3C trace context to PDOK. */
+  readonly traceparent: boolean
 }
 
 /** A client whose HTTP answers come from `answer`, recording what was sent. */
@@ -36,7 +39,8 @@ const clientAnswering = (answer: (attempt: number, url: URL) => { readonly statu
         const before = yield* Ref.getAndUpdate(seen, (all) => [...all, {
           url: url.href,
           inspected: JSON.stringify(request.toJSON()),
-          redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow"
+          redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow",
+          traceparent: request.headers["traceparent"] !== undefined
         }])
         const { status, body } = answer(before.length + 1, url)
         return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
@@ -89,6 +93,28 @@ describe("Pdok", () => {
       assert.include(request?.url ?? "", "0000ZZ", "the postcode is sent")
       assert.notInclude(request?.inspected ?? "0000ZZ", "0000ZZ", "but the request's inspectable form redacts it")
       assert.strictEqual(request?.redirect, "manual", "and a redirect cannot carry it to another host")
+    }))
+
+  it.effect("opens no client span and sends no trace context, for the locator or the register", () =>
+    Effect.gen(function*() {
+      const native = yield* Effect.tracer
+      const clientSpans: Array<string> = []
+      const recording = Tracer.make({
+        span(options) {
+          if (options.kind === "client") clientSpans.push(options.name)
+          return native.span(options)
+        }
+      })
+      const { locator, seen: locatorSeen } = yield* locatorAnswering(() => ({ status: 200, body: JSON.stringify(found) }))
+      const { register, seen: registerSeen } = yield* registerAnswering(addressPages(3))
+      yield* Effect.withSpan(
+        Effect.andThen(locator.municipalities(postCode), register.addresses(postCode)),
+        "caller"
+      ).pipe(Effect.withTracer(recording))
+      const requests = [...(yield* locatorSeen), ...(yield* registerSeen)]
+      assert.strictEqual(requests.length, 2)
+      assert.deepStrictEqual(requests.map((r) => r.traceparent), [false, false])
+      assert.deepStrictEqual(clientSpans, [])
     }))
 
   it.effect("an unknown postcode has no municipality", () =>
