@@ -13,8 +13,10 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { authenticate, Caller, CurrentCaller } from "./Caller.ts"
+import { logged, toolName } from "./CallLog.ts"
 import { collectsToday, HandlersLive } from "./Handlers.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools } from "./Tools.ts"
@@ -47,7 +49,8 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
   Effect.gen(function*() {
     const settings = yield* Settings
     const limiter = yield* GuestLimiter
-    return (effect, { headers, method }) =>
+    const tools = Record.keys(KlikoTools.tools)
+    return (effect, { headers, method, target }) =>
       authenticate(headers, settings.authToken).pipe(
         Effect.mapError(() => new Unauthorized({ message: "Invalid bearer token" })),
         Effect.tap((caller) =>
@@ -65,7 +68,16 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
           })
         ),
         // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
-        Effect.flatMap((caller) => ResponseCache.perRequest(Effect.provideService(effect, CurrentCaller, caller)))
+        Effect.flatMap((caller) => {
+          const call = ResponseCache.perRequest(Effect.provideService(effect, CurrentCaller, caller))
+          // One log line per tool call: tool, owner or guest, ending, time and cache outcomes, never the address.
+          return method === "tools/call"
+            ? logged(call, {
+              tool: toolName(target, tools),
+              caller: Caller.$match(caller, { Owner: () => "owner" as const, Guest: () => "guest" as const })
+            })
+            : call
+        })
       )
   })
 )

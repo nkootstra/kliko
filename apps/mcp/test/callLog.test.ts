@@ -1,0 +1,104 @@
+/**
+ * One log line per tool call (`CallLog.ts`), over the real wire protocol and
+ * the production wiring (sealed cache, every collector): the tool, owner or
+ * guest, how it ended, its time and how the cache answered each lookup, and
+ * never the address, the arguments or the guest's IP.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as Logger from "effect/Logger"
+import { TestClock } from "effect/testing"
+import { logged, toolName } from "../src/CallLog.ts"
+import { connect, OWNER_TOKEN, serve } from "./harness.ts"
+
+const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+
+/** A logger that keeps each line's level, message and annotations as JSON. */
+const capturing = () => {
+  const lines: Array<string> = []
+  const logger = Logger.make((options) => lines.push(JSON.stringify([options.logLevel, options.message])))
+  return { lines, layer: Logger.layer([logger]) }
+}
+
+const callLines = (lines: ReadonlyArray<string>) => lines.filter((line) => line.includes("\"tool call\""))
+
+const call = (client: Effect.Success<ReturnType<typeof connect>>, name: string, args: Record<string, unknown>) =>
+  Effect.gen(function*() {
+    const tool = (yield* client.listTools()).find((t) => t.name === name)
+    assert.isDefined(tool, name)
+    return yield* client.callTool({ tool: tool!, arguments: args })
+  })
+
+describe("one log line per tool call", () => {
+  it.effect("says which tool, who, how it ended and how the cache answered, cold then warm", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      yield* Effect.gen(function*() {
+        const client = yield* connect(yield* serve(), { token: OWNER_TOKEN })
+        yield* call(client, "get_next_pickup", { postcode: "0004ZZ", house_number: 1 })
+        yield* call(client, "get_next_pickup", { postcode: "0004ZZ", house_number: 1 })
+      }).pipe(Effect.provide(log.layer))
+      const [cold, warm, ...rest] = callLines(log.lines)
+      assert.deepStrictEqual(rest, [], "exactly one line per tool call, none for listing tools")
+      assert.include(cold, "\"Info\"")
+      assert.include(cold, "\"tool\":\"get_next_pickup\"")
+      assert.include(cold, "\"caller\":\"owner\"")
+      assert.include(cold, "\"ending\":\"answered\"")
+      assert.include(cold, "\"toolError\":false")
+      assert.include(cold, "\"ms\":0")
+      assert.include(cold, "\"lookups\":[\"fake-register municipality miss\",\"hvc address miss\",\"hvc schedule miss\"]")
+      assert.include(warm, "\"lookups\":[\"fake-register municipality hit\",\"hvc address hit\",\"hvc schedule hit\"]")
+    }).pipe(Effect.scoped))
+
+  it.effect("marks a tool error, a guest, and keeps the address, arguments and IP out", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      yield* Effect.gen(function*() {
+        const client = yield* connect(yield* serve(), { ip: "192.0.2.77" })
+        const answer = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 41, addition: "Zolder" })
+        assert.isTrue(answer.isError)
+      }).pipe(Effect.provide(log.layer))
+      const [line] = callLines(log.lines)
+      assert.include(line, "\"caller\":\"guest\"")
+      assert.include(line, "\"ending\":\"answered\"")
+      assert.include(line, "\"toolError\":true")
+      const all = log.lines.join("\n")
+      for (const secret of ["0003ZZ", "0003", "41", "Zolder", "192.0.2.77", "postcode", "house_number"]) {
+        assert.notInclude(all, secret)
+      }
+    }).pipe(Effect.scoped))
+})
+
+describe("CallLog", () => {
+  it.effect("times the call on the Clock", () =>
+    Effect.gen(function*() {
+      const log = capturing()
+      const fiber = yield* Effect.forkChild(
+        logged(Effect.sleep("2 seconds"), { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
+      )
+      yield* TestClock.adjust("2 seconds")
+      yield* Fiber.await(fiber)
+      assert.include(callLines(log.lines)[0], "\"ms\":2000")
+    }))
+
+  it.effect("logs a failed or cut-off call too", () =>
+    Effect.gen(function*() {
+      const log = capturing()
+      yield* Effect.exit(logged(Effect.fail({ code: -32001, message: "0000ZZ" }), { tool: "get_next_pickup", caller: "guest" })).pipe(
+        Effect.provide(log.layer)
+      )
+      const [line] = callLines(log.lines)
+      assert.include(line, "\"ending\":\"failed\"")
+      assert.include(line, "\"code\":-32001")
+      assert.notInclude(line, "0000ZZ", "never the message")
+    }))
+
+  it("logs a tool name the server knows, and never the caller's own text", () => {
+    assert.strictEqual(toolName("get_next_pickup", ["get_next_pickup"]), "get_next_pickup")
+    assert.strictEqual(toolName("0000ZZ 1", ["get_next_pickup"]), "unknown")
+  })
+})
