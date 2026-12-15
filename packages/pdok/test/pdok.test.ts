@@ -260,7 +260,7 @@ describe("Pdok as the address register", () => {
 
   it.effect("a listing that takes longer than its deadline is a transient outage, never a short list", () =>
     Effect.gen(function*() {
-      // 50 pages, four at a time, two seconds each: 26 seconds, past the 20-second deadline.
+      // The first page, then 49 three at a time, two seconds each: 36 seconds, past the 20-second deadline.
       const { register } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES), Duration.seconds(2))
       const fiber = yield* Effect.forkChild(Effect.flip(register.addresses(postCode)))
       yield* TestClock.adjust(Duration.seconds(21))
@@ -270,12 +270,12 @@ describe("Pdok as the address register", () => {
 
   it.effect("a long listing within its deadline is read in full", () =>
     Effect.gen(function*() {
-      // 50 pages, four at a time, one second each: 13 seconds.
+      // The first page, then 49 three at a time, one second each: 18 seconds, within the 20-second deadline.
       const { inFlight, register } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES), Duration.seconds(1))
       const fiber = yield* Effect.forkChild(register.addresses(postCode))
-      yield* TestClock.adjust(Duration.seconds(14))
+      yield* TestClock.adjust(Duration.seconds(19))
       assert.strictEqual((yield* Fiber.join(fiber)).length, 5_000)
-      assert.strictEqual(yield* inFlight, 4)
+      assert.strictEqual(yield* inFlight, 3, "three pages at once, never more")
     }))
 
   it.effect("a page that comes back short is an error, never a shorter list", () =>

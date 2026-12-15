@@ -92,8 +92,11 @@ const PAGE = 100
  */
 export const MAX_ADDRESSES = 5_000
 
-/** Pages read at once, after the first (which gives the count). */
-const CONCURRENCY = 4
+/**
+ * Pages read at once, after the first (which gives the count). Cloudflare allows
+ * six open connections per invocation; three leaves room for the collector's own.
+ */
+const CONCURRENCY = 3
 
 /**
  * Retries one listing may spend across all its pages (each page also keeps its
