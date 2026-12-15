@@ -28,7 +28,7 @@ import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { ACTION_ID, HOST, type Options } from "../Config.ts"
-import { isRetryable, TransportError, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
+import { isRetryable, type UpstreamError, UpstreamDecodeError, UpstreamHttpError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type ActionResult, actionResultOf, CalendarAnswer, type Chunk, chunkOf, type Echo, echoOf, type WireProblem } from "../schemas/Wire.ts"
 
@@ -91,24 +91,20 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
   // Fixed host, no redirects followed, no client spans (they would record the address).
   // Each session adds its own cookie jar on top of this, below.
   const base = Upstream.guard(client, { host: HOST, headers: { "User-Agent": options.userAgent } })
-  /** One request: transport failures typed, a timeout per attempt, transient failures retried. */
+  /** One request, the way every SDK sends it (`Upstream.send`): transport failures typed, a timeout per attempt, transient failures retried. */
   const run = <A>(
     operation: string,
     send: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>,
     read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, UpstreamError>
-  ): Effect.Effect<A, UpstreamError> => {
-    const timedOut = () =>
-      new TransportError({ operation, reason: "timeout", detail: `no response within ${options.requestTimeout.toString()}` })
-    return send.pipe(
-      Effect.catchTag("HttpClientError", (error) =>
-        Effect.fail(new TransportError({ operation, reason: "network", detail: error.reason._tag }))),
-      Effect.flatMap(read),
-      Effect.timeoutOrElse({ duration: options.requestTimeout, orElse: () => Effect.fail(timedOut()) }),
-      Effect.tapError((error) => Effect.logDebug("reinis request failed").pipe(Effect.annotateLogs({ operation, error: error._tag }))),
-      Effect.retry({ schedule: policy, while: isRetryable }),
-      Effect.withSpan(`Reinis.http.${operation}`)
-    )
-  }
+  ): Effect.Effect<A, UpstreamError> =>
+    Upstream.send(send, read, {
+      operation,
+      timeout: options.requestTimeout,
+      policy,
+      retryable: isRetryable,
+      log: "reinis request failed",
+      span: `Reinis.http.${operation}`
+    })
 
   const readChoice = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> =>
     Effect.gen(function*() {

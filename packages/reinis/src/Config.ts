@@ -3,7 +3,8 @@
  * fixed (see `HOST`, `ACTION_ID`); only the user agent and the timeout can
  * change.
  */
-import * as Config from "effect/Config"
+import { Upstream } from "@kliko/core"
+import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -31,12 +32,8 @@ export const DEFAULT_USER_AGENT = `kliko-reinis/${VERSION} (+https://github.com/
 /** Reinis answered within a second in December 2026; this leaves room without hanging a question. */
 export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
 
-export interface Options {
-  /** Sent on every request, so Reinis can tell who is calling. */
-  readonly userAgent: string
-  /** Per attempt; retries get their own timeout. */
-  readonly requestTimeout: Duration.Duration
-}
+/** The user agent Reinis sees, and how long one attempt may take (retries get their own). */
+export type Options = Upstream.ClientOptions
 
 export const defaults: Options = {
   userAgent: DEFAULT_USER_AGENT,
@@ -58,8 +55,7 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<ReinisConfig>
 export const layerConfig: Layer.Layer<ReinisConfig, Config.ConfigError> = Layer.effect(
   ReinisConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("REINIS_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("REINIS_REQUEST_TIMEOUT").pipe(Config.withDefault(DEFAULT_REQUEST_TIMEOUT))
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("REINIS", defaults)
     return ReinisConfig.of({ userAgent, requestTimeout })
   })
 )
