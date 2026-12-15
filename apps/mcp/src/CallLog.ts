@@ -5,8 +5,9 @@
  *
  * Privacy: never the arguments (they hold the postcode and number), the
  * guest's client key, a cache key, an address id or an error's detail. The
- * tool name is the server's own, never the caller's text: an unknown name is
- * logged as "unknown".
+ * tool name is the server's own, never the caller's text. A call to a tool
+ * the server lacks never reaches the middleware, so it gets no line; should
+ * one ever arrive, `toolName` logs it as "unknown".
  */
 import { CallEvents } from "@kliko/core"
 import * as Arr from "effect/Array"
