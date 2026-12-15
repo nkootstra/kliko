@@ -57,8 +57,14 @@ const fakePortal = (portal: Portal) => {
     [path("Calendar")]: op("op-calendar", "aid")
   }
   let chosen = "|"
+  let shown: ReadonlyArray<string> = []
+  let template = ""
   const open = (page: string) => ({ instructions: [{ type: "open_form", args: { FormPath: path(page) } }] })
-  const templates = (names: ReadonlyArray<string>) => ({
+  const templates = (names: ReadonlyArray<string>) => {
+    shown = names
+    return templatesPage(names)
+  }
+  const templatesPage = (names: ReadonlyArray<string>) => ({
     ...open("Templates"),
     objects: names.map((n, i) => object(`t${i}`, "Template", { Naam: n }))
   })
@@ -92,6 +98,10 @@ const fakePortal = (portal: Portal) => {
     if (id === "op-group") {
       const index = Number(String(body["params"]?.["Group"]?.guid ?? "").slice(1))
       return templates(Object.values(portal.groups ?? {})[index] ?? [])
+    }
+    if (id === "op-template") {
+      template = shown[Number(String(body["params"]?.["Template"]?.guid ?? "").slice(1))] ?? "?"
+      if (template.toLowerCase() !== "afvalkalender") return {}
     }
     if (id === "op-template") return { ...open("Calendar"), objects: [object("r", "ResultSet_Templates", { aid: "fake-aid" })] }
     if (id === "op-calendar") {
@@ -160,6 +170,20 @@ describe("portal oracle", () => {
       // Only the calendar's group leads to its template: any other group is a loud failure, never another page's days.
       const wrong = { name: "wronggroup", units: [], groups: { "Minicontainer": ["Aanvragen"], "Gft op afroep": ["Afvalgids"] } }
       assert.strictEqual(yield* outcome(wrong), "OracleError: portal changed: no single calendar group")
+    }))
+
+  it.effect("two calendar groups, or two calendar templates, fail loudly, never one picked", () =>
+    Effect.gen(function*() {
+      const groups = { name: "twogroups", units: [], groups: { "Afvalkalender": ["Afvalkalender"], "Kalender/ Afvalgids": ["Afvalkalender"] } }
+      assert.strictEqual(yield* outcome(groups), "OracleError: portal changed: no single calendar group")
+      const templates = { name: "twotemplates", units: [], templates: ["Kalender 2026", "Kalender 2027"] }
+      assert.strictEqual(yield* outcome(templates), "OracleError: portal changed: no Afvalkalender")
+    }))
+
+  it.effect("an exact Afvalkalender template wins over another calendar-like name", () =>
+    Effect.gen(function*() {
+      const portal = { name: "exactwins", units: [], templates: ["Kalender containers", "Afvalkalender"] }
+      assert.strictEqual(yield* outcome(portal), "2027-01-04 Restafval |")
     }))
 
   it.effect("takes a unit only from the portal's list, by letter and addition exactly", () =>
