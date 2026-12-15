@@ -180,3 +180,32 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 **Open, for the owner.**
 - **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
 - **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.
+
+## Gemeente Assen (`gemeente-assen`): Assen 0106
+
+**Draft: not admitted.** The live run waits for the shared oracle (`test/oracle.ts`) and its turn on the lock. Every `TBD` below is a count from that run.
+
+### Sources
+
+- **assen.nl refused Kliko.** It answered 403 to Kliko's automated fetches, so it is not a source. Kliko did not work around the refusal: no browser, no other user agent.
+- **Assen's Uitvoeringsbesluit Afvalstoffenverordening 2022** (CVDR671880 on lokaleregelgeving.overheid.nl, in force since 1 February 2022 and still current on 15 December 2026):
+  - art. 4: the collection means, including e (blue bin for paper and PMD), f (orange-lid bin for PMD) and g (PMD bags);
+  - art. 6: how often each stream is collected;
+  - art. 6 under f: the put-out rule.
+- **Nothing on 2027.** CVDR has no newer Assen waste rules, and the official gazette has no 2027 Assen waste publication. Any change to PMD in 2027 is unsourced. The calendar is shown as published, with nothing claimed beyond it.
+
+### Code table
+
+| Code | Shown as | Source |
+| --- | --- | --- |
+| `PAPIER` | paper and cardboard (`PAPER`) | art. 4 under e |
+| `PMD` | packaging (`PACKAGES`) | art. 4 under f and g |
+| any other code | "check with your collector" | no source names it |
+
+Every dated code seen in the run: TBD (counts per code).
+
+**Put-out time** for `PAPIER` and `PMD`: from 20.00 the evening before (`EveningBefore`, earliest `20:00`), quoting art. 6 under f.
+
+### Admission run
+
+TBD: homes sampled, found at Assen, CBS code 0106, days equal to the oracle's, with next year's calendar, with this year only. Also homes without pickups, and what the oracle and the neighbours showed for them. Until that proof, `emptyCalendar` stays `Unproven`.
