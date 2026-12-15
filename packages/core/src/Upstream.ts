@@ -338,21 +338,31 @@ export interface ClientOptions {
   readonly requestTimeout: Duration.Duration
 }
 
+/** The shortest request timeout a setting may give: anything shorter times every attempt out at once. */
+export const MIN_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(1)
+
+/** The longest: a Worker cannot usefully wait longer for one attempt, and a huge one is no timeout at all. */
+export const MAX_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(60)
+
+/** Whether `duration` lies within {@link MIN_REQUEST_TIMEOUT} and {@link MAX_REQUEST_TIMEOUT}, both included. */
+export const isRequestTimeout = (duration: Duration.Duration): boolean =>
+  Duration.isGreaterThanOrEqualTo(duration, MIN_REQUEST_TIMEOUT) &&
+  Duration.isLessThanOrEqualTo(duration, MAX_REQUEST_TIMEOUT)
+
 /**
- * A request timeout as text (`10 seconds`): longer than zero and finite. Zero or less would fail every attempt at
- * once, and `Infinity` would leave an attempt without a timeout (and {@link budgeted} without a budget).
+ * A request timeout as text (`10 seconds`), from 1 to 60 seconds. Shorter would time every attempt out at once
+ * (zero or less fails it outright), and longer, up to `Infinity`, would leave an attempt without a useful timeout
+ * (and {@link budgeted} without a useful budget). Tests that need a short wait move the `TestClock`, never this.
  */
 export const RequestTimeout = Schema.DurationFromString.check(
-  Schema.makeFilter((duration: Duration.Duration) => Duration.isPositive(duration) && Duration.isFinite(duration), {
-    expected: "a request timeout longer than zero and finite, like 10 seconds"
-  })
+  Schema.makeFilter(isRequestTimeout, { expected: "a request timeout from 1 to 60 seconds, like 10 seconds" })
 )
 
 /**
  * {@link ClientOptions} from `<PREFIX>_USER_AGENT` and `<PREFIX>_REQUEST_TIMEOUT`
  * in the current `ConfigProvider`, each falling back to `defaults`. A value
- * that is set but malformed, or a timeout that is not longer than zero and
- * finite ({@link RequestTimeout}), fails with a `ConfigError`.
+ * that is set but malformed, or a timeout outside 1 to 60 seconds
+ * ({@link RequestTimeout}), fails with a `ConfigError`.
  */
 export const clientConfig = (prefix: string, defaults: ClientOptions): Config.Config<ClientOptions> =>
   Config.all({

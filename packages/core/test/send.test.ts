@@ -281,18 +281,21 @@ describe("Upstream.clientConfig and makeRetry", () => {
       assert.strictEqual((yield* Effect.flip(read({ TEST_REQUEST_TIMEOUT: "soon" })))._tag, "ConfigError")
     }))
 
-  it.effect("refuses a request timeout that is not longer than zero and finite, when the config is read", () =>
+  it.effect("refuses a request timeout outside 1 to 60 seconds, when the config is read", () =>
     Effect.gen(function*() {
       const read = (timeout: string) =>
         Effect.exit(Upstream.clientConfig("TEST", defaults).parse(ConfigProvider.fromUnknown({ TEST_REQUEST_TIMEOUT: timeout })))
-      for (const timeout of ["0 millis", "0 seconds", "-5 seconds", "-1 nanos", "Infinity"]) {
+      const refused = ["0 millis", "-5 seconds", "1 nanos", "1 millis", "999 millis", "60001 millis", "2 minutes", "1000000 weeks", "Infinity"]
+      for (const timeout of refused) {
         const exit = yield* read(timeout)
         assert.isTrue(Exit.isFailure(exit), timeout)
         if (Exit.isFailure(exit)) assert.include(String(Cause.squash(exit.cause)), "TEST_REQUEST_TIMEOUT", timeout)
       }
-      // The smallest timeout there is still counts.
-      const smallest = yield* read("1 nanos")
-      assert.isTrue(Exit.isSuccess(smallest) && Duration.equals(smallest.value.requestTimeout, Duration.nanos(1n)))
+      // Both bounds are included.
+      for (const [timeout, expected] of [["1 second", Duration.seconds(1)], ["60 seconds", Duration.seconds(60)]] as const) {
+        const exit = yield* read(timeout)
+        assert.isTrue(Exit.isSuccess(exit) && Duration.equals(exit.value.requestTimeout, expected), timeout)
+      }
     }))
 
   it.effect("the retry reference defaults to its policy, and its layer replaces it", () =>
