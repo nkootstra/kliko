@@ -110,7 +110,15 @@ export const calendar = (sessions: Sessions) =>
     }
     // The parts of the range outside the coming year, one request per piece.
     const before = query.from < today ? piecesOf({ from: query.from, to: Arr.min([query.to, PlainDate.addDays(today, -1)], PlainDate.Order) }) : []
-    const after = query.to > coming.to ? piecesOf({ from: Arr.max([query.from, PlainDate.addDays(coming.to, 1)], PlainDate.Order), to: query.to }) : []
+    // A piece that starts after the end the coming year's answer already gives holds no day that can
+    // be shown (the earliest end wins), so it is not asked for. The Calendar's year runs one day past
+    // the 366 Reinis takes at once: this spares that request whenever Reinis says its calendar ends
+    // within the coming year.
+    const comingEnd = year.publishedThrough
+    const after = Arr.filter(
+      query.to > coming.to ? piecesOf({ from: Arr.max([query.from, PlainDate.addDays(coming.to, 1)], PlainDate.Order), to: query.to }) : [],
+      (piece) => Option.match(comingEnd, { onNone: () => true, onSome: (end) => piece.from <= end })
+    )
     const others = yield* Effect.forEach([...before, ...after], read)
     const chunks: ReadonlyArray<Chunk> = [year, ...others]
     const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => lastDecember(year.events, coming.to))

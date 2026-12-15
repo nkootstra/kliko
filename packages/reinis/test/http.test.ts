@@ -11,7 +11,11 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Address, PlainDate } from "@kliko/core"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
+import * as Ref from "effect/Ref"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
 import { Registry, Reinis, ReinisConfig, Retry, Testing, toCollector } from "../src/index.ts"
@@ -133,6 +137,78 @@ describe("requests", () => {
         "GET /api/proxy/pickups/calendar"
       ])
       assert.deepStrictEqual(all.filter((s) => s.method === "POST").map((s) => s.cookie), ["", ""])
+    }))
+
+  it.effect("a cold question for the Calendar's year makes four requests, three when Reinis's calendar ends within the coming year", () =>
+    Effect.gen(function*() {
+      // The Calendar asks from today to today + 366: one day past what Reinis takes at once.
+      const coldQuestion = (publishedThrough: string) =>
+        Effect.gen(function*() {
+          const reinis: Testing.FakeReinis = {
+            ...Testing.defaultReinis,
+            homes: { "0000ZZ:1:": { gemeente: "Voorne aan Zee", events: Testing.defaultEvents, publishedThrough } }
+          }
+          const { layer, seen } = yield* scripted([{ reinis }])
+          const shown = yield* Effect.gen(function*() {
+            const [address] = yield* lookup({ postCode: "0000ZZ", houseNumber: "1" })
+            return yield* days(address.id, "2026-12-14", "2027-12-15")
+          }).pipe(Effect.provide(layer))
+          const all = yield* seen
+          return {
+            requests: all.map((r) => `${r.method} ${new URL(r.url).pathname}${new URL(r.url).search.replace(/addressId=[^&]*&/, "")}`),
+            last: shown.flatMap((sch) => sch.dates).reduce((max, d) => (d > max ? d : max), "")
+          }
+        })
+      yield* TestClock.setTime(DEC_14)
+      const later = yield* coldQuestion("2028-06-01")
+      assert.deepStrictEqual(later.requests, [
+        "POST /postcode",
+        "POST /postcode",
+        "GET /api/proxy/pickups/calendar?from=2026-12-14&to=2027-12-14",
+        "GET /api/proxy/pickups/calendar?from=2027-12-15&to=2027-12-15"
+      ])
+      const within = yield* coldQuestion("2027-06-30")
+      assert.deepStrictEqual(within.requests, later.requests.slice(0, 3))
+      // The same days as when the last piece was read: none after the published end.
+      assert.isTrue(within.last <= "2027-06-30", within.last)
+    }))
+
+  it.effect("two lookups at once, both forms answered before either calendar is read, never share a jar", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      // Every calendar request waits until both address forms have been answered, so the two
+      // sessions are open side by side: a shared jar would carry the second form's session (and
+      // its address) into the first calendar, which the fake refuses (403), as Reinis does.
+      const bothChosen = yield* Deferred.make<void>()
+      const posts = yield* Ref.make(0)
+      const seen = yield* Ref.make<ReadonlyArray<{ readonly path: string; readonly cookie: string }>>([])
+      const respond = Testing.respond(Testing.defaultReinis)
+      const client = HttpClient.make((request, url) =>
+        Effect.gen(function*() {
+          yield* Ref.update(seen, (all) => [...all, { path: url.pathname, cookie: request.headers["cookie"] ?? "" }])
+          if (request.method === "POST") {
+            const response = yield* respond(request, url)
+            if ((yield* Ref.updateAndGet(posts, (n) => n + 1)) === 2) yield* Deferred.succeed(bothChosen, undefined)
+            return response
+          }
+          yield* Deferred.await(bothChosen)
+          return yield* respond(request, url)
+        }))
+      const layer = Reinis.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(Retry.layer(Retry.noRetries))
+      )
+      const [one, two] = yield* Effect.all([days("0000ZZ:1:"), days("0000ZZ:2:A")], { concurrency: 2 }).pipe(Effect.provide(layer))
+      assert.isAbove(one?.length ?? 0, 0)
+      assert.isAbove(two?.length ?? 0, 0)
+      const all = yield* Ref.get(seen)
+      // Both forms went out with an empty jar, before any calendar request.
+      assert.deepStrictEqual(all.slice(0, 2).map((r) => [r.path, r.cookie]), [["/postcode", ""], ["/postcode", ""]])
+      // Each calendar request carried exactly one session, and the two differ.
+      const sessions = all.filter((r) => r.path.endsWith("/calendar")).map((r) => r.cookie.match(/scoop_at=[^;]*/g) ?? [])
+      assert.strictEqual(sessions.length, 2)
+      assert.deepStrictEqual(sessions.map((list) => list.length), [1, 1])
+      assert.notStrictEqual(sessions[0]?.[0], sessions[1]?.[0])
     }))
 
   it.effect("two households asked at once never share a session", () =>
