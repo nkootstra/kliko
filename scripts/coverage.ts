@@ -6,7 +6,7 @@
  * `packages/rd4/src/Registry.ts`, `packages/deafvalapp/src/Registry.ts`,
  * `packages/afvalinfolijn/src/Registry.ts`, `packages/irado/src/Registry.ts`, `packages/reinis/src/Registry.ts`,
  * `packages/burgerportaal/src/Registry.ts`, `packages/omrin/src/Registry.ts`,
- * `packages/mijnafvalhulp/src/Registry.ts`).
+ * `packages/mijnafvalhulp/src/Registry.ts`, `packages/icalendar/src/Registry.ts`).
  * Run with `bun run coverage`.
  */
 import { BunRuntime, BunServices } from "@effect/platform-bun"
