@@ -206,6 +206,15 @@ describe("portal oracle", () => {
       assert.strictEqual(yield* outcome(portal, { letter: "", addition: "3" }), "2027-01-04 Restafval |3")
     }))
 
+  it.effect("says when a unit came from the bare number's list, and only then", () =>
+    Effect.gen(function*() {
+      const refuses = { name: "refuses", units: [{ letter: "", addition: "2" }, { letter: "", addition: "3" }], refusesUnit: true, groups: GROUPS }
+      const lists = { name: "units", units: [{ letter: "A", addition: "" }, { letter: "A", addition: "1" }], groups: GROUPS }
+      assert.isTrue((yield* ask(refuses, { letter: "", addition: "3" })).viaUnitList, "a refused unit, taken from the list")
+      assert.isFalse((yield* ask(lists, { letter: "A", addition: "1" })).viaUnitList, "a unit its own search found")
+      assert.isFalse((yield* ask(utrechtLike)).viaUnitList, "a plain number")
+    }))
+
   it.effect("a refused unit whose bare number lists no units is unknown, never the bare number's days", () =>
     Effect.gen(function*() {
       const portal = { name: "refusesbare", units: [], refusesUnit: true, groups: GROUPS }

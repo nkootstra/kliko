@@ -53,6 +53,8 @@ export interface PortalCalendar {
   readonly known: boolean
   /** Every collection from `from` on, each day and stream once. */
   readonly days: ReadonlyArray<PortalDay>
+  /** Whether the unit was taken from the bare number's unit list, its own search having opened no page (RMN's form). */
+  readonly viaUnitList: boolean
 }
 
 /** The portal slug of a registry entry's website (`…/p/<slug>/landing/`). */
@@ -177,7 +179,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
       })
     const required = (xml: string | undefined, what: string) =>
       xml === undefined ? Effect.fail(new OracleError({ what: `portal changed: no ${what} page` })) : Effect.succeed(xml)
-    const unknown: PortalCalendar = { known: false, days: [] }
+    const unknown: PortalCalendar = { known: false, days: [], viaUnitList: false }
 
     // 1. A session, opened at the organisation's own landing page.
     const session = yield* xas("session", {
@@ -295,5 +297,5 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
       seen.add(key)
       return d.date >= from
     })
-    return { known: true, days: unique } satisfies PortalCalendar
+    return { known: true, days: unique, viaUnitList: retried } satisfies PortalCalendar
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `portal ${e.reason._tag}` })) }))

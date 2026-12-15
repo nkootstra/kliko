@@ -84,6 +84,8 @@ interface Tallies {
   readonly fidelity: Array<string>
   /** For a home without next year's calendar: its streams and the month of its last day, nothing more. */
   readonly ending: Array<string>
+  /** For each home the oracle found through the bare number's unit list: whether Kliko agreed with the portal. */
+  readonly unitList: Array<boolean>
 }
 
 const EMPTY = "calendar: no days are listed for this address"
@@ -97,7 +99,14 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const from = target.firstDay !== undefined && target.firstDay > today ? PlainDate.PlainDate.make(target.firstDay) : today
     const labels = ORACLE_LABELS[collectorId] ?? {}
     const oracle = (input: LiveSample.Sampled["input"]) =>
-      Effect.map(portalDays(slug, input, from), (c) => ({ known: c.known, days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`) }))
+      Effect.map(portalDays(slug, input, from), (c) => ({
+        known: c.known,
+        viaUnitList: c.viaUnitList,
+        days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`)
+      }))
+    const unitList = (portal: { readonly viaUnitList: boolean }, agreed: boolean) => {
+      if (portal.viaUnitList) tallies.unitList.push(agreed)
+    }
     const resolved = yield* Effect.result(calendar.resolve(sampled.input))
     if (resolved._tag === "Failure") {
       const error = resolved.failure
@@ -117,6 +126,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       const error = listed.failure
       // An address with no days at all is answered "unavailable" until the registry says it was proven.
       if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) {
+        unitList(portal, portal.days.length === 0)
         return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
       }
       return yield* Effect.fail(error)
@@ -124,7 +134,9 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const pickups = listed.success
     // Every day and stream the portal shows, and no other.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(portal.days, (d) => d.slice(0, 10) <= to), shown))
+    const fidelity = CoreTesting.compareDays(Arr.filter(portal.days, (d) => d.slice(0, 10) <= to), shown)
+    tallies.fidelity.push(fidelity)
+    unitList(portal, fidelity === "same")
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     if (pickups.length === 0) return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
@@ -153,7 +165,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
@@ -174,7 +186,10 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
       sameDaysAsPortal: Arr.filter(tallies.fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
+      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
+      /** Homes the oracle found through the bare number's unit list, and of those, the ones where Kliko agreed (no days on both counts). */
+      unitFallback: tallies.unitList.length,
+      unitFallbackSame: Arr.filter(tallies.unitList, (agreed) => agreed).length
     }
   })
 
