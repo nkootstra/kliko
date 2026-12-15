@@ -9,6 +9,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Calendar, type Collector, Locator, ResponseCache, Testing } from "@kliko/core"
+import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
@@ -17,6 +18,7 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
@@ -41,11 +43,18 @@ const rig = (options: { readonly coalesce: boolean }) =>
     const counts = yield* Ref.make({ kvReads: 0, kvWrites: 0, seal: 0, unseal: 0 })
     const bump = (key: "kvReads" | "kvWrites" | "seal" | "unseal") => Ref.update(counts, (c) => ({ ...c, [key]: c[key] + 1 }))
 
+    // While a read gate is set, every KV read waits at it: `atGate` counts the reads waiting there at once.
+    const readGate = yield* Ref.make(Option.none<Deferred.Deferred<void>>())
+    const atGate = yield* Ref.make(0)
+    const gated = Effect.flatMap(Ref.get(readGate), Option.match({
+      onNone: () => Effect.void,
+      onSome: (gate) => Effect.andThen(Ref.update(atGate, (n) => n + 1), Deferred.await(gate))
+    }))
     const inner = Context.get(yield* Layer.build(KeyValueStore.layerMemory), KeyValueStore.KeyValueStore)
     const store = KeyValueStore.KeyValueStore.of({
       ...inner,
       // Each KV round trip takes 3 ms, as a nearby KV read does.
-      get: (key) => Effect.andThen(bump("kvReads"), Effect.delay(inner.get(key), "3 millis")),
+      get: (key) => Effect.andThen(bump("kvReads"), Effect.andThen(gated, Effect.delay(inner.get(key), "3 millis"))),
       set: (key, value) => Effect.andThen(bump("kvWrites"), Effect.delay(inner.set(key, value), "3 millis"))
     })
     const crypto = yield* Layer.build(
@@ -118,7 +127,34 @@ const rig = (options: { readonly coalesce: boolean }) =>
         // Milliseconds (TestClock's) each call took, in the order the calls were made.
         return { counts: counted, ms: results.map(([, ms]) => ms) }
       })
-    return { together }
+    /**
+     * `n` identical calls on a warm cache, their KV reads held at a gate: how many reads reach the store at once
+     * before it opens (each request's own read of the postcode, if hits are never shared), then the calls' counts.
+     */
+    const warmTogether = (n: number) =>
+      Effect.gen(function*() {
+        const tools = yield* client.listTools()
+        const tool = tools.find((t) => t.name === "get_upcoming_pickups")!
+        const gate = yield* Deferred.make<void>()
+        yield* Ref.set(atGate, 0)
+        yield* Ref.set(readGate, Option.some(gate))
+        const fibers = yield* Effect.forEach(Arr.makeBy(n, () => tool), (t) =>
+          Effect.forkChild(client.callTool({ tool: t, arguments: { ...address, days: 14 } })))
+        yield* untilArrived(n + 1)
+        // Give every request time to reach the store: real turns for the wire, clock steps for any poll.
+        yield* Effect.repeat(Effect.andThen(TestClock.adjust("1 millis"), turn), { times: 50 })
+        const atOnce = yield* Ref.get(atGate)
+        yield* Ref.set(readGate, Option.none())
+        yield* Deferred.succeed(gate, undefined)
+        const results = yield* Effect.raceFirst(
+          Effect.forEach(fibers, Fiber.join),
+          Effect.forever(Effect.andThen(TestClock.adjust("1 millis"), turn))
+        )
+        for (const result of results) assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+        const counted: Counts = { register: yield* register.calls, ...(yield* fake.calls), ...(yield* Ref.getAndSet(counts, { kvReads: 0, kvWrites: 0, seal: 0, unseal: 0 })) }
+        return { atOnce, counts: counted }
+      })
+    return { together, warmTogether }
   })
 
 const address = { postcode: "0000ZZ", house_number: 1 }
@@ -161,22 +197,21 @@ describe("concurrent cold questions in one isolate", () => {
       })
     }).pipe(Effect.scoped))
 
-  it.effect("a warm cache answers concurrent calls exactly as fast as with sharing off: hits are never shared", () =>
+  it.effect("a warm cache answers concurrent calls as it does with sharing off: each reads the store itself", () =>
     Effect.gen(function*() {
       const warm = (coalesce: boolean, n: number) =>
         Effect.gen(function*() {
-          const { together } = yield* rig({ coalesce })
+          const { together, warmTogether } = yield* rig({ coalesce })
           yield* together([["get_upcoming_pickups", { ...address, days: 14 }]])
-          return yield* together(Array.from({ length: n }, () => ["get_upcoming_pickups", { ...address, days: 14 }] as const))
+          return yield* warmTogether(n)
         }).pipe(Effect.scoped)
       for (const n of [1, 3, 10]) {
         const on = yield* warm(true, n)
         const off = yield* warm(false, n)
-        console.log(`warm n=${n}: ${JSON.stringify(on.ms)} ms (sharing off: ${JSON.stringify(off.ms)})`)
-        assert.deepStrictEqual(on.counts, off.counts, `${n} concurrent warm calls`)
-        // Equal to the test clock's 1 ms step: the clock moves in steps between real event-loop turns.
-        const slowest = (ms: ReadonlyArray<number>) => Math.max(...ms)
-        assert.isAtMost(Math.abs(slowest(on.ms) - slowest(off.ms)), 1, `${n} concurrent warm calls`)
+        // Every request is at the store at the same moment, none waiting on another's read (sharing whole lookups
+        // would let one read through and hold the rest): so no warm call waits longer than with sharing off.
+        assert.strictEqual(on.atOnce, n, `${n} concurrent warm calls`)
+        assert.deepStrictEqual(on, off, `${n} concurrent warm calls`)
         // Upstream only for the first call that warmed the cache; then three KV hits per call.
         assert.deepStrictEqual(on.counts, { register: 1, findAddresses: 1, schedules: 1, kvReads: 3 * n, kvWrites: 0, seal: 0, unseal: 3 * n })
       }
