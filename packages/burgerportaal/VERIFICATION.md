@@ -208,4 +208,6 @@ Every dated code seen in the run: TBD (counts per code).
 
 ### Admission run
 
-TBD: homes sampled, found at Assen, CBS code 0106, days equal to the oracle's, with next year's calendar, with this year only. Also homes without pickups, and what the oracle and the neighbours showed for them. Until that proof, `emptyCalendar` stays `Unproven`.
+TBD: homes sampled, found at Assen, CBS code 0106, days equal to the oracle's, with next year's calendar, with this year only, and homes without pickups.
+
+**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Assen stays out and goes to the owner with these counts and the CVDR references. Art. 4 above is context only, not proof. Until then `emptyCalendar` stays `Unproven`.
