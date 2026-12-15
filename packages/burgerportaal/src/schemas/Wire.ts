@@ -12,7 +12,7 @@
  *   street, town and the CBS code of the municipality (`municipalityId`,
  *   `"0344"`). An address BurgerPortaal does not know: `[]`.
  * - Calendar, `GET /exposed/organisations/{org}/address/{addressId}/calendar`:
- *   status 200 and a list of pickups, from the first day of the current month
+ *   status 200 and a list of pickups, from today
  *   through the last published day (31 December 2027 in December 2026), each
  *   with the day three times over: `year`, `month`, `day` and `collectionDate`
  *   (`"2027-01-04T00:00:00.000Z"`), and the stream's code (`fraction`). An
