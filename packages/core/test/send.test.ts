@@ -115,11 +115,41 @@ describe("Upstream.send", () => {
       assert.strictEqual(attempts, 1)
     }))
 
-  it.effect("each attempt gets its own timeout, and a later answer wins", () =>
+  it.effect("an attempt that timed out is retried with its own timeout, and a later answer wins", () =>
     Effect.gen(function*() {
-      const { result, attempts } = yield* run(["hang", "hang", { status: 200 }])
+      const { result, attempts } = yield* run(["hang", { status: 200 }])
       assert.strictEqual(result._tag, "Success")
-      assert.strictEqual(attempts, 3)
+      assert.strictEqual(attempts, 2)
+    }))
+
+  it.effect("a host that hangs is asked twice, not four times, and the failure stays a transient timeout", () =>
+    Effect.gen(function*() {
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Upstream.send(scripted(["hang", "hang", { status: 200 }], attempts), read, options).pipe(
+        Effect.result,
+        Effect.forkChild
+      )
+      // Two timeouts and the first backoff (250 ms, jittered to at most 300 ms): done by 20.3 s, never 41 s.
+      yield* TestClock.adjust("20300 millis")
+      const result = yield* Fiber.join(fiber)
+      assert.strictEqual(yield* Ref.get(attempts), 2)
+      assert.strictEqual(result._tag, "Failure")
+      if (result._tag === "Failure") {
+        assert.strictEqual(result.failure._tag, "TransportError")
+        // Still a transient CollectorUnavailable for the cache, which serves a stale entry only for those.
+        const unavailable = Upstream.toUnavailable("Test", result.failure)
+        assert.isTrue(unavailable.transient)
+      }
+    }))
+
+  it.effect("fast transient failures are still retried three times, and a timeout after them ends the retries", () =>
+    Effect.gen(function*() {
+      const fast = yield* run([{ status: 503 }, { status: 503 }, { status: 503 }, { status: 200 }])
+      assert.strictEqual(fast.result._tag, "Success")
+      assert.strictEqual(fast.attempts, 4)
+      const then = yield* run(["network", "hang", { status: 200 }])
+      assert.strictEqual(then.result._tag, "Failure", "the hang started inside the budget, the retry after it would not")
+      assert.strictEqual(then.attempts, 2)
     }))
 
   it.effect("a transient status is retried until it answers", () =>
