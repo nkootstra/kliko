@@ -6,6 +6,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Deferred from "effect/Deferred"
@@ -14,6 +15,7 @@ import * as Fiber from "effect/Fiber"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
@@ -27,6 +29,7 @@ import {
   Collector,
   CollectorUnavailable,
   Locator,
+  LocatorUnavailable,
   Municipality,
   outTheEveningBefore,
   PickupType,
@@ -827,7 +830,7 @@ describe("ResponseCache across concurrent requests", () => {
       assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 1, schedules: 1 }, writes: 3 })
     }).pipe(Effect.scoped))
 
-  it.effect("every request that shared a fetch logs it as its own miss, not only the leader's request", () =>
+  it.effect("every request logs its own lookups: the one that fetched as a miss, the others as shared", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
       const { counts, together } = yield* setup()
@@ -836,12 +839,17 @@ describe("ResponseCache across concurrent requests", () => {
         CallEvents.collect(upcomingAt(1), (events) => Ref.update(logged, (all) => [...all, events]))))
       const calls = yield* Ref.get(logged)
       assert.strictEqual(calls.length, 3)
-      Arr.forEach(calls, (events) => {
-        // Each lookup once per request. The postcode was held on the latch for all three, so each shared it: a miss.
-        assert.deepStrictEqual(Arr.map(events, (e) => e.kind), ["municipality", "address", "schedule"])
-        assert.deepStrictEqual(events[0], { source: "fake-register", kind: "municipality", outcome: "miss" })
-        // A later step a request reaches after the shared fetch's write landed is read from the store: a hit.
-        Arr.forEach(events, (e) => assert.include(["miss", "hit"], e.outcome))
+      Arr.forEach(calls, (events) =>
+        assert.deepStrictEqual(Arr.map(events, (e) => e.kind), ["municipality", "address", "schedule"]))
+      // The postcode was held on the latch for all three: one request fetched it, two took its answer.
+      const postcode = Arr.map(calls, (events) => events[0]!.outcome)
+      assert.deepStrictEqual(Arr.sort(postcode, Order.String), ["miss", "shared", "shared"])
+      // A later step is fetched once: a miss in one request; the others shared it, or read it from the store if its
+      // write landed first (a hit).
+      Arr.forEach(["address", "schedule"], (kind) => {
+        const outcomes = Arr.map(calls, (events) => events.find((e) => e.kind === kind)!.outcome)
+        assert.strictEqual(outcomes.filter((o) => o === "miss").length, 1, kind)
+        Arr.forEach(outcomes, (o) => assert.include(["miss", "shared", "hit"], o, kind))
       })
       assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 1, schedules: 1 }, writes: 3 })
     }).pipe(Effect.scoped))
@@ -865,6 +873,76 @@ describe("ResponseCache across concurrent requests", () => {
       assert.deepStrictEqual(homes, ["1000000002", "1000000003"])
       // One postcode, so one register lookup; two unit queries, so two lookups at the collector.
       assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 2, schedules: 0 }, writes: 3 })
+    }).pipe(Effect.scoped))
+})
+
+describe("ResponseCache when a shared fetch never settles", () => {
+  /**
+   * A cached Calendar whose collector's schedules and register hang while `stuck` is set, as a load whose request
+   * died would. Waiters reach InFlight's deadline (30 s).
+   */
+  const setup = Effect.gen(function*() {
+    const stuck = yield* Ref.make(false)
+    const hung = yield* Ref.make(0)
+    const hang = <A, E>(effect: Effect.Effect<A, E>) =>
+      Effect.flatMap(Ref.get(stuck), (s) => s ? Effect.andThen(Ref.update(hung, (n) => n + 1), Effect.never) : effect)
+    const fake = yield* Testing.makeFake()
+    const held: Collector.WasteCollector = { ...fake, schedules: (query) => hang(fake.schedules(query)) }
+    const register = yield* Testing.makeLocator()
+    const locator: Locator.Interface = { name: register.name, municipalities: (postCode) => hang(register.municipalities(postCode)) }
+    const calendar = yield* Layer.build(
+      Calendar.layerOf(held).pipe(
+        Layer.provide(ResponseCache.layer({ secret })),
+        Layer.provide(Layer.succeed(Locator.Locator, locator)),
+        Layer.provide(KVS.layerMemory)
+      )
+    )
+    const turn = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    /** A leader, then a waiter, as two requests; the waiter's exit once the clock passes its deadline. */
+    const waiterOf = <A, E>(question: Effect.Effect<A, E, Calendar.Calendar>) =>
+      Effect.gen(function*() {
+        const run = Effect.provide(ResponseCache.perRequest(question), calendar)
+        const leader = yield* Effect.forkChild(run)
+        yield* Effect.repeat(turn, { times: 20 })
+        const waiter = yield* Effect.forkChild(Effect.exit(run))
+        yield* Effect.repeat(turn, { times: 20 })
+        const exit = yield* Effect.raceFirst(Fiber.join(waiter), Effect.forever(Effect.andThen(TestClock.adjust("1 second"), turn)))
+        yield* Fiber.interrupt(leader)
+        return exit
+      })
+    return { stuck, hung: Ref.get(hung), fake, calendar, waiterOf }
+  })
+
+  it.effect("a waiter at its deadline is a transient outage, never a second fetch", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { stuck, hung, waiterOf } = yield* setup
+      yield* Ref.set(stuck, true)
+      const exit = yield* waiterOf(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.resolve({ postCode: "0000ZZ", houseNumber: 1 })))
+      assert.isTrue(Exit.isFailure(exit))
+      const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
+      assert.instanceOf(error, LocatorUnavailable)
+      assert.isTrue(error instanceof LocatorUnavailable && error.transient)
+      // Only the leader asked the register: the waiter did not ask again.
+      assert.strictEqual(yield* hung, 1)
+    }).pipe(Effect.scoped))
+
+  it.effect("a waiter at its deadline is answered from its own stale entry, as in any outage", () =>
+    Effect.gen(function*() {
+      // Early enough that 13 hours later is still the same day in Amsterdam.
+      yield* at("2026-12-10T06:00:00Z")
+      const { stuck, hung, fake, calendar, waiterOf } = yield* setup
+      const days = Effect.flatMap(ask, ({ calendar, home }) => calendar.upcoming(home, { days: 14 }))
+      const before = yield* Effect.provide(ResponseCache.perRequest(days), calendar)
+      assert.isTrue(Arr.isReadonlyArrayNonEmpty(before))
+      // The window is stale after 12 hours; the address and the postcode are still fresh.
+      yield* TestClock.adjust("13 hours")
+      yield* Ref.set(stuck, true)
+      const exit = yield* waiterOf(days)
+      assert.isTrue(Exit.isSuccess(exit), String(exit))
+      assert.deepStrictEqual(Exit.isSuccess(exit) ? exit.value : [], before)
+      // The first answer fetched once; then only the leader asked, and hung.
+      assert.deepStrictEqual([(yield* fake.calls).schedules, yield* hung], [1, 1])
     }).pipe(Effect.scoped))
 })
 

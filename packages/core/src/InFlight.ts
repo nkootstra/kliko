@@ -8,16 +8,22 @@
  * and a failure is never remembered.
  *
  * Built for the Workers runtime, where a request cannot do I/O inside
- * another's I/O context (checked in workerd: `bun run test:workerd`):
+ * another's I/O context. Both rules below are checked in workerd
+ * (`bun run test:workerd`), and each case fails when its rule is broken:
  * - The load runs through `detach`, which must keep it alive past the
  *   leader's own request: the Worker passes its `waitUntil`. A leader whose
- *   request is aborted then still settles the load for the others.
+ *   request is aborted then still settles the load for the others (with a
+ *   plain fork instead, the waiter times out).
  * - The leader awaits the load directly: it settles in the leader's own
  *   context. A waiter never does: it would be woken inside the leader's
- *   context, where its later fetches hang. It looks on its own timer
- *   (`pollEvery`) instead, so it always resumes in its own request.
+ *   context, where its later fetches hang (with `Deferred.await` instead of
+ *   polling, 0 of 2 waiters are answered and the aborted-leader case times
+ *   out, under `waitUntil` too). It looks on its own timer (`pollEvery`)
+ *   instead, so it always resumes in its own request.
  * - A waiter gives up after `deadline` (a load whose context died never
- *   settles): it drops the stale entry and loads on its own.
+ *   settles): it drops the stale entry and fails with the caller's
+ *   `expired` error, a transient outage, never loading again; so a waiter's
+ *   worst case is the deadline, and its own stale entry can still answer.
  * - A failure reaches every caller; an interrupted load (no answer at all)
  *   makes each caller load on its own.
  *
@@ -44,8 +50,22 @@ export interface Options {
   readonly detach: (load: Effect.Effect<void>) => Effect.Effect<void>
   /** How often a waiter looks whether the load has settled. */
   readonly pollEvery: Duration.Duration
-  /** How long a waiter waits before it loads on its own. */
+  /** How long a waiter waits before it gives up with `expired`. */
   readonly deadline: Duration.Duration
+}
+
+/** What one caller brings besides its load. */
+export interface RunOptions<A, E> {
+  /** The error a waiter fails with at its deadline: a transient outage. */
+  readonly expired: () => E
+  /** Whether a shared success serves this caller; otherwise it loads on its own. Every success by default. */
+  readonly usable?: (value: A) => boolean
+}
+
+/** A caller's answer, and whether it came from another caller's load. */
+export interface Taken<A> {
+  readonly value: A
+  readonly shared: boolean
 }
 
 export const defaults: Options = {
@@ -60,7 +80,9 @@ export interface InFlight<A, E> {
    * A waiter takes a shared success only when `usable` accepts it, and loads
    * on its own otherwise.
    */
-  readonly run: (key: string, load: Effect.Effect<A, E>, usable?: (value: A) => boolean) => Effect.Effect<A, E>
+  readonly run: (key: string, load: Effect.Effect<A, E>, options: RunOptions<A, E>) => Effect.Effect<A, E>
+  /** As `run`, saying whether the answer was another caller's (`shared`). */
+  readonly take: (key: string, load: Effect.Effect<A, E>, options: RunOptions<A, E>) => Effect.Effect<Taken<A>, E>
   /** How many loads are in flight (for tests: zero once everything settled). */
   readonly size: Effect.Effect<number>
 }
@@ -74,11 +96,18 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
     const release = (key: string, entry: Deferred.Deferred<Exit.Exit<A, E>>) =>
       Ref.update(entries, (all) => Record.get(all, key).pipe(Option.filter((held) => held === entry), Option.isSome) ? Record.remove(all, key) : all)
 
+    const own = (load: Effect.Effect<A, E>) => Effect.map(load, (value): Taken<A> => ({ value, shared: false }))
+
     /** A shared outcome, as this caller takes it: an interrupted load or an unusable value means loading on its own. */
-    const take = (exit: Exit.Exit<A, E>, load: Effect.Effect<A, E>, usable: (value: A) => boolean): Effect.Effect<A, E> =>
+    const outcome = (
+      exit: Exit.Exit<A, E>,
+      load: Effect.Effect<A, E>,
+      usable: (value: A) => boolean,
+      shared: boolean
+    ): Effect.Effect<Taken<A>, E> =>
       Exit.match(exit, {
-        onSuccess: (value) => usable(value) ? Effect.succeed(value) : load,
-        onFailure: (cause) => Cause.hasInterruptsOnly(cause) ? load : Effect.failCause(cause)
+        onSuccess: (value) => usable(value) ? Effect.succeed({ value, shared }) : own(load),
+        onFailure: (cause) => Cause.hasInterruptsOnly(cause) ? own(load) : Effect.failCause(cause)
       })
 
     /** Hands the load off (`detach`), settling `entry` and dropping it from the map whatever its outcome. */
@@ -91,7 +120,7 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
       key: string,
       entry: Deferred.Deferred<Exit.Exit<A, E>>,
       load: Effect.Effect<A, E>,
-      usable: (value: A) => boolean
+      options: RunOptions<A, E>
     ) => {
       const look: Effect.Effect<Exit.Exit<A, E>> = Effect.flatMap(Deferred.poll(entry), (settled) =>
         Option.match(settled, {
@@ -100,14 +129,14 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
         }))
       return Effect.flatMap(Effect.timeoutOption(look, settings.deadline), (settled) =>
         Option.match(settled, {
-          onSome: (exit) => take(exit, load, usable),
-          onNone: () => Effect.andThen(release(key, entry), load)
+          onSome: (exit) => outcome(exit, load, options.usable ?? (() => true), true),
+          onNone: () => Effect.andThen(release(key, entry), Effect.fail(options.expired()))
         }))
     }
 
     // Registering the entry and handing its load off happen together, uninterruptibly: an entry with no load behind
     // it would leave every waiter to its deadline. The leader awaits the load directly: it settles in its own context.
-    const run = (key: string, load: Effect.Effect<A, E>, usable: (value: A) => boolean = () => true) =>
+    const take = (key: string, load: Effect.Effect<A, E>, options: RunOptions<A, E>): Effect.Effect<Taken<A>, E> =>
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function*() {
           const mine = yield* Deferred.make<Exit.Exit<A, E>>()
@@ -116,14 +145,22 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
               onSome: (theirs) => [Option.some(theirs), all] as const,
               onNone: () => [Option.none(), { ...all, [key]: mine }] as const
             }))
-          if (Option.isSome(held)) return yield* restore(follow(key, held.value, load, usable))
+          if (Option.isSome(held)) return yield* restore(follow(key, held.value, load, options))
           yield* handOff(key, mine, load)
-          return yield* restore(Effect.flatMap(Deferred.await(mine), (exit) => take(exit, load, () => true)))
+          return yield* restore(Effect.flatMap(Deferred.await(mine), (exit) => outcome(exit, load, () => true, false)))
         }))
 
-    const inFlight: InFlight<A, E> = { run, size: Effect.map(Ref.get(entries), (all) => Record.size(all)) }
+    const inFlight: InFlight<A, E> = {
+      run: (key, load, options) => Effect.map(take(key, load, options), (taken) => taken.value),
+      take,
+      size: Effect.map(Ref.get(entries), (all) => Record.size(all))
+    }
     return inFlight
   })
 
 /** No sharing: every caller loads on its own (the switch to turn it off). */
-export const none = <A, E>(): InFlight<A, E> => ({ run: (_key, load) => load, size: Effect.succeed(0) })
+export const none = <A, E>(): InFlight<A, E> => ({
+  run: (_key, load) => load,
+  take: (_key, load) => Effect.map(load, (value): Taken<A> => ({ value, shared: false })),
+  size: Effect.succeed(0)
+})

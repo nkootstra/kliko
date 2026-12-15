@@ -2,7 +2,8 @@
  * What one call (an MCP tool call, say) asked of the cache, for a log line
  * that says where its time went: per lookup, which collector or locator,
  * what kind of entry, and whether the store answered (`hit`), the upstream
- * answered (`miss`), the upstream failed and a stale entry stood in
+ * answered (`miss`), another request's in-flight fetch answered
+ * (`shared`, see `InFlight.ts`), the upstream failed and a stale entry stood in
  * (`stale`), the upstream was unavailable with nothing to stand in (`fail`,
  * transient or not; a "not found" is an answer, so a `miss`), or the
  * range lay outside the cached window and went to the collector unasked
@@ -26,7 +27,7 @@ export const Kind = Schema.Literals(["address", "schedule", "municipality"])
 export type Kind = typeof Kind.Type
 
 /** How a lookup was answered. */
-export const Outcome = Schema.Literals(["hit", "miss", "stale", "fail", "uncached"])
+export const Outcome = Schema.Literals(["hit", "miss", "shared", "stale", "fail", "uncached"])
 export type Outcome = typeof Outcome.Type
 
 /** One lookup: `source` is a collector id or a locator name, never an address. */

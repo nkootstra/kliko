@@ -14,6 +14,9 @@ import { TestClock } from "effect/testing"
 import { CollectorUnavailable, InFlight } from "../src/index.ts"
 
 const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "switched off by the test" })
+const late = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "waited too long" })
+/** What every caller here brings: `late` at the deadline. */
+const opts = { expired: () => late }
 
 /** A load held until `open`, counting how often it started. */
 const gated = <A>(value: Effect.Effect<A, CollectorUnavailable>) =>
@@ -40,7 +43,7 @@ describe("InFlight", () => {
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>()
       const gate = yield* gated(Effect.succeed(42))
-      const fibers = yield* callers(10, shared.run("k", gate.load))
+      const fibers = yield* callers(10, shared.run("k", gate.load, opts))
       assert.strictEqual(yield* shared.size, 1)
       yield* gate.open
       yield* TestClock.adjust("10 millis")
@@ -48,7 +51,7 @@ describe("InFlight", () => {
       assert.strictEqual(yield* gate.starts, 1)
       assert.strictEqual(yield* shared.size, 0)
       // Settled: the next caller loads again.
-      assert.strictEqual(yield* shared.run("k", Effect.andThen(gate.load, Effect.succeed(7))), 7)
+      assert.strictEqual(yield* shared.run("k", Effect.andThen(gate.load, Effect.succeed(7)), opts), 7)
       assert.strictEqual(yield* gate.starts, 2)
     }))
 
@@ -56,14 +59,14 @@ describe("InFlight", () => {
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>()
       const gate = yield* gated<number>(Effect.fail(down))
-      const fibers = yield* callers(5, shared.run("k", gate.load))
+      const fibers = yield* callers(5, shared.run("k", gate.load, opts))
       yield* gate.open
       yield* TestClock.adjust("10 millis")
       const exits = yield* Effect.forEach(fibers, Fiber.await)
       assert.isTrue(exits.every((exit) => Exit.isFailure(exit) && Exit.findErrorOption(exit)._tag === "Some"))
       assert.strictEqual(yield* gate.starts, 1)
       assert.strictEqual(yield* shared.size, 0)
-      assert.strictEqual(yield* shared.run("k", Effect.succeed(1)), 1)
+      assert.strictEqual(yield* shared.run("k", Effect.succeed(1), opts), 1)
     }))
 
   it.effect("different keys never share: a unit's load is its own", () =>
@@ -72,8 +75,8 @@ describe("InFlight", () => {
       const a = yield* gated(Effect.succeed("2A"))
       const b = yield* gated(Effect.succeed("2B"))
       const fibers = yield* Effect.all([
-        callers(3, shared.run("fake:address:0000ZZ:2:A:", a.load)),
-        callers(3, shared.run("fake:address:0000ZZ:2:B:", b.load))
+        callers(3, shared.run("fake:address:0000ZZ:2:A:", a.load, opts)),
+        callers(3, shared.run("fake:address:0000ZZ:2:B:", b.load, opts))
       ])
       assert.strictEqual(yield* shared.size, 2)
       yield* Effect.all([a.open, b.open])
@@ -87,8 +90,8 @@ describe("InFlight", () => {
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>()
       const gate = yield* gated(Effect.succeed(42))
-      const [leader] = yield* callers(1, shared.run("k", gate.load))
-      const waiters = yield* callers(3, shared.run("k", gate.load))
+      const [leader] = yield* callers(1, shared.run("k", gate.load, opts))
+      const waiters = yield* callers(3, shared.run("k", gate.load, opts))
       yield* Fiber.interrupt(leader!)
       yield* gate.open
       yield* TestClock.adjust("10 millis")
@@ -105,7 +108,7 @@ describe("InFlight", () => {
         Ref.getAndUpdate(starts, (n) => n + 1),
         (n) => n === 0 ? Effect.interrupt : Effect.succeed(n)
       )
-      const fibers = yield* callers(3, shared.run("k", load))
+      const fibers = yield* callers(3, shared.run("k", load, opts))
       yield* TestClock.adjust("10 millis")
       const values = yield* Effect.forEach(fibers, Fiber.join)
       assert.strictEqual(values.length, 3)
@@ -113,16 +116,17 @@ describe("InFlight", () => {
       assert.strictEqual(yield* shared.size, 0)
     }))
 
-  it.effect("a load that never settles: a waiter gives up at its deadline, drops the entry and loads on its own", () =>
+  it.effect("a load that never settles: a waiter gives up at its deadline with its transient error, drops the entry, never loads again", () =>
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
       const stuck = yield* gated(Effect.succeed(0))
-      yield* callers(1, shared.run("k", stuck.load))
-      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(5)))
+      yield* callers(1, shared.run("k", stuck.load, opts))
+      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(5), opts))
       yield* TestClock.adjust("29 seconds")
       assert.isTrue((yield* Fiber.await(waiter!).pipe(Effect.timeoutOption("0 millis")))._tag === "None")
       yield* TestClock.adjust("1 second")
-      assert.strictEqual(yield* Fiber.join(waiter!), 5)
+      assert.deepStrictEqual(yield* Fiber.await(waiter!), Exit.fail(late))
+      assert.strictEqual(yield* stuck.starts, 1)
       assert.strictEqual(yield* shared.size, 0)
     }))
 
@@ -133,8 +137,8 @@ describe("InFlight", () => {
         detach: (load) => Effect.andThen(Effect.sleep("5 millis"), Effect.asVoid(Effect.forkDetach(load)))
       })
       const gate = yield* gated(Effect.succeed(42))
-      const [leader] = yield* callers(1, shared.run("k", gate.load))
-      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(-1)))
+      const [leader] = yield* callers(1, shared.run("k", gate.load, opts))
+      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(-1), opts))
       yield* Effect.forkChild(Fiber.interrupt(leader!))
       yield* settle
       yield* gate.open
@@ -148,9 +152,9 @@ describe("InFlight", () => {
     Effect.gen(function*() {
       const shared = yield* InFlight.make<{ readonly to: string }, CollectorUnavailable>()
       const gate = yield* gated(Effect.succeed({ to: "2027-06-30" }))
-      const [leader] = yield* callers(1, shared.run("k", gate.load))
-      const [narrow] = yield* callers(1, shared.run("k", gate.load, (w) => w.to >= "2027-03-01"))
-      const [wide] = yield* callers(1, shared.run("k", Effect.succeed({ to: "2028-01-31" }), (w) => w.to >= "2027-12-31"))
+      const [leader] = yield* callers(1, shared.run("k", gate.load, opts))
+      const [narrow] = yield* callers(1, shared.run("k", gate.load, { ...opts, usable: (w) => w.to >= "2027-03-01" }))
+      const [wide] = yield* callers(1, shared.run("k", Effect.succeed({ to: "2028-01-31" }), { ...opts, usable: (w) => w.to >= "2027-12-31" }))
       yield* gate.open
       yield* TestClock.adjust("10 millis")
       assert.deepStrictEqual(yield* Effect.forEach([leader!, narrow!, wide!], Fiber.join), [
@@ -161,11 +165,27 @@ describe("InFlight", () => {
       assert.strictEqual(yield* gate.starts, 1)
     }))
 
+  it.effect("take says who fetched: the leader's answer is its own, each waiter's is shared", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      const gate = yield* gated(Effect.succeed(3))
+      const [leader] = yield* callers(1, shared.take("k", gate.load, opts))
+      const waiters = yield* callers(2, shared.take("k", gate.load, opts))
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach([leader!, ...waiters], Fiber.join), [
+        { value: 3, shared: false },
+        { value: 3, shared: true },
+        { value: 3, shared: true }
+      ])
+      assert.deepStrictEqual(yield* InFlight.none<number, CollectorUnavailable>().take("k", Effect.succeed(1), opts), { value: 1, shared: false })
+    }))
+
   it.effect("switched off: every caller loads on its own", () =>
     Effect.gen(function*() {
       const shared = InFlight.none<number, CollectorUnavailable>()
       const gate = yield* gated(Effect.succeed(1))
-      const fibers = yield* callers(4, shared.run("k", gate.load))
+      const fibers = yield* callers(4, shared.run("k", gate.load, opts))
       yield* gate.open
       yield* Effect.forEach(fibers, Fiber.join)
       assert.strictEqual(yield* gate.starts, 4)
