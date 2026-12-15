@@ -36,7 +36,7 @@ export const calendar = (request: Requester) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
-    const answered = yield* request("calendar", key)
+    const answered = yield* request("calendar", { postCode: key.postCode, houseNumber: key.houseNumber })
     const entries = yield* Answer.$match(answered, {
       Known: ({ entries }) => Effect.succeed(entries),
       // Asked only about an address Straatbeeld had a calendar for: if it no longer does, it is not "no pickups".

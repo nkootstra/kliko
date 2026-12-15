@@ -65,6 +65,13 @@ describe("requests", () => {
       }])
     }))
 
+  it.effect("a unit is asked by its postcode and number only: Straatbeeld ignores the letter", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* outcome([known], Retry.noRetries, { postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" })
+      assert.strictEqual(result, "found")
+      assert.deepStrictEqual(seen.map((s) => s.body), [JSON.stringify({ postal_code: "0000ZZ", house_number: "4", house_letter: null })])
+    }))
+
   // The lookup and the calendar are separate calls from the Calendar, and the SDK keeps no state
   // across them: a cold question asks Straatbeeld twice, with the same body. Pinned, so a change that
   // adds a request is seen.

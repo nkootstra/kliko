@@ -119,7 +119,7 @@ graph LR
 | PDOK | The postcode only, as a `Redacted` URL parameter. The house number, letter and addition are matched locally. |
 | The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it, except on a dated switch: the next collector hears of it when a question reaches its first day or later. A collector that starts later with no collector before it in Kliko hears of addresses there before its first day. |
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
-| Straatbeeld's collectors | PDOK (postcode only) first; then the postcode and house number, in a POST body (never a URL), only for a plain address PDOK lists. A unit with a letter or addition is never sent. |
+| Straatbeeld's collectors | PDOK (postcode only) first; then the postcode and house number, in a POST body (never a URL), only for an address PDOK lists exactly. A unit's letter and addition are never sent (Straatbeeld ignores them). |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK turns them off too, and sends no `traceparent`, though its postcode is a `Redacted` URL parameter. |
 | Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
@@ -145,7 +145,7 @@ Each collector checks addresses its own way:
 | Irado | The calendar answer is the check: `{"valid":false}` means not found. Irado's register is its own, and lacks many units with an addition; those are "not found", as on Irado's own site. The answer's address is one line of text, not split: street and town stay blank. |
 | Reinis | The address form's server action is the check, in a session of its own: Reinis's "not found" and "out of region" codes mean not found. Reinis sometimes answers a bare number with one of its units, so the address it chose (its `scoop_address` cookie) must match the postcode, number and addition asked for; otherwise not found. Street and town are Reinis's. |
 | DeAfvalApp | Upstream answers an unknown address with an empty body. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only). A unit with no days while its bare number has days is "not found". |
-| Straatbeeld | Upstream keeps one calendar per postcode: any number under a known postcode, and any letter, gets that postcode's days. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only); a unit with a letter or addition is "not found" (Straatbeeld can't express it), and a plain address is "not found" only on Straatbeeld's exact 422 "no data" message. |
+| Straatbeeld | Upstream keeps one calendar per postcode: any number under a known postcode, and any letter, gets that postcode's days. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only); anything it does not list exactly is "not found", a unit with a letter or addition it lists gets its postcode's calendar under its own id (the owner's decision), and a listed address is "not found" only on Straatbeeld's exact 422 "no data" message. |
 
 `Collector.selectAddress` is the last guard, shared by every collector:
 

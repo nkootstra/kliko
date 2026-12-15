@@ -50,8 +50,9 @@ The calendar page itself (an Angular app) posts to `https://api.straatbeeld.onli
 
 **Addresses.** Because Straatbeeld keys on the postcode, its answer is no address check. The SDK first asks the national register (PDOK's `AddressRegister`, by postcode only) for the exact unit: the same number, letter and addition, none dropped or added. Then:
 
-- a unit with a letter or addition is "not found". Straatbeeld can't express a unit, so Kliko can't show that an answer is that unit's own (the owner's decision; see `VERIFICATION.md`). The person can ask for the bare number;
-- a plain address the register lists is asked of Straatbeeld once. A 422 with the exact message above is "not found", never "no pickups";
+- anything the register does not list exactly is "not found", and Straatbeeld is asked nothing;
+- an address the register lists is asked of Straatbeeld once, by postcode and number. A 422 with the exact message above is "not found", never "no pickups";
+- a unit with a letter or addition the register lists gets its postcode's calendar, which is what Straatbeeld's own page shows it: the collector plans by postcode, and Straatbeeld can't express a unit (the owner's decision; see `VERIFICATION.md`). The unit keeps its own address id, never its bare number's;
 - the street and town come from the register.
 
 **The SDK fails closed.** Anything else is an upstream error, so an outage, a block page or a changed format is never read as "not found" or "no pickups". That covers another status, another 422, a redirect, a page that is not JSON, a non-empty list where the calendar goes, and a date that is not `YYYY-MM-DD`, not a real day, or disagrees with the year and month it is filed under.

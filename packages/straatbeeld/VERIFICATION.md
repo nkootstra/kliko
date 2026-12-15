@@ -43,9 +43,9 @@ Straatbeeld keeps one calendar per postcode. Feasibility probe (14 December 2026
 
 So Straatbeeld is no address check, and the SDK asks the national register (PDOK, by postcode only) first. It accepts exactly the unit asked for.
 
-**Units: the owner's rule.** Straatbeeld cannot express a letter or addition, so a unit with one would get its postcode's calendar, and Kliko cannot show that the calendar is the unit's own. Such a unit is "not found", never the bare number's calendar; the person can ask for the bare number. About 1,828 of Drimmelen's addresses have a letter and 319 an addition, roughly 14% of the 14,999 PDOK lists.
+**Units: the owner's decision (15 December 2026).** When the national register lists the exact unit (number, letter and addition), Kliko answers it with its postcode's calendar, as Drimmelen's own calendar page shows it. Anything the register does not list exactly is "not found", and Straatbeeld is asked nothing. The evidence that the calendar belongs to the postcode, not the house: in the probe above, 39 of 39 other numbers in a postcode and 20 of 20 made-up numbers got identical (day, stream) sets, and 12 of 12 units got exactly their bare number's answer. The unit keeps its own address id (`postcode:number:letter:addition`), so it is never cached as its bare number. About 1,828 of Drimmelen's addresses have a letter and 319 an addition, roughly 14% of the 14,999 PDOK lists.
 
-The other choice was put to the owner: serve the postcode's calendar for any unit the register lists. Straatbeeld's own page shows a unit exactly that calendar, because the collector plans by postcode. The owner has not decided yet (asked 14 December 2026); until then, units are "not found". The live test checks for every unit it draws that Straatbeeld still gives the unit exactly its bare number's answer (`unitSameAsBare`), and fails with "due" if that ever changes (`unitDiffers`).
+Until that decision (14 December 2026), units were "not found". The live test checks for every unit it draws that Kliko shows Straatbeeld's days for it and that Straatbeeld still gives it exactly its bare number's answer (`unitSameAsBare`). If that ever changes, it fails with "due" (`unitDiffers`).
 
 ## The rule
 
@@ -55,7 +55,8 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 - addresses with a bin at the door have pickups after January next year;
 - **no** sampled home has pickups this year but none next year;
 - every sampled home shows exactly the days and streams Straatbeeld lists for it from today, as read by the live test's own oracle. The oracle builds a request from the address PDOK gave, not from Kliko's id, and has its own JSON reading and stream table, sharing no code with the SDK. No second public source exists: the calendar page and the app call the same API, and offer no file to download;
-- no plain address Straatbeeld has a calendar for is "not found" in Kliko (`oracleFindsKlikoMisses` must be 0);
+- no address Straatbeeld has a calendar for is "not found" in Kliko (`oracleFindsKlikoMisses` must be 0);
+- every unit with a letter or addition gets exactly its bare number's answer from Straatbeeld (`unitDiffers` must be 0);
 - every stream Straatbeeld dates is mapped, or knowingly left as "check with your collector".
 
 ## How it was checked
@@ -90,7 +91,9 @@ Each rule was broken once and its test failed, then the change was undone:
 
 | Broken | Failed |
 | --- | --- |
-| A unit answered with its postcode's calendar | 2 tests in `client.test.ts` |
+| A unit the register does not list matched without its letter and addition | 3 tests in `client.test.ts` (15 December) |
+| Units refused again (the rule before the owner's decision) | 1 test in `client.test.ts`, 1 in `http.test.ts` (15 December) |
+| A unit given its bare number's id | 1 test in `client.test.ts` (15 December) |
 | Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
 | The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |
 | `pbd` mapped as paper | 3 tests in `client.test.ts`, 1 in `registry.test.ts`, and the live test (3 samples): `differentDays` "1 missing, 1 extra" |

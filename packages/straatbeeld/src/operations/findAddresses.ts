@@ -10,16 +10,18 @@
  * So the SDK checks the address against the national register (the BAG,
  * through the `AddressRegister`), asked by postcode alone, and accepts
  * exactly the unit asked for: the same number, letter and addition, none
- * dropped or added. The register also names the street and town.
+ * dropped or added. Anything the register does not list exactly is
+ * `AddressNotFound`. The register also names the street and town.
  *
- * Straatbeeld cannot express a letter or addition, so a unit that has one is
- * `AddressNotFound`, never the bare number's calendar: Kliko cannot show that
- * the answer is the unit's own. The person can ask for the bare number
- * themselves. The owner's decision (December 2026); see `VERIFICATION.md`.
+ * A unit the register confirms gets its postcode's calendar, which is what
+ * Straatbeeld's own calendar page shows it: the collector plans by postcode.
+ * The owner's decision (15 December 2026); see `VERIFICATION.md`. The unit
+ * keeps its own id, so it is never cached as, or confused with, its bare
+ * number.
  *
- * A plain address the register lists is then asked of Straatbeeld once: a
- * postcode Straatbeeld has no calendar for (its 422 "no data" answer) is
- * `AddressNotFound` too, never "no pickups".
+ * Straatbeeld is then asked once, by postcode and number: a postcode it has
+ * no calendar for (its 422 "no data" answer) is `AddressNotFound` too, never
+ * "no pickups".
  */
 import { type Address, AddressKey, AddressRegister, type AddressNotFound, Collector, type InvalidParameters, type LocatorUnavailable } from "@kliko/core"
 import * as Effect from "effect/Effect"
@@ -27,17 +29,27 @@ import * as Option from "effect/Option"
 import type { UpstreamError } from "../errors.ts"
 import { Answer, type Key, type Requester } from "./request.ts"
 
-/** An address id: postcode and number, `0000ZZ:4`. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["postCode", "houseNumber"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/ }, "not a Straatbeeld address id")
+/** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "houseLetter", "addition"],
+  { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/, addition: /[A-Z0-9]{0,4}/ },
+  "not a Straatbeeld address id"
+)
 
-export const idOf = (key: Key): Address.AddressId => Id.encode(key)
+/** The unit an id names. Straatbeeld is asked by its postcode and number only. */
+export interface Unit extends Key {
+  readonly houseLetter: string
+  readonly addition: string
+}
+
+export const idOf = (unit: Unit): Address.AddressId => Id.encode(unit)
 
 /** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
+export const keyFromId = (id: string): Effect.Effect<Unit, InvalidParameters> => Id.decode(id)
 
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
 
-/** The address the query names, if the national register lists exactly that unit, it has no letter or addition, and Straatbeeld has a calendar for it. */
+/** The address the query names, if the national register lists exactly that unit and Straatbeeld has a calendar for its postcode. */
 export const findAddresses = (request: Requester, register: AddressRegister.Interface) =>
   Effect.fn("Straatbeeld.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
     const listed = yield* register.addresses(query.postCode)
@@ -45,19 +57,17 @@ export const findAddresses = (request: Requester, register: AddressRegister.Inte
       onNone: () => Effect.fail(Collector.notFoundFor(query)),
       onSome: Effect.succeed
     })
-    // Straatbeeld can't tell a unit from its bare number: never answer for one with the other's calendar.
-    if (found.houseLetter !== "" || found.addition !== "") return yield* Collector.notFoundFor(query)
-    const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber }
-    const answered = yield* request("address", key)
+    const unit: Unit = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter, addition: found.addition }
+    const answered = yield* request("address", { postCode: unit.postCode, houseNumber: unit.houseNumber })
     return yield* Answer.$match(answered, {
       Unknown: () => Effect.fail(Collector.notFoundFor(query)),
       Known: () =>
         Effect.succeed<Address.Address>({
-          id: idOf(key),
+          id: idOf(unit),
           street: found.street,
           houseNumber: found.houseNumber,
-          houseLetter: null,
-          addition: null,
+          houseLetter: found.houseLetter === "" ? null : found.houseLetter,
+          addition: found.addition === "" ? null : found.addition,
           postCode: query.postCode,
           city: found.city
         })

@@ -27,7 +27,7 @@ import { type FakeStraatbeeld, fakeHttpClient, fakeRegister } from "./Testing.ts
 
 /** One deployment's operations, on its own fixed API host. */
 export interface Deployment {
-  /** The address the query names, exactly as typed, if the national register lists that unit and Straatbeeld has its calendar (see `findAddresses`). */
+  /** The address the query names, exactly as typed, if the national register lists that unit and Straatbeeld has its postcode's calendar (see `findAddresses`). */
   readonly findAddresses: (query: Address.AddressQuery) => Effect.Effect<Address.Address, FindAddressesError>
   /** Straatbeeld's entries (a day and a stream name) for the address in a date range, as far as it has published them. */
   readonly calendar: (query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Entry>, CalendarError>

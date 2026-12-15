@@ -28,7 +28,7 @@ import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, type Entry, entriesOf, NoData } from "../schemas/Wire.ts"
 
-/** The address as Straatbeeld's form takes it. Only a postcode and number: the letter field changes nothing (see `findAddresses`). */
+/** What Straatbeeld is asked: a postcode and number. Its letter field changes nothing (see `findAddresses`). */
 export interface Key {
   readonly postCode: string
   readonly houseNumber: string

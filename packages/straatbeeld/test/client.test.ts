@@ -24,7 +24,7 @@ describe("findAddresses", () => {
     Effect.gen(function*() {
       const [address] = yield* (yield* collector).findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
       assert.deepStrictEqual(address, {
-        id: id("0000ZZ:1"),
+        id: id("0000ZZ:1::"),
         street: "Teststraat",
         houseNumber: "1",
         houseLetter: null,
@@ -34,23 +34,34 @@ describe("findAddresses", () => {
       })
     }).pipe(Effect.provide(Straatbeeld.layerTest())))
 
-  it.effect("never answers a unit with a letter or addition, though Straatbeeld would give the postcode's days", () =>
+  it.effect("answers a unit the register lists with its postcode's calendar, under its own id", () =>
     Effect.gen(function*() {
       const c = yield* collector
-      const [bare] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2 }))
-      assert.strictEqual(bare.id, "0000ZZ:2")
-      // 2A and 4A-2 are in the register; Straatbeeld can't tell them from 2 and 4.
-      for (const input of [{ houseNumber: 2, houseLetter: "A" }, { houseNumber: 4, houseLetter: "A", addition: "2" }]) {
+      const [lettered] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
+      assert.deepStrictEqual([lettered.id, lettered.houseLetter, lettered.addition, lettered.street], [id("0000ZZ:2:A:"), "A", null, "Teststraat"])
+      const [both] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      assert.deepStrictEqual([both.id, both.houseLetter, both.addition], [id("0000ZZ:4:A:2"), "A", "2"])
+      const [bare] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4 }))
+      assert.strictEqual(bare.id, id("0000ZZ:4::"))
+      const days = (addressId: Address.AddressId) => c.schedules({ addressId, ...range("2026-12-01", "2027-12-31") })
+      assert.deepStrictEqual(flat(yield* days(both.id)), flat(yield* days(bare.id)))
+    }).pipe(Effect.provide(Straatbeeld.layerTest())))
+
+  it.effect("never drops or adds a letter or addition: a unit the register does not list exactly is not found", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      // Only 2, 2A, 4 and 4A-2 exist: 2B, 4-2, 4A and 1-2 are not in the register.
+      for (const input of [{ houseNumber: 2, houseLetter: "B" }, { houseNumber: 4, addition: "2" }, { houseNumber: 4, houseLetter: "A" }, { houseNumber: 1, addition: "2" }]) {
         const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
         assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
       }
     }).pipe(Effect.provide(Straatbeeld.layerTest())))
 
-  it.effect("asks Straatbeeld nothing for an address the register does not list, or a unit", () =>
+  it.effect("asks Straatbeeld nothing for an address or unit the register does not list exactly", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* scripted([{ json: { collections: [] } }])
       const outcomes = yield* Effect.forEach(
-        [{ houseNumber: 9 }, { houseNumber: 1, houseLetter: "B" }, { houseNumber: 4, addition: "2" }, { houseNumber: 2, houseLetter: "A" }],
+        [{ houseNumber: 9 }, { houseNumber: 1, houseLetter: "B" }, { houseNumber: 4, addition: "2" }, { houseNumber: 4, houseLetter: "A" }],
         (input) =>
           Effect.gen(function*() {
             const c = yield* collector
@@ -71,7 +82,7 @@ describe("findAddresses", () => {
 describe("schedules", () => {
   it.effect("shows Straatbeeld's days per type, in Kliko's fixed order, with Drimmelen's put-out rule", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1"), ...range("2026-12-01", "2027-12-31") })
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2027-12-31") })
       assert.deepStrictEqual(Arr.map(got, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       for (const schedule of got) {
         assert.deepStrictEqual(schedule.putOut, {
@@ -83,7 +94,7 @@ describe("schedules", () => {
 
   it.effect("crosses the turn of the year and keeps only the range", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:3"), ...range("2026-12-28", "2027-01-15") })
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:3::"), ...range("2026-12-28", "2027-01-15") })
       assert.deepStrictEqual(flat(got), [
         { type: "GREEN", dates: ["2027-01-04"] },
         { type: "GREY", dates: ["2026-12-28", "2027-01-11"] },
@@ -106,7 +117,7 @@ describe("schedules", () => {
         register: { "0000ZZ": [{ houseNumber: "5", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp" }] }
       }
       const c = yield* Effect.provide(collector, Straatbeeld.layerTest(fake))
-      const got = yield* c.schedules({ addressId: id("0000ZZ:5"), ...range("2028-02-01", "2028-03-31") })
+      const got = yield* c.schedules({ addressId: id("0000ZZ:5::"), ...range("2028-02-01", "2028-03-31") })
       assert.deepStrictEqual(flat(got), [
         { type: "GREEN", dates: ["2028-02-29"] },
         { type: "PAPER", dates: ["2028-02-29"] },
@@ -118,7 +129,7 @@ describe("schedules", () => {
 
   it.effect("has none for a range in the past or outside what Straatbeeld lists", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1"), ...range("2028-01-01", "2028-12-31") })
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2028-01-01", "2028-12-31") })
       assert.deepStrictEqual(got, [])
     }).pipe(Effect.provide(Straatbeeld.layerTest())))
 

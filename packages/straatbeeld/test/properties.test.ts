@@ -1,5 +1,5 @@
 /**
- * Laws that must hold for every input: every plain address has an id the SDK
+ * Laws that must hold for every input: every address has an id the SDK
  * accepts back, the wire format reads back exactly what was written, and
  * schedules hold exactly the mapped entries, each day once, in date order.
  */
@@ -21,7 +21,7 @@ const name = Schema.Literals(["rest", "gft", "pbd", "papier", "kerstboom", "glas
 describe("address ids", () => {
   it.effect.prop("every valid query has an id the SDK accepts back", { query: Address.AddressQuery }, ({ query }) =>
     Effect.gen(function*() {
-      const key = { postCode: query.postCode, houseNumber: query.houseNumber }
+      const key = { postCode: query.postCode, houseNumber: query.houseNumber, houseLetter: query.houseLetter ?? "", addition: query.addition ?? "" }
       assert.deepStrictEqual(yield* keyFromId(idOf(key)), key)
     }))
 })
