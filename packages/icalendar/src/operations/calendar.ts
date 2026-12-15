@@ -34,6 +34,11 @@ const yearOf = (date: PlainDate.PlainDate) => PlainDate.toParts(date).year
 /** The listed collections of one published year, checked to be that year's. */
 const yearEntries = (request: Requester, key: Parameters<Requester["ics"]>[1], year: number) =>
   Effect.flatMap(request.ics("calendar", key, year), (events) => {
+    // An empty calendar is what the site sends for an address or year it does not know: for a year the page
+    // links, it is a fault on the site's side, never "no pickups".
+    if (events.length === 0) {
+      return Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the calendar file for a year the page links lists no events" }))
+    }
     if (Arr.some(events, (event) => yearOf(event.date) !== year)) {
       return Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the calendar file lists days outside the year asked for" }))
     }
