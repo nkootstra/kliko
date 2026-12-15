@@ -6,6 +6,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AfvalinfolijnConfig } from "@kliko/afvalinfolijn"
 import { AmsterdamConfig } from "@kliko/amsterdam"
+import { BurgerportaalConfig } from "@kliko/burgerportaal"
 import { CirculusConfig } from "@kliko/circulus"
 import { Upstream } from "@kliko/core"
 import { DeAfvalAppConfig } from "@kliko/deafvalapp"
@@ -24,6 +25,7 @@ import * as Schema from "effect/Schema"
 const defaults: ReadonlyArray<readonly [string, Duration.Duration]> = [
   ["afvalinfolijn", AfvalinfolijnConfig.DEFAULT_REQUEST_TIMEOUT],
   ["amsterdam", AmsterdamConfig.DEFAULT_REQUEST_TIMEOUT],
+  ["burgerportaal", BurgerportaalConfig.DEFAULT_REQUEST_TIMEOUT],
   ["circulus", CirculusConfig.DEFAULT_REQUEST_TIMEOUT],
   ["deafvalapp", DeAfvalAppConfig.DEFAULT_REQUEST_TIMEOUT],
   ["irado", IradoConfig.DEFAULT_REQUEST_TIMEOUT],

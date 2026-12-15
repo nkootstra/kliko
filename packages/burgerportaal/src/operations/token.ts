@@ -36,6 +36,9 @@ import { type BurgerportaalError, isRetryable, NotConfigured, TransportError, ty
 import type { Policy } from "../Retry.ts"
 import { RefreshResponse, SignUpResponse } from "../schemas/Wire.ts"
 
+/** The sign-up's body: ask for an ID and a refresh token. */
+const SIGN_UP_BODY = Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ returnSecureToken: Schema.Boolean })))({ returnSecureToken: true })
+
 /** A token is renewed this long before it expires, so none expires on the way. */
 export const MARGIN: Duration.Duration = Duration.minutes(5)
 
@@ -154,7 +157,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
         signUpApi.execute(
           HttpClientRequest.post("/v1/accounts:signUp").pipe(
             HttpClientRequest.setHeader("X-Goog-Api-Key", Redacted.value(key)),
-            HttpClientRequest.bodyText(JSON.stringify({ returnSecureToken: true }), "application/json")
+            HttpClientRequest.bodyText(SIGN_UP_BODY, "application/json")
           )
         ),
         decode<SignUpResponse>("signUp", SignUpResponse),

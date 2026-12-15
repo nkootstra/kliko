@@ -8,7 +8,7 @@
  * carrying the address or a token.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, type AddressNotFound, type CollectorUnavailable, PlainDate } from "@kliko/core"
+import { Address, type AddressNotFound, type CollectorUnavailable, type NotListed, PlainDate } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
@@ -33,11 +33,12 @@ const days = (addressId = "0000ZZ:1::") =>
     })
   })
 
-const describeOutcome = <A, R>(effect: Effect.Effect<A, AddressNotFound | CollectorUnavailable, R>) =>
+const describeOutcome = <A, R>(effect: Effect.Effect<A, AddressNotFound | CollectorUnavailable | NotListed, R>) =>
   effect.pipe(
     Effect.map(() => "ok"),
     Effect.catchTags({
       AddressNotFound: (e) => Effect.succeed(e._tag),
+      NotListed: (e) => Effect.succeed(e._tag),
       CollectorUnavailable: (e) => Effect.succeed(`unavailable(${e.transient ? "transient" : "lasting"}): ${e.detail} ${JSON.stringify(e)}`)
     })
   )
@@ -46,7 +47,7 @@ const describeOutcome = <A, R>(effect: Effect.Effect<A, AddressNotFound | Collec
 const outcome = (
   replies: Partial<Record<Kind, ReadonlyArray<Reply>>>,
   policy: Retry.Policy = Retry.noRetries,
-  run: Effect.Effect<unknown, AddressNotFound | CollectorUnavailable, Burgerportaal> = find(),
+  run: Effect.Effect<unknown, AddressNotFound | CollectorUnavailable | NotListed, Burgerportaal> = find(),
   setClock = true
 ) =>
   Effect.gen(function*() {
