@@ -4,16 +4,31 @@
  * known (a day before today), never `calendar_known_until: null`, which tells
  * the model the address has no kerbside pickups at all. Checked on both sides
  * of midnight on 31 December, with the cache warm and cold.
+ *
+ * The look-back finds last year's days only where the upstream still lists
+ * them after 1 January: Opzet (a year per request), Rd4, ROVA, Ximmio and
+ * Circulus do; MijnAfvalwijzer's page and DeAfvalApp's data service hold the
+ * current calendar year only, so they are not used here.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Testing } from "@kliko/core"
-import { DeAfvalApp } from "@kliko/deafvalapp"
+import { Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { TestClock } from "effect/testing"
-import { calendarWith, connect, OWNER_TOKEN, serve } from "./harness.ts"
+import {
+  bestData,
+  calendarWith,
+  connect,
+  darData,
+  middelburgData,
+  middelburgVlissingenData,
+  opzetData,
+  OWNER_TOKEN,
+  prezeroData,
+  serve
+} from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
@@ -30,26 +45,30 @@ const call = (client: Effect.Success<ReturnType<typeof connect>>, name: string, 
   })
 
 /**
- * Land van Cuijk on DeAfvalApp: `0013ZZ 1` has 2026 only, its last day 22 December (next year not
- * published), and `0013ZZ 2` is a flat with shared containers, listed with no days at all.
+ * HVC on Opzet, which answers a calendar year it has not published with `[]` and keeps listing last
+ * year (`kalender/2026`) after 1 January, as the live hosts do: `0004ZZ 1` has its 2026 days only,
+ * the last on 22 December, and `0004ZZ 2A` is a flat with shared containers, listed with no days.
  */
-const ranOut = DeAfvalApp.layerTest({
-  schedules: {
-    "0013ZZ:1:": [
-      { code: "ZAK_BLAUW", date: "2026-12-01" },
-      { code: "GFT", date: "2026-12-08" },
-      { code: "PBP", date: "2026-12-15" },
-      { code: "PAPIER", date: "2026-12-22" }
-    ]
+const ranOut = Opzet.layerTest(
+  {
+    ...opzetData,
+    calendar: {
+      "0000010000000001": OpzetTesting.defaultCalendar.filter((entry) => entry.date <= "2026-12-22"),
+      "0000010000000002": []
+    }
   },
-  register: { "0013ZZ": Testing.testAddresses }
-})
+  prezeroData,
+  darData,
+  middelburgVlissingenData,
+  middelburgData,
+  bestData
+)
 
-const home = { postcode: "0013ZZ", house_number: "1" }
-const flat = { postcode: "0013ZZ", house_number: "2" }
+const home = { postcode: "0004ZZ", house_number: "1" }
+const flat = { postcode: "0004ZZ", house_number: "2", house_letter: "A" }
 
 /** The three questions a resident asks, as the model sees them: the next pickup, the coming days and one day. */
-const ask = (client: Effect.Success<ReturnType<typeof connect>>, address: Record<string, string>, date = "2027-01-05") =>
+const ask = (client: Effect.Success<ReturnType<typeof connect>>, address: Record<string, string | null>, date = "2027-01-05") =>
   Effect.gen(function*() {
     const next = yield* call(client, "get_next_pickup", address)
     const upcoming = yield* call(client, "get_upcoming_pickups", { ...address, days: 14 })
@@ -61,7 +80,7 @@ const ask = (client: Effect.Success<ReturnType<typeof connect>>, address: Record
   })
 
 const clientOver = (store: Layer.Layer<KeyValueStore.KeyValueStore>) =>
-  Effect.flatMap(serve({ calendar: calendarWith({ deafvalapp: ranOut, store }) }), (fetch) => connect(fetch, { token: OWNER_TOKEN }))
+  Effect.flatMap(serve({ calendar: calendarWith({ opzet: ranOut, store }) }), (fetch) => connect(fetch, { token: OWNER_TOKEN }))
 
 describe("a calendar that has run out", () => {
   it.effect.each([

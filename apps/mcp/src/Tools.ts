@@ -69,7 +69,8 @@ const KnownUntil = described(
     "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
     "day before its first day (see unavailable). Nothing after it is known yet. " +
     "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
-    "null: no kerbside pickups are listed for this address in the past two months or the coming year (often flats that use shared containers)"
+    "null: no kerbside pickups are listed for this address in the past two months or the coming year: often flats that use shared " +
+    "containers, but early in the year also a home whose collector no longer lists last year and has not published this year yet"
 )
 
 const ToolUnresolved = Schema.Struct({

@@ -152,6 +152,23 @@ describe("schedules", () => {
       assert.include(JSON.stringify(exit), "unreadable response")
     }).pipe(Effect.provide(Rd4.layerTest())))
 
+  it.effect("a home Rd4 knows only from this year has no days in last year's look-back, never an error", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2027, 0, 10, 9))
+      const rd4: Testing.FakeRd4 = { "0000ZZ:5:": { ...Testing.published(Testing.defaultEntries, [2026, 2027]), knownFrom: 2027 } }
+      const got = yield* Effect.flatMap(collector(), (c) => c.schedules({ addressId: id("0000ZZ:5:"), ...range("2026-11-01", "2027-12-31") })).pipe(
+        Effect.provide(Rd4.layerTest(rd4))
+      )
+      const days = Arr.flatMap(got, (s) => s.dates)
+      assert.isAbove(days.length, 0)
+      assert.isTrue(days.every((day) => day.slice(0, 4) === "2027"))
+      // This year's "no such address" is still an error, never "no pickups".
+      const thisYear = yield* Effect.exit(Effect.flatMap(collector(), (c) => c.schedules({ addressId: id("0000ZZ:5:"), ...range("2027-01-01", "2027-12-31") })).pipe(
+        Effect.provide(Rd4.layerTest({ "0000ZZ:5:": { ...Testing.published(Testing.defaultEntries, [2027]), knownFrom: 2028 } }))
+      ))
+      assert.isTrue(Exit.isFailure(thisYear))
+    }))
+
   it.effect("refuses ids it did not make and ranges that end before they start", () =>
     Effect.gen(function*() {
       const api = yield* Rd4

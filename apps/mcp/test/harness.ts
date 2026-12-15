@@ -262,12 +262,13 @@ export const register = {
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn and Irado,
- * register and KV. `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
+ * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
  */
 export const calendarWith = (options: {
   readonly disabled?: ReadonlyArray<Provider>
+  readonly opzet?: Layer.Layer<Opzet>
   readonly deafvalapp?: Layer.Layer<DeAfvalApp>
   readonly afvalinfolijn?: Layer.Layer<Afvalinfolijn>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
@@ -277,7 +278,7 @@ export const calendarWith = (options: {
     Layer.provide(
       Layer.mergeAll(
         Ximmio.layerTest(),
-        Opzet.layerTest(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData),
+        options.opzet ?? Opzet.layerTest(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData),
         MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
         Rova.layerTest(rovaData),
         Circulus.layerTest(circulusHomes),

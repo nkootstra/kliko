@@ -107,6 +107,22 @@ describe("toSchedules", () => {
         [["PAPER", "not_published"]]
       )
     }))
+
+  it.effect("does not count last year's days as dating an undated stream this year", () =>
+    Effect.sync(() => {
+      // In January the window reaches back into December: paper was dated then, this year it is not yet.
+      const range = { from: day(0), to: day(400) }
+      const lastYear = [{ streamId: 3, date: day(10) }, { streamId: 1, date: day(40) }]
+      const since = day(30)
+      const unresolved = (s: ReturnType<typeof toSchedules>) =>
+        Arr.map(Arr.filter(s, (x) => x.unresolved !== undefined), (x) => [PickupType.key(x.type), x.unresolved])
+      assert.deepStrictEqual(unresolved(toSchedules(streams, lastYear, range, {}, [], ["papier-en-karton"], since)), [["PAPER", "not_published"]])
+      // Last December's paper day is still a published day (the Calendar's look-back reads it).
+      assert.isTrue(Arr.some(toSchedules(streams, lastYear, range, {}, [], ["papier-en-karton"], since), (x) =>
+        PickupType.key(x.type) === "PAPER" && x.dates.length === 1))
+      // Dated this year: no longer "not published".
+      assert.deepStrictEqual(unresolved(toSchedules(streams, [...lastYear, { streamId: 3, date: day(50) }], range, {}, [], ["papier-en-karton"], since)), [])
+    }))
 })
 
 describe("yearsOf", () => {
