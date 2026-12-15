@@ -17,7 +17,7 @@
  * The address id is the postcode, number and addition (`0000ZZ:1:A2`), built
  * by the SDK. Reinis's own address id stays in the session and is never kept.
  */
-import { Address, type AddressNotFound, Collector, InvalidParameters } from "@kliko/core"
+import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -30,23 +30,24 @@ export const suffixOf = (query: { readonly houseLetter?: string; readonly additi
   `${query.houseLetter ?? ""}${query.addition ?? ""}`.toUpperCase()
 
 /** An address id: postcode, number and addition, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
-const ID = /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "suffix"],
+  { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, suffix: /[A-Z0-9]{0,5}/ },
+  "not a Reinis address id"
+)
 
+/** The key for a query: postcode, number and one addition. */
 export const keyOf = (query: Address.AddressQuery): Key => ({
   postCode: query.postCode,
   houseNumber: query.houseNumber,
   suffix: suffixOf(query)
 })
 
-export const idOf = (key: Key): Address.AddressId => Address.AddressId.make(`${key.postCode}:${key.houseNumber}:${key.suffix}`)
+/** The id for a key. */
+export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
 /** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => {
-  const match = ID.exec(id)
-  return match === null
-    ? Effect.fail(new InvalidParameters({ message: "not a Reinis address id" }))
-    : Effect.succeed({ postCode: match[1] ?? "", houseNumber: match[2] ?? "", suffix: match[3] ?? "" })
-}
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
 /** A postcode or addition as compared: letters and digits only, in capitals. */
 const compact = (value: string | null | undefined): string => (value ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase()

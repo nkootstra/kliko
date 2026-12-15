@@ -3,7 +3,7 @@
  * failure typed; and `collectors`, the one Reinis `WasteCollector` (Nissewaard
  * and Voorne aan Zee) for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, ReinisConfig } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import type { UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError, NO_DATA } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeSessions } from "./operations/session.ts"
@@ -73,29 +73,18 @@ export const toSchedules = (events: ReadonlyArray<Event>): ReadonlyArray<PickupS
  * page or a changed form is never reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  new CollectorUnavailable({
-    collector,
+  Match.valueTags(error, {
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     // No collection data is Reinis's own "try again later" (its calendar file says so, 503 with
     // Retry-After), not a change Kliko must catch up with. The SDK does not ask again at once.
-    transient: isTransient(error) || Match.valueTags(error, {
-      TransportError: () => false,
-      UpstreamHttpError: () => false,
-      UpstreamDecodeError: (e) => e.issue === NO_DATA
-    }),
-    detail: Match.valueTags(error, {
-      TransportError: (e) => `${e.operation}: ${e.reason}`,
-      UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
-      // NO_DATA is the SDK's own fixed wording, never response content.
-      UpstreamDecodeError: (e) => e.issue === NO_DATA ? `${e.operation}: no collection data` : `${e.operation}: unreadable response`
-    })
+    // NO_DATA is the SDK's own fixed wording, never response content.
+    UpstreamDecodeError: (e) =>
+      e.issue === NO_DATA
+        ? new CollectorUnavailable({ collector, transient: true, detail: `${e.operation}: no collection data` })
+        : Upstream.toUnavailable(collector, e)
   })
 
-/**
- * The registry as a `WasteCollector`: its id, name and coverage come from the
- * registry, and it accepts an address only if Reinis puts it in a
- * municipality the registry serves. Anything else is not this collector's
- * address.
- */
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
