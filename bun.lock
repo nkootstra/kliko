@@ -25,6 +25,7 @@
         "@alchemy.run/cloudflare": "2.0.0-beta.88",
         "@kliko/afvalinfolijn": "workspace:*",
         "@kliko/amsterdam": "workspace:*",
+        "@kliko/burgerportaal": "workspace:*",
         "@kliko/circulus": "workspace:*",
         "@kliko/core": "workspace:*",
         "@kliko/deafvalapp": "workspace:*",
@@ -64,6 +65,22 @@
     },
     "packages/amsterdam": {
       "name": "@kliko/amsterdam",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/burgerportaal": {
+      "name": "@kliko/burgerportaal",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
@@ -372,6 +389,8 @@
     "@kliko/afvalinfolijn": ["@kliko/afvalinfolijn@workspace:packages/afvalinfolijn"],
 
     "@kliko/amsterdam": ["@kliko/amsterdam@workspace:packages/amsterdam"],
+
+    "@kliko/burgerportaal": ["@kliko/burgerportaal@workspace:packages/burgerportaal"],
 
     "@kliko/circulus": ["@kliko/circulus@workspace:packages/circulus"],
 

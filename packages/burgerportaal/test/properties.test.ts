@@ -1,0 +1,81 @@
+/**
+ * Laws that must hold for every input: every query has an address id the SDK
+ * accepts back, with its letter and addition kept apart; only the exact unit
+ * is ever matched; and schedules hold exactly the mapped entries, each day
+ * once, in date order.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, PickupType, PlainDate } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { BurgerportaalPickupType, toSchedules } from "../src/index.ts"
+import { exactRow, idOf, keyFromId, keyOf, normalize } from "../src/operations/findAddresses.ts"
+import { testEntry } from "./helpers.ts"
+
+const BASE = PlainDate.toEpochDay(PlainDate.PlainDate.make("2026-01-01"))
+const day = (offset: number) => PlainDate.fromEpochDay(BASE + offset)
+const offset = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1200 }))
+const byString = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
+
+const row = (query: Address.AddressQuery, addition: string) => ({
+  addressId: "1",
+  addition,
+  zipcode: query.postCode,
+  street: "Teststraat",
+  city: "Testdorp",
+  housenumber: Number(query.houseNumber),
+  municipalityId: "0344"
+})
+
+describe("address ids", () => {
+  it.effect.prop("every valid query has an id the SDK accepts back, keeping its letter and addition apart", { query: Address.AddressQuery }, ({ query }) =>
+    Effect.gen(function*() {
+      const key = keyOf(query)
+      assert.deepStrictEqual(yield* keyFromId(idOf(key)), key)
+      assert.strictEqual(key.houseLetter, query.houseLetter ?? "")
+      assert.strictEqual(key.addition, query.addition ?? "")
+    }))
+})
+
+describe("exact units", () => {
+  it.effect.prop(
+    "a row matches only when its addition is the letter and addition together; the bare number never stands in",
+    { query: Address.AddressQuery, other: Schema.String.check(Schema.isPattern(/^[A-Z0-9]{0,3}$/)) },
+    ({ query, other }) =>
+      Effect.sync(() => {
+        const key = keyOf(query)
+        const wanted = `${key.houseLetter}${key.addition}`
+        const rows = [row(query, ""), row(query, other)]
+        const matched = exactRow(rows, key)
+        const exact = Arr.filter(rows, (r) => normalize(r.addition) === wanted)
+        assert.strictEqual(matched.length, exact.length === 1 ? 1 : 0)
+        for (const m of matched) assert.strictEqual(normalize(m.addition), wanted)
+        // Another number never matches.
+        assert.deepStrictEqual(exactRow([{ ...row(query, wanted), housenumber: Number(query.houseNumber) + 1 }], key), [])
+      })
+  )
+})
+
+const raw = Schema.Struct({
+  fraction: Schema.Literals(["GFT", "PAPIER", "KERST", "KCA", "ONBEKEND"]),
+  offset
+})
+
+describe("toSchedules", () => {
+  it.effect.prop("keeps exactly the mapped entries, each day once, dates ascending per type", { list: Schema.Array(raw) }, ({ list }) =>
+    Effect.sync(() => {
+      const entry = testEntry({ codes: { GFT: "GREEN", PAPIER: "PAPER", KERST: "TREE", KCA: "SKIP" } })
+      const entries = Arr.map(list, (e) => ({ date: day(e.offset), fraction: e.fraction }))
+      const schedules = toSchedules(entry, entries)
+      const got = Arr.flatMap(schedules, (s) => Arr.map(s.dates, (d) => `${d} ${PickupType.key(s.type)}`))
+      const want = Arr.dedupe(Arr.flatMap(entries, (e) =>
+        Option.match(BurgerportaalPickupType.fromCode(entry.codes, e.fraction), {
+          onNone: () => [],
+          onSome: (type) => [`${e.date} ${PickupType.key(type)}`]
+        })))
+      assert.deepStrictEqual(Arr.sort(got, byString), Arr.sort(want, byString))
+      for (const s of schedules) assert.deepStrictEqual(s.dates, Arr.sort(Arr.dedupe(s.dates), PlainDate.Order))
+    }))
+})

@@ -1,0 +1,205 @@
+/**
+ * The `Burgerportaal` service: the data API's operations, with every upstream
+ * failure typed; and `collectors`, one `WasteCollector` per registry entry
+ * (one per BurgerPortaal organisation) for `@kliko/core`'s `Calendar`.
+ */
+import {
+  type Address,
+  Collector,
+  CollectorUnavailable,
+  type Municipality,
+  PickupSchedule,
+  PickupType,
+  PlainDate,
+  Upstream
+} from "@kliko/core"
+import * as Arr from "effect/Array"
+import type * as Config from "effect/Config"
+import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
+import * as Match from "effect/Match"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import * as Record from "effect/Record"
+import { BurgerportaalConfig, layer as configLayer, layerConfig, type Options } from "./Config.ts"
+import type { BurgerportaalError, NotConfigured, UpstreamError } from "./errors.ts"
+import { calendar, type CalendarError, type Listed } from "./operations/calendar.ts"
+import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
+import { makeRequester } from "./operations/request.ts"
+import { makeTokens } from "./operations/token.ts"
+import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import * as Retry from "./Retry.ts"
+import * as BurgerportaalPickupType from "./schemas/PickupType.ts"
+import type { Entry } from "./schemas/Wire.ts"
+import { FAKE_API_KEY, type FakeBurgerportaal, fakeHttpClient } from "./Testing.ts"
+
+export interface Interface {
+  /** Whether an API key is set. Without one every operation fails with `NotConfigured` and nothing is asked. */
+  readonly configured: boolean
+  /** The address the query names, exactly as typed, if the organisation lists it. */
+  readonly findAddresses: (organisation: string, query: Address.AddressQuery) => Effect.Effect<Found, FindAddressesError>
+  /** The organisation's pickups (a day and a stream code) for the address in a date range, as far as published. */
+  readonly calendar: (organisation: string, query: Collector.ScheduleQuery) => Effect.Effect<Listed, CalendarError>
+}
+
+export class Burgerportaal extends Context.Service<Burgerportaal, Interface>()("@kliko/burgerportaal/Burgerportaal") {
+  /** Live: needs an `HttpClient`; options from `Config` (`BURGERPORTAAL_*`) with defaults. */
+  static get layer(): Layer.Layer<Burgerportaal, Config.ConfigError, HttpClient.HttpClient> {
+    return layer
+  }
+  /** Live with fixed options merged over the defaults. */
+  static layerWith(options: Partial<Options>): Layer.Layer<Burgerportaal, never, HttpClient.HttpClient> {
+    return layerWith(options)
+  }
+  /** The real SDK over an in-memory BurgerPortaal with these organisations (see `Testing.ts`). */
+  static layerTest(fake?: FakeBurgerportaal): Layer.Layer<Burgerportaal> {
+    return layerTest(fake)
+  }
+}
+
+export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | BurgerportaalConfig> = Effect.gen(function*() {
+  const client = yield* HttpClient.HttpClient
+  const options = yield* BurgerportaalConfig
+  const policy = yield* Retry.Retry
+  const tokens = yield* makeTokens(client, options, policy)
+  const request = makeRequester(client, options, policy, tokens)
+  return Burgerportaal.of({
+    configured: Option.isSome(options.apiKey),
+    findAddresses: findAddresses(request),
+    calendar: calendar(request)
+  })
+})
+
+/**
+ * The organisation's pickups as a collector's schedules: each code mapped
+ * under the entry's own table (a skipped code dropped), grouped by type with
+ * every day once in date order, the collector's put-out rule attached where
+ * the registry records one. Pure, so the rules are tested without HTTP.
+ */
+export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
+  const typed = Arr.flatMap(list, (e) =>
+    Option.match(BurgerportaalPickupType.fromCode(entry.codes, e.fraction), {
+      onNone: () => [],
+      onSome: (type) => [{ type, code: e.fraction, date: e.date }]
+    }))
+  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
+  return Arr.sort(
+    Arr.map(Record.values(byType), (group): PickupSchedule => {
+      const first = Arr.headNonEmpty(group)
+      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
+      return Option.match(Record.get(entry.putOut, first.code), {
+        onNone: () => ({ type: first.type, dates }),
+        onSome: (putOut) => ({ type: first.type, dates, putOut })
+      })
+    }),
+    BurgerportaalPickupType.ScheduleOrder
+  )
+}
+
+/** Why a municipality is answered as not covered when no API key is set. */
+export const NOT_CONFIGURED = "Kliko has paused answers from this collector for now."
+
+/**
+ * What a consumer of `@kliko/core` sees when BurgerPortaal fails: whether
+ * asking again may help, and a reason without response content. An outage, a
+ * refused token or a block page is never reported as "not found" or "no
+ * pickups".
+ */
+export const toUnavailable = (collector: string, error: BurgerportaalError): CollectorUnavailable =>
+  Match.valueTags(error, {
+    NotConfigured: () => new CollectorUnavailable({ collector, transient: false, detail: "switched off: no API key" }),
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e)
+  })
+
+/** The municipalities the entry answers for, now or from a known day. */
+const codesOf = (entry: RegistryEntry): ReadonlyArray<string> =>
+  Arr.map([...entry.served, ...Arr.map(entry.starts, (s) => s.municipality)], (m: Municipality.Municipality) => m.code)
+
+/**
+ * A registry entry as a `WasteCollector`. The `Calendar` routes an address
+ * here only when PDOK puts it in a municipality this entry serves;
+ * BurgerPortaal then confirms the exact unit (letter and addition included)
+ * and names the municipality itself, which must be one this entry serves.
+ */
+export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
+  const unavailable = (e: UpstreamError | NotConfigured) => Effect.fail(toUnavailable(entry.name, e))
+  const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable, NotConfigured: unavailable }
+  const elsewhere = (operation: string) =>
+    new CollectorUnavailable({ collector: entry.name, transient: false, detail: `${operation}: the address is in a municipality this collector does not serve` })
+  const ours = (code: string) => Arr.contains(codesOf(entry), code)
+  return {
+    id: entry.id,
+    name: entry.name,
+    coverage: {
+      served: entry.served,
+      excluded: entry.excluded,
+      starts: Arr.map(entry.starts, (s): Collector.Start =>
+        s.previous === undefined
+          ? { municipality: s.municipality, firstDay: s.firstDay }
+          : { municipality: s.municipality, firstDay: s.firstDay, previous: s.previous })
+    },
+    attribution: entry.attribution,
+    findAddresses: (query) =>
+      api.findAddresses(entry.organisationId, query).pipe(
+        Effect.flatMap((found) => ours(found.municipalityCode) ? Effect.succeed(Arr.of(found.address)) : Effect.fail(elsewhere("address"))),
+        Effect.catchTags(upstream)
+      ),
+    schedules: (query) =>
+      api.calendar(entry.organisationId, query).pipe(
+        Effect.flatMap((listed): Effect.Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable> => {
+          if (!ours(listed.municipalityCode)) return Effect.fail(elsewhere("calendar"))
+          // Nothing listed, or only codes that are no collection at the address (`SKIP`): the same as nothing.
+          const nothing = !Arr.some(listed.codes, (code) => Option.isSome(BurgerportaalPickupType.fromCode(entry.codes, code)))
+          if (nothing && entry.emptyCalendar === "Unproven") {
+            // Shared containers or a calendar not published yet: Kliko can't tell, so never "no pickups".
+            return Effect.fail(
+              new CollectorUnavailable({ collector: entry.name, transient: false, detail: "calendar: no days are listed for this address" })
+            )
+          }
+          return Effect.succeed(toSchedules(entry, listed.entries))
+        }),
+        Effect.tap((schedules) => {
+          const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
+          return Arr.isReadonlyArrayNonEmpty(unknown)
+            ? Effect.logDebug("burgerportaal entries with an unmapped stream").pipe(
+              Effect.annotateLogs({ collector: entry.id, streams: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
+            )
+            : Effect.void
+        }),
+        Effect.catchTags({
+          ...upstream,
+          // The Calendar checks the range and passes ids this collector made, so this would be a bug.
+          InvalidParameters: (e) => Effect.die(e)
+        })
+      )
+  }
+}
+
+/**
+ * BurgerPortaal as collectors for `Calendar.layer`: one per registry entry.
+ * Without an API key every one is withdrawn: its municipalities are answered
+ * as not covered and nothing is asked (the owner's condition).
+ */
+export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> = Effect.map(
+  Effect.service(Burgerportaal),
+  (sdk) =>
+    Arr.map(entries, (entry) => {
+      const collector = toCollector(entry, sdk)
+      return sdk.configured ? collector : Collector.withdraw(collector, NOT_CONFIGURED)
+    })
+)
+
+export const layer: Layer.Layer<Burgerportaal, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Burgerportaal, make).pipe(
+  Layer.provide(layerConfig)
+)
+
+export const layerWith = (options: Partial<Options>): Layer.Layer<Burgerportaal, never, HttpClient.HttpClient> =>
+  Layer.effect(Burgerportaal, make).pipe(Layer.provide(configLayer(options)))
+
+/** The real SDK over the fake, with the fake's API key set. */
+export const layerTest = (fake?: FakeBurgerportaal): Layer.Layer<Burgerportaal> =>
+  layerWith({ apiKey: Option.some(Redacted.make(FAKE_API_KEY)) }).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(fake))))

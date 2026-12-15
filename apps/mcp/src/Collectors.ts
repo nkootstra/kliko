@@ -6,6 +6,7 @@
  */
 import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
+import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
 import { Collector } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
@@ -37,6 +38,7 @@ type Sdks =
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
   | Reinis.Reinis
+  | Burgerportaal.Burgerportaal
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -65,7 +67,8 @@ export const enabled = (
       Effect.map(DeAfvalApp.collectors, tagged("deafvalapp")),
       Effect.map(Afvalinfolijn.collectors, tagged("afvalinfolijn")),
       Effect.map(Irado.collectors, tagged("irado")),
-      Effect.map(Reinis.collectors, tagged("reinis"))
+      Effect.map(Reinis.collectors, tagged("reinis")),
+      Effect.map(Burgerportaal.collectors, tagged("burgerportaal"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -82,7 +85,9 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address
  * from a made-up one, and MijnAfvalwijzer's Rotterdam calendar lists some
  * addresses only, so both SDKs check an address against PDOK's address
- * register, asked by postcode alone.
+ * register, asked by postcode alone. BurgerPortaal needs an API key
+ * (`BURGERPORTAAL_API_KEY`); without one its collectors are withdrawn, so its
+ * municipalities are answered as not covered.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio
@@ -95,7 +100,8 @@ export const sdks: Layer.Layer<
   | DeAfvalApp.DeAfvalApp
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
-  | Reinis.Reinis,
+  | Reinis.Reinis
+  | Burgerportaal.Burgerportaal,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -109,5 +115,6 @@ export const sdks: Layer.Layer<
   DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister())),
   Afvalinfolijn.Afvalinfolijn.layer,
   Irado.Irado.layer,
-  Reinis.Reinis.layer
+  Reinis.Reinis.layer,
+  Burgerportaal.Burgerportaal.layer
 )

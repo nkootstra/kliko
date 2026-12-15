@@ -1,0 +1,147 @@
+/**
+ * The organisations on 21south's BurgerPortaal, and the municipalities Kliko
+ * answers for through each.
+ *
+ * BurgerPortaal is one data API for many collectors; each is an organisation
+ * with its own id (`organisationId`), its own stream codes and its own
+ * public calendar page on 21south's portal (`website`). The ids are the ones
+ * 21south's own apps and portal use, checked against the live API in December
+ * 2026: every sampled address came back with the CBS code of the municipality
+ * PDOK puts it in (see `VERIFICATION.md`).
+ *
+ * A municipality is listed under `served` only after the live test proved it
+ * (see `VERIFICATION.md`); until then an organisation serves none and is
+ * never asked anything. `codes` is the organisation's own table of stream
+ * codes (see `schemas/PickupType.ts`): a code not in it is "check with your
+ * collector". `emptyCalendar` says what an address with no pickup at all
+ * means: `NoKerbside` only once the live test showed that such addresses use
+ * shared containers and their neighbours' calendars are published; until
+ * then (`Unproven`) it is answered as unavailable, never as "no pickups" (the
+ * owner's condition).
+ *
+ * Decoded with {@link Registry} when this module loads, so a typo fails at
+ * startup and in the tests, never per request.
+ */
+import { Municipality, PlainDate, PutOut } from "@kliko/core"
+import * as Schema from "effect/Schema"
+import { Rule } from "./schemas/PickupType.ts"
+
+const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
+
+/**
+ * A served municipality this organisation takes over on a known date (see `Collector.Start` in the core):
+ * never routed there before `firstDay`, and none of its days before then shown.
+ */
+export const Start = Schema.Struct({
+  municipality: Municipality.Municipality,
+  /** The first day this collector collects there. */
+  firstDay: PlainDate.PlainDate,
+  /** Who collects until then, when no collector in Kliko does, and where residents find its calendar. */
+  previous: Schema.optionalKey(Schema.Struct({
+    collector: Schema.NonEmptyString,
+    website: HttpsUrl
+  }))
+})
+export interface Start extends Schema.Schema.Type<typeof Start> {}
+
+export const Entry = Schema.Struct({
+  /** The collector id: part of every cache key, so never change it. */
+  id: Schema.Literals([
+    "bar-afvalbeheer",
+    "gemeente-assen",
+    "bat",
+    "gemeente-breda",
+    "gemeente-groningen",
+    "rmn",
+    "gemeente-utrecht"
+  ]),
+  name: Schema.NonEmptyString,
+  /** BurgerPortaal's id for the organisation. */
+  organisationId: Schema.String.check(Schema.isPattern(/^\d{6,24}$/)),
+  /** Where residents find the calendar themselves. */
+  website: HttpsUrl,
+  /** The day the served list was last proven against the live API. */
+  verifiedAt: PlainDate.PlainDate,
+  served: Schema.Array(Municipality.Municipality),
+  excluded: Schema.Array(Municipality.Exclusion),
+  starts: Schema.Array(Start),
+  /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
+  attribution: Schema.NonEmptyString,
+  /** What each of this organisation's stream codes means. */
+  codes: Schema.Record(Schema.String, Rule),
+  /** The collector's own put-out rule per stream code. */
+  putOut: Schema.Record(Schema.String, PutOut),
+  /** What an address with no pickup at all means (see the module comment). */
+  emptyCalendar: Schema.Literals(["NoKerbside", "Unproven"])
+})
+export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+
+export const Registry = Schema.NonEmptyArray(Entry)
+export type Registry = typeof Registry.Type
+
+/** The day the organisation ids were checked against the live API. */
+export const CHECKED = "2026-12-15"
+
+const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`
+
+const attribution = (name: string) =>
+  `Calendar from ${name} through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either.`
+
+const organisation = (
+  fields: Pick<Entry, "id" | "name" | "organisationId" | "website"> & Partial<Pick<Entry, "codes" | "putOut">>
+) => ({
+  ...fields,
+  verifiedAt: CHECKED,
+  served: [],
+  excluded: [],
+  starts: [],
+  attribution: attribution(fields.name),
+  codes: fields.codes ?? {},
+  putOut: fields.putOut ?? {},
+  emptyCalendar: "Unproven" as const
+})
+
+export const entries: Registry = Schema.decodeSync(Registry)([
+  organisation({
+    id: "bar-afvalbeheer",
+    name: "BAR-Afvalbeheer",
+    organisationId: "138204213564933497",
+    website: portal("afvalbeheer")
+  }),
+  organisation({
+    id: "gemeente-assen",
+    name: "Gemeente Assen",
+    organisationId: "138204213565303512",
+    website: portal("assen")
+  }),
+  organisation({
+    id: "bat",
+    name: "BAT (Brabants Afval Team)",
+    organisationId: "452048812597339353",
+    website: portal("bat")
+  }),
+  organisation({
+    id: "gemeente-breda",
+    name: "Gemeente Breda",
+    organisationId: "452048812597352613",
+    website: portal("breda")
+  }),
+  organisation({
+    id: "gemeente-groningen",
+    name: "Gemeente Groningen",
+    organisationId: "452048812597326549",
+    website: portal("groningen")
+  }),
+  organisation({
+    id: "rmn",
+    name: "RMN (Reinigingsbedrijf Midden Nederland)",
+    organisationId: "138204213564933597",
+    website: portal("rmn")
+  }),
+  organisation({
+    id: "gemeente-utrecht",
+    name: "Gemeente Utrecht",
+    organisationId: "452048812597339479",
+    website: portal("utrecht")
+  })
+])

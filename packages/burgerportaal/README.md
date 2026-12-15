@@ -1,0 +1,44 @@
+# @kliko/burgerportaal
+
+An Effect-native SDK for 21south's BurgerPortaal data API, the calendars behind the BurgerPortaal apps and portal (BAR-Afvalbeheer, Gemeente Assen, BAT, Gemeente Breda, Gemeente Groningen, RMN, Gemeente Utrecht), and the `WasteCollector`s on it, one per organisation, for `@kliko/core`.
+
+No organisation serves a municipality yet: each is admitted in its own change once the live test proves it (see `VERIFICATION.md`).
+
+## Using it
+
+```ts
+import { Burgerportaal, collectors } from "@kliko/burgerportaal"
+
+// Live: needs an HttpClient, reads BURGERPORTAAL_API_KEY (and _USER_AGENT, _REQUEST_TIMEOUT) from Config.
+Burgerportaal.layer
+// Tests: the real SDK over an in-memory BurgerPortaal (see src/Testing.ts).
+Burgerportaal.layerTest()
+```
+
+| Export | What it is |
+| --- | --- |
+| `Burgerportaal.layer` | Live. Needs an `HttpClient`. Reads `BURGERPORTAAL_API_KEY`, `BURGERPORTAAL_USER_AGENT` and `BURGERPORTAAL_REQUEST_TIMEOUT` from `Config`. |
+| `Burgerportaal.layerWith(options)` | Live with fixed options. |
+| `Burgerportaal.layerTest(fake?)` | The real SDK over `Testing.fakeHttpClient`, with the fake's key set. |
+| `collectors` | One `WasteCollector` per registry entry; all withdrawn when no key is set. |
+| `Registry.entries` | The organisations: id, BurgerPortaal's organisation id, calendar page, served municipalities, stream codes, what an empty calendar means. |
+
+**The API key.** `BURGERPORTAAL_API_KEY` is the Firebase Web API key 21south's own apps sign in with. Kliko uses it with the owner's permission, under conditions (see `VERIFICATION.md`). It is a `Redacted` value, sent only to Google's sign-in hosts as `X-Goog-Api-Key`, never in a URL, and never logged, traced or put in an error. Unset or blank: every collector is withdrawn (`Collector.withdraw`), so its municipalities are answered as not covered and nothing is asked.
+
+## What the live API does
+
+Observed December 2026; see `VERIFICATION.md` for the counts.
+
+- **Sign-in.** `POST https://identitytoolkit.googleapis.com/v1/accounts:signUp` with the key and `{"returnSecureToken":true}` makes an anonymous account: an ID token (an hour), a refresh token and a uid. `POST https://securetoken.googleapis.com/v1/token` (`grant_type=refresh_token`) renews the ID token. The SDK makes one account per isolate and renews it with the refresh token five minutes before it expires; a new account only when Google refuses the refresh token (400). After a failed sign-in, lookups fail at once for a minute instead of asking Google again; a 429 is never retried.
+- **Auth.** BurgerPortaal wants the bare ID token in `authorization`. With `Bearer ` in front, or with none, it answers `401 Unauthorized`. The SDK renews a refused token once and asks again; a second 401 is an outage.
+- **Address lookup.** `GET /exposed/organisations/{organisationId}/address?zipcode=&housenumber=` on `europe-west3-burgerportaal-production.cloudfunctions.net`: every unit under the number, one row each (`addressId`, `addition`, `zipcode`, `street`, `city`, `housenumber`, `municipalityId`, coordinates). The letter or addition is one field: `""`, `"A"`, `"12"`. `municipalityId` is the municipality's CBS code. An address BurgerPortaal does not know: `[]`.
+- **Calendar.** `GET /exposed/organisations/{organisationId}/address/{addressId}/calendar`: every pickup from the first of the current month through the last published day, each with `year`, `month`, `day`, `collectionDate` (`"2027-01-04T00:00:00.000Z"`) and the stream's code (`fraction`), plus fields Kliko ignores. An address with no pickup at all: `204`, no body.
+
+## How Kliko reads it
+
+- **Exact units.** Only the row whose `addition` equals the letter and addition asked for, together (case, spaces and hyphens ignored), is the unit. No such row, or several, is "not found": never the bare number for a unit, a unit for the bare number, or the last row of the list. The row's municipality must be one the collector serves; otherwise the collector is unavailable.
+- **BurgerPortaal's own id is never kept.** Kliko's address id is `postcode:number:letter:addition`; each calendar call looks the unit up again: a cold question makes three requests (the lookup, then the lookup and the calendar) after the isolate's one sign-in.
+- **Days, checked four ways.** A pickup's `collectionDate` must be midnight UTC of the day its `year`, `month` and `day` name. Anything else (an Amsterdam midnight written as 23:00 UTC the day before, say) fails the whole answer: an error, never every day off by one.
+- **Codes per organisation.** Each registry entry has its own code table (a known type, a kerbside collection under the collector's own name, or `SKIP`); any other code is "check with your collector", never a bin to put out.
+- **An empty calendar.** A flat with shared containers and an address whose calendar is not published both come back with no pickups. Until the live test proves which for an organisation, such an address is unavailable ("no days are listed for this address"), never "no pickups".
+- **Failures.** Anything other than a 200 with the expected JSON (or a 204 for a calendar) is an upstream error; 429, 5xx and network failures are retried (`Retry`), others are not. No error carries the address, a token, the key or a body.

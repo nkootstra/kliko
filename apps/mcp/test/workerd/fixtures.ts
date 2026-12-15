@@ -10,6 +10,7 @@
  */
 import { Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Testing as AmsterdamTesting } from "@kliko/amsterdam"
+import { Testing as BurgerportaalTesting } from "@kliko/burgerportaal"
 import { Testing as CirculusTesting } from "@kliko/circulus"
 import { Testing as CoreTesting } from "@kliko/core"
 import { Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
@@ -42,7 +43,8 @@ const others: ReadonlyArray<Respond> = [
   DeAfvalAppTesting.respond(DeAfvalAppTesting.defaultDeAfvalApp),
   AfvalinfolijnTesting.respond(AfvalinfolijnTesting.defaultAfvalinfolijn),
   IradoTesting.respond(IradoTesting.defaultIrado),
-  ReinisTesting.respond(ReinisTesting.defaultReinis)
+  ReinisTesting.respond(ReinisTesting.defaultReinis),
+  BurgerportaalTesting.respond(BurgerportaalTesting.defaultBurgerportaal)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */

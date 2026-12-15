@@ -122,8 +122,8 @@ graph LR
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. One info line per tool call (`apps/mcp/src/CallLog.ts`): the tool's name (a call to a tool the server lacks never reaches the middleware, so it gets no line; `toolName` still logs any name it does not know as "unknown"), owner or guest, how it ended (answered, a tool error, failed with its JSON-RPC code, interrupted), its milliseconds and each cache lookup as collector, kind and outcome (`CallEvents`). Never the arguments, the guest's IP, a cache key or an error's message. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK turns them off too, and sends no `traceparent`, though its postcode is a `Redacted` URL parameter. |
 | Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
-| Provider session state | Circulus only: one cookie jar per lookup, never shared, stored or logged. |
-| Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. The owner token and cache secret never leave the Worker. |
+| Provider session state | Circulus: one cookie jar per lookup, never shared, stored or logged. BurgerPortaal: one anonymous account per isolate, its tokens held in memory (`Redacted`), never stored, shared beyond the isolate or logged. |
+| Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. `BURGERPORTAAL_API_KEY` goes only to Google's sign-in hosts, as `X-Goog-Api-Key`; the anonymous account's ID token goes only to BurgerPortaal's API, and neither token nor the account's uid is logged. The owner token and cache secret never leave the Worker. |
 
 ## Addresses
 
