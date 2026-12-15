@@ -88,7 +88,9 @@ A first run seemed to show 2027 published for only some homes in Enschede (7 of 
 | Westland (1783) | own tenant | Moved to HVC; Ximmio holds stale addresses. |
 | Buren, Culemborg, Maasdriel, Neder-Betuwe, Tiel, West Betuwe, West Maas en Waal, Zaltbommel | Avri | Data for 2025 and 2026, nothing yet for 2027. Add them back once Avri publishes 2027. |
 
-Tenants whose codes are dead everywhere (code 164): ACV, Area Reiniging, BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system). The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.
+Tenants whose codes are dead everywhere (code 164): Area Reiniging, BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
+
+ACV answers code 164 too, but it has not moved. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) still loads the Ximmio module with ACV's company code on `wasteapi.ximmio.com` (checked 2026-12-14), and the ACV app is built on the same platform. Unsigned requests with that code were answered 164 on every host (2026-12-11). On 2026-12-15, the day ACV published its 2027 calendar, one more unsigned address lookup (postcode 0000ZZ) got the same answer by its size; its code was not read. Kliko does not sign requests or take keys from an app or page, so ACV's municipalities (Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal, Wageningen, and from 2027-01-01 Utrechtse Heuvelrug and Wijk bij Duurstede) are not covered. The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.
 
 ## Repeating it
 
