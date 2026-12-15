@@ -137,6 +137,14 @@ const organisation = (
   emptyCalendar: "Unproven" as const
 })
 
+/** Assen's Uitvoeringsbesluit 2022 (CVDR671880), art. 6 under f: from 20.00 the evening before, for every collection. */
+const assenPutOut: PutOut = {
+  from: "EveningBefore",
+  instruction:
+    "Inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden.",
+  earliest: "20:00"
+}
+
 export const entries: Registry = Schema.decodeSync(Registry)([
   organisation({
     id: "bar-afvalbeheer",
@@ -148,7 +156,12 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     id: "gemeente-assen",
     name: "Gemeente Assen",
     organisationId: "138204213565303512",
-    website: portal("assen")
+    website: portal("assen"),
+    // From Assen's Uitvoeringsbesluit Afvalstoffenverordening 2022 (CVDR671880), art. 4 under e to g:
+    // paper in the blue bin, PMD in the orange-lid bin or PMD bags. Every other code is "check with
+    // your collector" until a source names it (see VERIFICATION.md; assen.nl refused Kliko's reads).
+    codes: { PAPIER: "PAPER", PMD: "PACKAGES" },
+    putOut: { PAPIER: assenPutOut, PMD: assenPutOut }
   }),
   organisation({
     id: "bat",
