@@ -401,11 +401,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "venray",
     name: "Gemeente Venray",
     host: "https://afvalkalender.venray.nl",
-    served: [],
-    excluded: [{
-      municipality: m("0984", "Venray"),
-      reason: notPublished("The municipality of Venray", "https://afvalkalender.venray.nl")
-    }]
+    served: [m("0984", "Venray")]
   }),
   own({
     id: "voorschoten",

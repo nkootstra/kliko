@@ -8,7 +8,7 @@ A municipality is listed under a deployment's `served` only when, against the li
 
 1. random addresses in it (picked from PDOK's address register) resolve at that deployment,
 2. the deployment reports them in that municipality (`gemeenteId` is the CBS code) and none resolves elsewhere through the `Calendar`, and
-3. addresses that have regular bin pickups have them **after January** of the next calendar year (2027), and none has regular pickups that stop in January. Opzet's year calendars run about a week into the next year, so a pickup in early January proves nothing. Christmas-tree and branch rounds, textile runs and mobile drop-off trucks are not regular bins: an address with only those has no kerbside collection of its own. One exception, the owner's decision: at RWM at most 1 in 30 sampled homes with a calendar may lack next year (see "Stein, kept served 14 December 2026" at the end of this file).
+3. addresses that have regular bin pickups have them **after January** of the next calendar year (2027), and none has regular pickups that stop in January. Opzet's year calendars run about a week into the next year, so a pickup in early January proves nothing. Christmas-tree and branch rounds, textile runs and mobile drop-off trucks are not regular bins: an address with only those has no kerbside collection of its own. Two exceptions, the owner's decisions: at RWM and at Venray at most 1 in 30 sampled homes with a calendar may lack next year (see "Stein, kept served 14 December 2026" and "Venray, admitted 15 December 2026" at the end of this file).
 
 Addresses without any schedule are counted separately. They are addresses without kerbside pickups (flats with shared containers, offices, holiday homes), and they are normal, unless they cluster in one part of a municipality.
 
@@ -166,8 +166,8 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 27 (93 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, voorschoten, zrd |
-| Active, 2027 not yet published (registered, serving nothing) | 3: gad (7 municipalities), venray, waalre |
+| Verified active, serving | 28 (94 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, zrd |
+| Active, 2027 not yet published (registered, serving nothing) | 2: gad (7 municipalities), waalre |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
 
@@ -182,7 +182,6 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
 | Wijk bij Duurstede | 0352 | prezero | 2027 not published. |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
-| Venray | 0984 | venray | 2027 not published. |
 | Waalre | 0866 | waalre | 2027 not published. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (all three are served there: Middelburg at the shared host through 2026 and its own from 2027, see below). |
@@ -321,7 +320,7 @@ Stein's own pages ([afvalinzameling](https://www.gemeentestein.nl/afvalinzamelin
 
 Kliko shows those homes no wrong answer: an Opzet calendar is known only as far as its last published day, so Kliko says their calendar runs to 17 December 2026, never that 2027 has no pickups.
 
-**The owner's decision (14 December 2026): Stein stays served.** At RWM, and only there, at most 1 in 30 sampled homes with a calendar may lack next year's calendar, as for MijnAfvalwijzer and DeAfvalApp (`TOLERATES_ONE_IN_30` in `test/live.test.ts`). It is judged by the shared `LiveSample.nextYearVerdict`: a nightly sample (6 homes) that breaks it is rechecked in the same test at 30 fresh homes, through the same stack (dated switches honoured), under its own time limit (`recheckLimit`), and judged on those alone. Every other Opzet deployment still allows none.
+**The owner's decision (14 December 2026): Stein stays served.** At RWM (and, since 15 December 2026, Venray) at most 1 in 30 sampled homes with a calendar may lack next year's calendar, as for MijnAfvalwijzer and DeAfvalApp (`TOLERATES_ONE_IN_30` in `test/live.test.ts`). It is judged by the shared `LiveSample.nextYearVerdict`: a nightly sample (6 homes) that breaks it is rechecked in the same test at 30 fresh homes, through the same stack (dated switches honoured), under its own time limit (`recheckLimit`), and judged on those alone. Every other Opzet deployment still allows none.
 
 Checked on 14 December 2026 (counts only):
 
@@ -392,3 +391,24 @@ Every run: 0 not found, 0 failed, 0 flaky, no unmapped stream, and 198 of 198 ho
 - **Stream types and put-out text.** No new dated stream. GAD's page says to put a bin out by 7.30, or from 20.00 the evening before, and take it in by 22.00; Kliko does not show put-out times for Opzet.
 
 The nightly live check watches for it ("GAD's next calendar" in `test/live.test.ts`): six homes per municipality, asked at GAD alone, and it fails with "due" once a home lists a regular pickup after January 2027. It never passes on nothing: it also fails when a lookup fails, when a home's days differ from GAD's own API, or when no sampled home has a calendar (forced once on Laren, it failed). Its first run (15 December 2026): 41 homes, none past 31 December 2026. Set to 2026 once, it failed on Laren as it should. When it fires, re-run the survey above at 30 per municipality, then the live test at `KLIKO_LIVE_SAMPLES=30` with the municipalities that pass moved to `served` (see `.github/live-check.md`).
+
+## Venray, admitted 15 December 2026
+
+Venray (0984) was left out because the municipality had not published its 2027 calendar. On 14 December 2026 it had, for most addresses but not every one. Random PDOK addresses, picked at run time, asked at Venray's deployment (counts only):
+
+| Run | Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 14 Dec, candidate survey (`KLIKO_LIVE_CANDIDATES=venray:0984`, 30 draws) | 29 | 23 | 0 | 6 | 0 | 0 | 0 | 0 | 29 of 29 |
+| 14 Dec, full-stack served test (30 draws) | 30 | 25 | 1 | 4 | 0 | 0 | 0 | 0 | 30 of 30 |
+
+The served test failed under the zero rule: one home's last regular pickup was 19 December 2026. A count of 60 more random addresses read straight from the API (town names and stream titles only) found 55 with a calendar: 53 with pickups after January 2027 and 2 whose only dated stream, "Oud papier & karton", stops in 2026 (one in Oirlo, one in Leunen); 3 had no calendar. Across the three runs 3 of 104 homes with a calendar lacked 2027, the same paper-only pattern as Stein at RWM.
+
+**The owner's decision (15 December 2026): Venray is served under the same rule as RWM.** At the `venray` deployment at most 1 in 30 sampled homes with a calendar may lack next year's calendar (`TOLERATES_ONE_IN_30` in `test/live.test.ts`), judged by `LiveSample.nextYearVerdict`, with a nightly sample that breaks it rechecked at 30 fresh homes. Every other rule still fails at once. Kliko never shows those homes a wrong answer: an Opzet calendar is known only as far as its last published day, so it says their calendar runs to its last 2026 day, never that 2027 has no pickups.
+
+Admission run on 15 December 2026, Venray in `served`, full-stack `live: every served municipality` with `KLIKO_LIVE_SAMPLES=30`, together with every Opzet exclusion check and Venray's own-answers check (26 passed):
+
+| Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published | Last pickup |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 30 | 25 | 0 | 5 | 0 | 0 | 0 | 0 | 30 of 30 | 2027-12-27 to 2027-12-31 |
+
+The first sample was within 1 in 30, so no recheck ran. The share without regular pickups (5 of 30; 6 of 29 and 4 of 30 before) is in line with other Opzet municipalities.
