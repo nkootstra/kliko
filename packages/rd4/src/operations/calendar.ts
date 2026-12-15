@@ -10,6 +10,8 @@
  * weeks to every four in December, January and February, and the dates show
  * it.
  *
+ * A year the lookup has just read is not asked again (see `years.ts`).
+ *
  * The SDK returns Rd4's entries (a day and a code); the collector maps codes
  * to types and adds its own put-out rules (see `Client.ts`).
  */
@@ -19,8 +21,9 @@ import * as Effect from "effect/Effect"
 import * as Order from "effect/Order"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Entry } from "../schemas/Wire.ts"
-import { calendarParams, type Key, keyFromId } from "./findAddresses.ts"
-import { Answer, type Requester } from "./request.ts"
+import { type Key, keyFromId } from "./findAddresses.ts"
+import { Answer } from "./request.ts"
+import type { Years } from "./years.ts"
 
 export type CalendarError = InvalidParameters | UpstreamError
 
@@ -35,8 +38,8 @@ export const yearsOf = (range: { readonly from: PlainDate.PlainDate; readonly to
  * only for the Calendar's look-back, from January to early March) may not know a home built since:
  * none either. From the current year on, an address Rd4 no longer knows is an error.
  */
-const yearOf = (request: Requester, key: Key, thisYear: number) => (year: number): Effect.Effect<ReadonlyArray<Entry>, UpstreamError> =>
-  Effect.flatMap(request("calendar", "/waste-calendar", calendarParams(key, year)), (answered) =>
+const yearOf = (years: Years, key: Key, thisYear: number) => (year: number): Effect.Effect<ReadonlyArray<Entry>, UpstreamError> =>
+  Effect.flatMap(years.get(key, year), (answered) =>
     Answer.$match(answered, {
       Calendar: ({ calendar }) => Effect.succeed(Arr.flatten(calendar.data.items)),
       NoYear: () => Effect.succeed<ReadonlyArray<Entry>>([]),
@@ -51,7 +54,7 @@ const yearOf = (request: Requester, key: Key, thisYear: number) => (year: number
  * Rd4's entries for an address between two dates (inclusive), each day and
  * code once, in date order. Days Rd4 has not published are simply absent.
  */
-export const calendar = (request: Requester) =>
+export const calendar = (years: Years) =>
   Effect.fn("Rd4.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
     yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
     if (query.from > query.to) {
@@ -59,8 +62,8 @@ export const calendar = (request: Requester) =>
     }
     const key = yield* keyFromId(query.addressId)
     const thisYear = PlainDate.toParts(yield* PlainDate.today()).year
-    const years = yield* Effect.forEach(yearsOf(query), yearOf(request, key, thisYear), { concurrency: 2 })
-    const inRange = Arr.filter(Arr.flatten(years), (entry) => entry.date >= query.from && entry.date <= query.to)
+    const answered = yield* Effect.forEach(yearsOf(query), yearOf(years, key, thisYear), { concurrency: 2 })
+    const inRange = Arr.filter(Arr.flatten(answered), (entry) => entry.date >= query.from && entry.date <= query.to)
     return Arr.sort(
       Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.type === b.type),
       Order.mapInput(PlainDate.Order, (entry: Entry) => entry.date)

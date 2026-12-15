@@ -5,7 +5,7 @@
  * asking again can help, and never carrying the address.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address } from "@kliko/core"
+import { Address, PlainDate } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
@@ -62,6 +62,73 @@ describe("requests", () => {
     Effect.gen(function*() {
       const { seen } = yield* outcome([known], Retry.noRetries, { postCode: "0000zz", houseNumber: 4, houseLetter: "a", addition: "2" })
       assert.strictEqual(seen[0]?.url, "https://data.rd4.nl/api/v1/waste-calendar?postal_code=0000+ZZ&house_number=4&house_number_extension=A2&year=2026")
+    }))
+})
+
+describe("request count", () => {
+  // A cold question is a lookup and then the calendar. Rd4 has no address endpoint, so the lookup
+  // asks for this year's calendar; the calendar reads that answer instead of asking Rd4 again
+  // (`years.ts`). Rd4 allows 60 requests a minute.
+  const question = (from: string, to: string, input: Address.AddressInput = { postCode: "0000ZZ", houseNumber: "1" }) =>
+    Effect.gen(function*() {
+      const collector = toCollector(Registry.entries[0], yield* Rd4)
+      const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery(input)))
+      return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
+    })
+  const december = { from: PlainDate.PlainDate.make("2026-12-13"), to: PlainDate.PlainDate.make("2026-12-31") }
+  const years = (seen: ReadonlyArray<{ readonly url: string }>) => seen.map((s) => new URL(s.url).searchParams.get("year"))
+
+  it.effect("a cold lookup and the calendar's next 400 days ask each year once: 2 requests, not 3", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_13)
+      const { layer, seen } = yield* scripted([known])
+      const days = yield* question("2026-10-12", "2027-12-14").pipe(Effect.provide(layer))
+      assert.isAbove(days.length, 0)
+      assert.deepStrictEqual(years(yield* seen), ["2026", "2027"])
+      // A unit with a letter and an addition is reused the same way.
+      const unit = yield* scripted([known])
+      yield* question("2026-10-12", "2027-12-14", { postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" }).pipe(Effect.provide(unit.layer))
+      assert.deepStrictEqual((yield* unit.seen).map((s) => `${new URL(s.url).searchParams.get("house_number_extension")} ${new URL(s.url).searchParams.get("year")}`), ["A2 2026", "A2 2027"])
+    }))
+
+  it.effect("the cache's window across three years asks this year once: 3 requests, not 4", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_13)
+      const { layer, seen } = yield* scripted([known])
+      yield* question("2026-10-01", "2028-02-03").pipe(Effect.provide(layer))
+      assert.deepStrictEqual(years(yield* seen), ["2026", "2027", "2028"])
+    }))
+
+  it.effect("the reused answer is the one asked for: another unit is asked, and so is the same one after 30 seconds", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_13)
+      const { layer, seen } = yield* scripted([calendar])
+      yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.entries[0], yield* Rd4)
+        const [bare] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        yield* collector.schedules({ addressId: Address.AddressId.make("0000ZZ:1:A"), ...december })
+        yield* collector.schedules({ addressId: bare.id, ...december })
+        yield* TestClock.adjust("31 seconds")
+        yield* collector.schedules({ addressId: bare.id, ...december })
+      }).pipe(Effect.provide(layer))
+      const extensions = (yield* seen).map((s) => new URL(s.url).searchParams.get("house_number_extension"))
+      assert.deepStrictEqual(extensions, [null, "A", null])
+    }))
+
+  it.effect("a failure is never kept: the next question asks Rd4 again", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_13)
+      const { layer, seen } = yield* scripted([known, { json: {}, status: 503 }, known])
+      const outcomes = yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.entries[0], yield* Rd4)
+        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        const ask = collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.PlainDate.make("2027-12-31") })
+        const first = yield* Effect.exit(ask)
+        const second = yield* Effect.exit(ask)
+        return [first._tag, second._tag]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(outcomes, ["Failure", "Success"])
+      assert.deepStrictEqual(years(yield* seen), ["2026", "2027", "2027"])
     }))
 })
 

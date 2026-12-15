@@ -17,6 +17,7 @@ import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParam
 import * as Effect from "effect/Effect"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { Answer, type Requester } from "./request.ts"
+import type { Years } from "./years.ts"
 
 /** The letter and addition as Rd4 takes them: `A`, `2`, `A2`. Already upper-case. */
 export const extensionOf = (query: { readonly houseLetter?: string; readonly addition?: string }): string =>
@@ -64,11 +65,13 @@ export type FindAddressesError = AddressNotFound | UpstreamError
  * whole before it starts, so "no calendar for this year" for the current
  * year is not an answer the SDK can give: it is unreadable, never "not found".
  */
-export const findAddresses = (request: Requester) =>
+export const findAddresses = (request: Requester, years: Years) =>
   Effect.fn("Rd4.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
     const key = { postCode: query.postCode, houseNumber: query.houseNumber, extension: extensionOf(query) }
     const year = PlainDate.toParts(yield* PlainDate.today()).year
     const answered = yield* request("address", "/waste-calendar", calendarParams(key, year))
+    // The calendar that follows asks for this year too: it reads this answer instead of asking again.
+    yield* years.keep(key, year, answered)
     return yield* Answer.$match(answered, {
       NoAddress: () => Effect.fail(Collector.notFoundFor(query)),
       NoYear: () => Effect.fail(new UpstreamDecodeError({ operation: "address", issue: "no calendar for the current year" })),

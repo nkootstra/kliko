@@ -17,6 +17,7 @@ import { type UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
+import { makeYears } from "./operations/years.ts"
 import { entries, type Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as Rd4PickupType from "./schemas/PickupType.ts"
@@ -47,7 +48,8 @@ export class Rd4 extends Context.Service<Rd4, Interface>()("@kliko/rd4/Rd4") {
 
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Rd4Config> = Effect.gen(function*() {
   const request = makeRequester(yield* HttpClient.HttpClient, yield* Rd4Config, yield* Retry.Retry)
-  return Rd4.of({ findAddresses: findAddresses(request), calendar: calendar(request) })
+  const years = yield* makeYears(request)
+  return Rd4.of({ findAddresses: findAddresses(request, years), calendar: calendar(years) })
 })
 
 /**

@@ -67,7 +67,7 @@ Rd4 has no separate address lookup: the calendar endpoint is the check. It takes
 
 The answer names no address: no street, town or municipality. So the address Kliko returns has a blank street and town (`Address.format` writes `12A, 0000ZZ`), never one made up. The municipality is the one PDOK gave the `Calendar`. Leaving out a real letter usually gets "not found"; Rd4 answers only when the bare number is a separate address. Rd4 can't list the units of a building, so a person who leaves out the letter gets "not found" rather than a list to choose from.
 
-To look an address up, the SDK asks for the current year's calendar. Rd4 publishes each year before it starts, so "no calendar for this year" for the current year is treated as an unreadable answer, never as "not found".
+To look an address up, the SDK asks for the current year's calendar. Rd4 publishes each year before it starts, so "no calendar for this year" for the current year is treated as an unreadable answer, never as "not found". The calendar that follows asks for that year too, so the answer is kept for 30 seconds in the Worker's memory (`operations/years.ts`, never in a store, never logged; a failure is never kept) and read instead of asking Rd4 again: a cold lookup and a year of days cost two requests, not three.
 
 The address id Kliko keeps is `postcode:number:extension` (`0000ZZ:1:A2`). It is an address: never log it.
 
