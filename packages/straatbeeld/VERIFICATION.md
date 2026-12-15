@@ -61,21 +61,21 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 
 ## How it was checked
 
-`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bunx vitest run test/live.test.ts`, 14 December 2026, from a home connection: 8 of 8 tests passed. The pace was one address every three seconds, at most three Straatbeeld requests per address, about one a second.
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bunx vitest run test/live.test.ts`, 15 December 2026 (after the owner's decision on units), from a home connection: 8 of 8 tests passed. The pace was one address every three seconds, at most three Straatbeeld requests per address, about one a second. The first run, on 14 December with units "not found", also passed 8 of 8 (27 drawn, 22 of 22 same days; 19 of 19 units "not found", each with its bare number's answer).
 
 ### Random addresses (Drimmelen, sampled as if served)
 
-30 draws asked, 27 addresses drawn (PDOK returned no postcode for 3 draws; they are skipped, not counted).
+30 draws asked, 29 addresses drawn (PDOK returned no postcode for 1 draw; it is skipped, not counted).
 
-| Tried | With a letter or addition | Resolved, this year only | Next year | No bin at the door | Elsewhere | Not found, plain | Units: same as bare | Units: differ | Straatbeeld finds, Kliko misses | Failed | Unknown streams | Same days as Straatbeeld |
+| Tried | With a letter or addition | Resolved, this year only | Next year | No bin at the door | Elsewhere | Not found (Straatbeeld has no calendar either) | Units: same as bare | Units: differ | Straatbeeld finds, Kliko misses | Failed | Unknown streams | Same days as Straatbeeld |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 27 | 5 | 22 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | 0 | none | 22 of 22 |
+| 29 | 6 | 26 | 0 | 0 | 0 | 3 | 5 | 0 | 0 | 0 | none | 26 of 26 |
 
-Every plain address resolved at Drimmelen and showed exactly Straatbeeld's days and streams. Every home's last listed day fell between 2026-12-19 and 2026-12-31, and none had a 2027 day: this is why Drimmelen stays left out.
+Every address that resolved did so at Drimmelen and showed exactly Straatbeeld's days and streams, units included. The 3 not found are addresses whose postcode gets Straatbeeld's 422 "no data" answer, as the oracle confirmed for each (2 of 12 in the 14 December probe). Every home's last listed day fell between 2026-12-24 and 2026-12-31, and none had a 2027 day: this is why Drimmelen stays left out.
 
 ### Units with a letter or addition
 
-30 draws among addresses with a letter or addition, 19 drawn. All 19 were "not found" in Kliko, and for all 19 Straatbeeld gave the unit exactly its bare number's answer (`unitSameAsBare` 19, `unitDiffers` 0).
+30 draws among addresses with a letter or addition, 19 drawn. 17 resolved with their postcode's calendar and showed exactly Straatbeeld's days for the unit (17 of 17), and for all 17 Straatbeeld gave the unit exactly its bare number's answer (`unitSameAsBare` 17, `unitDiffers` 0). The other 2 were "not found" in Kliko and Straatbeeld had no calendar for them either (its 422). Last listed days fell between 2026-12-19 and 2026-12-31.
 
 ### Neighbours
 
