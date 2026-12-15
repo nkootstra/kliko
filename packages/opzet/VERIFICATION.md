@@ -320,7 +320,7 @@ Stein's own pages ([afvalinzameling](https://www.gemeentestein.nl/afvalinzamelin
 
 Kliko shows those homes no wrong answer: an Opzet calendar is known only as far as its last published day, so Kliko says their calendar runs to 17 December 2026, never that 2027 has no pickups.
 
-**The owner's decision (14 December 2026): Stein stays served.** At RWM (and, since 15 December 2026, Venray) at most 1 in 30 sampled homes with a calendar may lack next year's calendar, as for MijnAfvalwijzer and DeAfvalApp (`TOLERATES_ONE_IN_30` in `test/live.test.ts`). It is judged by the shared `LiveSample.nextYearVerdict`: a nightly sample (6 homes) that breaks it is rechecked in the same test at 30 fresh homes, through the same stack (dated switches honoured), under its own time limit (`recheckLimit`), and judged on those alone. Every other Opzet deployment still allows none.
+**The owner's decision (14 December 2026): Stein stays served.** At RWM (and, since 15 December 2026, Venray) at most 1 in 30 sampled homes with a calendar may lack next year's calendar, as for MijnAfvalwijzer and DeAfvalApp (`TOLERATES_ONE_IN_30` in `test/tolerance.ts`, pinned by `test/tolerance.test.ts`). It is judged by the shared `LiveSample.nextYearVerdict`: a nightly sample (6 homes) that breaks it is rechecked in the same test at 30 fresh homes, through the same stack (dated switches honoured), under its own time limit (`recheckLimit`), and judged on those alone. Every other Opzet deployment still allows none.
 
 Checked on 14 December 2026 (counts only):
 
@@ -403,7 +403,7 @@ Venray (0984) was left out because the municipality had not published its 2027 c
 
 The served test failed under the zero rule: one home's last regular pickup was 19 December 2026. A count of 60 more random addresses read straight from the API (town names and stream titles only) found 55 with a calendar: 53 with pickups after January 2027 and 2 whose only dated stream, "Oud papier & karton", stops in 2026 (one in Oirlo, one in Leunen); 3 had no calendar. Across the three runs 3 of 104 homes with a calendar lacked 2027, the same paper-only pattern as Stein at RWM.
 
-**The owner's decision (15 December 2026): Venray is served under the same rule as RWM.** At the `venray` deployment at most 1 in 30 sampled homes with a calendar may lack next year's calendar (`TOLERATES_ONE_IN_30` in `test/live.test.ts`), judged by `LiveSample.nextYearVerdict`, with a nightly sample that breaks it rechecked at 30 fresh homes. Every other rule still fails at once. Kliko never shows those homes a wrong answer: an Opzet calendar is known only as far as its last published day, so it says their calendar runs to its last 2026 day, never that 2027 has no pickups.
+**The owner's decision (15 December 2026): Venray is served under the same rule as RWM.** At the `venray` deployment at most 1 in 30 sampled homes with a calendar may lack next year's calendar (`TOLERATES_ONE_IN_30` in `test/tolerance.ts`, pinned by `test/tolerance.test.ts`), judged by `LiveSample.nextYearVerdict`, with a nightly sample that breaks it rechecked at 30 fresh homes. Every other rule still fails at once. Kliko never shows those homes a wrong answer: an Opzet calendar is known only as far as its last published day, so it says their calendar runs to its last 2026 day, never that 2027 has no pickups.
 
 Admission run on 15 December 2026, Venray in `served`, full-stack `live: every served municipality` with `KLIKO_LIVE_SAMPLES=30`, together with every Opzet exclusion check and Venray's own-answers check (26 passed):
 
