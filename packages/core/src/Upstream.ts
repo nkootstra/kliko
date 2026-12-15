@@ -43,6 +43,7 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
+import type * as SchemaAST from "effect/SchemaAST"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
 import { CollectorUnavailable } from "./errors.ts"
@@ -216,9 +217,27 @@ export const noRetries: Policy<unknown> = Schedule.recurs(0)
  * schema's own messages quote the input.
  */
 const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
+  leafHook: (issue) => fixedMessageOf(issue) ?? issue._tag,
   checkHook: () => "failed a check"
 })
+
+/** The annotation that marks a message as the SDK's own fixed wording (see {@link invalid}). */
+const FIXED_MESSAGE = "klikoFixedMessage"
+
+/** The message of an issue built with {@link invalid}; `undefined` for any other, whose wording may quote the input. */
+const fixedMessageOf = (issue: SchemaIssue.Leaf): string | undefined => {
+  const message = "annotations" in issue ? issue.annotations?.[FIXED_MESSAGE] : undefined
+  return typeof message === "string" ? message : undefined
+}
+
+/**
+ * An `InvalidValue` issue whose message {@link issueOf} may print: the SDK's
+ * own fixed wording of what broke (`"the page has no heading"`). Write it from
+ * constants and numbers only, never from the response's text: an issue reaches
+ * the live check's public log.
+ */
+export const invalid = (message: string, input: unknown, options: SchemaAST.ParseOptions): SchemaIssue.InvalidValue =>
+  new SchemaIssue.InvalidValue({ message, [FIXED_MESSAGE]: message }, input, options)
 
 /**
  * A key shaped like a schema's field name, in letters, `_` and `$` only, such as
