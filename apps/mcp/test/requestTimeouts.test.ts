@@ -38,13 +38,11 @@ const defaults: ReadonlyArray<readonly [string, Duration.Duration]> = [
 ]
 
 describe("default request timeouts", () => {
-  for (const [name, timeout] of defaults) {
-    it.effect(`${name}'s default decodes under Upstream.RequestTimeout`, () =>
-      Effect.gen(function*() {
-        // Written as a setting would be, then read back the way clientConfig reads one.
-        const text = yield* Schema.encodeEffect(Schema.DurationFromString)(timeout)
-        const decoded = yield* Schema.decodeUnknownEffect(Upstream.RequestTimeout)(text)
-        assert.isTrue(Duration.equals(decoded, timeout))
-      }))
-  }
+  it.effect.each(defaults)("%s's default decodes under Upstream.RequestTimeout", ([, timeout]) =>
+    Effect.gen(function*() {
+      // Written as a setting would be, then read back the way clientConfig reads one.
+      const text = yield* Schema.encodeEffect(Schema.DurationFromString)(timeout)
+      const decoded = yield* Schema.decodeUnknownEffect(Upstream.RequestTimeout)(text)
+      assert.isTrue(Duration.equals(decoded, timeout))
+    }))
 })

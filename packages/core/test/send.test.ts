@@ -281,22 +281,28 @@ describe("Upstream.clientConfig and makeRetry", () => {
       assert.strictEqual((yield* Effect.flip(read({ TEST_REQUEST_TIMEOUT: "soon" })))._tag, "ConfigError")
     }))
 
-  it.effect("refuses a request timeout outside 1 to 60 seconds, when the config is read", () =>
-    Effect.gen(function*() {
-      const read = (timeout: string) =>
-        Effect.exit(Upstream.clientConfig("TEST", defaults).parse(ConfigProvider.fromUnknown({ TEST_REQUEST_TIMEOUT: timeout })))
-      const refused = ["0 millis", "-5 seconds", "1 nanos", "1 millis", "999 millis", "60001 millis", "2 minutes", "1000000 weeks", "Infinity"]
-      for (const timeout of refused) {
-        const exit = yield* read(timeout)
-        assert.isTrue(Exit.isFailure(exit), timeout)
-        if (Exit.isFailure(exit)) assert.include(String(Cause.squash(exit.cause)), "TEST_REQUEST_TIMEOUT", timeout)
-      }
-      // Both bounds are included.
-      for (const [timeout, expected] of [["1 second", Duration.seconds(1)], ["60 seconds", Duration.seconds(60)]] as const) {
-        const exit = yield* read(timeout)
-        assert.isTrue(Exit.isSuccess(exit) && Duration.equals(exit.value.requestTimeout, expected), timeout)
-      }
-    }))
+  const readTimeout = (timeout: string) =>
+    Effect.exit(Upstream.clientConfig("TEST", defaults).parse(ConfigProvider.fromUnknown({ TEST_REQUEST_TIMEOUT: timeout })))
+
+  it.effect.each(["0 millis", "-5 seconds", "1 nanos", "1 millis", "999 millis", "60001 millis", "2 minutes", "1000000 weeks", "Infinity"])(
+    "refuses a request timeout of %s when the config is read, naming the variable",
+    (timeout) =>
+      Effect.gen(function*() {
+        const exit = yield* readTimeout(timeout)
+        assert.isTrue(Exit.isFailure(exit))
+        if (Exit.isFailure(exit)) assert.include(String(Cause.squash(exit.cause)), "TEST_REQUEST_TIMEOUT")
+      })
+  )
+
+  // Both bounds are included.
+  it.effect.each([["1 second", Duration.seconds(1)], ["60 seconds", Duration.seconds(60)]] as const)(
+    "accepts a request timeout of %s",
+    ([timeout, expected]) =>
+      Effect.gen(function*() {
+        const exit = yield* readTimeout(timeout)
+        assert.isTrue(Exit.isSuccess(exit) && Duration.equals(exit.value.requestTimeout, expected))
+      })
+  )
 
   it.effect("the retry reference defaults to its policy, and its layer replaces it", () =>
     Effect.gen(function*() {
