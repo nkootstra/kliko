@@ -118,4 +118,4 @@ Amsterdam collects household waste on Christmas and New Year's Day; bulky waste 
 
 ## The API key
 
-Amsterdam's table answers without a key; the key (`AMSTERDAM_API_KEY`) is set in CI and the Worker and expires on 12 December 2027. The nightly check reads only its `exp` claim, never prints it, and fails with "due" from 30 days before.
+Amsterdam's table answers without a key; the key (`AMSTERDAM_API_KEY`) is set in CI and the Worker and expires on 12 December 2027. The nightly check reads only its `exp` claim, never prints it, and fails with "due" from 30 days before. It fails with "could not judge" when the secret is empty in CI or its `exp` cannot be read: restore or replace the secret, no code change.
