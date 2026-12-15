@@ -85,7 +85,7 @@ These are notes from live calls made in December 2026.
 - `Ximmio.layer` needs an `HttpClient`. It reads `XIMMIO_USER_AGENT` and `XIMMIO_REQUEST_TIMEOUT` through `Config`, falling back to defaults.
 - `Ximmio.layerWith(options)` takes fixed options instead.
 - `Ximmio.layerTest(...data)` runs the real SDK against an in-memory Ximmio (`Testing.ts`) holding these tenants. The default is Twente Milieu with the postcode `0000ZZ`, which no real address has.
-- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. The default is three jittered retries, starting at 250 ms. Only transient failures are retried: network errors, timeouts, 5xx, 408 and 429.
+- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. The default is three jittered retries, starting at 250 ms; a timed-out attempt is retried once at most (`Upstream.budgeted`). Only transient failures are retried: network errors, timeouts, 5xx, 408 and 429.
 
 ## Caching
 

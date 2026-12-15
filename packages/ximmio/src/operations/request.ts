@@ -113,7 +113,7 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
             Effect.annotateLogs({ operation: call.operation, error: error._tag, transient: isTransient(error) })
           )
         ),
-        Effect.retry({ schedule: policy, while: isTransient })
+        Effect.retry({ schedule: Upstream.budgeted(policy, options.requestTimeout), while: isTransient })
       )
     }).pipe(Effect.withSpan(`Ximmio.http.${call.operation}`))
 }

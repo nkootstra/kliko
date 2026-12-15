@@ -193,7 +193,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     ]]).pipe(
       Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
       Effect.retry({
-        schedule: settings.retry,
+        schedule: Upstream.budgeted(settings.retry, settings.requestTimeout),
         while: (f) => f.transient ? Ref.modify(retries, (left) => [left > 0, Math.max(0, left - 1)]) : false
       })
     )
@@ -236,7 +236,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
 
   const municipalities = Effect.fn("Pdok.municipalities")(function*(postCode: PostCode) {
     return yield* attempt(postCode).pipe(
-      Effect.retry({ schedule: settings.retry, while: (f) => f.transient }),
+      Effect.retry({ schedule: Upstream.budgeted(settings.retry, settings.requestTimeout), while: (f) => f.transient }),
       Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))
     )
   })
