@@ -80,7 +80,7 @@ A first run seemed to show 2027 published for only some homes in Enschede (7 of 
 
 | Municipality | Tenant | Why |
 | --- | --- | --- |
-| Haaksbergen (0158) | Twente Milieu | Addresses resolve, but the calendar is empty for every year. Twente Milieu publishes Haaksbergen's calendar only as PDFs per waste type. |
+| Haaksbergen (0158) | Twente Milieu | No dates in the API. Rechecked 15 December 2026 with random PDOK addresses (counts only): 8 of 8 resolved with an empty calendar in one run; 5 resolved with no days and 3 were not found in another. Twente Milieu's Haaksbergen pages (https://www.twentemilieu.nl/haaksbergen, /haaksbergen/afval) link no PDF calendars any more; they send residents to Mijn Twente Milieu, which needs registration or a login. |
 | Zandvoort (0473) | Meerlanden | No calendar in Ximmio; not in the Meerlanden app. |
 | Kaag en Braassem (1884) | Meerlanden | Collected by Cyclus; almost no data in Ximmio. |
 | Helmond (0794) | Blink | Ximmio returns every waste type on every day (over 1,100 entries per address). Helmond uses its own app. |
