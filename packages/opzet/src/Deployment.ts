@@ -360,7 +360,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     excluded: [
       {
         municipality: m("0352", "Wijk bij Duurstede"),
-        reason: `PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar; ACV collects from 1 January 2027 and has not published its calendar yet (checked ${VERIFIED}). See https://www.wijkbijduurstede.nl/afval/afvalwijzer.`
+        reason: "PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it yet (checked 2026-12-15)."
       },
       { municipality: m("1734", "Overbetuwe"), reason: `${noCalendars("PreZero")} Dar collects in Overbetuwe since 2026.` }
     ]
