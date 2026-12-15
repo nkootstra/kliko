@@ -53,6 +53,7 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 
 - addresses resolve at the expected collector, never at another, and no lookup fails;
 - addresses with a bin at the door have pickups after January next year;
+- every resolved address has a bin at the door and days from today on (`noSchedule` and `runOut` must be 0: Straatbeeld lists no past days, so a home with none from today is "not published", never "no pickups");
 - **no** sampled home has pickups this year but none next year;
 - every sampled home shows exactly the days and streams Straatbeeld lists for it from today, as read by the live test's own oracle. The oracle builds a request from the address PDOK gave, not from Kliko's id, and has its own JSON reading and stream table, sharing no code with the SDK. No second public source exists: the calendar page and the app call the same API, and offer no file to download;
 - no address Straatbeeld has a calendar for is "not found" in Kliko (`oracleFindsKlikoMisses` must be 0);
@@ -95,6 +96,7 @@ Each rule was broken once and its test failed, then the change was undone:
 | Units refused again (the rule before the owner's decision) | 1 test in `client.test.ts`, 1 in `http.test.ts` (15 December) |
 | A unit given its bare number's id | 1 test in `client.test.ts` (15 December) |
 | The watch counting homes with nothing to judge as "not yet" | 2 tests in `watches.test.ts` (15 December) |
+| A calendar with no day from today read as no pickups | `http.test.ts`: no day from today is not published (15 December) |
 | Every sampled home "not found" (the watch judging nothing) | the live test (3 samples): the pending watch and the units test both fail, "some sampled home has a calendar to judge" (15 December) |
 | Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
 | The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |

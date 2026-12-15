@@ -15,7 +15,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, StraatbeeldConfig } from "./Config.ts"
-import type { UpstreamError } from "./errors.ts"
+import type { NotPublished, UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
@@ -101,8 +101,9 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
  * fails: whether asking again may help, and a reason without response
  * content. An outage is never reported as "not found" or "no pickups".
  */
-export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable): CollectorUnavailable =>
+export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable | NotPublished): CollectorUnavailable =>
   Match.valueTags(error, {
+    NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, detail: `${e.operation}: no day from today is published yet` }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
@@ -117,7 +118,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
   const deployment = api.deployment(entry)
-  const unavailable = (e: UpstreamError | LocatorUnavailable) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError | LocatorUnavailable | NotPublished) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
@@ -128,6 +129,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
       deployment.findAddresses(query).pipe(Effect.map(Arr.of), Effect.catchTags({ ...upstream, LocatorUnavailable: unavailable })),
     schedules: (query) =>
       deployment.calendar(query).pipe(
+        Effect.catchTag("NotPublished", unavailable),
         Effect.map((list) => toSchedules(entry, list)),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))

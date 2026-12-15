@@ -8,6 +8,17 @@
  * own "no data" message, is an `UpstreamHttpError`.
  */
 import { Upstream } from "@kliko/core"
+import * as Schema from "effect/Schema"
+
+/**
+ * Straatbeeld answered for a postcode it has a calendar for, but lists no day
+ * from today on: the year it published has run out and the next is not
+ * activated yet. Straatbeeld never lists past days, so this is never "no
+ * pickups"; the collector answers it as unavailable, not transient.
+ */
+export class NotPublished extends Schema.TaggedError<NotPublished>()("NotPublished", {
+  operation: Schema.String
+}) {}
 
 export const {
   isRetryable,

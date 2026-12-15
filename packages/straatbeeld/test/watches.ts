@@ -4,9 +4,12 @@
  *
  * The watch reuses the live test's own sample (every home is asked anyway,
  * through the full stack and the oracle), so it costs no extra requests: a
- * home with pickups after January next year is published, a home with this
- * year only is not yet, and a home with nothing to judge (not found, no bin,
- * elsewhere, a unit answered differently) is unjudged. Failed lookups count as
+ * home with pickups after January next year is published; a home with this
+ * year only is not yet, and so is one whose published year has run out (Kliko
+ * answers "not published yet" and Straatbeeld lists no day from today either,
+ * between the last day of the year and the next year's activation); a home
+ * with nothing to judge (not found, no bin, elsewhere, a unit answered
+ * differently) is unjudged. Failed lookups count as
  * failures, by their fixed outcome text.
  */
 import { PublicationWatch } from "@kliko/pdok/testing"
@@ -16,6 +19,7 @@ export interface Sampled {
   readonly tried: number
   readonly nextYear: number
   readonly thisYearOnly: number
+  readonly runOut: number
   readonly failed: ReadonlyArray<string>
 }
 
@@ -23,7 +27,7 @@ export interface Sampled {
 export const drimmelen = (tally: Sampled): PublicationWatch.Counts => ({
   asked: tally.tried,
   published: tally.nextYear,
-  notYet: tally.thisYearOnly,
-  unjudged: tally.tried - tally.nextYear - tally.thisYearOnly - tally.failed.length,
+  notYet: tally.thisYearOnly + tally.runOut,
+  unjudged: tally.tried - tally.nextYear - tally.thisYearOnly - tally.runOut - tally.failed.length,
   failed: tally.failed
 })

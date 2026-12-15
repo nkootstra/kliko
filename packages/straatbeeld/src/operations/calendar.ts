@@ -10,6 +10,12 @@
  * published day. Straatbeeld lists no day before today, so a range in the
  * past has none.
  *
+ * An answer with no day from today on (an empty grid, or only past days) is
+ * `NotPublished`, never "no pickups": Straatbeeld lists no past days, so the
+ * core's look-back cannot find the last published one, and after the last
+ * day of the activated year every home would otherwise read as having no
+ * kerbside pickups until the next year is activated.
+ *
  * The SDK returns Straatbeeld's entries (a day and a stream name); the
  * collector maps names to types and adds its own put-out rules (see
  * `Client.ts`).
@@ -18,12 +24,12 @@ import { type Collector, InvalidParameters, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Order from "effect/Order"
-import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { NotPublished, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Entry } from "../schemas/Wire.ts"
 import { keyFromId } from "./findAddresses.ts"
 import { Answer, type Requester } from "./request.ts"
 
-export type CalendarError = InvalidParameters | UpstreamError
+export type CalendarError = InvalidParameters | NotPublished | UpstreamError
 
 /**
  * Straatbeeld's entries for an address between two dates (inclusive), each
@@ -42,6 +48,8 @@ export const calendar = (request: Requester) =>
       // Asked only about an address Straatbeeld had a calendar for: if it no longer does, it is not "no pickups".
       Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Straatbeeld no longer has a calendar for this postcode" }))
     })
+    const today = yield* PlainDate.today()
+    if (!Arr.some(entries, (entry) => entry.date >= today)) return yield* new NotPublished({ operation: "calendar" })
     const inRange = Arr.filter(entries, (entry) => entry.date >= query.from && entry.date <= query.to)
     return Arr.sort(
       Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.name === b.name),

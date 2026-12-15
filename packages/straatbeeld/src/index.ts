@@ -19,6 +19,7 @@ export {
   isRetryable,
   isTransient,
   MAX_RETRY_AFTER,
+  NotPublished,
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,

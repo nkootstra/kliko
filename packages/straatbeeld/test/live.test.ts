@@ -77,6 +77,7 @@ type Outcome =
   | "nextYear" // resolved at the expected collector; regular pickups after January next year
   | "thisYearOnly" // resolved; pickups, but none next calendar year
   | "noSchedule" // resolved; no bin at the door
+  | "runOut" // resolved; Kliko says "not published yet" and Straatbeeld lists no day from today either
   | "elsewhere" // resolved at another collector
   | "missed" // not found; Straatbeeld has no calendar for its postcode either
   | "unitDiffers" // a unit Straatbeeld answers differently from its bare number: the units rule needs a new look
@@ -166,7 +167,16 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const at = resolved.success
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const listed = yield* Effect.result(calendar.pickups(at, { from: today, to }))
+    if (listed._tag === "Failure") {
+      const error = listed.failure
+      // Our own fixed wording (Client.toUnavailable): the year Straatbeeld published has run out.
+      if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith("no day from today is published yet")) return yield* Effect.fail(error)
+      const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)
+      if (site === null || site.length > 0) return yield* new OracleError({ what: "Kliko says not published, but Straatbeeld lists days from today" })
+      return "runOut" satisfies Outcome
+    }
+    const pickups = listed.success
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)
     if (site === null) return yield* new OracleError({ what: "Straatbeeld has no calendar for an address Kliko found" })
@@ -215,6 +225,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
+      runOut: count(outcomes, "runOut"),
       elsewhere: count(outcomes, "elsewhere"),
       missed: count(outcomes, "missed"),
       unitSameAsBare: tallies.units.length,
@@ -280,6 +291,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
       faithful(tally)
       if (!pending) {
         assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+        assert.strictEqual(tally.runOut, 0, "no address has run out of published days")
+        assert.strictEqual(tally.noSchedule, 0, "every resolved address has a bin at the door")
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
@@ -293,8 +306,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, stratum: "units", ...tally })
       faithful(tally)
-      assert.isAbove(tally.unitSameAsBare, 0, "some sampled unit has a calendar to compare with its bare number")
-      assert.strictEqual(tally.unitSameAsBare + tally.missed, tally.tried, "every unit resolves with its bare number's answer, or its postcode has no calendar")
+      // After the published year runs out, units are judged only as run out, like their bare numbers.
+      assert.isAbove(tally.unitSameAsBare + tally.runOut, 0, "some sampled unit has a calendar to compare with its bare number")
+      assert.strictEqual(tally.unitSameAsBare + tally.runOut + tally.missed, tally.tried, "every unit resolves with its bare number's answer, or its postcode has no calendar")
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 

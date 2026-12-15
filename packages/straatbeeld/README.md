@@ -55,6 +55,8 @@ The calendar page itself (an Angular app) posts to `https://api.straatbeeld.onli
 - a unit with a letter or addition the register lists gets its postcode's calendar, which is what Straatbeeld's own page shows it: the collector plans by postcode, and Straatbeeld can't express a unit (the owner's decision; see `VERIFICATION.md`). The unit keeps its own address id, never its bare number's;
 - the street and town come from the register.
 
+**A calendar with no day from today is not published.** Straatbeeld lists no past days, so the core's look-back cannot find a home's last published day. Between the end of the activated year and the next year's activation, an empty grid (or one with past days only) would otherwise read as "no pickups" for every home. The calendar answers it as `NotPublished`, which the collector reports as unavailable ("no day from today is published yet"), never "no pickups".
+
 **The SDK fails closed.** Anything else is an upstream error, so an outage, a block page or a changed format is never read as "not found" or "no pickups". That covers another status, another 422, a redirect, a page that is not JSON, a non-empty list where the calendar goes, and a date that is not `YYYY-MM-DD`, not a real day, or disagrees with the year and month it is filed under.
 
 **Safeguards.**

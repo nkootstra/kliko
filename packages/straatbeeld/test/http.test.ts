@@ -96,7 +96,7 @@ describe("requests", () => {
 })
 
 describe("answers", () => {
-  it.effect("a calendar is found, and so is an empty one (PHP's empty array)", () =>
+  it.effect("an address is found with a calendar, and with an empty one (PHP's empty array): its days are judged apart", () =>
     Effect.gen(function*() {
       assert.strictEqual((yield* outcome([calendarWith({ "2026": { "December": [day("2026-12-21")] } })])).result, "found")
       assert.strictEqual((yield* outcome([calendarWith([])])).result, "found")
@@ -194,6 +194,35 @@ describe("answers", () => {
 })
 
 describe("calendar", () => {
+  /** The days after a lookup, with `calendarReply` as Straatbeeld's second answer, on 14 December 2026. */
+  const daysAfterLookup = (calendarReply: Reply) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer } = yield* scripted([known, calendarReply])
+      return yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.entries[0], yield* Straatbeeld)
+        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") })
+      }).pipe(
+        Effect.map((schedules) => `days: ${schedules.flatMap((s) => s.dates).join(",")}`),
+        Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable(${e.transient ? "transient" : "lasting"}): ${e.detail}`)),
+        Effect.provide(layer)
+      )
+    })
+
+  it.effect("no day from today on (an empty grid, or past days only) is not published, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      const notPublished = "unavailable(lasting): calendar: no day from today is published yet"
+      assert.strictEqual(yield* daysAfterLookup(calendarWith([])), notPublished)
+      assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2026": { "December": [day("2026-12-13")] } })), notPublished)
+    }))
+
+  it.effect("a day from today on is published, even outside the range asked", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2026": { "December": [day("2026-12-14")] } })), "days: 2026-12-14")
+      assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2026": { "December": [day("2026-12-13")] }, "2028": { "January": [day("2028-01-03")] } })), "days: ")
+    }))
+
   it.effect("a postcode that loses its calendar between lookup and days is a failure, not 'no pickups'", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
