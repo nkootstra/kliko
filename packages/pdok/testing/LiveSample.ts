@@ -136,7 +136,7 @@ export const report = (line: Record<string, unknown>): void => {
 
 /**
  * The tolerant rule for next year's calendar (MijnAfvalwijzer, DeAfvalApp,
- * Opzet's RWM; the owner's decisions): at most 1 in 30 sampled homes with a calendar may have
+ * Opzet's RWM and Venray; the owner's decisions): at most 1 in 30 sampled homes with a calendar may have
  * pickups this year but none next year.
  */
 export const TOLERANCE = 30
