@@ -18,7 +18,7 @@ How each municipality in `src/Registry.ts` was proven or left out, as counts onl
 
 Nothing private is asked for: no waste pass, container registration, bulky-waste appointment, report or account.
 
-**Access.** Every request in this file went over ordinary HTTPS with Kliko's own user agent, from a home connection.
+**Access.** Every request in this file went over ordinary HTTPS with Kliko's own user agent, from a home connection. Reinis answered the same from Cloudflare Workers on 15 December 2026 (the PR preview's smoke test, 3 random Voorne aan Zee addresses per run): in the first run 3 lookups and 2 homes' three calendar tools answered, and 1 home's calendar failed as an unreadable answer, which fits a home without data (then reported as lasting; it is now reported as temporary); in the second run, after that change, 3 of 3 lookups and all three calendar tools answered. No block page, no 403. A later block is handled as an outage: see `.github/live-check.md`.
 
 ## Who the municipalities belong to
 
