@@ -109,7 +109,7 @@ export type ToolGap = typeof ToolGap.Type
 const NotCoveredDays = Schema.optionalKey(described(
   Schema.Array(ToolGap),
   "Days of this question Kliko has no data for: before a collector starts here, or after one stops (another " +
-    "collector, or one that did not find the address). Never say nothing is collected on them; tell the resident as " +
+    "collector, one that did not find the address, or one whose calendar does not list it). Never say nothing is collected on them; tell the resident as " +
     "message says"
 ))
 
