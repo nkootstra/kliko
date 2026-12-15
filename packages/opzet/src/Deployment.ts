@@ -413,6 +413,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "waalre",
     name: "Gemeente Waalre",
     host: "https://afvalkalender.waalre.nl",
+    verifiedAt: "2026-12-15",
     served: [m("0866", "Waalre")],
     // Each stream's own text, checked 2026-12-15: the GRIP wagon is "een mobiele milieustraat" parked at set
     // places where residents bring small bulky waste, and chemical waste goes to the chemokar at central
