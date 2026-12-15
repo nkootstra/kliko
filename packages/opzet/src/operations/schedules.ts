@@ -143,6 +143,6 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
       )
     }
-    const since = PlainDate.PlainDate.make(`${PlainDate.toParts(yield* PlainDate.today()).year}-01-01`)
+    const since = PlainDate.firstOfYear(PlainDate.toParts(yield* PlainDate.today()).year)
     return toSchedules(streams, entries, query, target.icons, target.titles, target.undated, since)
   })
