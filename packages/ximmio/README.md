@@ -66,7 +66,7 @@ To add a tenant or municipality: find the company code in the collector's own we
 These are notes from live calls made in December 2026.
 
 - **Two hosts.** `wasteapi.ximmio.com` (alias `twentemilieuapi.ximmio.com`) and `wasteprod2api.ximmio.com` (alias `wasteapi2.ximmio.com`). A tenant answers only on its own host; elsewhere its code is "unknown" (164).
-- **Code 164 on every host means Kliko cannot use the code, not that the tenant is dead.** Area Reiniging, BAR, Meppel and Reinis moved to other systems. ACV did not: its own calendar page still embeds its code on `wasteapi.ximmio.com` (checked 2026-12-14), yet an unsigned request with that code is answered 164 (see `VERIFICATION.md`). Kliko does not sign requests, so ACV is not covered.
+- **Code 164 on every host: the tenant moved (BAR, Meppel, Reinis) or refuses unsigned requests (ACV).** ACV's own calendar page still loads the Ximmio module with its code on `wasteapi.ximmio.com` (seen 2026-12-14), yet unsigned requests with that code are answered 164. Area Reiniging is unexplained: its page still calls `wasteapi.ximmio.com` with its code and no key, yet the code answers 164 (see `VERIFICATION.md`). Kliko does not sign requests, so neither is covered.
 
 - **Failures look like successes at the HTTP level.** Every failure is HTTP 200 with `status: false`, `dataList: null` and no description. The SDK raises `UpstreamRejected` with the `messageCode` and its own reading of the code:
   - 102: missing parameter
