@@ -5,13 +5,16 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Municipality, PostCode } from "@kliko/core"
 import * as Context from "effect/Context"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
+import * as TestClock from "effect/testing/TestClock"
 import * as Tracer from "effect/Tracer"
 import { Pdok } from "../src/index.ts"
 
@@ -30,12 +33,23 @@ interface Seen {
   readonly traceparent: boolean
 }
 
-/** A client whose HTTP answers come from `answer`, recording what was sent. */
-const clientAnswering = (answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string }) =>
+/**
+ * A client whose HTTP answers come from `answer`, recording what was sent.
+ * Each answer takes `delay` (on the TestClock), and `inFlight` is the most
+ * requests that were open at once.
+ */
+const clientAnswering = (
+  answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string },
+  delay: Duration.Duration = Duration.zero
+) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
+    const open = yield* Ref.make({ now: 0, most: 0 })
     const client = HttpClient.make((request, url, _signal, fiber) =>
       Effect.gen(function*() {
+        yield* Ref.update(open, ({ now, most }) => ({ now: now + 1, most: Math.max(most, now + 1) }))
+        yield* Effect.sleep(delay)
+        yield* Ref.update(open, ({ now, most }) => ({ now: now - 1, most }))
         const before = yield* Ref.getAndUpdate(seen, (all) => [...all, {
           url: url.href,
           inspected: JSON.stringify(request.toJSON()),
@@ -46,7 +60,7 @@ const clientAnswering = (answer: (attempt: number, url: URL) => { readonly statu
         return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
       })
     )
-    return { client, seen: Ref.get(seen) }
+    return { client, seen: Ref.get(seen), inFlight: Effect.map(Ref.get(open), (o) => o.most) }
   })
 
 /** A locator whose HTTP answers come from `answer`, recording what was sent. */
@@ -67,11 +81,14 @@ const addressPages = (count: number, extra: ReadonlyArray<Record<string, unknown
   return { status: 200, body: JSON.stringify({ response: { numFound: count, start, docs: all.slice(start, start + 100) } }) }
 }
 
-const registerAnswering = (answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string }) =>
+const registerAnswering = (
+  answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string },
+  delay?: Duration.Duration
+) =>
   Effect.gen(function*() {
-    const { client, seen } = yield* clientAnswering(answer)
+    const { client, inFlight, seen } = yield* clientAnswering(answer, delay)
     const register = yield* Pdok.makeRegister({ retry: Schedule.recurs(2) }).pipe(Effect.provideService(HttpClient.HttpClient, client))
-    return { register, seen }
+    return { register, seen, inFlight }
   })
 
 describe("Pdok", () => {
@@ -167,12 +184,61 @@ describe("Pdok as the address register", () => {
       assert.deepStrictEqual(yield* register.addresses(postCode), [])
     }))
 
-  it.effect("refuses a postcode with more addresses than it reads, rather than cutting the list short", () =>
+  it.effect("reads a postcode with exactly as many addresses as it reads, page by page, postcode only", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(Pdok.MAX_ADDRESSES, 5_000)
+      const { inFlight, register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES))
+      const listed = yield* register.addresses(postCode)
+      assert.strictEqual(listed.length, 5_000)
+      const requests = yield* seen
+      assert.strictEqual(requests.length, 50)
+      assert.deepStrictEqual(
+        requests.map((r) => Number(new URL(r.url).searchParams.get("start"))).sort((a, b) => a - b),
+        Array.from({ length: 50 }, (_, i) => i * 100)
+      )
+      for (const request of requests) {
+        assert.deepStrictEqual(new URL(request.url).searchParams.getAll("fq"), ["type:adres", "postcode:0000ZZ"])
+        assert.isNull(new URL(request.url).searchParams.get("huisnummer"))
+        assert.notInclude(request.inspected, "0000ZZ")
+      }
+      assert.isAtMost(yield* inFlight, 4, "at most four pages at once")
+    }))
+
+  it.effect("reads a postcode just past the old limit of 1,000 in 11 requests", () =>
+    Effect.gen(function*() {
+      const { register, seen } = yield* registerAnswering(addressPages(1_001))
+      assert.strictEqual((yield* register.addresses(postCode)).length, 1_001)
+      assert.strictEqual((yield* seen).length, 11)
+    }))
+
+  it.effect("refuses a postcode with one address more than it reads, for good, after one request", () =>
     Effect.gen(function*() {
       const { register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES + 1))
       const error = yield* Effect.flip(register.addresses(postCode))
-      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", false])
+      assert.deepStrictEqual([error._tag, error.transient, error.detail], ["LocatorUnavailable", false, Pdok.TOO_MANY])
+      assert.include(error.detail, "asking again will not help")
+      assert.notInclude(error.detail.toLowerCase(), "not found")
       assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("a listing that takes longer than its deadline is a transient outage, never a short list", () =>
+    Effect.gen(function*() {
+      // 50 pages, four at a time, two seconds each: 26 seconds, past the 20-second deadline.
+      const { register } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES), Duration.seconds(2))
+      const fiber = yield* Effect.forkChild(Effect.flip(register.addresses(postCode)))
+      yield* TestClock.adjust(Duration.seconds(21))
+      const error = yield* Fiber.join(fiber)
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+    }))
+
+  it.effect("a long listing within its deadline is read in full", () =>
+    Effect.gen(function*() {
+      // 50 pages, four at a time, one second each: 13 seconds.
+      const { inFlight, register } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES), Duration.seconds(1))
+      const fiber = yield* Effect.forkChild(register.addresses(postCode))
+      yield* TestClock.adjust(Duration.seconds(14))
+      assert.strictEqual((yield* Fiber.join(fiber)).length, 5_000)
+      assert.strictEqual(yield* inFlight, 4)
     }))
 
   it.effect("a page that comes back short is an error, never a shorter list", () =>
