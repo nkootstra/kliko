@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import * as Cause from "effect/Cause"
+import * as Config from "effect/Config"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Settings from "../src/Settings.ts"
@@ -75,11 +78,17 @@ describe("Settings", () => {
   for (const [name, env, variable] of broken) {
     it.effect(`fails at startup on ${name}, naming the variable and never its value`, () =>
       Effect.gen(function*() {
-        const error = yield* Effect.flip(load({ KLIKO_CACHE_SECRET: SECRET, ...env }))
-        assert.strictEqual(error._tag, "ConfigError")
-        assert.include(error.message, variable)
-        for (const value of Object.values(env)) {
-          if (value.trim().length > 1) assert.notInclude(error.message, value.trim())
+        const exit = yield* Effect.exit(load({ KLIKO_CACHE_SECRET: SECRET, ...env }))
+        assert.isTrue(Exit.isFailure(exit))
+        if (Exit.isFailure(exit)) {
+          const error = Cause.squash(exit.cause)
+          assert.instanceOf(error, Config.ConfigError)
+          assert.include(String(error), variable)
+          // Every way the failure can be shown: the message, the logged cause, and the error serialized.
+          const shown = [String(error), Cause.pretty(exit.cause), JSON.stringify(error)]
+          for (const value of Object.values(env)) {
+            for (const text of shown) if (value.trim().length > 1) assert.notInclude(text, value.trim())
+          }
         }
       }))
   }
