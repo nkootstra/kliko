@@ -216,6 +216,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1931", "Krimpenerwaard"),
       m("0335", "Montfoort"),
       m("0569", "Nieuwkoop"),
+      m("0437", "Ouder-Amstel"),
       m("1904", "Stichtse Vecht"),
       m("0451", "Uithoorn"),
       m("0627", "Waddinxveen"),
@@ -224,9 +225,6 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     excluded: [{
       municipality: m("0589", "Oudewater"),
       reason: "Cyclus's calendar for Oudewater ends in 2026; the Woerden calendar covers Oudewater from 2027."
-    }, {
-      municipality: m("0437", "Ouder-Amstel"),
-      reason: `Cyclus's API has no calendar for most addresses in Duivendrecht (checked ${VERIFIED}), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender.`
     }]
   }),
   own({
