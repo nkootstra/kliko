@@ -14,8 +14,10 @@
  * oracle's own parser and its own table of the stream names residents see.
  * It is GSD's data through another door (the website, not the app API), so it
  * proves Kliko reads and cuts the days right, not that GSD's data is right.
- * The month view lists whole months; the comparison runs from today to 31
- * December of the last year with December days, as Kliko shows them.
+ * The month view lists whole months; the oracle reads only the months from
+ * today through the `to` Kliko was asked for, and compares the days up to `to`
+ * and through 31 December of the last year with December days, as Kliko shows
+ * them (`oracleWindow.ts`).
  *
  * Addresses are never written down or logged: only counts are. Nor are GSD's
  * ids, the session's cookie or the website's pages (they hold the address).
@@ -36,11 +38,11 @@ import * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Afvalinfolijn, collectors, Registry } from "../src/index.ts"
 import * as Watches from "./watches.ts"
+import { keptDays, monthsThrough } from "./oracleWindow.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Afvalinfolijn.layer.pipe(Layer.provide(http))
@@ -122,12 +124,12 @@ const monthDays = (page: string, year: number, month: number): Option.Option<Rea
 const form = (fields: Record<string, string>) => HttpBody.urlParams(Object.entries(fields))
 
 /**
- * The oracle: every day and stream the municipality's website shows for an address from today, as
- * `date|stream`, through 31 December of the last year with December days. One session per address,
+ * The oracle: every day and stream the municipality's website shows for an address from today through
+ * `to`, as `date|stream`, through 31 December of the last year with December days (`oracleWindow.ts`). One session per address,
  * signed in with postcode and number (letter and addition in the site's one field); nothing of the SDK's.
  * A refused sign-in is an address the website does not know either.
  */
-const publishedDays = (collectorId: string, input: LiveSample.Sampled["input"], today: string) =>
+const publishedDays = (collectorId: string, input: LiveSample.Sampled["input"], today: string, to: string) =>
   Effect.gen(function*() {
     const site = SITES[collectorId]
     if (site === undefined) return yield* new OracleError({ what: "no website for this collector" })
@@ -155,8 +157,7 @@ const publishedDays = (collectorId: string, input: LiveSample.Sampled["input"], 
     }
     const opened = yield* paced(client.get(`${site.host}/portaal/kalender`))
     if (opened.status !== 200) return yield* new OracleError({ what: `month view HTTP ${opened.status}` })
-    const year = Number(today.slice(0, 4))
-    const months = Arr.flatMap([year, year + 1], (y) => Arr.map(Arr.range(y === year ? Number(today.slice(5, 7)) : 1, 12), (m) => ({ y, m })))
+    const months = monthsThrough(today, to)
     const last = yield* Ref.make(yield* opened.text)
     const perMonth = yield* Effect.forEach(months, ({ y, m }) =>
       Effect.gen(function*() {
@@ -176,10 +177,7 @@ const publishedDays = (collectorId: string, input: LiveSample.Sampled["input"], 
           onSome: Effect.succeed
         })
       }))
-    const ahead = Arr.filter(Arr.flatten(perMonth), (d) => d.date >= today)
-    const lastDecember = Arr.last(Arr.sort(Arr.filter(Arr.map(ahead, (d) => d.date), (d) => d.slice(5, 7) === "12"), Order.String))
-    const through = Option.map(lastDecember, (d) => `${d.slice(0, 4)}-12-31`)
-    const kept = Arr.filter(ahead, (d) => Option.match(through, { onNone: () => true, onSome: (end) => d.date <= end }))
+    const kept = keptDays(Arr.flatten(perMonth), today, to)
     return { days: Arr.dedupe(Arr.map(kept, (d) => `${d.date}|${site.labels[d.label] ?? d.label}`)), refused: false }
   })
 
@@ -252,19 +250,21 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
+    // The window Kliko is asked about, and the only one the oracle reads.
+    const to = PlainDate.addDays(today, 400)
     const resolved = yield* Effect.result(calendar.resolve(sampled.input))
     if (resolved._tag === "Failure") {
       // Kliko did not find it: does the website know it? (Explains the misses; never the address.)
-      const site = yield* publishedDays(collectorId, sampled.input, today)
+      const site = yield* publishedDays(collectorId, sampled.input, today, to)
       tallies.missed.push(site.refused ? "missedSiteRefuses" : "missedSiteKnows")
       return yield* Effect.fail(resolved.failure)
     }
     const at = resolved.success
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    const pickups = yield* calendar.pickups(at, { from: today, to })
     // Every day and stream the website shows, and no other.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    const published = yield* publishedDays(collectorId, sampled.input, today)
+    const published = yield* publishedDays(collectorId, sampled.input, today, to)
     if (published.refused) tallies.refused.push(shown.length === 0 ? "refusedEmpty" : "refusedWithDays")
     else tallies.fidelity.push(CoreTesting.compareDays(published.days, shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
