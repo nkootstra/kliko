@@ -80,7 +80,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 242 municipalities through 90 collectors on 13 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1, iCalendar: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16.
+Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -344,8 +344,6 @@ Left out, though the collector uses the same system:
 | Eemsdelta | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Elburg | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ermelo | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Goes | [Gemeente Goes](https://afvalkalender.goes.nl) | Kliko does not read Goes's calendar site. See https://afvalkalender.goes.nl. |
-| Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |
 | Harderwijk | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
