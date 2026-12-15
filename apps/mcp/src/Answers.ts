@@ -4,7 +4,10 @@
  * each behind the sealed response cache. PDOK says which municipality a
  * postcode is in, and only the collector serving it is asked. The Worker
  * provides the KV store and the HTTP client, and `defer`: how cache writes
- * run (the Worker finishes them after the answer, through `waitUntil`).
+ * run (the Worker finishes them after the answer, through `waitUntil`), and
+ * `detach`: how a load that concurrent questions share runs, so it outlives
+ * the request that started it (the Worker's `waitUntil` too); `coalesce`
+ * switches that sharing off (`KLIKO_COALESCE_LOADS`).
  */
 import { Calendar, ResponseCache, type SealedStore } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
@@ -21,9 +24,16 @@ export const layer = (options: {
   readonly disabled: ReadonlyArray<Provider>
   readonly cacheSecret: Redacted.Redacted<SealedStore.CacheSecret>
   readonly defer: (write: Effect.Effect<void>) => Effect.Effect<void>
+  readonly coalesce?: boolean
+  readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
 }): Layer.Layer<Calendar.Calendar, Config.ConfigError, KeyValueStore | HttpClient.HttpClient> =>
   Calendar.layer(Collectors.enabled(options.disabled)).pipe(
     Layer.provide(Collectors.sdks),
     Layer.provide(Pdok.layer()),
-    Layer.provide(ResponseCache.layer({ secret: options.cacheSecret, defer: options.defer }))
+    Layer.provide(ResponseCache.layer({
+      secret: options.cacheSecret,
+      defer: options.defer,
+      ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }),
+      ...(options.detach === undefined ? {} : { inFlight: { detach: options.detach } })
+    }))
   )

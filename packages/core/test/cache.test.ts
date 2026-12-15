@@ -8,7 +8,9 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -743,6 +745,94 @@ describe("ResponseCache within one request", () => {
       assert.deepStrictEqual(second, first)
       assert.deepStrictEqual(yield* counts, { reads: 3, writes: 0, upstream: { findAddresses: 1, schedules: 1 } })
       assert.strictEqual((yield* Ref.get(queued)).length, 0, "a hit writes nothing")
+    }).pipe(Effect.scoped))
+})
+
+describe("ResponseCache across concurrent requests", () => {
+  /**
+   * One cached Calendar, built once like the Worker's, over a fake collector and register whose every call is held
+   * on one latch, so all requests are provably in flight before any load settles.
+   */
+  const setup = (options: { readonly coalesce?: boolean } = {}) => Effect.gen(function*() {
+    const latch = yield* Deferred.make<void>()
+    const writes = yield* Ref.make(0)
+    const inner = yield* Effect.map(Layer.build(KVS.layerMemory), (context) => Context.get(context, KVS.KeyValueStore))
+    const store = KVS.KeyValueStore.of({
+      ...inner,
+      set: (key, value) => Effect.andThen(Ref.update(writes, (n) => n + 1), inner.set(key, value))
+    })
+    const fake = yield* Testing.makeFake()
+    const held: Collector.WasteCollector = {
+      ...fake,
+      findAddresses: (query) => Effect.andThen(Deferred.await(latch), fake.findAddresses(query)),
+      schedules: (query) => Effect.andThen(Deferred.await(latch), fake.schedules(query))
+    }
+    const register = yield* Testing.makeLocator()
+    const locator: Locator.Interface = {
+      name: register.name,
+      municipalities: (postCode) => Effect.andThen(Deferred.await(latch), register.municipalities(postCode))
+    }
+    const calendar = yield* Layer.build(
+      Calendar.layerOf(held).pipe(
+        Layer.provide(ResponseCache.layer({ secret, ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }) })),
+        Layer.provide(Layer.succeed(Locator.Locator, locator)),
+        Layer.provide(Layer.succeed(KVS.KeyValueStore, store))
+      )
+    )
+    /** `questions` as concurrent requests, answered once all are in flight. */
+    const together = <A, E>(questions: ReadonlyArray<Effect.Effect<A, E, Calendar.Calendar>>) =>
+      Effect.gen(function*() {
+        const fibers = yield* Effect.forEach(questions, (q) => Effect.forkChild(Effect.provide(ResponseCache.perRequest(q), calendar)))
+        yield* Effect.repeat(Effect.yieldNow, { times: 50 })
+        yield* Deferred.succeed(latch, undefined)
+        yield* Effect.repeat(TestClock.adjust("10 millis"), { times: 10 })
+        return yield* Effect.forEach(fibers, Fiber.join)
+      })
+    const counts = Effect.all({ register: register.calls, upstream: fake.calls, writes: Ref.get(writes) })
+    return { together, counts }
+  })
+
+  const upcomingAt = (houseNumber: number, houseLetter?: string, addition?: string) =>
+    Effect.gen(function*() {
+      const calendar = yield* Calendar.Calendar
+      const home = yield* calendar.resolve({
+        postCode: "0000ZZ",
+        houseNumber,
+        ...(houseLetter === undefined ? {} : { houseLetter }),
+        ...(addition === undefined ? {} : { addition })
+      })
+      return yield* calendar.answer(home, { from: PlainDate.PlainDate.make("2026-12-10"), to: PlainDate.PlainDate.make("2026-12-24") })
+    })
+
+  it.effect("cold questions about one address arriving together share one lookup, one window and one write each", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { counts, together } = yield* setup()
+      const answers = yield* together(Arr.makeBy(10, () => upcomingAt(1)))
+      assert.isTrue(Arr.isReadonlyArrayNonEmpty(answers[0]!.pickups))
+      assert.deepStrictEqual(Arr.map(answers, (answer) => answer.pickups), Arr.makeBy(10, () => answers[0]!.pickups))
+      assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 1, schedules: 1 }, writes: 3 })
+    }).pipe(Effect.scoped))
+
+  it.effect("switched off (coalesce: false), each asks on its own", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { counts, together } = yield* setup({ coalesce: false })
+      yield* together(Arr.makeBy(10, () => upcomingAt(1)))
+      assert.deepStrictEqual(yield* counts, { register: 10, upstream: { findAddresses: 10, schedules: 10 }, writes: 30 })
+    }).pipe(Effect.scoped))
+
+  it.effect("two units of one number never share: each is looked up and answered on its own", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { counts, together } = yield* setup()
+      const homes = yield* together([
+        Effect.map(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" })), (at) => at.address.id),
+        Effect.map(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.resolve({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "2" })), (at) => at.address.id)
+      ])
+      assert.deepStrictEqual(homes, ["1000000002", "1000000003"])
+      // One postcode, so one register lookup; two unit queries, so two lookups at the collector.
+      assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 2, schedules: 0 }, writes: 3 })
     }).pipe(Effect.scoped))
 })
 

@@ -21,6 +21,7 @@ export {
   NotListed,
   type ResolveError
 } from "./errors.ts"
+export * as InFlight from "./InFlight.ts"
 export * as Locator from "./Locator.ts"
 export * as Municipality from "./Municipality.ts"
 export { HouseLetter, HouseNumber, HouseNumberAddition } from "./HouseNumber.ts"

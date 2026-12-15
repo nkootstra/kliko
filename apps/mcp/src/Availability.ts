@@ -49,3 +49,16 @@ export const disabled: Config.Config<ReadonlyArray<Provider>> = optionalString("
     onSome: () => Config.Array(ProviderName, "KLIKO_DISABLED_PROVIDERS").pipe(Config.map(Arr.dedupe))
   }))
 )
+
+/**
+ * `KLIKO_COALESCE_LOADS`: whether concurrent questions about the same thing share one in-flight load
+ * (`ResponseCache`'s `coalesce`). On unless set to a false value (`false`, `off`, `no`, `0`); blank or unset is on.
+ * The owner's kill switch: a repository variable, read when the Worker is built, so it takes effect on the next
+ * deploy without a code change.
+ */
+export const coalesceLoads: Config.Config<boolean> = optionalString("KLIKO_COALESCE_LOADS").pipe(
+  Config.flatMap(Option.match({
+    onNone: () => Config.succeed(true),
+    onSome: () => Config.Boolean("KLIKO_COALESCE_LOADS")
+  }))
+)

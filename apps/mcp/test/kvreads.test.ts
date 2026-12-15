@@ -106,8 +106,13 @@ describe("KV round trips per tool call", () => {
       const seen = yield* Ref.make<ReadonlyArray<Option.Option<string>>>([])
       const defer = (write: Effect.Effect<void>) =>
         Effect.andThen(Effect.flatMap(Effect.service(Event), (event) => Ref.update(seen, (all) => [...all, event])), write)
+      // The Worker's detach (its `defer`): Alchemy's runInBackground runs the shared load with the caller's context
+      // (`Effect.runPromiseWith`), so the writes it defers still see the event.
+      const detach = (load: Effect.Effect<void>) =>
+        Effect.flatMap(Effect.context<never>(), (context) =>
+          Effect.sync(() => void Effect.runPromiseWith(context)(load)))
       const handler = yield* makeHttpEffect.pipe(
-        Effect.provide(Layer.mergeAll(calendarWith({ defer }), Settings.layerWith(settings()), GuestLimiter.unlimited))
+        Effect.provide(Layer.mergeAll(calendarWith({ defer, detach }), Settings.layerWith(settings()), GuestLimiter.unlimited))
       )
       const web = HttpEffect.toWebHandler(Effect.provideService(handler, Event, Option.some("this event")))
       const context = yield* Effect.context<never>()

@@ -161,6 +161,46 @@ const mawCrossRequest = async (): Promise<ReadonlyArray<{ name: string; ok: bool
   return [atOnce, untouched, reused]
 }
 
+/** One `/inflight/ask`, or how it ended when aborted. */
+const askInFlight = (query: string, signal?: AbortSignal): Promise<Asked> =>
+  fetch(`http://127.0.0.1:${port}/inflight/ask?${query}`, signal === undefined ? {} : { signal }).then(
+    (response) => response.json() as Promise<Asked>,
+    () => ({ ok: false, error: "aborted" })
+  )
+const inFlightStats = (): Promise<{ loads: number; size: number }> =>
+  fetch(`http://127.0.0.1:${port}/inflight/stats`).then((response) => response.json() as Promise<{ loads: number; size: number }>)
+
+/**
+ * InFlight across requests, as the Worker meets it: a waiter in another request must be answered by the shared
+ * load and still do I/O of its own afterwards; an aborted leader must not strand it; nothing stays in flight.
+ */
+const inFlightCrossRequest = async (): Promise<ReadonlyArray<{ name: string; ok: boolean; detail: string }>> => {
+  const before = await inFlightStats()
+  const [leader, ...waiters] = await Promise.all([
+    askInFlight("key=a&ms=600"),
+    after(100).then(() => askInFlight("key=a&after=1")),
+    after(200).then(() => askInFlight("key=a&after=1"))
+  ])
+  const first = await inFlightStats()
+  const waited = [leader, ...waiters].every((r) => r?.ok === true)
+  const shared = {
+    name: "InFlight: waiters in other requests share the leader's load and fetch afterwards",
+    ok: waited && first.loads - before.loads === 1 && first.size === 0,
+    detail: `${waiters.filter((w) => w.ok).length} of 2 waiters answered, ${first.loads - before.loads} load, ${first.size} in flight`
+  }
+  const abort = new AbortController()
+  setTimeout(() => abort.abort(), 150)
+  const [aborted, waiter] = await Promise.all([askInFlight("key=b&ms=600", abort.signal), after(100).then(() => askInFlight("key=b&after=1"))])
+  await after(100)
+  const second = await inFlightStats()
+  const stranded = {
+    name: "InFlight: a waiter is answered when the leader's request is aborted",
+    ok: aborted.error === "aborted" && waiter.ok && second.loads - first.loads === 1 && second.size === 0,
+    detail: `waiter ${waiter.ok ? `answered in ${waiter.ms} ms` : `failed: ${waiter.error}`}, ${second.loads - first.loads} load, ${second.size} in flight`
+  }
+  return [shared, stranded]
+}
+
 const exitCode = await waitUntilUp(Date.now() + 30_000)
   .then(() => fetch(`http://127.0.0.1:${port}/run`))
   .then((response) => response.text())
@@ -168,7 +208,8 @@ const exitCode = await waitUntilUp(Date.now() + 30_000)
     const results = [
       ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
       ...(await crossRequest()),
-      ...(await mawCrossRequest())
+      ...(await mawCrossRequest()),
+      ...(await inFlightCrossRequest())
     ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
