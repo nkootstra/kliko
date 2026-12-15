@@ -6,6 +6,7 @@
 export {
   Burgerportaal,
   collectors,
+  collectorsOf,
   type Interface as BurgerportaalInterface,
   NOT_CONFIGURED,
   toCollector,

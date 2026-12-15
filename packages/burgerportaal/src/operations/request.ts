@@ -17,6 +17,7 @@
  */
 import { Upstream } from "@kliko/core"
 import * as Effect from "effect/Effect"
+import * as Match from "effect/Match"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -100,7 +101,20 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
       once(operation, request, read, token).pipe(
         Effect.catchTag("UpstreamHttpError", (error) =>
           error.status === 401
-            ? Effect.andThen(tokens.invalidate(token), Effect.flatMap(tokens.current, (renewed) => once(operation, request, read, renewed)))
+            ? Effect.andThen(
+              tokens.invalidate(token),
+              Effect.flatMap(tokens.current, (renewed) =>
+                once(operation, request, read, renewed).pipe(
+                  // Refused again: a lasting refusal. Hold off for the cooldown rather than renew per lookup.
+                  Effect.tapError((again) =>
+                    Match.valueTags(again, {
+                      UpstreamHttpError: (e) => (e.status === 401 ? tokens.refused(e) : Effect.void),
+                      TransportError: () => Effect.void,
+                      UpstreamDecodeError: () => Effect.void
+                    })
+                  )
+                ))
+            )
             : Effect.fail(error))
       ))
 

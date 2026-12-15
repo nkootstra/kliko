@@ -184,14 +184,20 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
  * Without an API key every one is withdrawn: its municipalities are answered
  * as not covered and nothing is asked (the owner's condition).
  */
-export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> = Effect.map(
-  Effect.service(Burgerportaal),
-  (sdk) =>
-    Arr.map(entries, (entry) => {
-      const collector = toCollector(entry, sdk)
-      return sdk.configured ? collector : Collector.withdraw(collector, NOT_CONFIGURED)
-    })
-)
+export const collectorsOf = (
+  list: Arr.NonEmptyReadonlyArray<RegistryEntry>
+): Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> =>
+  Effect.map(
+    Effect.service(Burgerportaal),
+    (sdk) =>
+      Arr.map(list, (entry) => {
+        const collector = toCollector(entry, sdk)
+        return sdk.configured ? collector : Collector.withdraw(collector, NOT_CONFIGURED)
+      })
+  )
+
+/** The registry's collectors (see {@link collectorsOf}). */
+export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> = collectorsOf(entries)
 
 export const layer: Layer.Layer<Burgerportaal, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Burgerportaal, make).pipe(
   Layer.provide(layerConfig)

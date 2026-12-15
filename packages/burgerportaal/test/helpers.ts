@@ -3,6 +3,7 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
+import * as Headers from "effect/http/Headers"
 import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -31,6 +32,8 @@ export interface Seen {
   readonly userAgent: string
   readonly authorization: string
   readonly apiKey: string
+  /** Whether the key's header would be redacted if this request were logged. */
+  readonly keyRedacted: boolean
 }
 
 const kindOf = (url: URL): Kind =>
@@ -72,7 +75,8 @@ export const scripted = (
           tracerDisabled: fiber.getRef(HttpClient.TracerDisabledWhen)(request),
           userAgent: request.headers["user-agent"] ?? "",
           authorization: request.headers["authorization"] ?? "",
-          apiKey: request.headers["x-goog-api-key"] ?? ""
+          apiKey: request.headers["x-goog-api-key"] ?? "",
+          keyRedacted: typeof Headers.redact(request.headers, fiber.getRef(Headers.CurrentRedactedNames))["x-goog-api-key"] !== "string"
         }])
         const n = all.filter((s) => s.kind === kind).length
         const list = replies[kind] ?? []

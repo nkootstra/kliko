@@ -124,6 +124,12 @@ const platform = <R>(
 const fetchLayer = FetchHttpClient.layer
 const noKey = ConfigProvider.layer(ConfigProvider.fromUnknown({}))
 const withKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ AMSTERDAM_API_KEY: "test-key-not-real" }))
+/** Every organisation serving the fake's municipality, so the checks see a served one withdrawn and answered. */
+const servingUtrecht: readonly [Burgerportaal.Registry.Entry, ...Array<Burgerportaal.Registry.Entry>] = [
+  { ...Burgerportaal.Registry.entries[0], served: [Municipality.make("0344", "Utrecht")] },
+  ...Burgerportaal.Registry.entries.slice(1).map((entry) => ({ ...entry, served: [Municipality.make("0344", "Utrecht")] }))
+]
+
 const burgerportaalKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ BURGERPORTAAL_API_KEY: Burgerportaal.Testing.FAKE_API_KEY }))
 
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
@@ -146,14 +152,12 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   // No organisation serves a municipality until a live test proves one: the check serves the fake's.
   platform(
     "BurgerPortaal",
-    Effect.map(Burgerportaal.Burgerportaal, (api) =>
-      Burgerportaal.Registry.entries.map((entry) =>
-        Burgerportaal.toCollector({ ...entry, served: [Municipality.make("0344", "Utrecht")] }, api))),
+    Burgerportaal.collectorsOf(servingUtrecht),
     Burgerportaal.Burgerportaal.layer.pipe(Layer.provide([fetchLayer, burgerportaalKey]))
   ),
   check(
     "BurgerPortaal (no key): switched off, nothing asked",
-    Effect.flatMap(Burgerportaal.collectors, (all) =>
+    Effect.flatMap(Burgerportaal.collectorsOf(servingUtrecht), (all) =>
       Effect.map(
         Effect.exit(Effect.flatMap(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }), (q) => all[0].findAddresses(q))),
         (exit) => ({ all, exit })
@@ -161,8 +165,10 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
         Effect.provide(Burgerportaal.Burgerportaal.layer.pipe(Layer.provide([fetchLayer, noKey])))
       ),
     ({ all, exit }) => [
-      all.every((c) => c.coverage.served.length === 0) && Exit.isFailure(exit),
-      `${all.length} collectors withdrawn`
+      all.every((c) => c.coverage.served.length === 0) &&
+      all.every((c) => c.coverage.excluded.some((x) => x.municipality.code === "0344" && x.reason === Burgerportaal.NOT_CONFIGURED)) &&
+      Exit.isFailure(exit),
+      `${all.length} collectors withdrawn, Utrecht not covered`
     ]
   )
 ]
