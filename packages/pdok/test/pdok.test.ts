@@ -209,7 +209,7 @@ describe("Pdok as the address register", () => {
       // 200 when the first page is read, 201 by the second: both pages full, 200 addresses in all.
       const { register } = yield* registerAnswering((attempt, url) => {
         const start = Number(url.searchParams.get("start") ?? "0")
-        const docs = Array.from({ length: 100 }, (_, i) => ({ huisnummer: start + i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }))
+        const docs = Array.from({ length: 100 }, (_, i) => ({ huisnummer: start + i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp", gemeentecode: "9999" }))
         return { status: 200, body: JSON.stringify({ response: { numFound: attempt === 1 ? 200 : 201, start, docs } }) }
       })
       const error = yield* Effect.flip(register.addresses(postCode))
