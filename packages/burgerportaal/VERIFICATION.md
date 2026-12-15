@@ -51,3 +51,34 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 ## Admission
 
 Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
+
+## Gemeente Utrecht (0344): draft, two owner decisions open
+
+Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`), counts only. The run made one anonymous account and was paced at one portal request a second.
+
+**The oracle.** This is 21south's public Mendix portal (`21burgerportaal.mendixcloud.com/p/utrecht/landing/`), read by `test/oracle.ts`.
+- It is a different transport from the data API (the portal's own backend), with its own parser and its own label table (`ORACLE_LABELS`), and no SDK code.
+- It uses one anonymous session per address, never stored.
+- The organisation id is confirmed independently: the portal's session names Utrecht's organisation as `452048812597339479`, the registry's id.
+- Each portal day is checked twice within the portal itself: the Amsterdam date of its start time must equal its own `d-m-yyyy` match key, or the oracle fails.
+- The portal also lists past days, so both sides are compared from today.
+
+**What the oracle cannot prove.**
+- Both read 21south's data, so a day missing from 21south's own records is missing from both.
+- An empty calendar looks the same on the portal whether the home uses shared containers or its calendar is not published yet. The portal's location and free-text fields were blank for every sampled home.
+
+| Sample | Homes | Next year | Christmas tree only | This year only | Empty on both | Same days as the portal |
+| --- | --- | --- | --- | --- | --- | --- |
+| Random homes | 30 | 25 | 3 | 1 | 1 | 29 of 29 |
+| Units with a letter | 10 | 6 | 0 | 2 | 2 | 8 of 8 |
+| Units with an addition | 10 | 8 | 1 | 0 | 1 | 9 of 9 |
+| Units with both | 6 | 5 | 0 | 0 | 1 | 5 of 5 |
+| **All** | **56** | **44** | **4** | **3** | **5** | **51 of 51** |
+
+- No home was found at another municipality or collector. No home Kliko missed was found by the portal. There were no failures and no unmapped codes.
+- Neighbours: De Bilt (0310), Stichtse Vecht (1904) and Nieuwegein (0356) were each 4 of 4 not found at Utrecht's organisation.
+- Codes: Utrecht's portal template lists 15 stream codes. Only `GFT`, `PK`, `RST` and `KERST` were dated in any sampled calendar, and they are mapped. The others are drop-off points or by appointment, and are "check with your collector" if ever dated.
+
+**Open, for the owner.**
+- **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
+- **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.

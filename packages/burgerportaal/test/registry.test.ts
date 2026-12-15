@@ -14,11 +14,18 @@ describe("registry", () => {
     assert.strictEqual(Arr.dedupe(organisations).length, organisations.length)
   })
 
-  it("serves nothing, and calls no empty calendar 'no kerbside pickups', until a live test proves it", () => {
+  it("serves only what a live test proved, and calls no empty calendar 'no kerbside pickups' yet", () => {
+    const served = Arr.flatMap(Registry.entries, (e) => Arr.map(e.served, (m) => `${e.id}:${m.code}`))
+    assert.deepStrictEqual(served, ["gemeente-utrecht:0344"])
     for (const entry of Registry.entries) {
-      assert.deepStrictEqual(entry.served, [], entry.id)
       assert.deepStrictEqual(entry.starts, [], entry.id)
       assert.strictEqual(entry.emptyCalendar, "Unproven", entry.id)
+    }
+  })
+
+  it("maps a code only for an organisation that serves a municipality", () => {
+    for (const entry of Registry.entries) {
+      if (entry.served.length === 0) assert.deepStrictEqual(entry.codes, {}, entry.id)
     }
   })
 

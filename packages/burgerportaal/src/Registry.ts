@@ -88,11 +88,14 @@ const attribution = (name: string) =>
   `Calendar from ${name} through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either.`
 
 const organisation = (
-  fields: Pick<Entry, "id" | "name" | "organisationId" | "website"> & Partial<Pick<Entry, "codes" | "putOut">>
+  fields:
+    & Pick<Entry, "id" | "name" | "organisationId" | "website">
+    & Partial<Pick<Entry, "codes" | "putOut">>
+    & { readonly served?: ReadonlyArray<{ readonly code: string; readonly name: string }> }
 ) => ({
   ...fields,
   verifiedAt: CHECKED,
-  served: [],
+  served: fields.served ?? [],
   excluded: [],
   starts: [],
   attribution: attribution(fields.name),
@@ -143,6 +146,12 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     id: "gemeente-utrecht",
     name: "Gemeente Utrecht",
     organisationId: "452048812597339479",
-    website: portal("utrecht")
+    website: portal("utrecht"),
+    served: [{ code: "0344", name: "Utrecht" }],
+    // Utrecht's own stream table, as its calendar portal lists it (code, name): GFT "Groente-, fruit-
+    // etensresten en tuinafval" (gfe+t), PK "Papier en Karton", RST "Restafval", KERST "Kerstbomen".
+    // Its other codes (GFE, TEX, GLS, EPS, KGA, GROF, SNOEI, MIL, AS, FRIT, WB) are drop-off points or
+    // appointments and have never been dated in a sampled calendar; dated, they are "check with your collector".
+    codes: { GFT: "GREEN", PK: "PAPER", RST: "GREY", KERST: "TREE" }
   })
 ])

@@ -71,7 +71,15 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
  * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
  * SDK's. Each admission adds its organisation's row from the portal's own names.
  */
-const ORACLE_LABELS: Record<string, Record<string, string>> = {}
+const ORACLE_LABELS: Record<string, Record<string, string>> = {
+  // The portal's Afvalwijzer template for Utrecht (Fractie_V3 names).
+  "gemeente-utrecht": {
+    "Groente-, fruit- etensresten en tuinafval": "GREEN",
+    "Papier en Karton": "PAPER",
+    "Restafval": "GREY",
+    "Kerstbomen": "TREE"
+  }
+}
 
 interface Tallies {
   readonly seen: Array<string>
@@ -224,7 +232,13 @@ const STRATA = [
  * Neighbours this organisation does not collect for: its API must not answer for their addresses.
  * Required: every organisation that serves a municipality names at least one, or the live test fails.
  */
-const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {}
+const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
+  "gemeente-utrecht": [
+    { code: "0310", name: "De Bilt" },
+    { code: "1904", name: "Stichtse Vecht" },
+    { code: "0356", name: "Nieuwegein (RMN, on BurgerPortaal too)" }
+  ]
+}
 const neighbours = Arr.flatMap(served, ({ collector }) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n })))
 
 describe.skipIf(!LIVE)("live", () => {
