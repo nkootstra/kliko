@@ -14,7 +14,9 @@
  *
  * An upcoming municipality (`Registry.upcoming`) is skipped until its date.
  * From then on it is sampled at ROVA and the test fails with "due", counts
- * attached, until it is verified and moved to `served`.
+ * attached, until it is verified and moved to `served`. One without ROVA's
+ * number (Arnhem) fails with "due" as soon as ROVA lists it, so it can be
+ * proven and given a `starts` entry before its date.
  *
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bun run test           # more addresses per municipality
@@ -132,6 +134,21 @@ const gripAnswer = (at: Calendar.Located) =>
     const address = yield* get("/api/address", { postalCode, housenumber: houseNumber, addition })
     return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
   }).pipe(Effect.orElseSucceed(() => "no answer"))
+
+const RawMunicipality = Schema.Struct({ id: Schema.Int, name: Schema.String })
+
+/** Letters only, lower case: ROVA writes "Oost-Gelre" where the CBS writes "Oost Gelre". */
+const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "")
+
+/** The municipalities ROVA's own API lists (`/api/municipalities`), as name keys. */
+const listedAtRova = Effect.gen(function*() {
+  const client = (yield* HttpClient.HttpClient).pipe(
+    HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/json"))
+  )
+  const response = yield* client.get("https://www.rova.nl/api/municipalities")
+  const listed = yield* HttpClientResponse.schemaBodyJson(Schema.Array(RawMunicipality))(response)
+  return Arr.map(listed, (m) => nameKey(m.name))
+})
 
 const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>) =>
   Effect.gen(function*() {
@@ -280,6 +297,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
   it.live.each(Registry.registry.upcoming)("$municipality.name, from $from", (upcoming) =>
     Effect.gen(function*() {
       const today = yield* PlainDate.today()
+      if (upcoming.rovaId === undefined) {
+        // ROVA lists a municipality once it has its addresses: from then it can be proven before its date.
+        assert.notInclude(
+          yield* listedAtRova,
+          nameKey(upcoming.municipality.name),
+          `due: ROVA now lists ${upcoming.municipality.name}. Add its number (rovaId), sample it at 30, and once proven ` +
+            `serve it with a starts entry from ${upcoming.from} (no previous when a collector in Kliko hands it over)`
+        )
+      }
       if (today < upcoming.from) return // not due yet: nothing to do
       assert.isDefined(upcoming.rovaId, `due since ${upcoming.from}: look up ROVA's number for it in /api/municipalities`)
       const candidate: Registry.Registry = {
@@ -295,7 +321,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
         `due since ${upcoming.from}: ${tally.nextYear} of ${tally.tried} sampled homes have ROVA pickups next year. ` +
           "Verify with more samples, then move it to served."
       )
-    }), 180_000)
+    }).pipe(Effect.provide(http)), 180_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

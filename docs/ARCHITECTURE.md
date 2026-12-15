@@ -266,7 +266,7 @@ A watch on a municipality left out until it publishes (Maashorst, Landsmeer, Tex
 | Obligation | Where | Fails from |
 |---|---|---|
 | ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
-| Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers` | applied by the Calendar on the date; ROVA's `upcoming` adds it |
+| Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers`, ROVA's `upcoming` | applied by the Calendar on the date. ROVA's live test fails with "due" as soon as `/api/municipalities` lists Arnhem: prove it and add a ROVA `starts` entry from 2027-07-01 (no `previous`), so the days after PreZero's last are ROVA's, not a gap |
 | A collector that takes a municipality over on a known date | its coverage's `starts`, with the previous collector's `handovers` | nothing to do on the day: the Calendar switches at midnight. Merge it once proven, any day before. From the day after the first day, the nightly check fails with "due": remove the `starts` entry and the previous collector's served municipality and handover, and run `bun run coverage` |
 | Gennep moves from Remondis (outside Kliko) to Dar on 2027-01-01 | `packages/opzet/src/Deployment.ts` Dar's `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
 | Best moves from MijnAfvalwijzer (Best not served there) to its own Opzet host on 2027-01-01 | `packages/opzet/src/Deployment.ts` `best`'s `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
