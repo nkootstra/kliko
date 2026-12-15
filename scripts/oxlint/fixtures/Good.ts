@@ -94,6 +94,10 @@ export const hand3 = Schema.Struct({ _tag: Schema.tag("A"), n: Schema.Number })
 export interface Hand4 {
   readonly _tag: Shape["_tag"]
 }
+// A class field that is not a string: a TypeId, a Schema, a computed value.
+export class Hand5 {
+  readonly _tag = Shape.Circle({ r: 1 })._tag
+}
 
 // A reasoned exception, in the form both checkers accept on one line.
 export const allowed = (v: unknown) => v as string // oxlint-disable-line kliko/cast -- corpus example

@@ -203,6 +203,14 @@ export interface Hand2 {
 export const hand3 = { _tag: "D", value: 1 }
 // expect: kliko/hand-union
 export const hand4 = { "_tag": "E" }
+// expect: kliko/hand-union
+export const hand5 = { _tag: "F" as const }
+// expect: kliko/hand-union
+export const hand6 = { _tag: "G" satisfies string }
+export class Hand7 {
+  // expect: kliko/hand-union
+  readonly _tag = "H"
+}
 
 // Disable comments name their rules and give a reason after `--`.
 // expect: kliko/disable-reason
