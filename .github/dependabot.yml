@@ -10,6 +10,7 @@ updates:
       - "/packages/rova"
       - "/packages/circulus"
       - "/packages/amsterdam"
+      - "/packages/burgerportaal"
       - "/packages/rd4"
       - "/packages/deafvalapp"
       - "/packages/afvalinfolijn"

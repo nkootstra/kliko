@@ -12,6 +12,7 @@ import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Irado, Testing as IradoTesting } from "@kliko/irado"
+import { Burgerportaal } from "@kliko/burgerportaal"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -292,7 +293,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis and BurgerPortaal,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
@@ -319,7 +320,9 @@ export const calendarWith = (options: {
         options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),
-        Reinis.layerTest(reinisHomes)
+        Reinis.layerTest(reinisHomes),
+        // Serves no municipality until a live test proves one, so it holds no homes here.
+        Burgerportaal.layerTest()
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

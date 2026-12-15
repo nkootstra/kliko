@@ -13,6 +13,7 @@ export default defineProject({
       "@kliko/amsterdam": fileURLToPath(new URL("../../packages/amsterdam/src/index.ts", import.meta.url)),
       "@kliko/circulus": fileURLToPath(new URL("../../packages/circulus/src/index.ts", import.meta.url)),
       "@kliko/deafvalapp": fileURLToPath(new URL("../../packages/deafvalapp/src/index.ts", import.meta.url)),
+      "@kliko/burgerportaal": fileURLToPath(new URL("../../packages/burgerportaal/src/index.ts", import.meta.url)),
       "@kliko/irado": fileURLToPath(new URL("../../packages/irado/src/index.ts", import.meta.url)),
       "@kliko/reinis": fileURLToPath(new URL("../../packages/reinis/src/index.ts", import.meta.url)),
       "@kliko/rd4": fileURLToPath(new URL("../../packages/rd4/src/index.ts", import.meta.url)),

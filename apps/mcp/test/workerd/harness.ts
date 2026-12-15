@@ -4,8 +4,9 @@
  * outbound requests all go to `fixtures.ts`, so nothing leaves the machine.
  *
  * `GET /run` exercises, through `FetchHttpClient` and workerd's own `fetch`:
- * - each of the nine provider platforms' real SDK and collectors, from
- *   address lookup to a year of schedules (0000ZZ only);
+ * - each provider platform's real SDK and collectors, from address lookup
+ *   to a year of schedules (0000ZZ only); BurgerPortaal with its anonymous
+ *   sign-in, and switched off without its key;
  * - PDOK's locator and address register;
  * - the shared upstream safeguards against bodies that never end, break off,
  *   split UTF-8 across chunks, stall, redirect or ask to retry later;
@@ -16,8 +17,9 @@
  */
 import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
+import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
+import { Address, type Collector, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
@@ -122,6 +124,7 @@ const platform = <R>(
 const fetchLayer = FetchHttpClient.layer
 const noKey = ConfigProvider.layer(ConfigProvider.fromUnknown({}))
 const withKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ AMSTERDAM_API_KEY: "test-key-not-real" }))
+const burgerportaalKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ BURGERPORTAAL_API_KEY: Burgerportaal.Testing.FAKE_API_KEY }))
 
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(fetchLayer))),
@@ -139,7 +142,29 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   ),
   platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer))),
   platform("Irado", Irado.collectors, Irado.Irado.layer.pipe(Layer.provide(fetchLayer))),
-  platform("Reinis", Reinis.collectors, Reinis.Reinis.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Reinis", Reinis.collectors, Reinis.Reinis.layer.pipe(Layer.provide(fetchLayer))),
+  // No organisation serves a municipality until a live test proves one: the check serves the fake's.
+  platform(
+    "BurgerPortaal",
+    Effect.map(Burgerportaal.Burgerportaal, (api) =>
+      Burgerportaal.Registry.entries.map((entry) =>
+        Burgerportaal.toCollector({ ...entry, served: [Municipality.make("0344", "Utrecht")] }, api))),
+    Burgerportaal.Burgerportaal.layer.pipe(Layer.provide([fetchLayer, burgerportaalKey]))
+  ),
+  check(
+    "BurgerPortaal (no key): switched off, nothing asked",
+    Effect.flatMap(Burgerportaal.collectors, (all) =>
+      Effect.map(
+        Effect.exit(Effect.flatMap(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }), (q) => all[0].findAddresses(q))),
+        (exit) => ({ all, exit })
+      )).pipe(
+        Effect.provide(Burgerportaal.Burgerportaal.layer.pipe(Layer.provide([fetchLayer, noKey])))
+      ),
+    ({ all, exit }) => [
+      all.every((c) => c.coverage.served.length === 0) && Exit.isFailure(exit),
+      `${all.length} collectors withdrawn`
+    ]
+  )
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

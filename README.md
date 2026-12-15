@@ -465,6 +465,7 @@ gh secret set KLIKO_AUTH_TOKEN --body "$(openssl rand -hex 32)"     # keep a cop
 gh secret set KLIKO_DEFAULT_POSTCODE --body "0000ZZ"
 gh secret set KLIKO_DEFAULT_HOUSE_NUMBER --body "1"
 gh secret set AMSTERDAM_API_KEY                                     # Amsterdam's data API key, if you have one
+gh secret set BURGERPORTAAL_API_KEY                                 # the key 21south's BurgerPortaal apps sign in with (see below)
 ```
 
 [Configuration reference](#configuration-reference) explains what each one does. Your address goes only into secrets, never into the repository.
@@ -515,8 +516,9 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |
-| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`, `reinis`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
+| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`, `reinis`, `burgerportaal`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
 | `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
+| `BURGERPORTAAL_API_KEY` | no | Worker | The Firebase Web API key 21south's own BurgerPortaal apps use to sign in anonymously; Kliko uses it with the owner's permission, under conditions (see [`packages/burgerportaal/VERIFICATION.md`](packages/burgerportaal/VERIFICATION.md)). Sent only to Google's sign-in hosts, as `X-Goog-Api-Key`; never committed or logged. Unset: BurgerPortaal's municipalities are answered as not covered ("paused for now") and nothing is asked of it. |
 
 ## Local development
 
@@ -667,6 +669,12 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The form's flight rows, the chosen address, the JSON calendar, read strictly
 │   ├── VERIFICATION.md            #   How each municipality was proven, and the owner's decision on robots.txt
 │   └── README.md                  #   SDK docs, terms, how the live site behaves
+├── packages/burgerportaal/        # @kliko/burgerportaal: Effect SDK for 21south's BurgerPortaal data API (no municipality served yet)
+│   ├── src/Registry.ts            #   One entry per organisation: its id, stream codes and what an empty calendar means
+│   ├── src/operations/token.ts    #   One anonymous sign-in per isolate, renewed with its refresh token
+│   ├── src/schemas/Wire.ts        #   The API's JSON, read strictly (each day checked against itself)
+│   ├── VERIFICATION.md            #   The owner's decision and its conditions, how the ids were checked
+│   └── README.md                  #   SDK docs, how the live API behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries

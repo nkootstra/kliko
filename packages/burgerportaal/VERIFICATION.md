@@ -1,0 +1,53 @@
+# Verification
+
+How the organisations in `src/Registry.ts` were checked, as counts only. No address, address id, BurgerPortaal `addressId`, token, uid, API key or response is recorded here or anywhere else. Every number below comes from surveys that printed counts and shapes only, on 15 December 2026.
+
+**No municipality is served yet.** Each one is admitted in its own change, after the live test proves it against an independent oracle (see "Admission" below).
+
+## Permission and terms: PERMITTED_WITH_CONDITIONS (the owner's decision)
+
+| Question | Finding |
+| --- | --- |
+| Who runs it? | 21south B.V. (Barendrecht), on its 21QUBZ platform. The citizen side is a web portal (`21burgerportaal.mendixcloud.com/p/<organisation>/landing/`, linked as "de afvalkalender online" by utrecht.nl and rmn.nl) and white-label apps (`nl.qubz21.burgerportaal.<organisation>.prod`). |
+| Is the calendar public? | Yes. The portal and the apps show it for a postcode and house number, without an account. |
+| What does the API ask for? | A Firebase ID token from an anonymous account in 21south's Firebase project (`burgerportaal-production`). The account is made with a Firebase Web API key; 21south's apps carry it. The public web portal does not use the API from the browser (its pages talk only to their own server), so no public page sends the key. |
+| Where Kliko's key comes from | The key is published in a public open-source project's source (Home Assistant's `hacs_waste_collection_schedule`, `burgerportaal_nl.py`). Kliko did not take it from an app. It is never in this repository. |
+| API terms of use? | **None published.** 21south's privacy policy has no clause on the API or reuse. `21burgerportaal.mendixcloud.com/robots.txt`: `User-agent: *` / `Disallow:` (everything allowed). |
+| Rate limit? | None published or observed (a few dozen requests in December 2026). |
+| Classification | Not permitted on the evidence alone (a key the apps carry, no terms either way), taken to the owner. |
+| Decision | **The owner's decision (15 December 2026): proceed as PERMITTED_WITH_CONDITIONS, with the app key. If 21south objects, the collectors are removed** (`KLIKO_DISABLED_PROVIDERS=burgerportaal` pauses them at once). |
+
+The owner's conditions, and where the code keeps each:
+
+- **The key never goes in the repository.** It is read through `Config` as a `Redacted` value (`BURGERPORTAAL_API_KEY`: a Worker secret bound by Alchemy, `.env` for local and live runs, a GitHub secret for CI), sent only to Google's sign-in hosts in the `X-Goog-Api-Key` header (never in a URL), and never logged. With no key set the collectors are withdrawn: their municipalities are answered as not covered, never as an error, and nothing is asked (`collectors` in `src/Client.ts`; tested in `test/client.test.ts` and the workerd check).
+- **No browser impersonation.** Every request carries Kliko's own user agent (`kliko-burgerportaal/0.1.0 (+https://github.com/nkootstra/kliko)`). If Google or 21south blocks or rate-limits Kliko, Kliko stops and the owner is told; it never works around it.
+- **Minimal anonymous sign-ups.** One account per isolate, made on the first lookup that needs one. Its ID token (an hour) is kept in a `SynchronizedRef` and renewed with the refresh token five minutes before it expires; a new account only when Google refuses the refresh token. After a failed sign-in every lookup fails at once for a minute instead of asking again, and a 429 from Google is never retried. Never a sign-up per lookup (`src/operations/token.ts`; `test/http.test.ts` counts them). Live tests are paced.
+- **Never logged:** the token, the anonymous account's uid, BurgerPortaal's `addressId`. The uid is not even read.
+- **Exact addresses.** Postcode, number, letter and addition, or "not found". Never the last row of the list, the way the Home Assistant source does.
+- **An empty calendar is never "no pickups" until proven.** An address with no pickup at all is unavailable until the registry's `emptyCalendar` says `NoKerbside` for that organisation, which the live test must prove first.
+- **The day is an Amsterdam day, checked.** A pickup's `collectionDate` must be midnight UTC of the day its `year`, `month` and `day` name; anything else fails the answer, so a time-zone shift is never every day off by one.
+- **Oisterwijk moves to BAT on 4 January 2027**: a dated switch (Afvalstoffendienst, on Opzet, hands over on 3 January; BAT starts on the 4th), added with BAT's admission.
+- **Admission: 30 random homes per municipality against an independent oracle**, never the same API.
+
+## The organisations
+
+The organisation ids are the ones 21south's apps and portal use, as published in the Home Assistant source, checked against the live API on 15 December 2026: five anonymous accounts in all (four survey runs, and one check of the current sign-in endpoint with the key in a header, which also renewed its token once), and at most seven requests to the data API per organisation (BAT: seven; Breda and RMN: five; the others three):
+
+| Organisation (registry id) | Municipalities (CBS) | `0000ZZ 1` | One random home: municipality | Pickups listed (of which 2027) | Codes seen |
+| --- | --- | --- | --- | --- | --- |
+| BAR-Afvalbeheer (`bar-afvalbeheer`) | Barendrecht 0489, Albrandswaard 0613, Ridderkerk 0597 | `[]` | 0489 = PDOK's | 80 (77) | `MAAS` |
+| Gemeente Assen (`gemeente-assen`) | Assen 0106 | `[]` | 0106 | 56 (51) | `PAPIER`, `PMD` |
+| BAT (`bat`) | Tilburg 0855; Oisterwijk 0824 from 4 January 2027 | `[]` | 0855; 0824 | Tilburg: 56 (53); a Tilburg flat: 1 (1); Oisterwijk: 78 (78, January to December 2027 only) | `REST-GFTe`, `PAPIER-PMD`, `KERSTBO`; Oisterwijk `REST-O`, `GFT-O`, `PAPIER-O`, `PMD-O` |
+| Gemeente Breda (`gemeente-breda`) | Breda 0758 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
+| Gemeente Groningen (`gemeente-groningen`) | Groningen 0014 | `[]` | 0014 | a flat: 12 (12) | `KCA`, `KERSTBOMEN` |
+| RMN (`rmn`) | Baarn 0308, Bunnik 0312, IJsselstein 0353, Nieuwegein 0356, Soest 0342, Zeist 0355 | `[]` | 0356 | a home: 69 (66); a flat: none (204) | `REST`, `GFT`, `PAPIER`, `Grof Groen` |
+| Gemeente Utrecht (`gemeente-utrecht`) | Utrecht 0344 | `[]` | 0344 | 55 (52) | `GFT`, `KERST` |
+
+- **What the answers look like.** The address lookup lists every unit under a number (1 to 22 rows in the sample), the letter or addition in one field: `""`, a letter (`A`), or a number (`1`, `12`). The calendars listed 475 pickups. The 272 whose time was printed were all at `T00:00:00.000Z`, and all 420 whose date was compared with their `year`, `month` and `day` agreed. Each calendar ran from 1 December 2026 (or January 2027 for a collector starting then) to December 2027.
+- **Flats.** A flat with shared containers had only seasonal entries (a Christmas-tree day, a chemical-waste drop-off) or none at all (204). Groningen's `KCA` is a drop-off point at a shopping centre at set times, not a pickup at the door.
+- RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
+- **Not in Kliko yet, all fifteen.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Both move here with their organisation's admission.
+
+## Admission
+
+Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
