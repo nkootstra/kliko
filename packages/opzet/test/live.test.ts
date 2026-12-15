@@ -15,7 +15,7 @@
  * Ximmio municipality; this stack answers for Opzet municipalities alone.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, Collector, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -25,12 +25,12 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
-import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
+import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import * as Watches from "./watches.ts"
+import { RawEntry, RawStream, sample } from "./liveClassify.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -60,67 +60,6 @@ const candidates: ReadonlyArray<readonly [Deployment.Deployment, string]> = Arr.
 )
 
 /**
- * What happened to one address, as a tag. Errors are reduced to their tag
- * here, so an assertion failure can never print the address they carry.
- */
-type Outcome =
-  | "nextYear" // resolved at the deployment; regular pickups after January next year
-  | "thisYearOnly" // resolved at the deployment; pickups, but none next calendar year
-  | "noSchedule" // resolved at the deployment; no regular bin pickups (no kerbside collection)
-  | "noScheduleLastYear" // watches only: no pickups left, but regular days in the year looked back on
-  | "unknownAhead" // watches only: no regular pickup past the bar, but an unmapped stream dated past it
-  | "elsewhere" // resolved at another deployment
-  | "missedPlain" // not found, no letter or addition
-  | "missedSuffix" // not found or ambiguous, with a letter or addition
-  | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
-
-const NOT_REGULAR = Watches.NOT_REGULAR
-
-const RawStream = Schema.Struct({
-  id: Schema.Number,
-  title: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  icon: Schema.optionalKey(Schema.NullOr(Schema.String))
-})
-const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldatum: Schema.String })
-
-/**
- * The oracle: the days a deployment publishes for an address between two dates, read straight
- * from its API with nothing of the SDK's, less the streams the registry says are no collection and
- * any day after the deployment hands the municipality over. Kliko must show exactly these days.
- */
-const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, from: string, to: string) =>
-  Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const get = <S extends Schema.Top>(path: string, schema: S) =>
-      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
-      )
-    const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
-    const isSkipped = (stream: typeof RawStream.Type) =>
-      deployment.icons[(stream.icon ?? "").trim().toLowerCase()] === "SKIP" ||
-      Arr.some(deployment.titles, (t) => t.rule === "SKIP" && (stream.title ?? "").trim().toLowerCase().startsWith(t.startsWith.toLowerCase()))
-    const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
-    const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
-    const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
-    const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
-    const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
-    const days = Arr.map(Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id)), (e) => e.ophaaldatum.slice(0, 10))
-    return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
-  })
-
-/** The oracle's look back, for a watch: whether the deployment's raw calendar for `year` has a regular day for the address. */
-const hadRegularDays = (deployment: Deployment.Deployment, at: Calendar.Located, year: number) =>
-  Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const get = <S extends Schema.Top>(path: string, schema: S) =>
-      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
-      )
-    return Watches.hasRegularDay(deployment, yield* get("/afvalstromen", Schema.Array(RawStream)), yield* get(`/kalender/${year}`, Schema.Array(RawEntry)))
-  })
-
-/**
  * Dated streams seen live and left unmapped on purpose: their own text doesn't say whether they are
  * put out or brought in. Kliko shows them as "check with your collector", never as a bin. Anything new
  * fails the check until a rule in `Deployment.ts` covers it, decided from the stream's own text.
@@ -129,110 +68,6 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "peelenmaas:Oud ijzer", // clubs may collect it; the text doesn't say at the door
   "alphenaandenrijn:Restafval" // the underground-container icon, but its text also covers a bin put out
 ]
-
-const classify = (
-  deployment: Deployment.Deployment,
-  window: Collector.Window,
-  sampled: LiveSample.Sampled,
-  last: Array<string>,
-  unknown: Array<string>,
-  thisYear: Array<number>,
-  fidelity: Array<string>,
-  /** For a publication watch: the year to look back on for a home with no pickups left (see `Watches.watchOutcome`). */
-  lookBack: Option.Option<number> = Option.none()
-) =>
-  Effect.gen(function*() {
-    const calendar = yield* Calendar.Calendar
-    const today = yield* PlainDate.today()
-    const at = yield* calendar.resolve(sampled.input)
-    if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
-    // From the deployment's first day there when that is still ahead (Kliko never shows a day before it), through
-    // its last day: across a switch the Calendar shows the next collector's days after it.
-    const from = CoreTesting.firstAsked(window, today)
-    const to = Option.match(window.lastDay, {
-      onNone: () => PlainDate.addDays(today, 400),
-      onSome: (last) => (last < PlainDate.addDays(today, 400) ? last : PlainDate.addDays(today, 400))
-    })
-    const pickups = yield* calendar.pickups(at, { from, to })
-    // Every day the deployment publishes, and no other: compared with its raw API.
-    const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to), shown))
-    // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
-    unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`))
-    // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
-    // a textile run or a mobile drop-off truck has no kerbside collection of its own.
-    // An unmapped stream is never proof of a collection either.
-    const regularOf = (days: typeof pickups) =>
-      Arr.filter(days, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
-    const regular = regularOf(pickups)
-    // In a handover's last fortnight the judgement reads on across the switch (see `judgedThrough`).
-    const through = judgedThrough(window, today)
-    const across = through > to ? Option.some(regularOf(yield* calendar.pickups(at, { from, to: through }))) : Option.none()
-    // The last regular pickup listed here: how far the calendar reaches (a date, never an address).
-    if (regular.length > 0) last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
-    // Homes with a regular pickup still this year: a collector that takes over only next year has none.
-    if (Arr.some(regular, (p) => p.date.slice(0, 4) === today.slice(0, 4))) thisYear.push(1)
-    // Opzet's year calendars run about a week into the next year, so a pickup in early January
-    // proves nothing: next year counts as published only with a pickup after January.
-    // In December, next year must be published: a pickup after January. The rest of the year the
-    // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
-    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, window)
-    const base = judgeHome(regular, across, reach)
-    if (Option.isNone(lookBack)) return base satisfies Outcome
-    // A watch: next year under a new, unmapped icon counts as published; a run-out calendar is judged by last year's.
-    const unknownAhead = Arr.some(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type) && p.date > reach)
-    const hadLastYear = base === "noSchedule" && !unknownAhead ? yield* hadRegularDays(deployment, at, lookBack.value) : false
-    return Watches.watchOutcome(base, { unknownAhead, hadLastYear }) satisfies Outcome
-  }).pipe(
-    Effect.catch((error): Effect.Effect<Outcome> => {
-      const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
-      const failed: Outcome = `failed:${error._tag}`
-      return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
-    })
-  )
-
-const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
-
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (
-  deployment: Deployment.Deployment,
-  municipality: Municipality.Municipality,
-  samples: number,
-  lookBack: Option.Option<number> = Option.none()
-) =>
-  Effect.gen(function*() {
-    const code = municipality.code
-    const window = windowOf(deployment, municipality)
-    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const last: Array<string> = []
-    const unknown: Array<string> = []
-    const thisYear: Array<number> = []
-    const fidelity: Array<string> = []
-    const outcomes = yield* Effect.forEach(
-      sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack))
-    )
-    return {
-      tried: outcomes.length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      noSchedule: count(outcomes, "noSchedule"),
-      noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
-      unknownAhead: count(outcomes, "unknownAhead"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownTypes: Arr.dedupe(unknown),
-      withPickupsThisYear: thisYear.length,
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // The range of "last listed pickup" across homes: shows a calendar that stops early.
-      lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
-    }
-  })
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
