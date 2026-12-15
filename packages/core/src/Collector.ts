@@ -45,7 +45,7 @@ export interface Handover {
    * The same collector goes on collecting: only the calendar Kliko reads moves to `to`'s (a municipality moving
    * its calendar to a host of its own). Answers then never announce a new collector.
    */
-  readonly sameCollector?: boolean | undefined
+  readonly sameCollector?: true | undefined
 }
 
 /**

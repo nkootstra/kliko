@@ -39,7 +39,7 @@ export interface Entry {
     readonly lastDay: string
     readonly to: string
     /** Only the calendar moves to `to`'s; the collector stays. */
-    readonly sameCollector?: boolean | undefined
+    readonly sameCollector?: true | undefined
   }> | undefined
   /** Served municipalities this collector starts serving on a known date: shown as served "from" then. */
   readonly starts?: ReadonlyArray<{
