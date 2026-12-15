@@ -49,6 +49,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     })
     const settings = yield* Settings.config
     const disabled = yield* Availability.disabled
+    const coalesce = yield* Availability.coalesceLoads
 
     const inRuntime = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>) =>
       Effect.flatMap(Deferred.await(runtime), (context) => Effect.provideService(effect, RuntimeContext, context))
@@ -77,7 +78,9 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
           Effect.andThen(Effect.logWarning("ResponseCache: could not defer a write; writing inline"), write))
       )
 
-    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer }).pipe(
+    // A load that concurrent requests share runs under the starting request's waitUntil, so it settles for the
+    // others even if that request is aborted (see InFlight.ts; proven in workerd by `bun run test:workerd`).
+    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach: defer }).pipe(
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )

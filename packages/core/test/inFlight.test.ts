@@ -1,0 +1,173 @@
+/**
+ * InFlight: concurrent callers of one key share one load, and nothing is kept
+ * once it settles. Every load here is held on a latch, so all callers are
+ * provably in flight together; waiters look on TestClock's time.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Deferred from "effect/Deferred"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import * as Ref from "effect/Ref"
+import { TestClock } from "effect/testing"
+import { CollectorUnavailable, InFlight } from "../src/index.ts"
+
+const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "switched off by the test" })
+
+/** A load held until `open`, counting how often it started. */
+const gated = <A>(value: Effect.Effect<A, CollectorUnavailable>) =>
+  Effect.gen(function*() {
+    const latch = yield* Deferred.make<void>()
+    const starts = yield* Ref.make(0)
+    const load = Effect.andThen(Effect.andThen(Ref.update(starts, (n) => n + 1), Deferred.await(latch)), value)
+    return { load, starts: Ref.get(starts), open: Deferred.succeed(latch, undefined) }
+  })
+
+/** Lets every forked caller run until it blocks (on the latch, or a waiter's timer). */
+const settle = Effect.repeat(Effect.yieldNow, { times: 50 })
+
+/** Forks `n` callers of `run`, all in flight before anything settles. */
+const callers = <A, E>(n: number, run: Effect.Effect<A, E>) =>
+  Effect.gen(function*() {
+    const fibers = yield* Effect.forEach(Array.from({ length: n }), () => Effect.forkChild(run))
+    yield* settle
+    return fibers
+  })
+
+describe("InFlight", () => {
+  it.effect("concurrent callers of one key share one load, and nothing is kept after it", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      const gate = yield* gated(Effect.succeed(42))
+      const fibers = yield* callers(10, shared.run("k", gate.load))
+      assert.strictEqual(yield* shared.size, 1)
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach(fibers, Fiber.join), Array.from({ length: 10 }, () => 42))
+      assert.strictEqual(yield* gate.starts, 1)
+      assert.strictEqual(yield* shared.size, 0)
+      // Settled: the next caller loads again.
+      assert.strictEqual(yield* shared.run("k", Effect.andThen(gate.load, Effect.succeed(7))), 7)
+      assert.strictEqual(yield* gate.starts, 2)
+    }))
+
+  it.effect("a failure reaches every caller, and is not remembered", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      const gate = yield* gated<number>(Effect.fail(down))
+      const fibers = yield* callers(5, shared.run("k", gate.load))
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      const exits = yield* Effect.forEach(fibers, Fiber.await)
+      assert.isTrue(exits.every((exit) => Exit.isFailure(exit) && Exit.findErrorOption(exit)._tag === "Some"))
+      assert.strictEqual(yield* gate.starts, 1)
+      assert.strictEqual(yield* shared.size, 0)
+      assert.strictEqual(yield* shared.run("k", Effect.succeed(1)), 1)
+    }))
+
+  it.effect("different keys never share: a unit's load is its own", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<string, CollectorUnavailable>()
+      const a = yield* gated(Effect.succeed("2A"))
+      const b = yield* gated(Effect.succeed("2B"))
+      const fibers = yield* Effect.all([
+        callers(3, shared.run("fake:address:0000ZZ:2:A:", a.load)),
+        callers(3, shared.run("fake:address:0000ZZ:2:B:", b.load))
+      ])
+      assert.strictEqual(yield* shared.size, 2)
+      yield* Effect.all([a.open, b.open])
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach(fibers[0], Fiber.join), ["2A", "2A", "2A"])
+      assert.deepStrictEqual(yield* Effect.forEach(fibers[1], Fiber.join), ["2B", "2B", "2B"])
+      assert.deepStrictEqual([yield* a.starts, yield* b.starts], [1, 1])
+    }))
+
+  it.effect("the leader interrupted (its request aborted): the load goes on and the waiters are answered", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      const gate = yield* gated(Effect.succeed(42))
+      const [leader] = yield* callers(1, shared.run("k", gate.load))
+      const waiters = yield* callers(3, shared.run("k", gate.load))
+      yield* Fiber.interrupt(leader!)
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach(waiters, Fiber.join), [42, 42, 42])
+      assert.strictEqual(yield* gate.starts, 1)
+      assert.strictEqual(yield* shared.size, 0)
+    }))
+
+  it.effect("the load itself interrupted: each caller loads on its own, never inherits the interruption", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      const starts = yield* Ref.make(0)
+      const load = Effect.andThen(
+        Ref.getAndUpdate(starts, (n) => n + 1),
+        (n) => n === 0 ? Effect.interrupt : Effect.succeed(n)
+      )
+      const fibers = yield* callers(3, shared.run("k", load))
+      yield* TestClock.adjust("10 millis")
+      const values = yield* Effect.forEach(fibers, Fiber.join)
+      assert.strictEqual(values.length, 3)
+      assert.isTrue(values.every((v) => v > 0))
+      assert.strictEqual(yield* shared.size, 0)
+    }))
+
+  it.effect("a load that never settles: a waiter gives up at its deadline, drops the entry and loads on its own", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const stuck = yield* gated(Effect.succeed(0))
+      yield* callers(1, shared.run("k", stuck.load))
+      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(5)))
+      yield* TestClock.adjust("29 seconds")
+      assert.isTrue((yield* Fiber.await(waiter!).pipe(Effect.timeoutOption("0 millis")))._tag === "None")
+      yield* TestClock.adjust("1 second")
+      assert.strictEqual(yield* Fiber.join(waiter!), 5)
+      assert.strictEqual(yield* shared.size, 0)
+    }))
+
+  it.effect("a leader interrupted while its load is being handed off still hands it off: no waiter waits out the deadline", () =>
+    Effect.gen(function*() {
+      // A hand-off that takes a moment, as the Worker's waitUntil does.
+      const shared = yield* InFlight.make<number, CollectorUnavailable>({
+        detach: (load) => Effect.andThen(Effect.sleep("5 millis"), Effect.asVoid(Effect.forkDetach(load)))
+      })
+      const gate = yield* gated(Effect.succeed(42))
+      const [leader] = yield* callers(1, shared.run("k", gate.load))
+      const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(-1)))
+      yield* Effect.forkChild(Fiber.interrupt(leader!))
+      yield* settle
+      yield* gate.open
+      yield* Effect.repeat(TestClock.adjust("5 millis"), { times: 4 })
+      assert.strictEqual(yield* Fiber.join(waiter!), 42)
+      assert.strictEqual(yield* gate.starts, 1)
+      assert.strictEqual(yield* shared.size, 0)
+    }))
+
+  it.effect("a waiter takes a shared value only when it is usable for it", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<{ readonly to: string }, CollectorUnavailable>()
+      const gate = yield* gated(Effect.succeed({ to: "2027-06-30" }))
+      const [leader] = yield* callers(1, shared.run("k", gate.load))
+      const [narrow] = yield* callers(1, shared.run("k", gate.load, (w) => w.to >= "2027-03-01"))
+      const [wide] = yield* callers(1, shared.run("k", Effect.succeed({ to: "2028-01-31" }), (w) => w.to >= "2027-12-31"))
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach([leader!, narrow!, wide!], Fiber.join), [
+        { to: "2027-06-30" },
+        { to: "2027-06-30" },
+        { to: "2028-01-31" }
+      ])
+      assert.strictEqual(yield* gate.starts, 1)
+    }))
+
+  it.effect("switched off: every caller loads on its own", () =>
+    Effect.gen(function*() {
+      const shared = InFlight.none<number, CollectorUnavailable>()
+      const gate = yield* gated(Effect.succeed(1))
+      const fibers = yield* callers(4, shared.run("k", gate.load))
+      yield* gate.open
+      yield* Effect.forEach(fibers, Fiber.join)
+      assert.strictEqual(yield* gate.starts, 4)
+    }))
+})

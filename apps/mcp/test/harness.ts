@@ -330,7 +330,8 @@ export const register = {
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis and BurgerPortaal,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
- * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
+ * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
+ * requests share runs (a forked fiber by default; the Worker's `waitUntil` too).
  */
 export const calendarWith = (options: {
   readonly disabled?: ReadonlyArray<Provider>
@@ -340,6 +341,7 @@ export const calendarWith = (options: {
   readonly rd4?: Layer.Layer<Rd4>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
   readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
+  readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
 } = {}) =>
   Calendar.layer(Collectors.enabled(options.disabled ?? [])).pipe(
     Layer.provide(
@@ -361,7 +363,8 @@ export const calendarWith = (options: {
     Layer.provide(Testing.layerLocator(register)),
     Layer.provide(ResponseCache.layer({
       secret: settings().cacheSecret,
-      ...(options.defer === undefined ? {} : { defer: options.defer })
+      ...(options.defer === undefined ? {} : { defer: options.defer }),
+      ...(options.detach === undefined ? {} : { inFlight: { detach: options.detach } })
     })),
     Layer.provide(options.store ?? KeyValueStore.layerMemory)
   )

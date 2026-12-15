@@ -12,6 +12,11 @@
  *   split UTF-8 across chunks, stall, redirect or ask to retry later;
  * - the sealed cache's WebCrypto, including a failing encrypt.
  *
+ * `GET /inflight/ask` and `/inflight/stats` serve `InFlight` across requests
+ * (one shared instance per isolate, its load under `waitUntil` as in the
+ * Worker): the runner sends them concurrently, aborting one, to check that a
+ * waiter in another request is answered and can still do I/O afterwards.
+ *
  * It answers one JSON line per case: `{ name, ok, detail }`, with counts and
  * error tags only, never an address.
  */
@@ -19,7 +24,7 @@ import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
+import { Address, type Collector, InFlight, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
@@ -30,6 +35,7 @@ import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
+import * as Context from "effect/Context"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -267,6 +273,20 @@ const sealed: ReadonlyArray<Effect.Effect<Result>> = [
 
 const run = Effect.all([...platforms, ...pdok, ...faults, ...sealed], { concurrency: 1 })
 
+/** The current request's `waitUntil`, as Alchemy's per-event context gives the Worker's `defer` its own. */
+const CurrentWaitUntil = Context.Reference<(promise: Promise<unknown>) => void>("harness/CurrentWaitUntil", {
+  defaultValue: () => () => undefined
+})
+
+/**
+ * One shared InFlight per isolate, as the Worker's cache holds one, its loads under the leader's `waitUntil` (the
+ * Worker's `detach`). Counts the loads that really ran.
+ */
+const shared = Effect.runSync(InFlight.make<string, string>({
+  detach: (load) => Effect.flatMap(Effect.service(CurrentWaitUntil), (waitUntil) => Effect.sync(() => waitUntil(Effect.runPromise(load))))
+}))
+let loads = 0
+
 const slowText = (ms: number) =>
   Effect.flatMap(HttpClient.get(`${FAULT}/slow?ms=${ms}`), (r) => Upstream.readText("fault", r)).pipe(
     Effect.mapError((error) => error._tag),
@@ -341,13 +361,36 @@ const askMaw = (url: URL) => {
   )
 }
 
+/**
+ * One request's question: the shared slow load, then (with `after`) a fetch of its own, as a waiter that goes on to
+ * ask the collector would. Answers only timings and outcomes.
+ */
+const askInFlight = (url: URL, waitUntil: (promise: Promise<unknown>) => void) => {
+  const started = Date.now()
+  const load = Effect.andThen(Effect.sync(() => loads++), slowText(Number(url.searchParams.get("ms") ?? "600")))
+  const question = Effect.gen(function*() {
+    const value = yield* shared.run(url.searchParams.get("key") ?? "k", load)
+    const after = url.searchParams.get("after") === "1" ? yield* slowText(10) : ""
+    return { value, after, ms: Date.now() - started }
+  })
+  return Effect.runPromise(
+    question.pipe(Effect.provideService(CurrentWaitUntil, waitUntil), Effect.timeout(Duration.seconds(5)), Effect.result)
+  ).then((r) =>
+    new Response(JSON.stringify(r._tag === "Success" ? { ok: true, ...r.success } : { ok: false, error: typeof r.failure === "string" ? r.failure : r.failure._tag }))
+  )
+}
+
 export default {
-  fetch(request: Request): Promise<Response> {
+  fetch(request: Request, _env: unknown, context: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname === "/kept/ask") return askKept(url)
     if (url.pathname === "/kept/stats") return Promise.resolve(new Response(JSON.stringify({ looked })))
     if (url.pathname === "/maw/ask") return askMaw(url)
     if (url.pathname === "/maw/stats") return Promise.resolve(new Response(JSON.stringify({ pages })))
+    if (url.pathname === "/inflight/ask") return askInFlight(url, (promise) => context.waitUntil(promise))
+    if (url.pathname === "/inflight/stats") {
+      return Effect.runPromise(shared.size).then((size) => new Response(JSON.stringify({ loads, size })))
+    }
     return url.pathname === "/run"
       ? Effect.runPromise(run).then((results) => new Response(results.map((r) => JSON.stringify(r)).join("\n")))
       : Promise.resolve(new Response("not found", { status: 404 }))

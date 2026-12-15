@@ -36,6 +36,13 @@
  *   the store.
  * - Writes go through `defer`, so a host can finish them after the answer is
  *   sent (the Worker hands them to `waitUntil`). By default they run inline.
+ * - Concurrent misses for the same thing share one fetch (`coalesce`, see
+ *   `InFlight.ts`): the collector (or register) is asked once, and its answer
+ *   written once, for the postcode, the address query or the schedule
+ *   window, however many requests miss it at the same moment. Only the miss
+ *   path is shared: a hit reads the store exactly as before. Nothing is kept
+ *   once the fetch settles, so freshness is unchanged; keys are the cache
+ *   keys above, so two addresses (or units) never share.
  */
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
@@ -54,6 +61,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Address, type AddressQuery } from "./Address.ts"
 import * as CallEvents from "./CallEvents.ts"
+import * as InFlight from "./InFlight.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
 import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable, NotListed } from "./errors.ts"
 import type * as Locator from "./Locator.ts"
@@ -95,6 +103,10 @@ export interface Options {
    * after the answer is sent instead. A write never fails, so neither may this.
    */
   readonly defer: (write: Effect.Effect<void>) => Effect.Effect<void>
+  /** Share one in-flight fetch between concurrent misses for the same thing. Off: each asks on its own. */
+  readonly coalesce: boolean
+  /** How a shared fetch runs and how long others wait for it (`InFlight.Options`); the Worker passes `waitUntil` as `detach`. */
+  readonly inFlight: Partial<InFlight.Options>
 }
 
 /**
@@ -113,7 +125,9 @@ export const defaults: Options = {
   lookbackDays: 62,
   // Bumped when what a stored entry means changes (v3: waste-type mappings), so old entries become misses.
   keyPrefix: "kliko:v3:",
-  defer: (write) => write
+  defer: (write) => write,
+  coalesce: true,
+  inFlight: {}
 }
 
 /** A schedule window as one request saw it: its bounds and what the collector lists in them. */
@@ -217,6 +231,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 ) {
   const settings = { ...defaults, ...options }
   const store = yield* SealedStore.make({ secret: options.secret, prefix: settings.keyPrefix })
+  const shared = <A, E>() => settings.coalesce ? InFlight.make<A, E>(settings.inFlight) : Effect.succeed(InFlight.none<A, E>())
+  const locatorFetches = yield* shared<ReadonlyArray<Municipality>, LocatorUnavailable>()
+  const addressFetches = yield* shared<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | NotListed | CollectorUnavailable>()
+  const windowFetches = yield* shared<ScheduleWindow, CollectorUnavailable>()
 
   const read = <A>(key: string, codec: Schema.Codec<A, string, never, never>) =>
     store.get(key).pipe(
@@ -341,6 +359,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       return yield* collector.findAddresses(query).pipe(
         Effect.tap((addresses) => write(key, AddressJson, { fetchedAt, addresses })),
         Effect.tapErrorTag("AddressNotFound", () => write(key, AddressJson, { fetchedAt, addresses: [] })),
+        (fetch) => addressFetches.run(key, fetch),
         (fetch) =>
           orStale(
             fetch,
@@ -390,6 +409,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
           Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
           Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
+          // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
+          (fetch) => windowFetches.run(key, fetch, (w) => w.from <= query.from && w.to >= query.to),
           (fetch) =>
             orStale(
               fetch,
@@ -443,6 +464,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const fetchedAt = yield* DateTime.now
       return yield* locator.municipalities(postCode).pipe(
         Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
+        (fetch) => locatorFetches.run(key, fetch),
         (fetch) =>
           orStale(
             fetch,

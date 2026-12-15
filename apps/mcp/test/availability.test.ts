@@ -60,6 +60,20 @@ describe("KLIKO_DISABLED_PROVIDERS", () => {
     }))
 })
 
+describe("KLIKO_COALESCE_LOADS", () => {
+  const coalesce = (env: Record<string, string>) => Availability.coalesceLoads.parse(ConfigProvider.fromEnv({ env }))
+
+  it.effect("unset or blank is on; a false value switches sharing off; anything else fails", () =>
+    Effect.gen(function*() {
+      assert.isTrue(yield* coalesce({}))
+      assert.isTrue(yield* coalesce({ KLIKO_COALESCE_LOADS: "" }))
+      assert.isTrue(yield* coalesce({ KLIKO_COALESCE_LOADS: "on" }))
+      assert.isFalse(yield* coalesce({ KLIKO_COALESCE_LOADS: "off" }))
+      assert.isFalse(yield* coalesce({ KLIKO_COALESCE_LOADS: "false" }))
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(coalesce({ KLIKO_COALESCE_LOADS: "sometimes" }))))
+    }))
+})
+
 describe("a switched-off platform", () => {
   it.effect("is not covered, says who and why, and gets no request; other platforms still answer", () =>
     Effect.gen(function*() {
