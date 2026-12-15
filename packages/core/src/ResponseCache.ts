@@ -226,9 +226,9 @@ export const make = Effect.fn("ResponseCache.make")(function*(
                 ok ? Option.some(entry.value) : Option.none())
               : Effect.succeedNone
         })
-        // An answer ("not found", "not listed") is a miss like any other; only an outage is a failure.
+        // An answer ("not found", "not listed") is a miss like any other; an unavailable collector is a failure.
         return yield* Option.match(usable, {
-          onNone: () => Effect.andThen(noted(lookup, isOutage(error) ? "fail" : "miss"), Effect.fail(error)),
+          onNone: () => Effect.andThen(noted(lookup, failedAs(error)), Effect.fail(error)),
           onSome: (value) =>
             Effect.as(
               Effect.andThen(noted(lookup, "stale"), Effect.logWarning("ResponseCache: collector failed, serving a stale entry")),
@@ -323,7 +323,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const lookup: Lookup = { source: collector.id, kind: "schedule" }
       if (query.from < from || query.to > to) {
         return yield* Effect.tap(collector.schedules(query), () => noted(lookup, "uncached")).pipe(
-          Effect.tapError(() => noted(lookup, "fail"))
+          Effect.tapError((error) => noted(lookup, failedAs(error)))
         )
       }
 
@@ -417,6 +417,19 @@ const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | Lo
     NotListed: () => false,
     CollectorUnavailable: ({ transient }) => transient,
     LocatorUnavailable: ({ transient }) => transient
+  })
+
+/**
+ * How a lookup that failed is recorded (`CallEvents`): an answer ("not found",
+ * "not listed") is a `miss`; an unavailable collector or locator is a `fail`,
+ * transient or not.
+ */
+const failedAs = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): CallEvents.Outcome =>
+  Match.valueTags(error, {
+    AddressNotFound: (): CallEvents.Outcome => "miss",
+    NotListed: (): CallEvents.Outcome => "miss",
+    CollectorUnavailable: (): CallEvents.Outcome => "fail",
+    LocatorUnavailable: (): CallEvents.Outcome => "fail"
   })
 
 /** No caching: every question goes to the collector. */
