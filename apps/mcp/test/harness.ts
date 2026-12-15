@@ -12,6 +12,7 @@ import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Irado, Testing as IradoTesting } from "@kliko/irado"
+import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -224,6 +225,26 @@ export const iradoHomes: IradoTesting.FakeIrado = {
 }
 
 /**
+ * The in-memory Reinis: a home in Voorne aan Zee at `0060ZZ 1`, with Reinis's
+ * rounds from `Testing.defaultEvents`, published through 31 December 2027. At
+ * `0060ZZ 4` only the unit 4A2 is known, and Reinis answers the bare 4 with
+ * that unit: Kliko says "not found". `0060ZZ 3` is a flat Reinis says has no
+ * rounds at the door, `0060ZZ 6` a home Reinis has no collection data for.
+ * `0061ZZ 1` is in Nissewaard, which Kliko leaves out.
+ */
+const reinisPublished = { events: ReinisTesting.defaultEvents, publishedThrough: ReinisTesting.defaultPublishedThrough }
+export const reinisHomes: ReinisTesting.FakeReinis = {
+  homes: {
+    "0060ZZ:1:": { gemeente: "Voorne aan Zee", ...reinisPublished },
+    "0060ZZ:4:A2": { gemeente: "Voorne aan Zee", ...reinisPublished },
+    "0060ZZ:3:": { gemeente: "Voorne aan Zee", events: [], noKerbsideRounds: true },
+    "0060ZZ:6:": { gemeente: "Voorne aan Zee", events: [] },
+    "0061ZZ:1:": { gemeente: "Nissewaard", ...reinisPublished }
+  },
+  bareChooses: { "0060ZZ:4": "A2" }
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -235,7 +256,8 @@ export const iradoHomes: IradoTesting.FakeIrado = {
  * `0016ZZ` in Middelburg (the shared Middelburg and Vlissingen host until 31 December 2026, Middelburg's own from
  * 1 January 2027), `0017ZZ` in Best (Best's own host from 1 January 2027; MijnAfvalwijzer, not served, until then),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
- * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (not covered),
+ * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
+ * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
  * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then).
  */
 export const register = {
@@ -260,6 +282,8 @@ export const register = {
   "0030ZZ": [Municipality.make("0622", "Vlaardingen")],
   "0031ZZ": [Municipality.make("0606", "Schiedam")],
   "0032ZZ": [Municipality.make("1992", "Voorne aan Zee")],
+  "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
+  "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
@@ -268,7 +292,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn and Irado,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`).
@@ -293,7 +317,8 @@ export const calendarWith = (options: {
         Rd4.layerTest(rd4Homes),
         options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
-        Irado.layerTest(iradoHomes)
+        Irado.layerTest(iradoHomes),
+        Reinis.layerTest(reinisHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

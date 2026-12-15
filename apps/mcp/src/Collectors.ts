@@ -14,6 +14,7 @@ import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
+import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
@@ -35,6 +36,7 @@ type Sdks =
   | DeAfvalApp.DeAfvalApp
   | Afvalinfolijn.Afvalinfolijn
   | Irado.Irado
+  | Reinis.Reinis
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -62,7 +64,8 @@ export const enabled = (
       Effect.map(Rd4.collectors, tagged("rd4")),
       Effect.map(DeAfvalApp.collectors, tagged("deafvalapp")),
       Effect.map(Afvalinfolijn.collectors, tagged("afvalinfolijn")),
-      Effect.map(Irado.collectors, tagged("irado"))
+      Effect.map(Irado.collectors, tagged("irado")),
+      Effect.map(Reinis.collectors, tagged("reinis"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -90,7 +93,8 @@ export const sdks: Layer.Layer<
   | Rd4.Rd4
   | DeAfvalApp.DeAfvalApp
   | Afvalinfolijn.Afvalinfolijn
-  | Irado.Irado,
+  | Irado.Irado
+  | Reinis.Reinis,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -103,5 +107,6 @@ export const sdks: Layer.Layer<
   Rd4.Rd4.layer,
   DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister())),
   Afvalinfolijn.Afvalinfolijn.layer,
-  Irado.Irado.layer
+  Irado.Irado.layer,
+  Reinis.Reinis.layer
 )

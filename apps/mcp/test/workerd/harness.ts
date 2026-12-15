@@ -24,6 +24,7 @@ import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
 import * as Rd4 from "@kliko/rd4"
+import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Ximmio from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
@@ -137,7 +138,8 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
   platform("Afvalinfolijn", Afvalinfolijn.collectors, Afvalinfolijn.Afvalinfolijn.layer.pipe(Layer.provide(fetchLayer))),
-  platform("Irado", Irado.collectors, Irado.Irado.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Irado", Irado.collectors, Irado.Irado.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Reinis", Reinis.collectors, Reinis.Reinis.layer.pipe(Layer.provide(fetchLayer)))
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

@@ -18,6 +18,7 @@
     "@kliko/pdok": "workspace:*",
     "@kliko/deafvalapp": "workspace:*",
     "@kliko/irado": "workspace:*",
+    "@kliko/reinis": "workspace:*",
     "@kliko/rd4": "workspace:*",
     "@kliko/rova": "workspace:*",
     "@kliko/amsterdam": "workspace:*",

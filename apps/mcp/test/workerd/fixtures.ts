@@ -17,6 +17,7 @@ import { Testing as IradoTesting } from "@kliko/irado"
 import { Testing as MijnAfvalwijzerTesting } from "@kliko/mijnafvalwijzer"
 import { Testing as OpzetTesting } from "@kliko/opzet"
 import { Testing as Rd4Testing } from "@kliko/rd4"
+import { Testing as ReinisTesting } from "@kliko/reinis"
 import { Testing as RovaTesting } from "@kliko/rova"
 import { Tenant, Testing as XimmioTesting } from "@kliko/ximmio"
 import * as Effect from "effect/Effect"
@@ -40,7 +41,8 @@ const others: ReadonlyArray<Respond> = [
   Rd4Testing.respond(Rd4Testing.defaultRd4),
   DeAfvalAppTesting.respond(DeAfvalAppTesting.defaultDeAfvalApp),
   AfvalinfolijnTesting.respond(AfvalinfolijnTesting.defaultAfvalinfolijn),
-  IradoTesting.respond(IradoTesting.defaultIrado)
+  IradoTesting.respond(IradoTesting.defaultIrado),
+  ReinisTesting.respond(ReinisTesting.defaultReinis)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */
