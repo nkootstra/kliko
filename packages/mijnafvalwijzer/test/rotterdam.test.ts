@@ -7,8 +7,9 @@
  * nothing.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressRegister, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { AddressRegister, Calendar, LocatorUnavailable, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
+import { Pdok } from "@kliko/pdok"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
@@ -109,6 +110,28 @@ describe("Rotterdam: homes with their own bins only", () => {
       // A listed home never asks the register.
       const home = yield* tagOf("0150ZZ", 1).pipe(Effect.provide(stack(sdk)))
       assert.strictEqual(home, "found:rotterdam")
+    }))
+
+  it.effect("a postcode with more addresses than Kliko reads is Kliko's limit, never not found or not listed", () =>
+    Effect.gen(function*() {
+      const refusing: AddressRegister.Interface = {
+        name: "PDOK",
+        addresses: () => Effect.fail(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: Pdok.TOO_MANY }))
+      }
+      const sdk = MijnAfvalwijzer.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, Testing.fakeHttpClient(site))),
+        Layer.provide(Layer.succeed(AddressRegister.AddressRegister, refusing))
+      )
+      const error = yield* Effect.flip(
+        Effect.flatMap(Effect.service(Calendar.Calendar), (calendar) => calendar.resolve({ postCode: "0150ZZ", houseNumber: 2 })).pipe(
+          Effect.provide(stack(sdk))
+        )
+      )
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+      if (error._tag !== "CollectorUnavailable") return
+      // The Worker says TOO_MANY as Kliko's limit when the detail ends with it (Handlers).
+      assert.isFalse(error.transient)
+      assert.isTrue(error.detail.endsWith(Pdok.TOO_MANY))
     }))
 
   it("an entry with a partial listing serves exactly that one municipality", () => {
