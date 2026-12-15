@@ -67,7 +67,7 @@ export const calendarHtml = (
 
 const decodePage = (operation: string) => (html: string) =>
   Schema.decodeEffect(PageFromHtml)(html).pipe(
-    Effect.mapError((issue) => new UpstreamDecodeError({ operation, issue: issue.message }))
+    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: Upstream.issueOf(error) }))
   )
 
 const isUnknownAddress = (response: HttpClientResponse.HttpClientResponse): boolean =>

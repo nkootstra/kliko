@@ -18,13 +18,12 @@
  * A page without year sections has no calendar (`entries` is empty), which is
  * an answer, not a failure.
  */
-import { PlainDate } from "@kliko/core"
+import { PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as SchemaGetter from "effect/SchemaGetter"
-import * as SchemaIssue from "effect/SchemaIssue"
 import type * as SchemaAST from "effect/SchemaAST"
 
 /**
@@ -79,8 +78,8 @@ export const townCase = (town: string): string =>
 
 const NEVER_ENCODED = () => "a page is decoded only, never written"
 
-const invalid = (message: string, input: unknown, options: SchemaAST.ParseOptions) =>
-  new SchemaIssue.InvalidValue({ message }, input, options)
+/** Fixed wording only (constants and a year): `Upstream.issueOf` prints it, and the live check's log is public. */
+const invalid = Upstream.invalid
 
 // ---------------------------------------------------------------------------
 // Dates

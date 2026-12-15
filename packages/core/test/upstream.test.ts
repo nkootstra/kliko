@@ -10,6 +10,9 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import type * as SchemaAST from "effect/SchemaAST"
+import * as SchemaGetter from "effect/SchemaGetter"
+import * as SchemaIssue from "effect/SchemaIssue"
 import { TestClock } from "effect/testing"
 import { Upstream } from "../src/index.ts"
 
@@ -286,5 +289,33 @@ describe("issueOf", () => {
         assert.notInclude(issue, "0000")
         assert.notInclude(issue, "Testdorp")
       })
+    }))
+})
+
+/**
+ * An SDK's own fixed wording of what broke (`Upstream.invalid`) is what
+ * `issueOf` says; any other message, Effect's or an SDK's, is not printed,
+ * because it may quote the input.
+ */
+describe("Upstream.invalid", () => {
+  const address = "Teststraat 1 0000ZZ Testdorp"
+  const failing = (issue: (input: string, options: SchemaAST.ParseOptions) => SchemaIssue.Issue) =>
+    Schema.String.pipe(Schema.decodeTo(Schema.String, {
+      decode: SchemaGetter.transformEffect((input: string, options) => Effect.fail(issue(input, options))),
+      encode: SchemaGetter.passthrough()
+    }))
+  const issueOf = (schema: Schema.Decoder<unknown>) =>
+    Schema.decodeUnknownEffect(schema)(address).pipe(Effect.flip, Effect.map(Upstream.issueOf))
+
+  it.effect("its message is said", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* issueOf(failing((input, options) => Upstream.invalid("the page has no heading", input, options))), "(root): the page has no heading")
+    }))
+
+  it.effect("a message set any other way is not, nor Effect's own wording", () =>
+    Effect.gen(function*() {
+      const quoted = yield* issueOf(failing((input, options) => new SchemaIssue.InvalidValue({ message: `no heading in ${input}` }, input, options)))
+      const plain = yield* issueOf(failing((input, options) => new SchemaIssue.InvalidValue({}, input, options)))
+      assert.deepStrictEqual([quoted, plain], ["(root): InvalidValue", "(root): InvalidValue"])
     }))
 })

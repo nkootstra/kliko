@@ -4,6 +4,7 @@
  * unexpected fails the page instead of yielding a partial or wrong calendar.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -81,6 +82,10 @@ describe("PageFromHtml", () => {
       Effect.gen(function*() {
         const error = yield* Effect.flip(decode(html()))
         assert.match(error.message, issue)
+        // What the SDK's UpstreamDecodeError says: the same fixed wording, never the page's address.
+        const said = Upstream.issueOf(error)
+        assert.match(said, issue)
+        assert.notMatch(said, /Teststraat|0000|Testdorp/i)
       }))
 
   fails("fails on a date whose weekday disagrees with its year", () =>
