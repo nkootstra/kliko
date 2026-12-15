@@ -36,7 +36,7 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 - **no** sampled home has pickups in 2026 but none in 2027;
 - every sampled home shows exactly the days and streams **Reinis's own site** shows for it. The live test's oracle enters each address in Reinis's form in a session of its own (from the address PDOK gave, not Kliko's id), then reads (1) the calendar page, `/kalender`, which Reinis renders on its server, from today to the end of its window (about ten weeks ahead), and (2) the calendar route that page reads, for the coming year, cut at Reinis's own `publishedThrough`, each with its own parser and stream table, sharing no code with the SDK;
 - every home Kliko answers "no kerbside pickups" has no days on the route either (`emptyInKlikoOnly` must be 0);
-- every home Reinis has no published day for, without saying it has no rounds, is answered by Kliko as "can't be read", never "no pickups", and its page shows no days either (`noData`);
+- every home Reinis has no published day for, without saying it has no rounds, is answered by Kliko as "not answering right now" (temporary, as Reinis itself says), never "no pickups", and its page shows no days either (`noData`);
 - every address Kliko answers "not found" is unknown to the site as well (`siteFindsKlikoMisses` must be 0);
 - every stream Reinis dates is mapped, or knowingly left as "check with your collector".
 
@@ -53,7 +53,7 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 | Regular pickups after January 2027 | 25 | 3 |
 | Pickups in 2026 but none in 2027 | **0** | **0** |
 | No rounds at the door (`noKerbsideRounds`; empty on both) | 0 | 11 |
-| No published day, no word (`noData`; "can't be read") | 4 | 11 |
+| No published day, no word (`noData`; "not answering right now") | 4 | 11 |
 | Not found (the site: not found either) | 0 | 0 |
 | Resolved at another collector | 0 | 0 |
 | Lookups failed | 0 | 0 |
@@ -99,7 +99,7 @@ For comparison, the same probe in Voorne aan Zee (20 homes): 17 with 2027 pickup
 ## No rounds at the door, and no data
 
 - **`noKerbsideRounds`.** Reinis's page: "Voor dit adres zijn geen vaste ophaaldagen bekend. Gebruik je ondergrondse containers? Dan klopt dat." Kliko answers those "no kerbside pickups"; every one in the live runs had no days on the route either (`emptyInKlikoOnly` 0).
-- **No published day and no word.** Mostly units with an addition. Reinis's page shows no days and no notice; its calendar file answers `503 FEED_UNAVAILABLE` ("Geen inzamelgegevens beschikbaar; de agenda wordt niet leeggemaakt. Probeer het later opnieuw."), seen for these addresses in the 14 December runs; the route lists no days and no flag (4 of 4 such units in a probe got the file's 503 too). Kliko answers "Reinis's calendar can't be read", never "no pickups": an empty calendar is not proof there is nothing to collect.
+- **No published day and no word.** Mostly units with an addition. Reinis's page shows no days and no notice; its calendar file answers `503 FEED_UNAVAILABLE` ("Geen inzamelgegevens beschikbaar; de agenda wordt niet leeggemaakt. Probeer het later opnieuw."), seen for these addresses in the 14 December runs; the route lists no days and no flag (4 of 4 such units in a probe got the file's 503 too). Kliko answers "Reinis's calendar service is not answering right now" (temporary, as Reinis's own "try again later"), never "no pickups": an empty calendar is not proof there is nothing to collect.
 
 ## Waste types
 
@@ -113,4 +113,4 @@ None recorded. Reinis's pages give a time only for bulky waste, which is by appo
 
 - **The action id** changes with Reinis's builds. Until it is updated, Kliko says Reinis's calendar can't be read (never "not found"), and the nightly check fails (`.github/live-check.md`).
 - **`publishedThrough` is not always sent.** In one probe 3 of 12 ranges past it came without it. Kliko reads the coming year, which ends in mid-December 2027, while it was in June 2028 for every home with 2027 days on 15 December 2026, so today no day Kliko shows is past it. From about June 2027 the coming year runs past it; if Reinis then leaves it out, Kliko could show days Reinis repeats but has not published. The nightly check compares every sampled home with the calendar page (about ten weeks ahead) and with the route cut at `publishedThrough`, as its own read.
-- **No data for many units.** Those addresses are answered "can't be read" until Reinis has data for them.
+- **No data for many units.** Those addresses are answered "Reinis's calendar service is not answering right now" until Reinis has data for them; Kliko has no wording of its own for "the collector has no data for this address" (that would be a core change).

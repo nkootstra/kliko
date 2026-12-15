@@ -755,7 +755,7 @@ describe("MCP server", () => {
       assert.deepStrictEqual(flat, { ...flat, pickups: [], calendar_known_until: null })
       const nodata = yield* call(client, "get_upcoming_pickups", { postcode: "0060ZZ", house_number: 6, days: 60 })
       assert.isTrue(nodata.isError)
-      assert.include(text(nodata), "Reinis")
+      assert.include(text(nodata), "Reinis's calendar service is not answering right now")
       assert.notInclude(text(nodata), "no pickups")
     }).pipe(Effect.scoped))
 
