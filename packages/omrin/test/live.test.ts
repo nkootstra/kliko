@@ -32,15 +32,19 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
+import * as Cookies from "effect/http/Cookies"
+import * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { constants, inflateRawSync } from "node:zlib"
-import { Omrin, Registry, toCollector } from "../src/index.ts"
+import { Omrin, Registry, Testing, toCollector } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Omrin.layer.pipe(Layer.provide(http))
@@ -87,13 +91,20 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "Takken en snoeiafval",
   "Textiel",
   "BEST-tas",
-  "Restafvalcontainers"
+  // Chemical waste that is booked at home or brought to a recycling centre: no truck in its note.
+  "Chemisch afval",
+  "Klein chemisch afval"
 ]
 
-/** The PDF's stream names as Kliko names them: the oracle's own table, not the SDK's. */
+/**
+ * The PDF's stream names as Kliko names them, for streams whose name settles
+ * it: the oracle's own table, not the SDK's. Chemical waste and streams at a
+ * shared container are decided from the stream's note instead ({@link oracleKey}).
+ */
 const ORACLE_KEYS: Record<string, string> = {
   "Sortibak": "GREY_PACKAGES",
   "Restafval": "GREY",
+  "Restafvalcontainers": "GREY",
   "Biobak": "GREEN",
   "Biobak extra route": "GREEN",
   "GFT afval": "GREEN",
@@ -101,9 +112,50 @@ const ORACLE_KEYS: Record<string, string> = {
   "GFT Afval": "GREEN",
   "GFTe afval": "GREEN",
   "Oud papier en karton": "PAPER",
-  "Kerstbomen": "TREE",
-  "Chemisch afval": "MOBILE_DROP_OFF",
-  "Klein chemisch afval": "MOBILE_DROP_OFF"
+  "Kerstbomen": "TREE"
+}
+
+/** The oracle's own reading of chemical-waste names. */
+const ORACLE_CHEMICAL: ReadonlyArray<string> = ["Chemisch afval", "Klein chemisch afval"]
+
+/**
+ * How the oracle names a stream, given every note Omrin's page shows for it:
+ * a stream at a shared container is only its name; chemical waste is a
+ * drop-off only when each of its notes names the truck; any other stream by
+ * {@link ORACLE_KEYS}, or its name.
+ */
+export const oracleKey = (title: string, notes: ReadonlyArray<string>): string =>
+  notes.some((note) => note.toLowerCase().includes("verzamelvoorziening") || note.toLowerCase().includes("verzamelcontainer"))
+    ? title
+    : ORACLE_CHEMICAL.includes(title)
+    ? notes.length > 0 && notes.every((note) => note.includes("inzamelauto")) ? "MOBILE_DROP_OFF" : title
+    : ORACLE_KEYS[title] ?? title
+
+/** HTML text as read: numeric and the common named entities, tags dropped, spaces collapsed. */
+const oracleText = (html: string): string =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&quot;/g, "\"").replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .split(/\s+/).filter((word) => word !== "").join(" ")
+
+/**
+ * Every note per stream title on Omrin's result page, read without the SDK:
+ * the text after each `data-toggle-title>` up to the next tag is the title, and
+ * the first tooltip before the next title is its note.
+ */
+export const oracleNotesOf = (html: string): Record<string, ReadonlyArray<string>> => {
+  const notes: Record<string, Array<string>> = {}
+  const parts = html.split("data-toggle-title>").slice(1)
+  parts.forEach((part) => {
+    const title = oracleText(part.slice(0, part.indexOf("<")))
+    const start = part.indexOf("role='tooltip'>")
+    const end = part.indexOf("<div data-popper-arrow", start)
+    const note = start < 0 || end < 0 ? "" : oracleText(part.slice(start + "role='tooltip'>".length, end))
+    notes[title] = [...(notes[title] ?? []), ...(note === "" || (notes[title] ?? []).includes(note) ? [] : [note])]
+  })
+  return notes
 }
 
 const PDF = "https://www.omrin.nl/api/CalendarPdf"
@@ -217,14 +269,60 @@ const pdfYear = (input: LiveSample.Sampled["input"], year: number) =>
       if (column < 0 || column > 11 || into < -1 || into > COLUMN_STEP - 4 || title === undefined || date._tag === "None") {
         return Effect.fail(new OracleError({ what: "a day outside the month columns" }))
       }
-      return Effect.succeed(`${date.value}|${ORACLE_KEYS[title.text] ?? title.text}`)
+      return Effect.succeed(`${date.value}|${title.text}`)
     })
     return { known: true, days: Arr.dedupe(read) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `PDF ${e.reason._tag}` })) }))
 
+const SITE = "https://www.omrin.nl"
+const FORM = "/zelf-regelen/afvalkalender"
+
+/**
+ * Omrin's result page for the address, through the test's own session: its
+ * own cookie handling (`Cookies.fromSetCookie`, sent back by hand), its own
+ * token reading and its own form fields, sharing no code with the SDK. The
+ * page must name the address sent in its download links.
+ */
+const oraclePage = (input: LiveSample.Sampled["input"]) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const form = yield* client.get(`${SITE}${FORM}`)
+    const formHtml = yield* form.text
+    const token = (name: string) => new RegExp(`name="${name}"[^>]*value="([^"]+)"`).exec(formHtml)?.[1]
+    const verification = token("__RequestVerificationToken")
+    const ufprt = token("ufprt")
+    if (form.status !== 200 || verification === undefined || ufprt === undefined) return yield* new OracleError({ what: "page form" })
+    const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
+    const addition = omrinAddition(input)
+    const sent = yield* client.post(`${SITE}${FORM}`, {
+      headers: { Cookie: Cookies.toCookieHeader(form.cookies) },
+      body: HttpBody.urlParams(UrlParams.fromInput({
+        ZipCode: postCode,
+        HouseNr: String(input.houseNumber),
+        HouseNrAddition: addition,
+        __RequestVerificationToken: verification,
+        ufprt
+      }))
+    })
+    if (sent.status !== 302) return yield* new OracleError({ what: `page post HTTP ${sent.status}` })
+    const result = yield* client.get(`${SITE}${FORM}?step=1`, {
+      headers: { Cookie: Cookies.toCookieHeader(Cookies.merge(form.cookies, sent.cookies)) }
+    })
+    const html = yield* result.text
+    const rest = `&amp;houseNumber=${input.houseNumber}${addition === "" ? "" : `&amp;addition=${encodeURIComponent(addition)}`}&amp;year=`
+    const named = [" ", "%20", "+"].some((space) => html.includes(`zipCode=${postCode.slice(0, 4)}${space}${postCode.slice(4)}${rest}`))
+    if (result.status !== 200 || !named) return yield* new OracleError({ what: "page for another address" })
+    return html
+  }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `page ${e.reason._tag}` })) }))
+
 /**
  * The oracle: every day Omrin's PDFs list for the address from today, for this
- * year and the next. A year Omrin has not dated adds no day, here as in Kliko.
+ * year and the next, as `date|key`. A year Omrin has not dated adds no day,
+ * here as in Kliko. Each stream is named by {@link oracleKey}, from the notes
+ * on Omrin's own result page for the address ({@link oraclePage}).
  */
 const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
   Effect.gen(function*() {
@@ -232,7 +330,16 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
     const years = yield* Effect.forEach([year, year + 1], (y) => Effect.tap(pdfYear(input, y), () => Effect.sleep("1 second")))
     const known = Arr.every(years, (y) => y.known)
     if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
-    return { known, days: Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today) }
+    const titled = Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today)
+    if (!known || titled.length === 0) return { known, days: titled }
+    const notes = oracleNotesOf(yield* oraclePage(input))
+    return {
+      known,
+      days: Arr.dedupe(Arr.map(titled, (d) => {
+        const title = d.slice(11)
+        return `${d.slice(0, 10)}|${oracleKey(title, notes[title] ?? [])}`
+      }))
+    }
   })
 
 interface Tallies {
@@ -354,7 +461,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
     }
   })
 
-const timeoutFor = (samples: number) => 120_000 + samples * MAX_DRAWS_PER_HOME * 16_000
+const timeoutFor = (samples: number) => 120_000 + samples * MAX_DRAWS_PER_HOME * 20_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
@@ -430,4 +537,50 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Omrin's own answers", 
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
+})
+
+describe("the oracle's own reading of streams (offline)", () => {
+  const truck = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
+  const booked = "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
+  const shared = "Restafval kan in de dichtstbijzijnde verzamelvoorziening."
+
+  it("names a stream by its name where the name settles it", () => {
+    assert.strictEqual(oracleKey("Restafvalcontainers", [Testing.NOTES["Restafvalcontainers"] ?? ""]), "GREY")
+    assert.strictEqual(oracleKey("Sortibak", []), "GREY_PACKAGES")
+    assert.strictEqual(oracleKey("Textiel", []), "Textiel")
+    assert.notInclude(KNOWN_UNMAPPED, "Restafvalcontainers")
+  })
+
+  it("names chemical waste a drop-off only when its note names the truck", () => {
+    Arr.forEach(["Chemisch afval", "Klein chemisch afval"], (name) => {
+      assert.strictEqual(oracleKey(name, [truck]), "MOBILE_DROP_OFF")
+      assert.strictEqual(oracleKey(name, [booked]), name)
+      assert.strictEqual(oracleKey(name, []), name)
+      assert.strictEqual(oracleKey(name, [truck, booked]), name)
+      assert.include(KNOWN_UNMAPPED, name)
+    })
+  })
+
+  it("names a stream at a shared container only by its name", () => {
+    assert.strictEqual(oracleKey("Restafval", [shared]), "Restafval")
+    assert.strictEqual(oracleKey("GFT afval", ["Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer."]), "GFT afval")
+    assert.strictEqual(oracleKey("Oud papier en karton", ["Papier en karton kan in de dichtstbijzijnde Verzamelvoorziening."]), "Oud papier en karton")
+    assert.strictEqual(oracleKey("Restafval", ["Zet de grijze container op de aangegeven datum voor 7.00 uur aan de weg."]), "GREY")
+  })
+
+  it("reads each stream's note from a result page, entities decoded", () => {
+    const pageOf = (houseNumber: number) =>
+      oracleNotesOf(Testing.resultPage(Testing.defaultHomes, Option.some({ zipCode: "0000ZZ", houseNumber: String(houseNumber), addition: "" })))
+    const five = pageOf(5)
+    assert.deepStrictEqual(five["GFT afval"], ["Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer."])
+    assert.strictEqual(oracleKey("Restafval", five["Restafval"] ?? []), "Restafval")
+    assert.strictEqual(oracleKey("Chemisch afval", five["Chemisch afval"] ?? []), "Chemisch afval")
+    const one = pageOf(1)
+    assert.strictEqual(oracleKey("Chemisch afval", one["Chemisch afval"] ?? []), "MOBILE_DROP_OFF")
+    assert.deepStrictEqual(one["Textiel"], ["Lever herbruikbaar textiel in of meld het aan bij de Estafette."])
+    const six = pageOf(6)
+    assert.deepStrictEqual(six["Biobak extra route"], ["Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg."])
+    assert.strictEqual(oracleKey("Oud papier en karton", six["Oud papier en karton"] ?? []), "Oud papier en karton")
+    assert.strictEqual(oracleKey("Restafvalcontainers", six["Restafvalcontainers"] ?? []), "GREY")
+  })
 })
