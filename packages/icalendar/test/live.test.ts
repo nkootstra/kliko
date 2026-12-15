@@ -334,19 +334,27 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until publish
   it.live(`Goes: not due until its result pages link ${GOES_MISSING_YEAR}`, () =>
     Effect.gen(function*() {
       const client = yield* HttpClient.HttpClient
-      // Plain homes only: Goes's page path is postcode and number. Counts only: whether any page links the year.
-      const sampled = (yield* LiveSample.randomAddresses({ code: "0664" }, 3)).filter((s) => !s.hasSuffix)
-      const linked = yield* Effect.forEach(sampled, (s) =>
+      // Plain homes only (Goes's page path is postcode and number), drawn until there are three. Counts only.
+      const drawn = yield* LiveSample.randomAddresses({ code: "0664" }, 9)
+      const plain = drawn.filter((s) => !s.hasSuffix).slice(0, 3)
+      // Each home is published (its page links the year), notYet (a 200 page that links this year's file but not
+      // that one) or unjudged (anything else: an error, a redirect, a page that links neither). Only notYet passes.
+      const verdicts = yield* Effect.forEach(plain, (s) =>
         Effect.gen(function*() {
           const postCode = s.input.postCode.replace(/\s/g, "").toUpperCase()
           const path = `/${postCode}-${s.input.houseNumber}`
           const response = yield* client.get(`https://afvalkalender.goes.nl${path}.html`, {
             headers: { "User-Agent": "kliko-live-test (+https://github.com/nkootstra/kliko)" }
           }).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
-          const html = response.status === 200 ? yield* response.text : ""
           yield* Effect.sleep("1 second")
-          return html.includes(`href="/${GOES_MISSING_YEAR}${path}.ics"`)
-        }).pipe(Effect.orElseSucceed(() => false)))
-      assert.isFalse(linked.some((x) => x), `due: Goes links ${GOES_MISSING_YEAR} calendar files; prove it (see .github/live-check.md)`)
-    }).pipe(Effect.provide(http)), 60_000)
+          if (response.status !== 200) return "unjudged"
+          const html = yield* response.text
+          if (html.includes(`href="/${GOES_MISSING_YEAR}${path}.ics"`)) return "published"
+          return html.includes(`href="/${GOES_MISSING_YEAR - 1}${path}.ics"`) ? "notYet" : "unjudged"
+        }).pipe(Effect.orElseSucceed(() => "unjudged")))
+      const count = (v: string) => verdicts.filter((x) => x === v).length
+      report({ code: "0664", watch: GOES_MISSING_YEAR, published: count("published"), notYet: count("notYet"), unjudged: count("unjudged") })
+      assert.strictEqual(count("published"), 0, `due: Goes links ${GOES_MISSING_YEAR} calendar files; prove it (see .github/live-check.md)`)
+      assert.isAtLeast(count("notYet"), 1, `could not judge: no sampled Goes page links ${GOES_MISSING_YEAR - 1} but not ${GOES_MISSING_YEAR}`)
+    }).pipe(Effect.provide(http)), 90_000)
 })
