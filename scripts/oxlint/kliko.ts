@@ -306,17 +306,23 @@ const rules = {
     TSNonNullExpression: report
   })),
 
-  // A `_tag` written by hand as a string, in a type (`_tag: "A"`) or an object
-  // literal (`{ _tag: "A" }`): the union and its constructors belong to
+  // A `_tag` written by hand as a string, in a type (`_tag: "A"`), an object
+  // literal (`{ _tag: "A" }`) or a class field (`readonly _tag = "A"`): the union and its constructors belong to
   // `Data.TaggedEnum` or `Schema.TaggedUnion`. A Schema field (`_tag: Schema.tag("A")`) is not one.
   "hand-union": rule("model tagged unions with Data.TaggedEnum or Schema.TaggedUnion", (report) => {
     const isTag = (node: Node) =>
       !node.computed &&
       ((node.key.type === "Identifier" && node.key.name === "_tag") || (node.key.type === "Literal" && node.key.value === "_tag"))
-    const isText = (node: Node | undefined | null) =>
+    // `"A" as const` and `"A" satisfies Tag` are still a string written by hand.
+    const isText = (node: Node | undefined | null): boolean =>
       node !== undefined && node !== null &&
-      ((node.type === "Literal" && typeof node.value === "string") || node.type === "TemplateLiteral")
+      ((node.type === "Literal" && typeof node.value === "string") || node.type === "TemplateLiteral" ||
+        ((node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" || node.type === "ParenthesizedExpression") &&
+          isText(node.expression)))
     return {
+      PropertyDefinition: (node) => {
+        if (isTag(node) && isText(node.value)) report(node)
+      },
       TSPropertySignature: (node) => {
         const type = node.typeAnnotation?.typeAnnotation
         if (isTag(node) && type?.type === "TSLiteralType" && isText(type.literal)) report(node)
