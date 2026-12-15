@@ -48,6 +48,8 @@ export interface Entry {
     /** Who collects until then, when no collector in Kliko does. */
     readonly previous?: { readonly collector: string; readonly website: string; readonly calendar?: string | undefined } | undefined
   }> | undefined
+  /** Served municipalities whose calendar lists some addresses only: shown with who it lists (`listed`). */
+  readonly unlisted?: ReadonlyArray<{ readonly municipality: Municipality; readonly listed: string }> | undefined
 }
 
 /** A municipality announced to move to a collector. */
@@ -83,10 +85,15 @@ const byName: Order.Order<Row> = Order.combine(
 
 const link = (entry: Entry) => `[${entry.name}](${entry.website})`
 
-/** " (from …)", " (until …, then …)", both, or nothing: the days the collector serves the municipality. */
+/**
+ * " (from …)", " (until …, then …)", " (homes with their own bins only)", several, or nothing: the days the
+ * collector serves the municipality, and who its calendar lists there when that is some addresses only.
+ */
 const untilOf = (row: Row): string => {
   const handover = Arr.findFirst(row.entry.handovers ?? [], (h) => h.municipality.code === row.municipality.code)
+  const unlisted = Arr.findFirst(row.entry.unlisted ?? [], (u) => u.municipality.code === row.municipality.code)
   const parts = [
+    ...Option.match(unlisted, { onNone: () => [], onSome: (u) => [u.listed] }),
     ...Option.match(startOf(row), {
       onNone: () => [],
       onSome: (s) => [

@@ -44,7 +44,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Address, type AddressQuery } from "./Address.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
-import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
+import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable, NotListed } from "./errors.ts"
 import type * as Locator from "./Locator.ts"
 import { Municipality } from "./Municipality.ts"
 import type { PostCode } from "./PostCode.ts"
@@ -194,7 +194,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
    * `stale` instead if it is younger than `fresh + staleFor`; otherwise the
    * failure stands.
    */
-  const orStale = <A, E extends AddressNotFound | CollectorUnavailable | LocatorUnavailable>(
+  const orStale = <A, E extends AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable>(
     fetch: Effect.Effect<A, E>,
     stale: Option.Option<Entry<A>>,
     fresh: Duration.Duration
@@ -275,6 +275,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       }
 
       const fetchedAt = yield* DateTime.now
+      // `NotListed` is not stored: the next question asks again (one page and one register lookup), so a home the
+      // collector adds to its calendar gets its days at once.
       return yield* collector.findAddresses(query).pipe(
         Effect.tap((addresses) => write(key, AddressJson, { fetchedAt, addresses })),
         Effect.tapErrorTag("AddressNotFound", () => write(key, AddressJson, { fetchedAt, addresses: [] })),
@@ -377,9 +379,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 })
 
 /** Only an outage justifies stale data; an answer such as "not found" does not. */
-const isOutage = (error: AddressNotFound | CollectorUnavailable | LocatorUnavailable): boolean =>
+const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {
     AddressNotFound: () => false,
+    NotListed: () => false,
     CollectorUnavailable: ({ transient }) => transient,
     LocatorUnavailable: ({ transient }) => transient
   })

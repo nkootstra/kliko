@@ -1,6 +1,6 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, PlainDate, PostCode, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PlainDate, PostCode, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import { collectorChange, gapFields, toToolFailure } from "../src/Handlers.ts"
 
@@ -100,6 +100,25 @@ describe("toToolFailure", () => {
     Effect.sync(() => {
       const failure = explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "9", houseLetter: "C" }))
       assert.strictEqual(failure.error, "No address found for 0000ZZ 9C.")
+    }))
+
+  it.effect("a real address the calendar does not list is neither not found nor without pickups", () =>
+    Effect.sync(() => {
+      const failure = explain(new NotListed({
+        postCode: "0000ZZ",
+        houseNumber: "3",
+        municipality: "Testgemeente",
+        collector: "Fake Collector",
+        reason: "Testgemeente lists only homes with their own bins."
+      }))
+      assert.strictEqual(
+        failure.error,
+        "0000ZZ 3 is an address in Testgemeente, but Fake Collector's calendar does not list it. " +
+          "Testgemeente lists only homes with their own bins."
+      )
+      assert.notInclude(failure.error, "No address found")
+      assert.notInclude(failure.hint ?? "", "Check the postcode")
+      assert.include(failure.hint ?? "", "never say nothing is collected")
     }))
 
   it.effect("lists the candidates of an ambiguous address", () =>

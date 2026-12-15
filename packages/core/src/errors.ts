@@ -26,6 +26,37 @@ export class AddressNotFound extends Schema.TaggedError<AddressNotFound>()("Addr
 }
 
 /**
+ * A real address (an exact match in the national address register) that the
+ * collector's calendar does not list, in a municipality where the collector
+ * lists only some addresses (`Coverage.unlisted`). `reason` is the collector's
+ * own explanation (neighbourhood containers with no fixed days, a business),
+ * and Kliko does not know which applies. Never "not found" (the address
+ * exists) and never "no pickups" (Kliko does not know how it is collected).
+ */
+export class NotListed extends Schema.TaggedError<NotListed>()("NotListed", {
+  postCode: Schema.String,
+  houseNumber: Schema.String,
+  houseLetter: Schema.optionalKey(Schema.String),
+  addition: Schema.optionalKey(Schema.String),
+  /** The municipality's name, e.g. `Rotterdam`. */
+  municipality: Schema.String,
+  /** The collector's display name. */
+  collector: Schema.String,
+  reason: Schema.String
+}) {
+  /** `0000ZZ 1A-2`: the query as a person would write it. */
+  get query(): string {
+    const letter = this.houseLetter ?? ""
+    const addition = this.addition === undefined ? "" : `-${this.addition}`
+    return `${this.postCode} ${this.houseNumber}${letter}${addition}`
+  }
+
+  override get message(): string {
+    return `${this.query} is an address in ${this.municipality}, but ${this.collector}'s calendar does not list it: ${this.reason}`
+  }
+}
+
+/**
  * The query matches several units (`12A-1`, `12A-2`, …) and none exactly.
  * `candidates` lists them as `12A-1` style suffixes so a caller can ask which.
  */
@@ -109,6 +140,7 @@ export class LocatorUnavailable extends Schema.TaggedError<LocatorUnavailable>()
 export type ResolveError =
   | InvalidParameters
   | AddressNotFound
+  | NotListed
   | AmbiguousAddress
   | NotCovered
   | CollectorUnavailable

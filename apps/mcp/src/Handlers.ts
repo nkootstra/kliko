@@ -250,6 +250,10 @@ const nextHint = (gap: Calendar.Gap): string =>
 export const collectsToday = (at: Calendar.Located): string | null =>
   at.start === undefined ? at.collector.name : at.start.previous?.collector ?? null
 
+/** What a calendar that lists some collections only leaves out, for every answer about an address there. */
+const partialOf = (at: Calendar.Located): { readonly partial_calendar?: string } =>
+  at.partial === undefined ? {} : { partial_calendar: at.partial.note }
+
 /** The collector's credit line, when its data's licence asks for one. */
 const sourceOf = (at: Calendar.Located): { readonly source?: string } =>
   at.collector.attribution === undefined ? {} : { source: at.collector.attribution }
@@ -286,6 +290,13 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
   return Match.valueTags(error, {
       InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
       AddressNotFound: (e) => failure(`No address found for ${e.query}.`, "Check the postcode and house number."),
+      // A real address: never "not found" (no typo to fix) and never "no pickups" (Kliko does not know how it is collected).
+      NotListed: (e) =>
+        failure(
+          `${e.query} is an address in ${e.municipality}, but ${e.collector}'s calendar does not list it. ${e.reason}`,
+          "The address exists, so don't ask the user to check it, and never say nothing is collected there: Kliko does " +
+            "not know how its waste is collected. Tell the user as the message says."
+        ),
       NotCovered: (e) =>
         e.collector === undefined
           ? failure(`Kliko does not cover ${e.municipality} (yet).`, `${coverage} Elsewhere, ask the municipality.`)
@@ -388,6 +399,7 @@ export const HandlersLive = KlikoTools.toLayer(
         LocatorUnavailable: (e) =>
           Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, detail: e.detail }),
         AddressNotFound: () => Effect.void,
+        NotListed: () => Effect.void,
         AmbiguousAddress: () => Effect.void,
         InvalidParameters: () => Effect.void,
         NotCovered: () => Effect.void
@@ -410,6 +422,7 @@ export const HandlersLive = KlikoTools.toLayer(
       calendar_known_until: Option.getOrNull(answer.knownUntil),
       ...unresolvedOf(answer),
       ...collectorChange(at),
+      ...partialOf(at),
       ...sourceOf(at)
     })
 
@@ -436,7 +449,7 @@ export const HandlersLive = KlikoTools.toLayer(
     return {
       lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
         const { at, isDefault } = yield* resolve(args)
-        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at) }
+        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at) }
       }),
 
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
@@ -537,7 +550,8 @@ export const HandlersLive = KlikoTools.toLayer(
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified),
           ...unresolvedOf(answer),
-          ...collectorChange(at)
+          ...collectorChange(at),
+          ...partialOf(at)
         }
       })
     }

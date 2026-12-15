@@ -32,7 +32,17 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import { type Address, type AddressInput, type AddressQuery, toQuery } from "./Address.ts"
-import { type Coverage, isWithin, notFoundFor, pendingOf, selectAddress, type WasteCollector, type Window, windowOf } from "./Collector.ts"
+import {
+  type Coverage,
+  isWithin,
+  notFoundFor,
+  notListedFor,
+  pendingOf,
+  selectAddress,
+  type WasteCollector,
+  type Window,
+  windowOf
+} from "./Collector.ts"
 import {
   type AddressNotFound,
   type AmbiguousAddress,
@@ -40,6 +50,7 @@ import {
   type CollectorUnavailable,
   InvalidParameters,
   NotCovered,
+  type NotListed,
   type ResolveError
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
@@ -144,6 +155,12 @@ export interface Located {
   readonly municipality: Municipality
   /** The query it was found for: a switch looks the address up at the next collector with it. */
   readonly query: AddressQuery
+  /**
+   * Present when the collector's calendar lists only some addresses in this
+   * municipality (`Coverage.unlisted`): what it leaves out, to show with every
+   * answer, so a type it does not list is never read as "not collected".
+   */
+  readonly partial?: { readonly listed: string; readonly note: string }
   /** Present when the collector hands this municipality over on a known day. */
   readonly handover?: UpcomingHandover
   /** Present when the collector starts there after today, with no collector in Kliko before it. */
@@ -267,20 +284,35 @@ const checkDays = (days: number): Effect.Effect<number, InvalidParameters> =>
     ? Effect.succeed(days)
     : Effect.fail(new InvalidParameters({ message: `days must be a whole number from 0 to ${MAX_RANGE_DAYS}, got ${days}` }))
 
+/** The collector's partial listing in a municipality (`Coverage.unlisted`), if it has one there. */
+const unlistedIn = (coverage: Coverage, municipality: Municipality) =>
+  Arr.findFirst(coverage.unlisted ?? [], (u) => u.municipality.code === municipality.code)
+
 /**
  * Asks the collectors that serve the address's municipality (normally one)
  * in turn until one knows the address. A miss or an outage moves on to the
  * next; an answer, an ambiguous address or bad input stops the search. If
- * every collector missed, an outage among them outranks "not found", because
- * the collector that was down may serve the address.
+ * every collector missed, an outage among them outranks "not listed", which
+ * outranks "not found": the collector that was down may serve the address,
+ * and a real address is never answered as not found.
+ *
+ * `NotListed` stands only where the registry says the collector lists some
+ * addresses (`Coverage.unlisted`), with the registry's reason and the
+ * municipality the address was routed under; anywhere else it is "not found".
  */
 const findAcross = (
   collectors: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
   query: AddressQuery
-): Effect.Effect<Located, AddressNotFound | AmbiguousAddress | CollectorUnavailable> => {
-  type Found = Effect.Effect<Located, AddressNotFound | AmbiguousAddress | CollectorUnavailable>
-  const attempt = ([collector, municipality]: readonly [WasteCollector, Municipality]): Found =>
-    collector.findAddresses(query).pipe(
+): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> => {
+  type Found = Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable>
+  const attempt = ([collector, municipality]: readonly [WasteCollector, Municipality]): Found => {
+    const partial = unlistedIn(collector.coverage, municipality)
+    return collector.findAddresses(query).pipe(
+      Effect.catchTag("NotListed", (): Effect.Effect<never, AddressNotFound | NotListed> =>
+        Option.match(partial, {
+          onNone: () => Effect.fail(notFoundFor(query)),
+          onSome: (unlisted) => Effect.fail(notListedFor(query, collector.name, unlisted))
+        })),
       Effect.flatMap((candidates) => selectAddress(query, candidates)),
       Effect.map((address): Located => ({
         collector: {
@@ -290,15 +322,22 @@ const findAcross = (
         },
         address,
         municipality,
-        query
+        query,
+        ...Option.match(partial, {
+          onNone: () => ({}),
+          onSome: (unlisted) => ({ partial: { listed: unlisted.listed, note: unlisted.note } })
+        })
       }))
     )
+  }
   const [first, ...rest] = collectors
   return Arr.reduce(rest, attempt(first), (previous, collector) =>
     previous.pipe(
       Effect.catchTags({
         AddressNotFound: (missed) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(missed))),
-        CollectorUnavailable: (down) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(down)))
+        NotListed: (unlisted) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(unlisted))),
+        CollectorUnavailable: (down) =>
+          attempt(collector).pipe(Effect.catchTags({ AddressNotFound: () => Effect.fail(down), NotListed: () => Effect.fail(down) }))
       })
     ))
 }
@@ -456,6 +495,7 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
     ...shared,
     ...dated("hands over", (coverage) => coverage.handovers ?? []),
     ...dated("starts", (coverage) => coverage.starts ?? []),
+    ...dated("lists some addresses only in", (coverage) => coverage.unlisted ?? []),
     ...emptyWindows,
     ...doublePrevious
   ]
@@ -601,6 +641,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
             Effect.map((found) => Lookup.Found({ at: found })),
             Effect.catchTags({
               AddressNotFound: () => Effect.succeed(Lookup.Missing()),
+              // A real address its calendar does not list: no days from it either, the same gap.
+              NotListed: () => Effect.succeed(Lookup.Missing()),
               AmbiguousAddress: () => Effect.succeed(Lookup.Missing()),
               CollectorUnavailable: (error) => Effect.as(warnDown(error), Lookup.Down({ error }))
             }),
