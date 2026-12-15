@@ -17,7 +17,7 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/rova.jsonl ...        # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -93,6 +93,36 @@ const publishedDays = (at: Calendar.Located, from: string, to: string) =>
     return Arr.dedupe(Arr.sort(Arr.filter(Arr.map(days, (d) => d.slice(0, 10)), (d) => d >= from && d <= to), Order.String))
   })
 
+/**
+ * What the GRIP endpoint answers, in fixed words only: never a value from the body, and no digits
+ * (the nightly summary turns every digit into `#`). The SDK reports every GRIP answer it cannot read
+ * as "unreadable response"; this tells the nightly log which answer it was.
+ */
+const gripShape = (status: number, contentType: string, body: unknown, addressStatus: number): string => {
+  const json = contentType.startsWith("application/json")
+  const kind = status >= 500 ? "a server error" : status >= 400 ? "a client error" : status >= 300 ? "a redirect" : "another success"
+  if (status === 204) return "no content"
+  if (status === 500 && json && Schema.is(Schema.Struct({ code: Schema.Literal("ADDRESS_INVALID") }))(body)) {
+    return `address invalid, ${addressStatus === 200 ? "yet the address endpoint knows it" : "nor does the address endpoint know it"}`
+  }
+  if (status !== 200) return `${kind}${json ? " with JSON" : ""}`
+  if (!json) return "not JSON"
+  return Schema.is(RawGrip)(body) ? "readable now" : "another shape"
+}
+
+/** Asks the GRIP and address endpoints again, raw, and names the GRIP answer with {@link gripShape}. */
+const gripAnswer = (at: Calendar.Located) =>
+  Effect.gen(function*() {
+    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
+    const client = yield* HttpClient.HttpClient
+    const get = (path: string, params: Record<string, string>) =>
+      client.get(`https://www.rova.nl${path}`, { urlParams: params, headers: { Accept: "application/json" } })
+    const grip = yield* get("/api/my-rova/grip/location", { postalCode, housenumber: houseNumber, addition, token: "" })
+    const body = yield* Effect.orElseSucceed(grip.json, () => undefined)
+    const address = yield* get("/api/address", { postalCode, housenumber: houseNumber, addition })
+    return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
+  }).pipe(Effect.orElseSucceed(() => "no answer"))
+
 const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -100,7 +130,13 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== "rova") return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // A GRIP answer the SDK could not read is asked again raw, so the log says which answer it was.
+    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
+      Effect.catchTag("CollectorUnavailable", (error) =>
+        error.detail.startsWith("grip:")
+          ? Effect.flatMap(gripAnswer(at), (shape) => Effect.fail(new CollectorUnavailable({ ...error, detail: `${error.detail} (${shape})` })))
+          : Effect.fail(error))
+    )
     // Every day ROVA publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(at, today, to), shown))
@@ -155,6 +191,34 @@ const sample = (code: string, samples: number) =>
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) =>
   LiveSample.report({ entry: "rova", ...line })
+
+describe("gripShape", () => {
+  it("names each GRIP answer in fixed words, without digits", () => {
+    const cases = [
+      gripShape(204, "", undefined, 200),
+      gripShape(500, "application/json", { code: "ADDRESS_INVALID" }, 200),
+      gripShape(500, "application/json", { code: "ADDRESS_INVALID" }, 404),
+      gripShape(500, "application/json", { code: "OTHER" }, 200),
+      gripShape(502, "text/html", undefined, 200),
+      gripShape(403, "text/html", undefined, 200),
+      gripShape(200, "text/html", undefined, 200),
+      gripShape(200, "application/json", { nextDate: null, fullSchedule: [] }, 200),
+      gripShape(200, "application/json", { nextDate: "soon" }, 200)
+    ]
+    assert.deepStrictEqual(cases, [
+      "no content",
+      "address invalid, yet the address endpoint knows it",
+      "address invalid, nor does the address endpoint know it",
+      "a server error with JSON",
+      "a server error",
+      "a client error",
+      "not JSON",
+      "readable now",
+      "another shape"
+    ])
+    assert.isFalse(cases.some((c) => /\d/.test(c)))
+  })
+})
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("ROVA: $municipality.name", ({ municipality }) =>
