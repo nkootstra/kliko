@@ -15,6 +15,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
+import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { Upstream } from "../src/index.ts"
@@ -205,6 +206,20 @@ describe("Upstream.send", () => {
         { ...options, policy: Upstream.makePolicy(() => Option.none()), retryable: () => false }
       ).pipe(Effect.flip)
       assert.strictEqual(yield* Ref.get(retried), 1)
+    }))
+})
+
+describe("Upstream.budgeted", () => {
+  it.effect("with no backoff at all, a host that hangs is still asked twice", () =>
+    Effect.gen(function*() {
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Upstream.send(scripted(["hang"], attempts), read, { ...options, policy: Schedule.recurs(3) }).pipe(
+        Effect.result,
+        Effect.forkChild
+      )
+      yield* TestClock.adjust("2 minutes")
+      assert.strictEqual((yield* Fiber.join(fiber))._tag, "Failure")
+      assert.strictEqual(yield* Ref.get(attempts), 2, "the second timeout comes exactly one timeout after the first: no third")
     }))
 })
 

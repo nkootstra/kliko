@@ -203,7 +203,8 @@ export const defaultPolicy: Policy = makePolicy(retryAfter)
  * it is still waiting.
  */
 export const budgeted = <E>(policy: Policy<E>, timeout: Duration.Duration): Policy<E> =>
-  Schedule.upTo(policy, { duration: timeout })
+  // Strictly less: with no backoff, the second timeout comes exactly one timeout after the first.
+  Schedule.while(policy, ({ elapsed }) => elapsed < Duration.toMillis(timeout))
 
 /** Never retry. */
 export const noRetries: Policy<unknown> = Schedule.recurs(0)
