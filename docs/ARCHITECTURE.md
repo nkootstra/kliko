@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
@@ -142,6 +142,7 @@ Each collector checks addresses its own way:
 | Rd4 | The current year's calendar is the check. A 422 "no such address" means not found. Rd4 gives no street or town, so those stay blank. |
 | Afvalinfolijn | Upstream returns only rows that match the unit asked for. The SDK still keeps only a row whose postcode, number, letter and addition all equal the request, and one in the collector's own GSD municipality; anything else is "not found" or an upstream error. |
 | Irado | The calendar answer is the check: `{"valid":false}` means not found. Irado's register is its own, and lacks many units with an addition; those are "not found", as on Irado's own site. The answer's address is one line of text, not split: street and town stay blank. |
+| Reinis | The address form's server action is the check, in a session of its own: Reinis's "not found" and "out of region" codes mean not found. Reinis sometimes answers a bare number with one of its units, so the address it chose (its `scoop_address` cookie) must match the postcode, number and addition asked for; otherwise not found. Street and town are Reinis's. |
 | DeAfvalApp | Upstream answers an unknown address with an empty body. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only). A unit with no days while its bare number has days is "not found". |
 
 `Collector.selectAddress` is the last guard, shared by every collector:
@@ -318,7 +319,7 @@ The nightly workflow publishes pass or fail per municipality. On failure it open
 The unit and live tests run under Bun; production runs under workerd. Two checks cover the difference:
 
 - **`bun run test:workerd`** (CI, every push; no network). `scripts/workerd-check.ts` bundles `apps/mcp/test/workerd/harness.ts` and starts it in workerd with the Worker's compatibility date and flags. workerd's `globalOutbound` sends every request the harness makes to `fixtures.ts`, which answers provider hosts with each SDK's own in-memory upstream (`Testing.respond`, postcode 0000ZZ) and serves misbehaving bodies on a fake host. It checks, in workerd:
-  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's session cookie and redirect, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, and Amsterdam with and without a key;
+  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's session cookie and redirect, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, Reinis's server action, session cookies and JSON calendar, and Amsterdam with and without a key;
   - PDOK's locator and address register;
   - the shared safeguards: a body past the cap fails and its download stops, a body that breaks off is a `TransportError`, UTF-8 split across chunks decodes, a redirect is not followed, a stalled body yields to a timeout, `Retry-After` reaches the SDK;
   - the sealed cache's WebCrypto round trip, and a failing encrypt staying in the error channel.
