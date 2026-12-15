@@ -45,6 +45,7 @@ import type * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Address, type AddressQuery } from "./Address.ts"
+import * as CallEvents from "./CallEvents.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
 import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable, NotListed } from "./errors.ts"
 import type * as Locator from "./Locator.ts"
@@ -161,6 +162,15 @@ const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDa
     (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
 
+/** Which lookup a {@link CallEvents} event is about: never its key. */
+interface Lookup {
+  readonly source: string
+  readonly kind: CallEvents.Kind
+}
+
+/** Records how `lookup` was answered, for the current call's log line (nothing outside one). */
+const noted = (lookup: Lookup, outcome: CallEvents.Outcome) => CallEvents.record({ ...lookup, outcome })
+
 /** A cached value and when it was fetched. */
 interface Entry<A> {
   readonly fetchedAt: DateTime.Utc
@@ -203,9 +213,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
   const orStale = <A, E extends AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable>(
     fetch: Effect.Effect<A, E>,
     stale: Option.Option<Entry<A>>,
-    fresh: Duration.Duration
+    fresh: Duration.Duration,
+    lookup: Lookup
   ): Effect.Effect<A, E> =>
-    Effect.catch(fetch, (error) =>
+    Effect.catch(Effect.tap(fetch, () => noted(lookup, "miss")), (error) =>
       Effect.gen(function*() {
         const usable = yield* Option.match(stale, {
           onNone: () => Effect.succeedNone,
@@ -215,10 +226,14 @@ export const make = Effect.fn("ResponseCache.make")(function*(
                 ok ? Option.some(entry.value) : Option.none())
               : Effect.succeedNone
         })
+        // An answer ("not found", "not listed") is a miss like any other; only an outage is a failure.
         return yield* Option.match(usable, {
-          onNone: () => Effect.fail(error),
+          onNone: () => Effect.andThen(noted(lookup, isOutage(error) ? "fail" : "miss"), Effect.fail(error)),
           onSome: (value) =>
-            Effect.as(Effect.logWarning("ResponseCache: collector failed, serving a stale entry"), value)
+            Effect.as(
+              Effect.andThen(noted(lookup, "stale"), Effect.logWarning("ResponseCache: collector failed, serving a stale entry")),
+              value
+            )
         })
       }))
 
@@ -275,7 +290,9 @@ export const make = Effect.fn("ResponseCache.make")(function*(
             (ok) => ok ? Option.some(entry.addresses) : Option.none<ReadonlyArray<Address>>()
           )
       })
+      const lookup: Lookup = { source: collector.id, kind: "address" }
       if (Option.isSome(hit)) {
+        yield* noted(lookup, "hit")
         const addresses = hit.value
         return Arr.isReadonlyArrayNonEmpty(addresses) ? addresses : yield* notFoundFor(query)
       }
@@ -293,7 +310,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
               Arr.isReadonlyArrayNonEmpty(entry.addresses)
                 ? Option.some({ fetchedAt: entry.fetchedAt, value: entry.addresses })
                 : Option.none()),
-            settings.addressFresh
+            settings.addressFresh,
+            lookup
           )
       )
     })
@@ -302,7 +320,12 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const today = yield* PlainDate.today()
       const from = PlainDate.firstOfMonth(PlainDate.addDays(today, -settings.lookbackDays))
       const to = PlainDate.addDays(PlainDate.firstOfMonth(today), settings.windowDays)
-      if (query.from < from || query.to > to) return yield* collector.schedules(query)
+      const lookup: Lookup = { source: collector.id, kind: "schedule" }
+      if (query.from < from || query.to > to) {
+        return yield* Effect.tap(collector.schedules(query), () => noted(lookup, "uncached")).pipe(
+          Effect.tapError(() => noted(lookup, "fail"))
+        )
+      }
 
       const key = `${collector.id}:schedule:${query.addressId}`
       /** The window from the store if it covers the query and is fresh, else from the collector. */
@@ -316,7 +339,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           onSome: (entry) =>
             Effect.map(within(entry.fetchedAt, settings.scheduleFresh), (ok) => ok ? Option.some(entry) : Option.none())
         })
-        if (Option.isSome(fresh)) return fresh.value
+        if (Option.isSome(fresh)) return yield* Effect.as(noted(lookup, "hit"), fresh.value)
 
         const fetchedAt = yield* DateTime.now
         return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
@@ -326,7 +349,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
             orStale(
               fetch,
               Option.map(covering, (entry) => ({ fetchedAt: entry.fetchedAt, value: entry })),
-              settings.scheduleFresh
+              settings.scheduleFresh,
+              lookup
             )
         )
       })
@@ -362,7 +386,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
             (ok) => ok ? Option.some(entry.municipalities) : Option.none<ReadonlyArray<Municipality>>()
           )
       })
-      if (Option.isSome(hit)) return hit.value
+      const lookup: Lookup = { source: locator.name, kind: "municipality" }
+      if (Option.isSome(hit)) return yield* Effect.as(noted(lookup, "hit"), hit.value)
 
       const fetchedAt = yield* DateTime.now
       return yield* locator.municipalities(postCode).pipe(
@@ -374,7 +399,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
               Arr.isReadonlyArrayNonEmpty(entry.municipalities)
                 ? Option.some({ fetchedAt: entry.fetchedAt, value: entry.municipalities })
                 : Option.none()),
-            settings.addressFresh
+            settings.addressFresh,
+            lookup
           )
       )
     })

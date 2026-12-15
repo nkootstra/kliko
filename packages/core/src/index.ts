@@ -6,6 +6,7 @@
 export * as Address from "./Address.ts"
 export * as AddressKey from "./AddressKey.ts"
 export * as AddressRegister from "./AddressRegister.ts"
+export * as CallEvents from "./CallEvents.ts"
 export * as Calendar from "./Calendar.ts"
 export * as Collector from "./Collector.ts"
 export * as CoverageReport from "./CoverageReport.ts"
