@@ -10,7 +10,7 @@ import { Address, Collector, Municipality, PickupType, PlainDate } from "@kliko/
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import { Burgerportaal, collectors, NOT_CONFIGURED, Registry, Testing, toCollector } from "../src/index.ts"
+import { Burgerportaal, collectors, collectorsOf, NOT_CONFIGURED, Registry, Testing, toCollector } from "../src/index.ts"
 import { scripted, testEntry } from "./helpers.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -71,6 +71,20 @@ describe("findAddresses", () => {
         { postCode: "0000ZZ", houseNumber: 7, addition: "a", municipalityId: "0344", pickups: Testing.defaultPickups }
       ]
     }))))
+
+  it.effect("a row for another postcode is never the address, even with the same number and addition", () =>
+    Effect.gen(function*() {
+      const row = { addressId: "x", addition: "", street: "Teststraat", city: "Testdorp", housenumber: 1, municipalityId: "0344", latitude: 0, longitude: 0 }
+      const { layer } = yield* scripted({ address: [{ json: [{ ...row, zipcode: "0001ZZ" }] }, { json: [{ ...row, zipcode: "0000ZZ" }] }] })
+      const outcomes = yield* Effect.gen(function*() {
+        const c = yield* collector()
+        const q = yield* query({ postCode: "0000ZZ", houseNumber: 1 })
+        const other = yield* Effect.flip(c.findAddresses(q))
+        const same = yield* c.findAddresses(q)
+        return [other._tag, same.length]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(outcomes, ["AddressNotFound", 1])
+    }))
 
   it.effect("an address BurgerPortaal places in a municipality this collector doesn't serve is unavailable, not found elsewhere", () =>
     Effect.gen(function*() {
@@ -151,6 +165,13 @@ describe("schedules", () => {
       assert.include(result, "unreadable response")
     }).pipe(Effect.provide(Burgerportaal.layerTest())))
 
+  it.effect("the calendar of an address BurgerPortaal now places in a municipality this collector doesn't serve is unavailable", () =>
+    Effect.gen(function*() {
+      const c = yield* collector(testEntry({ served: [Municipality.make("0758", "Breda")] }))
+      const result = yield* failure(c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2027-12-31") }))
+      assert.include(result, "calendar: the address is in a municipality this collector does not serve")
+    }).pipe(Effect.provide(Burgerportaal.layerTest())))
+
   it.effect("refuses ids it did not make and ranges that end before they start", () =>
     Effect.gen(function*() {
       const api = yield* Burgerportaal
@@ -194,6 +215,10 @@ describe("collectors", () => {
         // The raw collector, asked anyway, fails as switched off, without a request.
         const result = yield* failure(toCollector(entry, api).findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
         assert.include(result, "switched off: no API key")
+        // And `collectorsOf` withdraws every one, a serving one included.
+        const served = yield* collectorsOf([entry])
+        assert.deepStrictEqual(Arr.map(served, (c) => c.coverage.served), [[]])
+        assert.deepStrictEqual(Arr.flatMap(served, (c) => Arr.map(c.coverage.excluded, (x) => [x.municipality.code, x.reason])), [["0344", NOT_CONFIGURED]])
         // And `collectors` withdraws every one.
         const list = yield* collectors
         assert.isTrue(Arr.every(list, (c) => c.coverage.served.length === 0))

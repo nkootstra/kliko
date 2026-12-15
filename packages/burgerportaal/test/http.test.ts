@@ -72,7 +72,8 @@ describe("requests", () => {
           tracerDisabled: true,
           userAgent: "kliko-burgerportaal/0.1.0 (+https://github.com/nkootstra/kliko)",
           authorization: "",
-          apiKey: "test-key-not-real"
+          apiKey: "test-key-not-real",
+          keyRedacted: true
         },
         {
           kind: "address",
@@ -82,7 +83,8 @@ describe("requests", () => {
           tracerDisabled: true,
           userAgent: "kliko-burgerportaal/0.1.0 (+https://github.com/nkootstra/kliko)",
           authorization: "fake-id-1",
-          apiKey: ""
+          apiKey: "",
+          keyRedacted: true
         }
       ])
     }))
@@ -127,6 +129,7 @@ describe("tokens", () => {
       assert.deepStrictEqual(list.map((s) => s.kind), ["signUp", "address", "address", "refresh", "address"])
       assert.strictEqual(list[4]?.authorization, "fake-id-2")
       assert.notInclude(list[3]?.url ?? "", "refresh_token")
+      assert.isTrue(list[3]?.keyRedacted)
     }))
 
   it.effect("a refused refresh token makes a new account; any other refresh failure is an outage", () =>
@@ -181,6 +184,92 @@ describe("tokens", () => {
       const { result, seen } = yield* outcome({ signUp: [{ json: {}, status: 429, headers: { "retry-after": "1" } }] }, Retry.defaultPolicy)
       assert.isTrue(result.startsWith("unavailable(transient): signUp: HTTP 429"), result)
       assert.deepStrictEqual(seen.map((s) => s.kind), ["signUp"])
+    }))
+
+  it.effect("four concurrent cold lookups make exactly one sign-up", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { layer, seen } = yield* scripted()
+      yield* Effect.all([find(), find(), days(), days("0000ZZ:6::12")], { concurrency: "unbounded" }).pipe(Effect.provide(layer))
+      assert.strictEqual((yield* seen).filter((s) => s.kind === "signUp").length, 1)
+    }))
+
+  it.effect("a sign-up Google never answers is not asked again, and starts the cooldown", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { layer, seen } = yield* scripted({ signUp: [{ hang: true }, { hang: true }, { hang: true }] }, { policy: Retry.defaultPolicy })
+      const results = yield* Effect.gen(function*() {
+        const fibers = yield* Effect.forEach([1, 2, 3], () => Effect.forkChild(describeOutcome(find())))
+        yield* TestClock.adjust("40 seconds")
+        const first = yield* Effect.forEach(fibers, Fiber.join)
+        const later = yield* describeOutcome(find())
+        return [...first, later]
+      }).pipe(Effect.provide(layer))
+      for (const r of results) assert.isTrue(/^unavailable\(transient\): sign(Up|In): timeout/.test(r), r)
+      assert.strictEqual((yield* seen).filter((s) => s.kind === "signUp").length, 1)
+    }))
+
+  it.effect("a sign-in that keeps timing out gives up within its budget, under the lookup's wait", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const hang = { hang: true } as const
+      const { layer } = yield* scripted({ refresh: [hang, hang, hang, hang, hang, hang, hang, hang] }, { policy: Retry.defaultPolicy })
+      const settled = yield* Effect.gen(function*() {
+        yield* find()
+        yield* TestClock.adjust("58 minutes")
+        const fiber = yield* Effect.forkChild(describeOutcome(find()))
+        yield* TestClock.adjust("21 seconds")
+        const exit = fiber.pollUnsafe()
+        yield* Fiber.interrupt(fiber)
+        return exit === undefined ? "still waiting" : exit._tag === "Success" ? exit.value : "failed"
+      }).pipe(Effect.provide(layer))
+      assert.isTrue(settled.startsWith("unavailable(transient): signIn: timeout"), settled)
+    }))
+
+  it.effect("a lookup interrupted during its sign-up starts the cooldown too", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { layer, seen } = yield* scripted({ signUp: [{ hang: true }] })
+      const later = yield* Effect.gen(function*() {
+        const fiber = yield* Effect.forkChild(find())
+        yield* TestClock.adjust("1 second")
+        yield* Fiber.interrupt(fiber)
+        return yield* describeOutcome(find())
+      }).pipe(Effect.provide(layer))
+      assert.isTrue(later.startsWith("unavailable(transient): signIn: timeout"), later)
+      assert.strictEqual((yield* seen).filter((s) => s.kind === "signUp").length, 1)
+    }))
+
+  it.effect("a token refused even after renewal starts the cooldown: no refresh per lookup", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const unauthorized = { text: "Unauthorized", status: 401 }
+      const { layer, seen } = yield* scripted({ address: [unauthorized, unauthorized, unauthorized, unauthorized] })
+      const results = yield* Effect.gen(function*() {
+        const first = yield* describeOutcome(find())
+        const second = yield* describeOutcome(find())
+        const third = yield* describeOutcome(find())
+        return [first, second, third]
+      }).pipe(Effect.provide(layer))
+      for (const r of results) assert.isTrue(r.startsWith("unavailable(lasting): address: HTTP 401"), r)
+      assert.deepStrictEqual((yield* seen).map((s) => s.kind), ["signUp", "address", "refresh", "address"])
+    }))
+
+  it.effect("after a 429, the cooldown lasts as long as Google's Retry-After when that is longer", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { layer, seen } = yield* scripted({ signUp: [{ json: {}, status: 429, headers: { "retry-after": "120" } }] })
+      const results = yield* Effect.gen(function*() {
+        const first = yield* describeOutcome(find())
+        yield* TestClock.adjust("90 seconds")
+        const during = yield* describeOutcome(find())
+        yield* TestClock.adjust("31 seconds")
+        const after = yield* describeOutcome(find())
+        return [first, during, after]
+      }).pipe(Effect.provide(layer))
+      assert.isTrue(results[1]?.startsWith("unavailable(transient): signUp: HTTP 429"), results[1])
+      assert.strictEqual(results[2], "ok")
+      assert.deepStrictEqual((yield* seen).map((s) => s.kind), ["signUp", "signUp", "address"])
     }))
 
   it.effect("a refused API key is a lasting outage, never 'not found'", () =>

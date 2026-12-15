@@ -21,12 +21,14 @@ import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Headers from "effect/http/Headers"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import * as SynchronizedRef from "effect/SynchronizedRef"
 import { type Options, SIGN_UP_HOST, TOKEN_HOST } from "../Config.ts"
@@ -47,6 +49,16 @@ export const COOLDOWN: Duration.Duration = Duration.minutes(1)
 /** The longest a lookup waits for a token, its own sign-in included, before giving up as a timeout. */
 export const WAIT: Duration.Duration = Duration.seconds(30)
 
+/**
+ * The most one sign-in (a refresh, and a new account if Google refuses it) may
+ * take, retries included, under {@link WAIT}: a sign-in that runs out of it
+ * fails as a timeout and starts the cooldown, like any other failed sign-in.
+ */
+export const SIGN_IN_BUDGET: Duration.Duration = Duration.seconds(20)
+
+/** Headers never shown in a log or an error: Effect's defaults and the API key's. */
+const redactKey = Effect.updateService(Headers.CurrentRedactedNames, (names) => [...names, "x-goog-api-key"])
+
 /** The anonymous account's current tokens. */
 interface Session {
   readonly idToken: Redacted.Redacted<string>
@@ -66,22 +78,49 @@ type Step = readonly [Exit.Exit<Redacted.Redacted<string>, UpstreamError>, State
 const step = (outcome: Exit.Exit<Redacted.Redacted<string>, UpstreamError>, next: State): Step => [outcome, next]
 
 /**
- * Whether a sign-in call is asked again: network failures and 5xx, never a
- * 429 (Google limiting anonymous sign-ups is met by stopping, not by asking
- * again) and never a refusal.
+ * Whether a refresh is asked again: network failures and 5xx, never a 429
+ * (Google limiting us is met by stopping, not by asking again) and never a
+ * refusal.
  */
-const retrySignIn = (error: UpstreamError): boolean =>
+const retryRefresh = (error: UpstreamError): boolean =>
   Match.valueTags(error, {
     TransportError: (e) => isRetryable(e),
     UpstreamHttpError: (e) => e.status !== 429 && isRetryable(e),
     UpstreamDecodeError: () => false
   })
 
+/**
+ * Whether a sign-up is asked again: only when Google answered with a 5xx, so
+ * no account was made. Never after a timeout or a broken connection: the
+ * request may have made one, and asking again could make another.
+ */
+const retrySignUp = (error: UpstreamError): boolean =>
+  Match.valueTags(error, {
+    TransportError: () => false,
+    UpstreamHttpError: (e) => e.status !== 429 && isRetryable(e),
+    UpstreamDecodeError: () => false
+  })
+
+/** How long a failure holds off the next sign-in: {@link COOLDOWN}, or longer when Google says when to come back. */
+const cooldownFor = (error: UpstreamError): number =>
+  Match.valueTags(error, {
+    TransportError: () => Duration.toMillis(COOLDOWN),
+    UpstreamHttpError: (e) => Math.max(Duration.toMillis(COOLDOWN), (e.retryAfterSeconds ?? 0) * 1000),
+    UpstreamDecodeError: () => Duration.toMillis(COOLDOWN)
+  })
+
+const signInTimeout = new TransportError({ operation: "signIn", reason: "timeout", detail: `no token within ${Duration.format(WAIT)}` })
+
 export interface Tokens {
   /** An ID token that is good for at least {@link MARGIN}. */
   readonly current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError>
   /** Forgets this token, if it is still the current one (BurgerPortaal refused it), so the next one is renewed. */
   readonly invalidate: (token: Redacted.Redacted<string>) => Effect.Effect<void>
+  /**
+   * BurgerPortaal refused a renewed token too: every lookup fails at once with
+   * this error for the cooldown, instead of renewing again per lookup.
+   */
+  readonly refused: (error: UpstreamError) => Effect.Effect<void>
 }
 
 const decode = <A>(operation: string, schema: Schema.Decoder<A>) =>
@@ -100,11 +139,11 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
     const headers = { "User-Agent": options.userAgent, Accept: "application/json" }
     const signUpApi = Upstream.guard(client, { host: SIGN_UP_HOST, headers })
     const tokenApi = Upstream.guard(client, { host: TOKEN_HOST, headers })
-    const sendOptions = (operation: string) => ({
+    const sendOptions = (operation: string, retryable: (error: UpstreamError) => boolean) => ({
       operation,
       timeout: options.requestTimeout,
       policy,
-      retryable: retrySignIn,
+      retryable,
       log: "burgerportaal sign-in failed",
       span: `Burgerportaal.http.${operation}`
     })
@@ -119,8 +158,9 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
           )
         ),
         decode<SignUpResponse>("signUp", SignUpResponse),
-        sendOptions("signUp")
+        sendOptions("signUp", retrySignUp)
       ).pipe(
+        redactKey,
         Effect.flatMap((answer) =>
           Effect.map(expiry(answer.expiresIn), (expiresAt): Session => ({
             idToken: Redacted.make(answer.idToken),
@@ -139,8 +179,9 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
           )
         ),
         decode<RefreshResponse>("refresh", RefreshResponse),
-        sendOptions("refresh")
+        sendOptions("refresh", retryRefresh)
       ).pipe(
+        redactKey,
         Effect.flatMap((answer) =>
           Effect.map(expiry(answer.expires_in), (expiresAt): Session => ({
             idToken: Redacted.make(answer.id_token),
@@ -156,40 +197,51 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
         Effect.catchTag("UpstreamHttpError", (error) => error.status === 400 ? signUp(key) : Effect.fail(error))
       )
 
+    /** Holds off sign-ins after `error`, from now. */
+    const coolDown = (error: UpstreamError) =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        SynchronizedRef.update(state, (held) => ({ ...held, failed: Option.some({ error, until: now + cooldownFor(error) }) })))
+
     const current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError> = Option.match(options.apiKey, {
       onNone: () => Effect.fail(new NotConfigured()),
       onSome: (key) =>
-        SynchronizedRef.modifyEffect(state, (held) =>
-          Effect.gen(function*() {
-            const now = yield* Clock.currentTimeMillis
-            const fresh = Option.filter(held.session, (s) => s.expiresAt - now > Duration.toMillis(MARGIN))
-            if (Option.isSome(fresh)) return step(Exit.succeed(fresh.value.idToken), held)
-            const cooling = Option.filter(held.failed, (f) => now < f.until)
-            if (Option.isSome(cooling)) return step(Exit.fail(cooling.value.error), held)
-            const next = yield* Effect.exit(
-              Option.match(held.session, { onNone: () => signUp(key), onSome: (s) => renew(key, s) })
-            )
-            return Exit.match(next, {
-              onSuccess: (session) => step(Exit.succeed(session.idToken), { session: Option.some(session), failed: Option.none() }),
-              onFailure: (cause) =>
-                step(
-                  Exit.failCause(cause),
-                  {
-                    session: held.session,
-                    failed: Option.map(
-                      Cause.findErrorOption(cause),
-                      (error) => ({ error, until: now + Duration.toMillis(COOLDOWN) })
-                    )
-                  }
+        Effect.gen(function*() {
+          // Whether this lookup began a sign-in: if it is interrupted (its WAIT ran out, or its caller
+          // went away) before the result is kept, the cooldown starts all the same.
+          const signingIn = yield* Ref.make(false)
+          return yield* SynchronizedRef.modifyEffect(state, (held) =>
+            Effect.gen(function*() {
+              const now = yield* Clock.currentTimeMillis
+              // A cooldown holds even over a token that looks fresh: BurgerPortaal may have refused it.
+              const cooling = Option.filter(held.failed, (f) => now < f.until)
+              if (Option.isSome(cooling)) return step(Exit.fail(cooling.value.error), held)
+              const fresh = Option.filter(held.session, (s) => s.expiresAt - now > Duration.toMillis(MARGIN))
+              if (Option.isSome(fresh)) return step(Exit.succeed(fresh.value.idToken), held)
+              yield* Ref.set(signingIn, true)
+              const next = yield* Effect.exit(
+                Option.match(held.session, { onNone: () => signUp(key), onSome: (s) => renew(key, s) }).pipe(
+                  Effect.timeoutOrElse({ duration: SIGN_IN_BUDGET, orElse: () => Effect.fail(signInTimeout) })
                 )
-            })
-          })).pipe(
-            Effect.flatMap((outcome) => outcome),
-            Effect.timeoutOrElse({
-              duration: WAIT,
-              orElse: () => Effect.fail(new TransportError({ operation: "signIn", reason: "timeout", detail: `no token within ${WAIT.toString()}` }))
-            })
-          )
+              )
+              yield* Ref.set(signingIn, false)
+              return Exit.match(next, {
+                onSuccess: (session) => step(Exit.succeed(session.idToken), { session: Option.some(session), failed: Option.none() }),
+                onFailure: (cause) =>
+                  step(
+                    Exit.failCause(cause),
+                    {
+                      session: held.session,
+                      failed: Option.map(Cause.findErrorOption(cause), (error) => ({ error, until: now + cooldownFor(error) }))
+                    }
+                  )
+              })
+            })).pipe(
+              Effect.onInterrupt(() =>
+                Effect.flatMap(Ref.get(signingIn), (began) => (began ? coolDown(signInTimeout) : Effect.void))),
+              Effect.flatMap((outcome) => outcome),
+              Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.fail(signInTimeout) })
+            )
+        })
     })
 
     const invalidate = (token: Redacted.Redacted<string>): Effect.Effect<void> =>
@@ -200,5 +252,5 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
           Redacted.value(s.idToken) === Redacted.value(token) ? { ...s, expiresAt: 0 } : s)
       }))
 
-    return { current, invalidate }
+    return { current, invalidate, refused: coolDown }
   })
