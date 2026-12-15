@@ -1,6 +1,7 @@
 /**
  * The registry is internally consistent: no municipality twice, ROVA's
- * numbers unique, and nothing upcoming or excluded routed to ROVA.
+ * numbers unique, nothing upcoming or excluded routed to ROVA, and every
+ * dated start a served municipality.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
@@ -19,6 +20,18 @@ describe("registry", () => {
   it("routes no excluded or upcoming municipality to ROVA", () => {
     for (const e of registry.excluded) assert.notInclude(served, e.municipality.code)
     for (const u of registry.upcoming) assert.notInclude(served, u.municipality.code)
+  })
+
+  it("dates only served municipalities, each once, none also upcoming", () => {
+    const started = Arr.map(registry.starts, (s) => s.municipality.code)
+    assert.strictEqual(Arr.dedupe(started).length, started.length)
+    for (const code of started) assert.include(served, code)
+    for (const u of registry.upcoming) assert.notInclude(started, u.municipality.code)
+  })
+
+  it("passes its starts to the collector's coverage and the coverage list", () => {
+    const [entry] = Coverage.entries
+    assert.deepStrictEqual(entry?.starts, registry.starts)
   })
 
   it("shows upcoming municipalities in the coverage list without counting them", () => {
