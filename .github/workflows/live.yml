@@ -60,7 +60,7 @@ jobs:
         # The weekly checks run on Mondays' run, or when asked for.
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project reinis \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |

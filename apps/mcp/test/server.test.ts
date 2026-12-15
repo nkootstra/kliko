@@ -692,7 +692,7 @@ describe("MCP server", () => {
 
   it.effect("an Irado unit is found only as Irado knows it, never its bare number or letter alone; Voorne aan Zee is not Irado's", () =>
     Effect.gen(function*() {
-      yield* at("2026-12-16T18:00:00Z")
+      yield* at("2026-12-23T18:00:00Z")
       const client = yield* connect(yield* serve())
       const unit = yield* call(client, "lookup_address", { postcode: "0031ZZ", house_number: 4, house_letter: "A", addition: "2" })
       assert.isFalse(unit.isError)
@@ -701,9 +701,62 @@ describe("MCP server", () => {
         assert.isTrue(missing.isError, JSON.stringify(other))
       }
       const voorne = yield* call(client, "get_next_pickup", { postcode: "0032ZZ", house_number: 1 })
-      // Irado only cleans the streets there: not covered, never "Irado collects in Voorne aan Zee".
-      assert.include(text(voorne), "Kliko does not cover Voorne aan Zee")
+      // Irado only cleans the streets there; Reinis collects (see below), and has no home at 0032ZZ.
+      assert.isTrue(voorne.isError)
       assert.notInclude(text(voorne), "Irado")
+    }).pipe(Effect.scoped))
+
+  it.effect("answers for a Voorne aan Zee home with Reinis's street, credits Reinis, and puts GFT out tonight; Nissewaard is left out", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-23T18:00:00Z") // Wednesday 19:00 in Voorne aan Zee; GFT is collected Thursday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0060ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { formatted: string; collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.formatted, found.collector], ["Teststraat 1, 0060ZZ Testdorp", "Reinis"])
+      assert.include(found.source ?? "", "Calendar from Reinis")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREEN"])
+      // Reinis's route repeats its rounds into 2028; Kliko shows them only to the last published day.
+      const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.isTrue((calendar.calendar_known_until ?? "").startsWith("2027-12"), calendar.calendar_known_until ?? "null")
+      // Nissewaard: Reinis collects there, but has not published 2027 for every home.
+      const nissewaard = yield* call(client, "get_next_pickup", { postcode: "0061ZZ", house_number: 1 })
+      assert.isTrue(nissewaard.isError)
+      assert.include(text(nissewaard), "Reinis")
+      assert.include(text(nissewaard), "has not published 2027")
+    }).pipe(Effect.scoped))
+
+  it.effect("a Reinis unit is found only as typed: the bare number Reinis answers with a unit is 'not found'", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-23T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const unit = yield* call(client, "lookup_address", { postcode: "0060ZZ", house_number: 4, house_letter: "A", addition: "2" })
+      assert.isFalse(unit.isError ?? false)
+      for (const other of [{ house_number: 4 }, { house_number: 4, house_letter: "A" }]) {
+        const missing = yield* call(client, "lookup_address", { postcode: "0060ZZ", ...other })
+        assert.isTrue(missing.isError, JSON.stringify(other))
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("a Reinis flat without rounds has no pickups at the door; a home Reinis has no data for is unavailable, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-23T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const flat = (yield* call(client, "get_upcoming_pickups", { postcode: "0060ZZ", house_number: 3, days: 60 })).structuredContent as {
+        pickups: Array<unknown>
+        calendar_known_until: string | null
+      }
+      assert.deepStrictEqual(flat, { ...flat, pickups: [], calendar_known_until: null })
+      const nodata = yield* call(client, "get_upcoming_pickups", { postcode: "0060ZZ", house_number: 6, days: 60 })
+      assert.isTrue(nodata.isError)
+      assert.include(text(nodata), "Reinis")
+      assert.notInclude(text(nodata), "no pickups")
     }).pipe(Effect.scoped))
 
   it.effect("answers for a Helmond home with the register's street, credits DeAfvalApp, and quotes Helmond's PMD rule", () =>

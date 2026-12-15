@@ -33,6 +33,7 @@
         "@kliko/opzet": "workspace:*",
         "@kliko/pdok": "workspace:*",
         "@kliko/rd4": "workspace:*",
+        "@kliko/reinis": "workspace:*",
         "@kliko/rova": "workspace:*",
         "@kliko/ximmio": "workspace:*",
         "alchemy": "2.0.0-beta.88",
@@ -187,6 +188,22 @@
     },
     "packages/rd4": {
       "name": "@kliko/rd4",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/reinis": {
+      "name": "@kliko/reinis",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
@@ -373,6 +390,8 @@
     "@kliko/pdok": ["@kliko/pdok@workspace:packages/pdok"],
 
     "@kliko/rd4": ["@kliko/rd4@workspace:packages/rd4"],
+
+    "@kliko/reinis": ["@kliko/reinis@workspace:packages/reinis"],
 
     "@kliko/rova": ["@kliko/rova@workspace:packages/rova"],
 
