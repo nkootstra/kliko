@@ -18,7 +18,9 @@ import * as Option from "effect/Option"
 import { makeHttpEffect } from "../src/Server.ts"
 import * as Settings from "../src/Settings.ts"
 import { GuestLimiter } from "../src/Server.ts"
-import { calendarWith, connect, serve, settings } from "./harness.ts"
+import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
+import * as HttpClient from "effect/http/HttpClient"
+import { calendarWith, connect, rd4Homes, serve, settings } from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
@@ -159,4 +161,44 @@ describe("KV round trips per tool call", () => {
         get_bins_to_put_out: { reads: 5, writes: 0 }
       })
     }).pipe(Effect.scoped))
+})
+
+describe("upstream requests per cold tool call", () => {
+  /** Rd4's in-memory API over an HttpClient that records the calendar year of every request. */
+  const yearsAsked = Effect.gen(function*() {
+    const years = yield* Ref.make<ReadonlyArray<string>>([])
+    const layer = Rd4.layerWith({}).pipe(
+      Layer.provide(Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request, url) =>
+          Effect.andThen(
+            Ref.update(years, (all) => [...all, url.searchParams.get("year") ?? "none"]),
+            Rd4Testing.respond(rd4Homes)(request, url)
+          ))
+      ))
+    )
+    return { layer, years: Ref.get(years) }
+  })
+
+  const coldUpcoming = (iso: string) =>
+    Effect.gen(function*() {
+      yield* at(iso)
+      const rd4 = yield* yearsAsked
+      const client = yield* connect(yield* serve({ calendar: calendarWith({ rd4: rd4.layer }) }))
+      const tool = (yield* client.listTools()).find((t) => t.name === "get_upcoming_pickups")!
+      const result = yield* client.callTool({ tool, arguments: { postcode: "0010ZZ", house_number: 1, days: 14 } })
+      assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+      return yield* rd4.years
+    }).pipe(Effect.scoped)
+
+  it.effect("in December a collector asked one year per request is not asked for the year after next", () =>
+    Effect.gen(function*() {
+      // The address check (this year), then the window's years: 2026 and 2027, never 2028 (was 2026, 2027, 2028).
+      assert.deepStrictEqual([...(yield* coldUpcoming("2026-12-15T12:00:00Z"))].sort(), ["2026", "2026", "2027"])
+    }))
+
+  it.effect("in January it still asks last year, for the look-back, and next year", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual([...(yield* coldUpcoming("2027-01-15T12:00:00Z"))].sort(), ["2026", "2027", "2027", "2028"])
+    }))
 })

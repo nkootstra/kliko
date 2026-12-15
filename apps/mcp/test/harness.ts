@@ -302,6 +302,7 @@ export const calendarWith = (options: {
   readonly opzet?: Layer.Layer<Opzet>
   readonly deafvalapp?: Layer.Layer<DeAfvalApp>
   readonly afvalinfolijn?: Layer.Layer<Afvalinfolijn>
+  readonly rd4?: Layer.Layer<Rd4>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
   readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
 } = {}) =>
@@ -314,7 +315,7 @@ export const calendarWith = (options: {
         Rova.layerTest(rovaData),
         Circulus.layerTest(circulusHomes),
         Amsterdam.layerTest(amsterdamTable),
-        Rd4.layerTest(rd4Homes),
+        options.rd4 ?? Rd4.layerTest(rd4Homes),
         options.deafvalapp ?? DeAfvalApp.layerTest(deafvalappHomes),
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),

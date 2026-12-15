@@ -485,6 +485,70 @@ describe("ResponseCache under failure", () => {
     }))
 })
 
+describe("ResponseCache's schedule window", () => {
+  /** The range the collector is asked for on a cold question at `iso`, through the cached Calendar. */
+  const askedAt = (iso: string) =>
+    Effect.gen(function*() {
+      yield* at(iso)
+      const fake = yield* Testing.makeFake()
+      const asked = yield* Ref.make<ReadonlyArray<Collector.ScheduleQuery>>([])
+      const recording: Collector.WasteCollector = {
+        ...fake,
+        schedules: (query) => Effect.andThen(Ref.update(asked, (all) => [...all, query]), fake.schedules(query))
+      }
+      yield* cached(recording, Effect.gen(function*() {
+        const { calendar, home } = yield* ask
+        yield* ResponseCache.perRequest(Effect.all([calendar.knownUntil(home), calendar.upcoming(home, { days: 366 })]))
+      }))
+      return Arr.map(yield* Ref.get(asked), (q) => `${q.from}..${q.to}`)
+    })
+
+  it.effect("never asks for the year after next in November and December: no question reaches it", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* askedAt("2026-11-01T12:00:00Z"), ["2026-08-01..2027-12-31"])
+      assert.deepStrictEqual(yield* askedAt("2026-12-15T12:00:00Z"), ["2026-10-01..2027-12-31"])
+      assert.deepStrictEqual(yield* askedAt("2026-12-30T12:00:00Z"), ["2026-10-01..2027-12-31"])
+    }))
+
+  it.effect("on 31 December a year and a day ahead is the first of the year after next, and the window reaches it", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* askedAt("2026-12-31T12:00:00Z"), ["2026-10-01..2028-01-01"])
+    }))
+
+  it.effect("from January to October the window is as before: the look-back, this year and next", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* askedAt("2027-01-15T12:00:00Z"), ["2026-11-01..2028-03-06"])
+      assert.deepStrictEqual(yield* askedAt("2027-03-01T12:00:00Z"), ["2026-12-01..2028-05-04"])
+      assert.deepStrictEqual(yield* askedAt("2027-10-31T12:00:00Z"), ["2027-08-01..2028-12-04"])
+    }))
+
+  it.effect("the window always reaches as far as any Calendar question", () =>
+    Effect.sync(() => {
+      assert.strictEqual(ResponseCache.defaults.horizonDays, Calendar.MAX_RANGE_DAYS)
+      assert.strictEqual(ResponseCache.defaults.lookbackDays, Calendar.LOOKBACK_DAYS)
+    }))
+
+  it.effect.prop(
+    "for every day, the window holds the look-back and a year and a day ahead, and never more years than before",
+    [Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 * 366 }))],
+    ([offset]) =>
+      Effect.sync(() => {
+        const today = PlainDate.addDays(PlainDate.PlainDate.make("2026-01-01"), offset)
+        const options = ResponseCache.defaults
+        const end = ResponseCache.windowEnd(today, options)
+        const before = PlainDate.addDays(PlainDate.firstOfMonth(today), options.windowDays)
+        assert.isTrue(end >= PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS))
+        assert.isTrue(end <= before)
+        // Into the year after next only on the day a question reaches it.
+        const afterNext = PlainDate.toParts(today).year + 2
+        assert.strictEqual(
+          PlainDate.toParts(end).year >= afterNext,
+          PlainDate.toParts(PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS)).year >= afterNext
+        )
+      })
+  )
+})
+
 describe("ResponseCache for the locator", () => {
   /** Runs `body` against a cached Calendar whose register is `locator`. */
   const withRegister = <A, E>(

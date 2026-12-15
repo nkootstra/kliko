@@ -270,7 +270,8 @@ describe("routing between deployments", () => {
 describe("the cache window", () => {
   it.effect("asks three calendar years for the cache's window; a year not yet published costs nothing", () =>
     Effect.gen(function*() {
-      // ResponseCache asks for the first of this month plus 430 days: 2026-12-01 to 2028-02-04.
+      // ResponseCache used to ask through the first of this month plus 430 days (2026-12-01 to 2028-02-04); it now stops
+      // at the end of next year in November and December, but a range into the year after next must still work.
       // Every live host answers an unpublished 2028 with [] (checked 2026-12-12); here 2028 is empty too.
       const collector = yield* hvcCollector
       const schedules = yield* collector.schedules({
