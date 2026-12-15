@@ -47,7 +47,11 @@ The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is 
 
 Before the live test, a separate script (outside the repository) compared the PDF with the result page for random homes in Leeuwarden, Het Hogeland and Harlingen: the PDF listed exactly the page's days and streams in 22 of 22 home-years it answered. For 2 unit-years with a letter or addition the PDF answered `400` while the page had a calendar. The live test counts such homes (`pdfRefusesFound`), and it must stay 0 for a municipality to be admitted.
 
-A trial live run on 15 December 2026 (3 or 4 homes each in Harlingen, Leeuwarden and Het Hogeland) agreed with the PDF for every home it found: 9 of 9 the same, none different; 3 "not found" were refused by the PDF too.
+Two trial live runs on 15 December 2026, 2 to 4 homes each, every municipality treated as a candidate:
+
+- Harlingen, Leeuwarden, Het Hogeland, Ameland, Terschelling, Harderwijk, Waadhoeke and Eemsdelta: 21 of 21 homes compared had exactly the PDF's days and streams, and none differed. 3 homes Kliko answered "not found" were refused by the PDF too. Vlieland: 4 of 4 not found.
+- Terschelling: 2 of 3 homes had pickups in 2026 but none dated in 2027. That breaks the rule, so Terschelling stays out unless a later run finds 2027 dated.
+- Eemsdelta: 1 of 2 homes failed. Omrin's lookup knows the address, but its result page has the calendar section and both PDF links with no year tab: the shape Omrin gives an unknown address. Kliko answers "can't be read right now" for it (the SDK fails closed). Probes found the same page for 2 of 45 more Eemsdelta homes the lookup knew (whether any was the same address was not recorded) and for none of 23 in Leeuwarden and Heerenveen. How Kliko should answer these addresses is open (see the README).
 
 ### Suffixes
 

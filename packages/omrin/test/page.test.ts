@@ -89,6 +89,8 @@ describe("stream names", () => {
     assert.strictEqual(OmrinPickupType.fromName("Sortibak")._tag, "ResidualAndPackages")
     assert.strictEqual(OmrinPickupType.fromName("GFT-afval")._tag, "Green")
     assert.strictEqual(OmrinPickupType.fromName("GFT Afval")._tag, "Green")
+    assert.strictEqual(OmrinPickupType.fromName("GFTe afval")._tag, "Green")
+    assert.strictEqual(OmrinPickupType.fromName("Textiel")._tag, "Unknown")
     assert.strictEqual(OmrinPickupType.fromName("Klein chemisch afval")._tag, "MobileDropOff")
     assert.strictEqual(OmrinPickupType.fromName("Grofvuil aanmelden")._tag, "Unknown")
     assert.strictEqual(OmrinPickupType.fromName("Restafvalcontainers")._tag, "Unknown")
