@@ -95,6 +95,8 @@ interface OracleSite {
   readonly ics: (postCode: string, house: string) => string
   /** How the site writes an addition in a house, or null when it takes none. */
   readonly addition: ((house: string, addition: string) => string) | null
+  /** Whether a home without kerbside collection is one whose page lists no next collections (Goes): checked both ways. */
+  readonly datesList: boolean
 }
 
 const SITES: Record<string, OracleSite> = {
@@ -103,14 +105,16 @@ const SITES: Record<string, OracleSite> = {
     page: (postCode, house) => `/afval/afvalkalender/${postCode}/${house}`,
     pdf: (postCode, house) => `/afval/afvalkalender/(\\d{4})/${postCode}-${house}\\.pdf`,
     ics: (postCode, house) => `/afval/afvalkalender/(\\d{4})/${postCode}-${house}\\.ics`,
-    addition: null
+    addition: null,
+    datesList: false
   },
   goes: {
     host: "https://afvalkalender.goes.nl",
     page: (postCode, house) => `/${postCode}-${house}.html`,
     pdf: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.pdf`,
     ics: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.ics`,
-    addition: (house, addition) => `${house}-${addition}`
+    addition: (house, addition) => `${house}-${addition}`,
+    datesList: true
   }
 }
 
@@ -172,7 +176,7 @@ const resultPage = (site: OracleSite, postCode: string, house: string, today: st
       path: m[1] ?? "",
       year: Number(m[2])
     }))
-    return { streams: all, pdfs, cancelled }
+    return { streams: all, pdfs, cancelled, datesList: html.includes('class="garbage-dates-list"') }
   })
 
 /** The PDF's collection days: each icon's day, by its cell, and which picture it is (the page's XObject name). */
@@ -282,7 +286,7 @@ const publishedDays = (site: OracleSite, input: Address.AddressInput, from: stri
         ? Effect.succeed(keys.map((key) => `${d.date}|${key}`))
         : Effect.fail(new OracleError({ reason: `pdf: an icon no stream on the page names (${unnamedShape(d.picture)}; ${keys.length} streams list the day)` }))
     })
-    return { days: Arr.dedupe(named.flat()), until, sharedPicture: shared.size > 0 }
+    return { days: Arr.dedupe(named.flat()), until, sharedPicture: shared.size > 0, datesList: page.datesList }
   })
 
 /** Whether the site's own result page knows the exact unit (letter and addition as the site writes them); false when the site takes no additions and the unit has one. */
@@ -372,6 +376,11 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     // Where the oracle can name days only as far as the page lists them, Kliko's days are compared as far.
     const shown = Arr.dedupe(Arr.map(Arr.filter(pickups, (p) => p.date <= published.until), (p) => `${p.date}|${PickupType.key(p.type)}`))
     if (published.sharedPicture) sharedPicture.push(published.until)
+    // Kliko reads an empty file as "no kerbside pickups" only where the page lists no next collections. Both ways
+    // must hold for every home, so a template that drops the list fails here, loudly, rather than empty answers.
+    if (site.datesList && published.datesList !== pickups.length > 0) {
+      return (published.datesList ? "failed:the page lists collections, Kliko shows none" : "failed:Kliko shows collections, the page lists none") satisfies Outcome
+    }
     fidelity.push(CoreTesting.compareDays(published.days, shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
