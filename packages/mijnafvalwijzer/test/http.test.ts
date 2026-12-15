@@ -31,7 +31,29 @@ const outcome = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = Retry.noR
     return { result, seen: yield* seen }
   })
 
+/** What the SDK's own UpstreamDecodeError says about a page it cannot read: fixed wording, never the page's text. */
+const issueFor = (html: string) =>
+  Effect.gen(function*() {
+    const { layer } = yield* scripted([{ text: html }])
+    return yield* Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      return yield* Effect.flip(api.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))))
+    }).pipe(
+      Effect.map((error) => error._tag === "UpstreamDecodeError" ? error.issue : error._tag),
+      Effect.provide(layer)
+    )
+  })
+
 describe("requests", () => {
+  it.effect("a page it cannot read is an UpstreamDecodeError in the SDK's own fixed wording", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* issueFor("<html><body>Teststraat 1 0000ZZ Testdorp</body></html>"), "(root): the page has no heading")
+      assert.strictEqual(
+        yield* issueFor("<html><title>Teststraat 1 0000ZZ Testdorp</title></html>"),
+        "(root): the page heading is not in the expected form"
+      )
+    }))
+
   it.effect("go to the fixed host, with the SDK's user agent, never following redirects, never traced", () =>
     Effect.gen(function*() {
       const { result, seen } = yield* outcome([{ page: testPage }])
