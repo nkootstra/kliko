@@ -23,10 +23,12 @@
  * (`publishedThrough`) when a range runs past it. Its page shows the days
  * after it as "nog niet gepubliceerd". The SDK drops every day after the
  * earliest `publishedThrough` of the answers it read, so `knownUntil` in the
- * core stops at the last published day. Reinis leaves the field out of some
- * answers; when none of them carries it, the SDK shows days only through
- * 31 December of the last year with December days in the coming year
- * ({@link lastDecember}), never the route's endless repeats; a coming year with no published day
+ * core stops at the last published day. Reinis sends the field only when a
+ * range runs past it, so when the coming year's answer lacks it the SDK also
+ * reads the year after ({@link farOf}), which runs past anything published,
+ * in place of the first later piece; when even that answer lacks it, only
+ * days through 31 December of the year the window starts in are shown
+ * ({@link yearEnd}), never the route's endless repeats; a coming year with no published day
  * left is {@link NO_DATA} too. Parts of the range outside the coming year are
  * read in further requests of at most 366 days each.
  *
@@ -70,16 +72,18 @@ export const earliestPublishedThrough = (chunks: ReadonlyArray<Chunk>): Option.O
   Arr.head(Arr.sort(Arr.getSomes(Arr.map(chunks, (chunk) => chunk.publishedThrough)), PlainDate.Order))
 
 /**
- * The last day to show when no answer says where Reinis's calendar ends:
- * 31 December of the last year with December days in the coming year's
- * answer, as DeAfvalApp and Afvalinfolijn do, never every day the route
- * projects. Without any December day, the end of the coming year.
+ * The last day to show when not even a range past anything Reinis has
+ * published says where its calendar ends: 31 December of the year the
+ * window starts in, the one year Reinis has always published by then.
  */
-export const lastDecember = (events: ReadonlyArray<Event>, end: PlainDate.PlainDate): PlainDate.PlainDate =>
-  Option.match(
-    Arr.last(Arr.sort(Arr.filter(Arr.map(events, (e) => e.date), (d) => PlainDate.toParts(d).month === 12), PlainDate.Order)),
-    { onNone: () => end, onSome: (d) => PlainDate.PlainDate.make(`${PlainDate.toParts(d).year}-12-31`) }
-  )
+export const yearEnd = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
+  PlainDate.PlainDate.make(`${PlainDate.toParts(today).year}-12-31`)
+
+/** The year after the coming one: past anything Reinis publishes, so its answer says where the calendar ends. */
+export const farOf = (coming: Range): Range => ({
+  from: PlainDate.addDays(coming.to, 1),
+  to: PlainDate.addDays(coming.to, MAX_DAYS)
+})
 
 /**
  * Reinis's events for an address between two dates (inclusive), each day and
@@ -108,20 +112,31 @@ export const calendar = (sessions: Sessions) =>
       }
       return []
     }
+    // Nothing at all in the coming year: no answer about later days can change that.
+    if (!Arr.isReadonlyArrayNonEmpty(year.events)) {
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: NO_DATA })
+    }
     // The parts of the range outside the coming year, one request per piece.
     const before = query.from < today ? piecesOf({ from: query.from, to: Arr.min([query.to, PlainDate.addDays(today, -1)], PlainDate.Order) }) : []
-    // A piece that starts after the end the coming year's answer already gives holds no day that can
-    // be shown (the earliest end wins), so it is not asked for. The Calendar's year runs one day past
-    // the 366 Reinis takes at once: this spares that request whenever Reinis says its calendar ends
-    // within the coming year.
-    const comingEnd = year.publishedThrough
-    const after = Arr.filter(
-      query.to > coming.to ? piecesOf({ from: Arr.max([query.from, PlainDate.addDays(coming.to, 1)], PlainDate.Order), to: query.to }) : [],
-      (piece) => Option.match(comingEnd, { onNone: () => true, onSome: (end) => piece.from <= end })
-    )
+    const pieces = query.to > coming.to
+      ? piecesOf({ from: Arr.max([query.from, PlainDate.addDays(coming.to, 1)], PlainDate.Order), to: query.to })
+      : []
+    const after = Option.match(year.publishedThrough, {
+      // The coming year's answer says where the calendar ends: a piece that starts after it holds no
+      // day that can be shown (the earliest end wins), so it is not asked for. The Calendar's year runs
+      // one day past the 366 Reinis takes at once: this spares that request.
+      onSome: (end) => Arr.filter(pieces, (piece) => piece.from <= end),
+      // It does not: Reinis sends the end only when a range runs past it. The year after the coming one
+      // does, so it is read in place of the first later piece (which it covers), or on its own.
+      onNone: () => {
+        const far = farOf(coming)
+        return [far, ...Arr.filter(pieces, (piece) => piece.from > far.to)]
+      }
+    })
     const others = yield* Effect.forEach([...before, ...after], read)
     const chunks: ReadonlyArray<Chunk> = [year, ...others]
-    const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => lastDecember(year.events, coming.to))
+    // Not even the far year said where the calendar ends: only the year the window starts in is shown.
+    const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => yearEnd(today))
     const published = (event: Event) => event.date <= horizon
     if (!Arr.some(year.events, published)) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: NO_DATA })
