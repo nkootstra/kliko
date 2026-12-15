@@ -12,7 +12,7 @@ import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { collectorsFor, type Deployment, Opzet, Testing } from "../src/index.ts"
 import { dar, firstServed, hvc } from "./helpers.ts"
-import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, windowOf } from "./liveStart.ts"
+import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 
 const d = (s: string) => PlainDate.PlainDate.make(s)
 const muni = firstServed(hvc)
@@ -86,6 +86,21 @@ describe("the live test around a handover's last day", () => {
     assert.strictEqual(judgedThrough(window, d("2026-12-18")), PlainDate.addDays(d("2026-12-18"), 400))
     assert.strictEqual(judgedThrough(window, d("2026-12-31")), PlainDate.addDays(d("2026-12-31"), 400))
     assert.strictEqual(judgedThrough(windowOf(fresh, muni), d("2026-12-31")), PlainDate.addDays(d("2026-12-31"), 400))
+  })
+
+  it("judges a home on the days across the switch when it reads across, else on its own days", () => {
+    const days = (...dates: ReadonlyArray<string>) => dates.map((date) => ({ date: d(date) }))
+    const reach = d("2026-12-17")
+    // The last days hold no collection here: on its own days alone the home has no schedule,
+    // across the switch the next deployment's days count.
+    assert.strictEqual(judgeHome([], Option.none(), reach), "noSchedule")
+    assert.strictEqual(judgeHome([], Option.some(days("2027-01-05")), reach), "nextYear")
+    assert.strictEqual(judgeHome([], Option.some([]), reach), "noSchedule")
+    // Own days only (before the last fortnight): the usual bar.
+    assert.strictEqual(judgeHome(days("2026-12-10"), Option.none(), reach), "thisYearOnly")
+    assert.strictEqual(judgeHome(days("2026-12-29"), Option.none(), reach), "nextYear")
+    // Across, the own days are part of what is read: the verdict never ignores them.
+    assert.strictEqual(judgeHome(days("2026-12-10"), Option.some(days("2026-12-10")), reach), "thisYearOnly")
   })
 
   it.effect("on 31 December a home still judged here has next year's days, the next deployment's", () =>

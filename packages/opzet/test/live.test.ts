@@ -28,7 +28,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
-import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, windowOf } from "./liveStart.ts"
+import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 
 const http = FetchHttpClient.layer
@@ -151,8 +151,7 @@ const classify = (
     const regular = regularOf(pickups)
     // In a handover's last fortnight the judgement reads on across the switch (see `judgedThrough`).
     const through = judgedThrough(window, today)
-    const judged = through > to ? regularOf(yield* calendar.pickups(at, { from, to: through })) : regular
-    if (judged.length === 0) return "noSchedule" satisfies Outcome
+    const across = through > to ? Option.some(regularOf(yield* calendar.pickups(at, { from, to: through }))) : Option.none()
     // The last regular pickup listed here: how far the calendar reaches (a date, never an address).
     if (regular.length > 0) last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // Homes with a regular pickup still this year: a collector that takes over only next year has none.
@@ -162,8 +161,7 @@ const classify = (
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, window)
-    return (Arr.some(judged, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return judgeHome(regular, across, CoreTesting.reach(today, window)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
