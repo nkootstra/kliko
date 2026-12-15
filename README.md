@@ -79,7 +79,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
+Kliko answers for 239 municipalities through 88 collectors on 12 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -98,6 +98,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Apeldoorn | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
 | Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Beek | [RWM](https://rwm.nl) | Opzet |
 | Beekdaelen | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Berg en Dal | [Dar](https://afvalkalender.dar.nl) | Opzet |
@@ -117,6 +118,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Bronckhorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brunssum | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Bunnik | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
@@ -181,7 +183,9 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal |
 | Hulst | [ZRD](https://zrd.nl) | Opzet |
+| IJsselstein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Kaag en Braassem | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Kampen | [Gemeente Kampen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Kapelle | [ZRD](https://zrd.nl) | Opzet |
@@ -215,6 +219,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Montfoort | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Mook en Middelaar | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Nederweert | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Nieuwegein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Nieuwkoop | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Nijmegen | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Noardeast-Fryslân | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
@@ -260,6 +265,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Sliedrecht | [Gemeente Sliedrecht](https://afvalkalender.sliedrecht.nl) | Opzet |
 | Sluis | [ZRD](https://zrd.nl) | Opzet |
 | Smallingerland | [Gemeente Smallingerland](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Soest | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
@@ -310,6 +316,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Zaanstad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |

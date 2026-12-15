@@ -51,3 +51,84 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 ## Admission
 
 Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
+
+## RMN (`rmn`)
+
+**Status: admitted on 16 December 2026**: the six members, and Houten from 1 January 2027 (see "Live admission" below).
+
+### Municipalities
+
+- The six members on rmn.nl's own "Over ons" page: Baarn (0308), Bunnik (0312), IJsselstein (0353), Nieuwegein (0356), Soest (0342) and Zeist (0355).
+- **Houten (0321) from 1 January 2027.** rmn.nl/houten: "Vanaf 1 januari 2027 verzorgt RMN de afvalinzameling in gemeente Houten. Tot en met 31 december 2026 blijft de huidige afvalinzamelaar het afval ophalen". The same page names that collector as PreZero. Kliko does not cover Houten today: it is in no registry, and Opzet's `prezero` deployment does not list it. So it is a plain dated start (`starts`, first day 2027-01-01). Before that day RMN's days are never shown, and PreZero is named, with Houten's own calendar page (`houten.nl/afval/afvalkalender`, which points to MijnAfvalwijzer) as where to look. It was admitted on the condition that BurgerPortaal already lists Houten addresses with 2027 days. It does: 25 of 30 random Houten homes have them (see below).
+
+### Codes
+
+RMN's page on collection at the door (rmn.nl/over-afval/huis-aan-huis-inzameling) lists four kinds of bin: "Papier en karton", "PMD", "GFT" and "Restafval".
+
+| Code | Mapped to | Source |
+| --- | --- | --- |
+| `REST` | residual waste (`GREY`) | "Restafval" on the page above |
+| `GFT` | GFT (`GREEN`) | "GFT" on the page above |
+| `PAPIER` | paper (`PAPER`) | "Papier en karton" on the page above |
+| `PMD` | packaging (`PACKAGES`) | "PMD" on the page above; rmn.nl/baarn-pmd: "PMD staat voor plastic, metaal en drankkartons" |
+| `Grof Groen` | not mapped: "check with your collector" | No RMN page describes the code. RMN's own portal shows its one day a year as "Kerstboom" (the live test compares them as the same day), but no rmn.nl page describes a Christmas-tree collection, and RMN's pruning-wood rounds are by appointment only. |
+
+RMN's portal names the streams "Restafval", "GFT", "Papier & Karton", "PMD" and "Kerstboom" (a four-home probe on 15 December 2026, which printed stream names and counts only).
+
+### Put-out time and empty calendars
+
+- **No put-out rule.** RMN states no time for its bins. "Vóór 07:30" on rmn.nl applies only to pruning wood and bulky waste, both collected by appointment.
+- **Empty calendars stay `Unproven`.** RMN's Houten FAQ says every low-rise home's calendar shows paper days, even without a paper bin, so a home with no days at all is most likely a flat with shared containers. The 15 December survey's flat had none (204). It stays "unavailable", never "no pickups": the admission did not prove the rule above (see below).
+
+### Live admission
+
+Run on 15–16 December 2026 under `locks/burgerportaal`, with `KLIKO_LIVE_SAMPLES=30` and the shared oracle (`test/oracle.ts`), which reads RMN's portal at `p/rmn` without the SDK. These are counts only.
+
+- **Result:** 56 tests passed, 0 failed.
+  - 24 of those 56 were repeats. The live test then ran each neighbour check once per served municipality (7 × 4 = 28 checks), not once per organisation.
+  - The test now runs them once per organisation. Counted that way, the run is 32 passed and 0 failed: 7 random samples, 21 unit strata and 4 neighbour checks.
+- **How homes were compared.** A home counted under "same days" was compared day by day and stream by stream, from today on (for Houten, from 1 January 2027). A home with no days on either side is counted apart.
+
+Random homes, 207 in all:
+
+| Municipality | Homes | With a letter or addition | Next year's days | Only the yearly tree day | Same days as the portal | No days on either side | Not found in Kliko, nor on the portal (plain / unit) | Failed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baarn (0308) | 29 | 4 | 27 | 0 | 27 | 2 | 0 / 0 | 0 |
+| Bunnik (0312) | 30 | 7 | 27 | 0 | 27 | 3 | 0 / 0 | 0 |
+| IJsselstein (0353) | 28 | 1 | 21 | 0 | 21 | 7 | 0 / 0 | 0 |
+| Nieuwegein (0356) | 30 | 8 | 17 | 9 | 26 | 4 | 0 / 0 | 0 |
+| Soest (0342) | 30 | 5 | 25 | 1 | 26 | 4 | 0 / 0 | 0 |
+| Zeist (0355) | 30 | 9 | 30 | 0 | 30 | 0 | 0 / 0 | 0 |
+| Houten (0321) | 30 | 7 | 25 | 5 | 30 | 0 | 0 / 0 | 0 |
+
+Units with a letter, an addition or both, 174 in all (each stratum takes what PDOK has, at most 10):
+
+| Municipality | Letter | Addition | Both | Same days as the portal | No days on either side | Not found in Kliko, nor on the portal | Failed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baarn (0308) | 10 | 2 | 5 | 13 | 4 | 0 | 0 |
+| Bunnik (0312) | 9 | 10 | 10 | 16 | 13 | 0 | 0 |
+| IJsselstein (0353) | 10 | 0 | 10 | 5 | 15 | 0 | 0 |
+| Nieuwegein (0356) | 10 | 10 | 10 | 20 | 10 | 0 | 0 |
+| Soest (0342) | 10 | 6 | 10 | 12 | 14 | 0 | 0 |
+| Zeist (0355) | 10 | 10 | 9 | 21 | 8 | 0 | 0 |
+| Houten (0321) | 10 | 6 | 7 | 23 | 0 | 0 | 0 |
+
+- **Every unit not counted as "same days" had no days on either side.** That is 64 of 174 units and 20 of 207 random homes. Kliko and the portal agree on these: neither lists a day.
+  - Kliko answers such an address as "unavailable" (`emptyCalendar: "Unproven"`), never as "no pickups" and never as "not found".
+  - The share is high among units, from 0 of 23 in Houten to 15 of 20 in IJsselstein. These are most likely flats that use shared containers, though the counts cannot show that.
+- **"Not found".** No sampled address, plain or unit, was "not found" in Kliko: 0 of 381.
+  - No home was answered by another organisation.
+  - No home the portal knows was missed by Kliko.
+  - No home Kliko found was unknown to the portal.
+- **Fewer than 30 random homes in Baarn (29) and IJsselstein (28).** The shared sampler (`LiveSample.randomAddresses`) makes one PDOK draw per home and skips a draw that fails or comes back empty, without an error or a retry. Baarn lost 1 draw that way and IJsselstein 2. No lookup failed: every home drawn was classified. A capped rerun tops these two up to 30 (see "Rerun" below).
+- **Next year.** No sampled home had days this year but none in 2027: `thisYearOnly` is 0 in every row. Houten's homes already have RMN days from 2027, so Houten is admitted with its start on 1 January 2027.
+- **Neighbours.** RMN's API refused all 4 sampled homes in each of Utrecht (0344), De Bilt (0310), Amersfoort (0307) and Lopik (0331).
+- **Codes.** The only unmapped code seen was `Grof Groen`, as expected (the portal's "Kerstboom").
+- **The oracle on RMN's portal.** RMN's portal differs from Utrecht's in two ways. Both are handled in `test/oracle.ts` (#120):
+  - It has no group step.
+  - It refuses a letter or an addition in its address form. The oracle takes the unit from the bare number's unit list instead.
+  - The first 30-home run, made before that change, failed 2 Bunnik and 4 IJsselstein units as "the portal does not know an address Kliko found". The whole admission was rerun after the change.
+
+### Rerun
+
+Pending, after review: 30 unit homes across RMN's municipalities and one Utrecht home, plus random homes to bring Baarn and IJsselstein up to 30. It runs under the lock, after gad.

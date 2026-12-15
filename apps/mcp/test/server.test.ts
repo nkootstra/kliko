@@ -1058,6 +1058,43 @@ describe("MCP server", () => {
         assert.isTrue(past.isError ?? false, "a day before ROVA's first is never answered as no pickups")
       }).pipe(Effect.scoped))
 
+    it.effect("Houten: RMN's days from 1 January, PreZero named for the days before, switched at midnight", () =>
+      Effect.gen(function*() {
+        const houten = { postcode: "0071ZZ", house_number: 1 }
+        // 23:59 on 31 December in Amsterdam: still PreZero's day. BurgerPortaal lists a December day here too; it is never shown.
+        yield* at("2026-12-31T22:59:00Z")
+        const client = yield* connect(yield* serve())
+        const early = yield* call(client, "get_pickups_on_date", { ...houten, date: "2026-12-31" })
+        assert.isTrue(early.isError ?? false, "a day before RMN's first is never answered as no pickups")
+        assert.include(text(early), "RMN (Reinigingsbedrijf Midden Nederland) collects here from 2027-01-01")
+        assert.include(text(early), "Until then PreZero collects: point the user to its calendar at https://www.houten.nl/afval/afvalkalender.")
+        assert.strictEqual(body(yield* call(client, "lookup_address", houten)).address?.collector, "PreZero")
+        const fortnight = body(yield* call(client, "get_upcoming_pickups", { ...houten, days: 14 }))
+        assert.deepStrictEqual(fortnight.pickups?.map((p) => p.date), ["2027-01-05", "2027-01-07", "2027-01-12"])
+        assert.deepStrictEqual(fortnight.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-31..2026-12-31"])
+        // A second after midnight in Amsterdam: RMN answers with its own days, with nothing to announce.
+        yield* at("2026-12-31T23:00:01Z")
+        const after = yield* connect(yield* serve())
+        const next = body(yield* call(after, "get_next_pickup", houten))
+        assert.strictEqual(next.next?.date, "2027-01-05")
+        assert.isUndefined(next.collector_change)
+        assert.isUndefined(next.not_covered)
+        assert.strictEqual(body(yield* call(after, "lookup_address", houten)).address?.collector, "RMN (Reinigingsbedrijf Midden Nederland)")
+        // The day before, now past, is still nobody's in Kliko: never "no pickups", never BurgerPortaal's December day.
+        const past = yield* call(after, "get_pickups_on_date", { ...houten, date: "2026-12-29" })
+        assert.isTrue(past.isError ?? false, "a day before RMN's first is never answered as no pickups")
+      }).pipe(Effect.scoped))
+
+    it.effect("Nieuwegein: RMN answers through BurgerPortaal", () =>
+      Effect.gen(function*() {
+        yield* at("2026-12-20T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const nieuwegein = { postcode: "0070ZZ", house_number: 1 }
+        assert.strictEqual(body(yield* call(client, "lookup_address", nieuwegein)).address?.collector, "RMN (Reinigingsbedrijf Midden Nederland)")
+        const next = body(yield* call(client, "get_next_pickup", nieuwegein))
+        assert.strictEqual(next.next?.date, "2027-01-04")
+      }).pipe(Effect.scoped))
+
     it.effect("Middelburg: the shared host's days through 31 December, Middelburg's own host's from 1 January", () =>
       Effect.gen(function*() {
         const middelburg = { postcode: "0016ZZ", house_number: 1 }

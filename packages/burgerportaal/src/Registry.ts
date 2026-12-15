@@ -82,6 +82,17 @@ export type Registry = typeof Registry.Type
 /** The day the organisation ids were checked against the live API. */
 export const CHECKED = "2026-12-15"
 
+/** The day RMN's municipalities were last proven against the live API. */
+const RMN_VERIFIED = "2026-12-16"
+
+/** RMN's stream codes, each from RMN's own description of its bins (see VERIFICATION.md, "RMN"). */
+const RMN_CODES = {
+  REST: "GREY",
+  GFT: "GREEN",
+  PAPIER: "PAPER",
+  PMD: "PACKAGES"
+} as const
+
 const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`
 
 const attribution = (name: string) =>
@@ -133,12 +144,40 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     organisationId: "452048812597326549",
     website: portal("groningen")
   }),
-  organisation({
+  // RMN: its six member municipalities, and Houten from 1 January 2027 (see VERIFICATION.md, "RMN").
+  {
     id: "rmn",
     name: "RMN (Reinigingsbedrijf Midden Nederland)",
     organisationId: "138204213564933597",
-    website: portal("rmn")
-  }),
+    website: portal("rmn"),
+    verifiedAt: RMN_VERIFIED,
+    served: [
+      { code: "0308", name: "Baarn" },
+      { code: "0312", name: "Bunnik" },
+      { code: "0353", name: "IJsselstein" },
+      { code: "0356", name: "Nieuwegein" },
+      { code: "0342", name: "Soest" },
+      { code: "0355", name: "Zeist" },
+      // From its first day only (`starts` below).
+      { code: "0321", name: "Houten" }
+    ],
+    excluded: [],
+    starts: [{
+      municipality: { code: "0321", name: "Houten" },
+      firstDay: "2027-01-01",
+      // rmn.nl/houten: "Tot en met 31 december 2026 blijft de huidige afvalinzamelaar het afval ophalen" (PreZero,
+      // named on the same page); Houten's own calendar page points to that calendar until then.
+      previous: { collector: "PreZero", website: "https://www.houten.nl/afval/afvalkalender" }
+    }],
+    attribution: attribution("RMN (Reinigingsbedrijf Midden Nederland)"),
+    // rmn.nl/over-afval/huis-aan-huis-inzameling lists RMN's four bins at the door: "Papier en karton", "PMD",
+    // "GFT" and "Restafval" (rmn.nl/baarn-pmd: "PMD staat voor plastic, metaal en drankkartons"). Any other code
+    // (the Christmas tree, `Grof Groen`) is "check with your collector": no RMN page describes it.
+    codes: RMN_CODES,
+    // RMN states no time to put a bin out (only for pruning wood and bulky waste, both by appointment).
+    putOut: {},
+    emptyCalendar: "Unproven" as const
+  },
   organisation({
     id: "gemeente-utrecht",
     name: "Gemeente Utrecht",
