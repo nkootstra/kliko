@@ -42,13 +42,16 @@ export interface Options {
   readonly requestTimeout: Duration.Duration
   /** Applied to transient failures only (network, timeout, 5xx, 408, 429). */
   readonly retry: Schedule.Schedule<unknown, Failure>
+  /** For a whole listing of the addresses under a postcode, every page and retry included. */
+  readonly listingTimeout: Duration.Duration
 }
 
 export const defaults: Options = {
   baseUrl: BASE_URL,
   userAgent: "kliko (+https://github.com/nkootstra/kliko)",
   requestTimeout: Duration.seconds(5),
-  retry: Schedule.exponential("200 millis").pipe(Schedule.jittered, Schedule.upTo({ times: 2 }))
+  retry: Schedule.exponential("200 millis").pipe(Schedule.jittered, Schedule.upTo({ times: 2 })),
+  listingTimeout: Duration.seconds(20)
 }
 
 const Doc = Schema.Struct({
@@ -82,8 +85,20 @@ const AddressResponse = Schema.Struct({
 /** PDOK's page size. */
 const PAGE = 100
 
-/** The most addresses read under one postcode; a postcode with more is refused as unreadable, never cut short. */
-export const MAX_ADDRESSES = 1_000
+/**
+ * The most addresses read under one postcode: 50 pages. A postcode with more
+ * is refused with {@link TOO_MANY}, never cut short.
+ */
+export const MAX_ADDRESSES = 5_000
+
+/** Pages read at once, after the first (which gives the count). */
+const CONCURRENCY = 4
+
+/**
+ * Why a postcode with more than {@link MAX_ADDRESSES} addresses is refused. Not
+ * transient: the count will not shrink if asked again. Never "not found".
+ */
+export const TOO_MANY = "more addresses under this postcode than Kliko reads (over 5,000); asking again will not help, check with your collector"
 
 /** How one attempt failed, before it becomes a `LocatorUnavailable`. Never holds the postcode. */
 export class Failure extends Schema.TaggedError<Failure>()("PdokFailure", {
@@ -124,7 +139,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         Effect.flatMap((response) =>
           response.status < 200 || response.status >= 300
             ? Effect.fail(failure(isTransientStatus(response.status), `HTTP ${response.status}`))
-            // At most 1,000 addresses of a few fields: far below the cap.
+            // One page, at most 100 addresses of a few fields: far below the cap.
             : Upstream.readText("pdok.search", response).pipe(
               Effect.mapError((error) =>
                 Match.valueTags(error, {
@@ -164,11 +179,12 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     return yield* Effect.gen(function*() {
       const first = yield* page(postCode, 0)
       const total = first.response.numFound
-      if (total > MAX_ADDRESSES) return yield* failure(false, "too many addresses under one postcode")
+      if (total > MAX_ADDRESSES) return yield* failure(false, TOO_MANY)
+      // Only the pages the count needs: one request for most postcodes, 50 at most.
       const rest = yield* Effect.forEach(
         Arr.range(1, Math.ceil(total / PAGE) - 1).filter((n) => n * PAGE < total),
         (n) => page(postCode, n * PAGE),
-        { concurrency: 2 }
+        { concurrency: CONCURRENCY }
       )
       const docs = Arr.flatMap([first, ...rest], (body) => body.response.docs)
       // A page that came back short (the register changed between pages) would silently drop addresses.
@@ -182,6 +198,10 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         municipality: doc.gemeentecode
       }))
     }).pipe(
+      Effect.timeoutOrElse({
+        duration: settings.listingTimeout,
+        orElse: () => Effect.fail(failure(true, "the addresses under the postcode took too long to read"))
+      }),
       Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))
     )
   })
