@@ -17,7 +17,7 @@
  * Voorne aan Zee is not listed, not even as left out: Irado only cleans the
  * public space there and collects no household waste (Reinis does), so "Irado collects in
  * Voorne aan Zee" (how a left-out municipality is answered) would be untrue.
- * Kliko answers it as not covered (see `VERIFICATION.md`).
+ * Reinis collects there, and Kliko answers it through `@kliko/reinis`.
  *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
