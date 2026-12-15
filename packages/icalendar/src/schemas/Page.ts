@@ -24,13 +24,19 @@ export class PageProblem extends Schema.TaggedError<PageProblem>()("PageProblem"
   issue: Schema.String
 }) {}
 
-/** An address as the site knows it: postcode and number with its letter. Never an addition. */
+/** An address as the site knows it: postcode, number, letter and addition. */
 export interface Key {
   readonly postCode: string
   readonly houseNumber: string
   /** `""` when the address has none; uppercase. */
   readonly houseLetter: string
+  /** `""` when the address has none; uppercase. Only for a source whose `additions` is `hyphen`. */
+  readonly addition: string
 }
+
+/** The `{house}` part of the paths: number, letter, and `-addition` when there is one (`12A-3`). */
+export const house = (key: Key): string =>
+  `${key.houseNumber}${key.houseLetter}${key.addition === "" ? "" : `-${key.addition}`}`
 
 /** The most text the SDK reads of a result page; Borsele's is about 64 kB. */
 export const MAX_PAGE_BYTES = 512 * 1024
@@ -38,7 +44,7 @@ export const MAX_PAGE_BYTES = 512 * 1024
 const fill = (template: string, key: Key, year: string): string =>
   template
     .replace("{postcode}", key.postCode)
-    .replace("{house}", `${key.houseNumber}${key.houseLetter}`)
+    .replace("{house}", house(key))
     .replace("{year}", year)
 
 /** The result page's path for an address. */

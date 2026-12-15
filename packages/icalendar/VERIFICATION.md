@@ -1,6 +1,6 @@
 # Verification
 
-How each municipality in `src/Registry.ts` was proven or left out, as counts only. Nothing here records an address, an address id (`postcode:number:letter`), a result page, calendar file or PDF URL, a PDF title or a response, and neither does anything else in the repository. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or from feasibility probes that printed counts only. All of it is from 14 December 2026, when Borsele's 2027 calendar was already published.
+How each municipality in `src/Registry.ts` was proven or left out, as counts only. Nothing here records an address, an address id (`postcode:number:letter:addition`), a result page, calendar file or PDF URL, a PDF title or a response, and neither does anything else in the repository. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or from feasibility probes that printed counts only. All of it is from 14 December 2026, when Borsele's 2027 calendar was already published.
 
 ## Permission and terms: PERMITTED_WITH_CONDITIONS (the owner's decision)
 
@@ -21,10 +21,10 @@ Kliko asks only about the address a person asked about, behind its encrypted cac
 - **Borsele (0654): the Gemeente Borsele**, which publishes its own calendar.
   - Before this package, Kliko listed Borsele as excluded under ZRD in Opzet: ZRD's API knows the addresses but has no calendar for them. That exclusion is removed here.
   - No other collector in Kliko serves Borsele. The production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
-- **Goes (0664)**: left out.
-  - Its site (`afvalkalender.goes.nl`) runs the same software and offered 2026 files (one sampled home: 65 events, including "Kerstboom").
-  - In the morning, the 2027 file URL answered 302 to the home page, and the result page linked 2026 only. By the afternoon, Goes had published 2027: 3 of 3 random plain homes linked 2026 and 2027, and each 2027 file held 65 events, all in 2027. Kliko does not read Goes's calendar site.
-  - Its Opzet/ZRD exclusion stays, so Goes appears in both left-out lists, and people asking about Goes are told ZRD's reason (the first collector that excludes a municipality answers for it).
+- **Goes (0664): the Gemeente Goes**, which publishes its own calendar on the same software (`afvalkalender.goes.nl`).
+  - Goes published its 2027 files on 14 December 2026 (in the morning the 2027 file answered 302 to the home page; by the afternoon 3 of 3 random plain homes linked 2026 and 2027, each 2027 file holding 65 events, all in 2027).
+  - Before this, Kliko listed Goes as excluded under ZRD in Opzet (ZRD's API has no calendar for it). That exclusion is removed, as is the nightly "due" check that waited for Goes's 2027 files.
+  - Served under the same conditions as Borsele, the owner's decision (14 December 2026): see "Goes" below.
 - **Edam-Volendam (0385)**: left out.
   - Its download (`/trash-calendar/download/{postcode}/{number}/{letter}?year=`) ignores `year`: asked for 2027, it returned the same bytes as for 2026, only the rest of December 2026 (one home: 10 events).
   - Its own page says: "LET OP! De kalender voor 2027 wordt op 1 januari weergegeven."
@@ -121,4 +121,66 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 - **A home linked to next year only** (1 of 15 probed, probably a new address) shows next year's days and nothing before them.
 - **Additions are never answered.** Borsele's calendar knows numbers and letters only.
 - **A home without next year's file** (about 1 in 150; see the main run) shows this year's days only. The live test allows at most 1 in 30, the owner's decision.
-- **Two lists for Goes.** Goes appears as left out under both ZRD (Opzet) and here, each with its own reason.
+- **Goes: a plain address Goes does not know** (about 1 in 20 register addresses) is "not found", checked in the live test against Goes's own page for that unit.
+- **Goes: a shared GFT container** ("GFT Verzamelcontainer") is shown under its own name as "check with your collector".
+- **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, 0 of 88 in another) makes the answer for that address an error ("unavailable"), never "no pickups". How to treat it is with the owner.
+
+## Goes
+
+### Permission and terms: PERMITTED_WITH_CONDITIONS (the owner's decision, 14 December 2026)
+
+| Question | Finding |
+| --- | --- |
+| Is the calendar public? | Yes. `afvalkalender.goes.nl` shows it for a postcode and house number, with no login. Goes's own page (`goes.nl/ophaaldagen-afval-en-ledigingen-digid`) sends residents there. |
+| Key, login, cookie or CAPTCHA? | No. The result page and the calendar files answer plain GETs. |
+| Terms of use? | The proclaimer (`www.goes.nl/cookies-en-proclaimer`), verbatim: "Alle informatie inclusief beeldmateriaal behoort auteursrechtelijk toe aan de gemeente Goes. U kunt de informatie voor persoonlijk (niet commercieel) gebruik overnemen. Wij vragen u het materiaal niet te veranderen en bij verspreiding de bron te vermelden. Voor commercieel gebruik van materiaal van deze website vragen wij u contact met ons op te nemen." |
+| `robots.txt`? | Only a sitemap line. Nothing is disallowed. |
+| Classification | **PERMITTED_WITH_CONDITIONS**, as for Borsele: non-commercial, every answer credits the Gemeente Goes (the collector's `attribution`), days and names as Goes publishes them. |
+
+### Feasibility probes (random addresses, counts only)
+
+| Asked | Result |
+| --- | --- |
+| Units with an addition | 15 random: 9 known as `12-3` (number, letter, hyphen, addition), 6 redirected to `/?errorGarbageAddress=true` (2 of those also had a letter). For 8 of the 9 known, Goes did not know the bare number. |
+| Units with a letter | 4 random: 3 known as `12A`, 1 unknown |
+| The fake postcode `0000ZZ`, an unknown unit | 302 to `/?errorGarbageAddress=true` |
+| A year Goes had not published yet (2027, the morning of 14 December), or an unknown address's file | 302 to the home page, never an empty calendar |
+| A past year (2025) for a real home | 200, 64 events: past years are kept |
+| Names in the files | "Grijze container", "Groene container", "Papierinzameling", "Kerstboom" (one day in January, on a GFT day); some flats "GFT Verzamelcontainer" |
+| Homes with a waste pass | A 200 page with files for each year that list no days ("Als u een afvalpas heeft, ziet u deze informatie niet") |
+
+### The rule
+
+A Goes address is answered only if:
+
+- PDOK's register lists exactly that unit, with the same number, letter and addition;
+- Goes's result page for exactly that unit (`/{postcode}-{number}{letter}[-{addition}].html`) answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
+- only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error.
+
+`test/client.test.ts` covers each of these; breaking each once failed its tests (ignoring the redirect's marker: 1; refusing additions at Goes too: 1; dropping the addition from the path: 4; asking the bare number instead: 1).
+
+### How it was checked
+
+The same oracle as Borsele's: Goes's printable calendar, the per-year PDF its result page offers, read without the SDK, with icons named by picture from the result page's next days. Where Goes differs:
+
+- The result page lists a full year ahead per stream without years. The oracle rolls the year forward when a month goes back.
+- A moved collection is shown on the page as the old date struck out and the new date added. The PDF draws a marker on the old day. The oracle counts the new day and skips a picture whose days are all struck-out days on the page.
+- The page notes the Christmas-tree day inside a GFT line. The oracle counts it as its own stream.
+- Every "not found" is checked against Goes's own page for the exact unit; if the page knows it, the run fails.
+
+### Put-out rules
+
+Goes (`goes.nl/ophaaldagen-afval-en-ledigingen-digid`, 14 December 2026): "U mag uw container op zijn vroegst de avond voor de dag van lediging aanbieden, vanaf 22.00 uur. De container moet uiterlijk om 07.00 uur 's ochtends op de aanbiedplaats staan."
+
+Kliko records this as `EveningBefore` with the earliest time 22:00 for the grey, green and paper containers. The Christmas tree and the shared GFT container have no rule.
+
+### Waste types
+
+| Name in the file | Type |
+| --- | --- |
+| Groene container | GREEN |
+| Grijze container | GREY |
+| Papierinzameling | PAPER |
+| Kerstboom | TREE |
+| GFT Verzamelcontainer | not mapped: shown under its own name as "check with your collector" (a shared container residents never put out) |
+

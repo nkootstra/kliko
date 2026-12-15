@@ -83,12 +83,12 @@ const sdks: ReadonlyArray<Sdk> = [
   ),
   text(
     "icalendar",
-    /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?)$/,
-    ["postCode", "houseNumber", "houseLetter"],
+    /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?):([A-Z0-9]{0,6})$/,
+    ["postCode", "houseNumber", "houseLetter", "addition"],
     ICalendar.keyFromId,
     ICalendar.idOf,
     "not an iCalendar address id",
-    (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2) })
+    (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2), addition: at(p, 3) })
   ),
   text(
     "circulus",

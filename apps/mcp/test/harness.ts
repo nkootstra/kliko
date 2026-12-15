@@ -295,13 +295,16 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
 ]
 
 /**
- * The in-memory Borsele calendar site: a home at `0040ZZ 1` with 2026 and
- * 2027 published. `0040ZZ` holds Teststraat, Testdorp in the national
- * register, which the SDK checks every address against.
+ * The in-memory Borsele and Goes calendar sites: at Borsele a home at
+ * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2`, each with 2026
+ * and 2027 published. Both postcodes hold Teststraat, Testdorp in the
+ * national register, which the SDK checks every address against.
  */
+const goesYears = { "2026": ICalendarTesting.goesYearOf(2026), "2027": ICalendarTesting.goesYearOf(2027) }
 export const icalendarSite: ICalendarTesting.FakeSite = {
   homes: { "0040ZZ/1": ICalendarTesting.published(2026, 2027) },
-  register: { "0040ZZ": Testing.testAddresses }
+  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A-2": goesYears },
+  register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses }
 }
 
 /**
@@ -322,7 +325,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
- * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (left out).
+ * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],

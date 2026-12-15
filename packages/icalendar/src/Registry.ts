@@ -11,12 +11,13 @@
  * is never asked about an address.
  *
  * `source` is a Sitebox calendar site (CARE Internet Services' CMS, which
- * Borsele runs at `afvalkalender.borsele.nl`): a result page per address
+ * Borsele runs at `afvalkalender.borsele.nl` and Goes at `afvalkalender.goes.nl`): a result page per address
  * (`pagePath`) that links one calendar file per published year (`icsPath`).
  * The page is what says the address is known and which years are
  * published; the file never does (see `operations/findAddresses.ts`). In the
  * paths, `{postcode}` is `0000ZZ`, `{house}` the number and letter (`12A`),
- * `{year}` four digits.
+ * `{year}` four digits. A site that takes additions writes them after a
+ * hyphen (`12A-3`).
  *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
@@ -53,7 +54,12 @@ export const Sitebox = Schema.Struct({
     pathname: Schema.NonEmptyString,
     param: Schema.NonEmptyString,
     value: Schema.NonEmptyString
-  })
+  }),
+  /**
+   * How the site takes an addition: `refused` (its form takes a number and letter only, so an
+   * address with one is "not found" without asking), or `hyphen` (`{house}` is `12A-3`).
+   */
+  additions: Schema.Literals(["refused", "hyphen"])
 })
 export interface Sitebox extends Schema.Schema.Type<typeof Sitebox> {}
 
@@ -99,6 +105,15 @@ const credit = (municipality: string, host: string) =>
 const BORSELE = "Zet uw container altijd uiterlijk om 07.30 uur buiten!"
 const sameDay = (instruction: string) => ({ from: "SameDay" as const, instruction })
 
+/**
+ * Goes's put-out rule, for every container (goes.nl/ophaaldagen-afval-en-ledigingen-digid, 2026-12-14):
+ * the evening before from 22.00 at the earliest, out by 07.00. Its containers are grey (residual
+ * waste), green (GFT) and blue (paper) (goes.nl/rolcontainers). The Christmas tree has no rule.
+ */
+const GOES = "U mag uw container op zijn vroegst de avond voor de dag van lediging aanbieden, vanaf 22.00 uur. " +
+  "De container moet uiterlijk om 07.00 uur 's ochtends op de aanbiedplaats staan."
+const goesRule = { from: "EveningBefore" as const, instruction: GOES, earliest: "22:00" }
+
 const raw = [
   {
     id: "borsele",
@@ -114,7 +129,8 @@ const raw = [
       pagePath: "/afval/afvalkalender/{postcode}/{house}",
       icsPath: "/afval/afvalkalender/{year}/{postcode}-{house}.ics",
       // Observed 2026-12-14: `Location: /afval/afvalkalender/0000ZZ/1?module=GemeenteGarbage&command=Default`.
-      unknown: { pathname: "{page}", param: "command", value: "Default" }
+      unknown: { pathname: "{page}", param: "command", value: "Default" },
+      additions: "refused"
     },
     labels: {
       // The result page: "Groene Container", "GFT-afval".
@@ -140,16 +156,39 @@ const raw = [
     name: "Gemeente Goes",
     website: "https://afvalkalender.goes.nl",
     verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
-      municipality: m("0664", "Goes"),
-      reason: "Kliko does not read Goes's calendar site. See https://afvalkalender.goes.nl."
-    }],
+    served: [m("0664", "Goes")],
+    excluded: [],
     attribution: credit("Goes", "afvalkalender.goes.nl"),
-    source: null,
-    labels: {},
-    putOut: {},
-    sources: ["https://afvalkalender.goes.nl", "https://www.goes.nl/cookies-en-proclaimer"]
+    source: {
+      platform: "Sitebox",
+      host: "https://afvalkalender.goes.nl",
+      pagePath: "/{postcode}-{house}.html",
+      icsPath: "/{year}/{postcode}-{house}.ics",
+      // Observed 2026-12-14: `Location: /?errorGarbageAddress=true`.
+      unknown: { pathname: "/", param: "errorGarbageAddress", value: "true" },
+      additions: "hyphen"
+    },
+    labels: {
+      // The result page: "Groene container", "GFT-afval".
+      "groene container": "GREEN",
+      // The result page: "Grijze container", "Restafval".
+      "grijze container": "GREY",
+      // The result page: "Papierinzameling" (the blue container, goes.nl/rolcontainers).
+      "papierinzameling": "PAPER",
+      // The result page, on a GFT day: "U kunt op deze dag ook uw kerstboom aanbieden."
+      "kerstboom": "TREE"
+    },
+    putOut: {
+      "groene container": goesRule,
+      "grijze container": goesRule,
+      "papierinzameling": goesRule
+    },
+    sources: [
+      "https://afvalkalender.goes.nl",
+      "https://www.goes.nl/ophaaldagen-afval-en-ledigingen-digid",
+      "https://www.goes.nl/rolcontainers",
+      "https://www.goes.nl/cookies-en-proclaimer"
+    ]
   },
   {
     id: "edamvolendam",

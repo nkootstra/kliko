@@ -10,22 +10,26 @@
  * Before that, the national register (the BAG, through the
  * `AddressRegister`, asked by postcode alone) must list exactly the unit
  * asked for: the same number, letter and addition, none dropped or added. It
- * also gives the street and town, which the result page does not name. An
- * address with an addition is "not found" without asking anyone: the site's
- * form takes a number and letter only, and refused every addition tried
- * (December 2026; the owner's decision, see `VERIFICATION.md`).
+ * also gives the street and town, which the result page does not name.
+ *
+ * Additions follow the source. Borsele's form takes a number and letter
+ * only and refused every addition tried, so there an address with one is
+ * "not found" without asking anyone (the owner's decision, see
+ * `VERIFICATION.md`). Goes's site knows units by `12A-3`, and its result
+ * page decides as for any other address.
  */
 import { Address, AddressKey, AddressRegister, type AddressNotFound, Collector, type InvalidParameters, type LocatorUnavailable } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { UpstreamError } from "../errors.ts"
+import type { Sitebox } from "../Registry.ts"
 import type { Key } from "../schemas/Page.ts"
 import type { Requester } from "./request.ts"
 
-/** An address id: postcode, number and letter, `0000ZZ:4:A`. The SDK builds them and accepts only those. */
+/** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
 const Id = AddressKey.make(
-  ["postCode", "houseNumber", "houseLetter"],
-  { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/ },
+  ["postCode", "houseNumber", "houseLetter", "addition"],
+  { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/, addition: /[A-Z0-9]{0,6}/ },
   "not an iCalendar address id"
 )
 
@@ -37,15 +41,15 @@ export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => 
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
 
 /** The address the query names, if the register lists exactly that unit and the municipality's result page knows it. */
-export const findAddresses = (request: Requester, register: AddressRegister.Interface) =>
+export const findAddresses = (source: Sitebox, request: Requester, register: AddressRegister.Interface) =>
   Effect.fn("ICalendar.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
-    if (query.addition !== undefined) return yield* Collector.notFoundFor(query)
+    if (query.addition !== undefined && source.additions === "refused") return yield* Collector.notFoundFor(query)
     const listed = yield* register.addresses(query.postCode)
     const found = yield* Option.match(AddressRegister.exactMatch(listed, query), {
       onNone: () => Effect.fail(Collector.notFoundFor(query)),
       onSome: Effect.succeed
     })
-    const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter }
+    const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter, addition: found.addition }
     const page = yield* request.page("address", key)
     if (!page.known) return yield* Collector.notFoundFor(query)
     return {
@@ -53,7 +57,7 @@ export const findAddresses = (request: Requester, register: AddressRegister.Inte
       street: found.street,
       houseNumber: found.houseNumber,
       houseLetter: found.houseLetter === "" ? null : found.houseLetter,
-      addition: null,
+      addition: found.addition === "" ? null : found.addition,
       postCode: query.postCode,
       city: found.city
     }

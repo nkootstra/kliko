@@ -19,9 +19,10 @@ const byString = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
 const summary = Schema.Literals(["Groene container", "grijze container", "PAPIERINZAMELING", "Kerstboom", "Snoeiafval"])
 
 describe("address ids", () => {
-  it.effect.prop("every query without an addition has an id the SDK accepts back", { query: Address.AddressQuery }, ({ query }) =>
+  it.effect.prop("every address has an id the SDK accepts back", { query: Address.AddressQuery }, ({ query }) =>
     Effect.gen(function*() {
-      const key = { postCode: query.postCode, houseNumber: query.houseNumber, houseLetter: query.houseLetter ?? "" }
+      const addition = /^[A-Z0-9]{1,6}$/.test(query.addition ?? "") ? query.addition ?? "" : ""
+      const key = { postCode: query.postCode, houseNumber: query.houseNumber, houseLetter: query.houseLetter ?? "", addition }
       assert.deepStrictEqual(yield* keyFromId(idOf(key)), key)
     }))
 })

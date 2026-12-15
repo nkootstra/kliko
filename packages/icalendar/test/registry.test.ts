@@ -16,8 +16,8 @@ const served = Arr.flatMap(Registry.entries, (e) => Arr.map(e.served, (m) => m.c
 const entry = (id: string) => Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === id))
 
 describe("registry", () => {
-  it("serves Borsele alone, lists each collector id once, and never serves what it excludes", () => {
-    assert.deepStrictEqual(served, ["0654"])
+  it("serves Borsele and Goes, lists each collector id once, and never serves what it excludes", () => {
+    assert.deepStrictEqual(served, ["0654", "0664"])
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
     const excluded = Arr.flatMap(Registry.entries, (e) => Arr.map(e.excluded, (x) => x.municipality.code))
@@ -29,7 +29,7 @@ describe("registry", () => {
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length, e.excluded.length]),
       [
         ["iCalendar", "Gemeente Borsele", 1, 0],
-        ["iCalendar", "Gemeente Goes", 0, 1],
+        ["iCalendar", "Gemeente Goes", 1, 0],
         ["iCalendar", "Gemeente Edam-Volendam", 0, 1]
       ]
     )
@@ -53,6 +53,24 @@ describe("registry", () => {
     )
   })
 
+  it("quotes Goes's own rule: the evening before from 22.00, for its three containers, none for the Christmas tree", () => {
+    const goes = entry("goes")
+    assert.deepStrictEqual(Record.keys(goes.putOut), ["groene container", "grijze container", "papierinzameling"])
+    for (const rule of Record.values(goes.putOut)) {
+      assert.deepStrictEqual([rule.from, rule.earliest], ["EveningBefore", "22:00"])
+      assert.include(rule.instruction, "op zijn vroegst de avond voor de dag van lediging aanbieden, vanaf 22.00 uur")
+    }
+    assert.strictEqual(goes.labels["kerstboom"], "TREE")
+  })
+
+  it("records an earliest time only where the municipality's own text states it", () => {
+    for (const e of Registry.entries) {
+      for (const rule of Record.values(e.putOut)) {
+        if (rule.earliest !== undefined) assert.include(rule.instruction, rule.earliest.replace(":", "."), e.id)
+      }
+    }
+  })
+
   it("credits the municipality on every entry", () => {
     for (const e of Registry.entries) assert.include(e.attribution, e.name)
   })
@@ -60,7 +78,7 @@ describe("registry", () => {
 
 describe("Borsele's paths", () => {
   const source = Option.getOrThrow(Option.fromNullishOr(entry("borsele").source))
-  const key = { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A" }
+  const key = { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "" }
 
   it("build the page and file URLs the site's own links use", () => {
     assert.strictEqual(Page.pagePath(source, key), "/afval/afvalkalender/0000ZZ/12A")
@@ -80,5 +98,22 @@ describe("Borsele's paths", () => {
       assert.deepStrictEqual(yield* Page.publishedYears(source, key, html), [2026, 2027])
       const problem = yield* Effect.flip(Page.publishedYears(source, key, "<html></html>"))
       assert.deepStrictEqual([problem._tag, problem.issue], ["PageProblem", "the result page links no calendar file for the address"])
+    }))
+})
+
+describe("Goes's paths", () => {
+  const source = Option.getOrThrow(Option.fromNullishOr(entry("goes").source))
+
+  it("build the page and file URLs the site's own links use, an addition after a hyphen", () => {
+    assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "" }), "/0000ZZ-12A.html")
+    assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "", addition: "3" }), "/0000ZZ-12-3.html")
+    assert.strictEqual(Page.icsPath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "3" }, 2027), "/2027/0000ZZ-12A-3.ics")
+  })
+
+  it.effect("read exactly this unit's links: the bare number's or another unit's don't count", () =>
+    Effect.gen(function*() {
+      const key = { postCode: "0000ZZ", houseNumber: "12", houseLetter: "", addition: "3" }
+      const html = [`<a href="/2026/0000ZZ-12.ics">`, `<a href="/2027/0000ZZ-12-3.ics">`, `<a href="/2028/0000ZZ-12-31.ics">`].join("\n")
+      assert.deepStrictEqual(yield* Page.publishedYears(source, key, html), [2027])
     }))
 })

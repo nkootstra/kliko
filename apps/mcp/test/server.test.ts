@@ -934,8 +934,30 @@ describe("MCP server", () => {
       // An addition is never answered with the bare number's calendar; a number the register lacks is not found.
       assert.isTrue((yield* call(client, "lookup_address", { ...address, addition: "2" })).isError)
       assert.isTrue((yield* call(client, "lookup_address", { postcode: "0040ZZ", house_number: 9 })).isError)
-      const goes = yield* call(client, "get_next_pickup", { postcode: "0041ZZ", house_number: 1 })
-      assert.include(text(goes), "Kliko does not answer for it")
+    }).pipe(Effect.scoped))
+
+  it.effect("answers for a Goes home, an addition included, credits the Gemeente Goes, and puts the bin out from 22.00 the evening before", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z") // Sunday 19:00 in Goes; the green container goes Monday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0041ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { collector: string; source?: string }
+      }).address
+      assert.strictEqual(found.collector, "Gemeente Goes")
+      assert.include(found.source ?? "", "Gemeente Goes")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string; put_out_from?: string; not_before_now?: boolean }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tonight[0]?.put_out ?? "", "vanaf 22.00 uur")
+      assert.strictEqual(bins.put_out_tonight[0]?.not_before_now, true)
+      // Goes knows units by their addition: 4A-2 is answered as itself, and 2A (unknown to Goes) is not found.
+      const unit = ((yield* call(client, "lookup_address", { postcode: "0041ZZ", house_number: 4, house_letter: "A", addition: "2" })).structuredContent as {
+        address: { addition: string | null }
+      }).address
+      assert.strictEqual(unit.addition, "2")
+      assert.isTrue((yield* call(client, "lookup_address", { postcode: "0041ZZ", house_number: 2, house_letter: "A" })).isError)
     }).pipe(Effect.scoped))
 
   it.effect("puts the bin out the evening before a ROVA collection", () =>
