@@ -23,6 +23,7 @@ import * as Tracer from "effect/Tracer"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
 import {
   Calendar,
+  CallEvents,
   Collector,
   CollectorUnavailable,
   Locator,
@@ -811,6 +812,25 @@ describe("ResponseCache across concurrent requests", () => {
       const answers = yield* together(Arr.makeBy(10, () => upcomingAt(1)))
       assert.isTrue(Arr.isReadonlyArrayNonEmpty(answers[0]!.pickups))
       assert.deepStrictEqual(Arr.map(answers, (answer) => answer.pickups), Arr.makeBy(10, () => answers[0]!.pickups))
+      assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 1, schedules: 1 }, writes: 3 })
+    }).pipe(Effect.scoped))
+
+  it.effect("every request that shared a fetch logs it as its own miss, not only the leader's request", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { counts, together } = yield* setup()
+      const logged = yield* Ref.make<ReadonlyArray<ReadonlyArray<CallEvents.Event>>>([])
+      yield* together(Arr.makeBy(3, () =>
+        CallEvents.collect(upcomingAt(1), (events) => Ref.update(logged, (all) => [...all, events]))))
+      const calls = yield* Ref.get(logged)
+      assert.strictEqual(calls.length, 3)
+      Arr.forEach(calls, (events) => {
+        // Each lookup once per request. The postcode was held on the latch for all three, so each shared it: a miss.
+        assert.deepStrictEqual(Arr.map(events, (e) => e.kind), ["municipality", "address", "schedule"])
+        assert.deepStrictEqual(events[0], { source: "fake-register", kind: "municipality", outcome: "miss" })
+        // A later step a request reaches after the shared fetch's write landed is read from the store: a hit.
+        Arr.forEach(events, (e) => assert.include(["miss", "hit"], e.outcome))
+      })
       assert.deepStrictEqual(yield* counts, { register: 1, upstream: { findAddresses: 1, schedules: 1 }, writes: 3 })
     }).pipe(Effect.scoped))
 
