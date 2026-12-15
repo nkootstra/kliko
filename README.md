@@ -79,7 +79,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 229 municipalities through 85 collectors on 11 platforms (Ximmio: 11, Opzet: 28, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
+Kliko answers for 230 municipalities through 86 collectors on 11 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -289,6 +289,7 @@ Kliko answers for 229 municipalities through 85 collectors on 11 platforms (Ximm
 | Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
 | Voorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Vught | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | Opzet |
 | Waalwijk | [Gemeente Waalwijk](https://www.waalwijk.nl/afvalwijzer) | MijnAfvalwijzer |
 | Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
@@ -341,7 +342,6 @@ Left out, though the collector uses the same system:
 | Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
-| Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | The municipality of Waalre has not published its 2027 calendar in its API yet (checked 2026-12-12). See https://afvalkalender.waalre.nl. |
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
 | Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
@@ -752,7 +752,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Eleven platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst, Waalre and others; see [Coverage](#coverage)).
+- **Eleven platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.

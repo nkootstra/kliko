@@ -97,9 +97,6 @@ const VERIFIED = "2026-12-12"
 
 const m = (code: string, name: string) => ({ code, name })
 
-const notPublished = (name: string, website: string) =>
-  `${name} has not published its 2027 calendar in its API yet (checked ${VERIFIED}). See ${website}.`
-
 const partlyPublished = (name: string, municipality: string, website: string) =>
   `${name} has published the 2027 ${municipality} calendar for only some addresses in its API (checked ${VERIFIED}). See ${website}.`
 
@@ -416,11 +413,11 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "waalre",
     name: "Gemeente Waalre",
     host: "https://afvalkalender.waalre.nl",
-    served: [],
-    excluded: [{
-      municipality: m("0866", "Waalre"),
-      reason: notPublished("The municipality of Waalre", "https://afvalkalender.waalre.nl")
-    }]
+    served: [m("0866", "Waalre")],
+    // Each stream's own text, checked 2026-12-15: the GRIP wagon is "een mobiele milieustraat" parked at set
+    // places where residents bring small bulky waste, and chemical waste goes to the chemokar at central
+    // collection points ("centrale inleverlocaties"); both are brought, not put out.
+    icons: { "grip": "MOBILE_DROP_OFF", "kca": "MOBILE_DROP_OFF" }
   }),
   own({
     id: "mijnafvalzaken",
