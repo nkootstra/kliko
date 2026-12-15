@@ -76,9 +76,15 @@ const problem = (operation: string) => (e: WireProblem) => new UpstreamDecodeErr
 const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
   Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
 
+const Body = Schema.fromJsonString(
+  Schema.Tuple([Schema.Struct({ postcode: Schema.String, huisnummer: Schema.String, toev: Schema.optionalKey(Schema.String) })])
+)
+
 /** The form's body, as Reinis's own page sends it: one argument, the addition only when there is one. */
-export const bodyOf = (key: Key): string =>
-  JSON.stringify([{ postcode: key.postCode, huisnummer: key.houseNumber, ...(key.suffix === "" ? {} : { toev: key.suffix }) }])
+export const bodyOf = (key: Key): Effect.Effect<string, UpstreamDecodeError> =>
+  Schema.encodeEffect(Body)([
+    { postcode: key.postCode, huisnummer: key.houseNumber, ...(key.suffix === "" ? {} : { toev: key.suffix }) }
+  ]).pipe(Effect.mapError(() => new UpstreamDecodeError({ operation: "choose", issue: "the address form could not be written" })))
 
 /**
  * Reinis's refusals that are an outage, as the HTTP status they stand for, so they are retried and
@@ -133,20 +139,21 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
     const http = base.pipe(HttpClient.withCookiesRef(jar))
     return {
       choose: (key) =>
-        run(
-          "choose",
-          http.execute(
-            HttpClientRequest.post("/postcode").pipe(
-              HttpClientRequest.setHeaders({ "Next-Action": ACTION_ID, Accept: "text/x-component" }),
-              HttpClientRequest.bodyText(bodyOf(key), "text/plain;charset=UTF-8")
-            )
-          ),
-          (response) =>
-            // A changed form: the site no longer has the action. Never "not found".
-            response.status === 409 && response.headers[ACTION_NOT_FOUND_HEADER] !== undefined
-              ? Effect.fail(new UpstreamDecodeError({ operation: "choose", issue: "the site no longer has the address form's action" }))
-              : readChoice(response)
-        ),
+        Effect.flatMap(bodyOf(key), (body) =>
+          run(
+            "choose",
+            http.execute(
+              HttpClientRequest.post("/postcode").pipe(
+                HttpClientRequest.setHeaders({ "Next-Action": ACTION_ID, Accept: "text/x-component" }),
+                HttpClientRequest.bodyText(body, "text/plain;charset=UTF-8")
+              )
+            ),
+            (response) =>
+              // A changed form: the site no longer has the action. Never "not found".
+              response.status === 409 && response.headers[ACTION_NOT_FOUND_HEADER] !== undefined
+                ? Effect.fail(new UpstreamDecodeError({ operation: "choose", issue: "the site no longer has the address form's action" }))
+                : readChoice(response)
+          )),
       calendar: (addressId, range) =>
         run(
           "calendar",
