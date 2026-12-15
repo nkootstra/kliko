@@ -2,8 +2,9 @@
  * How the live test checks a deployment whose first day in a municipality is
  * still ahead. Kept apart from `live.test.ts` so it runs offline too.
  */
-import { Collector, type Municipality, type PlainDate, Testing as CoreTesting } from "@kliko/core"
+import { Collector, type Municipality, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
 import type { Deployment } from "../src/index.ts"
 
 /** The deployment's own window in a municipality, from the registry. */
@@ -32,3 +33,25 @@ export const deploymentsFor = (
   today: PlainDate.PlainDate
 ): Arr.NonEmptyReadonlyArray<Deployment.Deployment> =>
   aloneBeforeStart(deployments, deployment, municipality, today) ? [deployment] : deployments
+
+/**
+ * The deployment's last day in the municipality, once it has passed: the Calendar routes the
+ * municipality elsewhere now, so sampling it here proves nothing. The case is due instead: drop
+ * the municipality from `served` and its handover.
+ */
+export const handedOver = (window: Collector.Window, today: PlainDate.PlainDate): Option.Option<PlainDate.PlainDate> =>
+  Option.filter(window.lastDay, (last) => last < today)
+
+/**
+ * How far a home's days are read to judge whether its calendar runs ahead. Through the last day
+ * (fidelity is checked against this deployment's own days there), except in its last fortnight:
+ * the days left are then too few to hold a collection for every home, so the judgement reads on
+ * across the switch, the next collector's days included, as Kliko shows them.
+ */
+export const judgedThrough = (window: Collector.Window, today: PlainDate.PlainDate): PlainDate.PlainDate => {
+  const far = PlainDate.addDays(today, 400)
+  return Option.match(window.lastDay, {
+    onNone: () => far,
+    onSome: (last) => (PlainDate.addDays(last, -14) < today ? far : last < far ? last : far)
+  })
+}
