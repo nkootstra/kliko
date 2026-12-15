@@ -18,18 +18,22 @@
  * - `send`, the request pipeline (transport failures typed, a timeout per
  *   attempt, a debug log per failed attempt, transient failures retried, an
  *   optional span), with `makePolicy`, `makeRetry`, `clientConfig` and
- *   `toUnavailable` around it.
+ *   `toUnavailable` around it;
+ * - `keepAnswers`, which keeps an answer for a moment so an SDK that asks the
+ *   same thing twice (a lookup, then the calendar at the same URL) asks once.
  *
  * What an answer means (which statuses are answers, how "unknown address"
  * looks) stays in each SDK: upstreams differ there, and it is what their
  * tests pin.
  */
 import * as Arr from "effect/Array"
+import * as Cache from "effect/Cache"
 import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Headers from "effect/http/Headers"
@@ -459,3 +463,50 @@ export const toUnavailable = (
       UpstreamDecodeError: (e) => `${e.operation}: ${unreadable}`
     })
   })
+
+/** How long {@link keepAnswers} keeps an answer by default: long enough for a lookup and the calendar that follows it. */
+export const ANSWER_TTL: Duration.Duration = Duration.seconds(30)
+
+/** Answers an SDK asked for a moment ago, and the way to ask for one. */
+export interface KeptAnswers<K, A, E> {
+  /** The answer kept for `key` in the last `ttl`; otherwise asked now (and kept if it succeeds). */
+  readonly get: (key: K) => Effect.Effect<A, E>
+  /** Keeps an answer the SDK got another way (its lookup's), for the call that follows. */
+  readonly keep: (key: K, answer: A) => Effect.Effect<void>
+}
+
+/**
+ * Keeps an SDK's answers for a moment, so asking the same thing twice in a row
+ * (a lookup, then the calendar at the same URL) costs one request.
+ *
+ * - Only answers are kept, never a failure: the next call asks again.
+ * - An answer is kept for `ttl` ({@link ANSWER_TTL} by default), in this
+ *   isolate's memory, never in a store; at most `capacity` at once, the least
+ *   recently used dropped first.
+ * - `key` names what was asked, and must compare by value (`Equal`): a
+ *   `Data.Class` of the SDK's own address fields, or a string. A plain object
+ *   compares by reference and would never be found again. It holds the
+ *   address, so never log it.
+ * - Callers asking for one key at the same time share one request. It runs
+ *   on its own and is interrupted only when every caller has stopped waiting,
+ *   so one caller stopping never takes the answer from another. A request that
+ *   fails fails every caller waiting on it (and is not kept).
+ *
+ * `lookup` is the SDK's request for a key, through {@link send}.
+ */
+export const keepAnswers = <K, A, E>(
+  lookup: (key: K) => Effect.Effect<A, E>,
+  options: { readonly capacity: number; readonly ttl?: Duration.Duration }
+): Effect.Effect<KeptAnswers<K, A, E>> => {
+  const ttl = options.ttl ?? ANSWER_TTL
+  return Effect.map(
+    Cache.makeWith(lookup, {
+      capacity: options.capacity,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? ttl : Duration.zero)
+    }),
+    (answers): KeptAnswers<K, A, E> => ({
+      get: (key) => Cache.get(answers, key),
+      keep: (key, answer) => Cache.set(answers, key, answer)
+    })
+  )
+}
