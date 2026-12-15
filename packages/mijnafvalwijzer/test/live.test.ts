@@ -27,6 +27,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
+import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
@@ -140,21 +141,6 @@ const pageDays = (entry: Registry.Entry, html: string, from: string, to: string)
   return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
 }
 
-/**
- * Every way the site's path can spell a unit's letter and addition: the SDK's
- * (`A`, `2`, `A-2`) and the others a resident might type (`A2`, `A 2`,
- * lower case). Written here, sharing nothing with the SDK.
- */
-const suffixForms = (houseLetter: string, addition: string): ReadonlyArray<string> => {
-  const letter = houseLetter.trim()
-  const extra = addition.trim()
-  const both = letter !== "" && extra !== ""
-  const forms = both
-    ? [`${letter}-${extra}`, `${letter}${extra}`, `${letter} ${extra}`]
-    : [`${letter}${extra}`]
-  return Arr.dedupe(Arr.flatMap(forms, (form) => [form.toUpperCase(), form.toLowerCase()]))
-}
-
 /** The site's answer for one path, without the SDK and without following a redirect. Fixed words only. */
 const pathAnswer = (path: string) =>
   Effect.gen(function*() {
@@ -162,11 +148,12 @@ const pathAnswer = (path: string) =>
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
     )
     const location = response.headers["location"] ?? ""
-    return response.status >= 300 && response.status < 400 && /\/error\/?$/.test(location)
+    const answer: PathAnswer = response.status >= 300 && response.status < 400 && /\/error\/?$/.test(location)
       ? "unknown"
       : response.status === 200
       ? "page"
       : `status ${response.status}`
+    return answer
   })
 
 /**
@@ -186,12 +173,7 @@ const siteAnswer = (input: LiveSample.Sampled["input"]) =>
       suffixForms(input.houseLetter ?? "", input.addition ?? ""),
       (form) => pathAnswer(`${base}${encodeURIComponent(form)}`)
     )
-    const [own, ...others] = answers
-    return Arr.contains(answers, "page")
-      ? "page"
-      : own !== "unknown"
-      ? own ?? "no spelling"
-      : Option.getOrElse(Arr.findFirst(others, (a) => a !== "unknown" && a !== "status 404"), () => "unknown")
+    return siteVerdict(answers)
   })
 
 const classify = (
