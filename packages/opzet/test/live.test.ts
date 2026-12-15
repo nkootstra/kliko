@@ -348,6 +348,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: GAD's next calendar", 
     return Effect.gen(function*() {
       const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES)
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${GAD_MISSING_YEAR} watch`, ...tally })
+      // Never a vacuous pass: every lookup answered, the days match GAD's own API, and some home has a calendar to judge.
+      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days GAD publishes")
+      assert.isAbove(tally.thisYearOnly + tally.nextYear, 0, "some sampled home has a calendar to judge")
       const latest = tally.lastPickup[1] ?? ""
       assert.isFalse(
         latest > `${GAD_MISSING_YEAR}-01-31`,
