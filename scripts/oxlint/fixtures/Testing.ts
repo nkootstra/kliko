@@ -1,0 +1,7 @@
+// The oxlint corpus for a package's `Testing.ts`, the in-memory upstream that
+// writes fake answers: the rules it is let off must report nothing here.
+// apps/mcp/test/rules.test.ts runs it. Not application code: never imported.
+
+// json: a fake answer is written with JSON.stringify, and read back with JSON.parse.
+export const json1 = (body: unknown) => new Response(JSON.stringify(body))
+export const json2 = (text: string): unknown => JSON.parse(text)

@@ -79,6 +79,21 @@ describe("findAddresses", () => {
         }
       }))))
 
+    it.effect("is one calendar when both listings hold the same rules in another order", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
+        const got = flat(yield* (yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2026-12-14", "2026-12-20") }))
+        assert.deepStrictEqual(Arr.map(got, (s) => `${s.type} ${s.dates.join(",")}`), ["GREEN 2026-12-17", "GREY 2026-12-16", "PAPER 2026-12-14", "grof afval 2026-12-18"])
+      }).pipe(Effect.provide(Amsterdam.layerTest(twice(Arr.reverse(Testing.defaultTable["0000ZZ:1::"]!.rules))))))
+
+    it.effect("is unavailable when the listings hold as many rules but one differs", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))
+        const error = yield* Effect.flip((yield* collector).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...range("2026-12-14", "2026-12-20") }))
+        assert.strictEqual(error._tag, "CollectorUnavailable")
+      }).pipe(Effect.provide(Amsterdam.layerTest(twice(Arr.map(Testing.defaultTable["0000ZZ:1::"]!.rules, (rule, i) =>
+        i === 0 ? { ...rule, days: rule.days === "maandag" ? "dinsdag" : "maandag" } : rule))))))
+
     it.effect("is unavailable, never a guess, when two home listings disagree", () =>
       Effect.gen(function*() {
         yield* TestClock.setTime(Date.UTC(2026, 11, 13, 9))

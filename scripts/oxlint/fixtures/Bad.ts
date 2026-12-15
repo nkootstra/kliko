@@ -200,6 +200,14 @@ export const regexDefault2 = (m: RegExpExecArray) => (m[2] ?? "none").toLowerCas
 // expect: kliko/regex-index-default
 export const regexDefault3 = (line: string) => line.split(",")[0] ?? ""
 
+// json: JSON's own parse and stringify, also through globalThis.
+// expect: kliko/json
+export const json1 = (text: string) => JSON.parse(text)
+// expect: kliko/json
+export const json2 = (value: unknown) => JSON.stringify(value)
+// expect: kliko/json
+export const json3 = globalThis.JSON.stringify
+
 // non-null: a `!` assertion, on a member, a call or an index.
 // expect: kliko/non-null
 export const nonNull1 = (v: string | undefined) => v!.length

@@ -25,6 +25,7 @@ interface Context {
     readonly getAllComments: () => ReadonlyArray<Node>
     readonly lines: ReadonlyArray<string>
   }
+  readonly filename: string
   readonly report: (descriptor: { readonly node?: Node; readonly loc?: unknown; readonly message: string }) => void
 }
 type Visitor = Record<string, (node: Node) => void>
@@ -335,6 +336,21 @@ const rules = {
       ) report(node)
     }
   })),
+
+  // `JSON.parse`/`JSON.stringify`: read and write JSON through a Schema (`Schema.fromJsonString`),
+  // which types the value and fails in the error channel. A package's `Testing.ts` (the in-memory
+  // upstream that writes fake answers) may use them.
+  json: rule("read and write JSON with Schema.fromJsonString", (report, context) => {
+    const testing = /(^|[\\/])Testing\.ts$/.test(context.filename)
+    return {
+      MemberExpression: (node) => {
+        const name = propertyName(node)
+        if (
+          !testing && (name === "parse" || name === "stringify") && globalName(context, node.object) === "JSON"
+        ) report(node)
+      }
+    }
+  }),
 
   "non-null": rule("narrow with Option, a guard or a Schema, never a non-null assertion", (report) => ({
     TSNonNullExpression: report

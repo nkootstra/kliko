@@ -58,6 +58,11 @@ export const regexDefault3 = (names: ReadonlyArray<string>, i: number) => names[
 export const regexDefault4 = (counts: ReadonlyArray<number>) => counts[0] ?? 0
 export const regexDefault5 = (labels: Readonly<Record<string, string>>) => labels["code"] ?? ""
 
+// json: a Schema, and a local or a property named JSON.
+export const json1 = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
+export const json2 = (JSON: { readonly parse: (text: string) => number }) => JSON.parse("1")
+export const json3 = { JSON: { stringify: (n: number) => String(n) } }.JSON.stringify(1)
+
 // any and cast: unknown, and `as const`.
 export const any1 = (v: unknown): unknown => v
 export const cast1 = ["a", "b"] as const
