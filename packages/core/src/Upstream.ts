@@ -7,7 +7,9 @@
  *   of them asking again may help (`isTransient`, `isRetryable`);
  * - the retry policy (`defaultPolicy`): jittered exponential backoff, at most
  *   three retries, never shorter than a `Retry-After` upstream sent (as
- *   delay-seconds or an HTTP-date, read by `httpError`);
+ *   delay-seconds or an HTTP-date, read by `httpError`), and none started once
+ *   one attempt's timeout has passed since the first failure (`budgeted`), so a
+ *   hanging host is asked twice, not four times;
  * - `guard`, which narrows an `HttpClient` to one fixed host with the SDK's
  *   headers, never follows a redirect and records no client span (its
  *   attributes would hold the URL, often the address);
@@ -191,6 +193,18 @@ export const makePolicy = <E>(waitOf: (error: E) => Option.Option<Duration.Durat
 /** {@link makePolicy} over the shared failures: the policy every SDK uses unless it says otherwise. */
 export const defaultPolicy: Policy = makePolicy(retryAfter)
 
+/**
+ * `policy`, retried only while less than `timeout` (one attempt's own limit)
+ * has passed since the first failure. Fast failures (a reset connection, a
+ * 503) are retried as `policy` says; an attempt that hangs to its timeout is
+ * retried once at most, since the retry after it starts past the budget. A
+ * host that never answers then costs two timeouts, not four, so the caller
+ * hears "unavailable" (and is served a stale entry, if there is one) while
+ * it is still waiting.
+ */
+export const budgeted = <E>(policy: Policy<E>, timeout: Duration.Duration): Policy<E> =>
+  Schedule.upTo(policy, { duration: timeout })
+
 /** Never retry. */
 export const noRetries: Policy<unknown> = Schedule.recurs(0)
 
@@ -330,7 +344,8 @@ export interface SendOptions<E extends { readonly _tag: string }> {
  * `read`) runs under `timeout`, past which it fails as a `timeout`
  * `TransportError`; each failed attempt is logged at debug level with the
  * operation and the failure's tag only; the failures `retryable` accepts are
- * retried by `policy`, each retry a whole new attempt; and the lot runs in
+ * retried by `policy`, each retry a whole new attempt, within {@link budgeted}'s
+ * limit (an attempt that timed out is retried once at most); and the lot runs in
  * `span` when one is given.
  *
  * `request` is the SDK's call through its {@link guard}ed client. It may also
@@ -356,7 +371,7 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
         Effect.annotateLogs({ operation, error: error._tag })
       )
     ),
-    Effect.retry({ schedule: options.policy, while: options.retryable })
+    Effect.retry({ schedule: budgeted(options.policy, timeout), while: options.retryable })
   )
   return options.span === undefined ? attempts : Effect.withSpan(attempts, options.span)
 }
