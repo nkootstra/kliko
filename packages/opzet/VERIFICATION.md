@@ -30,7 +30,7 @@ Addresses without any schedule are counted separately. They are addresses withou
   - Steenbergen (Saver): 4 with 2026 only, 17 with 2027, 3 with none. Left out then; admitted on 14 December 2026 (see the end of this file). The other Saver municipalities had no 2026-only address in 25 (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht).
   - Rechecked because the live run had more addresses without a schedule than with one: Alkmaar (HVC) 19 with 2027 / 6 none; Den Helder (HVC) 19 / 6; De Ronde Venen (Cyclus) 19 / 4; Stichtse Vecht (Cyclus) 21 / 1; Sliedrecht 18 / 5; Sluis (ZRD) 20 / 4; De Fryske Marren 12 / 11. None had an address with pickups this year only.
 - **Where the addresses without a calendar are.** Counted per town (town names only), 40 random addresses each, plus which streams those addresses list:
-  - Ouder-Amstel (Cyclus): Ouderkerk aan de Amstel 12 with 2027 and 3 without; Duivendrecht 3 and 12; the Amsterdam-Duivendrecht part 0 and 4 (a second run: 0 and 6). Addresses without a calendar get the deployment's generic list of streams, with no dates, so the API cannot say whether an address has no kerbside pickups or is missing. Because they cluster in one part of the municipality, Ouder-Amstel is **left out**.
+  - Ouder-Amstel (Cyclus): Ouderkerk aan de Amstel 12 with 2027 and 3 without; Duivendrecht 3 and 12; the Amsterdam-Duivendrecht part 0 and 4 (a second run: 0 and 6). Addresses without a calendar get the deployment's generic list of streams, with no dates, so the API cannot say whether an address has no kerbside pickups or is missing. Because they cluster in one part of the municipality, Ouder-Amstel was left out until 15 December 2026, when the cluster was shown to be Duivendrecht's flats (see "Ouder-Amstel, admitted 15 December 2026").
   - De Fryske Marren: spread over 14 towns, heaviest in the watersport villages (holiday parks), and no town with none at all. It stays served.
 - **The years production asks for.** The cache asks each collector for the first of the month plus 430 days, which today is 2026 to 2028. One random address on each serving host was asked for `kalender/2028`: all 25 answered HTTP 200 with a JSON array, empty or not (De Fryske Marren on a second try; its 39 addresses in the town check all did too). None failed, so a year not yet published does not break the calendar.
 - **The full stack.** `test/live.test.ts` with `KLIKO_LIVE_SAMPLES=8` asks PDOK and the SDK, through the `Calendar`, about eight random addresses per served municipality, sent exactly as Kliko sends them; then checks that every left-out municipality never reaches the deployment that leaves it out, and that `0000ZZ` is not found at every host.
@@ -160,13 +160,13 @@ Addresses without regular pickups were looked up in BAG, the national building r
 | Under renovation | 1 |
 | A house (10) or a building with 2 to 4 units (6) | 16 |
 
-Of the addresses *with* a calendar, 85% are single houses. The 16 houses without one cluster in a few neighbourhoods (Beverwijk's Broekpolder, Alkmaar's historic centre, IJmuiden-Noord) rather than spreading over a municipality, which fits areas served by underground containers. The collectors' own web calendars use the same API, so they show the same. Kliko describes an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)". No municipality was left out for this, except Ouder-Amstel, where the gaps fill one part of the municipality (see above).
+Of the addresses *with* a calendar, 85% are single houses. The 16 houses without one cluster in a few neighbourhoods (Beverwijk's Broekpolder, Alkmaar's historic centre, IJmuiden-Noord) rather than spreading over a municipality, which fits areas served by underground containers. The collectors' own web calendars use the same API, so they show the same. Kliko describes an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)". No municipality is left out for this. Ouder-Amstel was, until its gaps in Duivendrecht were shown to be flats, which the municipality says have no kerbside bin (see "Ouder-Amstel, admitted 15 December 2026").
 
 ## Deployment status
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 29 (95 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, waalre, zrd |
+| Verified active, serving | 29 (96 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, waalre, zrd |
 | Active, 2027 not yet published (registered, serving nothing) | 1: gad (7 municipalities) |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
@@ -178,7 +178,6 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Texel | 0448 | hvc | No address has a calendar. |
 | Ridderkerk | 0597 | hvc | No address has a calendar at HVC. BAR Afvalbeheer collects there, not HVC (the municipality's afval page, https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/, read 14 December 2026, links https://www.bar-afvalbeheer.nl/afvalkalender); Kliko does not read BAR Afvalbeheer's calendar. BAR Afvalbeheer's site answered Kliko's user agent with 403, so its calendar platform was not checked. |
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
-| Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
 | Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (seen 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
@@ -431,3 +430,49 @@ Four of the 30 draws in the admission run came back empty from PDOK.
 - "Klein Chemisch Afval (KCA)", icon `kca`: chemical waste goes to the milieustraat or to "een chemokar op centrale inleverlocaties", four days a year. It also maps to `MOBILE_DROP_OFF`.
 
 Neither is put out at the door, so neither is a bin. Both mappings apply to the `waalre` deployment only. In three homes' 2027 calendars, GRIP had 72 dated entries and KCA 12, beside residual waste, GFT+E, PMD, and paper and cardboard.
+
+## Ouder-Amstel, admitted 15 December 2026
+
+Ouder-Amstel (0437) was left out because most Duivendrecht addresses have no calendar at Cyclus, and an empty answer could have been a missing one. The municipality's own pages explain the gap (read 15 December 2026):
+
+- Afvalkalender (https://www.ouder-amstel.nl/Home/Afval/Afvalwijzer_afvalsoorten_en_containers/Afvalkalender): "Alle andere inwoners (in de bebouwde kom) hebben alleen een minicontainer voor GFT", with the dates "op de website van Cyclus". Homes in the outlying area also have a minicontainer for residual waste and PMD.
+- Afvalsoorten (https://www.ouder-amstel.nl/Home/Afval/Afvalwijzer_afvalsoorten_en_containers/Afvalsoorten): "De meeste afvalsoorten kunt u aanbieden in een ondergrondse container of verzamelcontainer. Voor groente-, fruit- en tuinafval (GFT) hebben laagbouwwoningen een minicontainer."
+- Minicontainer aanvragen (https://www.ouder-amstel.nl/Home/Afval/Afvalwijzer_afvalsoorten_en_containers/Minicontainer_aanvragen_of_defect_melden): "Voor alle laagbouwwoningen in Ouder-Amstel is een afvalcontainer voor groente-, fruit- en tuinafval (GFT) beschikbaar."
+- Afvalpas (https://www.ouder-amstel.nl/Home/Afval/Afvalpas): residual waste goes into underground containers opened with the pass. The container page (https://www.ouder-amstel.nl/Home/Afval/Afvalwijzer_afvalsoorten_en_containers/Locaties_ondergrondse_containers_en_milieuparkjes) lists Duivendrecht's sites.
+
+So a flat in Ouder-Amstel has no kerbside bin, and a low-rise home has at least a GFT bin. No other collector is involved. Amsterdam's open Afvalwijzer table has no rows for Duivendrecht's postcodes: one count request each on 15 December 2026 returned 0 rows for `postcode[like]=1114*` and for `1115*`, against 46,026 for the control `1011*`.
+
+**Which addresses have no calendar.** Random PDOK addresses were asked at Cyclus. Each was then looked up in PDOK's BAG WFS (`https://service.pdok.nl/lv/bag/wfs/v2_0`, layer `bag:verblijfsobject`), counts only:
+
+- The unit (verblijfsobject, VBO) was matched on `postcode`, `huisnummer`, `huisletter` and `toevoeging`, and its `gebruiksdoel` and `pandidentificatie` were read.
+- A second query counted the VBOs with the same `pandidentificatie` (the first pand where a unit lies in several).
+- A **home** is a unit whose `gebruiksdoel` contains `woonfunctie`.
+- A **low-rise** home is one in a pand with at most 4 VBOs. A flat is in a pand with 5 or more.
+- Limitation: BAG can record a terraced row as one pand with 5 or more VBOs. Such low-rise homes count as flats here, so they fall outside the low-rise guard. A probe of 68 addresses on 15 December 2026:
+
+| | With a 2027 calendar | Empty |
+| --- | ---: | ---: |
+| Homes in buildings of 1 to 4 units | 25 | 2 |
+| Homes in buildings of 5 or more units | 0 | 25 |
+| Not homes | 0 | 13 |
+
+Three lookups were unresolved: the probe counts only what the sampler returned. Every sampled address Cyclus names Amsterdam-Duivendrecht (22) was empty, and all 22 are flats or not homes. Duivendrecht's cluster is its high-rise.
+
+**Admission run**, 15 December 2026: Ouder-Amstel in Cyclus's `served`, full-stack `live: every served municipality` with `KLIKO_LIVE_SAMPLES=30` and the strict rule. In the same run the BAG class of each address was counted (temporary instrumentation, not committed). Every Opzet exclusion check and Cyclus's own-answers check passed too (25 tests).
+
+| Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found (plain) | Not found (letter/addition) | Failed | Unknown types | Same days as published | Last pickup |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 29 | 12 | 0 | 16 | 0 | 1 | 0 | 0 | 0 | 28 of 28 | 2027-12-30 |
+
+29 tried, not 30: the sampler (`LiveSample.randomAddresses`) skips a draw that fails or whose PDOK row has no postcode or number, and one of the 30 draws did. Duplicates are not removed. 28 of 28 is the 29 less the one not found.
+
+| Same run, by BAG | With a 2027 calendar | No regular pickups | Not found |
+| --- | ---: | ---: | ---: |
+| Homes in buildings of 1 to 4 units | 11 | 0 | 0 |
+| Homes in buildings of 5 or more units | 1 | 12 | 1 |
+| Not homes | 0 | 4 | 0 |
+
+No low-rise home came back empty (0 of 11). The bar agreed for this admission was at most 1 in 15. Across the probe and this run, 2 of 38 low-rise homes were empty, the same kind of unexplained gap as the single houses above. The one address not found is a home in a building of 5 or more units that Cyclus does not list. Kliko answers it as not found, never as another address's calendar.
+
+Kliko answers an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)", which is what the municipality says of flats.
+
