@@ -180,7 +180,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
 | Ouder-Amstel | 0437 | cyclus | No calendar for most addresses in Duivendrecht; an empty answer could be wrong. |
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
-| Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (from 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
+| Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (seen 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
 | Venray | 0984 | venray | 2027 not published. |
 | Waalre | 0866 | waalre | 2027 not published. |
@@ -211,7 +211,7 @@ PreZero said in March 2024 that it would stop collecting household waste for mun
 | 0889 | Beesel | true | 0 of 12 | 0 | RDM since March 2025 | not covered |
 | 0893 | Bergen (L) | true | 0 of 11 | 0 | Remondis since March 2025; PreZero only chemical waste ([CVDR735871](https://lokaleregelgeving.overheid.nl/CVDR735871/1)) | not covered |
 | 0293 | Westervoort | false | 0 of 12 | 0 | Circulus since 2025 | not covered |
-| 1581 | Utrechtse Heuvelrug | false | 0 of 11 | 0 | Remondis | not covered |
+| 1581 | Utrechtse Heuvelrug | false | 0 of 11 | 0 | Remondis until 31 December 2026, then ACV ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar), seen 2026-12-14) | not covered |
 | 1705 | Lingewaard | false | 0 of 12 | 0 | Remondis (its own Opzet host) | served by Gemeente Lingewaard |
 | 0431 | Oostzaan | false | 0 of 11 | 0 | GP Groot | served by Ximmio |
 
