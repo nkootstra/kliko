@@ -13,7 +13,7 @@ How each municipality in `src/Registry.ts` was proven or left out, as counts onl
 | Terms of use? | The [disclaimer](https://www.omrin.nl/disclaimer): "Het beschikbaar stellen van deze informatie houdt geen licentie in voor het verveelvoudigen en/of verspreiden van deze informatie. Dergelijke handelingen zijn niet toegestaan zonder de voorafgaande schriftelijke toestemming van Omrin, haar klanten of de betreffende derde, behoudens ingeval van wettelijk toelaatbare handelingen zoals het printen en downloaden van informatie op deze website voor persoonlijk, niet commercieel gebruik." Omrin is the trade name of Afvalsturing Friesland N.V. and N.V. Fryslân Miljeu. |
 | Rate limit? | None published or signalled. |
 | Classification | **`PERMISSION_REQUIRED`**: reuse needs Omrin's prior written permission, and Kliko has none. |
-| Decision | **The owner's decision: proceed, as with DeAfvalApp.** One lookup per address question, one form session per calendar, then Kliko's encrypted cache; an honest user agent (`kliko-omrin/0.1.0 (+https://github.com/nkootstra/kliko)`); no browser imitation; no address stored; Omrin credited on every answer. **The collectors come out if Omrin objects** (`KLIKO_DISABLED_PROVIDERS=omrin` pauses them at once). |
+| Decision | **Pending the owner's decision. Nothing is served until then.** The proposal, as with DeAfvalApp: One lookup per address question, one form session per calendar, then Kliko's encrypted cache; an honest user agent (`kliko-omrin/0.1.0 (+https://github.com/nkootstra/kliko)`); no browser imitation; no address stored; Omrin credited on every answer. **The collectors come out if Omrin objects** (`KLIKO_DISABLED_PROVIDERS=omrin` pauses them at once). |
 
 Nothing private is asked for: no waste pass, bulky-waste appointment or account.
 
@@ -38,7 +38,7 @@ The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is 
 - every sampled home shows exactly the days and streams in **Omrin's own calendar PDF** for it, this year and next. The live test asks `/api/CalendarPdf` directly for the address PDOK gave (no form, no session, not Kliko's id), reads the PDF's text with its own reader (the stream names in the margin, the day numbers in twelve month columns) and its own stream table, and compares every day and stream from today;
 - every home Kliko answers "no kerbside pickups" has no day in the PDF either (`emptyInKlikoOnly` must be 0);
 - every address Kliko answers "not found" is refused by the PDF as well (`pdfFindsKlikoMisses` must be 0), and every address without a letter or addition Kliko finds is known to the PDF (`pdfRefusesFound` must be 0);
-- **units whose PDF Omrin refuses** (`oracleUnavailable`) are reported, never a pass, and never count toward the 30. The test keeps drawing until 30 homes are actually compared (at most 90 draws), and fails if more than 1 in 5 drawn units have no PDF (team-lead's decision);
+- **units whose PDF Omrin refuses** (`oracleUnavailable`) are reported, never a pass, and never count toward the 30. The test keeps drawing until 30 homes are actually compared (at most 90 draws), and fails if more than 1 in 5 drawn units have no PDF (proposed, pending the owner's decision);
 - every stream Omrin dates is mapped, or knowingly left as "check with your collector";
 - neighbours' addresses are never Omrin's, and a made-up house number or unit is "not found".
 

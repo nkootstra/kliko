@@ -35,7 +35,7 @@
  *
  * **Put-out.** Where the note of a bin at the door says when it goes out,
  * the schedule quotes that sentence as `SameDay` ("Zet de Sortibak op de
- * aangegeven datum voor 7.00 uur aan de weg."), the owner's decision. Kliko
+ * aangegeven datum voor 7.00 uur aan de weg."), proposed, pending the owner's decision. Kliko
  * reads no time from it (`earliest` stays empty). A note without such a
  * sentence gives no put-out rule.
  */

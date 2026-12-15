@@ -67,7 +67,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 
 - **`robots.txt`** (read 15 December 2026): `User-Agent: *`, `Disallow: /bin/`, `Disallow: /umbraco/`. The calendar page and the lookup are not disallowed.
 - **The [disclaimer](https://www.omrin.nl/disclaimer) forbids reuse without written permission:** "Het beschikbaar stellen van deze informatie houdt geen licentie in voor het verveelvoudigen en/of verspreiden van deze informatie. Dergelijke handelingen zijn niet toegestaan zonder de voorafgaande schriftelijke toestemming van Omrin, haar klanten of de betreffende derde, behoudens ingeval van wettelijk toelaatbare handelingen zoals het printen en downloaden van informatie op deze website voor persoonlijk, niet commercieel gebruik."
-- **`PERMISSION_REQUIRED`. The owner's decision: proceed,** as with DeAfvalApp. Kliko asks Omrin only about the address a person asked about, with its own user agent, then answers from its encrypted cache; it stores no address and credits Omrin on every answer.
+- **`PERMISSION_REQUIRED`. Whether to proceed is pending the owner's decision.** Nothing is served until then. The proposal, as with DeAfvalApp: Kliko asks Omrin only about the address a person asked about, with its own user agent, then answers from its encrypted cache; it stores no address and credits Omrin on every answer.
 - **The collectors come out if Omrin objects.** `KLIKO_DISABLED_PROVIDERS=omrin` pauses them at once.
 
 ## Waste types
@@ -91,7 +91,7 @@ Each stream on the page carries Omrin's note (its tooltip): how to put it out, o
 
 ## Put-out rules
 
-Where the note of a bin at the door says when it goes out, the schedule quotes that sentence as `SameDay`, the owner's decision, following Afvalinfolijn's Bergen (L):
+Where the note of a bin at the door says when it goes out, the schedule quotes that sentence as `SameDay` (proposed, pending the owner's decision), following Afvalinfolijn's Bergen (L):
 
 - "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
 - "Zet de GFTe container op de aangegeven datum voor 7:30 uur aan de weg."
