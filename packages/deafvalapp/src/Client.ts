@@ -18,6 +18,7 @@ import { DeAfvalAppConfig, layer as configLayer, layerConfig, type Options } fro
 import { type UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
+import { makeAnswers } from "./operations/answers.ts"
 import { makeRequester } from "./operations/request.ts"
 import { entries, type Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
@@ -50,9 +51,10 @@ export class DeAfvalApp extends Context.Service<DeAfvalApp, Interface>()("@kliko
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | DeAfvalAppConfig | AddressRegister.AddressRegister> = Effect.gen(
   function*() {
     const request = makeRequester(yield* HttpClient.HttpClient, yield* DeAfvalAppConfig, yield* Retry.Retry)
+    const answers = yield* makeAnswers(request)
     return DeAfvalApp.of({
-      findAddresses: findAddresses(request, yield* AddressRegister.AddressRegister),
-      calendar: calendar(request)
+      findAddresses: findAddresses(request, answers, yield* AddressRegister.AddressRegister),
+      calendar: calendar(answers)
     })
   }
 )

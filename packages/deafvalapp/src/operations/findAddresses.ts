@@ -25,6 +25,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { UpstreamError } from "../errors.ts"
+import type { Answers } from "./answers.ts"
 import type { Requester } from "./request.ts"
 
 /** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
@@ -72,16 +73,19 @@ export type FindAddressesError = AddressNotFound | LocatorUnavailable | Upstream
  * Past days don't count: an answer keeps the whole current year, so a unit that once had a
  * calendar would otherwise pass.
  */
-const unitKnown = (request: Requester, key: Key): Effect.Effect<boolean, UpstreamError> =>
+const unitKnown = (request: Requester, answers: Answers, key: Key): Effect.Effect<boolean, UpstreamError> =>
   Effect.gen(function*() {
     const today = yield* PlainDate.today()
     const ahead = (listed: ReadonlyArray<{ readonly date: PlainDate.PlainDate }>) => Arr.some(listed, (e) => e.date >= today)
-    if (ahead(yield* request("address", scheduleParams(key)))) return true
+    const listed = yield* request("address", scheduleParams(key))
+    // The calendar that follows asks for the same URL: it reads this answer instead of asking again.
+    yield* answers.keep(key, listed)
+    if (ahead(listed)) return true
     return !ahead(yield* request("address", scheduleParams({ ...key, houseLetter: "", addition: "" })))
   })
 
 /** The address the query names, if the national register lists exactly that unit (and DeAfvalApp knows a unit). */
-export const findAddresses = (request: Requester, register: AddressRegister.Interface) =>
+export const findAddresses = (request: Requester, answers: Answers, register: AddressRegister.Interface) =>
   Effect.fn("DeAfvalApp.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
     const listed = yield* register.addresses(query.postCode)
     const found = yield* Option.match(AddressRegister.exactMatch(listed, query), {
@@ -89,7 +93,7 @@ export const findAddresses = (request: Requester, register: AddressRegister.Inte
       onSome: Effect.succeed
     })
     const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter, addition: found.addition }
-    if ((found.houseLetter !== "" || found.addition !== "") && !(yield* unitKnown(request, key))) {
+    if ((found.houseLetter !== "" || found.addition !== "") && !(yield* unitKnown(request, answers, key))) {
       return yield* Collector.notFoundFor(query)
     }
     return {
