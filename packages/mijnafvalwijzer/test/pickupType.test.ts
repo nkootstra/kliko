@@ -44,7 +44,9 @@ describe("fromEntry", () => {
   })
 
   it("leaves Meierijstad's new rounds unverified: never a bin, never left out", () => {
-    const own = Registry.entries.find((entry) => entry.id === "meierijstad")?.types ?? {}
+    const meierijstad = Registry.entries.find((entry) => entry.id === "meierijstad")
+    assert.isDefined(meierijstad, "Meierijstad is a registry entry")
+    const own = meierijstad?.types ?? {}
     const unverified = (code: string, label: string) => {
       const type = Option.getOrThrow(MawPickupType.fromEntry({ code, label }, own))
       return [PickupType.key(type), PickupType.isUnverified(type)]
