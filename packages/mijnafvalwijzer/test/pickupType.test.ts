@@ -5,7 +5,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import { MawPickupType } from "../src/index.ts"
+import { MawPickupType, Registry } from "../src/index.ts"
 
 const key = (code: string, label: string, own: MawPickupType.Rules = {}) =>
   Option.match(MawPickupType.fromEntry({ code, label }, own), { onNone: () => "SKIP", onSome: PickupType.key })
@@ -41,6 +41,19 @@ describe("fromEntry", () => {
     assert.strictEqual(key("restafval", "Restafval en luiers"), "Restafval en luiers")
     assert.strictEqual(key("keukenafval", "VET-goed"), "VET-goed")
     assert.strictEqual(key("gkbp", "Grof en klein brandbaar"), "Grof en klein brandbaar")
+  })
+
+  it("leaves Meierijstad's new rounds unverified: never a bin, never left out", () => {
+    const own = Registry.entries.find((entry) => entry.id === "meierijstad")?.types ?? {}
+    const unverified = (code: string, label: string) => {
+      const type = Option.getOrThrow(MawPickupType.fromEntry({ code, label }, own))
+      return [PickupType.key(type), PickupType.isUnverified(type)]
+    }
+    // dhm is Oldambt's "Retourstoffen" (KERBSIDE): the code alone must not carry that over.
+    assert.deepStrictEqual(unverified("dhm", "Spullen stroom"), ["Spullen stroom", true])
+    assert.deepStrictEqual(unverified("luiers", "Luier- en incontinentiemateriaal"), ["Luier- en incontinentiemateriaal", true])
+    // tuinafval is left out only as "Tuinafval / brengen" or "compostdag".
+    assert.deepStrictEqual(unverified("tuinafval", "Tuinafval"), ["Tuinafval", true])
   })
 
   it("shows an unlabelled entry by its code", () => {
