@@ -100,8 +100,8 @@ const friday2026: ReadonlyArray<Testing.FakeEntry> = [
 ]
 
 /** The live test's stack over the fake: the Calendar and the SDK, and the oracle's raw HTTP to the same fake. */
-const layer = (data: Testing.FakeDeployment) =>
-  Calendar.layer(collectorsFor([hvc])).pipe(
+const layer = (data: Testing.FakeDeployment, deployment = hvc) =>
+  Calendar.layer(collectorsFor([deployment])).pipe(
     Layer.provide(Opzet.layerTest(data)),
     Layer.provide(ResponseCache.layerNone),
     Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [firstServed(hvc)] })),
@@ -114,13 +114,13 @@ const home: LiveSample.Sampled = { input: { postCode: "0000ZZ", houseNumber: 1, 
  * On `iso`, the live test's own `classify` for the home, as the GAD watch calls it (looking back on 2026):
  * its outcome, how many pickups the Calendar showed from today, and whether they match the oracle's days.
  */
-const classifiedAt = (iso: string, data: Testing.FakeDeployment) =>
+const classifiedAt = (iso: string, data: Testing.FakeDeployment, deployment = hvc) =>
   Effect.gen(function*() {
     yield* at(iso)
     const fidelity: Array<string> = []
-    const outcome = yield* classify(hvc, windowOf(hvc, firstServed(hvc)), home, [], [], [], fidelity, Option.some(2026))
+    const outcome = yield* classify(deployment, windowOf(deployment, firstServed(deployment)), home, [], [], [], fidelity, Option.some(2026))
     return { outcome, fidelity }
-  }).pipe(Effect.provide(layer(data)))
+  }).pipe(Effect.provide(layer(data, deployment)))
 
 describe("the GAD watch's classify across the turn of the year, over the fake", () => {
   it.effect("a run-out calendar is no pickups, never a gap or an error, 20 December through 5 January: a home waiting", () =>
@@ -129,6 +129,17 @@ describe("the GAD watch's classify across the turn of the year, over the fake", 
         assert.strictEqual(r.outcome, "noScheduleLastYear", day)
         assert.deepStrictEqual(r.fidelity, ["same"], `${day}: Kliko shows what the oracle reads`)
       })))
+
+  it.effect("the oracle reads what Kliko shows: a pickup on the first day asked counts, a stream the registry skips does not", () =>
+    Effect.gen(function*() {
+      // HVC with one more icon it skips (a repair café), dated on Wednesdays, through 30 December.
+      const deployment = { ...hvc, icons: { ...hvc.icons, "test-repair-cafe": "SKIP" as const } }
+      const streams = [...Testing.defaultStreams, { id: 88, title: "Repair Café", icon: "test-repair-cafe" }]
+      const repair = Arr.map(Testing.every("2026-11-04", 7, "2026-12-30"), (date) => ({ streamId: 88, date }))
+      // Friday 18 December, a pickup day: the first day asked holds a pickup.
+      const r = yield* classifiedAt("2026-12-18T06:00:00Z", gadLike([...friday2026, ...repair], streams), deployment)
+      assert.deepStrictEqual(r.fidelity, ["same"])
+    }))
 
   it.effect("a home whose 2026 held only an unmapped stream judges nothing: its look-back has no regular day", () =>
     Effect.gen(function*() {
