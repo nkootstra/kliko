@@ -1,0 +1,318 @@
+/**
+ * The wire: the fixed host, the address form exactly as Reinis's own page
+ * sends it, no redirects followed, no tracing of address requests, one cookie
+ * jar per session; Reinis's own codes as the only "not found"; the address
+ * Reinis chose checked against the one asked for; and every other answer (a
+ * changed form, a block page, another status, a calendar in another form)
+ * an upstream failure, typed, retried only when asking again can help, and
+ * never carrying the address, Reinis's id or a cookie; and a calendar read in
+ * pieces Reinis accepts, never past the last published day, never an empty
+ * year read as "no pickups".
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, PlainDate } from "@kliko/core"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as TestClock from "effect/testing/TestClock"
+import { Registry, Reinis, ReinisConfig, Retry, Testing, toCollector } from "../src/index.ts"
+import { calendarReply, chosen, day, flight, refused, type Reply, scripted, testEcho, UUID } from "./helpers.ts"
+
+const DEC_14 = Date.UTC(2026, 11, 14, 9)
+
+const collector = Effect.map(Effect.service(Reinis), (api) => toCollector(Registry.registry, api))
+
+const lookup = (input: Address.AddressInput) =>
+  Effect.gen(function*() {
+    return yield* (yield* collector).findAddresses(yield* Effect.orDie(Address.toQuery(input)))
+  })
+
+const days = (id = "0000ZZ:1:", from = "2026-12-14", to = "2027-12-14") =>
+  Effect.gen(function*() {
+    return yield* (yield* collector).schedules({
+      addressId: Address.AddressId.make(id),
+      from: PlainDate.PlainDate.make(from),
+      to: PlainDate.PlainDate.make(to)
+    })
+  })
+
+const YEAR = "from=2026-12-14&to=2027-12-14"
+
+type Outcome = string
+
+const describeError = Effect.catchTags({
+  AddressNotFound: (e: { readonly _tag: "AddressNotFound" }) => Effect.succeed<Outcome>(e._tag),
+  CollectorUnavailable: (e: { readonly transient: boolean; readonly detail: string }) =>
+    Effect.succeed<Outcome>(`unavailable(${e.transient ? "transient" : "lasting"}): ${e.detail} ${JSON.stringify(e)}`)
+})
+
+/** The outcome as text. The clock is set first unless a forking test has set it already (`setClock: false`). */
+const run = <A, E, R>(
+  effect: Effect.Effect<A, E, R | Reinis>,
+  replies: ReadonlyArray<Reply>,
+  policy: Retry.Policy = Retry.noRetries,
+  setClock = true
+) =>
+  Effect.gen(function*() {
+    if (setClock) yield* TestClock.setTime(DEC_14)
+    const { layer, seen } = yield* scripted(replies, policy)
+    const result = yield* effect.pipe(
+      Effect.map((a) => (Array.isArray(a) && a.length > 0 && typeof a[0] === "object" && "dates" in a[0] ? `days:${a.length}` : "found")),
+      describeError,
+      Effect.provide(layer)
+    )
+    return { result, seen: yield* seen }
+  })
+
+const found = (input: Address.AddressInput = { postCode: "0000ZZ", houseNumber: "1" }, replies: ReadonlyArray<Reply> = [chosen()]) =>
+  run(lookup(input), replies)
+
+describe("requests", () => {
+  it.effect("the address form goes to the fixed host as Reinis's page sends it, with the SDK's user agent, no redirects and no tracing", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* found()
+      assert.strictEqual(result, "found")
+      assert.deepStrictEqual(seen, [{
+        method: "POST",
+        url: "https://reinis.nl/postcode",
+        redirect: "manual",
+        tracerDisabled: true,
+        userAgent: "kliko-reinis/0.1.0 (+https://github.com/nkootstra/kliko)",
+        nextAction: ReinisConfig.ACTION_ID,
+        contentType: "text/plain;charset=UTF-8",
+        cookie: "",
+        body: "[{\"postcode\":\"0000ZZ\",\"huisnummer\":\"1\"}]"
+      }])
+    }))
+
+  it.effect("send the letter and addition as one addition, in capitals, only when there is one", () =>
+    Effect.gen(function*() {
+      const both = yield* found({ postCode: "0000zz", houseNumber: 4, houseLetter: "a", addition: "2" }, [chosen({ ...testEcho, huisnummer: "4", toevoeging: "A2" })])
+      assert.strictEqual(both.result, "found")
+      assert.strictEqual(both.seen[0]?.body, "[{\"postcode\":\"0000ZZ\",\"huisnummer\":\"4\",\"toev\":\"A2\"}]")
+      const addition = yield* found({ postCode: "0000ZZ", houseNumber: 1, addition: "bis" }, [chosen({ ...testEcho, toevoeging: "BIS" })])
+      assert.strictEqual(addition.seen[0]?.body, "[{\"postcode\":\"0000ZZ\",\"huisnummer\":\"1\",\"toev\":\"BIS\"}]")
+    }))
+
+  it.effect("the calendar reads in the session the form opened: its cookie and Reinis's id, the coming year on the host", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* run(days(), [chosen(), calendarReply([day("2026-12-21", "gft")])])
+      assert.strictEqual(result, "days:1")
+      assert.deepStrictEqual(seen.map((s) => [s.method, s.url, s.cookie.includes("scoop_at=session-1"), s.redirect, s.tracerDisabled]), [
+        ["POST", "https://reinis.nl/postcode", false, "manual", true],
+        ["GET", `https://reinis.nl/api/proxy/pickups/calendar?addressId=${UUID}&${YEAR}`, true, "manual", true]
+      ])
+    }))
+
+  it.effect("reads the coming year even for one day, and a longer range in pieces of at most 366 days", () =>
+    Effect.gen(function*() {
+      const one = yield* run(days("0000ZZ:1:", "2026-12-21", "2026-12-21"), [chosen(), calendarReply([day("2026-12-21", "gft")])])
+      assert.strictEqual(one.result, "days:1")
+      assert.deepStrictEqual(one.seen.map((s) => new URL(s.url).search), ["", `?addressId=${UUID}&${YEAR}`])
+      const long = yield* run(days("0000ZZ:1:", "2026-11-01", "2028-12-31"), [chosen(), calendarReply([day("2026-12-21", "gft")]), calendarReply([])])
+      assert.deepStrictEqual(long.seen.slice(1).map((s) => new URL(s.url).search.replace(`?addressId=${UUID}&`, "")), [
+        YEAR,
+        "from=2026-11-01&to=2026-12-13",
+        "from=2027-12-15&to=2028-12-14",
+        "from=2028-12-15&to=2028-12-31"
+      ])
+    }))
+
+  it.effect("a cold lookup and calendar make three requests, and each session starts without a cookie", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([{ reinis: Testing.defaultReinis }])
+      const count = yield* Effect.gen(function*() {
+        const [address] = yield* lookup({ postCode: "0000ZZ", houseNumber: "1" })
+        return (yield* days(address.id)).length
+      }).pipe(Effect.provide(layer))
+      assert.isAbove(count, 0)
+      const all = yield* seen
+      assert.deepStrictEqual(all.map((s) => `${s.method} ${new URL(s.url).pathname}`), [
+        "POST /postcode",
+        "POST /postcode",
+        "GET /api/proxy/pickups/calendar"
+      ])
+      assert.deepStrictEqual(all.filter((s) => s.method === "POST").map((s) => s.cookie), ["", ""])
+    }))
+
+  it.effect("two households asked at once never share a session", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([{ reinis: Testing.defaultReinis }])
+      const both = yield* Effect.all([days("0000ZZ:1:"), days("0000ZZ:5:")], { concurrency: 2 }).pipe(Effect.provide(layer))
+      assert.strictEqual(both.length, 2)
+      const all = yield* seen
+      assert.deepStrictEqual(all.filter((s) => s.method === "POST").map((s) => s.cookie), ["", ""])
+      // Each calendar read carried its own session's cookie.
+      const sessions = all.filter((s) => s.url.includes("/pickups/calendar")).map((s) => s.cookie)
+      assert.strictEqual(new Set(sessions).size, 2)
+    }))
+})
+
+describe("answers", () => {
+  it.effect.each([
+    ["ADDRESS_NOT_FOUND"],
+    ["ADDRESS_OUT_OF_REGION"],
+    ["ADDRESS_FORBIDDEN"]
+  ] as const)("Reinis's %s is not found", ([code]) =>
+    Effect.gen(function*() {
+      assert.strictEqual((yield* found(undefined, [refused(code)])).result, "AddressNotFound")
+    }))
+
+  it.effect("a unit Reinis chose for a bare number, or a bare number for a unit, is not found: never another household", () =>
+    Effect.gen(function*() {
+      const unitForBare = yield* found(undefined, [chosen({ ...testEcho, toevoeging: "A" })])
+      assert.strictEqual(unitForBare.result, "AddressNotFound")
+      const bareForUnit = yield* found({ postCode: "0000ZZ", houseNumber: 1, houseLetter: "A" }, [chosen(testEcho)])
+      assert.strictEqual(bareForUnit.result, "AddressNotFound")
+      const otherUnit = yield* found({ postCode: "0000ZZ", houseNumber: 1, houseLetter: "A" }, [chosen({ ...testEcho, toevoeging: "B" })])
+      assert.strictEqual(otherUnit.result, "AddressNotFound")
+      // Written with a separator or in lower case, it is still the unit asked for.
+      const spelled = yield* found({ postCode: "0000ZZ", houseNumber: 1, houseLetter: "A", addition: "2" }, [chosen({ ...testEcho, toevoeging: "a-2" })])
+      assert.strictEqual(spelled.result, "found")
+    }))
+
+  it.effect("an address Reinis puts in a municipality the registry does not serve is not found", () =>
+    Effect.gen(function*() {
+      assert.strictEqual((yield* found(undefined, [chosen({ ...testEcho, gemeente: "Testgemeente" })])).result, "AddressNotFound")
+    }))
+
+  it.effect.each([
+    ["a stale action id (409, x-nextjs-action-not-found)", { text: "Server Action unavailable.", status: 409, headers: { "content-type": "text/plain", "x-nextjs-action-not-found": "1" } }, "unavailable(lasting): choose: unreadable response"],
+    ["a refusal that is not Reinis's 'not found'", refused("ADDRESS_NO_TENANT"), "unavailable(lasting): choose: unreadable response"],
+    ["the form refusing the number", refused("INVALID_HUISNUMMER"), "unavailable(lasting): choose: unreadable response"],
+    ["Reinis being rate limited", refused("RATE_LIMITED"), "unavailable(transient): choose: HTTP 429"],
+    ["Reinis's backend being unreachable", refused("BACKEND_UNREACHABLE"), "unavailable(transient): choose: HTTP 503"],
+    ["a block page served as 200", { text: "<html><title>Access denied</title></html>" }, "unavailable(lasting): choose: unreadable response"],
+    ["flight rows without the pointer", { text: "1:{\"ok\":true}\n", headers: { "content-type": "text/x-component" } }, "unavailable(lasting): choose: unreadable response"],
+    ["a pointer to a row that is not there", { text: flight({ ok: true, data: { addressId: UUID } }, "$@7"), headers: { "content-type": "text/x-component" } }, "unavailable(lasting): choose: unreadable response"],
+    ["a result in another form", { text: flight({ ok: true, data: {} }), headers: { "content-type": "text/x-component" } }, "unavailable(lasting): choose: unreadable response"],
+    ["a found address without the chosen-address cookie", { text: flight({ ok: true, data: { addressId: UUID } }), headers: { "content-type": "text/x-component" } }, "unavailable(lasting): choose: unreadable response"],
+    ["a chosen address in another form", chosen({ postcode: "0000ZZ" }), "unavailable(lasting): choose: unreadable response"],
+    ["a chosen address with another number", chosen({ ...testEcho, huisnummer: "2" }), "unavailable(lasting): choose: unreadable response"],
+    ["a chosen address with another postcode", chosen({ ...testEcho, postcode: "0000ZY" }), "unavailable(lasting): choose: unreadable response"],
+    ["a 409 that is not about the action", { text: "conflict", status: 409 }, "unavailable(lasting): choose: HTTP 409"],
+    ["a 403", { text: "Forbidden", status: 403 }, "unavailable(lasting): choose: HTTP 403"],
+    ["a redirect, which is never followed", { text: "", status: 303, headers: { location: "https://elsewhere.example/" } }, "unavailable(lasting): choose: HTTP 303"],
+    ["a 500", { text: "", status: 500 }, "unavailable(transient): choose: HTTP 500"]
+  ] as const)("%s is never 'not found'", ([, reply, expected]) =>
+    Effect.gen(function*() {
+      const { result } = yield* found(undefined, [reply])
+      assert.isTrue(result.startsWith(expected), result)
+    }))
+
+  it.effect("a body past the size cap is unreadable, not 'not found'", () =>
+    Effect.gen(function*() {
+      const { result } = yield* found(undefined, [{ text: flight({ ok: false, error: "ADDRESS_NOT_FOUND" }) + "x".repeat(3 * 1024 * 1024), headers: { "content-type": "text/x-component" } }])
+      assert.isTrue(result.startsWith("unavailable(lasting): choose: unreadable response"), result.slice(0, 120))
+    }))
+})
+
+describe("calendar", () => {
+  const withYear = (...replies: ReadonlyArray<Reply>) => run(days(), [chosen(), ...replies])
+
+  it.effect("an empty year is no pickups only when Reinis says the address has no rounds at the door", () =>
+    Effect.gen(function*() {
+      const flagged = yield* withYear(calendarReply([], { noKerbsideRounds: true }))
+      assert.strictEqual(flagged.result, "found") // an empty list of schedules
+      const silent = yield* withYear(calendarReply([]))
+      assert.isTrue(silent.result.startsWith("unavailable(lasting): calendar: no collection data"), silent.result)
+    }))
+
+  it.effect("drops every day after the last one Reinis has published, whichever answer says so", () =>
+    Effect.gen(function*() {
+      const cut = yield* withYear(calendarReply([day("2026-12-21", "gft"), day("2027-01-05", "rest"), day("2027-01-19", "rest")], { publishedThrough: "2027-01-09" }))
+      assert.strictEqual(cut.result, "days:2") // GFT and residual waste: residual waste only on the 5th
+      const gone = yield* withYear(calendarReply([day("2027-01-19", "rest")], { publishedThrough: "2027-01-09" }))
+      assert.isTrue(gone.result.startsWith("unavailable(lasting): calendar: no collection data"), gone.result)
+      // Said only by the answer for the later piece: still the end of what is published.
+      const { result } = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
+        chosen(),
+        calendarReply([day("2027-12-01", "gft")]),
+        calendarReply([day("2027-12-20", "rest"), day("2028-01-10", "pmd")], { publishedThrough: "2027-12-31" })
+      ])
+      assert.strictEqual(result, "days:2") // GFT and residual waste; PMD in 2028 is not published
+    }))
+
+  it.effect.each([
+    ["days for an address Reinis says has no rounds", calendarReply([day("2026-12-21", "gft")], { noKerbsideRounds: true }), "calendar: unreadable response"],
+    ["a pickup filed under another day", calendarReply([{ date: "2026-12-21", pickups: [{ date: "2026-12-22", streamId: "gft" }] }]), "calendar: unreadable response"],
+    ["a day outside the range asked for", calendarReply([day("2028-12-21", "gft")]), "calendar: unreadable response"],
+    ["a day that does not exist", calendarReply([day("2027-02-30", "gft")]), "calendar: unreadable response"],
+    ["a stream id in another form", calendarReply([day("2026-12-21", "GFT inzameling")]), "calendar: unreadable response"],
+    ["an answer in another form", { json: { ok: true, data: { pickups: [] } } }, "calendar: unreadable response"],
+    ["a refusal served as 200", { json: { ok: false, error: { code: "INVALID_INPUT" } } }, "calendar: unreadable response"],
+    ["a range Reinis finds too large", { json: { ok: false, error: { code: "RANGE_TOO_LARGE" } }, status: 400 }, "calendar: HTTP 400"],
+    ["an address outside the session", { json: { ok: false, error: { code: "ADDRESS_FORBIDDEN" } }, status: 403 }, "calendar: HTTP 403"],
+    ["no session", { json: { ok: false, error: { code: "UNAUTHORIZED" } }, status: 401 }, "calendar: HTTP 401"],
+    ["a page served as HTML", { text: "<html></html>" }, "calendar: unreadable response"],
+    ["a 502", { text: "", status: 502 }, "calendar: HTTP 502"]
+  ] as const)("%s is never 'no pickups'", ([, reply, expected]) =>
+    Effect.gen(function*() {
+      const { result } = yield* withYear(reply)
+      assert.include(result, expected)
+      assert.isTrue(result.startsWith("unavailable"), result)
+    }))
+})
+
+describe("failures", () => {
+  it.effect("are retried when asking again can help: 429, 5xx, Reinis's own rate limit and network errors", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const fiber = yield* run(
+        lookup({ postCode: "0000ZZ", houseNumber: "1" }),
+        [{ text: "", status: 429, headers: { "retry-after": "1" } }, refused("RATE_LIMITED"), { transportError: true }, chosen()],
+        Retry.defaultPolicy,
+        false
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("1 minute")
+      const { result, seen } = yield* Fiber.join(fiber)
+      assert.strictEqual(result, "found")
+      assert.strictEqual(seen.length, 4)
+      // Every retry is a new form answer in the same, still empty, session.
+      assert.isTrue(seen.every((s) => s.cookie === ""))
+    }))
+
+  it.effect("are not retried when the answer is final: a stale form, a refusal, a block page", () =>
+    Effect.gen(function*() {
+      for (const reply of [
+        { text: "Server Action unavailable.", status: 409, headers: { "x-nextjs-action-not-found": "1" } },
+        refused("ADDRESS_NO_TENANT"),
+        { text: "<html>blocked</html>" }
+      ] as const) {
+        const { seen } = yield* run(lookup({ postCode: "0000ZZ", houseNumber: "1" }), [reply], Retry.defaultPolicy)
+        assert.strictEqual(seen.length, 1)
+      }
+    }))
+
+  it.effect("an empty year is not asked again: Reinis has no data for the address, not a hiccup", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* run(days(), [chosen(), calendarReply([])], Retry.defaultPolicy)
+      assert.isTrue(result.startsWith("unavailable(lasting): calendar: no collection data"), result)
+      assert.strictEqual(seen.length, 2)
+    }))
+
+  it.effect("time out as a transient failure", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const fiber = yield* run(lookup({ postCode: "0000ZZ", houseNumber: "1" }), [{ hang: true }], Retry.noRetries, false).pipe(Effect.forkChild)
+      yield* TestClock.adjust("1 minute")
+      const { result } = yield* Fiber.join(fiber)
+      assert.isTrue(result.startsWith("unavailable(transient): choose: timeout"), result)
+    }))
+
+  it.effect.each([
+    ["a network failure", [{ transportError: true }]],
+    ["an HTTP error", [{ text: "0000ZZ 1 is not allowed", status: 403 }]],
+    ["a block page", [{ text: "0000ZZ 1 was blocked" }]],
+    ["another address chosen", [chosen({ ...testEcho, huisnummer: "2", straat: "Geheimstraat" })]],
+    ["an unreadable calendar", [chosen(), calendarReply([{ date: "0000ZZ", pickups: [{ date: "Geheimstraat", streamId: "gft" }] }])]],
+    ["a refused calendar", [chosen(), { json: { ok: false, error: { code: "Geheimstraat 0000ZZ" } }, status: 403 }]]
+  ] as const)("%s keeps neither the address, Reinis's id nor a cookie", ([, replies]) =>
+    Effect.gen(function*() {
+      const { result } = yield* run(days(), replies)
+      for (const secret of ["0000ZZ", "blocked", "Geheimstraat", UUID, "session-1"]) {
+        assert.notInclude(result, secret)
+      }
+    }))
+})

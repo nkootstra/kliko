@@ -1,0 +1,368 @@
+/**
+ * Contract test against the real site: the proof behind the registry, and the
+ * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`.
+ *
+ * For every served municipality it picks random addresses from PDOK at run
+ * time, and as many again among the units with an addition, and asks the full
+ * stack (PDOK locator, the Reinis collector) about them. Every sampled home is
+ * then looked up again by this file's own oracle, which shares no code with
+ * the SDK, in its own session with its own cookie jar, the way Reinis's
+ * calendar page does:
+ *
+ * - the calendar page (`/kalender`), which Reinis renders on its server from
+ *   its own data: every day it shows from today to the end of its window
+ *   (about two and a half months ahead) must be exactly Kliko's, stream for
+ *   stream, read with this file's own parser and stream table;
+ * - the calendar route that page reads (`/api/proxy/pickups/calendar`) for
+ *   the coming year, read with this file's own parser and stream table and
+ *   cut at Reinis's own `publishedThrough`: every published day it lists must
+ *   be exactly Kliko's. This is the check on next year: the page reaches only
+ *   about ten weeks ahead.
+ *
+ * A home Kliko cannot find is checked on the site too: the site must not find
+ * it either (or must answer with another unit, which Kliko rightly refuses).
+ *
+ * Addresses, Reinis's address ids, session cookies and responses are never
+ * written down or logged: only counts are, and the stream ids no rule covers.
+ *
+ * Reinis publishes no rate limit; the test keeps to about one request a second.
+ *
+ *   KLIKO_LIVE=1 bun run test
+ *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bun run test           # more addresses per municipality
+ *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/reinis.jsonl ...       # counts per municipality, one JSON line each
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import * as Cookies from "effect/http/Cookies"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
+import { collectors, Registry, Reinis, toCollector } from "../src/index.ts"
+
+const http = FetchHttpClient.layer
+const sdk = Reinis.layer.pipe(Layer.provide(http))
+
+/** The full stack: PDOK routes, the Reinis collector answers. */
+const stack = Calendar.layer(collectors).pipe(
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+  Layer.provideMerge(sdk),
+  Layer.provideMerge(http)
+)
+
+/** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
+type Outcome =
+  | "nextYear" // resolved at Reinis; regular pickups after January next year
+  | "thisYearOnly" // resolved; pickups, but none next calendar year
+  | "noSchedule" // resolved; Reinis says no rounds at the door (or only unmapped titles)
+  | "noData" // resolved; Reinis has no published day for the address in the coming year and does not say it has no rounds (its page shows no days either), and Kliko says Reinis's calendar can't be read
+  | "elsewhere" // resolved at another collector
+  | "missedPlain" // not found, no letter or addition; the site does not find it either
+  | "missedSuffix" // not found, with a letter or addition; the site does not find it either
+  | "siteChoosesOtherUnit" // not found by Kliko; the site answers with another unit at the number
+  | "siteFindsKlikoMisses" // not found by Kliko, but the site finds exactly this address
+  | `failed:${string}` // anything else, by error tag, twice in a row
+  | `flaky:${string}` // failed once, then answered: reported, not failing
+
+/** Stream ids no rule maps, seen and accepted as "check with your collector". None so far. */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+
+/** The calendar page's stream ids as Kliko names them: the oracle's own table, not the SDK's. */
+const PAGE_KEYS: Record<string, string> = { rest: "GREY", gft: "GREEN", opk: "PAPER", pmd: "PACKAGES", kerstbomen: "TREE" }
+
+
+const SITE = "https://reinis.nl"
+/** The address form's action id, as Reinis's own page sends it (read from the site's script). */
+const FORM_ACTION = "40e9e910c92ad2df3a6e7323c73dc0a3658eb0fb12"
+const USER_AGENT = "kliko-reinis-live-test (+https://github.com/nkootstra/kliko)"
+
+/** The site answered in a way this test does not know: says what, never the page. */
+class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { what: Schema.String }) {}
+
+const compact = (value: unknown) => String(value ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase()
+
+/** The calendar page's own days, from the props its calendar is rendered with. */
+const readPage = (html: string) =>
+  Effect.gen(function*() {
+    const found = /\\"initial\\":\{\\"days\\":(\[.*?\]),\\"months\\":\{\\"from\\":\\"([\d-]+)\\",\\"to\\":\\"([\d-]+)\\"\}/.exec(html)
+    if (found === null) return yield* new OracleError({ what: "no calendar on the page" })
+    const unavailable = /\\"todayKey\\":\\"[\d-]+\\",\\"unavailable\\":true/.test(html)
+    if (unavailable) return yield* new OracleError({ what: "the page says the calendar could not be loaded" })
+    const days = yield* Effect.try({
+      try: () => JSON.parse((found[1] ?? "").replace(/\\"/g, "\"")) as ReadonlyArray<{ date: string; pickups: ReadonlyArray<{ streamId: string }> }>,
+      catch: () => new OracleError({ what: "the page's days are not JSON" })
+    })
+    return {
+      to: found[3] ?? "",
+      days: Arr.dedupe(days.flatMap((d) => d.pickups.map((p) => `${d.date}|${PAGE_KEYS[p.streamId] ?? p.streamId}`)))
+    }
+  })
+
+/** The calendar route's own days for a range: every pickup under its day, cut at `publishedThrough`. */
+const readRoute = (body: unknown) =>
+  Effect.gen(function*() {
+    type Day = { date: string; pickups: ReadonlyArray<{ date: string; streamId: string }> }
+    const answer = body as { ok?: boolean; data?: { days?: ReadonlyArray<Day>; noKerbsideRounds?: boolean; publishedThrough?: string } }
+    const listed: ReadonlyArray<Day> | undefined = answer.data?.days
+    if (answer.ok !== true || listed === undefined) return yield* new OracleError({ what: "the calendar route answered in another form" })
+    const through = answer.data?.publishedThrough ?? "9999-12-31"
+    const days = listed.flatMap((d) => d.pickups.map((p) => `${p.date}|${PAGE_KEYS[p.streamId] ?? p.streamId}`))
+    return { days: Arr.dedupe(days.filter((d) => d.slice(0, 10) <= through)), noRounds: answer.data?.noKerbsideRounds === true }
+  })
+
+type Site =
+  | { readonly found: false; readonly otherUnit: boolean }
+  | {
+    readonly found: true
+    readonly page: { readonly to: string; readonly days: ReadonlyArray<string> }
+    /** The coming year's published days from the calendar route. */
+    readonly route: ReadonlyArray<string>
+    readonly noRounds: boolean
+  }
+
+/**
+ * The oracle: what Reinis's own site shows for an address. One session per address, with its own
+ * cookie jar, never shared, stored or logged; redirects are not followed.
+ */
+const siteDays = (input: LiveSample.Sampled["input"]) =>
+  Effect.gen(function*() {
+    const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.withCookiesRef(jar),
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const suffix = `${input.houseLetter}${input.addition}`
+    const form = { postcode: input.postCode.replace(/\s/g, "").toUpperCase(), huisnummer: String(input.houseNumber), ...(suffix === "" ? {} : { toev: suffix }) }
+    const answer = yield* client.execute(HttpClientRequest.post(`${SITE}/postcode`).pipe(
+      HttpClientRequest.setHeaders({ "Next-Action": FORM_ACTION, Accept: "text/x-component" }),
+      HttpClientRequest.bodyText(JSON.stringify([form]), "text/plain;charset=UTF-8")
+    ))
+    if (answer.status !== 200) return yield* new OracleError({ what: `form HTTP ${answer.status}` })
+    const result = /(?:^|\n)1:(\{"ok":.*\})\s*(?:\n|$)/.exec(yield* answer.text)?.[1]
+    if (result === undefined) return yield* new OracleError({ what: "no answer from the form" })
+    if (result.startsWith("{\"ok\":false")) {
+      if (/ADDRESS_NOT_FOUND|ADDRESS_OUT_OF_REGION|ADDRESS_FORBIDDEN/.test(result)) return { found: false, otherUnit: false } satisfies Site
+      return yield* new OracleError({ what: "the form refused with another code" })
+    }
+    const addressId = /"addressId":"([0-9a-f-]{36})"/.exec(result)?.[1]
+    const chosen = Option.getOrUndefined(Cookies.getValue(answer.cookies, "scoop_address"))
+    if (addressId === undefined || chosen === undefined) return yield* new OracleError({ what: "the form's answer names no address" })
+    const echo = yield* Effect.try({ try: () => JSON.parse(chosen) as Record<string, unknown>, catch: () => new OracleError({ what: "the chosen address is not JSON" }) })
+    if (compact(echo["postcode"]) !== form.postcode || String(echo["huisnummer"]) !== form.huisnummer) {
+      return yield* new OracleError({ what: "the site chose another number" })
+    }
+    if (compact(echo["toevoeging"]) !== compact(suffix)) return { found: false, otherUnit: true } satisfies Site
+    yield* Effect.sleep("1 second")
+    const pageResponse = yield* client.get(`${SITE}/kalender`)
+    if (pageResponse.status !== 200) return yield* new OracleError({ what: `page HTTP ${pageResponse.status}` })
+    const page = yield* readPage(yield* pageResponse.text)
+    yield* Effect.sleep("1 second")
+    const today = yield* PlainDate.today()
+    const routeResponse = yield* client.get(`${SITE}/api/proxy/pickups/calendar`, {
+      urlParams: { addressId, from: today, to: PlainDate.addDays(today, 365) },
+      headers: { Accept: "application/json" }
+    })
+    if (routeResponse.status !== 200) return yield* new OracleError({ what: `route HTTP ${routeResponse.status}` })
+    const route = yield* readRoute(yield* routeResponse.json)
+    return { found: true, page, route: route.days, noRounds: route.noRounds } satisfies Site
+  }).pipe(Effect.catchTags({
+    HttpClientError: (e) => Effect.fail(new OracleError({ what: `site ${e.reason._tag}` }))
+  }))
+
+interface Tallies {
+  readonly seen: Array<string>
+  readonly pageFidelity: Array<string>
+  readonly routeFidelity: Array<string>
+  readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
+}
+
+const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    if (resolved._tag === "Failure") {
+      const error = resolved.failure
+      if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
+      // Kliko says "not found": the site must not find this address either.
+      const site = yield* siteDays(sampled.input)
+      if (site.found) return "siteFindsKlikoMisses" satisfies Outcome
+      if (site.otherUnit) return "siteChoosesOtherUnit" satisfies Outcome
+      return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
+    }
+    const at = resolved.success
+    if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
+    const to = PlainDate.addDays(today, 365)
+    const asked = yield* Effect.result(calendar.pickups(at, { from: today, to }))
+    const site = yield* siteDays(sampled.input)
+    if (!site.found) return yield* new OracleError({ what: "the site does not find an address Kliko found" })
+    if (site.route.length === 0 && !site.noRounds) {
+      // Reinis has no published day for this address and does not say it has no rounds: Kliko must
+      // say Reinis's calendar can't be read, never "no pickups", and the page must not show days either.
+      if (site.page.days.length > 0) return yield* new OracleError({ what: "the page shows days the route does not" })
+      const unavailable = asked._tag === "Failure" && asked.failure._tag === "CollectorUnavailable" && asked.failure.detail === "calendar: no collection data"
+      return unavailable ? "noData" satisfies Outcome : yield* new OracleError({ what: "Kliko answered for an address without data" })
+    }
+    if (asked._tag === "Failure") return yield* Effect.fail(asked.failure)
+    const pickups = asked.success
+    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    // The page: every day it shows from today to the end of its window, and no other.
+    const pageEnd = site.page.to
+    tallies.pageFidelity.push(CoreTesting.compareDays(
+      Arr.filter(site.page.days, (d) => d.slice(0, 10) >= today && d.slice(0, 10) <= pageEnd),
+      Arr.filter(shown, (d) => d.slice(0, 10) <= pageEnd)
+    ))
+    // The route: every published day it lists for the coming year, and no other.
+    tallies.routeFidelity.push(CoreTesting.compareDays(site.route, shown))
+    if (shown.length === 0) tallies.empty.push(site.route.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
+    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type))
+    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    // In December, next year must be published: a pickup after January. The rest of the year the
+    // calendar must still run ahead (a pickup more than two weeks out).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome> =>
+      Effect.succeed(
+        // Our own fixed wording, never response content: safe to count.
+        error._tag === "CollectorUnavailable"
+          ? `failed:${error.detail}` satisfies Outcome
+          : error._tag === "OracleError"
+          ? `failed:oracle ${error.what}` satisfies Outcome
+          : `failed:${error._tag}` satisfies Outcome
+      ))
+  )
+
+const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
+
+/** Three requests from Kliko and four from the oracle per address (three of them a second apart). */
+const PACE = "4 seconds"
+
+/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
+const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const tallies: Tallies = { seen: [], pageFidelity: [], routeFidelity: [], empty: [] }
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const outcomes = yield* Effect.forEach(sampled, (s) =>
+      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    return {
+      tried: outcomes.length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      nextYear: count(outcomes, "nextYear"),
+      thisYearOnly: count(outcomes, "thisYearOnly"),
+      noSchedule: count(outcomes, "noSchedule"),
+      noData: count(outcomes, "noData"),
+      elsewhere: count(outcomes, "elsewhere"),
+      missedPlain: count(outcomes, "missedPlain"),
+      missedSuffix: count(outcomes, "missedSuffix"),
+      siteChoosesOtherUnit: count(outcomes, "siteChoosesOtherUnit"),
+      siteFindsKlikoMisses: count(outcomes, "siteFindsKlikoMisses"),
+      emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
+      emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(tallies.seen),
+      sameDaysAsPage: Arr.filter(tallies.pageFidelity, (f) => f === "same").length,
+      differentFromPage: Arr.filter(tallies.pageFidelity, (f) => f !== "same"),
+      sameDaysAsRoute: Arr.filter(tallies.routeFidelity, (f) => f === "same").length,
+      differentFromRoute: Arr.filter(tallies.routeFidelity, (f) => f !== "same")
+    }
+  })
+
+const timeoutFor = (samples: number) => 120_000 + samples * 40_000
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** Counts only: one JSON line per municipality and stratum, for VERIFICATION.md and the nightly summary. */
+const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "reinis", ...line })
+
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/** What every stratum must show: nothing failed, the site's days exactly, nothing the site finds and Kliko misses. */
+const faithful = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentFromPage, [], "Kliko shows exactly the days and streams Reinis's calendar page shows")
+  assert.deepStrictEqual(tally.differentFromRoute, [], "Kliko shows exactly the published days and streams Reinis's calendar route lists")
+  assert.strictEqual(tally.siteFindsKlikoMisses, 0, "no address the site finds is 'not found' in Kliko")
+  assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home Kliko answers 'no kerbside pickups' has no days on the route either")
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+  assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Reinis dates is mapped or known")
+}
+
+const served = Arr.map(Registry.registry.served, (s) => ({ collector: Registry.registry.id, municipality: s.municipality }))
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
+  it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
+    Effect.gen(function*() {
+      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
+      report({ code: municipality.code, ...tally })
+      faithful(tally)
+      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+})
+
+/** Units with an addition, where Reinis may answer a bare number with a unit: counted apart, and held to the site's answer. */
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with an addition", () => {
+  it.live.each(served)("$collector: $municipality.name, units", ({ collector, municipality }) =>
+    Effect.gen(function*() {
+      const area = { code: municipality.code, filter: "huisnummertoevoeging:[* TO *]" }
+      const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
+      report({ code: municipality.code, stratum: "units with an addition", ...tally })
+      faithful(tally)
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+})
+
+/** Neighbours Reinis does not collect for: its form must not accept their addresses. */
+const NEIGHBOURS = [
+  { code: "0599", name: "Rotterdam" },
+  { code: "0613", name: "Albrandswaard" },
+  { code: "1963", name: "Hoeksche Waard" },
+  { code: "1924", name: "Goeree-Overflakkee" }
+]
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach Reinis", () => {
+  it.live.each(NEIGHBOURS)("$name is not Reinis's", ({ code }) =>
+    Effect.gen(function*() {
+      const collector = toCollector(Registry.registry, yield* Reinis)
+      const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
+        LiveSample.someAddress({ code: c }).pipe(
+          Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
+          Effect.flatMap(collector.findAddresses),
+          // Reduced to a tag first: a surprise success would otherwise print the address.
+          Effect.map(() => "found"),
+          Effect.catch((error) =>
+            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
+          Effect.tap(() => Effect.sleep("2 seconds"))
+        ))
+      report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
+      assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Reinis's own answers", () => {
+  it.live("a house number that does not exist, and a unit that does not exist, are AddressNotFound", () =>
+    Effect.gen(function*() {
+      const sampled = yield* LiveSample.someAddress({ code: "1992" }) // Voorne aan Zee
+      const c = toCollector(Registry.registry, yield* Reinis)
+      // No real address has the number 99999 or the addition ZZ9: Reinis must not answer for either.
+      const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
+        Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
+          Effect.flatMap(c.findAddresses),
+          Effect.map(() => "found"),
+          Effect.catch((e) => Effect.succeed(e._tag)),
+          Effect.tap(() => Effect.sleep("1 second"))
+        ))
+      assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
+})
