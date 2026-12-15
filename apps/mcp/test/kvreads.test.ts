@@ -194,11 +194,13 @@ describe("upstream requests per cold tool call", () => {
   it.effect("in December a collector asked one year per request is not asked for the year after next", () =>
     Effect.gen(function*() {
       // The address check (this year), then the window's years: 2026 and 2027, never 2028 (was 2026, 2027, 2028).
-      assert.deepStrictEqual([...(yield* coldUpcoming("2026-12-15T12:00:00Z"))].sort(), ["2026", "2026", "2027"])
+      // The window reads this year from the address check's kept answer (Upstream.keepAnswers): 2026 once.
+      assert.deepStrictEqual([...(yield* coldUpcoming("2026-12-15T12:00:00Z"))].sort(), ["2026", "2027"])
     }))
 
   it.effect("in January it still asks last year, for the look-back, and next year", () =>
     Effect.gen(function*() {
-      assert.deepStrictEqual([...(yield* coldUpcoming("2027-01-15T12:00:00Z"))].sort(), ["2026", "2027", "2027", "2028"])
+      // 2027 once: the address check's answer is kept for the window.
+      assert.deepStrictEqual([...(yield* coldUpcoming("2027-01-15T12:00:00Z"))].sort(), ["2026", "2027", "2028"])
     }))
 })

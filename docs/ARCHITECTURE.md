@@ -252,7 +252,7 @@ graph LR
 
 Guests get 30 tool calls a minute per client, through Cloudflare's rate-limit binding. Each call in a JSON-RPC batch counts, and a test pins that.
 
-Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. Kliko's guest limit, the cache and one-collector routing keep it far below that in practice. Enforcing it across isolates would need a Durable Object, which Kliko's traffic does not justify.
+Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. A lookup there asks for this year's calendar, and the calendar that follows reads that answer instead of asking again (`packages/rd4/src/operations/years.ts`, 30 seconds in memory). Kliko's guest limit, the cache and one-collector routing keep it far below that in practice. Enforcing it across isolates would need a Durable Object, which Kliko's traffic does not justify.
 
 ## Registries and coverage
 
