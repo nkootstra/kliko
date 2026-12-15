@@ -27,7 +27,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -196,8 +196,11 @@ const municipalitiesKnowing = (input: LiveSample.Sampled["input"]) =>
     return Arr.dedupe(Arr.map(body.adressen, (row) => row.adm_id))
   })
 
-/** GSD's API, read raw: how many December days of a year GSD lists for an address it knows exactly. For the due checks only; never logged. */
-const decemberDays = (input: LiveSample.Sampled["input"], year: number) =>
+/**
+ * GSD's API, read raw, for the due checks only (never logged): for an address GSD knows exactly, how many
+ * days it lists and how many of them fall in December of `year`; none when GSD has no exact row for it.
+ */
+const calendarDays = (input: LiveSample.Sampled["input"], year: number) =>
   Effect.gen(function*() {
     const http = yield* HttpClient.HttpClient
     const ask = (cmd: number, info: Record<string, string | number>) =>
@@ -224,12 +227,15 @@ const decemberDays = (input: LiveSample.Sampled["input"], year: number) =>
       squash(r.adr_postcode) === input.postCode && String(r.adr_huisnummer).trim() === String(input.houseNumber) &&
       squash(r.adr_huisletter) === input.houseLetter.toUpperCase() && squash(r.adr_toevoeging) === input.addition.toUpperCase())
     const row = exact[0]
-    if (row === undefined) return 0
+    if (row === undefined) return Option.none<{ readonly days: number; readonly december: number }>()
     yield* Effect.sleep("1200 millis")
     const days = yield* Schema.decodeUnknownEffect(Schema.Struct({ inzameldagen: Schema.Array(Schema.Struct({ rtd_datum: Schema.String })) }))(
       yield* ask(4, { adm_id: row.adm_id, adr_id: row.adr_id })
     ).pipe(Effect.mapError(() => new OracleError({ what: "an api answer it cannot read" })))
-    return Arr.filter(days.inzameldagen, (d) => d.rtd_datum.startsWith(`${year}-12`)).length
+    return Option.some({
+      days: days.inzameldagen.length,
+      december: Arr.filter(days.inzameldagen, (d) => d.rtd_datum.startsWith(`${year}-12`)).length
+    })
   })
 
 interface Tallies {
@@ -378,33 +384,56 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
 
   it.live("Texel: not due until its addresses are on GSD's platform", () =>
     Effect.gen(function*() {
-      const found = yield* Effect.forEach(Arr.makeBy(4, () => "0448"), (c) =>
-        LiveSample.someAddress({ code: c }).pipe(
-          Effect.flatMap((s) => municipalitiesKnowing(s.input)),
-          Effect.mapError(tagOnly),
-          Effect.tap(() => Effect.sleep("2 seconds"))
-        ))
-      assert.isFalse(
-        Arr.some(found, (ids) => ids.length > 0),
-        "due: Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)"
+      // GSD's answer for an address it does not know is an empty list, so an empty answer is judged only
+      // beside a control: GSD must know some home in Oosterhout, which it serves, in the same run.
+      const control = yield* PublicationWatch.probe({
+        area: { code: "0826" },
+        homes: 2,
+        pace: "2 seconds",
+        probe: (s) => Effect.map(municipalitiesKnowing(s.input), (ids): PublicationWatch.Judgement => ids.length > 0 ? "notYet" : "unjudged")
+      })
+      const counts = yield* PublicationWatch.probe({
+        area: { code: "0448" },
+        homes: 4,
+        pace: "2 seconds",
+        probe: (s) => Effect.map(municipalitiesKnowing(s.input), (ids): PublicationWatch.Judgement => ids.length > 0 ? "published" : "notYet")
+      })
+      // Without the control, an empty answer judges nothing: the watch is due (a known Texel home) or could not judge.
+      const controlled = PublicationWatch.verdict(control) === "notYet"
+      const verdict = PublicationWatch.verdict(controlled ? counts : { ...counts, notYet: 0 })
+      PublicationWatch.report({ watch: "Texel on GSD's platform", code: "0448", counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        controlled || verdict === "due"
+          ? PublicationWatch.message(verdict, counts, "Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)")
+          : `could not judge: GSD knew none of ${control.asked} sampled Oosterhout homes (the control), so an empty answer for Texel means nothing`
       )
-    }).pipe(Effect.provide(http)), 90_000)
+    }).pipe(Effect.provide(http)), 120_000)
 
   /** The first year Landsmeer's calendar lacks (December 2026: GSD lists only December 2026 days). */
   const LANDSMEER_MISSING_YEAR = 2027
 
   it.live("Landsmeer: not due until GSD lists its next calendar", () =>
     Effect.gen(function*() {
-      const counts = yield* Effect.forEach(Arr.makeBy(4, () => "0415"), (c) =>
-        LiveSample.someAddress({ code: c }).pipe(
-          // Published means to its end, as the SDK reads it: a day in December.
-          Effect.flatMap((s) => decemberDays(s.input, LANDSMEER_MISSING_YEAR)),
-          Effect.mapError(tagOnly),
-          Effect.tap(() => Effect.sleep("2 seconds"))
-        ))
-      assert.isFalse(
-        Arr.some(counts, (n) => n > 0),
-        `due: Landsmeer now lists December ${LANDSMEER_MISSING_YEAR} on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)`
+      const counts = yield* PublicationWatch.probe({
+        area: { code: "0415" },
+        homes: 4,
+        pace: "2 seconds",
+        probe: (s) =>
+          // Published means to its end, as the SDK reads it: a day in December. A home GSD does not know, or one
+          // with no days at all, has nothing to judge.
+          Effect.map(calendarDays(s.input, LANDSMEER_MISSING_YEAR), Option.match({
+            onNone: (): PublicationWatch.Judgement => "unjudged",
+            onSome: ({ days, december }): PublicationWatch.Judgement => december > 0 ? "published" : days > 0 ? "notYet" : "unjudged"
+          }))
+      })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `Landsmeer ${LANDSMEER_MISSING_YEAR}`, code: "0415", counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(verdict, counts, `Landsmeer now lists December ${LANDSMEER_MISSING_YEAR} on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)`)
       )
-    }).pipe(Effect.provide(http)), 90_000)
+    }).pipe(Effect.provide(http)), 120_000)
 })
