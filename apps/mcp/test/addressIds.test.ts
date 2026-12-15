@@ -17,6 +17,7 @@ import * as Circulus from "../../../packages/circulus/src/operations/findAddress
 import * as DeAfvalApp from "../../../packages/deafvalapp/src/operations/findAddresses.ts"
 import * as Irado from "../../../packages/irado/src/operations/findAddresses.ts"
 import * as Rd4 from "../../../packages/rd4/src/operations/findAddresses.ts"
+import * as Reinis from "../../../packages/reinis/src/operations/findAddresses.ts"
 import * as Rova from "../../../packages/rova/src/operations/findAddresses.ts"
 
 interface Sdk {
@@ -105,6 +106,15 @@ const sdks: ReadonlyArray<Sdk> = [
     (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), extension: at(p, 2) })
   ),
   text(
+    "reinis",
+    /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/,
+    ["postCode", "houseNumber", "suffix"],
+    Reinis.keyFromId,
+    Reinis.idOf,
+    "not a Reinis address id",
+    (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), suffix: at(p, 2) })
+  ),
+  text(
     "rova",
     /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/,
     ["postCode", "houseNumber", "addition"],
@@ -184,7 +194,7 @@ describe("address ids", () => {
   it.effect("each SDK refuses another SDK's malformed id with its own message", () =>
     Effect.gen(function*() {
       const refusals = yield* Effect.forEach(
-        [Amsterdam.keyFromId, Circulus.keyFromId, DeAfvalApp.keyFromId, Irado.keyFromId, Rd4.keyFromId, Rova.keyFromId],
+        [Amsterdam.keyFromId, Circulus.keyFromId, DeAfvalApp.keyFromId, Irado.keyFromId, Rd4.keyFromId, Reinis.keyFromId, Rova.keyFromId],
         (keyFromId: (id: string) => Effect.Effect<unknown, InvalidParameters>) => Effect.flip(keyFromId("0000zz:0:"))
       )
       assert.deepStrictEqual(
