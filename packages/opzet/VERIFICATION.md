@@ -166,8 +166,8 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 28 (94 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, zrd |
-| Active, 2027 not yet published (registered, serving nothing) | 2: gad (7 municipalities), waalre |
+| Verified active, serving | 29 (95 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, waalre, zrd |
+| Active, 2027 not yet published (registered, serving nothing) | 1: gad (7 municipalities) |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
 
@@ -182,7 +182,6 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
 | Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (seen 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
-| Waalre | 0866 | waalre | 2027 not published. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (all three are served there: Middelburg at the shared host through 2026 and its own from 2027, see below). |
 | Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026). |
@@ -412,3 +411,21 @@ Admission run on 15 December 2026, Venray in `served`, full-stack `live: every s
 | 30 | 25 | 0 | 5 | 0 | 0 | 0 | 0 | 30 of 30 | 2027-12-27 to 2027-12-31 |
 
 The first sample was within 1 in 30, so no recheck ran. The share without regular pickups (5 of 30; 6 of 29 and 4 of 30 before) is in line with other Opzet municipalities.
+
+## Waalre, admitted 15 December 2026
+
+Waalre (0866) was left out because the municipality had not published its 2027 calendar (6 of 6 sampled homes stopped in December 2026 on 14 December). On 15 December 2026 it had. Random PDOK addresses, picked at run time, counts only:
+
+| Run | Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published | Last pickup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Probe (`KLIKO_LIVE_CANDIDATES=waalre:0866`, 6 draws) | 6 | 5 | 0 | 1 | 0 | 0 | 0 | — | 6 of 6 | 2027-12-28 to 2027-12-29 |
+| Candidate survey (30 draws, before the icons below) | 27 | 27 | 0 | 0 | 0 | 0 | 0 | 2: GRIP, KCA | 27 of 27 | 2027-12-24 to 2027-12-31 |
+| Admission: Waalre in `served`, full-stack `live: every served municipality` (30 draws), with every Opzet exclusion check and Waalre's own-answers check (25 passed) | 26 | 24 | 0 | 2 | 0 | 0 | 0 | 0 | 26 of 26 | 2027-12-24 to 2027-12-31 |
+
+Four of the 30 draws in the admission run came back empty from PDOK.
+
+**Two dated streams, mapped from their own text (`content`, read 15 December 2026).** The candidate survey failed on both until they were mapped:
+- "Grondstoffen Inleverpunt (GRIP)", icon `grip`: "Je kan de GRIP wagen vergelijken met een mobiele milieustraat": a wagon parked at set places and times where residents bring at most one big shopper of small bulky waste. It maps to `MOBILE_DROP_OFF`.
+- "Klein Chemisch Afval (KCA)", icon `kca`: chemical waste goes to the milieustraat or to "een chemokar op centrale inleverlocaties", four days a year. It also maps to `MOBILE_DROP_OFF`.
+
+Neither is put out at the door, so neither is a bin. Both mappings apply to the `waalre` deployment only. In three homes' 2027 calendars, GRIP had 72 dated entries and KCA 12, beside residual waste, GFT+E, PMD, and paper and cardboard.
