@@ -77,7 +77,7 @@ export const earliestPublishedThrough = (chunks: ReadonlyArray<Chunk>): Option.O
  * window starts in, the one year Reinis has always published by then.
  */
 export const yearEnd = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
-  PlainDate.PlainDate.make(`${PlainDate.toParts(today).year}-12-31`)
+  PlainDate.lastOfYear(PlainDate.toParts(today).year)
 
 /** The year after the coming one: past anything Reinis publishes, so its answer says where the calendar ends. */
 export const farOf = (coming: Range): Range => ({
