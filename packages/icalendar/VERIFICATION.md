@@ -169,6 +169,7 @@ The same oracle as Borsele's: Goes's printable calendar, the per-year PDF its re
 - A moved collection is shown on the page as the old date struck out and the new date added. The PDF draws a marker on the old day. The oracle counts the new day and skips a picture whose days are all struck-out days on the page.
 - The page notes the Christmas-tree day inside a GFT line. The oracle counts it as its own stream.
 - Every "not found" is checked against Goes's own page for the exact unit; if the page knows it, the run fails.
+- Page and files must agree both ways: every home whose files list days has the list of next collections (`class="garbage-dates-list"`), and no home with that list has only empty files. A template change that drops the list fails the run instead of turning homes into "no pickups". Breaking it once (an oracle that never finds the list) failed 2 of 2 Goes homes with days ("Kliko shows collections, the page lists none").
 
 ### Put-out rules
 
