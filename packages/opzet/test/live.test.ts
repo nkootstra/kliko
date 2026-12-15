@@ -234,7 +234,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // A deployment that starts here later, after another deployment, is asked alone until its first day.
       const today = yield* PlainDate.today()
       // Past its last day here the municipality is routed elsewhere: due, not sampled.
-      const over = handedOver(windowOf(deployment, municipality), today)
+      const window = windowOf(deployment, municipality)
+      const over = handedOver(window, today)
+      // A dated handover is a reminder in the summary: not yet until its last day has passed, then due.
+      if (Option.isSome(window.lastDay)) {
+        PublicationWatch.remind({
+          watch: `${deployment.id} hands ${municipality.name} over after ${window.lastDay.value}`,
+          code: municipality.code,
+          due: Option.isSome(over)
+        })
+      }
       if (Option.isSome(over)) {
         return assert.fail(
           `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
