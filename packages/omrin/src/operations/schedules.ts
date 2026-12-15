@@ -28,26 +28,38 @@ import type { Sessions } from "./session.ts"
 export type SchedulesError = InvalidParameters | UpstreamError
 
 /**
- * Maps streams to types, keeps the range, merges
- * duplicate days and groups by type, in a fixed order. Pure, so the rules are
- * tested without HTTP.
+ * Maps streams to types, keeps the range, merges duplicate days and groups by
+ * type, in a fixed order. A schedule quotes its put-out rule only when every
+ * stream behind its days states one (each sentence once): two streams of one
+ * type where one says nothing get none. Pure, so the rules are tested without
+ * HTTP.
  */
 export const toSchedules = (
   years: ReadonlyArray<Year>,
   range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate }
 ): ReadonlyArray<PickupSchedule> => {
   const pickups = Arr.flatMap(years, (year) =>
-    Arr.flatMap(year.streams, (stream) =>
-      Arr.map(
-        Arr.filter(stream.days, (date) => date >= range.from && date <= range.to),
-        (date) => ({ type: OmrinPickupType.fromName(stream.name), date })
-      )))
+    Arr.flatMap(year.streams, (stream) => {
+      const type = OmrinPickupType.fromStream(stream)
+      const putOut = OmrinPickupType.putOutOf(type, stream.note)
+      return Arr.map(Arr.filter(stream.days, (date) => date >= range.from && date <= range.to), (date) => ({ type, putOut, date }))
+    }))
   const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
   return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
+    Arr.map(Record.values(byType), (group): PickupSchedule => {
+      const stated = Option.all(Arr.map(group, (pickup) => pickup.putOut))
+      const schedule = {
+        type: Arr.headNonEmpty(group).type,
+        dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
+      }
+      return Option.match(stated, {
+        onNone: () => schedule,
+        onSome: (rules) => ({
+          ...schedule,
+          putOut: { from: "SameDay", instruction: Arr.dedupe(Arr.map(rules, (rule) => rule.instruction)).join(" ") }
+        })
+      })
+    }),
     OmrinPickupType.ScheduleOrder
   )
 }

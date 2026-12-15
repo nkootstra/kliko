@@ -69,7 +69,8 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition; Omrin's PDF refuses it too
   | "missedSuffix" // not found, with a letter or addition; Omrin's PDF refuses it too
   | "pdfFindsKlikoMisses" // not found by Kliko, but Omrin's PDF has a calendar for it
-  | "pdfRefusesFound" // found by Kliko, but Omrin's PDF refuses the address: no oracle for it
+  | "pdfRefusesFound" // found by Kliko, no letter or addition, but Omrin's PDF refuses the address
+  | "oracleUnavailable" // a unit found by Kliko whose PDF Omrin refuses (its own download link is broken): never a pass
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
@@ -85,6 +86,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "Klein tuinafval zomer",
   "Takken en snoeiafval",
   "Textiel",
+  "BEST-tas",
   "Restafvalcontainers"
 ]
 
@@ -272,7 +274,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     )
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
-    if (!pdf.known) return "pdfRefusesFound" satisfies Outcome
+    // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (team-lead's decision).
+    if (!pdf.known) return (sampled.hasSuffix ? "oracleUnavailable" : "pdfRefusesFound") satisfies Outcome
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
@@ -298,15 +301,40 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 const PACE = "5 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
+/** At most this many draws per home wanted: an area that cannot be compared fails instead of drawing forever. */
+const MAX_DRAWS_PER_HOME = 3
+
+/** The most drawn units whose PDF Omrin refuses, as a share of the drawn units (team-lead's decision). */
+const MAX_UNAVAILABLE_SHARE = 1 / 5
+
+/**
+ * Draws random addresses in an area one at a time until `samples` homes are
+ * actually compared with Omrin's PDF (an address Kliko does not find, or a
+ * unit whose PDF Omrin refuses, counts as drawn but not compared). Returns
+ * counts only.
+ */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], empty: [] }
-    const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
+    const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
+      tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
+        ? Effect.void
+        : LiveSample.someAddress(area).pipe(
+          Effect.flatMap((s) =>
+            CoreTesting.retryFailedOnce(classify(s, tallies)).pipe(
+              Effect.tap((outcome) => Effect.sync(() => drawn.push({ outcome, hasSuffix: s.hasSuffix })))
+            )),
+          Effect.tap(() => Effect.sleep(PACE)),
+          Effect.flatMap(() => draw)
+        ))
+    yield* draw
+    const outcomes = Arr.map(drawn, (x) => x.outcome)
     return {
+      wanted: samples,
+      compared: tallies.fidelity.length,
       tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(drawn, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
@@ -315,6 +343,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       missedSuffix: count(outcomes, "missedSuffix"),
       pdfFindsKlikoMisses: count(outcomes, "pdfFindsKlikoMisses"),
       pdfRefusesFound: count(outcomes, "pdfRefusesFound"),
+      oracleUnavailable: count(outcomes, "oracleUnavailable"),
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
@@ -325,7 +354,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
     }
   })
 
-const timeoutFor = (samples: number) => 120_000 + samples * 40_000
+const timeoutFor = (samples: number) => 120_000 + samples * MAX_DRAWS_PER_HOME * 16_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
@@ -338,7 +367,9 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams Omrin's PDF shows")
   assert.strictEqual(tally.pdfFindsKlikoMisses, 0, "no address Omrin's PDF knows is 'not found' in Kliko")
-  assert.strictEqual(tally.pdfRefusesFound, 0, "every address Kliko finds is compared with Omrin's PDF")
+  assert.strictEqual(tally.pdfRefusesFound, 0, "every address Kliko finds without a letter or addition is compared with Omrin's PDF")
+  assert.isAtLeast(tally.compared, tally.wanted, "enough homes were compared with Omrin's PDF")
+  assert.isAtMost(tally.oracleUnavailable, tally.withSuffix * MAX_UNAVAILABLE_SHARE, "at most 1 in 5 drawn units has no PDF")
   assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home Kliko answers 'no kerbside pickups' has no day in Omrin's PDF either")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")

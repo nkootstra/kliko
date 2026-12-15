@@ -11,7 +11,8 @@
  *
  * - One tab per year (`<label for="tab0">2026</label>`), each with one block
  *   per stream: the stream's name (`data-toggle-title`), Omrin's note on it
- *   (`role='tooltip'`), and its days as twice six months
+ *   (`role='tooltip'`: how to put it out, or where to bring it; the wording
+ *   can differ between homes in one municipality), and its days as twice six months
  *   (`table--calendar-mobile`: a month per column, `Jan` … `Dec`, a day per
  *   cell). The same days are repeated in one twelve-month table for wide
  *   screens (`table--calendar-desktop`), which the SDK does not read.
@@ -54,9 +55,10 @@ export interface Echo {
   readonly addition: string
 }
 
-/** One stream of one year: Omrin's name for it and its days. */
+/** One stream of one year: Omrin's name for it, its note (the tooltip's text, empty if none) and its days. */
 export interface Stream {
   readonly name: string
+  readonly note: string
   readonly days: ReadonlyArray<PlainDate.PlainDate>
 }
 
@@ -75,8 +77,13 @@ export interface Calendar {
 
 const MONTHS: ReadonlyArray<string> = ["Jan", "Feb", "Mrt", "Apr", "Mei", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"]
 
+/** A numeric character reference's character; a space for one that names no character. */
+const codePoint = (code: number): string => (code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : " ")
+
 const decode = (text: string): string =>
   text
+    .replace(/&#x([0-9A-Fa-f]{1,6});/g, (_, hex: string) => codePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d{1,7});/g, (_, decimal: string) => codePoint(Number(decimal)))
     .replace(/&amp;/g, "&")
     .replace(/&#x27;|&#39;|&#039;/g, "'")
     .replace(/&quot;/g, "\"")
@@ -144,6 +151,12 @@ const readTable = (table: string, year: number): Option.Option<ReadonlyArray<Pla
   return Option.map(Option.all(days), Arr.getSomes)
 }
 
+/** A stream's note: the tooltip's text, tags dropped and entities read; empty when there is none. */
+const readNote = (block: string): string => {
+  const tooltip = /role='tooltip'>([\s\S]*?)<div data-popper-arrow/.exec(block)?.[1]
+  return tooltip === undefined ? "" : decode(tooltip.replace(/<[^>]*>/g, " "))
+}
+
 /** One stream block of a tab. */
 const readStream = (block: string, year: number): Option.Option<Stream> => {
   const name = /data-toggle-title>\s*([^<]+?)\s*</.exec(block)?.[1]
@@ -155,6 +168,7 @@ const readStream = (block: string, year: number): Option.Option<Stream> => {
   if (tables.length !== 2) return Option.none()
   return Option.map(Option.all(Arr.map(tables, (table) => readTable(table, year))), (parts) => ({
     name: decode(name),
+    note: readNote(block),
     days: Arr.dedupe(Arr.sort(Arr.flatten(parts), PlainDate.Order))
   }))
 }

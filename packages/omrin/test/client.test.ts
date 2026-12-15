@@ -54,7 +54,7 @@ describe("findAddresses", () => {
         { houseNumber: 2, houseLetter: "A", addition: "9" },
         { houseNumber: 1, addition: "2" },
         { houseNumber: 3 },
-        { houseNumber: 6 }
+        { houseNumber: 7 }
       ]
       const errors = yield* Effect.forEach(unknown, (input) =>
         Effect.flatMap(query({ postCode: "0000ZZ", ...input }), (q) => Effect.flip(c.findAddresses(q))))
@@ -82,6 +82,55 @@ describe("schedules", () => {
       assert.strictEqual(PickupType.key(bulky), "Grofvuil aanmelden")
       // A stream without days ("Textiel") is not shown at all.
       assert.isFalse(Arr.some(types, (t) => PickupType.key(t) === "Textiel"))
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("quotes Omrin's put-out sentence for a bin at the door, on the day, and nothing for a drop-off or a booking", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2027-01-01", "2027-12-31") })
+      const putOut = (key: string) => Arr.findFirst(got, (s) => PickupType.key(s.type) === key).pipe(Option.flatMap((s) => Option.fromNullishOr(s.putOut)), Option.getOrUndefined)
+      assert.deepStrictEqual(putOut("GREY_PACKAGES"), { from: "SameDay", instruction: "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg." })
+      // Only the sentence that says when: "Het legen van de Biobak is gratis." is not quoted.
+      assert.deepStrictEqual(putOut("GREEN"), { from: "SameDay", instruction: "Zet je Biobak op de aangegeven datum voor 7.00 uur aan de weg." })
+      assert.isUndefined(putOut("MOBILE_DROP_OFF"))
+      assert.isUndefined(putOut("Grofvuil aanmelden"))
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("reads the grey container at the door, both GFT rounds' sentences, and a dated stream at a shared container as check with your collector", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:6::"), ...range("2027-07-01", "2027-08-31") })
+      const by = (key: string) => Arr.findFirst(got, (s) => PickupType.key(s.type) === key).pipe(Option.getOrUndefined)
+      assert.strictEqual(by("GREY")?.putOut?.instruction, "Zet de grijze container op de aangegeven datum voor 7.00 uur aan de weg.")
+      assert.strictEqual(
+        by("GREEN")?.putOut?.instruction,
+        "Zet je Biobak op de aangegeven datum voor 7.00 uur aan de weg. Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg."
+      )
+      assert.include(Arr.map(by("GREEN")?.dates ?? [], String), "2027-07-07")
+      // Paper here goes to a shared container: never a bin to put out, and no put-out rule.
+      assert.isUndefined(by("PAPER"))
+      const paper = by("Oud papier en karton")
+      assert.isTrue(paper !== undefined && PickupType.PickupType.guards.Unknown(paper.type) && paper.putOut === undefined)
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("gives no put-out rule to a type when one of its streams states none", () =>
+    Effect.gen(function*() {
+      const homes: Testing.FakeOmrin = [{
+        postCode: "0000ZZ",
+        houseNumber: 2,
+        houseLetter: "A",
+        street: "Teststraat",
+        city: "TESTDORP",
+        years: { "2027": { "Biobak": ["2027-01-05"], "GFT afval": ["2027-01-12"] } }
+      }]
+      const c = toCollector(testEntry, yield* Effect.provide(Effect.service(Omrin), Omrin.layerTest(homes)))
+      const [green] = yield* c.schedules({ addressId: id("0000ZZ:2:A:"), ...range("2027-01-01", "2027-01-31") })
+      assert.deepStrictEqual([...(green?.dates ?? [])], ["2027-01-05", "2027-01-12"])
+      assert.isUndefined(green?.putOut)
+    }))
+
+  it.effect("a flat whose chemical waste must be booked shows it as check with your collector, never a drop-off", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:5::"), ...range("2027-01-01", "2027-12-31") })
+      assert.deepStrictEqual(Arr.map(got, (s) => PickupType.key(s.type)), ["Chemisch afval"])
     }).pipe(Effect.provide(Omrin.layerTest())))
 
   it.effect("gives each unit its own calendar, the unit asked for and no other", () =>

@@ -37,7 +37,8 @@ The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is 
 - **no** sampled home has pickups this year but none next year;
 - every sampled home shows exactly the days and streams in **Omrin's own calendar PDF** for it, this year and next. The live test asks `/api/CalendarPdf` directly for the address PDOK gave (no form, no session, not Kliko's id), reads the PDF's text with its own reader (the stream names in the margin, the day numbers in twelve month columns) and its own stream table, and compares every day and stream from today;
 - every home Kliko answers "no kerbside pickups" has no day in the PDF either (`emptyInKlikoOnly` must be 0);
-- every address Kliko answers "not found" is refused by the PDF as well (`pdfFindsKlikoMisses` must be 0), and every address Kliko finds is known to the PDF (`pdfRefusesFound` must be 0);
+- every address Kliko answers "not found" is refused by the PDF as well (`pdfFindsKlikoMisses` must be 0), and every address without a letter or addition Kliko finds is known to the PDF (`pdfRefusesFound` must be 0);
+- **units whose PDF Omrin refuses** (`oracleUnavailable`) are reported, never a pass, and never count toward the 30. The test keeps drawing until 30 homes are actually compared (at most 90 draws), and fails if more than 1 in 5 drawn units have no PDF (team-lead's decision);
 - every stream Omrin dates is mapped, or knowingly left as "check with your collector";
 - neighbours' addresses are never Omrin's, and a made-up house number or unit is "not found".
 
@@ -45,13 +46,22 @@ The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is 
 
 ### The oracle
 
-Before the live test, a separate script (outside the repository) compared the PDF with the result page for random homes in Leeuwarden, Het Hogeland and Harlingen: the PDF listed exactly the page's days and streams in 22 of 22 home-years it answered. For 2 unit-years with a letter or addition the PDF answered `400` while the page had a calendar. The live test counts such homes (`pdfRefusesFound`), and it must stay 0 for a municipality to be admitted.
+Before the live test, a separate script (outside the repository) compared the PDF with the result page for random homes in Leeuwarden, Het Hogeland and Harlingen: the PDF listed exactly the page's days and streams in 22 of 22 home-years it answered. For 2 unit-years with a letter or addition the PDF answered `400` while the page had a calendar. That is the page's own "Afvalkalender" download link, broken for those units on Omrin's site: the PDF is no oracle for them. The live test counts them as `oracleUnavailable` (see the rule above). A PDF `400` also cannot confirm that a unit Kliko does not find is unknown, so `missedSuffix` is reported, not judged.
 
 Two trial live runs on 15 December 2026, 2 to 4 homes each, every municipality treated as a candidate:
 
 - Harlingen, Leeuwarden, Het Hogeland, Ameland, Terschelling, Harderwijk, Waadhoeke and Eemsdelta: 21 of 21 homes compared had exactly the PDF's days and streams, and none differed. 3 homes Kliko answered "not found" were refused by the PDF too. Vlieland: 4 of 4 not found.
 - Terschelling: 2 of 3 homes had pickups in 2026 but none dated in 2027. That breaks the rule, so Terschelling stays out unless a later run finds 2027 dated.
 - Eemsdelta: 1 of 2 homes failed. Omrin's lookup knows the address, but its result page has the calendar section and both PDF links with no year tab: the shape Omrin gives an unknown address. Kliko answers "can't be read right now" for it (the SDK fails closed). Probes found the same page for 2 of 45 more Eemsdelta homes the lookup knew (whether any was the same address was not recorded) and for none of 23 in Leeuwarden and Heerenveen. How Kliko should answer these addresses is open (see the README).
+
+### Notes and put-out
+
+The note (tooltip) of every stream was read for 2 random homes per municipality, in all 20, on 15 December 2026 (34 homes; generic text only, no address). What it showed:
+
+- **Put-out sentences** ("Zet … op de aangegeven datum voor … aan de weg") on the Sortibak, Biobak, GFT, residual-waste and paper streams wherever these are at the door. The time differs by municipality (7.00, 07:30, 7:30) and for paper even between homes of one municipality (Waadhoeke: 8.30 and 18.00; Ermelo: 07:30 and 08:00). So the SDK quotes each home's own sentence, never a time fixed in the registry.
+- **Chemisch afval** means three things: a truck at a stop (Leeuwarden, Tytsjerksteradiel), a booked pickup at home (Harlingen, Ooststellingwerf, Opsterland; Eemsdelta's "Klein chemisch afval"), or a recycling centre (Ameland, Elburg, Ermelo, Oldebroek). Only the first is `MOBILE_DROP_OFF`.
+- **Shared containers.** Restafval, GFT afval or Oud papier en karton with "kan in de dichtstbijzijnde verzamelvoorziening" (or "verzamelcontainer") in Ameland, Leeuwarden, Terschelling, Pekela and Eemsdelta. A follow-up count of 15 homes in those five found no day on any such stream.
+- **Restafvalcontainers** (Eemsdelta): "Zet de grijze container op de aangegeven datum voor 7.00 uur aan de weg": a grey bin at the door, dated.
 
 ### Suffixes
 
