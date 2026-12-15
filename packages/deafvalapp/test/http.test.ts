@@ -36,6 +36,7 @@ const outcome = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = Retry.noR
   })
 
 const known = { fake: Testing.defaultDeAfvalApp }
+const DEC_14 = Date.UTC(2026, 11, 14, 9)
 
 describe("requests", () => {
   it.effect("go to the fixed host and servlet with DeAfvalApp's parameters, the SDK's user agent, no redirects and no tracing", () =>
@@ -63,6 +64,86 @@ describe("requests", () => {
       const exit = yield* Effect.exit(schedules("0000ZZ:1").pipe(Effect.provide(layer)))
       assert.isTrue(exit._tag === "Failure")
       assert.deepStrictEqual(yield* seen, [])
+    }))
+})
+
+describe("request count", () => {
+  // A unit with a letter or addition is checked with DeAfvalApp in the lookup, at the same URL the
+  // calendar asks for. The calendar reads the lookup's answer instead of asking again (`answers.ts`).
+  // An address without a letter or addition is not asked about in the lookup.
+  const year = { from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") }
+  const collectorOf = Effect.map(Effect.service(DeAfvalApp), (api) => toCollector(Registry.entries[0], api))
+  const question = (input: Address.AddressInput) =>
+    Effect.gen(function*() {
+      const collector = yield* collectorOf
+      const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery(input)))
+      return yield* collector.schedules({ addressId: address.id, ...year })
+    })
+  const suffixes = (seen: ReadonlyArray<{ readonly url: string }>) => seen.map((s) => new URL(s.url).searchParams.get("huisnrtoev"))
+
+  it.effect("a cold lookup of a unit and its calendar make one request: 1, not 2; a plain address stays at 1", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const unit = yield* scripted([known])
+      const days = yield* question({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" }).pipe(Effect.provide(unit.layer))
+      assert.isAbove(days.length, 0)
+      assert.deepStrictEqual(suffixes(yield* unit.seen), ["A"])
+      const plain = yield* scripted([known])
+      yield* question({ postCode: "0000ZZ", houseNumber: "1" }).pipe(Effect.provide(plain.layer))
+      assert.deepStrictEqual(suffixes(yield* plain.seen), [""])
+      // A unit without days ahead, whose bare number has none either: two in the lookup, none after.
+      const empty = yield* scripted([{ fake: { ...Testing.defaultDeAfvalApp, schedules: { "0000ZZ:1:": Testing.defaultEntries } } }])
+      yield* question({ postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" }).pipe(Effect.provide(empty.layer))
+      assert.deepStrictEqual(suffixes(yield* empty.seen), ["A2", ""])
+    }))
+
+  it.effect("the reused answer is the one asked for: another unit is asked, and so is the same one after 30 seconds", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([known])
+      yield* Effect.gen(function*() {
+        const collector = yield* collectorOf
+        const [unit] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" })))
+        yield* collector.schedules({ addressId: Address.AddressId.make("0000ZZ:4:A:2"), ...year })
+        yield* collector.schedules({ addressId: unit.id, ...year })
+        yield* TestClock.adjust("31 seconds")
+        yield* collector.schedules({ addressId: unit.id, ...year })
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(suffixes(yield* seen), ["A", "A2", "A"])
+    }))
+
+  it.effect("the bare number's answer is never kept for the unit: a unit with no days shows none of its bare number's past days", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      // The unit 4A2 lists nothing; its bare number lists only days already past (so the unit is found).
+      const past = [{ code: "REST", date: "2026-11-23" }, { code: "GFT", date: "2026-12-07" }]
+      const { layer, seen } = yield* scripted([{ fake: { ...Testing.defaultDeAfvalApp, schedules: { "0000ZZ:4:": past } } }])
+      const days = yield* Effect.gen(function*() {
+        const collector = yield* collectorOf
+        const [unit] = yield* collector.findAddresses(
+          yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" }))
+        )
+        // A window that holds the bare number's past days: none of them may show for the unit.
+        return yield* collector.schedules({
+          addressId: unit.id,
+          from: PlainDate.PlainDate.make("2026-11-01"),
+          to: PlainDate.PlainDate.make("2027-12-31")
+        })
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(days, [])
+      assert.deepStrictEqual(suffixes(yield* seen), ["A2", ""], "the calendar read the unit's own answer, kept by the lookup")
+    }))
+
+  it.effect("a failure is never kept: the next question asks DeAfvalApp again", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([{ text: "busy", status: 503 }, known])
+      const outcomes = yield* Effect.gen(function*() {
+        const ask = (yield* collectorOf).schedules({ addressId: Address.AddressId.make("0000ZZ:1::"), ...year })
+        return [(yield* Effect.exit(ask))._tag, (yield* Effect.exit(ask))._tag]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(outcomes, ["Failure", "Success"])
+      assert.strictEqual((yield* seen).length, 2)
     }))
 })
 

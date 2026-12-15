@@ -18,6 +18,9 @@
  * December days: the last year the municipality has published to its end.
  * An answer without any December day is shown as listed.
  *
+ * A unit's answer the lookup has just read is not asked for again (see
+ * `answers.ts`).
+ *
  * The SDK returns DeAfvalApp's entries (a day and a code); the collector maps
  * codes to types and adds its own put-out rules (see `Client.ts`).
  */
@@ -28,8 +31,8 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import type { UpstreamError } from "../errors.ts"
 import type { Entry } from "../schemas/Wire.ts"
-import { keyFromId, scheduleParams } from "./findAddresses.ts"
-import type { Requester } from "./request.ts"
+import type { Answers } from "./answers.ts"
+import { keyFromId } from "./findAddresses.ts"
 
 export type CalendarError = InvalidParameters | UpstreamError
 
@@ -44,14 +47,14 @@ export const publishedThrough = (listed: ReadonlyArray<Entry>): Option.Option<Pl
  * DeAfvalApp's entries for an address between two dates (inclusive), each
  * day and code once, in date order. Days it has not published are absent.
  */
-export const calendar = (request: Requester) =>
+export const calendar = (answers: Answers) =>
   Effect.fn("DeAfvalApp.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
     yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
     if (query.from > query.to) {
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
-    const listed = yield* request("calendar", scheduleParams(key))
+    const listed = yield* answers.get(key)
     const to = Option.match(publishedThrough(listed), { onNone: () => query.to, onSome: (end) => end < query.to ? end : query.to })
     const inRange = Arr.filter(listed, (entry) => entry.date >= query.from && entry.date <= to)
     return Arr.sort(
