@@ -40,6 +40,10 @@ const days = (id = "0000ZZ:1:", from = "2026-12-14", to = "2027-12-14") =>
   })
 
 const YEAR = "from=2026-12-14&to=2027-12-14"
+/** The year after the coming one, read when the coming year's answer does not say where the calendar ends. */
+const FAR = "from=2027-12-15&to=2028-12-14"
+/** Reinis's answer for the far year: where its calendar ends, with no days past it. */
+const farReply = (publishedThrough = "2027-12-31", ...days: ReadonlyArray<unknown>) => calendarReply(days, { publishedThrough })
 
 type Outcome = string
 
@@ -99,19 +103,20 @@ describe("requests", () => {
 
   it.effect("the calendar reads in the session the form opened: its cookie and Reinis's id, the coming year on the host", () =>
     Effect.gen(function*() {
-      const { result, seen } = yield* run(days(), [chosen(), calendarReply([day("2026-12-21", "gft")])])
+      const { result, seen } = yield* run(days(), [chosen(), calendarReply([day("2026-12-21", "gft")]), farReply()])
       assert.strictEqual(result, "days:1")
       assert.deepStrictEqual(seen.map((s) => [s.method, s.url, s.cookie.includes("scoop_at=session-1"), s.redirect, s.tracerDisabled]), [
         ["POST", "https://reinis.nl/postcode", false, "manual", true],
-        ["GET", `https://reinis.nl/api/proxy/pickups/calendar?addressId=${UUID}&${YEAR}`, true, "manual", true]
+        ["GET", `https://reinis.nl/api/proxy/pickups/calendar?addressId=${UUID}&${YEAR}`, true, "manual", true],
+        ["GET", `https://reinis.nl/api/proxy/pickups/calendar?addressId=${UUID}&${FAR}`, true, "manual", true]
       ])
     }))
 
   it.effect("reads the coming year even for one day, and a longer range in pieces of at most 366 days", () =>
     Effect.gen(function*() {
-      const one = yield* run(days("0000ZZ:1:", "2026-12-21", "2026-12-21"), [chosen(), calendarReply([day("2026-12-21", "gft")])])
+      const one = yield* run(days("0000ZZ:1:", "2026-12-21", "2026-12-21"), [chosen(), calendarReply([day("2026-12-21", "gft")]), farReply()])
       assert.strictEqual(one.result, "days:1")
-      assert.deepStrictEqual(one.seen.map((s) => new URL(s.url).search), ["", `?addressId=${UUID}&${YEAR}`])
+      assert.deepStrictEqual(one.seen.map((s) => new URL(s.url).search), ["", `?addressId=${UUID}&${YEAR}`, `?addressId=${UUID}&${FAR}`])
       const long = yield* run(days("0000ZZ:1:", "2026-11-01", "2028-12-31"), [chosen(), calendarReply([day("2026-12-21", "gft")]), calendarReply([])])
       assert.deepStrictEqual(long.seen.slice(1).map((s) => new URL(s.url).search.replace(`?addressId=${UUID}&`, "")), [
         YEAR,
@@ -121,7 +126,7 @@ describe("requests", () => {
       ])
     }))
 
-  it.effect("a cold lookup and calendar make three requests, and each session starts without a cookie", () =>
+  it.effect("a cold lookup and calendar make four requests, and each session starts without a cookie", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
       const { layer, seen } = yield* scripted([{ reinis: Testing.defaultReinis }])
@@ -134,6 +139,7 @@ describe("requests", () => {
       assert.deepStrictEqual(all.map((s) => `${s.method} ${new URL(s.url).pathname}`), [
         "POST /postcode",
         "POST /postcode",
+        "GET /api/proxy/pickups/calendar",
         "GET /api/proxy/pickups/calendar"
       ])
       assert.deepStrictEqual(all.filter((s) => s.method === "POST").map((s) => s.cookie), ["", ""])
@@ -165,7 +171,8 @@ describe("requests", () => {
         "POST /postcode",
         "POST /postcode",
         "GET /api/proxy/pickups/calendar?from=2026-12-14&to=2027-12-14",
-        "GET /api/proxy/pickups/calendar?from=2027-12-15&to=2027-12-15"
+        // The coming year's answer does not say where the calendar ends: the far year is read in place of the one day.
+        "GET /api/proxy/pickups/calendar?from=2027-12-15&to=2028-12-14"
       ])
       const within = yield* coldQuestion("2027-06-30")
       assert.deepStrictEqual(within.requests, later.requests.slice(0, 3))
@@ -206,9 +213,9 @@ describe("requests", () => {
       assert.deepStrictEqual(all.slice(0, 2).map((r) => [r.path, r.cookie]), [["/postcode", ""], ["/postcode", ""]])
       // Each calendar request carried exactly one session, and the two differ.
       const sessions = all.filter((r) => r.path.endsWith("/calendar")).map((r) => r.cookie.match(/scoop_at=[^;]*/g) ?? [])
-      assert.strictEqual(sessions.length, 2)
-      assert.deepStrictEqual(sessions.map((list) => list.length), [1, 1])
-      assert.notStrictEqual(sessions[0]?.[0], sessions[1]?.[0])
+      assert.strictEqual(sessions.length, 4) // the coming year and the far year, per session
+      assert.deepStrictEqual(sessions.map((list) => list.length), [1, 1, 1, 1])
+      assert.strictEqual(new Set(sessions.map((list) => list[0])).size, 2)
     }))
 
   it.effect("two households asked at once never share a session", () =>
@@ -310,19 +317,81 @@ describe("calendar", () => {
       assert.strictEqual(result, "days:2") // GFT and residual waste; PMD in 2028 is not published
     }))
 
-  it.effect("without any publishedThrough, shows days only through 31 December of the last year with December days", () =>
+  it.effect("without publishedThrough in the coming year, learns the end from the far year, and shows only this year when even that is silent", () =>
     Effect.gen(function*() {
-      // No answer says where the calendar ends: the route's repeats past December 2027 are not shown.
-      const { result } = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
+      const coming = calendarReply([day("2026-12-21", "gft"), day("2027-12-01", "rest")])
+      // The far year says where the calendar ends: every day through it is shown.
+      const said = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
         chosen(),
-        calendarReply([day("2026-12-21", "gft"), day("2027-12-01", "rest")]),
+        coming,
+        farReply("2028-01-31", day("2027-12-20", "pmd"), day("2028-01-10", "opk"))
+      ])
+      assert.strictEqual(said.result, "days:4")
+      // Silent too: Reinis does not say where its calendar ends, so only 2026 is shown.
+      const silent = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
+        chosen(),
+        coming,
         calendarReply([day("2027-12-20", "pmd"), day("2028-01-10", "opk")])
       ])
-      assert.strictEqual(result, "days:3") // GFT, residual waste and PMD; paper in 2028 is past the last December
-      // A coming year whose December days are all in 2026: nothing in 2027 is shown, so the year has no published day left after it.
-      const early = yield* withYear(calendarReply([day("2026-12-21", "gft"), day("2027-01-05", "rest")]))
-      assert.strictEqual(early.result, "days:1")
+      assert.strictEqual(silent.result, "days:1")
     }))
+
+  it.effect("on 15 December 2027, the coming year's repeats through December 2028 are cut where the far year says", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(Date.UTC(2027, 11, 15, 9))
+      const { result, seen } = yield* run(days("0000ZZ:1:", "2027-12-15", "2028-12-15"), [
+        chosen(),
+        calendarReply([day("2027-12-20", "gft"), day("2028-06-26", "rest"), day("2028-12-04", "pmd")]),
+        farReply("2028-06-30")
+      ], Retry.noRetries, false)
+      assert.strictEqual(result, "days:2") // GFT and residual waste; PMD in December 2028 is not published
+      assert.deepStrictEqual(seen.slice(1).map((s) => new URL(s.url).search.replace(`?addressId=${UUID}&`, "")), [
+        "from=2027-12-15&to=2028-12-14",
+        "from=2028-12-15&to=2029-12-15"
+      ])
+    }))
+
+  it.effect("with different ends in different pieces, the earliest wins", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* run(days("0000ZZ:1:", "2026-12-14", "2029-06-01"), [
+        chosen(),
+        calendarReply([day("2026-12-21", "gft")]),
+        // The far year says June 2028 and lists April; the piece after it says March.
+        farReply("2028-06-30", day("2028-02-14", "rest"), day("2028-04-03", "opk")),
+        farReply("2028-03-01")
+      ])
+      assert.strictEqual(result, "days:2") // GFT and residual waste; paper in April is after the earliest end
+      assert.strictEqual(seen.length, 4)
+    }))
+
+  it.effect.each([
+    ["at 23:30 on 31 December in Amsterdam, today is still 31 December", Date.UTC(2026, 11, 31, 22, 30), "2026-12-31", "from=2026-12-31&to=2027-12-31", "days:1"],
+    ["at 00:30 on 1 January in Amsterdam (23:30 UTC), today is 1 January", Date.UTC(2026, 11, 31, 23, 30), "2027-01-01", "from=2027-01-01&to=2028-01-01", "days:3"],
+    ["on 1 January", Date.UTC(2027, 0, 1, 12), "2027-01-01", "from=2027-01-01&to=2028-01-01", "days:3"]
+  ] as const)("%s: the coming year and, when Reinis is silent, this year's end", ([, now, today, coming, expected]) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(now)
+      // Reinis says nowhere where its calendar ends: only days through 31 December of today's year are shown.
+      const { result, seen } = yield* run(days("0000ZZ:1:", today, today), [
+        chosen(),
+        calendarReply(today === "2026-12-31"
+          ? [day("2026-12-31", "gft"), day("2027-01-04", "rest")]
+          : [day("2027-01-01", "gft"), day("2027-01-04", "rest"), day("2027-12-31", "opk"), day("2028-01-01", "pmd")]),
+        calendarReply([])
+      ], Retry.noRetries, false)
+      assert.strictEqual(new URL(seen[1]?.url ?? "https://x").search.replace(`?addressId=${UUID}&`, ""), coming)
+      assert.strictEqual(result, "days:1") // today's day only
+      // The whole coming year as Kliko asks it: only this year's days (streams counted, 2028's PMD cut).
+      const year = yield* run(days("0000ZZ:1:", today, today === "2026-12-31" ? "2027-12-31" : "2028-01-01"), [
+        chosen(),
+        calendarReply(today === "2026-12-31"
+          ? [day("2026-12-31", "gft"), day("2027-01-04", "rest")]
+          : [day("2027-01-01", "gft"), day("2027-01-04", "rest"), day("2027-12-31", "opk"), day("2028-01-01", "pmd")]),
+        calendarReply([])
+      ], Retry.noRetries, false)
+      assert.strictEqual(year.result, expected)
+    }))
+
 
   it.effect.each([
     ["days for an address Reinis says has no rounds", calendarReply([day("2026-12-21", "gft")], { noKerbsideRounds: true }), "calendar: unreadable response"],

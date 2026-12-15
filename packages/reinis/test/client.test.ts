@@ -106,7 +106,8 @@ describe("schedules", () => {
               { date: "2028-02-29", stream: "opk" },
               { date: "2028-02-29", stream: "textiel" },
               { date: "2028-02-29", stream: "gft" }
-            ]
+            ],
+            publishedThrough: "2028-12-31"
           }
         }
       }

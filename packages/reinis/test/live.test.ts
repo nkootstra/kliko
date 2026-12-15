@@ -106,18 +106,22 @@ const readPage = (html: string) =>
     }
   })
 
-/** The calendar route's own days for a range: every pickup under its day, cut at `publishedThrough`. */
-const readRoute = (body: unknown) =>
+/**
+ * Where the oracle stops: the coming year's `publishedThrough`; without it (Reinis sends it only when
+ * a range runs past it), the far year's; without that either, 31 December of today's year.
+ */
+const endOf = (today: string, coming: string | undefined, far: string | undefined): string =>
+  coming ?? far ?? `${today.slice(0, 4)}-12-31`
+
+/** The calendar route's own days for a range: every pickup under its day, cut at `publishedThrough`, or at `end` without it. */
+const readRoute = (body: unknown, end?: string) =>
   Effect.gen(function*() {
     type Day = { date: string; pickups: ReadonlyArray<{ date: string; streamId: string }> }
     const answer = body as { ok?: boolean; data?: { days?: ReadonlyArray<Day>; noKerbsideRounds?: boolean; publishedThrough?: string } }
     const listed: ReadonlyArray<Day> | undefined = answer.data?.days
     if (answer.ok !== true || listed === undefined) return yield* new OracleError({ what: "the calendar route answered in another form" })
     const days = listed.flatMap((d) => d.pickups.map((p) => `${p.date}|${PAGE_KEYS[p.streamId] ?? p.streamId}`))
-    // Without publishedThrough, the last year with December days ends what is shown, never "every day".
-    const decembers = days.map((d) => d.slice(0, 10)).filter((d) => d.slice(5, 7) === "12").map((d) => d.slice(0, 4))
-    const lastYear = decembers.reduce((max, y) => (y > max ? y : max), "")
-    const through = answer.data?.publishedThrough ?? (lastYear === "" ? undefined : `${lastYear}-12-31`)
+    const through = answer.data?.publishedThrough ?? end
     return {
       days: Arr.dedupe(through === undefined ? days : days.filter((d) => d.slice(0, 10) <= through)),
       noRounds: answer.data?.noKerbsideRounds === true,
@@ -183,9 +187,11 @@ const siteDays = (input: LiveSample.Sampled["input"], probeFar = false) =>
       headers: { Accept: "application/json" }
     })
     if (routeResponse.status !== 200) return yield* new OracleError({ what: `route HTTP ${routeResponse.status}` })
-    const route = yield* readRoute(yield* routeResponse.json)
-    // Once per run: the year after the coming one, which runs past any calendar Reinis has published.
-    const far = probeFar
+    const comingBody = yield* routeResponse.json
+    const comingRaw = yield* readRoute(comingBody)
+    // The year after the coming one, which runs past any calendar Reinis has published: whenever the
+    // coming year does not say where the calendar ends, and once per run in any case.
+    const far = probeFar || (comingRaw.publishedThrough === undefined && comingRaw.days.length > 0 && !comingRaw.noRounds)
       ? yield* Effect.gen(function*() {
         yield* Effect.sleep("1 second")
         const response = yield* client.get(`${SITE}/api/proxy/pickups/calendar`, {
@@ -197,6 +203,7 @@ const siteDays = (input: LiveSample.Sampled["input"], probeFar = false) =>
         return Option.some({ publishedThrough: body.data?.publishedThrough, days: body.data?.days?.length ?? 0 })
       })
       : Option.none()
+    const route = yield* readRoute(comingBody, endOf(today, comingRaw.publishedThrough, Option.getOrUndefined(far)?.publishedThrough))
     return { found: true, page, route: route.days, noRounds: route.noRounds, publishedThrough: route.publishedThrough, far } satisfies Site
   }).pipe(Effect.catchTags({
     HttpClientError: (e) => Effect.fail(new OracleError({ what: `site ${e.reason._tag}` }))
@@ -230,7 +237,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 365)
     const asked = yield* Effect.result(calendar.pickups(at, { from: today, to }))
-    // The far probe, once per sample, for the first home with days at the door.
+    // The far probe at least once per sample (the first home with days at the door), and for every home whose coming year is silent.
     const site = yield* siteDays(sampled.input, tallies.far.length === 0 && Arr.isReadonlyArrayNonEmpty(asked._tag === "Success" ? asked.success : []))
     if (!site.found) return yield* new OracleError({ what: "the site does not find an address Kliko found" })
     Option.map(site.far, (far) => {
@@ -380,13 +387,17 @@ describe("live oracle rules", () => {
     assert.throws(() => assertSaysWhereItEnds({ farProbes: 0, farSilent: 0 }), /asked Reinis once/)
   })
 
-  it.effect("reads a route answer without publishedThrough only through the last December, never every day", () =>
+  it.effect("stops at the coming year's end, else the far year's, else this year's, never at no end", () =>
     Effect.gen(function*() {
+      assert.strictEqual(endOf("2026-12-15", "2027-01-09", "2028-06-07"), "2027-01-09")
+      assert.strictEqual(endOf("2026-12-15", undefined, "2028-06-07"), "2028-06-07")
+      assert.strictEqual(endOf("2026-12-15", undefined, undefined), "2026-12-31")
       const day = (date: string) => ({ date, pickups: [{ date, streamId: "gft" }] })
-      const route = yield* readRoute({ ok: true, data: { days: [day("2026-12-21"), day("2027-12-06"), day("2028-01-03")] } })
-      assert.deepStrictEqual(route.days, ["2026-12-21|GREEN", "2027-12-06|GREEN"])
-      const said = yield* readRoute({ ok: true, data: { days: [day("2026-12-21"), day("2027-01-04")], publishedThrough: "2026-12-31" } })
-      assert.deepStrictEqual(said.days, ["2026-12-21|GREEN"])
+      const days = [day("2026-12-21"), day("2027-12-06"), day("2028-01-03")]
+      const silent = yield* readRoute({ ok: true, data: { days } }, endOf("2026-12-15", undefined, undefined))
+      assert.deepStrictEqual(silent.days, ["2026-12-21|GREEN"])
+      const said = yield* readRoute({ ok: true, data: { days, publishedThrough: "2027-12-31" } }, "2026-12-31")
+      assert.deepStrictEqual(said.days, ["2026-12-21|GREEN", "2027-12-06|GREEN"])
     }))
 })
 
