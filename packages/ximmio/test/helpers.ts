@@ -4,7 +4,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
-import type * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import type { Collector } from "@kliko/core"
@@ -13,7 +13,7 @@ import { collectorsFor, Tenant, Testing, Ximmio } from "../src/index.ts"
 
 export type Reply =
   | { readonly json: unknown; readonly status?: number }
-  | { readonly text: string; readonly status?: number }
+  | { readonly text: string; readonly status?: number; readonly headers?: Readonly<Record<string, string>> }
   | { readonly transportError: true }
   | { readonly hang: true }
 
@@ -29,7 +29,7 @@ export interface Recorded {
  * An `HttpClient` that replies with `replies[n]` to the n-th request (the last
  * one repeats) and records each request.
  */
-export const scripted = (replies: ReadonlyArray<Reply>) =>
+export const scripted = (replies: ReadonlyArray<Reply>, options: Parameters<typeof Ximmio.layerWith>[0] = {}) =>
   Effect.gen(function*() {
     const requests = yield* Ref.make<ReadonlyArray<Recorded>>([])
     const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url, _signal, fiber) =>
@@ -52,11 +52,13 @@ export const scripted = (replies: ReadonlyArray<Reply>) =>
         if ("hang" in reply) return yield* Effect.never
         const response: HttpClientResponse.HttpClientResponse = "json" in reply
           ? Testing.jsonResponse(request, reply.status ?? 200, reply.json)
-          : Testing.textResponse(request, reply.status ?? 200, reply.text)
+          : reply.headers === undefined
+          ? Testing.textResponse(request, reply.status ?? 200, reply.text)
+          : HttpClientResponse.fromWeb(request, new Response(reply.text, { status: reply.status ?? 200, headers: reply.headers }))
         return response
       })
     )
-    const layer = Ximmio.layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+    const layer = Ximmio.layerWith(options).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
     return { layer, requests: Ref.get(requests) }
   })
 

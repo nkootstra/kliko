@@ -3,6 +3,7 @@
  * data in them is invented, the envelopes and error bodies are real).
  */
 import { assert, describe, it } from "@effect/vitest"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
@@ -309,6 +310,33 @@ describe("HTTP errors and retries", () => {
       assert.strictEqual(requests.length, 4)
     }))
 
+  it.effect("does not retry when Ximmio asks for a longer wait than a request can take", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ text: "slow down", status: 429, headers: { "retry-after": "60" } }, { json: addressOk }],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("1 minute")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result._tag, "UpstreamHttpError")
+      if (result._tag === "UpstreamHttpError") assert.strictEqual(result.retryAfterSeconds, 60)
+      assert.strictEqual(requests.length, 1)
+    }))
+
+  it.effect("waits at least the Retry-After Ximmio asked for before asking again", () =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [{ text: "slow down", status: 429, headers: { "retry-after": "2" } }, { json: addressOk }],
+        rawLookup({ postCode: "0000ZZ", houseNumber: "1" })
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("1900 millis")
+      assert.isUndefined(fiber.pollUnsafe(), "the backoff (about 250 ms) is stretched to the 2 s Ximmio asked for")
+      yield* TestClock.adjust("200 millis")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result[0].id, "1000000001")
+      assert.strictEqual(requests.length, 2)
+    }))
+
   it.effect("retries transport errors", () =>
     Effect.gen(function*() {
       const fiber = yield* withReplies(
@@ -334,6 +362,48 @@ describe("HTTP errors and retries", () => {
       if (result._tag === "TransportError") assert.strictEqual(result.reason, "timeout")
       // Upstream.budgeted: no retry starts once one timeout has passed since the first failure.
       assert.strictEqual(requests.length, 2)
+    }))
+
+  // Attempts per failure class when every attempt fails the same way: the table in the PR, pinned.
+  it.effect.each([
+    ["503", "UpstreamHttpError", 4, { text: "busy", status: 503 }],
+    ["502", "UpstreamHttpError", 4, { text: "bad gateway", status: 502 }],
+    ["429, Retry-After 2", "UpstreamHttpError", 4, { text: "slow down", status: 429, headers: { "retry-after": "2" } }],
+    ["429, Retry-After 60", "UpstreamHttpError", 1, { text: "slow down", status: 429, headers: { "retry-after": "60" } }],
+    ["503, Retry-After 60", "UpstreamHttpError", 1, { text: "busy", status: 503, headers: { "retry-after": "60" } }],
+    ["404", "UpstreamHttpError", 1, { text: "missing", status: 404 }],
+    ["an unreadable body", "UpstreamDecodeError", 1, { text: "<html>", status: 200 }],
+    ["status: false", "UpstreamRejected", 1, { json: { status: false, messageCode: 164, dataList: null } }],
+    ["a network error", "TransportError", 4, { transportError: true }],
+    ["a timeout", "TransportError", 2, { hang: true }]
+  ] as const)("asks Ximmio %s: fails as %s after %i attempt(s)", ([, tag, attempts, reply]) =>
+    Effect.gen(function*() {
+      const fiber = yield* withReplies(
+        [reply],
+        (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("5 minutes")
+      const { result, requests } = yield* Fiber.join(fiber)
+      assert.strictEqual(result._tag, tag)
+      assert.strictEqual(requests.length, attempts)
+    }))
+
+  it.effect("never sleeps past the retry budget: a Retry-After longer than the request timeout fails at once", () =>
+    Effect.gen(function*() {
+      const { layer, requests } = yield* scripted(
+        [{ text: "slow down", status: 429, headers: { "retry-after": "3" } }, { json: addressOk }],
+        { requestTimeout: Duration.seconds(2) }
+      )
+      const fiber = yield* Effect.gen(function*() {
+        const sdk = yield* twenteApi
+        return yield* Effect.flip(rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk))
+      }).pipe(Effect.provide(layer), Effect.forkChild)
+      // No time passes: the 3 s wait would end past the 2 s budget (Upstream.budgeted), so it is never slept.
+      yield* TestClock.adjust("0 millis")
+      assert.isDefined(fiber.pollUnsafe(), "failed without waiting")
+      const error = yield* Fiber.join(fiber)
+      assert.strictEqual(error._tag, "UpstreamHttpError")
+      assert.strictEqual((yield* requests).length, 1)
     }))
 
   it.effect("uses a retry policy provided under the SDK layer", () =>
