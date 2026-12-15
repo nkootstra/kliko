@@ -57,7 +57,7 @@ Irado's own website does not call this route: its calendar page (`/afvalkalender
 - **One host.** Every request goes to `https://www.irado.nl/wp-json/wsa/v1` (`Config.HOST`, `Config.BASE_PATH`). No host or URL ever comes from a caller or a response, and redirects are never followed.
 - **No address in traces or logs.** The query string is the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name where a response broke without quoting it.
 - **Honest user agent.** `kliko-irado/0.1.0 (+https://github.com/nkootstra/kliko)`, changeable with `IRADO_USER_AGENT`. The SDK never imitates a browser.
-- **Bounded.** A timeout per attempt (`IRADO_REQUEST_TIMEOUT`, 15 seconds by default), at most three retries for transient failures only, and a 2 MiB cap on the body.
+- **Bounded.** A timeout per attempt (`IRADO_REQUEST_TIMEOUT`, 15 seconds by default), at most three retries for transient failures only (a timeout retried once at most, `Upstream.budgeted`), and a 2 MiB cap on the body.
 
 **Network blocks.** Irado answered from Cloudflare Workers and from GitHub's runners as it does from a home connection (14 December 2026: the PR preview's smoke test and the live check). That can change. If Irado blocks a network Kliko runs on, Kliko answers "can't be read right now" for Irado's municipalities (cached calendars keep answering for up to seven days). Kliko never works around a block.
 

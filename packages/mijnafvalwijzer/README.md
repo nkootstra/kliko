@@ -80,4 +80,4 @@ A lookup and the calendar that follows it share one request: decoded pages are k
 | `MijnAfvalwijzer.layer` | Live; needs an `HttpClient`. `MIJNAFVALWIJZER_USER_AGENT` and `MIJNAFVALWIJZER_REQUEST_TIMEOUT` (default 10 s) from `Config`. No credential. |
 | `MijnAfvalwijzer.layerWith(options)` | Live with fixed options. |
 | `MijnAfvalwijzer.layerTest(site?)` | The real SDK over an in-memory site (`Testing.ts`), with pages in the live markup at `0000ZZ`. |
-| `Retry.layer(policy)` | Replaces the retry policy (default: exponential from 250 ms, 3 retries, honouring a short `Retry-After`). |
+| `Retry.layer(policy)` | Replaces the retry policy (default: exponential from 250 ms, 3 retries, honouring a short `Retry-After`; `Upstream.send` retries a timeout once at most). |

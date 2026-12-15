@@ -39,7 +39,7 @@ The address lookup leaves out letter and addition when none was typed, so all un
 
 - **One host.** Every request goes to `https://api.data.amsterdam.nl` (`Config.HOST`). No URL comes from a caller or a response, and redirects are never followed.
 - **No address in traces or logs.** The query string is the address, so the HTTP client's tracing is off for these requests. Amsterdam's 400 answers echo the full request URL (`instance`); the SDK keeps no response body in any error.
-- **Timeouts and retries.** 10 s per attempt; 3 retries with jittered backoff from 250 ms for network errors, timeouts, 408, 429 and 5xx; `Retry-After` honoured up to 3 s.
+- **Timeouts and retries.** 10 s per attempt; 3 retries with jittered backoff from 250 ms for network errors, timeouts, 408, 429 and 5xx (a timeout retried once at most, `Upstream.budgeted`); `Retry-After` honoured up to 3 s.
 - **Fails closed.** An outage, an unexpected status, an unreadable answer or an answer about another address is `CollectorUnavailable`, never "not found" and never "no pickups".
 
 ## Addresses

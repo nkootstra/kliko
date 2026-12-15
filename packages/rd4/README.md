@@ -58,7 +58,7 @@ The site also calls `/waste-calendar/types` (the codes an address has). The SDK 
 
 - **One host.** Every request goes to `https://data.rd4.nl/api/v1` (`Config.HOST`, `Config.BASE_PATH`). No host or URL ever comes from a caller or a response, and redirects are never followed.
 - **No address in traces or logs.** The query string is the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name where a response broke without quoting it.
-- **Timeouts and retries.** 10 s per attempt. Network errors, timeouts, 408, 429 and 5xx get up to 3 retries with jittered backoff from 250 ms. `Retry-After` is honoured up to 3 s and never waited out longer. A 403, a 4xx or an unknown 422 is never retried.
+- **Timeouts and retries.** 10 s per attempt. Network errors, timeouts, 408, 429 and 5xx get up to 3 retries with jittered backoff from 250 ms; a timeout is retried once at most (`Upstream.budgeted`). `Retry-After` is honoured up to 3 s and never waited out longer. A 403, a 4xx or an unknown 422 is never retried.
 - **Fails closed.** An outage, an unexpected status or an unreadable response is `CollectorUnavailable`, never "not found" and never "no pickups".
 
 ## Addresses
