@@ -284,6 +284,17 @@ describe("answers", () => {
       assert.isTrue(result.startsWith(expected), result)
     }))
 
+  it.effect("a calendar body past the size cap is unreadable, never days, even when it is valid JSON", () =>
+    Effect.gen(function*() {
+      // A well-formed answer with one day, padded past the 2 MiB cap: without the cap it would be read as that day.
+      const padded: Reply = { json: { ok: true, data: { days: [day("2026-12-21", "gft")], pad: "x".repeat(3 * 1024 * 1024) } } }
+      const { result } = yield* run(days(), [chosen(), padded, farReply()])
+      assert.isTrue(result.startsWith("unavailable(lasting): calendar: unreadable response"), result.slice(0, 120))
+      // The same answer without the padding is read.
+      const plain = yield* run(days(), [chosen(), calendarReply([day("2026-12-21", "gft")]), farReply()])
+      assert.strictEqual(plain.result, "days:1")
+    }))
+
   it.effect("a body past the size cap is unreadable, not 'not found'", () =>
     Effect.gen(function*() {
       const { result } = yield* found(undefined, [{ text: flight({ ok: false, error: "ADDRESS_NOT_FOUND" }) + "x".repeat(3 * 1024 * 1024), headers: { "content-type": "text/x-component" } }])
