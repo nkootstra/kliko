@@ -16,6 +16,7 @@
  */
 import { type Address, HouseLetter, HouseNumber, PostCode, SealedStore } from "@kliko/core"
 import * as Config from "effect/Config"
+import { SourceError } from "effect/ConfigProvider"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -45,6 +46,14 @@ export const optionalString = (name: string): Config.Config<Option.Option<string
  * (and a letter, if set), each decoded as a tool's address is. A postcode without a number, a number or a letter
  * without a postcode, or a value that is not one fails, naming the variable, never its value.
  */
+/** Which variable a half-set address lacks, and which set one made it required. Names only, never a value. */
+const halfSet = (postCode: Option.Option<string>, houseNumber: Option.Option<string>): string =>
+  Option.isSome(postCode)
+    ? "KLIKO_DEFAULT_HOUSE_NUMBER is required when KLIKO_DEFAULT_POSTCODE is set"
+    : Option.isSome(houseNumber)
+    ? "KLIKO_DEFAULT_POSTCODE is required when KLIKO_DEFAULT_HOUSE_NUMBER is set"
+    : "KLIKO_DEFAULT_POSTCODE and KLIKO_DEFAULT_HOUSE_NUMBER are required when KLIKO_DEFAULT_HOUSE_LETTER is set"
+
 export const defaultAddress: Config.Config<Option.Option<Address.AddressInput>> = Config.all({
   postCode: optionalString("KLIKO_DEFAULT_POSTCODE"),
   houseNumber: optionalString("KLIKO_DEFAULT_HOUSE_NUMBER"),
@@ -53,6 +62,8 @@ export const defaultAddress: Config.Config<Option.Option<Address.AddressInput>> 
   Config.flatMap(({ houseLetter, houseNumber, postCode }) =>
     Option.isNone(postCode) && Option.isNone(houseNumber) && Option.isNone(houseLetter)
       ? Config.succeed(Option.none<Address.AddressInput>())
+      : Option.isNone(postCode) || Option.isNone(houseNumber)
+      ? Config.fail(new SourceError({ message: halfSet(postCode, houseNumber) }))
       : Config.all({
         postCode: Config.schema(PostCode, "KLIKO_DEFAULT_POSTCODE"),
         houseNumber: Config.schema(Schema.Trim.pipe(Schema.decodeTo(HouseNumber)), "KLIKO_DEFAULT_HOUSE_NUMBER"),

@@ -511,7 +511,7 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `CLOUDFLARE_ACCOUNT_ID` | yes, in CI | Alchemy | The account to deploy to. |
 | `KLIKO_CACHE_SECRET` | yes | Worker | At least 32 characters. Derives the keys that hash cache keys and encrypt cache values. Changing it simply empties the cache. |
 | `KLIKO_AUTH_TOKEN` | no | Worker | Owner token. Requests with `Authorization: Bearer <token>` are the owner. Unset: the server is open and everyone is a guest. |
-| `KLIKO_DEFAULT_POSTCODE` | no | Worker | Owner's default address. Needs `KLIKO_DEFAULT_HOUSE_NUMBER` and only applies to owner requests. Checked at deploy: a malformed or half-set address fails it. |
+| `KLIKO_DEFAULT_POSTCODE` | no | Worker | Owner's default address. Needs `KLIKO_DEFAULT_HOUSE_NUMBER` and only applies to owner requests. Checked whenever the stack is built: a malformed or half-set address fails `deploy`, and can also fail the `Preview cleanup` workflow's `destroy`, which is passed the same secrets. Fix or clear it there, then close the PR again or run `bun run destroy --stage pr-<number>` by hand. |
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |

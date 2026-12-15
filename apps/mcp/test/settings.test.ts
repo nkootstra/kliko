@@ -92,4 +92,19 @@ describe("Settings", () => {
         }
       }))
   }
+
+  // A half-set address says which set variable made the missing one required.
+  const halfSet: ReadonlyArray<readonly [Record<string, string>, string]> = [
+    [{ KLIKO_DEFAULT_POSTCODE: "0000ZZ" }, "KLIKO_DEFAULT_HOUSE_NUMBER is required when KLIKO_DEFAULT_POSTCODE is set"],
+    [{ KLIKO_DEFAULT_POSTCODE: "0000ZZ", KLIKO_DEFAULT_HOUSE_NUMBER: " " }, "KLIKO_DEFAULT_HOUSE_NUMBER is required when KLIKO_DEFAULT_POSTCODE is set"],
+    [{ KLIKO_DEFAULT_HOUSE_NUMBER: "1", KLIKO_DEFAULT_HOUSE_LETTER: "A" }, "KLIKO_DEFAULT_POSTCODE is required when KLIKO_DEFAULT_HOUSE_NUMBER is set"],
+    [{ KLIKO_DEFAULT_HOUSE_LETTER: "A" }, "KLIKO_DEFAULT_POSTCODE and KLIKO_DEFAULT_HOUSE_NUMBER are required when KLIKO_DEFAULT_HOUSE_LETTER is set"]
+  ]
+  for (const [env, message] of halfSet) {
+    it.effect(`says "${message}"`, () =>
+      Effect.gen(function*() {
+        const error = yield* Effect.flip(load({ KLIKO_CACHE_SECRET: SECRET, ...env }))
+        assert.include(String(error), message)
+      }))
+  }
 })
