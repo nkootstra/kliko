@@ -80,9 +80,9 @@ Checked on every run:
 
 ## De Bilt: served from 1 January 2027 (15 December 2026)
 
-De Bilt moves from PreZero to ROVA on 1 January 2027 ([De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova): "Vanaf 1 januari 2027 gaat ROVA het afval in gemeente De Bilt inzamelen"; residents use the Afvalwijzer for 2026). ROVA lists it as municipality 26 with 2027 calendars. It is served with a `starts` entry: before 1 January its addresses resolve to ROVA, the days before are a gap naming PreZero and Mijn Afvalwijzer, and none of ROVA's days before 1 January are shown.
+De Bilt moves from PreZero to ROVA on 1 January 2027 ([De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova): "Vanaf 1 januari 2027 gaat ROVA het afval in gemeente De Bilt inzamelen"; its table names PreZero as the collector until then, and residents use the Afvalwijzer app for 2026, whose site is Mijn Afvalwijzer). ROVA lists it as municipality 26 with 2027 calendars. It is served with a `starts` entry: before 1 January its addresses resolve to ROVA, the days before are a gap naming PreZero and Mijn Afvalwijzer, and none of ROVA's days before 1 January are shown.
 
-Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "De Bilt|dated starts"` (the sampler drew 26 and 28 addresses):
+Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "Leusden|De Bilt|dated starts"` with both in `served` (the sampler drew 26 and 28 De Bilt addresses):
 
 | | Run 1 | Run 2 |
 | --- | --- | --- |
@@ -99,11 +99,11 @@ Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "De Bilt|dated starts"` (
 | Same days as ROVA's own answer, from 1 January | 22 of 22 | 26 of 26 |
 | ROVA days before 1 January (hidden) | 0 | 0 |
 
-Every stream seen is mapped. A separate check (two probes, 71 random De Bilt addresses, counts only) asked ROVA's address and 2027 calendar endpoints and the 2026 Mijn Afvalwijzer page for each: every address ROVA knows had 2027 days; 5 were unknown at ROVA (3 with a letter or addition, 2 without, both of which had 2026 kerbside days), which Kliko answers as not found, never as no pickups.
+Every stream seen is mapped. Two probes (a throwaway script, not committed; counts only) asked ROVA's 2027 calendar and Mijn Afvalwijzer's 2026 page for random De Bilt addresses. In the first, 33 of 36 had ROVA days; the 3 without all had a letter or addition (whether ROVA knew them was not asked). The second also asked ROVA's address endpoint: all 30 of 35 addresses ROVA knows had 2027 days; 5 were unknown at ROVA (3 with a letter or addition; 2 without, both with 2026 kerbside days at Mijn Afvalwijzer), which Kliko answers as not found, never as no pickups. Mijn Afvalwijzer had 2026 kerbside days for every De Bilt home ROVA has days for.
 
 ## Leusden: not admitted yet (15 December 2026)
 
-ROVA lists Leusden (municipality 25) with 2027 calendars, but too many homes ROVA knows have none. Two live runs at 30: 6 of 30 and 4 of 29 sampled homes resolved at ROVA with no day at all, against 49 of 1,261 across the 22 served municipalities. Probes of 36, 35, 39, 39 and 38 random Leusden addresses compared ROVA with the 2026 Mijn Afvalwijzer calendar: in the last one, with every 2026 stream counted, 8 homes ROVA knows had no ROVA day in 2027, and all 8 had kerbside days in late 2026 (6 GFT, paper and PMD, the same streams as the 27 homes ROVA has days for; 1 paper and PMD; 1 PMD). Leusden's page says residents keep their containers, so these homes most likely will have collections that ROVA has not published yet. Kliko would show them as having no pickups, so Leusden stays in `upcoming`: from 1 January the nightly check fails with "due", and it is sampled again then.
+ROVA lists Leusden (municipality 25) with 2027 calendars, but too many homes ROVA knows have none. Two live runs at 30: 6 of 30 and 4 of 29 sampled homes resolved at ROVA with no day at all, against 49 of 1,261 across the 22 served municipalities. Eight probes of 35 to 39 random Leusden addresses each (a throwaway script, not committed; counts only) compared ROVA with Mijn Afvalwijzer's 2026 calendar. Each found homes with no ROVA day in 2027 but 2026 kerbside days at Mijn Afvalwijzer (from the second probe on, all among homes ROVA's address endpoint knows). In the last, with every 2026 stream counted, 8 homes ROVA knows had no ROVA day in 2027, and all 8 had kerbside days in late 2026 (6 GFT, paper and PMD, the same streams as the 27 homes ROVA has days for; 1 paper and PMD; 1 PMD). Leusden's page says residents keep their containers, so these homes most likely will have collections that ROVA has not published yet. Kliko would show them as having no pickups, so Leusden stays in `upcoming`: from 1 January the nightly check fails with "due", and it is sampled again then.
 
 ## Upcoming
 
