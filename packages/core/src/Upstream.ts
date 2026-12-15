@@ -33,7 +33,6 @@ import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as Function from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Headers from "effect/http/Headers"
@@ -447,10 +446,12 @@ export interface KeptAnswers<K, A, E> {
  *   `Data.Class` of the SDK's own address fields, or a string. A plain object
  *   compares by reference and would never be found again. It holds the
  *   address, so never log it.
- * - Callers asking for one key at the same time share one request. It runs
- *   on its own and is interrupted only when every caller has stopped waiting,
- *   so one caller stopping never takes the answer from another. A request that
- *   fails fails every caller waiting on it (and is not kept).
+ * - Only finished answers are shared. A request still in flight is never
+ *   joined: callers asking for one key at the same time each ask upstream.
+ *   On Workers a caller woken by another request's I/O can hang on its own
+ *   next fetch, and a request cancelled with its Worker request would take
+ *   the answer from everyone waiting on it (both seen in workerd, `bun run
+ *   test:workerd`). A finished answer is read without waiting on anything.
  *
  * `lookup` is the SDK's request for a key, through {@link send}.
  */
@@ -460,12 +461,15 @@ export const keepAnswers = <K, A, E>(
 ): Effect.Effect<KeptAnswers<K, A, E>> => {
   const ttl = options.ttl ?? ANSWER_TTL
   return Effect.map(
-    Cache.makeWith(lookup, {
-      capacity: options.capacity,
-      timeToLive: (exit) => (Exit.isSuccess(exit) ? ttl : Duration.zero)
-    }),
+    // Entries come only from `Cache.set`, always finished; `Cache.get` (which joins a pending lookup) is never used.
+    Cache.make({ lookup, capacity: options.capacity, timeToLive: ttl }),
     (answers): KeptAnswers<K, A, E> => ({
-      get: (key) => Cache.get(answers, key),
+      get: (key) =>
+        Effect.flatMap(Cache.getSuccess(answers, key), (kept) =>
+          Option.match(kept, {
+            onSome: Effect.succeed,
+            onNone: () => Effect.tap(lookup(key), (answer) => Cache.set(answers, key, answer))
+          })),
       keep: (key, answer) => Cache.set(answers, key, answer)
     })
   )

@@ -73,7 +73,7 @@ const encoder = new TextEncoder()
 let pulled = 0
 
 /** The misbehaving bodies: each path is one way an upstream can go wrong mid-response. */
-const fault = (url: URL): Response => {
+const fault = (url: URL): Response | Promise<Response> => {
   const chunk = encoder.encode("x".repeat(16 * 1024))
   switch (url.pathname) {
     case "/ok":
@@ -117,6 +117,10 @@ const fault = (url: URL): Response => {
     case "/stall":
       // Headers at once, then a body that never sends a byte.
       return new Response(new ReadableStream({ pull: () => new Promise((resolve) => setTimeout(resolve, 30_000)) }))
+    case "/slow":
+      // Answers after `ms`: a shared lookup that is still in flight when other requests arrive.
+      return new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(new Response("slow-ok")), Number(url.searchParams.get("ms") ?? "500")))
     case "/retry-after":
       return new Response("busy", { status: 503, headers: { "retry-after": "1" } })
     default:
