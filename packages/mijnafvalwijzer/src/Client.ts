@@ -5,12 +5,10 @@
  */
 import { type Address, AddressRegister, Collector, type CollectorUnavailable, type PickupSchedule, Testing, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
-import * as Cache from "effect/Cache"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -71,10 +69,12 @@ export class MijnAfvalwijzer
 
 /**
  * How long a decoded page is reused. A lookup and the calendar that follows
- * it read the same page; within this window they share one request, and
- * concurrent reads of one page share one request too. Failures are never
- * reused. Only the decoded heading and dates are kept, in this Worker's
- * memory, never in a store.
+ * it read the same page; within this window they share one request. Only a
+ * finished page is shared: a read still in flight is never joined, since on
+ * Workers a request woken by another's read can hang on its next fetch
+ * (`Upstream.keepAnswers`). Failures are never reused. Only the decoded
+ * heading and dates are kept, at most 32 pages, in this Worker's memory,
+ * never in a store.
  */
 export const PAGE_TTL: Duration.Duration = Duration.seconds(30)
 
@@ -88,11 +88,8 @@ export const make: Effect.Effect<
     const client = yield* HttpClient.HttpClient
     const options = yield* MijnAfvalwijzerConfig
     const read = makeReader(client, options, yield* Retry.Retry)
-    const pages = yield* Cache.makeWith(read, {
-      capacity: 32,
-      timeToLive: (exit) => (Exit.isSuccess(exit) ? PAGE_TTL : Duration.zero)
-    })
-    const cached: Reader = (path) => Cache.get(pages, path)
+    const pages = yield* Upstream.keepAnswers(read, { capacity: 32, ttl: PAGE_TTL })
+    const cached: Reader = pages.get
     return MijnAfvalwijzer.of({
       forEntry: (entry) => ({
         findAddresses: findAddresses(cached),

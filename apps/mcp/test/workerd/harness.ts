@@ -35,6 +35,7 @@ import * as Exit from "effect/Exit"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
+import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
@@ -271,11 +272,51 @@ const askKept = (url: URL) => {
   )
 }
 
+/** MijnAfvalwijzer page reads that really went out from `maw`. */
+let pages = 0
+
+/**
+ * One MijnAfvalwijzer per isolate, as the Worker's layer holds one, over a client that waits 600 ms before each
+ * page (counted): a page still in flight when other requests ask for it.
+ */
+const maw = ManagedRuntime.make(
+  MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(
+    // The register (PDOK) over the plain client: only page reads wait and count.
+    Layer.provide(Pdok.layerRegister().pipe(Layer.provide(fetchLayer))),
+    Layer.provide(
+      Layer.effect(
+        HttpClient.HttpClient,
+        Effect.map(HttpClient.HttpClient, (client) =>
+          client.pipe(HttpClient.tapRequest(() => Effect.andThen(Effect.sync(() => pages++), Effect.sleep("600 millis")))))
+      ).pipe(Layer.provide(fetchLayer))
+    )
+  )
+)
+
+/** One request's lookup at MijnAfvalwijzer (`number` 1, 2A or 3), then (with `after`) a fetch of its own. */
+const askMaw = (url: URL) => {
+  const started = Date.now()
+  const number = url.searchParams.get("number") ?? "1"
+  const question = Effect.gen(function*() {
+    const [collector] = yield* MijnAfvalwijzer.collectors
+    if (collector === undefined) return yield* Effect.fail("no collector")
+    const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: number.replace("A", ""), ...(number.endsWith("A") ? { houseLetter: "A" } : {}) }))
+    const found = yield* Effect.mapError(collector.findAddresses(query), (e) => e._tag)
+    const after = url.searchParams.get("after") === "1" ? yield* slowText(10) : ""
+    return { found: found.length, after, ms: Date.now() - started }
+  })
+  return maw.runPromise(question.pipe(Effect.timeout(Duration.seconds(5)), Effect.result)).then((r) =>
+    new Response(JSON.stringify(r._tag === "Success" ? { ok: true, ...r.success } : { ok: false, error: typeof r.failure === "string" ? r.failure : r.failure._tag }))
+  )
+}
+
 export default {
   fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname === "/kept/ask") return askKept(url)
     if (url.pathname === "/kept/stats") return Promise.resolve(new Response(JSON.stringify({ looked })))
+    if (url.pathname === "/maw/ask") return askMaw(url)
+    if (url.pathname === "/maw/stats") return Promise.resolve(new Response(JSON.stringify({ pages })))
     return url.pathname === "/run"
       ? Effect.runPromise(run).then((results) => new Response(results.map((r) => JSON.stringify(r)).join("\n")))
       : Promise.resolve(new Response("not found", { status: 404 }))

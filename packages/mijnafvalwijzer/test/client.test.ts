@@ -5,9 +5,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import { collectors, MijnAfvalwijzer, Registry, toCollector } from "../src/index.ts"
+import * as TestClock from "effect/testing/TestClock"
+import { collectors, MijnAfvalwijzer, PAGE_TTL, Registry, toCollector } from "../src/index.ts"
 import { scripted, testPage } from "./helpers.ts"
 
 const cure = Arr.headNonEmpty(Registry.entries)
@@ -129,6 +131,40 @@ describe("schedules", () => {
         yield* api.schedules({ addressId: address.id, ...range("2026-12-01", "2027-12-31") })
       }).pipe(Effect.provide(layer))
       assert.strictEqual((yield* seen).length, 1)
+    }))
+
+  it.effect("a page is kept for PAGE_TTL, 30 seconds: asked once within it, again after it", () =>
+    Effect.gen(function*() {
+      assert.isTrue(Duration.equals(PAGE_TTL, Duration.seconds(30)))
+      const { layer, seen } = yield* scripted([{ page: testPage }])
+      yield* Effect.gen(function*() {
+        const api = (yield* MijnAfvalwijzer).forEntry(cure)
+        const ask = api.schedules({ addressId: id("/nl/0000ZZ/1/"), ...range("2026-12-01", "2027-12-31") })
+        yield* ask
+        yield* TestClock.adjust("29 seconds")
+        yield* ask
+        assert.strictEqual((yield* seen).length, 1)
+        yield* TestClock.adjust("2 seconds")
+        yield* ask
+      }).pipe(Effect.provide(layer))
+      assert.strictEqual((yield* seen).length, 2)
+    }))
+
+  it.effect("at most 32 pages are kept: the 33rd drops the least recently read", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([{ page: testPage }])
+      const asked = yield* Effect.gen(function*() {
+        const api = (yield* MijnAfvalwijzer).forEntry(cure)
+        const ask = (n: number) => api.schedules({ addressId: id(`/nl/0000ZZ/${n}/`), ...range("2026-12-01", "2027-12-31") })
+        yield* Effect.forEach(Arr.range(1, 32), ask, { discard: true })
+        yield* ask(1)
+        const within = (yield* seen).length
+        yield* ask(33)
+        yield* ask(2)
+        return [within, (yield* seen).length]
+      }).pipe(Effect.provide(layer))
+      // 32 read, page 1 still kept; page 33 drops page 2 (page 1 was read again), so page 2 is asked again.
+      assert.deepStrictEqual(asked, [32, 34])
     }))
 
   it.effect("a failed read is not reused", () =>
