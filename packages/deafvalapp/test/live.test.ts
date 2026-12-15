@@ -37,6 +37,7 @@ import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { collectors, DeAfvalApp, Registry, toCollector } from "../src/index.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -317,13 +318,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbou
         homes: 4,
         pace: "2 seconds",
         probe: (s) =>
-          // Published means to its end, as the SDK reads it: a day in December. A run-over day in January is not.
-          // An empty answer is DeAfvalApp's "unknown address" too, so only a home with days is judged. DeAfvalApp
-          // lists a home's past days as well (15 December 2026: about 150 of its 2026 days), so homes stay judged
-          // after the year turns while it keeps 2026. If it drops them with no 2027 in sight, the watch fails with
-          // "could not judge": look at it then, rather than read a silent Maashorst as "not yet".
-          Effect.map(days(s), (r): PublicationWatch.Judgement =>
-            Arr.some(r.days, (d) => d.slice(3) === `12-${MAASHORST_MISSING_YEAR}`) ? "published" : r.days.length > 0 ? "notYet" : "unjudged")
+          // See Watches.maashorst: only a home with days is judged; past days keep homes judged across the year turn.
+          Effect.map(days(s), (r) => Watches.maashorst(r.days, MAASHORST_MISSING_YEAR))
       })
       const verdict = PublicationWatch.verdict(counts)
       PublicationWatch.report({ watch: `Maashorst ${MAASHORST_MISSING_YEAR}`, code: "1991", counts, verdict })
