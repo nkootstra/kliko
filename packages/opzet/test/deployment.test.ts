@@ -145,6 +145,8 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("cranendonck", "doos-karton-papier-1800", "Papier door Stichting om 18.00 uur"), "out:PAPER")
       assert.strictEqual(key("peelenmaas", "gpem-kca", "KCA"), "MOBILE_DROP_OFF")
       assert.strictEqual(key("peelenmaas", "gpem-kerstboom", "Kerstbomen zelf wegbrengen"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("waalre", "grip", "Grondstoffen Inleverpunt (GRIP)"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("waalre", "kca", "Klein Chemisch Afval (KCA)"), "MOBILE_DROP_OFF")
       assert.strictEqual(key("peelenmaas", "gpem-ijzer", "Oud ijzer"), "Oud ijzer")
       assert.strictEqual(key("spaarnelanden", "duocontainer-line", "Plastic, blik, drinkpakken & papier (duobak)"), "out:Plastic, blik, drinkpakken & papier (duobak)")
       assert.strictEqual(key("zrd", "kliko gft rest", "Buitengebied Rest en GFT+E"), "out:Buitengebied Rest en GFT+E")
