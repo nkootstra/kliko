@@ -1,0 +1,140 @@
+/**
+ * The SDK and its collector over the in-memory Omrin site: what a person sees
+ * for an address, with letters and additions, across the turn of the year, up
+ * to the last published day, and how the type rules shape the answer.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import { TestClock } from "effect/testing"
+import { collectors, Omrin, Registry, Testing, toCollector } from "../src/index.ts"
+
+const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
+const id = (value: string) => Address.AddressId.make(value)
+const d = (s: string) => PlainDate.PlainDate.make(s)
+const range = (from: string, to: string) => ({ from: d(from), to: d(to) })
+/** The registry, serving the test municipality that `0000ZZ` lies in. */
+const testEntry: Registry.Registry = { ...Registry.registry, served: [CoreTesting.testMunicipality], excluded: [] }
+const collector = Effect.map(Effect.service(Omrin), (api) => toCollector(testEntry, api))
+const flat = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly dates: ReadonlyArray<string> }>) =>
+  Arr.map(schedules, (s) => ({ type: PickupType.key(s.type), dates: [...s.dates] }))
+
+describe("findAddresses", () => {
+  it.effect("finds the address Omrin knows, as typed, with Omrin's street and town", () =>
+    Effect.gen(function*() {
+      const [address] = yield* (yield* collector).findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
+      assert.deepStrictEqual(address, {
+        id: id("0000ZZ:1::"),
+        street: "Teststraat",
+        houseNumber: "1",
+        houseLetter: null,
+        addition: null,
+        postCode: "0000ZZ",
+        city: "Testdorp"
+      })
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("finds exactly the letter and addition typed, and never drops them to find a calendar", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      const [lettered] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
+      assert.strictEqual(lettered.id, "0000ZZ:2:A:")
+      const [both] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" }))
+      assert.deepStrictEqual([both.id, both.houseLetter, both.addition], ["0000ZZ:2:A:1", "A", "1"])
+      const [added] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 3, addition: "2" }))
+      assert.strictEqual(added.id, "0000ZZ:3::2")
+      // The bare number 2, another letter, a made-up addition, the addition without its number: unknown.
+      const unknown = [
+        { houseNumber: 2 },
+        { houseNumber: 2, houseLetter: "B" },
+        { houseNumber: 2, houseLetter: "A", addition: "9" },
+        { houseNumber: 1, addition: "2" },
+        { houseNumber: 3 },
+        { houseNumber: 6 }
+      ]
+      const errors = yield* Effect.forEach(unknown, (input) =>
+        Effect.flatMap(query({ postCode: "0000ZZ", ...input }), (q) => Effect.flip(c.findAddresses(q))))
+      assert.deepStrictEqual(Arr.map(errors, (e) => e._tag), Arr.map(unknown, () => "AddressNotFound"))
+    }).pipe(Effect.provide(Omrin.layerTest())))
+})
+
+describe("schedules", () => {
+  it.effect("shows Omrin's days per type in a fixed order, a moved day included", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-28", "2027-01-20") })
+      assert.deepStrictEqual(flat(got), [
+        { type: "GREEN", dates: ["2026-12-28", "2027-01-11"] },
+        { type: "GREY_PACKAGES", dates: ["2027-01-04", "2027-01-18"] },
+        { type: "PAPER", dates: ["2027-01-19"] }
+      ])
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("shows the truck for chemical waste as a drop-off and bulky waste as check with your collector", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2027-01-01", "2027-12-31") })
+      const types = Arr.map(got, (s) => s.type)
+      assert.isTrue(Arr.some(types, (t) => PickupType.key(t) === "MOBILE_DROP_OFF"))
+      const bulky = Option.getOrThrow(Arr.findFirst(types, PickupType.PickupType.guards.Unknown))
+      assert.strictEqual(PickupType.key(bulky), "Grofvuil aanmelden")
+      // A stream without days ("Textiel") is not shown at all.
+      assert.isFalse(Arr.some(types, (t) => PickupType.key(t) === "Textiel"))
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("gives each unit its own calendar, the unit asked for and no other", () =>
+    Effect.gen(function*() {
+      const homes: Testing.FakeOmrin = [
+        { postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", street: "Teststraat", city: "TESTDORP", years: { "2027": { "Biobak": ["2027-01-05"] } } },
+        { postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1", street: "Teststraat", city: "TESTDORP", years: { "2027": { "Biobak": ["2027-01-06"] } } }
+      ]
+      const c = toCollector(testEntry, yield* Effect.provide(Effect.service(Omrin), Omrin.layerTest(homes)))
+      const letter = yield* c.schedules({ addressId: id("0000ZZ:2:A:"), ...range("2027-01-01", "2027-01-31") })
+      const unit = yield* c.schedules({ addressId: id("0000ZZ:2:A:1"), ...range("2027-01-01", "2027-01-31") })
+      assert.deepStrictEqual(flat(letter), [{ type: "GREEN", dates: ["2027-01-05"] }])
+      assert.deepStrictEqual(flat(unit), [{ type: "GREEN", dates: ["2027-01-06"] }])
+    }))
+
+  it.effect("never shows a year Omrin lists without a single day for the home", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:4::"), ...range("2026-12-01", "2027-12-31") })
+      assert.deepStrictEqual(flat(got), [{ type: "GREY_PACKAGES", dates: ["2026-12-07", "2026-12-21"] }])
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("refuses an id it did not build, and a range that ends before it starts", () =>
+    Effect.gen(function*() {
+      const api = yield* Effect.service(Omrin)
+      const bad = yield* Effect.flip(api.schedules({ addressId: id("0000ZZ:1:A2"), ...range("2027-01-01", "2027-01-31") }))
+      assert.strictEqual(bad._tag, "InvalidParameters")
+      const backwards = yield* Effect.flip(api.schedules({ addressId: id("0000ZZ:1::"), ...range("2027-02-01", "2027-01-01") }))
+      assert.strictEqual(backwards._tag, "InvalidParameters")
+    }).pipe(Effect.provide(Omrin.layerTest())))
+})
+
+describe("the Calendar over Omrin", () => {
+  const calendar = Calendar.layer(Effect.map(Effect.service(Omrin), (api) => Arr.of(toCollector(testEntry, api)))).pipe(
+    Layer.provide(Omrin.layerTest()),
+    Layer.provide(ResponseCache.layerNone),
+    Layer.provide(CoreTesting.layerLocator())
+  )
+  const setNow = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+
+  it.effect("knows a home's calendar until its last published day within a year, and a home whose next year is not dated until this year's end", () =>
+    Effect.gen(function*() {
+      yield* setNow("2026-12-15T12:00:00Z")
+      const cal = yield* Effect.service(Calendar.Calendar)
+      const home = yield* cal.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      assert.deepStrictEqual(yield* cal.knownUntil(home), Option.some(d("2027-12-13")))
+      const undated = yield* cal.resolve({ postCode: "0000ZZ", houseNumber: 4 })
+      assert.deepStrictEqual(yield* cal.knownUntil(undated), Option.some(d("2026-12-21")))
+    }).pipe(Effect.provide(calendar)))
+
+  it.effect("the shipped collector serves only what the registry lists", () =>
+    Effect.gen(function*() {
+      const [omrin] = yield* collectors
+      assert.strictEqual(omrin.id, "omrin")
+      assert.deepStrictEqual(omrin.coverage.served, Registry.registry.served)
+    }).pipe(Effect.provide(Omrin.layerTest())))
+})

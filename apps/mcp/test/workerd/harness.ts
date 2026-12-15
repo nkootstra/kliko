@@ -27,6 +27,7 @@ import * as Circulus from "@kliko/circulus"
 import { Address, type Collector, InFlight, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
+import * as Omrin from "@kliko/omrin"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -177,7 +178,8 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
       Exit.isFailure(exit),
       `${all.length} collectors withdrawn, Utrecht not covered`
     ]
-  )
+  ),
+  platform("Omrin", Omrin.collectors, Omrin.Omrin.layer.pipe(Layer.provide(fetchLayer)))
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [

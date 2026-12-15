@@ -1,0 +1,78 @@
+/**
+ * The municipalities Kliko answers for through Omrin.
+ *
+ * Omrin (Afvalsturing Friesland N.V. and N.V. Fryslân Miljeu) is one company
+ * with one calendar on its own site, so it is one collector. Omrin's form
+ * names no municipality, so routing is PDOK's: an address is asked of Omrin
+ * only in a municipality listed under `served`, and a municipality is listed
+ * there only after the live test proved it (see `VERIFICATION.md`).
+ *
+ * Decoded with {@link Registry} when this module loads, so a typo fails at
+ * startup and in the tests, never per request.
+ */
+import { Municipality, PlainDate } from "@kliko/core"
+import * as Schema from "effect/Schema"
+
+const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
+
+export const Registry = Schema.Struct({
+  /** The collector id: part of every cache key, so never change it. */
+  id: Schema.Literal("omrin"),
+  name: Schema.NonEmptyString,
+  /** Where residents find the calendar themselves. */
+  website: HttpsUrl,
+  /** The day the served list was last proven against the live site. */
+  verifiedAt: PlainDate.PlainDate,
+  served: Schema.Array(Municipality.Municipality),
+  excluded: Schema.Array(Municipality.Exclusion),
+  /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
+  attribution: Schema.NonEmptyString,
+  /** Public pages that list Omrin's municipalities. */
+  sources: Schema.NonEmptyArray(HttpsUrl)
+})
+export interface Registry extends Schema.Schema.Type<typeof Registry> {}
+
+const m = (code: string, name: string) => ({ code, name })
+
+export const VERIFIED = "2026-12-15"
+
+/** Why a municipality Omrin collects in is not answered yet. */
+export const NOT_YET_PROVEN = "Omrin collects here, but Kliko's live check has not proven its calendar yet"
+
+const unproven = (code: string, name: string) => ({ municipality: m(code, name), reason: NOT_YET_PROVEN })
+
+export const registry: Registry = Schema.decodeSync(Registry)({
+  id: "omrin",
+  name: "Omrin",
+  website: "https://www.omrin.nl/zelf-regelen/afvalkalender",
+  verifiedAt: VERIFIED,
+  served: [],
+  // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
+  excluded: [
+    unproven("0059", "Achtkarspelen"),
+    unproven("0060", "Ameland"),
+    unproven("0072", "Harlingen"),
+    unproven("0074", "Heerenveen"),
+    unproven("0080", "Leeuwarden"),
+    unproven("0085", "Ooststellingwerf"),
+    unproven("0086", "Opsterland"),
+    unproven("0088", "Schiermonnikoog"),
+    unproven("0093", "Terschelling"),
+    unproven("0098", "Weststellingwerf"),
+    unproven("0230", "Elburg"),
+    unproven("0233", "Ermelo"),
+    unproven("0243", "Harderwijk"),
+    unproven("0269", "Oldebroek"),
+    unproven("0737", "Tytsjerksteradiel"),
+    unproven("0765", "Pekela"),
+    unproven("1949", "Waadhoeke"),
+    unproven("1950", "Westerwolde"),
+    unproven("1966", "Het Hogeland"),
+    unproven("1979", "Eemsdelta")
+  ],
+  attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
+  sources: [
+    "https://www.omrin.nl/zelf-regelen/afvalkalender",
+    "https://www.omrin.nl/zelf-regelen/kerstbomen"
+  ]
+})

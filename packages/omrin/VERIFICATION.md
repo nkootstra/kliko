@@ -1,0 +1,62 @@
+# Verification
+
+How each municipality in `src/Registry.ts` was proven or left out, as counts only. No address, address id (`postcode:number:letter:addition`), Omrin lookup id, cookie, form token, page or PDF is recorded here or anywhere else. Every number below comes from the feasibility probes (14 and 15 December 2026, at most one request a second, Kliko's own user agent) or the live test's own reports (`KLIKO_LIVE_REPORT`).
+
+## Permission and terms
+
+| Question | Finding |
+| --- | --- |
+| Is the calendar public? | Yes. [omrin.nl/zelf-regelen/afvalkalender](https://www.omrin.nl/zelf-regelen/afvalkalender) shows it for a postcode and house number, with no login. |
+| Does it need a key, login or CAPTCHA? | No. The form needs the anti-forgery cookie and tokens its own page hands out, and a session cookie for the result; the SDK takes them from the page in a session of its own per lookup. |
+| What does Kliko call? | The form, as a resident's browser does, and the address lookup its script calls (`/api/postcodeapi/…`). Never the app's API (`api.omrinafvalapp.nl`), which needs app credentials. |
+| `robots.txt`? | Read 15 December 2026: `User-Agent: *` / `Disallow: /bin/` / `Disallow: /umbraco/`, plus sitemaps. Neither the calendar page nor the lookup is disallowed. |
+| Terms of use? | The [disclaimer](https://www.omrin.nl/disclaimer): "Het beschikbaar stellen van deze informatie houdt geen licentie in voor het verveelvoudigen en/of verspreiden van deze informatie. Dergelijke handelingen zijn niet toegestaan zonder de voorafgaande schriftelijke toestemming van Omrin, haar klanten of de betreffende derde, behoudens ingeval van wettelijk toelaatbare handelingen zoals het printen en downloaden van informatie op deze website voor persoonlijk, niet commercieel gebruik." Omrin is the trade name of Afvalsturing Friesland N.V. and N.V. Fryslân Miljeu. |
+| Rate limit? | None published or signalled. |
+| Classification | **`PERMISSION_REQUIRED`**: reuse needs Omrin's prior written permission, and Kliko has none. |
+| Decision | **The owner's decision: proceed, as with DeAfvalApp.** One lookup per address question, one form session per calendar, then Kliko's encrypted cache; an honest user agent (`kliko-omrin/0.1.0 (+https://github.com/nkootstra/kliko)`); no browser imitation; no address stored; Omrin credited on every answer. **The collectors come out if Omrin objects** (`KLIKO_DISABLED_PROVIDERS=omrin` pauses them at once). |
+
+Nothing private is asked for: no waste pass, bulky-waste appointment or account.
+
+## Who the municipalities belong to
+
+Taken from PDOK samples: random addresses per municipality, asked of Omrin's lookup (5 per municipality, 14 and 15 December 2026).
+
+| | Municipalities | Lookup |
+| --- | --- | --- |
+| Omrin's | the 20 in `excluded` (see the README) | 83 of 100 addresses known. The 17 unknown were 10 units with a letter or addition and 7 plain numbers, in municipalities whose other addresses Omrin knew (PDOK lists non-residential addresses too) |
+| Not Omrin's | Dantumadiel (1891), Noardeast-Fryslân (1970), Smallingerland (0090), Súdwest-Fryslân (1900), De Fryske Marren (1940), Vlieland (0096), Groningen (0014), Midden-Groningen (1952), Westerkwartier (1969), Oldambt (1895), Veendam (0047), Stadskanaal (0037) | 0 of 60 known |
+
+None of the 20 was served or left out by another collector in Kliko when this was written; the production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
+
+## The rule
+
+The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is served only when, for 30 random addresses there (from PDOK at run time):
+
+- addresses resolve at Omrin, never at another collector, and no lookup fails;
+- addresses with a bin at the door have pickups after January next year;
+- **no** sampled home has pickups this year but none next year;
+- every sampled home shows exactly the days and streams in **Omrin's own calendar PDF** for it, this year and next. The live test asks `/api/CalendarPdf` directly for the address PDOK gave (no form, no session, not Kliko's id), reads the PDF's text with its own reader (the stream names in the margin, the day numbers in twelve month columns) and its own stream table, and compares every day and stream from today;
+- every home Kliko answers "no kerbside pickups" has no day in the PDF either (`emptyInKlikoOnly` must be 0);
+- every address Kliko answers "not found" is refused by the PDF as well (`pdfFindsKlikoMisses` must be 0), and every address Kliko finds is known to the PDF (`pdfRefusesFound` must be 0);
+- every stream Omrin dates is mapped, or knowingly left as "check with your collector";
+- neighbours' addresses are never Omrin's, and a made-up house number or unit is "not found".
+
+## How it was checked
+
+### The oracle
+
+Before the live test, a separate script (outside the repository) compared the PDF with the result page for random homes in Leeuwarden, Het Hogeland and Harlingen: the PDF listed exactly the page's days and streams in 22 of 22 home-years it answered. For 2 unit-years with a letter or addition the PDF answered `400` while the page had a calendar. The live test counts such homes (`pdfRefusesFound`), and it must stay 0 for a municipality to be admitted.
+
+A trial live run on 15 December 2026 (3 or 4 homes each in Harlingen, Leeuwarden and Het Hogeland) agreed with the PDF for every home it found: 9 of 9 the same, none different; 3 "not found" were refused by the PDF too.
+
+### Suffixes
+
+0 of 28 made-up units (a real number with a letter or addition its building does not have, in Leeuwarden, Heerenveen, Eemsdelta and Weststellingwerf) fell back to the bare number: the lookup answered `204` and the form an empty page every time.
+
+### Years not dated yet
+
+On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland, 4 of 4 in Schiermonnikoog and 1 of 4 in Westerwolde. Kliko shows those homes' calendars through 2026 only and never "no pickups" for 2027; under the rule above those municipalities cannot be admitted until the days appear.
+
+### Admission
+
+Not yet run: no municipality is served. The 30-home counts per municipality go here.
