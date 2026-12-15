@@ -197,10 +197,9 @@ const DATE_LIST = /^\d{1,2}-\d{1,2}( \/ \d{1,2}-\d{1,2})*$/
 export const anchorOf = (routeName: string | null): Option.Option<PlainDate.PlainDate> => {
   const match = /vanaf_?(\d{1,2})_?([a-z]+)_?(\d{4})/i.exec(routeName ?? "")
   if (match === null) return Option.none()
-  const month = MONTHS[(match[2] ?? "").toLowerCase()]
-  return month === undefined
-    ? Option.none()
-    : PlainDate.fromParts({ year: Number(match[3]), month, day: Number(match[1]) })
+  const [, day, name, year] = match
+  const month = Option.flatMap(Option.fromNullishOr(name), (name) => Option.fromNullishOr(MONTHS[name.toLowerCase()]))
+  return Option.flatMap(month, (month) => PlainDate.fromParts({ year: Number(year), month, day: Number(day) }))
 }
 
 /**

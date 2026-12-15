@@ -320,6 +320,20 @@ const rules = {
     }
   }),
 
+  // `match[2] ?? ""`: a group the pattern always captures, papered over with a default when
+  // `noUncheckedIndexedAccess` asks about it. Destructure and check it, or read it as an `Option`.
+  // `exec(text)?.[1] ?? ""` (no match at all reads as empty) is a choice, not this.
+  "regex-index-default": rule("check a regex group, never default it with a string", (report) => ({
+    LogicalExpression: (node) => {
+      const left = node.left
+      if (
+        node.operator === "??" && isMember(left) && left.computed &&
+        left.property.type === "Literal" && typeof left.property.value === "number" &&
+        node.right.type === "Literal" && typeof node.right.value === "string"
+      ) report(node)
+    }
+  })),
+
   "non-null": rule("narrow with Option, a guard or a Schema, never a non-null assertion", (report) => ({
     TSNonNullExpression: report
   })),

@@ -39,6 +39,7 @@
     "kliko/non-null": "error",
     "kliko/hand-union": "error",
     "kliko/string-error": "error",
+    "kliko/regex-index-default": "error",
     "kliko/disable-reason": "error",
     "unicorn/no-abusive-eslint-disable": "error"
   }

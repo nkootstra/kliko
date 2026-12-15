@@ -190,15 +190,15 @@ export const respond = (all: ReadonlyArray<FakeDeployment>) => (request: HttpCli
       )
     }
 
-    const streams = STREAMS.exec(path)
-    if (streams !== null) {
-      return jsonResponse(request, 200, (data.streams[streams[1] ?? ""] ?? []).map(streamJson))
+    const streams = STREAMS.exec(path)?.[1]
+    if (streams !== undefined) {
+      return jsonResponse(request, 200, (data.streams[streams] ?? []).map(streamJson))
     }
 
-    const calendar = CALENDAR.exec(path)
-    if (calendar !== null) {
-      const window = yearWindow(Number(calendar[2]))
-      const all = data.calendar[calendar[1] ?? ""] ?? []
+    const [, calendarOf, year] = CALENDAR.exec(path) ?? []
+    if (calendarOf !== undefined && year !== undefined) {
+      const window = yearWindow(Number(year))
+      const all = data.calendar[calendarOf] ?? []
       const list = data.ignoresYear === true ? all : all.filter((e) => e.date >= window.from && e.date <= window.to)
       return jsonResponse(request, 200, list.map((e) => ({ afvalstroom_id: e.streamId, ophaaldatum: e.date })))
     }
