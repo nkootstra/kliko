@@ -220,15 +220,20 @@ const describeIssue = SchemaIssue.makeFormatterStandardSchemaV1({
   checkHook: () => "failed a check"
 })
 
-/** A key a schema names: a field such as `postal_code` or `ResponseCode`. */
-const FIELD = /^[A-Za-z_$][\w$]{0,63}$/
+/**
+ * A key shaped like a schema's field name, in letters, `_` and `$` only, such as
+ * `postal_code` or `ResponseCode`. A key with any digit is refused: a house
+ * number or postcode can hide in one (`Teststraat12`, `ZZ0000`). A field with a
+ * digit (`afvalwijzerOphaaldagen2`) then reads `[key]` as well.
+ */
+const FIELD = /^[A-Za-z_$][A-Za-z_$]{0,63}$/
 
 /**
  * A path segment as a failure may say it: an index, a key shaped like a field
  * name, or `[key]` for any other. A record's keys are the response's own (a
- * year, a postcode, a street and number), so a key with a space, a digit first
- * or any other character is never printed: the path would quote the address.
- * A record key that is one bare word still shows; it holds no number.
+ * year, a postcode, a street and number), so a key with a digit, a space or any
+ * other character is never printed: the path would quote the address.
+ * A record key that is one bare word without a digit still shows; it holds no number.
  */
 const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string => {
   const key = typeof segment === "object" ? segment.key : segment
