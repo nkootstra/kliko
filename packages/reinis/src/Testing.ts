@@ -31,6 +31,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
+import * as Str from "effect/String"
 import { ACTION_ID, HOST } from "./Config.ts"
 
 export interface FakeEvent {
@@ -211,7 +212,7 @@ const calendarOf = (reinis: FakeReinis, request: HttpClientRequest.HttpClientReq
           streamId: event.stream,
           route: "Test",
           wijk: "Test",
-          postcode: key.split(":")[0] ?? "",
+          postcode: Str.split(key, ":")[0],
           plaats: "Testdorp",
           addressIds: [uuidOf(index)],
           window: null

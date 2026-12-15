@@ -60,7 +60,10 @@ const ROW = /^([0-9a-f]{1,8}):(.*)$/
 
 /** The flight rows by id: `<id>:<rest>`. A line in another form (a text chunk, a hint) is skipped. */
 const rowsOf = (text: string): ReadonlyArray<readonly [string, string]> =>
-  Arr.map(Arr.flatMapNullishOr(text.split("\n"), (line) => ROW.exec(line)), (match) => [match[1] ?? "", match[2] ?? ""] as const)
+  Arr.flatMap(text.split("\n"), (line) => {
+    const [, id, rest] = ROW.exec(line) ?? []
+    return id === undefined || rest === undefined ? [] : [[id, rest] as const]
+  })
 
 const rowJson = <A>(schema: Schema.Decoder<A>, rows: ReadonlyArray<readonly [string, string]>, id: string, what: string) =>
   Arr.findFirst(rows, ([row]) => row === id).pipe(
