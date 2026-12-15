@@ -63,6 +63,14 @@ import { ResponseCache } from "./ResponseCache.ts"
 /** The most days any range question accepts (a year and a day, for leap years). */
 export const MAX_RANGE_DAYS = 366
 
+/**
+ * How far back `knownUntil` looks for the last published day: about two
+ * months, so a home whose calendar has run out (its last days of the year
+ * passed, next year not published) is known until that day, never read as a
+ * home without kerbside pickups. The cache's window reaches as far back.
+ */
+export const LOOKBACK_DAYS = 62
+
 /** The longest range `pickups` takes: two calendar years, from today through next year's end at most. */
 export const MAX_PICKUPS_RANGE_DAYS = 731
 
@@ -225,10 +233,12 @@ export class Calendar extends Context.Service<Calendar, {
     type?: PickupType.PickupType | undefined
   ) => Effect.Effect<Option.Option<UpcomingPickup>, CalendarError>
   /**
-   * The last day the collector has published pickups for, looking a year
-   * ahead; `None` when it has published nothing for this address. Collectors
-   * publish next year's calendar late in the year, so "no pickup after this
-   * date" means "not published yet", not "no collection".
+   * The last day the collector has published pickups for, from
+   * {@link LOOKBACK_DAYS} back to a year ahead; `None` when it has published
+   * nothing for this address in that time. Collectors publish next year's
+   * calendar late in the year, so "no pickup after this date" means "not
+   * published yet", not "no collection". It can be before today: the
+   * calendar has run out, and nothing after that day is published yet.
    *
    * Across a switch, the next collector's days count only when `asked` (the
    * question's range) reaches them: otherwise it is not asked, and a collector
@@ -801,9 +811,12 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const year = Effect.map(PlainDate.today(), (today): DateRange => ({ from: today, to: PlainDate.addDays(today, MAX_RANGE_DAYS) }))
 
-  /** A year of the located collector's schedules; `None` when one that starts later is down. */
+  /** From {@link LOOKBACK_DAYS} ago through a year ahead: where `knownUntil` looks for the last published day. */
+  const known = Effect.map(year, (days): DateRange => ({ from: PlainDate.addDays(days.from, -LOOKBACK_DAYS), to: days.to }))
+
+  /** The located collector's schedules over `known`; `None` when one that starts later is down. */
   const ownYear = (at: Located): Effect.Effect<Option.Option<ReadonlyArray<PickupSchedule>>, CalendarError> =>
-    Effect.flatMap(year, (days) =>
+    Effect.flatMap(known, (days) =>
       Effect.flatMap(byId(at.collector.id), (collector) => {
         const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days }), Option.some)
         return at.start === undefined

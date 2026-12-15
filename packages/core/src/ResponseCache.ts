@@ -10,9 +10,11 @@
  *   still happens per call. A collector may answer per unit, so one unit's
  *   answer never stands in for another's. A "not found" is cached as well,
  *   for less time.
- * - Schedules are cached per collector and address as one window: the first
- *   of the current month through `windowDays` ahead. Any range inside the
- *   window is answered from it; a range outside it goes to the collector.
+ * - Schedules are cached per collector and address as one window: from the
+ *   first of the month `lookbackDays` ago (so the days a calendar has just
+ *   run out on are still in it) through `windowDays` after the first of the
+ *   current month. Any range inside the window is answered from it; a range
+ *   outside it goes to the collector.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`.
  * - Nothing readable is stored: keys are HMACs and values are encrypted
@@ -68,8 +70,10 @@ export interface Options {
   readonly scheduleFresh: Duration.Duration
   /** How long past `fresh` an entry may still be served when the collector is down. */
   readonly staleFor: Duration.Duration
-  /** The schedule window, counted from the first of the current month. */
+  /** How far the schedule window ends, counted from the first of the current month. */
   readonly windowDays: number
+  /** How far back the schedule window starts: the first of the month this many days ago. */
+  readonly lookbackDays: number
   /** Bump to orphan every stored entry after a format change. */
   readonly keyPrefix: string
   /**
@@ -89,6 +93,8 @@ export const defaults: Options = {
   scheduleFresh: Duration.hours(12),
   staleFor: Duration.days(7),
   windowDays: 430,
+  // As far back as the Calendar looks for the last published day (`Calendar.LOOKBACK_DAYS`).
+  lookbackDays: 62,
   // Bumped when what a stored entry means changes (v3: waste-type mappings), so old entries become misses.
   keyPrefix: "kliko:v3:",
   defer: (write) => write
@@ -294,8 +300,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
     const schedules = Effect.fn("ResponseCache.schedules")(function*(query: ScheduleQuery) {
       const today = yield* PlainDate.today()
-      const from = PlainDate.firstOfMonth(today)
-      const to = PlainDate.addDays(from, settings.windowDays)
+      const from = PlainDate.firstOfMonth(PlainDate.addDays(today, -settings.lookbackDays))
+      const to = PlainDate.addDays(PlainDate.firstOfMonth(today), settings.windowDays)
       if (query.from < from || query.to > to) return yield* collector.schedules(query)
 
       const key = `${collector.id}:schedule:${query.addressId}`
