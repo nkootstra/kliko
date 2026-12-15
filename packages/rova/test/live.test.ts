@@ -25,7 +25,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -289,6 +289,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       const due = CoreTesting.startsDue(calendar.collectors, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: "ROVA dated starts past their first day", code: "", due: due.length > 0 })
       assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
     }).pipe(Effect.provide(stack)), 30_000)
 })
@@ -297,11 +298,20 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
   it.live.each(Registry.registry.upcoming)("$municipality.name, from $from", (upcoming) =>
     Effect.gen(function*() {
       const today = yield* PlainDate.today()
+      // A reminder in the summary: due once its date has passed, or (without ROVA's number yet) once ROVA lists it.
+      const remind = (listedNow: boolean) =>
+        PublicationWatch.remind({
+          watch: `${upcoming.municipality.name} moves to ROVA on ${upcoming.from}`,
+          code: upcoming.municipality.code,
+          due: listedNow || today >= upcoming.from
+        })
+      if (upcoming.rovaId !== undefined) remind(false)
       if (upcoming.rovaId === undefined) {
         const listed = yield* listedAtRova
         // The list must be ROVA's own: every municipality it serves is on it, so an absence means something.
         const missing = Arr.filter(Registry.registry.served, (s) => !Arr.contains(listed, nameKey(s.municipality.name)))
         assert.deepStrictEqual(Arr.map(missing, (s) => s.municipality.name), [], "ROVA lists every municipality it serves")
+        remind(Arr.contains(listed, nameKey(upcoming.municipality.name)))
         // ROVA lists a municipality once it has its addresses: from then it can be proven before its date.
         assert.notInclude(
           listed,
