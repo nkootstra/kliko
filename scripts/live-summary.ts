@@ -15,7 +15,29 @@ interface Assertion {
   readonly status: string
   readonly failureMessages?: ReadonlyArray<string> | null
 }
-export interface Results { readonly testResults?: ReadonlyArray<{ readonly name: string; readonly assertionResults: ReadonlyArray<Assertion> }> }
+/** One test file's results; `startTime` and `endTime` are vitest's (milliseconds since the epoch). */
+interface FileResult {
+  readonly name: string
+  readonly assertionResults: ReadonlyArray<Assertion>
+  readonly startTime?: number
+  readonly endTime?: number
+}
+export interface Results { readonly testResults?: ReadonlyArray<FileResult> }
+
+/** The package a live test file belongs to, from its path. */
+const packageOf = (file: FileResult) => file.name.split("/packages/")[1]?.split("/")[0] ?? "?"
+
+/**
+ * Wall time per package: each package's live test files, from start to end, in minutes, slowest first.
+ * Timing only: the package name and a number, never a test name. Files without times are left out.
+ */
+export const timings = (results: Results): ReadonlyArray<{ readonly package: string; readonly minutes: number }> => {
+  const files = (results.testResults ?? []).filter((file) =>
+    file.name.endsWith("live.test.ts") && typeof file.startTime === "number" && typeof file.endTime === "number" && file.endTime >= file.startTime)
+  const byPackage = new Map<string, number>()
+  for (const file of files) byPackage.set(packageOf(file), (byPackage.get(packageOf(file)) ?? 0) + ((file.endTime ?? 0) - (file.startTime ?? 0)))
+  return [...byPackage].map(([name, ms]) => ({ package: name, minutes: Math.round(ms / 6_000) / 10 })).sort((a, b) => b.minutes - a.minutes)
+}
 
 /** Anything that could be part of an address goes: digits and postcode-like runs. */
 const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
@@ -31,7 +53,7 @@ export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: 
 export const summarise = (results: Results, reports: ReadonlyArray<Record<string, unknown>>): { readonly markdown: string; readonly passed: boolean } => {
   const tests = (results.testResults ?? [])
     .filter((file) => file.name.endsWith("live.test.ts"))
-    .flatMap((file) => file.assertionResults.map((a) => ({ package: file.name.split("/packages/")[1]?.split("/")[0] ?? "?", ...a })))
+    .flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
   const ran = tests.filter((t) => t.status === "passed" || t.status === "failed")
   const failed = ran.filter((t) => t.status === "failed")
 
@@ -119,6 +141,12 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     for (const u of listOf("unknownRuleValues")) out.push(`  - Not read: ${u.replace(/\|/g, " / ")}`)
     for (const r of weekly.filter((r) => r["stratum"] === "Amsterdam app code")) out.push(`- Amsterdam App code: ${count(r, "files")} files watched.`)
     for (const f of listOf("changedAppFiles")) out.push(`  - Changed: \`${f}\` in github.com/Amsterdam/aapp_api_services`)
+  }
+  // Wall time per package, for the nightly time budget (one job, 90 minutes): which package sets the run's length.
+  const times = timings(results)
+  if (times.length > 0) {
+    out.push("", "## Time per package", "", "Wall time of each package's live tests, in minutes; packages run side by side, so the slowest sets the run's length.", "")
+    out.push("| Package | Minutes |", "| --- | --- |", ...times.map((t) => `| ${t.package} | ${t.minutes.toFixed(1)} |`))
   }
   return { markdown: out.join("\n"), passed: failed.length === 0 && ran.length > 0 }
 }
