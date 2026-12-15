@@ -131,13 +131,13 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
  * "could not judge" to "due" notifies while counts that move night to night do not. Watches are left out
  * when `withWatches` is false: an issue opened before the summary had them.
  */
-export const changeKey = (markdown: string, withWatches = true): string => {
+export const changeKey = (markdown: string, withWatches = true, withGroups = withWatches): string => {
   const lines = markdown.split("\n")
   const keyed = lines.reduce<{ section: string; group: string; out: Array<string> }>((state, line) => {
     if (line.startsWith("## ")) return { ...state, section: line, group: "" }
     if (line.startsWith("### ")) return { ...state, group: line }
     if (!line.startsWith("- ")) return state
-    if (state.section === "## Failed") state.out.push(line)
+    if (state.section === "## Failed") state.out.push(withGroups && state.group.startsWith("### Due") ? `due ${line}` : line)
     if (withWatches && state.section === "## Publication watches") state.out.push(`${state.group} ${line.replace(/ \(\d+ of \d+ homes judged[^)]*\)$/, "")}`)
     return state
   }, { section: "", group: "", out: [] })
@@ -148,7 +148,9 @@ export const changeKey = (markdown: string, withWatches = true): string => {
 /** Whether the failures (or a watch's verdict) changed since the issue's last body; watches count only once that body has them. */
 export const failuresChanged = (before: string, after: string): boolean => {
   const withWatches = before.includes("\n## Publication watches")
-  return changeKey(before, withWatches) !== changeKey(after, withWatches)
+  // Due and Failing groups tell apart only once the previous body lists them (the "## Per platform" table came with them).
+  const withGroups = before.includes("\n## Per platform")
+  return changeKey(before, withWatches, withGroups) !== changeKey(after, withWatches, withGroups)
 }
 
 if (import.meta.main && process.argv[2] === "--changed") {
