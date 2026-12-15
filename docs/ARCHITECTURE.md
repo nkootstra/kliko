@@ -257,6 +257,8 @@ Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. 
 
 Future obligations live next to the data they concern and fail the nightly live check with "due" before they matter:
 
+A watch on a municipality left out until it publishes (Maashorst, Landsmeer, Texel; GAD's own watch keeps the same rule) asks a few random homes each night through `PublicationWatch` (`@kliko/pdok/testing`). Each home is published, not yet (it has a calendar, still without what was missing) or unjudged. The watch is "due" when one home shows it published, "not yet" only when a home was judged and no lookup failed, and "could not judge" otherwise, which fails too: an empty answer is never read as "not yet". It never admits anything. Each watch writes one counts-only line, and the nightly summary lists them under "Publication watches" as due, could not judge, or not yet.
+
 | Obligation | Where | Fails from |
 |---|---|---|
 | ROVA moves (Leusden, De Bilt from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |

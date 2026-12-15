@@ -25,7 +25,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -310,17 +310,24 @@ const MAASHORST_MISSING_YEAR = 2027
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbours", () => {
   it.live("Maashorst: not due until DeAfvalApp lists its next calendar", () =>
     Effect.gen(function*() {
-      const counts = yield* Effect.forEach(Arr.makeBy(4, () => "1991"), (code) =>
-        LiveSample.someAddress({ code }).pipe(
-          Effect.flatMap((s) => rawDayCount({ postCode: s.input.postCode, houseNumber: s.input.houseNumber, extension: `${s.input.houseLetter}${s.input.addition}` })),
-          // Published means to its end, as the SDK reads it: a day in December. A run-over day in January is not.
-          Effect.map((r) => Arr.filter(r.days, (d) => d.slice(3) === `12-${MAASHORST_MISSING_YEAR}`).length),
-          Effect.mapError(tagOnly),
-          Effect.tap(() => Effect.sleep("2 seconds"))
-        ))
-      assert.isFalse(
-        Arr.some(counts, (n) => n > 0),
-        `due: Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`
+      const counts = yield* PublicationWatch.probe({
+        area: { code: "1991" },
+        homes: 4,
+        pace: "2 seconds",
+        probe: (s) =>
+          rawDayCount({ postCode: s.input.postCode, houseNumber: s.input.houseNumber, extension: `${s.input.houseLetter}${s.input.addition}` }).pipe(
+            // Published means to its end, as the SDK reads it: a day in December. A run-over day in January is not.
+            // An empty answer is DeAfvalApp's "unknown address" (or no kerbside pickups): nothing to judge.
+            Effect.map((r): PublicationWatch.Judgement =>
+              Arr.some(r.days, (d) => d.slice(3) === `12-${MAASHORST_MISSING_YEAR}`) ? "published" : r.days.length > 0 ? "notYet" : "unjudged")
+          )
+      })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `Maashorst ${MAASHORST_MISSING_YEAR}`, code: "1991", counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(verdict, counts, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`)
       )
     }).pipe(Effect.provide(http)), 90_000)
 

@@ -1,0 +1,117 @@
+/**
+ * For the provider live tests only: a publication watch. It asks a few random
+ * homes in a municipality Kliko leaves out (or a stream it leaves undated)
+ * whether the collector has now published what was missing, and fails the
+ * nightly check with "due" once one has, so a person proves it and serves it.
+ *
+ * It never admits anything: "due" is a failing test and a counts-only report
+ * line, nothing more. Admission stays the package's own live test at 30 homes.
+ *
+ * It never passes on nothing: a watch is "not yet" only when at least
+ * `minJudged` homes had a calendar to judge and no lookup failed. Otherwise it
+ * is "could not judge", which fails too, so an empty answer, a dropped
+ * municipality or a broken oracle is looked at rather than read as "not yet".
+ *
+ * Privacy: a probe sees the sampled address; the watch keeps only its
+ * judgement, and a failure only as its error's tag.
+ */
+import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import type * as HttpClient from "effect/http/HttpClient"
+import * as LiveSample from "./LiveSample.ts"
+
+/**
+ * One home, as a probe judges it:
+ * - `published`: the collector now lists what was missing (the year, the stream, the address).
+ * - `notYet`: the home has a calendar, and it still lacks what was missing.
+ * - `unjudged`: the collector answered, but the home has nothing to judge (no calendar, not on the platform).
+ */
+export type Judgement = "published" | "notYet" | "unjudged"
+
+/** What a watch found: counts, and the tags of the lookups that failed. */
+export interface Counts {
+  readonly asked: number
+  readonly published: number
+  readonly notYet: number
+  readonly unjudged: number
+  readonly failed: ReadonlyArray<string>
+}
+
+/**
+ * - `due`: some home shows it published: prove it and serve it.
+ * - `notYet`: at least `minJudged` homes were judged, none shows it, no lookup failed.
+ * - `unjudged`: too few homes to judge, or a lookup failed: look at the watch itself.
+ */
+export type Verdict = "due" | "notYet" | "unjudged"
+
+/** The verdict, from counts alone. "due" wins: a published home is news even if another lookup failed. */
+export const verdict = (counts: Counts, minJudged = 1): Verdict =>
+  counts.published > 0 ? "due" : counts.failed.length === 0 && counts.notYet >= Math.max(1, minJudged) ? "notYet" : "unjudged"
+
+/** Counts from judgements and failure tags. */
+export const tally = (judgements: ReadonlyArray<Judgement>, failed: ReadonlyArray<string> = []): Counts => ({
+  asked: judgements.length + failed.length,
+  published: Arr.filter(judgements, (j) => j === "published").length,
+  notYet: Arr.filter(judgements, (j) => j === "notYet").length,
+  unjudged: Arr.filter(judgements, (j) => j === "unjudged").length,
+  failed
+})
+
+/** An error reduced to its tag: a request or response in it could print the address. */
+export const tagOf = (error: unknown): string =>
+  typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"
+
+/** One home's judgement, or the failure's tag alone. */
+type Probed = { readonly judged: Judgement } | { readonly failed: string }
+
+/**
+ * Asks `homes` random homes in `area`, one at a time with `pace` between them,
+ * and judges each with `probe`. A failed probe counts as a failure, by its tag;
+ * a failed draw too (as `SampleFailed`), so a watch that drew nothing fails.
+ */
+export const probe = <E, R>(options: {
+  readonly area: LiveSample.Area
+  readonly homes: number
+  readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
+  readonly pace?: Duration.Input
+}): Effect.Effect<Counts, never, R | HttpClient.HttpClient> =>
+  Effect.gen(function*() {
+    const drawn = yield* Effect.forEach(Arr.makeBy(options.homes, () => options.area), (area) =>
+      LiveSample.someAddress(area).pipe(
+        Effect.flatMap(options.probe),
+        Effect.map((judged): Probed => ({ judged })),
+        Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
+        Effect.tap(() => Effect.sleep(options.pace ?? "1 second"))
+      ))
+    return tally(
+      Arr.flatMap(drawn, (p) => ("judged" in p ? [p.judged] : [])),
+      Arr.flatMap(drawn, (p) => ("failed" in p ? [p.failed] : []))
+    )
+  })
+
+/**
+ * Counts only: one report line for the nightly summary's "Publication watches"
+ * section. `watch` names what is watched ("GAD 2027", "Best paper"), never an address.
+ */
+export const report = (line: { readonly watch: string; readonly code: string; readonly counts: Counts; readonly verdict: Verdict }): void =>
+  LiveSample.report({ watch: line.watch, code: line.code, verdict: line.verdict, ...line.counts })
+
+/**
+ * A reminder with no homes to ask (a dated move, a key's expiry): due or not,
+ * from the registry or the clock alone. Reported like a watch.
+ */
+export const remind = (line: { readonly watch: string; readonly code: string; readonly due: boolean }): Verdict => {
+  const v: Verdict = line.due ? "due" : "notYet"
+  LiveSample.report({ watch: line.watch, code: line.code, verdict: v })
+  return v
+}
+
+/** The failure message for a verdict that is not `notYet`; `due` is the package's own instruction. Names no address. */
+export const message = (v: Verdict, counts: Counts, due: string, minJudged = 1): string =>
+  v === "due"
+    ? `due: ${due}`
+    : v === "unjudged"
+    ? `could not judge: ${counts.notYet} of ${counts.asked} homes had a calendar to judge (at least ${Math.max(1, minJudged)} needed)` +
+      (counts.failed.length > 0 ? `, ${counts.failed.length} lookups failed (${Arr.join(Arr.dedupe(counts.failed), ", ")})` : "")
+    : "not yet"
