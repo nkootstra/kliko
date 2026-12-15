@@ -24,6 +24,8 @@ const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0141", "Ximmio"],
   ["0518", "Opzet"],
   ["0772", "MijnAfvalwijzer"],
+  // Homes with their own bins only: most addresses are answered as not listed.
+  ["0599", "MijnAfvalwijzer (Rotterdam)"],
   ["0193", "ROVA"],
   ["0200", "Circulus"],
   ["0363", "Amsterdam"],
@@ -96,13 +98,16 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
   const message = JSON.parse(json)
   if (message.result === undefined) return { error: `rpc: ${String(message.error?.message ?? response.status)}`.replace(/\d/g, "#") }
   const content = JSON.parse(message.result.content?.[0]?.text ?? "{}")
+  const error = String(content.error ?? "refused")
+  // NotListed names the address first: count it by fixed words only.
+  if (message.result.isError && / is an address in .*calendar does not list it/.test(error)) return { error: "Not listed on the calendar" }
   return message.result.isError
-    ? { error: String(content.error ?? "refused").split(" for ")[0]!.replace(/\d/g, "#").slice(0, 80) }
+    ? { error: error.split(" for ")[0]!.replace(/\d/g, "#").slice(0, 80) }
     : { result: content }
 }
 
 /** Refusals a random address may legitimately get: not a home, or no calendar there. */
-const EXPECTED = [/^No address found/, /^Kliko does not cover/]
+const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
 
 const counts = new Map<string, number>()
 const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -119,6 +124,7 @@ for (const [code, platform] of PLATFORMS) {
       continue
     }
     count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
+    if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
     for (const [tool, extra] of [
       ["get_upcoming_pickups", { days: 60 }],
       ["get_pickup_calendar", { months: 2 }],
