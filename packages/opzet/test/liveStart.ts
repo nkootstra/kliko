@@ -55,3 +55,18 @@ export const judgedThrough = (window: Collector.Window, today: PlainDate.PlainDa
     onSome: (last) => (PlainDate.addDays(last, -14) < today ? far : last < far ? last : far)
   })
 }
+
+/**
+ * A home's verdict from its regular pickups: its own days through the last day, or, when the
+ * judgement reads across the switch (`judgedThrough`), the days Kliko shows through then, which
+ * hold the own days too. No day at all is no schedule; a day past `reach` is next year's.
+ */
+export const judgeHome = (
+  own: ReadonlyArray<{ readonly date: PlainDate.PlainDate }>,
+  across: Option.Option<ReadonlyArray<{ readonly date: PlainDate.PlainDate }>>,
+  reach: PlainDate.PlainDate
+): "noSchedule" | "nextYear" | "thisYearOnly" => {
+  const judged = Option.getOrElse(across, () => own)
+  if (judged.length === 0) return "noSchedule"
+  return Arr.some(judged, (p) => p.date > reach) ? "nextYear" : "thisYearOnly"
+}
