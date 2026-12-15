@@ -77,7 +77,10 @@ const randomAddress = async (code: string): Promise<Record<string, string | numb
 const PACE_MS = 2_200
 let last = 0
 
-/** A tool call over MCP's HTTP transport: the result, or the refusal's text with digits masked. */
+/** A postcode (its letters too) and every digit, masked: what a refusal may show of an address. */
+const mask = (text: string) => text.replace(/\b\d{4}\s?[A-Za-z]{2}\b/g, "#### ##").replace(/\d/g, "#")
+
+/** A tool call over MCP's HTTP transport: the result, or the refusal's text with the postcode and digits masked. */
 const call = async (name: string, args: Record<string, unknown>): Promise<{ error?: string; result?: any }> => {
   await Bun.sleep(Math.max(0, last + PACE_MS - Date.now()))
   last = Date.now()
@@ -92,17 +95,17 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
   })
   const text = await response.text()
+  // NotListed names the address first: count it by fixed words, before anything is parsed or formatted.
+  if (/ is an address in [^"]*calendar does not list it/.test(text)) return { error: "Not listed on the calendar" }
   const json = text.startsWith("event:") || text.startsWith("data:")
     ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).at(-1) ?? "{}"
     : text
   const message = JSON.parse(json)
-  if (message.result === undefined) return { error: `rpc: ${String(message.error?.message ?? response.status)}`.replace(/\d/g, "#") }
+  if (message.result === undefined) return { error: mask(`rpc: ${String(message.error?.message ?? response.status)}`) }
   const content = JSON.parse(message.result.content?.[0]?.text ?? "{}")
   const error = String(content.error ?? "refused")
-  // NotListed names the address first: count it by fixed words only.
-  if (message.result.isError && / is an address in .*calendar does not list it/.test(error)) return { error: "Not listed on the calendar" }
   return message.result.isError
-    ? { error: error.split(" for ")[0]!.replace(/\d/g, "#").slice(0, 80) }
+    ? { error: mask(error.split(" for ")[0]!).slice(0, 80) }
     : { result: content }
 }
 
