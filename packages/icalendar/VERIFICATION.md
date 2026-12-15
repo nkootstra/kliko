@@ -123,7 +123,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 - **A home without next year's file** (about 1 in 150; see the main run) shows this year's days only. The live test allows at most 1 in 30, the owner's decision.
 - **Goes: a plain address Goes does not know** (about 1 in 20 register addresses) is "not found", checked in the live test against Goes's own page for that unit.
 - **Goes: a shared GFT container** ("GFT Verzamelcontainer") is shown under its own name as "check with your collector".
-- **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, 0 of 88 in another) makes the answer for that address an error ("unavailable"), never "no pickups". How to treat it is with the owner.
+- **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, then 0 in 88, 53 and 28) makes the answer for that address an error ("unavailable"), never "no pickups", the lead's decision. The live test counts it as `upstream302` only when Goes's own link redirects too; any other failure fails the run.
 
 ## Goes
 
@@ -147,7 +147,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 | A year Goes had not published yet (2027, the morning of 14 December), or an unknown address's file | 302 to the home page, never an empty calendar |
 | A past year (2025) for a real home | 200, 64 events: past years are kept |
 | Names in the files | "Grijze container", "Groene container", "Papierinzameling", "Kerstboom" (one day in January, on a GFT day); some flats "GFT Verzamelcontainer" |
-| Homes with a waste pass | A 200 page with files for each year that list no days ("Als u een afvalpas heeft, ziet u deze informatie niet") |
+| Homes without kerbside collection | A 200 page with files for each year that list no days. On 15 December, 4 of 4 random such homes had a page without the list of next collections (`class="garbage-dates-list"`), and 23 of 23 homes with days had it |
 
 ### The rule
 
@@ -155,9 +155,11 @@ A Goes address is answered only if:
 
 - PDOK's register lists exactly that unit, with the same number, letter and addition;
 - Goes's result page for exactly that unit (`/{postcode}-{number}{letter}[-{addition}].html`) answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
-- only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error.
+- only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error;
+- **a day of another year in a file** is kept only when that year's own file, linked by the page, lists the same day and stream; it is then shown once, from its own year's file. Otherwise the answer is an error (the owner's decision, 15 December 2026; Borsele keeps refusing any such day). Probes: 1 of 47 random homes had one (its 2026 file listed a 2027 paper day that its 2027 file lists too); in the live runs before this rule, 1 of 26, 2 of 53 and 2 of 27 Goes homes failed on it;
+- **an empty file for a linked year** is "no kerbside pickups" only when the page has no list of next collections either (`class="garbage-dates-list"`), so page and file agree; an empty file beside a page that lists collections is an error.
 
-`test/client.test.ts` covers each of these; breaking each once failed its tests (ignoring the redirect's marker: 1; refusing additions at Goes too: 1; dropping the addition from the path: 4; asking the bare number instead: 1).
+`test/client.test.ts` covers each of these; breaking each once failed its tests (ignoring the redirect's marker: 1; refusing additions at Goes too: 1; dropping the addition from the path: 4; asking the bare number instead: 1; accepting any day of another year: 3; any empty file as no pickups: 1; ignoring the page's list: 1; Borsele accepting a confirmed day of another year: 1).
 
 ### How it was checked
 

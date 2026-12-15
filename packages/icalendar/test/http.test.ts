@@ -153,6 +153,13 @@ describe("calendar files", () => {
       assert.isTrue(result.startsWith("unavailable(lasting): calendar: unreadable response"), result)
     }))
 
+  it.effect("Borsele refuses a day of another year even when that year's own file lists it too (the owner's condition)", () =>
+    Effect.gen(function*() {
+      const day = { date: "2027-01-05", summary: "Papierinzameling" }
+      const { result } = yield* outcome([page(["2026", "2027"]), ics("2026", [{ date: "2026-12-21", summary: "Grijze container" }, day]), ics("2027", [day])])
+      assert.isTrue(result.startsWith("unavailable(lasting): calendar: unreadable response"), result)
+    }))
+
   it.effect.each([
     ["a redirect, which is never followed", { text: "", status: 302, headers: { location: "https://afvalkalender.borsele.nl/" } }, "unavailable(lasting): calendar: HTTP 302"],
     ["a 404", { text: "Not Found", status: 404 }, "unavailable(lasting): calendar: HTTP 404"],
