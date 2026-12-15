@@ -203,8 +203,10 @@ interface Target {
 
 const served: ReadonlyArray<Target> = Arr.flatMap(Registry.entries, (entry): ReadonlyArray<Target> => {
   const slug = slugOf(entry.website) ?? entry.id
+  // A municipality an organisation takes over is in `served` too (the Calendar requires it): check it once, from its first day.
+  const starting = Arr.map(entry.starts, (s) => s.municipality.code)
   return [
-    ...Arr.map(entry.served, (municipality) => ({ collector: entry.id, slug, municipality })),
+    ...Arr.map(Arr.filter(entry.served, (m) => !starting.includes(m.code)), (municipality) => ({ collector: entry.id, slug, municipality })),
     ...Arr.map(entry.starts, (start) => ({ collector: entry.id, slug, municipality: start.municipality, firstDay: start.firstDay }))
   ]
 })
