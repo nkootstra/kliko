@@ -320,10 +320,12 @@ const rules = {
     }
   }),
 
-  // `match[2] ?? ""`: a group the pattern always captures, papered over with a default when
-  // `noUncheckedIndexedAccess` asks about it. Destructure and check it, or read it as an `Option`.
-  // `exec(text)?.[1] ?? ""` (no match at all reads as empty) is a choice, not this.
-  "regex-index-default": rule("check a regex group, never default it with a string", (report) => ({
+  // `x[2] ?? ""`: a numeric index defaulted with a string. Its usual source is a regex group the pattern always
+  // captures, papered over when `noUncheckedIndexedAccess` asks about it, but any array read this way is
+  // reported (a split, a tuple). Destructure and check it, or read it as an `Option`. Not reported:
+  // `exec(text)?.[1] ?? ""` (no match at all reads as empty is a choice), a destructuring default
+  // (`[, a = ""] = match`), or a non-string default.
+  "regex-index-default": rule("never default a numeric index with a string (x[1] ?? \"\"): destructure and check it, or read it as an Option", (report) => ({
     LogicalExpression: (node) => {
       const left = node.left
       if (
