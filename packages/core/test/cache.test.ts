@@ -528,25 +528,28 @@ describe("ResponseCache's schedule window", () => {
       assert.strictEqual(ResponseCache.defaults.lookbackDays, Calendar.LOOKBACK_DAYS)
     }))
 
-  it.effect.prop(
-    "for every day, the window holds the look-back and a year and a day ahead, and never more years than before",
-    [Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 * 366 }))],
-    ([offset]) =>
-      Effect.sync(() => {
-        const today = PlainDate.addDays(PlainDate.PlainDate.make("2026-01-01"), offset)
-        const options = ResponseCache.defaults
+  it.effect("for every day from 2026 through 5 January 2029, the window holds the look-back and a year and a day ahead, and never more years than before", () =>
+    Effect.sync(() => {
+      const first = PlainDate.PlainDate.make("2026-01-01")
+      const last = PlainDate.PlainDate.make("2029-01-05")
+      // Every day, leap year 2028 and both turns of the year included (1,101 days).
+      const days = Arr.unfold(first, (day) => day <= last ? Option.some([day, PlainDate.addDays(day, 1)] as const) : Option.none())
+      assert.strictEqual(days.length, 1101)
+      const options = ResponseCache.defaults
+      Arr.forEach(days, (today) => {
         const end = ResponseCache.windowEnd(today, options)
         const before = PlainDate.addDays(PlainDate.firstOfMonth(today), options.windowDays)
-        assert.isTrue(end >= PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS))
-        assert.isTrue(end <= before)
+        assert.isTrue(end >= PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS), today)
+        assert.isTrue(end <= before, today)
         // Into the year after next only on the day a question reaches it.
         const afterNext = PlainDate.toParts(today).year + 2
         assert.strictEqual(
           PlainDate.toParts(end).year >= afterNext,
-          PlainDate.toParts(PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS)).year >= afterNext
+          PlainDate.toParts(PlainDate.addDays(today, Calendar.MAX_RANGE_DAYS)).year >= afterNext,
+          today
         )
       })
-  )
+    }))
 })
 
 describe("ResponseCache for the locator", () => {
