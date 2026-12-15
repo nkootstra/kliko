@@ -9,16 +9,23 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Logger from "effect/Logger"
+import * as References from "effect/References"
 import { TestClock } from "effect/testing"
 import { logged, toolName } from "../src/CallLog.ts"
 import { connect, OWNER_TOKEN, serve } from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
-/** A logger that keeps each line's level, message and annotations as JSON. */
+/** A logger that keeps each line's level, message, annotations and log spans as JSON. */
 const capturing = () => {
   const lines: Array<string> = []
-  const logger = Logger.make((options) => lines.push(JSON.stringify([options.logLevel, options.message])))
+  const logger = Logger.make((options) =>
+    lines.push(JSON.stringify([
+      options.logLevel,
+      options.message,
+      options.fiber.getRef(References.CurrentLogAnnotations),
+      options.fiber.getRef(References.CurrentLogSpans)
+    ])))
   return { lines, layer: Logger.layer([logger]) }
 }
 
@@ -59,15 +66,16 @@ describe("one log line per tool call", () => {
       const log = capturing()
       yield* Effect.gen(function*() {
         const client = yield* connect(yield* serve(), { ip: "192.0.2.77" })
-        const answer = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 41, addition: "Zolder" })
+        const answer = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 41, house_letter: "Q" })
         assert.isTrue(answer.isError)
       }).pipe(Effect.provide(log.layer))
       const [line] = callLines(log.lines)
       assert.include(line, "\"caller\":\"guest\"")
       assert.include(line, "\"ending\":\"answered\"")
       assert.include(line, "\"toolError\":true")
+      assert.include(line, "\"lookups\":[\"fake-register municipality miss\"]", "the call reached the register: not refused as invalid")
       const all = log.lines.join("\n")
-      for (const secret of ["0003ZZ", "0003", "41", "Zolder", "192.0.2.77", "postcode", "house_number"]) {
+      for (const secret of ["0003ZZ", "0003", "41", "\"Q\"", "192.0.2.77", "postcode", "house_number", "house_letter"]) {
         assert.notInclude(all, secret)
       }
     }).pipe(Effect.scoped))
