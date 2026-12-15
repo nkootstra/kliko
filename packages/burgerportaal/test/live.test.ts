@@ -234,7 +234,11 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
   // Around RMN's area: Utrecht (another BurgerPortaal organisation), De Bilt (PreZero, then ROVA), Amersfoort, Lopik.
   rmn: [{ code: "0344", name: "Utrecht" }, { code: "0310", name: "De Bilt" }, { code: "0307", name: "Amersfoort" }, { code: "0331", name: "Lopik" }]
 }
-const neighbours = Arr.flatMap(served, ({ collector }) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n })))
+/** Each serving organisation's neighbours, once per organisation however many municipalities it serves. */
+const neighbours = Arr.flatMap(
+  Arr.dedupe(Arr.map(served, (s) => s.collector)),
+  (collector) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n }))
+)
 
 describe.skipIf(!LIVE)("live", () => {
   layer(stack, { excludeTestServices: true })((it) => {
