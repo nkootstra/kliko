@@ -230,3 +230,34 @@ An earlier run on 16 December, under the oracle from before #120, failed on the 
 **Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven.
 
 In this run, 23 of 60 homes had no days in Kliko and none on the portal either. That is far more than 1 in 30, and both answers come from 21south's data, so the run cannot tell shared containers from an unpublished calendar. `emptyCalendar` therefore stays `Unproven`: those homes are answered as unavailable, never "no pickups". **The owner's decision (17 December 2026): accepted.** Assen is served with these homes answered as unavailable, about 38% in this sample. The decision may be revisited. Art. 4 above is context only, not proof.
+
+## Gemeente Groningen (`gemeente-groningen`): Groningen 0014
+
+**Draft: not admitted.** The live run waits for the shared oracle (`test/oracle.ts`) and its turn on the lock. Every `TBD` below is a count from that run.
+
+### Sources
+
+- **gemeente.groningen.nl refused Kliko.** It answered 403 to Kliko's automated fetches, so it is not a source. Kliko did not work around the refusal: no browser, no other user agent.
+- **Groningen's Uitvoeringsbesluit Afvalstoffenverordening 2025** (CVDR731221 on lokaleregelgeving.overheid.nl):
+  - art. 6.2: the collection means:
+    - residual waste and GFT: a household's own bin at a ground-level home, otherwise a shared container;
+    - paper: a household's own bin at a ground-level low-rise home, otherwise a neighbourhood container;
+    - glass and textiles: neighbourhood containers only.
+  - art. 6.3: the afvalwijzer says which means apply to each address.
+  - art. 6.4: the afvalwijzer lists the addresses where small chemical waste can be handed in.
+  - art. 7: how often each stream is collected.
+  - art. 9.2: the put-out rule. Collections go out before 07.00 on the day and may go out from 21.00 the evening before. Bags for underground containers are exempt.
+
+### Code table
+
+| Code | Shown as | Source |
+| --- | --- | --- |
+| `KCA` | "check with your collector" | art. 6.4 says it is handed in at listed addresses, not collected at the door; how and when is not stated |
+| `KERSTBOMEN` | "check with your collector" | art. 5 says only that Christmas trees are not GFT |
+| any other code | "check with your collector" until art. 6.2 names its stream | |
+
+Every dated code seen in the run: TBD (counts per code). A code that clearly names art. 6.2's residual waste, GFT or paper would be mapped to `GREY`, `GREEN` or `PAPER`, and put out from 21.00 the evening before (`EveningBefore`, earliest `21:00`, quoting art. 9.2).
+
+### Admission run
+
+TBD: homes sampled, found at Groningen, CBS code 0014, days equal to the oracle's, with next year's calendar, with this year only. Also homes without pickups, and what the oracle and the neighbours showed for them. `emptyCalendar` becomes `NoKerbside` only if the run shows that such homes have none in the oracle either while their neighbours' calendars are published (the regulation's backing is art. 6.2 and 6.3). Until then it stays `Unproven`.
