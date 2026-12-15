@@ -77,6 +77,12 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "metaal|Oud IJzer", // Maasgouw: the guide lists what, not how
   "blik|Oud ijzer", // Roerdalen: the guide lists what, not how
   "keukenafval|GFT buitengebied (afroep)", // Meierijstad: emptied only on request
+  // Meierijstad, new in December 2026 (checked 2026-12-15): the page's waste guide has no entry for
+  // "Spullen stroom" or "Tuinafval", and its "Luier- en incontinentiemateriaal" entry describes
+  // bring-in containers only, so none says how the dated round works.
+  "dhm|Spullen stroom",
+  "luiers|Luier- en incontinentiemateriaal",
+  "tuinafval|Tuinafval",
   "keukenafval|VET-goed", // Meppel: the guide lists what, not how
   "takken|Tuinafval", // Roerdalen: the guide lists what, not how
   "grofvuil|Grofvuil", // Zoeterwoude: brought, or collected after booking
