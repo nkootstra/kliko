@@ -15,6 +15,7 @@ export default defineProject({
       "@kliko/deafvalapp": fileURLToPath(new URL("../../packages/deafvalapp/src/index.ts", import.meta.url)),
       "@kliko/irado": fileURLToPath(new URL("../../packages/irado/src/index.ts", import.meta.url)),
       "@kliko/reinis": fileURLToPath(new URL("../../packages/reinis/src/index.ts", import.meta.url)),
+      "@kliko/straatbeeld": fileURLToPath(new URL("../../packages/straatbeeld/src/index.ts", import.meta.url)),
       "@kliko/rd4": fileURLToPath(new URL("../../packages/rd4/src/index.ts", import.meta.url)),
       "@kliko/rova": fileURLToPath(new URL("../../packages/rova/src/index.ts", import.meta.url)),
       "@kliko/ximmio": fileURLToPath(new URL("../../packages/ximmio/src/index.ts", import.meta.url))

@@ -807,6 +807,15 @@ describe("MCP server", () => {
       assert.include(text(maashorst), "Gemeente Maashorst collects in Maashorst, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
+  it.effect("says Kliko leaves Drimmelen out until Straatbeeld lists its next year", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-14T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const drimmelen = yield* call(client, "get_next_pickup", { postcode: "0070ZZ", house_number: 1 })
+      assert.include(text(drimmelen), "Gemeente Drimmelen collects in Drimmelen, but Kliko does not answer for it")
+      assert.include(text(drimmelen), "not published its 2027 calendar in Straatbeeld")
+    }).pipe(Effect.scoped))
+
   it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out tonight with Bergen (L)'s text", () =>
     Effect.gen(function*() {
       yield* at("2027-01-12T18:00:00Z") // Tuesday 19:00 in Bergen (L); GFT+E is collected Wednesday

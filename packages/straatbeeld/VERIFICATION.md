@@ -1,0 +1,109 @@
+# Verification
+
+This file records how each municipality in `src/Registry.ts` was proven or left out, as counts only. Nothing here or anywhere else records an address, an address id (`postcode:number`), a response's echoed address, or a response. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or from the feasibility probes, all on 14 December 2026.
+
+## Access: the owner's decision
+
+| Question | Finding |
+| --- | --- |
+| Who supplies it? | Straatbeeld Online, by Solid Digital (`soliddigital.nl`, named in the deployment's privacy link). It is a public-space and waste platform with one set of hosts per municipality. |
+| Is the calendar public? | Yes. Drimmelen's own page ([drimmelen.nl/afval/afvalkalender](https://drimmelen.nl/afval/afvalkalender)) sends residents to `drimmelen.afvalkalender.straatbeeld.online` and the Drimmelen app. Both show the calendar for a postcode and house number, with no login. |
+| Does it need a key, login, cookie or CAPTCHA? | No. `POST https://drimmelen.api.straatbeeld.online/v1/waste-calendar` answers without any. It also needs no `Origin` header. |
+| Terms of use, API terms, licence? | None published that allow or forbid reuse. |
+| Rate limit? | None published or signalled. |
+| Decision | **The owner's decision (14 December 2026): proceed** with the API that Straatbeeld's own calendar page and app use. Only what is publicly reachable without credentials is used. Nothing is extracted from the app, and there is no impersonation: no browser user agent, no `Origin` header, no app secret. Kliko makes one lookup and one calendar request per question, then answers from its encrypted cache, and every answer credits Straatbeeld and the municipality. If Straatbeeld or Drimmelen objects, the collector comes out; `KLIKO_DISABLED_PROVIDERS=straatbeeld` pauses it at once. |
+
+Nothing private is asked for: no report, account or waste pass.
+
+## Deployments
+
+Certificate transparency logs (via certspotter) list the hosts `drimmelen.*`, `geertruidenberg.*` and `demo.*` under `straatbeeld.online`. Nothing else was looked for: the only names tried by hand were six neighbouring municipalities and one made-up name, and none of them resolve.
+
+- **Drimmelen (1719): left out until 2027 is published.** `drimmelen.api.straatbeeld.online` serves the calendar. Its `v1/public/default-organisation` names "Gemeente Drimmelen", and the live test checks that.
+- **Geertruidenberg (0779): not on Straatbeeld for its calendar.** `geertruidenberg.api.straatbeeld.online` serves Geertruidenberg's organisation, but its calendar endpoint answers 500 (twice). Geertruidenberg's waste calendar is on Opzet, which Kliko already serves (`packages/opzet`). Straatbeeld is its public-space reporting app only. It is not in this registry, so Opzet stays the one collector there.
+- **demo**: no API host.
+
+## No 2027 yet: Drimmelen left out
+
+On 14 December 2026 every sampled Drimmelen home's calendar ran from today through 30 December 2026, under `"2026": { "December": … }` only. Seven variants of an optional year or date parameter, in the body and the query, changed nothing. Straatbeeld's admin tool (its public bundle, read only) keeps calendar "datasets" per year with an "activate" action, so 2027 should appear once Drimmelen activates it. Drimmelen's own site gives no date.
+
+Kliko serves a municipality only once its next year is there, so Drimmelen is `excluded` with that reason. The live test still samples it through the full stack, with its entry promoted to served, and holds it to every other part of the rule below. Once a sampled home has pickups after January 2027, the test fails with "due". The steps are in `.github/live-check.md`.
+
+## Addresses: the national register, and units
+
+Straatbeeld keeps one calendar per postcode. Feasibility probe (14 December 2026, Drimmelen):
+
+| Check | Result |
+| --- | --- |
+| Other real numbers in the same postcode | 39 of 39 got the same (day, stream) set |
+| A made-up number (9999) in the postcode | 20 of 20 got the same set as the real number |
+| A made-up letter `Q` | 12 of 12 got the bare number's answer |
+| A unit's real letter or addition | 12 of 12 got the bare number's answer; `address.house_letter` only echoes what was sent |
+| Random addresses answered 422 (no calendar) | 0 of 20 plain; 2 of 12 in the addition sample (both postcodes whole) |
+
+So Straatbeeld is no address check, and the SDK asks the national register (PDOK, by postcode only) first. It accepts exactly the unit asked for.
+
+**Units: the owner's rule.** Straatbeeld cannot express a letter or addition, so a unit with one would get its postcode's calendar, and Kliko cannot show that the calendar is the unit's own. Such a unit is "not found", never the bare number's calendar; the person can ask for the bare number. About 1,828 of Drimmelen's addresses have a letter and 319 an addition, roughly 14% of the 14,999 PDOK lists.
+
+The other choice was put to the owner: serve the postcode's calendar for any unit the register lists. Straatbeeld's own page shows a unit exactly that calendar, because the collector plans by postcode. The owner has not decided yet (asked 14 December 2026); until then, units are "not found". The live test checks for every unit it draws that Straatbeeld still gives the unit exactly its bare number's answer (`unitSameAsBare`), and fails with "due" if that ever changes (`unitDiffers`).
+
+## The rule
+
+The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipality is served only when, for random addresses there (from PDOK at run time):
+
+- addresses resolve at the expected collector, never at another, and no lookup fails;
+- addresses with a bin at the door have pickups after January next year;
+- **no** sampled home has pickups this year but none next year;
+- every sampled home shows exactly the days and streams Straatbeeld lists for it from today, as read by the live test's own oracle. The oracle builds a request from the address PDOK gave, not from Kliko's id, and has its own JSON reading and stream table, sharing no code with the SDK. No second public source exists: the calendar page and the app call the same API, and offer no file to download;
+- no plain address Straatbeeld has a calendar for is "not found" in Kliko (`oracleFindsKlikoMisses` must be 0);
+- every stream Straatbeeld dates is mapped, or knowingly left as "check with your collector".
+
+## How it was checked
+
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bunx vitest run test/live.test.ts`, 14 December 2026, from a home connection: 8 of 8 tests passed. The pace was one address every three seconds, at most three Straatbeeld requests per address, about one a second.
+
+### Random addresses (Drimmelen, sampled as if served)
+
+30 draws asked, 27 addresses drawn (PDOK returned no postcode for 3 draws; they are skipped, not counted).
+
+| Tried | With a letter or addition | Resolved, this year only | Next year | No bin at the door | Elsewhere | Not found, plain | Units: same as bare | Units: differ | Straatbeeld finds, Kliko misses | Failed | Unknown streams | Same days as Straatbeeld |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 27 | 5 | 22 | 0 | 0 | 0 | 0 | 5 | 0 | 0 | 0 | none | 22 of 22 |
+
+Every plain address resolved at Drimmelen and showed exactly Straatbeeld's days and streams. Every home's last listed day fell between 2026-12-19 and 2026-12-31, and none had a 2027 day: this is why Drimmelen stays left out.
+
+### Units with a letter or addition
+
+30 draws among addresses with a letter or addition, 19 drawn. All 19 were "not found" in Kliko, and for all 19 Straatbeeld gave the unit exactly its bare number's answer (`unitSameAsBare` 19, `unitDiffers` 0).
+
+### Neighbours
+
+4 random addresses each in Geertruidenberg (0779), Oosterhout (0826), Breda (0758) and Moerdijk (1709), asked of Drimmelen's host by the oracle: 16 of 16 got the 422 "no data" answer.
+
+### Made-up addresses and the host
+
+The number 99999 and the addition `ZZ9` in a sampled Drimmelen postcode are "not found": the register lists neither, although Straatbeeld would answer for any number. Drimmelen's host names "Drimmelen" as its organisation's municipality.
+
+### Breaking the rules once
+
+Each rule was broken once and its test failed, then the change was undone:
+
+| Broken | Failed |
+| --- | --- |
+| A unit answered with its postcode's calendar | 2 tests in `client.test.ts` |
+| Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
+| The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |
+| `pbd` mapped as paper | 3 tests in `client.test.ts`, 1 in `registry.test.ts`, and the live test (3 samples): `differentDays` "1 missing, 1 extra" |
+| Dates not checked against their year and month | 3 tests in `http.test.ts` |
+
+## Waste types
+
+`rest` (Restafval), `gft` (GFT), `pbd` ("Plastic afval": plastic, blik en drinkpakken, PMD on drimmelen.nl) and `papier` (Papier) are the only names Straatbeeld listed for any sampled home. They are mapped to `GREY`, `GREEN`, `PACKAGES` and `PAPER`. Only December's days were seen, so a seasonal stream (a Christmas-tree round in January, say) has not been seen yet. The live test fails on any new one.
+
+## Put-out rules
+
+Drimmelen's text, quoted for every stream: "Zorg ervoor dat uw afval voor 7.00 uur aan de straat staat met de handvatten naar de straat gekeerd." It names a deadline only, so `EveningBefore` with no `earliest`.
+
+## Workers
+
+Not checked yet. Drimmelen is left out, so the Worker never asks Straatbeeld. The SDK runs inside workerd against the local fixture (`bun run test:workerd`). Whether Straatbeeld answers Cloudflare's network is checked by the PR preview's smoke test once Drimmelen is served.

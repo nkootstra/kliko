@@ -11,6 +11,7 @@ import { Coverage as DeAfvalAppCoverage, DeAfvalApp } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Coverage as AfvalinfolijnCoverage } from "@kliko/afvalinfolijn"
 import { Coverage as IradoCoverage, Irado } from "@kliko/irado"
 import { Coverage as ReinisCoverage, Reinis } from "@kliko/reinis"
+import { Coverage as StraatbeeldCoverage, Straatbeeld } from "@kliko/straatbeeld"
 import { Circulus, Coverage as CirculusCoverage } from "@kliko/circulus"
 import { Calendar, CoverageReport, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import { Coverage as MawCoverage, MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
@@ -23,10 +24,10 @@ import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Collectors from "../src/Collectors.ts"
 
-const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries, ...CirculusCoverage.entries, ...AmsterdamCoverage.entries, ...Rd4Coverage.entries, ...DeAfvalAppCoverage.entries, ...AfvalinfolijnCoverage.entries, ...IradoCoverage.entries, ...ReinisCoverage.entries]
+const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries, ...CirculusCoverage.entries, ...AmsterdamCoverage.entries, ...Rd4Coverage.entries, ...DeAfvalAppCoverage.entries, ...AfvalinfolijnCoverage.entries, ...IradoCoverage.entries, ...ReinisCoverage.entries, ...StraatbeeldCoverage.entries]
 
 const production = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest(), Amsterdam.layerTest(), Rd4.layerTest(), DeAfvalApp.layerTest(), Afvalinfolijn.layerTest(), Irado.layerTest(), Reinis.layerTest())),
+  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest(), Amsterdam.layerTest(), Rd4.layerTest(), DeAfvalApp.layerTest(), Afvalinfolijn.layerTest(), Irado.layerTest(), Reinis.layerTest(), Straatbeeld.layerTest())),
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Testing.layerLocator())
 )
