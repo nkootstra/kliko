@@ -117,13 +117,15 @@ describe("PublicationWatch.report", () => {
     const found = counts({ asked: 4, notYet: 3, unjudged: 1 })
     PublicationWatch.report({ watch: "Testdorp 2027", code: "9999", counts: found, verdict: PublicationWatch.verdict(found) })
     PublicationWatch.remind({ watch: "Testdorp moves", code: "9999", due: true })
+    assert.strictEqual(PublicationWatch.cannotJudge({ watch: "Testdorp key", code: "9999" }), "unjudged")
     if (before === undefined) delete process.env["KLIKO_LIVE_REPORT"]
     else process.env["KLIKO_LIVE_REPORT"] = before
     const lines = Arr.map(Arr.filter(readFileSync(file, "utf8").split("\n"), (l) => l !== ""), (l) => JSON.parse(l))
     rmSync(dir, { recursive: true })
     assert.deepStrictEqual(lines, [
       { watch: "Testdorp 2027", code: "9999", verdict: "notYet", asked: 4, published: 0, notYet: 3, unjudged: 1, failed: [] },
-      { watch: "Testdorp moves", code: "9999", verdict: "due" }
+      { watch: "Testdorp moves", code: "9999", verdict: "due" },
+      { watch: "Testdorp key", code: "9999", verdict: "unjudged" }
     ])
   })
 })
