@@ -73,7 +73,7 @@ const GRIP_WAGEN = { code: "grip", title: "GRIP-wagen" }
  * token, which Kliko does not have: ROVA's site sends it empty too.
  */
 export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArray<CalendarEntry>, UpstreamError> = Effect.fn(
-  "Rova.grip"
+  "Rova.gripOf"
 )(function*(request: Requester, key: Key): Effect.fn.Return<ReadonlyArray<CalendarEntry>, UpstreamError> {
   return yield* request("grip", "/api/my-rova/grip/location", {
     postalCode: key.postCode,
