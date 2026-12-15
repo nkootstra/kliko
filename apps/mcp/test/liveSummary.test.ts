@@ -157,4 +157,19 @@ describe("live summary: per platform, and due apart from failing", () => {
     const old = "# Live check: FAILED\n\n## Failed\n\n- rova: live: moving to ROVA, Testdorp\n- opzet: live: Testdorp\n- opzet: live: Testdorp # watch\n- opzet: live: Testdorp due date\n\n## Counts per municipality\n"
     assert.isFalse(failuresChanged(old, markdown))
   })
+
+  it("a test moving from due to failing is a change; due to due is not", () => {
+    const night = (message: string) =>
+      summarise({
+        testResults: [{
+          name: "/x/packages/rova/test/live.test.ts",
+          assertionResults: [assertion("live: moving to ROVA, Testdorp", "failed", 700, message)]
+        }]
+      }, []).markdown
+    const due = night("AssertionError: due since 2027-01-01: x")
+    const failing = night("Error: upstream answered 503")
+    assert.isTrue(failuresChanged(due, failing))
+    assert.isFalse(failuresChanged(due, night("AssertionError: due since 2027-01-02: y")))
+    assert.isFalse(failuresChanged(failing, night("Error: upstream answered 502")))
+  })
 })
