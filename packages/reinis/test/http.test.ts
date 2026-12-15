@@ -216,7 +216,7 @@ describe("calendar", () => {
       const flagged = yield* withYear(calendarReply([], { noKerbsideRounds: true }))
       assert.strictEqual(flagged.result, "found") // an empty list of schedules
       const silent = yield* withYear(calendarReply([]))
-      assert.isTrue(silent.result.startsWith("unavailable(lasting): calendar: no collection data"), silent.result)
+      assert.isTrue(silent.result.startsWith("unavailable(transient): calendar: no collection data"), silent.result)
     }))
 
   it.effect("drops every day after the last one Reinis has published, whichever answer says so", () =>
@@ -224,7 +224,7 @@ describe("calendar", () => {
       const cut = yield* withYear(calendarReply([day("2026-12-21", "gft"), day("2027-01-05", "rest"), day("2027-01-19", "rest")], { publishedThrough: "2027-01-09" }))
       assert.strictEqual(cut.result, "days:2") // GFT and residual waste: residual waste only on the 5th
       const gone = yield* withYear(calendarReply([day("2027-01-19", "rest")], { publishedThrough: "2027-01-09" }))
-      assert.isTrue(gone.result.startsWith("unavailable(lasting): calendar: no collection data"), gone.result)
+      assert.isTrue(gone.result.startsWith("unavailable(transient): calendar: no collection data"), gone.result)
       // Said only by the answer for the later piece: still the end of what is published.
       const { result } = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
         chosen(),
@@ -285,10 +285,10 @@ describe("failures", () => {
       }
     }))
 
-  it.effect("an empty year is not asked again: Reinis has no data for the address, not a hiccup", () =>
+  it.effect("an empty year is reported as temporary, as Reinis itself says, but not asked again at once", () =>
     Effect.gen(function*() {
       const { result, seen } = yield* run(days(), [chosen(), calendarReply([])], Retry.defaultPolicy)
-      assert.isTrue(result.startsWith("unavailable(lasting): calendar: no collection data"), result)
+      assert.isTrue(result.startsWith("unavailable(transient): calendar: no collection data"), result)
       assert.strictEqual(seen.length, 2)
     }))
 

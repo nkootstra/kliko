@@ -75,7 +75,13 @@ export const toSchedules = (events: ReadonlyArray<Event>): ReadonlyArray<PickupS
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
   new CollectorUnavailable({
     collector,
-    transient: isTransient(error),
+    // No collection data is Reinis's own "try again later" (its calendar file says so, 503 with
+    // Retry-After), not a change Kliko must catch up with. The SDK does not ask again at once.
+    transient: isTransient(error) || Match.valueTags(error, {
+      TransportError: () => false,
+      UpstreamHttpError: () => false,
+      UpstreamDecodeError: (e) => e.issue === NO_DATA
+    }),
     detail: Match.valueTags(error, {
       TransportError: (e) => `${e.operation}: ${e.reason}`,
       UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
