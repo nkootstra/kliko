@@ -31,7 +31,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -491,6 +491,7 @@ describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
         HttpClientResponse.schemaBodyJson(Schema.Struct({ page: Schema.Struct({ totalElements: Schema.Number }) }))
       )
       report({ code: "0363", stratum: "v2/planningen", rows: page.page.totalElements })
+      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: page.page.totalElements > 0 })
       assert.strictEqual(page.page.totalElements, 0, "due: Amsterdam now publishes planned runs; compare Kliko's days with them (see VERIFICATION.md)")
     }).pipe(Effect.provide(http)), 30_000)
 })
@@ -501,6 +502,7 @@ describe.skipIf(!LIVE)("live: reminders", () => {
       const today = yield* PlainDate.today()
       const until = Rule.knownUntil(Rule.Recurrence.Parity({ days: [1], even: true }), today, Registry.registry.parity)
       const left = Option.match(until, { onNone: () => -1, onSome: (end) => PlainDate.daysBetween(today, end) })
+      PublicationWatch.remind({ watch: "Amsterdam even/odd weeks known", code: "0363", due: left <= 5 })
       assert.isAbove(
         left,
         5,
@@ -518,9 +520,14 @@ describe.skipIf(!LIVE)("live: reminders", () => {
       const payload = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ exp: Schema.Number })))(
         Buffer.from(key.split(".")[1] ?? "", "base64url").toString("utf8")
       )
-      if (Option.isNone(payload)) return
+      // A key whose expiry cannot be read is never "not due": it could expire unseen.
+      if (Option.isNone(payload)) {
+        LiveSample.report({ watch: "Amsterdam API key expiry", code: "0363", verdict: "unjudged" })
+        return assert.fail("could not judge: AMSTERDAM_API_KEY is set but its expiry (the JWT's exp claim) cannot be read")
+      }
       const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis)
       const daysLeft = Math.floor((payload.value.exp * 1000 - now) / DAY)
+      PublicationWatch.remind({ watch: "Amsterdam API key expiry", code: "0363", due: daysLeft <= 30 })
       assert.isAbove(daysLeft, 30, `due: the Amsterdam API key expires in ${daysLeft} days. Request a new one and replace the AMSTERDAM_API_KEY secret.`)
     }), 10_000)
 })
