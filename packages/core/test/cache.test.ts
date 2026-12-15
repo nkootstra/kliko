@@ -757,9 +757,11 @@ describe("ResponseCache across concurrent requests", () => {
   const setup = (options: { readonly coalesce?: boolean } = {}) => Effect.gen(function*() {
     const latch = yield* Deferred.make<void>()
     const writes = yield* Ref.make(0)
+    const reads = yield* Ref.make(0)
     const inner = yield* Effect.map(Layer.build(KVS.layerMemory), (context) => Context.get(context, KVS.KeyValueStore))
     const store = KVS.KeyValueStore.of({
       ...inner,
+      get: (key) => Effect.andThen(Ref.update(reads, (n) => n + 1), inner.get(key)),
       set: (key, value) => Effect.andThen(Ref.update(writes, (n) => n + 1), inner.set(key, value))
     })
     const fake = yield* Testing.makeFake()
@@ -780,14 +782,24 @@ describe("ResponseCache across concurrent requests", () => {
         Layer.provide(Layer.succeed(KVS.KeyValueStore, store))
       )
     )
-    /** `questions` as concurrent requests, answered once all are in flight. */
+    /** A real event-loop turn: WebCrypto (the cache's HMAC) settles on the host's loop, not on TestClock. */
+    const turn = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    const untilRead = (n: number): Effect.Effect<void> =>
+      Effect.flatMap(Ref.get(reads), (count) => count >= n ? Effect.void : Effect.andThen(turn, Effect.suspend(() => untilRead(n))))
+    /**
+     * `questions` as concurrent requests, answered once all are in flight: each has read the store for its postcode
+     * (its first step) before the latch opens. Waiters poll on TestClock, so it moves on until every one is answered.
+     */
     const together = <A, E>(questions: ReadonlyArray<Effect.Effect<A, E, Calendar.Calendar>>) =>
       Effect.gen(function*() {
         const fibers = yield* Effect.forEach(questions, (q) => Effect.forkChild(Effect.provide(ResponseCache.perRequest(q), calendar)))
-        yield* Effect.repeat(Effect.yieldNow, { times: 50 })
+        yield* untilRead(questions.length)
+        yield* Effect.repeat(turn, { times: 20 })
         yield* Deferred.succeed(latch, undefined)
-        yield* Effect.repeat(TestClock.adjust("10 millis"), { times: 10 })
-        return yield* Effect.forEach(fibers, Fiber.join)
+        return yield* Effect.raceFirst(
+          Effect.forEach(fibers, Fiber.join),
+          Effect.forever(Effect.andThen(TestClock.adjust("10 millis"), turn))
+        )
       })
     const counts = Effect.all({ register: register.calls, upstream: fake.calls, writes: Ref.get(writes) })
     return { together, counts }
