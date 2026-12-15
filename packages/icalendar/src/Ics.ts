@@ -79,10 +79,14 @@ const PARAM = new RegExp(`;([A-Za-z0-9-]+)=(${PARAM_VALUE})`, "g")
 export const contentLine = (text: string): Option.Option<ContentLine> => {
   const match = CONTENT_LINE.exec(text)
   if (match === null) return Option.none()
+  // The pattern always captures all three groups; the checks only narrow their types.
+  const [, name, rawParams, value] = match
+  if (name === undefined || rawParams === undefined || value === undefined) return Option.none()
   const params = Record.fromEntries(
-    Array.from((match[2] ?? "").matchAll(PARAM), (p) => [(p[1] ?? "").toUpperCase(), (p[2] ?? "").replace(/"/g, "")] as const)
+    Arr.flatMap(Array.from(rawParams.matchAll(PARAM)), ([, key, raw]) =>
+      key === undefined || raw === undefined ? [] : [[key.toUpperCase(), raw.replace(/"/g, "")] as const])
   )
-  return Option.some({ name: (match[1] ?? "").toUpperCase(), params, value: match[3] ?? "" })
+  return Option.some({ name: name.toUpperCase(), params, value })
 }
 
 /** RFC 5545 §3.3.11: `\\`, `\;`, `\,`, and `\n` or `\N` for a line break. */
@@ -92,7 +96,7 @@ export const unescapeText = (value: string): string =>
 /** Physical lines joined where a line starts with a space or tab (RFC 5545 §3.1), blank lines dropped. */
 const unfold = (text: string): Effect.Effect<ReadonlyArray<Line>, IcsParseError> => {
   const physical = text.replace(/^﻿/, "").split(/\r\n|\n|\r/)
-  const first = physical[0] ?? ""
+  const [first = ""] = physical
   if (first.startsWith(" ") || first.startsWith("\t")) {
     return Effect.fail(new IcsParseError({ line: 1, reason: "the file starts with a continuation line" }))
   }
