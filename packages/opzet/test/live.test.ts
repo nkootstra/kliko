@@ -67,13 +67,15 @@ type Outcome =
   | "nextYear" // resolved at the deployment; regular pickups after January next year
   | "thisYearOnly" // resolved at the deployment; pickups, but none next calendar year
   | "noSchedule" // resolved at the deployment; no regular bin pickups (no kerbside collection)
+  | "noScheduleLastYear" // watches only: no pickups left, but regular days in the year looked back on
+  | "unknownAhead" // watches only: no regular pickup past the bar, but an unmapped stream dated past it
   | "elsewhere" // resolved at another deployment
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
-const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
+const NOT_REGULAR = Watches.NOT_REGULAR
 
 const RawStream = Schema.Struct({
   id: Schema.Number,
@@ -107,6 +109,17 @@ const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, 
     return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
   })
 
+/** The oracle's look back, for a watch: whether the deployment's raw calendar for `year` has a regular day for the address. */
+const hadRegularDays = (deployment: Deployment.Deployment, at: Calendar.Located, year: number) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const get = <S extends Schema.Top>(path: string, schema: S) =>
+      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
+      )
+    return Watches.hasRegularDay(deployment, yield* get("/afvalstromen", Schema.Array(RawStream)), yield* get(`/kalender/${year}`, Schema.Array(RawEntry)))
+  })
+
 /**
  * Dated streams seen live and left unmapped on purpose: their own text doesn't say whether they are
  * put out or brought in. Kliko shows them as "check with your collector", never as a bin. Anything new
@@ -124,7 +137,9 @@ const classify = (
   last: Array<string>,
   unknown: Array<string>,
   thisYear: Array<number>,
-  fidelity: Array<string>
+  fidelity: Array<string>,
+  /** For a publication watch: the year to look back on for a home with no pickups left (see `Watches.watchOutcome`). */
+  lookBack: Option.Option<number> = Option.none()
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -162,7 +177,13 @@ const classify = (
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    return judgeHome(regular, across, CoreTesting.reach(today, window)) satisfies Outcome
+    const reach = CoreTesting.reach(today, window)
+    const base = judgeHome(regular, across, reach)
+    if (Option.isNone(lookBack)) return base satisfies Outcome
+    // A watch: next year under a new, unmapped icon counts as published; a run-out calendar is judged by last year's.
+    const unknownAhead = Arr.some(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type) && p.date > reach)
+    const hadLastYear = base === "noSchedule" && !unknownAhead ? yield* hadRegularDays(deployment, at, lookBack.value) : false
+    return Watches.watchOutcome(base, { unknownAhead, hadLastYear }) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
@@ -174,7 +195,12 @@ const classify = (
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (deployment: Deployment.Deployment, municipality: Municipality.Municipality, samples: number) =>
+const sample = (
+  deployment: Deployment.Deployment,
+  municipality: Municipality.Municipality,
+  samples: number,
+  lookBack: Option.Option<number> = Option.none()
+) =>
   Effect.gen(function*() {
     const code = municipality.code
     const window = windowOf(deployment, municipality)
@@ -185,13 +211,15 @@ const sample = (deployment: Deployment.Deployment, municipality: Municipality.Mu
     const fidelity: Array<string> = []
     const outcomes = yield* Effect.forEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity))
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack))
     )
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
+      noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
+      unknownAhead: count(outcomes, "unknownAhead"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -370,10 +398,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: GAD's next calendar", 
   it.live.each(cases)("%s: %s not due until GAD lists its next calendar", ([deployment, municipality]) => {
     const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
     return Effect.gen(function*() {
-      const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES)
+      // A home with no pickups left is judged by GAD's calendar for the year before the missing one.
+      const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES, Option.some(GAD_MISSING_YEAR - 1))
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${GAD_MISSING_YEAR} watch`, ...tally })
-      // See Watches.gadCounts: from the last week of December a home GAD knows with no pickups left is judged.
-      const counts = Watches.gadCounts(tally, yield* PlainDate.today(), GAD_MISSING_YEAR)
+      // See Watches.gadCounts: a home with no pickups left is judged only when GAD had regular days for it last year.
+      const counts = Watches.gadCounts(tally)
       const verdict = PublicationWatch.verdict(counts)
       PublicationWatch.report({ watch: `GAD ${GAD_MISSING_YEAR}`, code: municipality.code, counts, verdict })
       assert.strictEqual(

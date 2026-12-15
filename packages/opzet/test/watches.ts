@@ -1,10 +1,61 @@
 /**
- * The counts behind the live test's GAD watch, pure so they are unit-tested
- * apart from GAD (`watches.test.ts`). Counts in, counts out: never an address.
+ * The judgements behind the live test's GAD watch, pure so they are
+ * unit-tested apart from GAD (`watches.test.ts`). Counts in, counts out:
+ * never an address.
  */
-import type { PlainDate } from "@kliko/core"
+import { PickupType } from "@kliko/core"
 import type { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
+import type { Deployment } from "../src/index.ts"
+import { OpzetPickupType } from "../src/index.ts"
+
+/** Types that are no kerbside collection of a home's own: a tree or branch round, a textile run, a drop-off truck. */
+export const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
+
+/** How the watch sees one home, on top of the live test's own outcome. */
+export type WatchOutcome = "nextYear" | "thisYearOnly" | "noSchedule" | "noScheduleLastYear" | "unknownAhead"
+
+/**
+ * One home for the watch, from the live test's judgement of its regular days (`base`):
+ * - a stream no icon maps, dated past the bar, is "unknownAhead": next year may arrive under new icons,
+ *   and those are never regular bins, so it would otherwise never read as published;
+ * - a home with no pickups left is judged only when it had regular days last year (`hadLastYear`):
+ *   its calendar ran out, so it is waiting for next year. A flat or office GAD never had a calendar
+ *   for stays "noSchedule", which judges nothing.
+ */
+export const watchOutcome = (
+  base: "nextYear" | "thisYearOnly" | "noSchedule",
+  home: { readonly unknownAhead: boolean; readonly hadLastYear: boolean }
+): WatchOutcome =>
+  base === "nextYear" ? "nextYear" : home.unknownAhead ? "unknownAhead" : base === "noSchedule" && home.hadLastYear ? "noScheduleLastYear" : base
+
+/** A stream as the deployment's API lists it. */
+export interface RawStream {
+  readonly id: number
+  readonly title?: string | null | undefined
+  readonly icon?: string | null | undefined
+}
+
+/**
+ * Whether a raw year calendar holds a regular day: an entry of a stream the deployment's rules map to a
+ * kerbside bin (not skipped, not unmapped, not a tree, branch, textile or drop-off round).
+ */
+export const hasRegularDay = (
+  deployment: Pick<Deployment.Deployment, "icons" | "titles">,
+  streams: ReadonlyArray<RawStream>,
+  entries: ReadonlyArray<{ readonly afvalstroom_id: number }>
+): boolean => {
+  const regular = Arr.map(
+    Arr.filter(streams, (st) =>
+      Option.match(OpzetPickupType.fromStream({ id: st.id, title: st.title ?? "", icon: st.icon ?? null }, deployment.icons, deployment.titles), {
+        onNone: () => false,
+        onSome: (type) => !PickupType.isUnverified(type) && !Arr.contains(NOT_REGULAR, PickupType.key(type))
+      })),
+    (st) => st.id
+  )
+  return Arr.some(entries, (e) => Arr.contains(regular, e.afvalstroom_id))
+}
 
 /** The tally of one GAD sample, as the live test's `sample` counts it. */
 export interface GadTally {
@@ -12,6 +63,8 @@ export interface GadTally {
   readonly nextYear: number
   readonly thisYearOnly: number
   readonly noSchedule: number
+  readonly noScheduleLastYear: number
+  readonly unknownAhead: number
   readonly missedPlain: number
   readonly missedSuffix: number
   readonly elsewhere: number
@@ -19,21 +72,18 @@ export interface GadTally {
   readonly differentDays: ReadonlyArray<string>
 }
 
-/** From this day a home GAD knows with no pickups left is judged: on 30 and 31 December its last pickup can be behind it. */
-export const gadTurn = (missingYear: number): string => `${missingYear - 1}-12-24`
-
 /**
- * Published: a home with a regular pickup past the bar (in December, after January of the missing year; from
- * then on, two weeks ahead). Not yet: a home with this year only, and from {@link gadTurn} a home GAD knows
- * with no pickups left. A failed lookup or a day Kliko shows differently is a failure, never "not yet".
+ * Published: a home with a regular pickup past the bar (in December, after January of the missing year;
+ * from then on, two weeks ahead), or an unmapped stream dated past it. Not yet: a home with this year only,
+ * or one with no pickups left that had regular days last year. Unjudged: a home GAD never had a calendar
+ * for, one it does not know, or one answered elsewhere. A failed lookup or a day Kliko shows differently is
+ * a failure, never "not yet". No date enters: a calendar that runs out early (GAD's Friday routes end on
+ * 19 December) is judged the same as one that runs out on the 31st.
  */
-export const gadCounts = (tally: GadTally, today: PlainDate.PlainDate, missingYear: number): PublicationWatch.Counts => {
-  const turned = today >= gadTurn(missingYear)
-  return {
-    asked: tally.tried,
-    published: tally.nextYear,
-    notYet: tally.thisYearOnly + (turned ? tally.noSchedule : 0),
-    unjudged: (turned ? 0 : tally.noSchedule) + tally.missedPlain + tally.missedSuffix + tally.elsewhere,
-    failed: [...tally.failed, ...Arr.map(tally.differentDays, () => "differentDays")]
-  }
-}
+export const gadCounts = (tally: GadTally): PublicationWatch.Counts => ({
+  asked: tally.tried,
+  published: tally.nextYear + tally.unknownAhead,
+  notYet: tally.thisYearOnly + tally.noScheduleLastYear,
+  unjudged: tally.noSchedule + tally.missedPlain + tally.missedSuffix + tally.elsewhere,
+  failed: [...tally.failed, ...Arr.map(tally.differentDays, () => "differentDays")]
+})
