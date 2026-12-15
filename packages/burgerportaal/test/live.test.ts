@@ -64,14 +64,20 @@ type Outcome =
   | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
-/** Codes no rule maps, seen and accepted as "check with your collector". None so far. */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+/** Codes no rule maps, seen and accepted as "check with your collector". */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = [
+  // RMN: shown as "Kerstboom" on its portal; no RMN page describes the code (see VERIFICATION.md, "RMN").
+  "Grof Groen"
+]
 
 /**
  * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
  * SDK's. Each admission adds its organisation's row from the portal's own names.
  */
-const ORACLE_LABELS: Record<string, Record<string, string>> = {}
+const ORACLE_LABELS: Record<string, Record<string, string>> = {
+  // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year); Kliko leaves it "check with your collector".
+  rmn: { Restafval: "GREY", GFT: "GREEN", "Papier & Karton": "PAPER", PMD: "PACKAGES", Kerstboom: "Grof Groen" }
+}
 
 interface Tallies {
   readonly seen: Array<string>
@@ -224,7 +230,10 @@ const STRATA = [
  * Neighbours this organisation does not collect for: its API must not answer for their addresses.
  * Required: every organisation that serves a municipality names at least one, or the live test fails.
  */
-const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {}
+const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
+  // Around RMN's area: Utrecht (another BurgerPortaal organisation), De Bilt (PreZero, then ROVA), Amersfoort, Lopik.
+  rmn: [{ code: "0344", name: "Utrecht" }, { code: "0310", name: "De Bilt" }, { code: "0307", name: "Amersfoort" }, { code: "0331", name: "Lopik" }]
+}
 const neighbours = Arr.flatMap(served, ({ collector }) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n })))
 
 describe.skipIf(!LIVE)("live", () => {

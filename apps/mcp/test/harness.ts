@@ -12,7 +12,7 @@ import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Irado, Testing as IradoTesting } from "@kliko/irado"
-import { Burgerportaal } from "@kliko/burgerportaal"
+import { Burgerportaal, Registry as BurgerportaalRegistry, Testing as BurgerportaalTesting } from "@kliko/burgerportaal"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -246,6 +246,36 @@ export const reinisHomes: ReinisTesting.FakeReinis = {
 }
 
 /**
+ * The in-memory BurgerPortaal: its default homes, and at RMN's organisation a home at `0070ZZ 1` in Nieuwegein and one
+ * at `0071ZZ 1` in Houten (RMN from 1 January 2027; PreZero, outside Kliko, until then), for which BurgerPortaal also
+ * lists a December 2026 day that is never shown.
+ */
+export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
+  ...BurgerportaalTesting.defaultBurgerportaal,
+  [BurgerportaalRegistry.entries.find((e) => e.id === "rmn")!.organisationId]: [
+    {
+      postCode: "0070ZZ",
+      houseNumber: 1,
+      addition: "",
+      municipalityId: "0356",
+      pickups: [{ date: "2027-01-04", fraction: "REST" }, { date: "2027-01-11", fraction: "GFT" }]
+    },
+    {
+      postCode: "0071ZZ",
+      houseNumber: 1,
+      addition: "",
+      municipalityId: "0321",
+      pickups: [
+        { date: "2026-12-29", fraction: "GFT" },
+        { date: "2027-01-05", fraction: "REST" },
+        { date: "2027-01-07", fraction: "PAPIER" },
+        { date: "2027-01-12", fraction: "GFT" }
+      ]
+    }
+  ]
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -259,7 +289,9 @@ export const reinisHomes: ReinisTesting.FakeReinis = {
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
- * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then).
+ * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
+ * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
+ * Kliko, until then).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -286,6 +318,8 @@ export const register = {
   "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
+  "0070ZZ": [Municipality.make("0356", "Nieuwegein")],
+  "0071ZZ": [Municipality.make("0321", "Houten")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -321,8 +355,7 @@ export const calendarWith = (options: {
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),
         Reinis.layerTest(reinisHomes),
-        // Serves no municipality until a live test proves one, so it holds no homes here.
-        Burgerportaal.layerTest()
+        Burgerportaal.layerTest(burgerportaalHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),
