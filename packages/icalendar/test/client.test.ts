@@ -207,6 +207,47 @@ describe("Goes", () => {
       assert.strictEqual(error._tag, "CollectorUnavailable")
     }))
 
+  describe("a day of another year in a file (the owner's decision: kept only when that year's own file lists it too)", () => {
+    const extra = (date: string) => ({ date, summary: "Papierinzameling" })
+    const withYears = (years: Readonly<Record<string, ReadonlyArray<Testing.FakeEntry>>>) => ({ ...Testing.defaultSite, goes: { "0000ZZ/1": years } })
+
+    it.effect("confirmed by the next year's linked file: shown once, from its own year's file", () =>
+      Effect.gen(function*() {
+        // 2027-01-05 is a paper day in Goes-style 2027 (the first Tuesday after the first Monday).
+        const { layer, asked } = yield* counted(withYears({ "2026": [...Testing.goesYearOf(2026), extra("2027-01-05")], "2027": Testing.goesYearOf(2027) }))
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const across = yield* c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-28", "2027-01-10") })
+        assert.deepStrictEqual(flat(across).find((s) => s.type === "PAPER")?.dates, ["2027-01-05"])
+        // Asked for December 2026 alone, the 2027 file is read to confirm the day, which is not shown.
+        const december = yield* c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2026-12-31") })
+        assert.isFalse(flat(december).some((s) => s.dates.some((d) => d.startsWith("2027"))))
+        assert.isTrue((yield* asked).includes("/2027/0000ZZ-1.ics"))
+      }))
+
+    it.effect.each([
+      ["not listed in its own year's file", { "2026": [...Testing.goesYearOf(2026), extra("2027-01-06")], "2027": Testing.goesYearOf(2027) }],
+      ["its own year's file is not linked", { "2026": [...Testing.goesYearOf(2026), extra("2027-01-05")] }],
+      ["listed there under another stream", { "2026": [...Testing.goesYearOf(2026), { date: "2027-01-05", summary: "Grijze container" }], "2027": Testing.goesYearOf(2027) }]
+    ] as const)("%s: an error, never a calendar", ([, years]) =>
+      Effect.gen(function*() {
+        const { layer } = yield* counted(withYears(years))
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const error = yield* Effect.flip(c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2026-12-31") }))
+        assert.strictEqual(error._tag, "CollectorUnavailable")
+      }))
+  })
+
+  it.effect("an empty file is no kerbside pickups only where Goes's page lists no next collections either; otherwise an error", () =>
+    Effect.gen(function*() {
+      const empty = { "0000ZZ/1": { "2026": [], "2027": [] } }
+      const pass = yield* counted({ ...Testing.defaultSite, goes: empty, noDatesList: ["0000ZZ/1"] })
+      const withPass = yield* Effect.flatMap(goes, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2027-12-31") })).pipe(Effect.provide(pass.layer))
+      assert.deepStrictEqual(withPass, [])
+      const none = yield* counted({ ...Testing.defaultSite, goes: empty })
+      const error = yield* Effect.flip(Effect.flatMap(goes, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2027-12-31") })).pipe(Effect.provide(none.layer)))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+    }))
+
   it.effect("lists the Christmas tree as its own collection, and puts the containers out from 22.00 the evening before", () =>
     Effect.gen(function*() {
       const c = yield* goes

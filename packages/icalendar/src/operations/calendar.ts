@@ -7,8 +7,12 @@
  * calendar, indistinguishable from a home without pickups. A year it links
  * is read whole, and every event in it must fall in that year: a file that
  * holds another year's days (a site answering the current year whatever year
- * is asked, as Edam-Volendam's does) is an error, never a calendar. Cancelled
- * events are dropped; a day listed twice under one name counts once.
+ * is asked, as Edam-Volendam's does) is an error, never a calendar. A source
+ * may accept such a day only when that year's own linked file lists the same
+ * day and stream (`outOfYear`; Goes, the owner's decision). An empty file for
+ * a linked year is an error, unless the page lists no next collections
+ * either (`datesList`). Cancelled events are dropped; a day listed
+ * twice under one name counts once.
  *
  * The SDK reports exactly the days the files list and never extends a
  * pattern. `knownUntil` in the core stops at the last listed day.
@@ -17,7 +21,10 @@ import { type Collector, InvalidParameters, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Order from "effect/Order"
+import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import type * as Ics from "../Ics.ts"
+import type { Sitebox } from "../Registry.ts"
 import { keyFromId } from "./findAddresses.ts"
 import type { Requester } from "./request.ts"
 
@@ -31,29 +38,46 @@ export type CalendarError = InvalidParameters | UpstreamError
 
 const yearOf = (date: PlainDate.PlainDate) => PlainDate.toParts(date).year
 
-/** The listed collections of one published year, checked to be that year's. */
-const yearEntries = (request: Requester, key: Parameters<Requester["ics"]>[1], year: number) =>
-  Effect.flatMap(request.ics("calendar", key, year), (events) => {
-    // An empty calendar is what the site sends for an address or year it does not know: for a year the page
-    // links, it is a fault on the site's side, never "no pickups".
-    if (events.length === 0) {
-      return Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the calendar file for a year the page links lists no events" }))
-    }
-    if (Arr.some(events, (event) => yearOf(event.date) !== year)) {
-      return Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the calendar file lists days outside the year asked for" }))
-    }
-    if (Arr.some(events, (event) => event.summary === null || event.summary.trim() === "")) {
-      return Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "an event has no name" }))
-    }
-    return Effect.succeed(Arr.flatMap(events, (event): ReadonlyArray<Entry> =>
-      event.cancelled || event.summary === null ? [] : [{ date: event.date, summary: event.summary.trim() }]))
-  })
+const decodeError = (issue: string) => new UpstreamDecodeError({ operation: "calendar", issue })
+
+const sameCollection = (a: Ics.Event, b: Ics.Event) =>
+  a.date === b.date && a.cancelled === b.cancelled && (a.summary ?? "").trim().toLowerCase() === (b.summary ?? "").trim().toLowerCase()
+
+/**
+ * The listed collections of one published year, checked. An empty file is an error unless the page says the
+ * home has no kerbside collection (`noKerbside`). An event dated in another year is an error, unless the source
+ * accepts it when confirmed (`confirmedByNeighbour`): that year's own file, linked by the page, lists the same day
+ * and stream, and then the event is dropped here (its own year's file carries it, so it is never shown twice).
+ */
+const yearEntries = (
+  source: Sitebox,
+  noKerbside: boolean,
+  files: { readonly [year: string]: ReadonlyArray<Ics.Event> },
+  year: number
+): Effect.Effect<ReadonlyArray<Entry>, UpstreamDecodeError> => {
+  const events = files[String(year)] ?? []
+  // An empty calendar is what the site sends for an address or year it does not know: for a year the page
+  // links, it is a fault on the site's side, never "no pickups", unless the page itself says so.
+  if (events.length === 0) {
+    return noKerbside ? Effect.succeed([]) : Effect.fail(decodeError("the calendar file for a year the page links lists no events"))
+  }
+  if (Arr.some(events, (event) => event.summary === null || event.summary.trim() === "")) {
+    return Effect.fail(decodeError("an event has no name"))
+  }
+  const outside = Arr.filter(events, (event) => yearOf(event.date) !== year)
+  const confirmed = (event: Ics.Event) => Arr.some(files[String(yearOf(event.date))] ?? [], (other) => sameCollection(event, other))
+  if (outside.length > 0 && (source.outOfYear === "refused" || !Arr.every(outside, confirmed))) {
+    return Effect.fail(decodeError("the calendar file lists days outside the year asked for"))
+  }
+  return Effect.succeed(Arr.flatMap(events, (event): ReadonlyArray<Entry> =>
+    event.cancelled || event.summary === null || yearOf(event.date) !== year ? [] : [{ date: event.date, summary: event.summary.trim() }]))
+}
 
 /**
  * The collections listed for the address between two dates (inclusive), each
  * day and name once, in date order. Days not published are absent.
  */
-export const calendar = (request: Requester) =>
+export const calendar = (source: Sitebox, request: Requester) =>
   Effect.fn("ICalendar.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
     yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
     if (query.from > query.to) {
@@ -65,7 +89,16 @@ export const calendar = (request: Requester) =>
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the result page no longer knows the address" })
     }
     const years = Arr.filter(page.years, (year) => year >= yearOf(query.from) && year <= yearOf(query.to))
-    const listed = Arr.flatten(yield* Effect.forEach(years, (year) => yearEntries(request, key, year)))
+    const read = (wanted: ReadonlyArray<number>) =>
+      Effect.forEach(wanted, (year) => Effect.map(request.ics("calendar", key, year), (events) => ({ year, events })))
+    const first = yield* read(years)
+    // A source that accepts confirmed out-of-year events also reads the neighbouring year's file, when the page links it.
+    const neighbours = source.outOfYear === "refused" ? [] : Arr.dedupe(Arr.filter(
+      Arr.flatMap(first, ({ events, year }) => Arr.map(Arr.filter(events, (event) => yearOf(event.date) !== year), (event) => yearOf(event.date))),
+      (year) => Arr.contains(page.years, year) && !Arr.contains(years, year)
+    ))
+    const files = Record.fromEntries(Arr.map([...first, ...(yield* read(neighbours))], ({ events, year }) => [String(year), events]))
+    const listed = Arr.flatten(yield* Effect.forEach(years, (year) => yearEntries(source, page.noKerbside, files, year)))
     const inRange = Arr.filter(listed, (entry) => entry.date >= query.from && entry.date <= query.to)
     return Arr.sort(
       Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.summary.toLowerCase() === b.summary.toLowerCase()),

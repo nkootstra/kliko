@@ -59,7 +59,20 @@ export const Sitebox = Schema.Struct({
    * How the site takes an addition: `refused` (its form takes a number and letter only, so an
    * address with one is "not found" without asking), or `hyphen` (`{house}` is `12A-3`).
    */
-  additions: Schema.Literals(["refused", "hyphen"])
+  additions: Schema.Literals(["refused", "hyphen"]),
+  /**
+   * An event dated outside its file's year: `refused` (the whole answer is an error), or
+   * `confirmedByNeighbour` (kept only when that year's own file, linked by the page, lists the same day
+   * and stream; it is then shown once, from its own year's file). Anything else is an error.
+   */
+  outOfYear: Schema.Literals(["refused", "confirmedByNeighbour"]),
+  /**
+   * The markup of the result page's list of a home's next collections (`class="garbage-dates-list"` at Goes).
+   * An empty file for a linked year is "no kerbside pickups" only when the page has no such list, so page and
+   * file agree there is nothing to collect; an empty file beside a page that lists collections is an error.
+   * Null: an empty file is always an error.
+   */
+  datesList: Schema.NullOr(Schema.NonEmptyString)
 })
 export interface Sitebox extends Schema.Schema.Type<typeof Sitebox> {}
 
@@ -130,7 +143,10 @@ const raw = [
       icsPath: "/afval/afvalkalender/{year}/{postcode}-{house}.ics",
       // Observed 2026-12-14: `Location: /afval/afvalkalender/0000ZZ/1?module=GemeenteGarbage&command=Default`.
       unknown: { pathname: "{page}", param: "command", value: "Default" },
-      additions: "refused"
+      additions: "refused",
+      // The owner's condition: every event's year equals the year asked for.
+      outOfYear: "refused",
+      datesList: null
     },
     labels: {
       // The result page: "Groene Container", "GFT-afval".
@@ -166,7 +182,11 @@ const raw = [
       icsPath: "/{year}/{postcode}-{house}.ics",
       // Observed 2026-12-14: `Location: /?errorGarbageAddress=true`.
       unknown: { pathname: "/", param: "errorGarbageAddress", value: "true" },
-      additions: "hyphen"
+      additions: "hyphen",
+      // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
+      outOfYear: "confirmedByNeighbour",
+      // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.
+      datesList: 'class="garbage-dates-list"'
     },
     labels: {
       // The result page: "Groene container", "GFT-afval".

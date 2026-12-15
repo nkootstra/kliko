@@ -40,6 +40,8 @@ export interface FakeSite {
   readonly homes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
   /** What Goes's site knows, the same way (`0000ZZ/4A-2`). */
   readonly goes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
+  /** Goes homes (`0000ZZ/1`) whose page lists no next collections, as Goes's does for a home without kerbside collection. */
+  readonly noDatesList?: ReadonlyArray<string>
   /** What the register lists, by postcode. */
   readonly register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>
 }
@@ -120,9 +122,11 @@ export const render = (year: string, list: ReadonlyArray<FakeEntry>): string =>
   ].join("\r\n")
 
 /** The result page's downloads for an address, as Goes's lists them. */
-export const goesPage = (postCode: string, house: string, years: ReadonlyArray<string>): string =>
+export const goesPage = (postCode: string, house: string, years: ReadonlyArray<string>, datesList = true): string =>
   [
-    "<html><body><main><h2>Eerstvolgende inzameldata</h2><h2>Downloads</h2>",
+    "<html><body><main><h2>Eerstvolgende inzameldata</h2>",
+    ...(datesList ? ['<ul class="garbage-dates-list"><li class="garbage-dates-title">Groene container</li></ul>'] : []),
+    "<h2>Downloads</h2>",
     ...Arr.map(years, (year) =>
       `<h3>Afvalkalender ${year}</h3>` +
       `<p><a href="/${year}/${postCode}-${house}.pdf" class="file-pdf">Persoonlijke afvalkalender ${year}</a></p>` +
@@ -159,7 +163,8 @@ const respondGoes = (fake: FakeSite, request: HttpClientRequest.HttpClientReques
     const [, postCode = "", house = ""] = asPage
     return Option.match(Record.get(fake.goes, `${postCode}/${house}`), {
       onNone: () => response(request, 302, "Found", { location: "/?errorGarbageAddress=true", ...html }),
-      onSome: (years) => response(request, 200, goesPage(postCode, house, Record.keys(years)), html)
+      onSome: (years) =>
+        response(request, 200, goesPage(postCode, house, Record.keys(years), !Arr.contains(fake.noDatesList ?? [], `${postCode}/${house}`)), html)
     })
   }
   const asIcs = GOES_ICS.exec(url.pathname)

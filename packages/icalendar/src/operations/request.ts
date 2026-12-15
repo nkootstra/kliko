@@ -39,7 +39,7 @@ export const MAX_ICS_BYTES = 256 * 1024
 /** What the result page says about an address. */
 export type PageAnswer =
   | { readonly known: false }
-  | { readonly known: true; readonly years: ReadonlyArray<number> }
+  | { readonly known: true; readonly years: ReadonlyArray<number>; readonly noKerbside: boolean }
 
 export interface Requester {
   /** The result page for an address. */
@@ -62,6 +62,10 @@ const isUnknownRedirect = (source: Sitebox, key: Key, response: HttpClientRespon
       url.pathname === (source.unknown.pathname === "{page}" ? pagePath(source, key) : source.unknown.pathname) &&
       url.searchParams.get(source.unknown.param) === source.unknown.value
   })
+
+/** Whether the page lists no next collections at all, at a site that has such a list (`datesList`). */
+const saysNoKerbside = (source: Sitebox, html: string): boolean =>
+  source.datesList !== null && !html.includes(source.datesList)
 
 const failWith = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
   Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
@@ -86,10 +90,10 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
           ? Upstream.readText(operation, response, MAX_PAGE_BYTES).pipe(
             Effect.flatMap((html) =>
               publishedYears(source, key, html).pipe(
-                Effect.catchTag("PageProblem", ({ issue }) => Effect.fail(new UpstreamDecodeError({ operation, issue })))
+                Effect.catchTag("PageProblem", ({ issue }) => Effect.fail(new UpstreamDecodeError({ operation, issue }))),
+                Effect.map((years): PageAnswer => ({ known: true, years, noKerbside: saysNoKerbside(source, html) }))
               )
-            ),
-            Effect.map((years) => ({ known: true, years }))
+            )
           )
           : isUnknownRedirect(source, key, response)
           ? Effect.succeed({ known: false })
