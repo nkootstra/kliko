@@ -267,6 +267,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
       report({ code: municipality.code, pending, ...tally })
       faithful(tally)
       if (pending) {
+        // Not due only means something when a sampled home had a calendar to judge.
+        assert.isAbove(tally.thisYearOnly, 0, "some sampled home has a calendar to judge")
         assert.strictEqual(
           tally.nextYear,
           0,
@@ -287,6 +289,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, stratum: "units", ...tally })
       faithful(tally)
+      assert.isAbove(tally.unitSameAsBare, 0, "some sampled unit has a calendar to compare with its bare number")
       assert.strictEqual(tally.unitSameAsBare + tally.missed, tally.tried, "every unit resolves with its bare number's answer, or its postcode has no calendar")
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })

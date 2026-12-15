@@ -94,6 +94,7 @@ Each rule was broken once and its test failed, then the change was undone:
 | A unit the register does not list matched without its letter and addition | 3 tests in `client.test.ts` (15 December) |
 | Units refused again (the rule before the owner's decision) | 1 test in `client.test.ts`, 1 in `http.test.ts` (15 December) |
 | A unit given its bare number's id | 1 test in `client.test.ts` (15 December) |
+| Every sampled home "not found" (the watch judging nothing) | the live test (3 samples): the pending watch and the units test both fail, "some sampled home has a calendar to judge" (15 December) |
 | Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
 | The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |
 | `pbd` mapped as paper | 3 tests in `client.test.ts`, 1 in `registry.test.ts`, and the live test (3 samples): `differentDays` "1 missing, 1 extra" |
