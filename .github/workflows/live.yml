@@ -85,9 +85,10 @@ jobs:
           if [ -z "$issue" ]; then
             gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
           else
-            # A new comment only when the set of failures changed, so a long outage stays one quiet issue.
-            before=$(gh issue view "$issue" --json body --jq .body | sed -n '/^## Failed/,/^## /p')
-            after=$(sed -n '/^## Failed/,/^## /p' "$summary")
+            # A new comment only when the failures or a watch's verdict changed (scripts/live-summary.ts
+            # --changed, counts left out), so a long outage stays one quiet issue.
+            gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
+            changed=$(bun scripts/live-summary.ts --changed "$RUNNER_TEMP/before.md" "$summary" || echo changed)
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
-            [ "$before" != "$after" ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+            [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
           fi
