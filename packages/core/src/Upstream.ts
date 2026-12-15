@@ -339,14 +339,25 @@ export interface ClientOptions {
 }
 
 /**
+ * A request timeout as text (`10 seconds`): longer than zero and finite. Zero or less would fail every attempt at
+ * once, and `Infinity` would leave an attempt without a timeout (and {@link budgeted} without a budget).
+ */
+export const RequestTimeout = Schema.DurationFromString.check(
+  Schema.makeFilter((duration: Duration.Duration) => Duration.isPositive(duration) && Duration.isFinite(duration), {
+    expected: "a request timeout longer than zero and finite, like 10 seconds"
+  })
+)
+
+/**
  * {@link ClientOptions} from `<PREFIX>_USER_AGENT` and `<PREFIX>_REQUEST_TIMEOUT`
  * in the current `ConfigProvider`, each falling back to `defaults`. A value
- * that is set but malformed fails with a `ConfigError`.
+ * that is set but malformed, or a timeout that is not longer than zero and
+ * finite ({@link RequestTimeout}), fails with a `ConfigError`.
  */
 export const clientConfig = (prefix: string, defaults: ClientOptions): Config.Config<ClientOptions> =>
   Config.all({
     userAgent: Config.NonEmptyString(`${prefix}_USER_AGENT`).pipe(Config.withDefault(defaults.userAgent)),
-    requestTimeout: Config.Duration(`${prefix}_REQUEST_TIMEOUT`).pipe(Config.withDefault(defaults.requestTimeout))
+    requestTimeout: Config.schema(RequestTimeout, `${prefix}_REQUEST_TIMEOUT`).pipe(Config.withDefault(defaults.requestTimeout))
   })
 
 /**
