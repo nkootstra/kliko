@@ -61,7 +61,7 @@ const locatorAnswering = (answer: (attempt: number) => { readonly status: number
 const addressPages = (count: number, extra: ReadonlyArray<Record<string, unknown>> = []) => (_: number, url: URL) => {
   const all = [
     ...extra,
-    ...Array.from({ length: count - extra.length }, (_, i) => ({ huisnummer: i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }))
+    ...Array.from({ length: count - extra.length }, (_, i) => ({ huisnummer: i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp", gemeentecode: "9999" }))
   ]
   const start = Number(url.searchParams.get("start") ?? "0")
   return { status: 200, body: JSON.stringify({ response: { numFound: count, start, docs: all.slice(start, start + 100) } }) }
@@ -144,17 +144,18 @@ describe("Pdok as the address register", () => {
   it.effect("asks for the addresses under the postcode alone, never a house number, and reads every page", () =>
     Effect.gen(function*() {
       const { register, seen } = yield* registerAnswering(addressPages(230, [
-        { huisnummer: 4, huisletter: "a", huisnummertoevoeging: "2", straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }
+        { huisnummer: 4, huisletter: "a", huisnummertoevoeging: "2", straatnaam: "Teststraat", woonplaatsnaam: "Testdorp", gemeentecode: "9999" }
       ]))
       const listed = yield* register.addresses(postCode)
       assert.strictEqual(listed.length, 230)
-      assert.deepStrictEqual(listed[0], { houseNumber: "4", houseLetter: "A", addition: "2", street: "Teststraat", city: "Testdorp" })
-      assert.deepStrictEqual(listed[1], { houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp" })
+      assert.deepStrictEqual(listed[0], { houseNumber: "4", houseLetter: "A", addition: "2", street: "Teststraat", city: "Testdorp", municipality: "9999" })
+      assert.deepStrictEqual(listed[1], { houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: "9999" })
       const requests = yield* seen
       assert.deepStrictEqual(requests.map((r) => new URL(r.url).searchParams.get("start")), ["0", "100", "200"])
       for (const request of requests) {
         const params = new URL(request.url).searchParams
         assert.deepStrictEqual(params.getAll("fq"), ["type:adres", "postcode:0000ZZ"])
+        assert.include(params.get("fl") ?? "", "gemeentecode", "each address carries its own municipality")
         assert.notInclude(request.inspected, "0000ZZ", "the postcode is redacted")
         assert.strictEqual(request.redirect, "manual")
       }
@@ -178,7 +179,7 @@ describe("Pdok as the address register", () => {
     Effect.gen(function*() {
       const { register } = yield* registerAnswering((_, url) => {
         const start = Number(url.searchParams.get("start") ?? "0")
-        const docs = start === 0 ? Array.from({ length: 100 }, (_, i) => ({ huisnummer: i + 1, straatnaam: "T", woonplaatsnaam: "T" })) : []
+        const docs = start === 0 ? Array.from({ length: 100 }, (_, i) => ({ huisnummer: i + 1, straatnaam: "T", woonplaatsnaam: "T", gemeentecode: "9999" })) : []
         return { status: 200, body: JSON.stringify({ response: { numFound: 150, start, docs } }) }
       })
       const error = yield* Effect.flip(register.addresses(postCode))

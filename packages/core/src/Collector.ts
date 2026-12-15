@@ -223,7 +223,10 @@ export const notListedFor = (query: AddressQuery, collector: string, unlisted: U
  * For a collector whose calendar lists only some addresses in a municipality
  * (`unlisted`): a miss is checked against the national address register, by
  * postcode only. The exact address (number, letter and addition, none dropped)
- * is `NotListed`, with the collector's reasons; one the register lacks stays
+ * is `NotListed`, with the collector's reasons, but only when the register
+ * places it in the municipality the collector lists partly: a postcode can
+ * cross a border, and an address over it is never said to lie in this one.
+ * One the register lacks, or places in another municipality, stays
  * `AddressNotFound`; a register outage is `CollectorUnavailable`, never a
  * guess either way. Anything else passes through.
  */
@@ -240,7 +243,7 @@ export const confirmUnlisted = (options: {
     missed: AddressNotFound,
     listed: ReadonlyArray<RegisteredAddress>
   ): Effect.Effect<never, AddressNotFound | NotListed> =>
-    Option.isSome(exactMatch(listed, query))
+    Option.exists(exactMatch(listed, query), (found) => found.municipality === options.unlisted.municipality.code)
       ? Effect.fail(notListedFor(query, options.collector, options.unlisted))
       : Effect.fail(missed)
   return find.pipe(

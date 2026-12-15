@@ -2,7 +2,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PlainDate, PostCode, Testing } from "@kliko/core"
 import * as Effect from "effect/Effect"
-import { collectorChange, gapFields, toToolFailure } from "../src/Handlers.ts"
+import * as Option from "effect/Option"
+import { collectorChange, gapFields, partialOf, toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -156,6 +157,57 @@ describe("gapFields", () => {
       assert.notInclude(JSON.stringify(fields), "HTTP 503")
       assert.deepStrictEqual(gapFields([]), {})
     }))
+
+  it.effect("an address the next collector's partial calendar does not list: its reason and note, never \"did not find\"", () =>
+    Effect.sync(() => {
+      const fields = gapFields([
+        Calendar.Gap.NotListedAtNext({
+          days,
+          lastDay: PlainDate.PlainDate.make("2027-01-03"),
+          next: "Nieuw",
+          reason: "Nieuw lists only homes with their own bins.",
+          note: "Glass goes to neighbourhood containers."
+        })
+      ])
+      const message = fields.not_covered?.[0]?.message ?? ""
+      assert.include(message, "Nieuw collects here after 2027-01-03, and Nieuw's calendar does not list this address.")
+      assert.include(message, "Nieuw lists only homes with their own bins. Glass goes to neighbourhood containers.")
+      assert.notInclude(message, "did not find")
+      assert.notInclude(message, "check the address")
+      assert.isUndefined(fields.unavailable)
+    }))
+})
+
+describe("partialOf", () => {
+  const located = (partial?: { readonly listed: string; readonly note: string }): Calendar.Located => ({
+    collector: { id: "old", name: "Oude Kalender" },
+    address: Testing.testAddress("1", "1", null, null),
+    municipality: Testing.testMunicipality,
+    query: { postCode: PostCode.make("0000ZZ"), houseNumber: HouseNumber.make("1") },
+    ...(partial === undefined ? {} : { partial })
+  })
+  const answer = (nextPartial: Option.Option<Calendar.NextPartial>): Calendar.Answer => ({
+    range: { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.PlainDate.make("2027-01-10") },
+    pickups: [],
+    gaps: [],
+    knownUntil: Option.none(),
+    unresolved: [],
+    nextPartial
+  })
+  const after: Calendar.NextPartial = { collector: "Nieuw", from: PlainDate.PlainDate.make("2027-01-04"), note: "Glass goes to containers." }
+  it("carries the next collector's note for the days after a switch, and each note once", () => {
+    assert.deepStrictEqual(partialOf(located()), {})
+    assert.deepStrictEqual(partialOf(located(), answer(Option.none())), {})
+    assert.deepStrictEqual(partialOf(located(), answer(Option.some(after))), {
+      partial_calendar: "From 2027-01-04 (Nieuw): Glass goes to containers."
+    })
+    assert.deepStrictEqual(partialOf(located({ listed: "own bins", note: "Glass goes to containers." }), answer(Option.some(after))), {
+      partial_calendar: "Glass goes to containers."
+    })
+    assert.deepStrictEqual(partialOf(located({ listed: "own bins", note: "Paper too." }), answer(Option.some(after))), {
+      partial_calendar: "Paper too. From 2027-01-04 (Nieuw): Glass goes to containers."
+    })
+  })
 })
 
 describe("collectorChange", () => {

@@ -58,7 +58,8 @@ const pdok = (url: URL): Response => {
       ...(a.houseLetter === "" ? {} : { huisletter: a.houseLetter }),
       ...(a.addition === "" ? {} : { huisnummertoevoeging: a.addition }),
       straatnaam: a.street,
-      woonplaatsnaam: a.city
+      woonplaatsnaam: a.city,
+      gemeentecode: a.municipality
     }))
     : []
   return json({ response: { numFound: docs.length, start: 0, docs } })

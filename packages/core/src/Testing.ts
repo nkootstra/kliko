@@ -207,10 +207,17 @@ export interface FakeRegister extends RegisterInterface {
   readonly setDown: (down: boolean) => Effect.Effect<void>
 }
 
-/** `Teststraat` in `Testdorp`, under `0000ZZ`: the default {@link makeRegister} lists numbers 1 to 4, `2A` and `4A-2`. */
+/** `Teststraat` in `Testdorp` ({@link testMunicipality}), under `0000ZZ`: the default {@link makeRegister} lists numbers 1 to 4, `2A` and `4A-2`. */
 export const testAddresses: ReadonlyArray<RegisteredAddress> = Arr.map(
   [["1", "", ""], ["2", "", ""], ["2", "A", ""], ["3", "", ""], ["4", "", ""], ["4", "A", "2"]] as const,
-  ([houseNumber, houseLetter, addition]) => ({ houseNumber, houseLetter, addition, street: "Teststraat", city: "Testdorp" })
+  ([houseNumber, houseLetter, addition]) => ({
+    houseNumber,
+    houseLetter,
+    addition,
+    street: "Teststraat",
+    city: "Testdorp",
+    municipality: testMunicipality.code
+  })
 )
 
 /** An in-memory address register (the BAG, by postcode). By default `0000ZZ` holds {@link testAddresses}. */
