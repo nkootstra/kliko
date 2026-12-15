@@ -38,7 +38,14 @@ export interface Key {
 }
 
 /** An address id: GSD's municipality and address ids, `42:1234567`. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["municipalityId", "addressId"], { municipalityId: /[1-9]\d{0,5}/, addressId: /[1-9]\d{0,14}/ }, "not an Afvalinfolijn address id")
+const Id = AddressKey.make(
+  ["municipalityId", "addressId"],
+  {
+    municipalityId: /[1-9]\d{0,5}/,
+    addressId: /[1-9]\d{0,14}/
+  },
+  "not an Afvalinfolijn address id"
+)
 
 export const idOf = (key: Key): Address.AddressId =>
   Id.encode({ municipalityId: String(key.municipalityId), addressId: String(key.addressId) })

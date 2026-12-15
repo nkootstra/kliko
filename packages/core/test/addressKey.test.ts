@@ -1,8 +1,10 @@
 /**
- * `AddressKey`, the SDKs' address id codec. Each case is one SDK's id as it
- * was read before the codec, with a regular expression: the codec must accept
- * exactly the ids that expression accepted, read the same parts from them, and
- * write every id it read back unchanged, empty parts included.
+ * `AddressKey`, the SDKs' address id codec, on three shapes of id (numbers,
+ * optional parts, an alternation), each against the regular expression that
+ * reads the same ids: the codec must accept exactly the ids it accepts, read
+ * the same parts, and write every id it read back unchanged, empty parts
+ * included. Every SDK's own codec is checked against its old expression in
+ * `apps/mcp/test/addressIds.test.ts`.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
@@ -13,7 +15,7 @@ import { AddressKey } from "../src/index.ts"
 
 interface Case {
   readonly sdk: string
-  /** The expression the SDK read its ids with before the codec. */
+  /** An expression that reads the same ids. */
   readonly before: RegExp
   readonly names: readonly [string, ...Array<string>]
   readonly patterns: Readonly<Record<string, RegExp>>
@@ -24,46 +26,22 @@ const NUMBER = /[1-9]\d{0,4}/
 
 const cases: ReadonlyArray<Case> = [
   {
-    sdk: "afvalinfolijn",
+    sdk: "two numbers",
     before: /^([1-9]\d{0,5}):([1-9]\d{0,14})$/,
-    names: ["municipalityId", "addressId"],
-    patterns: { municipalityId: /[1-9]\d{0,5}/, addressId: /[1-9]\d{0,14}/ }
+    names: ["first", "second"],
+    patterns: { first: /[1-9]\d{0,5}/, second: /[1-9]\d{0,14}/ }
   },
   {
-    sdk: "amsterdam",
+    sdk: "four parts, two optional",
     before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Za-z]?):([A-Za-z0-9]{0,8})$/,
     names: ["postCode", "houseNumber", "letter", "addition"],
     patterns: { postCode: POSTCODE, houseNumber: NUMBER, letter: /[A-Za-z]?/, addition: /[A-Za-z0-9]{0,8}/ }
   },
   {
-    sdk: "circulus",
-    before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,8})$/,
-    names: ["postCode", "houseNumber", "suffix"],
-    patterns: { postCode: POSTCODE, houseNumber: NUMBER, suffix: /[A-Z0-9]{0,8}/ }
-  },
-  {
-    sdk: "deafvalapp",
-    before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?):([A-Z0-9]{0,4})$/,
-    names: ["postCode", "houseNumber", "houseLetter", "addition"],
-    patterns: { postCode: POSTCODE, houseNumber: NUMBER, houseLetter: /[A-Z]?/, addition: /[A-Z0-9]{0,4}/ }
-  },
-  {
-    sdk: "irado",
+    sdk: "an alternation",
     before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,4}|[A-Z]-[A-Z0-9]{1,4})$/,
     names: ["postCode", "houseNumber", "extension"],
     patterns: { postCode: POSTCODE, houseNumber: NUMBER, extension: /[A-Z0-9]{0,4}|[A-Z]-[A-Z0-9]{1,4}/ }
-  },
-  {
-    sdk: "rd4",
-    before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/,
-    names: ["postCode", "houseNumber", "extension"],
-    patterns: { postCode: POSTCODE, houseNumber: NUMBER, extension: /[A-Z0-9]{0,5}/ }
-  },
-  {
-    sdk: "rova",
-    before: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,5})$/,
-    names: ["postCode", "houseNumber", "addition"],
-    patterns: { postCode: POSTCODE, houseNumber: NUMBER, addition: /[A-Z0-9]{0,5}/ }
   }
 ]
 

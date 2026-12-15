@@ -36,7 +36,16 @@ export interface Key {
 }
 
 /** An address id: `0000ZZ:1:A:2`, Amsterdam's own letter and addition. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["postCode", "houseNumber", "letter", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, letter: /[A-Za-z]?/, addition: /[A-Za-z0-9]{0,8}/ }, "not an Amsterdam address id")
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "letter", "addition"],
+  {
+    postCode: /\d{4}[A-Z]{2}/,
+    houseNumber: /[1-9]\d{0,4}/,
+    letter: /[A-Za-z]?/,
+    addition: /[A-Za-z0-9]{0,8}/
+  },
+  "not an Amsterdam address id"
+)
 
 export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
