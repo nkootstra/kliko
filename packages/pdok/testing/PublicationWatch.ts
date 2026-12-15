@@ -99,7 +99,8 @@ export const report = (line: { readonly watch: string; readonly code: string; re
 
 /**
  * A reminder with no homes to ask (a dated move, a key's expiry): due or not,
- * from the registry or the clock alone. Reported like a watch.
+ * from the registry or the clock alone. Reported like a watch; `code` may be
+ * empty for a reminder over many municipalities.
  */
 export const remind = (line: { readonly watch: string; readonly code: string; readonly due: boolean }): Verdict => {
   const v: Verdict = line.due ? "due" : "notYet"

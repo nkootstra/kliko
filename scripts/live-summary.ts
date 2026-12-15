@@ -42,7 +42,7 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
       typeof r["asked"] === "number" ? ` (${num(r, "published") + num(r, "notYet")} of ${count(r, "asked")} homes judged${count(r, "published") !== "0" ? `, ${count(r, "published")} published` : ""}${Array.isArray(r["failed"]) && r["failed"].length > 0 ? `, ${r["failed"].length} failed` : ""})` : ""
     const group = (verdict: string, heading: string) => {
       const these = watches.filter((r) => r["verdict"] === verdict)
-      if (these.length > 0) out.push(`### ${heading}`, "", ...these.map((r) => `- ${name(r)}, CBS ${String(r["code"] ?? "")}${judged(r)}`), "")
+      if (these.length > 0) out.push(`### ${heading}`, "", ...these.map((r) => `- ${name(r)}${typeof r["code"] === "string" && r["code"] !== "" ? `, CBS ${r["code"]}` : ""}${judged(r)}`), "")
     }
     out.push("## Publication watches", "")
     group("due", "Due: prove it and serve it")

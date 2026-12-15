@@ -17,7 +17,8 @@ describe("live summary: publication watches", () => {
     { watch: "Testdorp 2027", code: "9999", verdict: "notYet", asked: 4, published: 0, notYet: 3, unjudged: 1, failed: [] },
     { watch: "Testdorp paper", code: "9998", verdict: "due", asked: 4, published: 2, notYet: 2, unjudged: 0, failed: [] },
     { watch: "Testdorp 2027", code: "9997", verdict: "unjudged", asked: 4, published: 0, notYet: 0, unjudged: 2, failed: ["ProbeFailed", "ProbeFailed"] },
-    { watch: "Testdorp moves to Testcollector", code: "9996", verdict: "due" }
+    { watch: "Testdorp moves to Testcollector", code: "9996", verdict: "due" },
+    { watch: "Dated starts past their first day", code: "", verdict: "notYet" }
   ]
 
   it("groups watches as due, could not judge and not yet, with counts", () => {
@@ -30,6 +31,7 @@ describe("live summary: publication watches", () => {
     assert.include(watches, "- Testdorp moves to Testcollector, CBS 9996\n")
     assert.include(watches, "- Testdorp 2027, CBS 9997 (0 of 4 homes judged, 2 failed)")
     assert.include(watches, "- Testdorp 2027, CBS 9999 (3 of 4 homes judged)")
+    assert.include(watches, "- Dated starts past their first day\n", "a reminder over many municipalities names no code")
   })
 
   it("keeps watch lines out of the municipality table, and prints no failure tag", () => {
