@@ -341,6 +341,50 @@ describe("Calendar switches", () => {
   const refusal = (exit: Exit.Exit<unknown, unknown>) =>
     Exit.isFailure(exit) ? Cause.pretty(exit.cause) : assert.fail("the calendar started")
 
+  describe("a past day before a first day names the collector that handed over (handedOverBy)", () => {
+    const other = Municipality.make("9998", "Andergemeente")
+    const handedOverByOf = (calendar: Calendar.Calendar["Service"]) =>
+      Effect.gen(function*() {
+        const house = yield* calendar.resolve(home_)
+        assert.strictEqual(house.collector.id, "new")
+        const gaps = yield* gapsIn(calendar, house, { from: d("2027-01-01"), to: d("2027-01-03") })
+        return Arr.map(Arr.filter(gaps, Calendar.Gap.$is("BeforeStart")), (g) => g.handedOverBy)
+      })
+
+    it.effect("the exact day before: the collector, and that only the calendar moved", () =>
+      Effect.gen(function*() {
+        yield* at("2027-01-10T10:00:00Z")
+        const before = yield* Testing.makeFake({
+          id: "old",
+          name: "Old Calendar",
+          coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2027-01-03"), to: "Nieuw", sameCollector: true }] }
+        })
+        const calendar = yield* calendarOver(yield* fresh(), before)
+        assert.deepStrictEqual(yield* handedOverByOf(calendar), [{ collector: "Old Calendar", sameCollector: true }])
+      }))
+
+    it.effect("not the starting collector's own later handover of the municipality", () =>
+      Effect.gen(function*() {
+        yield* at("2027-01-10T10:00:00Z")
+        // It starts on 4 January with no collector before it in Kliko, and hands over later: never "handed over by itself".
+        const starting = yield* fresh("2027-01-04", {
+          handovers: [{ municipality: muni, lastDay: d("2027-06-30"), to: "Later", sameCollector: true }]
+        })
+        assert.deepStrictEqual(yield* handedOverByOf(yield* calendarOver(starting)), [undefined])
+      }))
+
+    it.effect("not a handover of another municipality on the same day", () =>
+      Effect.gen(function*() {
+        yield* at("2027-01-10T10:00:00Z")
+        const elsewhere = yield* Testing.makeFake({
+          id: "elsewhere",
+          name: "Elsewhere Collector",
+          coverage: { served: [other], excluded: [], handovers: [{ municipality: other, lastDay: d("2027-01-03"), to: "Nieuw", sameCollector: true }] }
+        })
+        assert.deepStrictEqual(yield* handedOverByOf(yield* calendarOver(yield* fresh(), elsewhere)), [undefined])
+      }))
+  })
+
   it.effect("before the switch, each day comes from the collector whose window holds it", () =>
     Effect.gen(function*() {
       yield* at("2027-01-03T20:00:00Z")

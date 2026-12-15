@@ -124,14 +124,11 @@ const startNote = (at: Calendar.Located, start: Municipality.PendingStart): stri
     ? ` Until then ${start.previous.collector} collects: its calendar is at ${start.previous.website}.`
     : ` Until then the days are in ${start.previous.calendar}, at ${start.previous.website}.`)
 
-/** Who answered before a start: the collector in Kliko that handed the municipality over, after a past switch. */
-type HandedOverBy = Exclude<Extract<Calendar.Gap, { readonly _tag: "BeforeStart" }>["handedOverBy"], undefined>
-
 /**
  * Where the user finds the days before a start: the previous collector's calendar when the registry names it,
  * else the calendar of the collector in Kliko that handed the municipality over (a past switch).
  */
-const untilThen = (previous: Municipality.PreviousCollector | undefined, handedOverBy?: HandedOverBy): string =>
+const untilThen = (previous: Municipality.PreviousCollector | undefined, handedOverBy?: Calendar.HandedOverBy): string =>
   previous !== undefined
     ? previous.calendar === undefined
       ? `Until then ${previous.collector} collects: point the user to its calendar at ${previous.website}.`
@@ -153,7 +150,7 @@ const startsHere = (
   collector: string,
   firstDay: string,
   previous: Municipality.PreviousCollector | undefined,
-  handedOverBy: HandedOverBy | undefined
+  handedOverBy: Calendar.HandedOverBy | undefined
 ): string =>
   previous?.calendar === undefined && handedOverBy?.sameCollector !== true
     ? `${collector} collects here from ${firstDay}`

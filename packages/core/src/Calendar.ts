@@ -84,6 +84,15 @@ export const UpcomingHandover = Data.taggedEnum<UpcomingHandover>()
  * - `Unavailable`: the collector that holds these days (the next one, or one
  *   that starts later) could not be reached. Ask again later.
  */
+/**
+ * The collector in Kliko that handed a municipality over the day before another's first day there, as a past
+ * switch's `BeforeStart` gap names it, and whether only the calendar moved then (`sameCollector` on its handover).
+ */
+export interface HandedOverBy {
+  readonly collector: string
+  readonly sameCollector?: true
+}
+
 export type Gap = Data.TaggedEnum<{
   BeforeStart: {
     readonly days: DateRange
@@ -95,7 +104,7 @@ export type Gap = Data.TaggedEnum<{
      * The collector in Kliko that handed the municipality over the day before (a past switch), and whether only
      * the calendar moved then (`sameCollector` on its handover).
      */
-    readonly handedOverBy?: { readonly collector: string; readonly sameCollector?: true } | undefined
+    readonly handedOverBy?: HandedOverBy | undefined
   }
   AfterLastDay: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
   NotFoundAtNext: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
@@ -633,7 +642,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
       Option.map(
         Arr.findFirst(c.coverage.handovers ?? [], (h) =>
           h.municipality.code === municipality.code && h.lastDay === PlainDate.addDays(firstDay, -1)),
-        (h): { readonly collector: string; readonly sameCollector?: true } =>
+        (h): HandedOverBy =>
           h.sameCollector === true ? { collector: c.name, sameCollector: true } : { collector: c.name }
       ))
 
