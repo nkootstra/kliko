@@ -1,0 +1,63 @@
+/**
+ * The address's own URLs on a Sitebox calendar site, and what its result
+ * page says.
+ *
+ * The result page for a known address (December 2026, Borsele) is a 200
+ * whose "Downloads" lists, per published year, a PDF and a calendar file:
+ *
+ *   <a href="/afval/afvalkalender/2027/0000ZZ-1.ics" class="file-ical">Persoonlijke afvalkalender 2027</a>
+ *
+ * A year the municipality has not published for the address has no link.
+ * The page is read for exactly these links, the ones `icsPath` gives for
+ * this address: links for another address, or another kind of file, don't
+ * count. A 200 without any is not a page Kliko knows (an error, never "no
+ * pickups"). An unknown address never gets a 200 (see `operations/request.ts`).
+ */
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Order from "effect/Order"
+import * as Schema from "effect/Schema"
+import type { Sitebox } from "../Registry.ts"
+
+/** What made a result page unreadable: a fixed reason, never page content. */
+export class PageProblem extends Schema.TaggedError<PageProblem>()("PageProblem", {
+  issue: Schema.String
+}) {}
+
+/** An address as the site knows it: postcode and number with its letter. Never an addition. */
+export interface Key {
+  readonly postCode: string
+  readonly houseNumber: string
+  /** `""` when the address has none; uppercase. */
+  readonly houseLetter: string
+}
+
+/** The most text the SDK reads of a result page; Borsele's is about 64 kB. */
+export const MAX_PAGE_BYTES = 512 * 1024
+
+const fill = (template: string, key: Key, year: string): string =>
+  template
+    .replace("{postcode}", key.postCode)
+    .replace("{house}", `${key.houseNumber}${key.houseLetter}`)
+    .replace("{year}", year)
+
+/** The result page's path for an address. */
+export const pagePath = (source: Sitebox, key: Key): string => fill(source.pagePath, key, "")
+
+/** The calendar file's path for an address and year. */
+export const icsPath = (source: Sitebox, key: Key, year: number): string => fill(source.icsPath, key, String(year))
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+/**
+ * The years the page links a calendar file for this address, in order. Fails
+ * (with a fixed reason, never page content) when it links none.
+ */
+export const publishedYears = (source: Sitebox, key: Key, html: string): Effect.Effect<ReadonlyArray<number>, PageProblem> => {
+  const [before = "", after = ""] = escape(fill(source.icsPath, key, "\u0000")).split("\u0000")
+  const link = new RegExp(`href="(?:${escape(source.host)})?${before}(\\d{4})${after}"`, "g")
+  const years = Arr.dedupe(Arr.sort(Array.from(html.matchAll(link), (match) => Number(match[1])), Order.Number))
+  return Arr.isReadonlyArrayNonEmpty(years)
+    ? Effect.succeed(years)
+    : Effect.fail(new PageProblem({ issue: "the result page links no calendar file for the address" }))
+}

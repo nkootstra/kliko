@@ -20,6 +20,7 @@
     "@kliko/burgerportaal": "workspace:*",
     "@kliko/irado": "workspace:*",
     "@kliko/reinis": "workspace:*",
+    "@kliko/icalendar": "workspace:*",
     "@kliko/omrin": "workspace:*",
     "@kliko/mijnafvalhulp": "workspace:*",
     "@kliko/rd4": "workspace:*",

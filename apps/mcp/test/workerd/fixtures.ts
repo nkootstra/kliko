@@ -15,6 +15,7 @@ import { Testing as CirculusTesting } from "@kliko/circulus"
 import { Testing as CoreTesting } from "@kliko/core"
 import { Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Testing as IradoTesting } from "@kliko/irado"
+import { Testing as ICalendarTesting } from "@kliko/icalendar"
 import { Testing as OmrinTesting } from "@kliko/omrin"
 import { Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Testing as MijnAfvalwijzerTesting } from "@kliko/mijnafvalwijzer"
@@ -48,7 +49,8 @@ const others: ReadonlyArray<Respond> = [
   ReinisTesting.respond(ReinisTesting.defaultReinis),
   BurgerportaalTesting.respond(BurgerportaalTesting.defaultBurgerportaal),
   OmrinTesting.respond(OmrinTesting.defaultHomes),
-  MijnAfvalhulpTesting.respond(MijnAfvalhulpTesting.defaultHomes)
+  MijnAfvalhulpTesting.respond(MijnAfvalhulpTesting.defaultHomes),
+  ICalendarTesting.respond(ICalendarTesting.defaultSite)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */

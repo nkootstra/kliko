@@ -1,0 +1,198 @@
+/**
+ * The SDK and its collectors over the in-memory Borsele site and register:
+ * what a person sees for an address, with letters and additions, across the
+ * turn of the year, for a new home with only next year published, and how
+ * Borsele's name table and put-out rule shape the answer.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, AddressRegister, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import * as Ref from "effect/Ref"
+import { collectors, ICalendar, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
+
+const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
+const id = (value: string) => Address.AddressId.make(value)
+const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
+const entry = (collectorId: string) => Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === collectorId))
+const borsele = Effect.map(Effect.service(ICalendar), (api) => toCollector(entry("borsele"), api))
+const flat = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly dates: ReadonlyArray<string> }>) =>
+  Arr.map(schedules, (s) => ({ type: PickupType.key(s.type), dates: Arr.map(s.dates, String) }))
+
+/** The SDK over the given site, counting the paths asked. */
+const counted = (fake: Testing.FakeSite = Testing.defaultSite) =>
+  Effect.gen(function*() {
+    const asked = yield* Ref.make<ReadonlyArray<string>>([])
+    const client = HttpClient.make((request, url) =>
+      Effect.flatMap(Ref.update(asked, (all) => [...all, url.pathname]), () => Testing.respond(fake)(request, url)))
+    const register = yield* CoreTesting.makeRegister(fake.register)
+    const layer = ICalendar.layerWith({}).pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      Layer.provide(Layer.succeed(AddressRegister.AddressRegister, register))
+    )
+    return { layer, asked: Ref.get(asked), register }
+  })
+
+describe("findAddresses", () => {
+  it.effect("finds the address the register lists and Borsele's page knows, with the register's street and town", () =>
+    Effect.gen(function*() {
+      const [address] = yield* (yield* borsele).findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
+      assert.deepStrictEqual(address, {
+        id: id("0000ZZ:1:"),
+        street: "Teststraat",
+        houseNumber: "1",
+        houseLetter: null,
+        addition: null,
+        postCode: "0000ZZ",
+        city: "Testdorp"
+      })
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect("accepts exactly the unit typed: never drops or adds a letter", () =>
+    Effect.gen(function*() {
+      const c = yield* borsele
+      const [lettered] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
+      assert.deepStrictEqual([lettered.id, lettered.houseLetter], ["0000ZZ:2:A", "A"])
+      // 9: not in the register. 2: in the register, but the site doesn't know it (only 2A). 2B, 1A: not in the register.
+      for (const input of [{ houseNumber: 9 }, { houseNumber: 2 }, { houseNumber: 2, houseLetter: "B" }, { houseNumber: 1, houseLetter: "A" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+        assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
+      }
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect("an address with an addition is not found, and nobody is asked: not the register, not the site", () =>
+    Effect.gen(function*() {
+      const { layer, asked, register } = yield* counted()
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      for (const input of [{ houseNumber: 4, houseLetter: "A", addition: "2" }, { houseNumber: 1, addition: "1" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+        assert.strictEqual(error._tag, "AddressNotFound")
+      }
+      assert.deepStrictEqual(yield* asked, [])
+      assert.strictEqual(yield* register.calls, 0)
+    }))
+
+  it.effect("asks the site only about an address the register lists", () =>
+    Effect.gen(function*() {
+      const { layer, asked } = yield* counted()
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      yield* Effect.exit(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 9 })))
+      assert.deepStrictEqual(yield* asked, [])
+      yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 }))
+      assert.deepStrictEqual(yield* asked, ["/afval/afvalkalender/0000ZZ/1"])
+    }))
+
+  it.effect("a register outage is a transient CollectorUnavailable, never 'not found'", () =>
+    Effect.gen(function*() {
+      const { layer, register } = yield* counted()
+      yield* register.setDown(true)
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
+      assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", true])
+    }))
+})
+
+describe("schedules", () => {
+  it.effect("lists 2026's rest and 2027 for a home with both, each type once, put-out rule attached", () =>
+    Effect.gen(function*() {
+      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1:"), ...range("2026-12-14", "2027-01-31") })
+      const year = (y: number) => Testing.yearOf(y)
+      const want = (summary: string) =>
+        Arr.sort(
+          Arr.map(Arr.filter([...year(2026), ...year(2027)], (e) => e.summary === summary && e.date >= "2026-12-14" && e.date <= "2027-01-31"), (e) => e.date),
+          Order.String
+        )
+      assert.deepStrictEqual(flat(schedules), [
+        { type: "GREEN", dates: want("Groene container") },
+        { type: "GREY", dates: want("Grijze container") },
+        { type: "PAPER", dates: want("Papierinzameling") }
+      ])
+      for (const s of schedules) {
+        assert.deepStrictEqual(s.putOut, { from: "SameDay", instruction: "Zet uw container altijd uiterlijk om 07.30 uur buiten!" })
+      }
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect("a new home with only next year published: next year's days, and no file asked for this year", () =>
+    Effect.gen(function*() {
+      const { layer, asked } = yield* counted()
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      const schedules = yield* c.schedules({ addressId: id("0000ZZ:3:"), ...range("2026-12-14", "2027-12-31") })
+      assert.isTrue(Arr.every(schedules, (s) => Arr.every(s.dates, (d) => d >= "2027-01-01")))
+      assert.isAbove(schedules.length, 0)
+      assert.deepStrictEqual(yield* asked, ["/afval/afvalkalender/0000ZZ/3", "/afval/afvalkalender/2027/0000ZZ-3.ics"])
+    }))
+
+  it.effect("stops where the published years stop: nothing after the last year the page links", () =>
+    Effect.gen(function*() {
+      const schedules = yield* (yield* borsele).schedules({ addressId: id("0000ZZ:1:"), ...range("2027-12-01", "2028-12-31") })
+      const last = Arr.reduce(Arr.flatMap(schedules, (s) => s.dates), "", (a, b) => (b > a ? b : a))
+      assert.isTrue(last >= "2027-12-01" && last <= "2027-12-31", last)
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect("a range before anything published is no days, and asks for no file", () =>
+    Effect.gen(function*() {
+      const { layer, asked } = yield* counted()
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      assert.deepStrictEqual(yield* c.schedules({ addressId: id("0000ZZ:1:"), ...range("2025-01-01", "2025-12-31") }), [])
+      assert.deepStrictEqual(yield* asked, ["/afval/afvalkalender/0000ZZ/1"])
+    }))
+
+  it.effect("drops cancelled events and counts a day listed twice once", () =>
+    Effect.gen(function*() {
+      const body = [
+        "BEGIN:VCALENDAR",
+        "BEGIN:VEVENT", "DTSTART;VALUE=DATE:20270111", "SUMMARY:Grijze container", "END:VEVENT",
+        "BEGIN:VEVENT", "DTSTART;VALUE=DATE:20270111", "SUMMARY:grijze container ", "END:VEVENT",
+        "BEGIN:VEVENT", "DTSTART;VALUE=DATE:20270118", "SUMMARY:Groene container", "STATUS:CANCELLED", "END:VEVENT",
+        "END:VCALENDAR"
+      ].join("\r\n")
+      const client = HttpClient.make((request, url) =>
+        url.pathname.endsWith(".ics")
+          ? Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)))
+          : Testing.respond({ ...Testing.defaultSite, homes: { "0000ZZ/1": { "2027": [] } } })(request, url))
+      const layer = ICalendar.layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)), Layer.provide(Testing.fakeRegister()))
+      const schedules = yield* Effect.flatMap(borsele, (c) => c.schedules({ addressId: id("0000ZZ:1:"), ...range("2027-01-01", "2027-12-31") })).pipe(
+        Effect.provide(layer)
+      )
+      assert.deepStrictEqual(flat(schedules), [{ type: "GREY", dates: ["2027-01-11"] }])
+    }))
+})
+
+describe("toSchedules", () => {
+  it("maps Borsele's names whatever their case, and shows an unknown name as 'check with your collector', without a put-out rule", () => {
+    const schedules = toSchedules(entry("borsele"), [
+      { date: PlainDate.PlainDate.make("2027-01-04"), summary: "Grijze container" },
+      { date: PlainDate.PlainDate.make("2027-01-11"), summary: "Groene Container" },
+      { date: PlainDate.PlainDate.make("2027-01-12"), summary: "PAPIERINZAMELING" },
+      { date: PlainDate.PlainDate.make("2027-01-09"), summary: "Kerstboom" }
+    ])
+    assert.deepStrictEqual(
+      Arr.map(schedules, (s) => [PickupType.key(s.type), PickupType.isUnverified(s.type), s.putOut?.from ?? null]),
+      [["GREEN", false, "SameDay"], ["GREY", false, "SameDay"], ["Kerstboom", true, null], ["PAPER", false, "SameDay"]]
+    )
+  })
+})
+
+describe("collectors", () => {
+  it.effect("one per entry: Borsele serves 0654; Goes and Edam-Volendam are left out with a reason and refuse if asked", () =>
+    Effect.gen(function*() {
+      const all = yield* collectors
+      assert.deepStrictEqual(
+        Arr.map(all, (c) => [c.id, Arr.map(c.coverage.served, (m) => m.code), Arr.map(c.coverage.excluded, (x) => x.municipality.code)]),
+        [["borsele", ["0654"], []], ["goes", [], ["0664"]], ["edamvolendam", [], ["0385"]]]
+      )
+      const goes = Option.getOrThrow(Arr.findFirst(all, (c) => c.id === "goes"))
+      const error = yield* Effect.flip(goes.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
+      assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", false])
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+
+  it.effect("every answer credits the Gemeente Borsele", () =>
+    Effect.gen(function*() {
+      assert.include((yield* borsele).attribution ?? "", "Gemeente Borsele")
+    }).pipe(Effect.provide(ICalendar.layerTest())))
+})

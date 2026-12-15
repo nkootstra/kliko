@@ -27,7 +27,8 @@ export const Provider = Schema.Literals([
   "reinis",
   "burgerportaal",
   "omrin",
-  "mijnafvalhulp"
+  "mijnafvalhulp",
+  "icalendar"
 ])
 export type Provider = typeof Provider.Type
 

@@ -18,6 +18,7 @@ updates:
       - "/packages/reinis"
       - "/packages/omrin"
       - "/packages/mijnafvalhulp"
+      - "/packages/icalendar"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

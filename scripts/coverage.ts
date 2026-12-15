@@ -22,6 +22,7 @@ import { Coverage as Rd4Coverage } from "../packages/rd4/src/index.ts"
 import { Coverage as DeAfvalAppCoverage } from "../packages/deafvalapp/src/index.ts"
 import { Coverage as AfvalinfolijnCoverage } from "../packages/afvalinfolijn/src/index.ts"
 import { Coverage as IradoCoverage } from "../packages/irado/src/index.ts"
+import { Coverage as ICalendarCoverage } from "../packages/icalendar/src/index.ts"
 import { Coverage as ReinisCoverage } from "../packages/reinis/src/index.ts"
 import { Coverage as BurgerportaalCoverage } from "../packages/burgerportaal/src/index.ts"
 import { Coverage as OmrinCoverage } from "../packages/omrin/src/index.ts"
@@ -46,7 +47,8 @@ const program = Effect.gen(function*() {
     ...ReinisCoverage.entries,
     ...BurgerportaalCoverage.entries,
     ...OmrinCoverage.entries,
-    ...MijnAfvalhulpCoverage.entries
+    ...MijnAfvalhulpCoverage.entries,
+    ...ICalendarCoverage.entries
   ])
   if (next === readme) return yield* Console.log("README.md coverage is up to date")
   yield* fs.writeFileString("README.md", next)

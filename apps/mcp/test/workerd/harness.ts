@@ -27,6 +27,7 @@ import * as Circulus from "@kliko/circulus"
 import { Address, type Collector, InFlight, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
+import * as ICalendar from "@kliko/icalendar"
 import * as Omrin from "@kliko/omrin"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
@@ -185,6 +186,11 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     "Afvalhulp",
     MijnAfvalhulp.collectors,
     MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  ),
+  platform(
+    "iCalendar (Borsele)",
+    ICalendar.collectors,
+    ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   )
 ]
 

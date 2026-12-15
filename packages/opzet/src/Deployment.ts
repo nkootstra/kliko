@@ -449,7 +449,6 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     icons: { "kliko gft papier": "KERBSIDE", "kliko gft plastic": "KERBSIDE", "kliko gft rest": "KERBSIDE" },
     excluded: [
       { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
-      { municipality: m("0654", "Borsele"), reason: `${noCalendars("ZRD")} Ask the municipality of Borsele.` },
       { municipality: m("0664", "Goes"), reason: `${noCalendars("ZRD")} Ask the municipality of Goes.` },
       { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
       { municipality: m("0718", "Vlissingen"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
