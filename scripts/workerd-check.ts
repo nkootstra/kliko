@@ -59,11 +59,69 @@ const waitUntilUp = async (deadline: number): Promise<void> => {
   return waitUntilUp(deadline)
 }
 
+interface Asked {
+  readonly ok: boolean
+  readonly ms?: number
+  readonly error?: string
+}
+
+/** One `/kept/ask`, or how it ended when aborted. */
+const ask = (query: string, signal?: AbortSignal): Promise<Asked> =>
+  fetch(`http://127.0.0.1:${port}/kept/ask?${query}`, signal === undefined ? {} : { signal }).then(
+    (response) => response.json() as Promise<Asked>,
+    () => ({ ok: false, error: "aborted" })
+  )
+const looked = (): Promise<number> =>
+  fetch(`http://127.0.0.1:${port}/kept/stats`).then((response) => response.json() as Promise<{ looked: number }>).then((s) => s.looked)
+const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * `Upstream.keepAnswers` across requests, as the Worker meets it. A request in flight is never joined: on
+ * Workers a waiter woken by another request's I/O hangs on its own next fetch, and a cancelled leader would
+ * strand it. So requests asking at once each look up, every one is answered and can fetch afterwards, and an
+ * aborted request touches no other; a finished answer is read by a later request, which can fetch afterwards.
+ */
+const crossRequest = async (): Promise<ReadonlyArray<{ name: string; ok: boolean; detail: string }>> => {
+  const before = await looked()
+  const [leader, ...others] = await Promise.all([
+    ask("key=a:600"),
+    after(100).then(() => ask("key=a:600&after=1")),
+    after(200).then(() => ask("key=a:600&after=1"))
+  ])
+  const first = await looked()
+  const atOnce = {
+    name: "keepAnswers: requests asking at once never wait on another's lookup, and each fetches afterwards",
+    ok: [leader, ...others].every((r) => r?.ok === true) && first - before === 3,
+    detail: `${[leader, ...others].filter((r) => r.ok).length} of 3 answered${others.map((w) => w.ok ? "" : ` (${w.error})`).join("")}, ${first - before} lookups`
+  }
+  const abort = new AbortController()
+  setTimeout(() => abort.abort(), 150)
+  const [aborted, other] = await Promise.all([ask("key=b:600", abort.signal), after(100).then(() => ask("key=b:600&after=1"))])
+  const second = await looked()
+  const untouched = {
+    name: "keepAnswers: a request is answered when another asking at once is aborted",
+    ok: aborted.error === "aborted" && other.ok,
+    detail: `other ${other.ok ? `answered in ${other.ms} ms` : `failed: ${other.error}`}, ${second - first} lookups`
+  }
+  const warm = await ask("key=c:50")
+  const later = await ask("key=c:50&after=1")
+  const third = await looked()
+  const reused = {
+    name: "keepAnswers: a later request reads a finished answer without a lookup, and fetches afterwards",
+    ok: warm.ok && later.ok && third - second === 1,
+    detail: `${[warm, later].filter((r) => r.ok).length} of 2 answered${later.ok ? "" : ` (${later.error})`}, ${third - second} lookup`
+  }
+  return [atOnce, untouched, reused]
+}
+
 const exitCode = await waitUntilUp(Date.now() + 30_000)
   .then(() => fetch(`http://127.0.0.1:${port}/run`))
   .then((response) => response.text())
-  .then((body) => {
-    const results = body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string })
+  .then(async (body) => {
+    const results = [
+      ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
+      ...(await crossRequest())
+    ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
     console.log(`\n${results.length - failed} of ${results.length} workerd cases passed (workerd ${COMPATIBILITY_DATE}, ${COMPATIBILITY_FLAGS.join(", ")})`)

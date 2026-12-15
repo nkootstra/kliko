@@ -1,8 +1,7 @@
 /**
  * `Upstream.keepAnswers`: an answer is asked once and kept for a moment, by
  * value of its key; a failure is never kept; the keeping is bounded in time
- * and size; and callers waiting on one request at once keep it when one of
- * them stops.
+ * and size; and a request still in flight is never joined.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Data from "effect/Data"
@@ -93,7 +92,7 @@ describe("Upstream.keepAnswers", () => {
       assert.deepStrictEqual(yield* asked, ["", "A", ""])
     }))
 
-  it.effect("two callers at once share one request, and the second keeps it when the first stops", () =>
+  it.effect("never joins a request in flight: two callers at once each ask, and one stopping never touches the other", () =>
     Effect.gen(function*() {
       const { lookup, asked } = yield* counted({ delay: Duration.seconds(1) })
       const kept = yield* Upstream.keepAnswers(lookup, { capacity: 8 })
@@ -104,6 +103,9 @@ describe("Upstream.keepAnswers", () => {
       yield* Fiber.interrupt(first)
       yield* TestClock.adjust("2 seconds")
       assert.strictEqual(yield* Fiber.join(second), "answer ")
-      assert.deepStrictEqual(yield* asked, [""])
+      assert.deepStrictEqual(yield* asked, ["", ""])
+      // The second's finished answer is kept: the next caller reads it.
+      assert.strictEqual(yield* kept.get(bare()), "answer ")
+      assert.strictEqual((yield* asked).length, 2)
     }))
 })

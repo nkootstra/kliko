@@ -235,9 +235,48 @@ const sealed: ReadonlyArray<Effect.Effect<Result>> = [
 
 const run = Effect.all([...platforms, ...pdok, ...faults, ...sealed], { concurrency: 1 })
 
+const slowText = (ms: number) =>
+  Effect.flatMap(HttpClient.get(`${FAULT}/slow?ms=${ms}`), (r) => Upstream.readText("fault", r)).pipe(
+    Effect.mapError((error) => error._tag),
+    Effect.provide(fetchLayer)
+  )
+
+/** Lookups that really ran in `kept`. */
+let looked = 0
+
+/**
+ * One `Upstream.keepAnswers` per isolate, as an SDK's layer holds one: its lookup (a slow fetch, `key` is
+ * `name:ms`) runs once and is shared by every request that asks for the same key while it is in flight.
+ */
+const kept = Effect.runSync(
+  Upstream.keepAnswers(
+    (key: string) => Effect.andThen(Effect.sync(() => looked++), slowText(Number(key.split(":")[1] ?? "600"))),
+    { capacity: 8 }
+  )
+)
+
+/**
+ * One request's question: the kept answer, then (with `after`) a fetch of its own, as a calendar that goes on
+ * to ask upstream would. Answers only timings and outcomes.
+ */
+const askKept = (url: URL) => {
+  const started = Date.now()
+  const question = Effect.gen(function*() {
+    const value = yield* kept.get(url.searchParams.get("key") ?? "k:600")
+    const after = url.searchParams.get("after") === "1" ? yield* slowText(10) : ""
+    return { value, after, ms: Date.now() - started }
+  })
+  return Effect.runPromise(question.pipe(Effect.timeout(Duration.seconds(5)), Effect.result)).then((r) =>
+    new Response(JSON.stringify(r._tag === "Success" ? { ok: true, ...r.success } : { ok: false, error: typeof r.failure === "string" ? r.failure : r.failure._tag }))
+  )
+}
+
 export default {
   fetch(request: Request): Promise<Response> {
-    return new URL(request.url).pathname === "/run"
+    const url = new URL(request.url)
+    if (url.pathname === "/kept/ask") return askKept(url)
+    if (url.pathname === "/kept/stats") return Promise.resolve(new Response(JSON.stringify({ looked })))
+    return url.pathname === "/run"
       ? Effect.runPromise(run).then((results) => new Response(results.map((r) => JSON.stringify(r)).join("\n")))
       : Promise.resolve(new Response("not found", { status: 404 }))
   }
