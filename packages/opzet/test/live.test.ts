@@ -28,7 +28,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
-import { aloneBeforeStart, deploymentsFor, windowOf } from "./liveStart.ts"
+import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, windowOf } from "./liveStart.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 
 const http = FetchHttpClient.layer
@@ -146,11 +146,15 @@ const classify = (
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // An unmapped stream is never proof of a collection either.
-    const regular = Arr.filter(pickups, (p) =>
-      !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
-    // The last regular pickup listed: how far the calendar reaches (a date, never an address).
-    last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
+    const regularOf = (days: typeof pickups) =>
+      Arr.filter(days, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
+    const regular = regularOf(pickups)
+    // In a handover's last fortnight the judgement reads on across the switch (see `judgedThrough`).
+    const through = judgedThrough(window, today)
+    const judged = through > to ? regularOf(yield* calendar.pickups(at, { from, to: through })) : regular
+    if (judged.length === 0) return "noSchedule" satisfies Outcome
+    // The last regular pickup listed here: how far the calendar reaches (a date, never an address).
+    if (regular.length > 0) last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // Homes with a regular pickup still this year: a collector that takes over only next year has none.
     if (Arr.some(regular, (p) => p.date.slice(0, 4) === today.slice(0, 4))) thisYear.push(1)
     // Opzet's year calendars run about a week into the next year, so a pickup in early January
@@ -159,7 +163,7 @@ const classify = (
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const reach = CoreTesting.reach(today, window)
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return (Arr.some(judged, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
@@ -230,6 +234,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const samples = yield* LiveSample.samplesWanted
       // A deployment that starts here later, after another deployment, is asked alone until its first day.
       const today = yield* PlainDate.today()
+      // Past its last day here the municipality is routed elsewhere: due, not sampled.
+      const over = handedOver(windowOf(deployment, municipality), today)
+      if (Option.isSome(over)) {
+        return assert.fail(
+          `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
+            "in Deployment.ts and run bun run coverage (see .github/live-check.md)"
+        )
+      }
       const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
       // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
       const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
