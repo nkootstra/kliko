@@ -7,10 +7,17 @@
  * ROVA puts it in a municipality listed under `served`. A municipality is
  * listed there only after the live test proved it (see `VERIFICATION.md`).
  *
- * `upcoming` holds municipalities announced to move to ROVA. They are not
- * routed to ROVA and not counted; the nightly live check samples each one
- * once its date has passed and fails with "due", so it is verified and added
- * (and, for Arnhem, taken off its current collector) instead of forgotten.
+ * `starts` dates a served municipality ROVA takes over (see `Collector.Start`
+ * in the core): ROVA answers for its addresses already, but none of its days
+ * before `firstDay` are shown, and answers before then name the collector
+ * outside Kliko that collects until then (`previous`). When a collector in
+ * Kliko serves the municipality until then, it hands it over the day before
+ * and `previous` is left out.
+ *
+ * `upcoming` holds municipalities announced to move to ROVA that ROVA cannot
+ * answer for yet. They are not routed to ROVA and not counted; the nightly
+ * live check fails with "due" once ROVA lists one or its date has passed, so
+ * it is verified and moved to `served` and `starts` instead of forgotten.
  *
  * Decoded with {@link Registry} when this module loads, so a typo fails at
  * startup and in the tests, never per request.
@@ -26,6 +33,22 @@ export const RovaMunicipality = Schema.Struct({
   municipality: Municipality.Municipality
 })
 export interface RovaMunicipality extends Schema.Schema.Type<typeof RovaMunicipality> {}
+
+/**
+ * A served municipality ROVA takes over on a known date: none of its days
+ * before `firstDay` are shown.
+ */
+export const Start = Schema.Struct({
+  municipality: Municipality.Municipality,
+  /** The first day ROVA collects there. */
+  firstDay: PlainDate.PlainDate,
+  /** Who collects until then, when no collector in Kliko does, and where residents find its calendar. */
+  previous: Schema.optionalKey(Schema.Struct({
+    collector: Schema.NonEmptyString,
+    website: HttpsUrl
+  }))
+})
+export interface Start extends Schema.Schema.Type<typeof Start> {}
 
 /** A municipality announced to move to ROVA. */
 export const Upcoming = Schema.Struct({
@@ -51,6 +74,8 @@ export const Registry = Schema.Struct({
   verifiedAt: PlainDate.PlainDate,
   served: Schema.NonEmptyArray(RovaMunicipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /** Served municipalities ROVA takes over on a known date. */
+  starts: Schema.Array(Start),
   upcoming: Schema.Array(Upcoming),
   /** Public pages that list ROVA's municipalities. */
   sources: Schema.NonEmptyArray(HttpsUrl)
@@ -101,6 +126,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
         "The municipality collects household waste itself; ROVA collects only glass and chemical waste there and runs the GRIP-wagen. Kliko answers for Kampen through MijnAfvalwijzer."
     }
   ],
+  starts: [],
   upcoming: [
     {
       municipality: m("0327", "Leusden"),
