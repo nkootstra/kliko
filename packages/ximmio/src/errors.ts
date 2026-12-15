@@ -6,7 +6,9 @@
  * `@kliko/core`. Address and input errors come from `@kliko/core` directly.
  */
 import { Upstream } from "@kliko/core"
+import type * as Duration from "effect/Duration"
 import * as Match from "effect/Match"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
 export const { issueOf, TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
@@ -43,6 +45,27 @@ export const isTransient = (error: UpstreamError): boolean =>
     TransportError: Upstream.isTransient,
     UpstreamHttpError: Upstream.isTransient,
     UpstreamDecodeError: Upstream.isTransient,
+    UpstreamRejected: () => false
+  })
+
+/** How long upstream asked to wait (`Upstream.retryAfter`); a `status: false` reply asks nothing. */
+export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duration> =>
+  Match.valueTags(error, {
+    TransportError: Upstream.retryAfter,
+    UpstreamHttpError: Upstream.retryAfter,
+    UpstreamDecodeError: Upstream.retryAfter,
+    UpstreamRejected: () => Option.none()
+  })
+
+/**
+ * Whether to retry now (`Upstream.isRetryable`): transient, and upstream did not
+ * ask to wait longer than a request can take. A `status: false` reply never is.
+ */
+export const isRetryable = (error: UpstreamError): boolean =>
+  Match.valueTags(error, {
+    TransportError: Upstream.isRetryable,
+    UpstreamHttpError: Upstream.isRetryable,
+    UpstreamDecodeError: Upstream.isRetryable,
     UpstreamRejected: () => false
   })
 

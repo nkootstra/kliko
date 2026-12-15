@@ -1,11 +1,17 @@
 /**
  * The retry policy for upstream calls.
  *
- * Only transient failures are retried (`isTransient`): network errors,
- * timeouts, HTTP 5xx, 408 and 429. A `status: false` reply, a decode error, a
+ * Only failures that may pass are retried, and only when Ximmio did not ask
+ * for a longer wait than a request can take (`isRetryable`): network errors,
+ * timeouts, HTTP 5xx, 408 and 429, with a `Retry-After` of at most
+ * `Upstream.MAX_RETRY_AFTER`. A longer `Retry-After` fails at once with its
+ * transient error: Ximmio's hosts serve many tenants, and asking again sooner
+ * than they asked does not help. A `status: false` reply, a decode error, a
  * 4xx or an unknown address is an answer, and asking again gets the same
- * answer. Unlike `Upstream.defaultPolicy` from `@kliko/core`, Ximmio's default
- * does not stretch a delay for `Retry-After`.
+ * answer.
+ *
+ * The default is `Upstream.makePolicy` from `@kliko/core`: never shorter than
+ * the `Retry-After` Ximmio sent.
  *
  * The policy is a `Context.Reference` with a real default. It is read when the
  * `Ximmio` layer is built, so replace it under that layer:
@@ -15,20 +21,17 @@
  * ```
  */
 import { Upstream } from "@kliko/core"
-import * as Schedule from "effect/Schedule"
-import type { UpstreamError } from "./errors.ts"
+import { retryAfter, type UpstreamError } from "./errors.ts"
 
 export type Policy = Upstream.Policy<UpstreamError>
 
 /**
  * Exponential backoff from 250 ms (×2), jittered to 80–120 %, at most three
- * retries: about 0.25 s, 0.5 s and 1 s. Short on purpose; a Worker request
+ * retries: about 0.25 s, 0.5 s and 1 s, each stretched to the `Retry-After`
+ * Ximmio sent (at most 3 s, see above). Short on purpose; a Worker request
  * should not hang on a slow upstream.
  */
-export const defaultPolicy: Policy = Schedule.exponential("250 millis").pipe(
-  Schedule.jittered,
-  Schedule.upTo({ times: 3 })
-)
+export const defaultPolicy: Policy = Upstream.makePolicy(retryAfter)
 
 /** Never retry. */
 export const noRetries: Policy = Upstream.noRetries

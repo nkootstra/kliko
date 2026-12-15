@@ -16,7 +16,9 @@ export {
 export * as XimmioConfig from "./Config.ts"
 export {
   describeMessageCode,
+  isRetryable,
   isTransient,
+  retryAfter,
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,
