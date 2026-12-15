@@ -34,7 +34,8 @@ const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0826", "Afvalinfolijn"],
   ["0606", "Irado"],
   ["1992", "Reinis"],
-  ["0715", "Afvalhulp"]
+  ["0715", "Afvalhulp"],
+  ["0654", "iCalendar"]
   // BurgerPortaal is paused (packages/burgerportaal/src/Registry.ts): it serves nothing, so it has no row here.
 ]
 

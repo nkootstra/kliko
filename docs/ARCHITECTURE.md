@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin · icalendar"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
@@ -20,7 +20,7 @@ graph TD
 ```
 
 - **Core** knows no provider. Its only dependency is `effect`.
-- **SDKs** never depend on each other. DeAfvalApp, MijnAfvalwijzer (for Rotterdam) and Afvalhulp need an `AddressRegister`, which the Worker provides from PDOK.
+- **SDKs** never depend on each other. DeAfvalApp, MijnAfvalwijzer (for Rotterdam), Afvalhulp and iCalendar need an `AddressRegister`, which the Worker provides from PDOK. iCalendar owns `Ics`, the iCalendar reader, and exports it for any provider that reads `.ics` files.
 - **The Worker** is the only place that names every provider (`apps/mcp/src/Collectors.ts`).
 
 ## Layers
@@ -119,6 +119,7 @@ graph LR
 | PDOK | The postcode only, as a `Redacted` URL parameter. The house number, letter and addition are matched locally. |
 | The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it, except on a dated switch: the next collector hears of it when a question reaches its first day or later. A collector that starts later with no collector before it in Kliko hears of addresses there before its first day. |
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
+| iCalendar's collectors (Borsele) | The number and letter with the postcode, in the URL of the municipality's own result page and calendar file; PDOK (postcode only) first. Never an addition. |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. One info line per tool call (`apps/mcp/src/CallLog.ts`): the tool's name (a call to a tool the server lacks never reaches the middleware, so it gets no line; `toolName` still logs any name it does not know as "unknown"), owner or guest, how it ended (answered, a tool error, failed with its JSON-RPC code, interrupted), its milliseconds and each cache lookup as collector, kind and outcome (`CallEvents`). Never the arguments, the guest's IP, a cache key or an error's message. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK turns them off too, and sends no `traceparent`, though its postcode is a `Redacted` URL parameter. |
 | Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
@@ -146,6 +147,7 @@ Each collector checks addresses its own way:
 | Reinis | The address form's server action is the check, in a session of its own: Reinis's "not found" and "out of region" codes mean not found. Reinis sometimes answers a bare number with one of its units, so the address it chose (its `scoop_address` cookie) must match the postcode, number and addition asked for; otherwise not found. Street and town are Reinis's. |
 | Omrin | The address lookup the calendar form's script calls is the check: `204` means not found. A unit matches only Omrin's own spelling of its letter and addition; a unit never answers for its bare number. A calendar runs the form in a session of its own, and the result page's PDF links must echo the address sent. |
 | DeAfvalApp | Upstream answers an unknown address with an empty body. The SDK checks the exact unit against the `AddressRegister` (PDOK, postcode only). A unit with no days while its bare number has days is "not found". |
+| iCalendar (Borsele) | The calendar file answers an unknown address, letter or year with an empty calendar, so it proves nothing. The SDK checks the exact unit against the `AddressRegister`, then asks the municipality's result page: a 200 with a file link per published year, or a redirect for an unknown address. An addition is "not found" without asking. A file is read only for a year the page links, and every event must fall in that year. |
 
 `Collector.selectAddress` is the last guard, shared by every collector:
 
@@ -153,7 +155,7 @@ Each collector checks addresses its own way:
 - A named letter or addition is never dropped: `1C` is never answered with `1`.
 - A bare number may be answered with its only unit, and the answer names that unit (the owner's decision).
 
-A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. DeAfvalApp needs it for every address, because DeAfvalApp cannot tell "unknown address" from "no pickups"; a collector with `unlisted` (MijnAfvalwijzer in Rotterdam, Afvalhulp in Terneuzen) asks it only for an address the collector does not list.
+A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. DeAfvalApp and iCalendar need it for every address, because their upstreams cannot tell "unknown address" from "no pickups" (iCalendar also asks the result page, which can, but names no street or town); a collector with `unlisted` (MijnAfvalwijzer in Rotterdam, Afvalhulp in Terneuzen) asks it only for an address the collector does not list.
 
 ## Upstream calls
 
@@ -223,7 +225,7 @@ graph LR
 `PutOut { from: EveningBefore | SameDay, instruction, earliest? }` comes only from what a collector publishes:
 
 - **Amsterdam** gives a rule per row.
-- **Rd4, DeAfvalApp, Afvalinfolijn and Irado** have rules recorded by hand in their registries (Irado per municipality: one registry entry each).
+- **Rd4, DeAfvalApp, Afvalinfolijn, Irado and iCalendar** have rules recorded by hand in their registries (Irado per municipality: one registry entry each; Borsele: `SameDay`, "uiterlijk om 07.30 uur", no earliest time).
 - **`earliest`** (`HH:MM`, Amsterdam time) is recorded only where the collector's text states one time for everyone. A registry test pins each `earliest` to that text.
 - **Without a rule,** a collection still counts as "out the evening before", as residents expect. `get_bins_to_put_out` says that the collector states no time (the owner's decision).
 - **`put_out_from` and `not_before_now`.** When an earliest time is known, the pickup carries `put_out_from`. Before that hour it also carries `not_before_now: true`, so the model says "from 22:00", not "now".
@@ -287,6 +289,7 @@ A watch on a municipality left out until it publishes (GAD, Maashorst, Landsmeer
 | GAD's 2027 calendar (Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren) | `packages/opzet/test/live.test.ts` | when a GAD home lists a regular pickup after January 2027 |
 | Landsmeer's 2027 calendar | `packages/afvalinfolijn/test/live.test.ts` | when GSD lists December 2027 for Landsmeer |
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
+| Goes's 2027 calendar files | `packages/icalendar/test/live.test.ts` | when Goes's result pages link 2027 |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
 | Amsterdam planned-runs table | live test | when it has rows |
@@ -310,7 +313,7 @@ Only the address sampling and the tolerance verdict are shared, because neither 
 
 - the PDOK draw: count the addresses in an area (a municipality, or a town or district through one more filter), then read one row at a random offset below PDOK's 10,000-row limit, two requests a draw;
 - `randomAddresses` (draws one after another; a failed or empty draw is drawn again, after a `FAILED_DRAW_PAUSE` (1 s) if it failed, up to `DRAWS_PER_SAMPLE` (2) draws per address asked for (one or two PDOK requests each), and a sample still short fails with `SampleShort`, counts only, so a test never passes on fewer homes than it asked for), `someAddress` (draws again up to three times), `samplesWanted` (`KLIKO_LIVE_SAMPLES`, 4 by default) and `report` (one JSON line per call to `KLIKO_LIVE_REPORT`);
-- `nextYearVerdict`, the tolerant rule (at most 1 in 30 homes without next year's calendar, MijnAfvalwijzer, DeAfvalApp and Opzet's RWM and Venray deployments; for Afvalhulp, at most 1 in 30 homes shown its page that is not a calendar page, `packages/mijnafvalhulp/test/allowance.ts`): a nightly sample of six would break it with a single home, so a sample under 30 that breaks it earns one recheck: `recheckSample` draws fresh addresses 30 at a time, up to 90, until it holds 30 homes with a calendar, and the verdict judges those alone, failing (`tooFew`) when it holds fewer. Every other assertion fails at once, on both samples. The first sample keeps the test's usual time limit and the recheck has its own (`recheckLimit`), so a hung lookup on a night without a recheck fails as soon as before;
+- `nextYearVerdict`, the tolerant rule (at most 1 in 30 homes without next year's calendar, MijnAfvalwijzer, DeAfvalApp, Opzet's RWM and Venray deployments and iCalendar; for Afvalhulp, at most 1 in 30 homes shown its page that is not a calendar page, `packages/mijnafvalhulp/test/allowance.ts`): a nightly sample of six would break it with a single home, so a sample under 30 that breaks it earns one recheck: `recheckSample` draws fresh addresses 30 at a time, up to 90, until it holds 30 homes with a calendar, and the verdict judges those alone, failing (`tooFew`) when it holds fewer. Every other assertion fails at once, on both samples. The first sample keeps the test's usual time limit and the recheck has its own (`recheckLimit`), so a hung lookup on a night without a recheck fails as soon as before;
 - privacy: an address is returned, never logged, and a failed draw carries only the upstream error's tag.
 
 A served entry whose first day is still ahead is checked through the real stack when no other collector of the platform serves the municipality: the `Calendar` resolves its addresses at the starting collector, and days are compared from `Testing.firstAsked(window, today)`. When another collector of the platform serves it until then, the real stack resolves there ("elsewhere"), so the entry is checked against its collector alone (with its start, as the `Calendar` answers a start with no collector before it); its report line carries `preview: true`, and that run checks the new collector's data, not the routing, which the `Calendar`'s own tests cover.
@@ -326,7 +329,7 @@ The nightly workflow publishes pass or fail per municipality. On failure it open
 The unit and live tests run under Bun; production runs under workerd. Two checks cover the difference:
 
 - **`bun run test:workerd`** (CI, every push; no network). It runs `turbo run build` first, since the harness imports the packages' `dist` (cached, so free when nothing changed). `scripts/workerd-check.ts` bundles `apps/mcp/test/workerd/harness.ts` and starts it in workerd with the Worker's compatibility date and flags. workerd's `globalOutbound` sends every request the harness makes to `fixtures.ts`, which answers provider hosts with each SDK's own in-memory upstream (`Testing.respond`, postcode 0000ZZ) and serves misbehaving bodies on a fake host. It checks, in workerd:
-  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's and Afvalhulp's session cookies and redirects, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, Reinis's server action, session cookies and JSON calendar, Omrin's form session (cookie, tokens and redirect), and Amsterdam with and without a key;
+  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's and Afvalhulp's session cookies and redirects, Borsele's result page and calendar files, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, Reinis's server action, session cookies and JSON calendar, Omrin's form session (cookie, tokens and redirect), and Amsterdam with and without a key;
   - PDOK's locator and address register;
   - the shared safeguards: a body past the cap fails and its download stops, a body that breaks off is a `TransportError`, UTF-8 split across chunks decodes, a redirect is not followed, a stalled body yields to a timeout, `Retry-After` reaches the SDK;
   - the sealed cache's WebCrypto round trip, and a failing encrypt staying in the error channel.

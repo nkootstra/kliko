@@ -16,6 +16,7 @@ import * as Amsterdam from "../../../packages/amsterdam/src/operations/findAddre
 import * as Burgerportaal from "../../../packages/burgerportaal/src/operations/findAddresses.ts"
 import * as Circulus from "../../../packages/circulus/src/operations/findAddresses.ts"
 import * as DeAfvalApp from "../../../packages/deafvalapp/src/operations/findAddresses.ts"
+import * as ICalendar from "../../../packages/icalendar/src/operations/findAddresses.ts"
 import * as Irado from "../../../packages/irado/src/operations/findAddresses.ts"
 import * as Omrin from "../../../packages/omrin/src/operations/findAddresses.ts"
 import * as Rd4 from "../../../packages/rd4/src/operations/findAddresses.ts"
@@ -79,6 +80,15 @@ const sdks: ReadonlyArray<Sdk> = [
     Burgerportaal.idOf,
     "not a BurgerPortaal address id",
     (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2), addition: at(p, 3) })
+  ),
+  text(
+    "icalendar",
+    /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?)$/,
+    ["postCode", "houseNumber", "houseLetter"],
+    ICalendar.keyFromId,
+    ICalendar.idOf,
+    "not an iCalendar address id",
+    (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2) })
   ),
   text(
     "circulus",
@@ -214,7 +224,7 @@ describe("address ids", () => {
   it.effect("each SDK refuses another SDK's malformed id with its own message", () =>
     Effect.gen(function*() {
       const refusals = yield* Effect.forEach(
-        [Amsterdam.keyFromId, Burgerportaal.keyFromId, Circulus.keyFromId, DeAfvalApp.keyFromId, Irado.keyFromId, Omrin.keyFromId, Rd4.keyFromId, Reinis.keyFromId, Rova.keyFromId],
+        [Amsterdam.keyFromId, Burgerportaal.keyFromId, ICalendar.keyFromId, Circulus.keyFromId, DeAfvalApp.keyFromId, Irado.keyFromId, Omrin.keyFromId, Rd4.keyFromId, Reinis.keyFromId, Rova.keyFromId],
         (keyFromId: (id: string) => Effect.Effect<unknown, InvalidParameters>) => Effect.flip(keyFromId("0000zz:0:"))
       )
       assert.deepStrictEqual(

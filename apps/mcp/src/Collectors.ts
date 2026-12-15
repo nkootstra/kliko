@@ -10,6 +10,7 @@ import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
 import { Collector } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
+import * as ICalendar from "@kliko/icalendar"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
@@ -43,6 +44,7 @@ type Sdks =
   | Burgerportaal.Burgerportaal
   | Omrin.Omrin
   | MijnAfvalhulp.MijnAfvalhulp
+  | ICalendar.ICalendar
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -74,7 +76,8 @@ export const enabled = (
       Effect.map(Reinis.collectors, tagged("reinis")),
       Effect.map(Burgerportaal.collectors, tagged("burgerportaal")),
       Effect.map(Omrin.collectors, tagged("omrin")),
-      Effect.map(MijnAfvalhulp.collectors, tagged("mijnafvalhulp"))
+      Effect.map(MijnAfvalhulp.collectors, tagged("mijnafvalhulp")),
+      Effect.map(ICalendar.collectors, tagged("icalendar"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -93,7 +96,8 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * addresses only, so both SDKs check an address against PDOK's address
  * register, asked by postcode alone; so does Afvalhulp, only for an address
  * it does not list, to tell a real one (not listed) from one that does not
- * exist. BurgerPortaal is paused in code
+ * exist, and iCalendar for every address, since a municipality's calendar
+ * file can't tell a real address from a made-up one either. BurgerPortaal is paused in code
  * (`Registry.paused` in `@kliko/burgerportaal`): it yields no collector, key or
  * not. Unpaused, it needs an API key (`BURGERPORTAAL_API_KEY`); without one its
  * collectors are withdrawn, so its municipalities are answered as not covered.
@@ -112,7 +116,8 @@ export const sdks: Layer.Layer<
   | Reinis.Reinis
   | Burgerportaal.Burgerportaal
   | Omrin.Omrin
-  | MijnAfvalhulp.MijnAfvalhulp,
+  | MijnAfvalhulp.MijnAfvalhulp
+  | ICalendar.ICalendar,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -129,5 +134,6 @@ export const sdks: Layer.Layer<
   Reinis.Reinis.layer,
   Burgerportaal.Burgerportaal.layer,
   Omrin.Omrin.layer,
-  MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()))
+  MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()))
 )

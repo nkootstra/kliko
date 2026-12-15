@@ -29,6 +29,7 @@
         "@kliko/circulus": "workspace:*",
         "@kliko/core": "workspace:*",
         "@kliko/deafvalapp": "workspace:*",
+        "@kliko/icalendar": "workspace:*",
         "@kliko/irado": "workspace:*",
         "@kliko/mijnafvalhulp": "workspace:*",
         "@kliko/mijnafvalwijzer": "workspace:*",
@@ -128,6 +129,22 @@
     },
     "packages/deafvalapp": {
       "name": "@kliko/deafvalapp",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/icalendar": {
+      "name": "@kliko/icalendar",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
@@ -431,6 +448,8 @@
     "@kliko/core": ["@kliko/core@workspace:packages/core"],
 
     "@kliko/deafvalapp": ["@kliko/deafvalapp@workspace:packages/deafvalapp"],
+
+    "@kliko/icalendar": ["@kliko/icalendar@workspace:packages/icalendar"],
 
     "@kliko/irado": ["@kliko/irado@workspace:packages/irado"],
 

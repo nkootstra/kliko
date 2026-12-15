@@ -13,6 +13,7 @@ import { DeAfvalApp, Testing as DeAfvalAppTesting } from "@kliko/deafvalapp"
 import { Afvalinfolijn, Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import { Irado, Testing as IradoTesting } from "@kliko/irado"
 import { Burgerportaal, Registry as BurgerportaalRegistry, Testing as BurgerportaalTesting } from "@kliko/burgerportaal"
+import { ICalendar, Testing as ICalendarTesting } from "@kliko/icalendar"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
@@ -294,6 +295,16 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
 ]
 
 /**
+ * The in-memory Borsele calendar site: a home at `0040ZZ 1` with 2026 and
+ * 2027 published. `0040ZZ` holds Teststraat, Testdorp in the national
+ * register, which the SDK checks every address against.
+ */
+export const icalendarSite: ICalendarTesting.FakeSite = {
+  homes: { "0040ZZ/1": ICalendarTesting.published(2026, 2027) },
+  register: { "0040ZZ": Testing.testAddresses }
+}
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -310,7 +321,8 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
  * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
- * Kliko, until then).
+ * Kliko, until then),
+ * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (left out).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -340,6 +352,8 @@ export const register = {
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
   "0070ZZ": [Municipality.make("0356", "Nieuwegein")],
   "0071ZZ": [Municipality.make("0321", "Houten")],
+  "0040ZZ": [Municipality.make("0654", "Borsele")],
+  "0041ZZ": [Municipality.make("0664", "Goes")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -347,7 +361,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin and Afvalhulp,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp and Borsele's site,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
@@ -379,7 +393,8 @@ export const calendarWith = (options: {
         Reinis.layerTest(reinisHomes),
         Burgerportaal.layerTest(burgerportaalHomes),
         Omrin.layerTest(),
-        MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly)
+        MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
+        ICalendar.layerTest(icalendarSite)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

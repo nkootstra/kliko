@@ -1,0 +1,174 @@
+/**
+ * The municipalities Kliko answers for from a calendar file (iCalendar,
+ * `.ics`) the municipality itself publishes per address and year, and the
+ * candidates it leaves out, each with the reason.
+ *
+ * One entry per municipality, declarative: where its calendar site is
+ * (`source`), how its waste names map onto Kliko's types (`labels`, see
+ * `schemas/PickupType.ts`), its own put-out rules per name, quoted as
+ * published (`putOut`), and the credit shown with every answer. An entry
+ * whose `source` is null only says why Kliko leaves the municipality out; it
+ * is never asked about an address.
+ *
+ * `source` is a Sitebox calendar site (CARE Internet Services' CMS, which
+ * Borsele runs at `afvalkalender.borsele.nl`): a result page per address
+ * (`pagePath`) that links one calendar file per published year (`icsPath`).
+ * The page is what says the address is known and which years are
+ * published; the file never does (see `operations/findAddresses.ts`). In the
+ * paths, `{postcode}` is `0000ZZ`, `{house}` the number and letter (`12A`),
+ * `{year}` four digits.
+ *
+ * A municipality is listed under `served` only after the live test proved it
+ * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
+ * loads, so a typo fails at startup and in the tests, never per request.
+ */
+import { Municipality, PlainDate, PutOut } from "@kliko/core"
+import * as Schema from "effect/Schema"
+import { Rule } from "./schemas/PickupType.ts"
+
+const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expected: "an https URL" }))
+const HttpsOrigin = Schema.String.check(Schema.isPattern(/^https:\/\/[a-z0-9.-]+$/, { expected: "an https origin, no path" }))
+const PagePath = Schema.String.check(
+  Schema.isPattern(/^\/(?=.*\{postcode\})(?=.*\{house\})[A-Za-z0-9/{}._-]*$/, { expected: "a path with {postcode} and {house}" })
+)
+const IcsPath = Schema.String.check(
+  Schema.isPattern(/^\/(?=.*\{postcode\})(?=.*\{house\})(?=.*\{year\})[A-Za-z0-9/{}._-]*\.ics$/, {
+    expected: "a .ics path with {postcode}, {house} and {year}"
+  })
+)
+
+/** A Sitebox calendar site: a result page per address that links a calendar file per published year. */
+export const Sitebox = Schema.Struct({
+  platform: Schema.Literal("Sitebox"),
+  /** The only host asked. Never taken from a caller or a response. */
+  host: HttpsOrigin,
+  pagePath: PagePath,
+  icsPath: IcsPath,
+  /**
+   * The redirect that alone means "this address is unknown": its `Location`, read against `host`,
+   * must stay on `host`, have this pathname (`{page}`: the address's own page path) and carry
+   * `param=value`. Any other redirect (maintenance, a login) is an upstream error, never "not found".
+   */
+  unknown: Schema.Struct({
+    pathname: Schema.NonEmptyString,
+    param: Schema.NonEmptyString,
+    value: Schema.NonEmptyString
+  })
+})
+export interface Sitebox extends Schema.Schema.Type<typeof Sitebox> {}
+
+export const Entry = Schema.Struct({
+  /** The collector id: part of every cache key, so never change it. */
+  id: Schema.Literals(["borsele", "goes", "edamvolendam"]),
+  name: Schema.NonEmptyString,
+  /** Where residents find the calendar themselves. */
+  website: HttpsUrl,
+  /** The day the served list was last proven against the live site. */
+  verifiedAt: PlainDate.PlainDate,
+  /** Empty for an entry that only says why a municipality is left out. */
+  served: Schema.Array(Municipality.Municipality),
+  excluded: Schema.Array(Municipality.Exclusion),
+  /** Shown with every answer: where the calendar comes from, as the municipality's proclaimer asks. */
+  attribution: Schema.NonEmptyString,
+  /** Null for an entry that serves nothing. */
+  source: Schema.NullOr(Sitebox),
+  /** What each name (an event's `SUMMARY`, lowercase) means. */
+  labels: Schema.Record(Schema.String, Rule),
+  /** The municipality's own put-out rule per name (lowercase), where it publishes one. */
+  putOut: Schema.Record(Schema.String, PutOut),
+  /** Public pages for the municipality, the streams, the put-out rules and the terms. */
+  sources: Schema.NonEmptyArray(HttpsUrl)
+})
+export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+
+export const Registry = Schema.NonEmptyArray(Entry)
+export type Registry = typeof Registry.Type
+
+const m = (code: string, name: string) => ({ code, name })
+
+export const VERIFIED = "2026-12-14"
+
+const credit = (municipality: string, host: string) =>
+  `Calendar from the Gemeente ${municipality} (${host}), read by Kliko. ` +
+  `Kliko is not affiliated with the Gemeente ${municipality}.`
+
+/**
+ * Borsele's put-out rule, for every container (borsele.nl/huisvuilcontainers-algemeen, 2026-12-14):
+ * out on the collection day, by 07.30. It states no earliest time.
+ */
+const BORSELE = "Zet uw container altijd uiterlijk om 07.30 uur buiten!"
+const sameDay = (instruction: string) => ({ from: "SameDay" as const, instruction })
+
+const raw = [
+  {
+    id: "borsele",
+    name: "Gemeente Borsele",
+    website: "https://afvalkalender.borsele.nl",
+    verifiedAt: VERIFIED,
+    served: [m("0654", "Borsele")],
+    excluded: [],
+    attribution: credit("Borsele", "afvalkalender.borsele.nl"),
+    source: {
+      platform: "Sitebox",
+      host: "https://afvalkalender.borsele.nl",
+      pagePath: "/afval/afvalkalender/{postcode}/{house}",
+      icsPath: "/afval/afvalkalender/{year}/{postcode}-{house}.ics",
+      // Observed 2026-12-14: `Location: /afval/afvalkalender/0000ZZ/1?module=GemeenteGarbage&command=Default`.
+      unknown: { pathname: "{page}", param: "command", value: "Default" }
+    },
+    labels: {
+      // The result page: "Groene Container", "GFT-afval".
+      "groene container": "GREEN",
+      // The result page: "Grijze container", "Restafval".
+      "grijze container": "GREY",
+      // The result page: "Papierinzameling" (a grey container with a blue lid, or a blue one).
+      "papierinzameling": "PAPER"
+    },
+    putOut: {
+      "groene container": sameDay(BORSELE),
+      "grijze container": sameDay(BORSELE),
+      "papierinzameling": sameDay(BORSELE)
+    },
+    sources: [
+      "https://afvalkalender.borsele.nl",
+      "https://www.borsele.nl/huisvuilcontainers-algemeen",
+      "https://www.borsele.nl/cookies-en-proclaimer"
+    ]
+  },
+  {
+    id: "goes",
+    name: "Gemeente Goes",
+    website: "https://afvalkalender.goes.nl",
+    verifiedAt: VERIFIED,
+    served: [],
+    excluded: [{
+      municipality: m("0664", "Goes"),
+      reason: "Goes's 2027 calendar was published on 14 December 2026; its site awaits proof. See https://afvalkalender.goes.nl."
+    }],
+    attribution: credit("Goes", "afvalkalender.goes.nl"),
+    source: null,
+    labels: {},
+    putOut: {},
+    sources: ["https://afvalkalender.goes.nl", "https://www.goes.nl/cookies-en-proclaimer"]
+  },
+  {
+    id: "edamvolendam",
+    name: "Gemeente Edam-Volendam",
+    website: "https://www.edam-volendam.nl/afvalkalender",
+    verifiedAt: VERIFIED,
+    served: [],
+    excluded: [{
+      municipality: m("0385", "Edam-Volendam"),
+      reason: "Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar " +
+        "appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender."
+    }],
+    attribution: credit("Edam-Volendam", "www.edam-volendam.nl"),
+    source: null,
+    labels: {},
+    putOut: {},
+    sources: ["https://www.edam-volendam.nl/afvalkalender", "https://www.edam-volendam.nl/afvalkalender-0"]
+  }
+]
+
+/** Every entry, decoded: a typo fails when the module loads. */
+export const entries: Registry = Schema.decodeUnknownSync(Registry)(raw)

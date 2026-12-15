@@ -914,6 +914,30 @@ describe("MCP server", () => {
       assert.include(text(landsmeer), "Gemeente Landsmeer collects in Landsmeer, but Kliko does not answer for it")
     }).pipe(Effect.scoped))
 
+  it.effect("answers for a Borsele home from the municipality's own calendar file, credits the Gemeente Borsele, and never says 'tonight' for its same-day rule", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z") // Sunday 19:00 in Borsele; the green container goes Monday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0040ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.collector, found.street, found.city], ["Gemeente Borsele", "Teststraat", "Testdorp"])
+      assert.include(found.source ?? "", "Gemeente Borsele")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<unknown>
+        put_out_tomorrow: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight, [])
+      assert.deepStrictEqual(bins.put_out_tomorrow.map((p) => p.type), ["GREEN"])
+      assert.include(bins.put_out_tomorrow[0]?.put_out ?? "", "uiterlijk om 07.30 uur")
+      // An addition is never answered with the bare number's calendar; a number the register lacks is not found.
+      assert.isTrue((yield* call(client, "lookup_address", { ...address, addition: "2" })).isError)
+      assert.isTrue((yield* call(client, "lookup_address", { postcode: "0040ZZ", house_number: 9 })).isError)
+      const goes = yield* call(client, "get_next_pickup", { postcode: "0041ZZ", house_number: 1 })
+      assert.include(text(goes), "Kliko does not answer for it")
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")

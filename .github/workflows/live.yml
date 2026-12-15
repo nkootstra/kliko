@@ -13,7 +13,7 @@
 # (a personal address) is never set.
 #
 # Six homes per municipality. Where at most 1 in 30 homes may lack next year's
-# calendar (MijnAfvalwijzer, DeAfvalApp, Opzet's RWM), a sample that breaks it is rechecked in
+# calendar (MijnAfvalwijzer, DeAfvalApp, Opzet's RWM, iCalendar), a sample that breaks it is rechecked in
 # the same test at 30 fresh homes and judged on those; its counts get a "(recheck)" row.
 #
 # A failing run opens (or updates) one issue labelled `live-check`, for a person
@@ -64,7 +64,7 @@ jobs:
         # The weekly checks run on Mondays' run, or when asked for.
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project reinis --project burgerportaal --project omrin \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |
