@@ -104,6 +104,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     r(5, "0160", "Hardenberg"),
     r(6, "0244", "Hattem"),
     r(7, "0246", "Heerde"),
+    r(25, "0327", "Leusden"),
     r(10, "1773", "Olst-Wijhe"),
     r(11, "0175", "Ommen"),
     r(12, "1586", "Oost Gelre"),
@@ -126,15 +127,15 @@ export const registry: Registry = Schema.decodeSync(Registry)({
         "The municipality collects household waste itself; ROVA collects only glass and chemical waste there and runs the GRIP-wagen. Kliko answers for Kampen through MijnAfvalwijzer."
     }
   ],
-  starts: [],
-  upcoming: [
+  // Announced at https://www.leusden.nl/rova; until then Leusden's calendar is on Mijn Afvalwijzer (Remondis collects).
+  starts: [
     {
       municipality: m("0327", "Leusden"),
-      rovaId: 25,
-      from: "2027-01-01",
-      until: "Remondis",
-      source: "https://www.leusden.nl/rova"
-    },
+      firstDay: "2027-01-01",
+      previous: { collector: "Remondis", website: "https://www.leusden.nl/afval/afvalkalender-mijn-afvalwijzer" }
+    }
+  ],
+  upcoming: [
     {
       municipality: m("0310", "De Bilt"),
       rovaId: 26,

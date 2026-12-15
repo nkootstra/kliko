@@ -78,7 +78,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 227 municipalities through 84 collectors on 10 platforms (Ximmio: 11, Opzet: 28, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
+Kliko answers for 228 municipalities through 84 collectors on 10 platforms (Ximmio: 11, Opzet: 28, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -194,6 +194,7 @@ Kliko answers for 227 municipalities through 84 collectors on 10 platforms (Ximm
 | Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Lelystad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Leudal | [Gemeente Leudal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Leusden | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01; Remondis until then) | ROVA |
 | Lingewaard | [Gemeente Lingewaard](https://afvalwijzer.lingewaard.nl) | Opzet |
 | Lisse | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Lochem | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
@@ -347,7 +348,6 @@ Coming: announced moves to a collector Kliko serves, added once the new collecto
 | Municipality | From | Collector | Until then |
 | --- | --- | --- | --- |
 | De Bilt | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero |
-| Leusden | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | Remondis |
 | Arnhem | 2027-07-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero (served by Kliko through Opzet until then) |
 
 <!-- coverage:end -->
