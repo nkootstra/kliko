@@ -15,5 +15,6 @@ export const entries: ReadonlyArray<CoverageReport.Entry> = [{
   verifiedAt: registry.verifiedAt,
   served: Arr.map(registry.served, (s) => s.municipality),
   excluded: registry.excluded,
+  starts: registry.starts,
   upcoming: Arr.map(registry.upcoming, (u) => ({ municipality: u.municipality, from: u.from, until: u.until }))
 }]

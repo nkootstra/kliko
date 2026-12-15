@@ -65,7 +65,7 @@ export const toCollector = (entry: Registry, api: Interface): Collector.WasteCol
   return {
     id: entry.id,
     name: entry.name,
-    coverage: { served: Arr.map(entry.served, (s) => s.municipality), excluded: entry.excluded },
+    coverage: { served: Arr.map(entry.served, (s) => s.municipality), excluded: entry.excluded, starts: entry.starts },
     findAddresses: (query) =>
       api.findAddresses(query).pipe(
         Effect.catchTags(upstream),

@@ -8,6 +8,10 @@
  * Addresses are never written down or logged: only counts are, and ROVA's own
  * names for streams no rule covers.
  *
+ * A municipality ROVA takes over on a known date (`Registry.starts`) is
+ * sampled like any other, its days compared from the first day on, and the
+ * test fails with "due" from the day after that day, so the entry comes out.
+ *
  * An upcoming municipality (`Registry.upcoming`) is skipped until its date.
  * From then on it is sampled at ROVA and the test fails with "due", counts
  * attached, until it is verified and moved to `served`.
@@ -50,7 +54,8 @@ const stack = stackFor(Registry.registry)
 type Outcome =
   | "nextYear" // resolved at ROVA; regular pickups after January next year
   | "thisYearOnly" // resolved at ROVA; pickups, but none next calendar year
-  | "noSchedule" // resolved at ROVA; no regular bin pickups (shared containers)
+  | "noSchedule" // resolved at ROVA; ROVA lists no day at all (shared containers)
+  | "dropOffOnly" // resolved at ROVA; days, but none for a regular bin (a drop-off truck, an unmapped stream)
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
@@ -128,28 +133,34 @@ const gripAnswer = (at: Calendar.Located) =>
     return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
   }).pipe(Effect.orElseSucceed(() => "no answer"))
 
-const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>) =>
+const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== "rova") return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
+    // ROVA's window here: from its first day when it takes the municipality over later.
+    const window = CoreTesting.windowAt(calendar.collectors, at)
+    const from = CoreTesting.firstAsked(window, today)
     // A GRIP answer the SDK could not read is asked again raw, so the log says which answer it was.
-    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
+    const pickups = yield* calendar.pickups(at, { from, to }).pipe(
       Effect.catchTag("CollectorUnavailable", (error) =>
         error.detail.startsWith("grip:")
           ? Effect.flatMap(gripAnswer(at), (shape) => Effect.fail(new CollectorUnavailable({ ...error, detail: `${error.detail} (${shape})` })))
           : Effect.fail(error))
     )
-    // Every day ROVA publishes, and no other: compared with its raw API.
+    const published = yield* publishedDays(at, today, to)
+    // Days ROVA lists before its first day: never shown, only counted.
+    if (Arr.some(published, (d) => d < from)) early.push(1)
+    // Every day ROVA publishes from its first day, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(at, today, to), shown))
+    fidelity.push(CoreTesting.compareDays(Arr.filter(published, (d) => d >= from), shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only mapped bins count: a drop-off truck or an unknown stream is never proof of a collection.
     const regular = Arr.filter(pickups, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    if (regular.length === 0) return (published.length === 0 ? "noSchedule" : "dropOffOnly") satisfies Outcome
     // Next year counts as published only with a pickup after January.
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
@@ -173,14 +184,16 @@ const sample = (code: string, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
+    const early: Array<number> = []
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity)), { concurrency: 2 })
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
+      dropOffOnly: count(outcomes, "dropOffOnly"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -188,6 +201,8 @@ const sample = (code: string, samples: number) =>
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownPairs: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
+      daysBeforeStart: early.length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
     }
   })
@@ -252,6 +267,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
     }).pipe(Effect.provide(stack)), 180_000)
 })
 
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
+  it.live("dated starts: due once the first day has passed", () =>
+    Effect.gen(function*() {
+      const calendar = yield* Calendar.Calendar
+      const due = CoreTesting.startsDue(calendar.collectors, yield* PlainDate.today())
+      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+    }).pipe(Effect.provide(stack)), 30_000)
+})
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving to ROVA, due once their date passes", () => {
   it.live.each(Registry.registry.upcoming)("$municipality.name, from $from", (upcoming) =>
     Effect.gen(function*() {
@@ -260,7 +284,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
       assert.isDefined(upcoming.rovaId, `due since ${upcoming.from}: look up ROVA's number for it in /api/municipalities`)
       const candidate: Registry.Registry = {
         ...Registry.registry,
-        served: [{ rovaId: upcoming.rovaId ?? 0, municipality: upcoming.municipality }]
+        served: [{ rovaId: upcoming.rovaId ?? 0, municipality: upcoming.municipality }],
+        starts: [{ municipality: upcoming.municipality, firstDay: upcoming.from }]
       }
       const tally = yield* sample(upcoming.municipality.code, yield* LiveSample.samplesWanted).pipe(Effect.provide(stackFor(candidate)))
       report({ code: upcoming.municipality.code, due: upcoming.from, ...tally })
