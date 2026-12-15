@@ -200,7 +200,9 @@ export const defaultPolicy: Policy = makePolicy(retryAfter)
  * retried once at most, since the retry after it starts past the budget. A
  * host that never answers then costs two timeouts, not four, so the caller
  * hears "unavailable" (and is served a stale entry, if there is one) while
- * it is still waiting.
+ * it is still waiting. The budget is the configured timeout, so with a
+ * `<PREFIX>_REQUEST_TIMEOUT` shorter than the waits it covers (about 6 s, three
+ * `Retry-After` waits of 3 s), `Retry-After` and backoff retries are cut short too.
  */
 export const budgeted = <E>(policy: Policy<E>, timeout: Duration.Duration): Policy<E> =>
   // Strictly less: with no backoff, the second timeout comes exactly one timeout after the first.
