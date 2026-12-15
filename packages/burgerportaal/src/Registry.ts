@@ -118,7 +118,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     id: "bat",
     name: "BAT (Brabants Afval Team)",
     organisationId: "452048812597339353",
-    website: portal("bat")
+    // Oisterwijk's own page links BAT's calendar here, and BAT's app is `…burgerportaal.tilburg.prod`.
+    website: portal("tilburg")
   }),
   organisation({
     id: "gemeente-breda",

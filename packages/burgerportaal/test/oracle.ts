@@ -1,0 +1,258 @@
+/**
+ * The live tests' independent oracle: what 21south's own public portal
+ * (`21burgerportaal.mendixcloud.com/p/<slug>/landing/`) shows for an address.
+ * Test-only: never imported by `src`.
+ *
+ * The portal is a Mendix app with anonymous sessions. This module walks it the
+ * way its pages do: the organisation's landing page, the address form, the
+ * unit list when a number has several, the "Afvalkalender" group and
+ * template, and the calendar itself. It uses its own client, with one session
+ * per address and its own cookie jar, never shared, stored or logged, and no
+ * redirects followed. The operations it calls are read from the portal's own
+ * page definitions (cached once per run), so a redeploy that renames them
+ * fails as "portal changed", never as a days mismatch. Each collection's day
+ * is the portal's own `MatchKey`, checked against the Amsterdam day of its
+ * timestamp. Stream names are returned as the portal writes them: each live
+ * test maps them with its own table.
+ *
+ * It shares no code with the SDK, and its days come from 21south's Mendix
+ * backend, not from the data API the SDK reads. What it cannot prove: both
+ * are 21south's data, so a day 21south has wrong in both places, or a change a
+ * municipality announced that 21south has not applied, passes.
+ *
+ * Errors carry fixed wording only: never an address, id, cookie, token or
+ * page content. Each request waits a second first.
+ */
+import type { LiveSample } from "@kliko/pdok/testing"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import type * as Cookies from "effect/http/Cookies"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
+
+export const PORTAL = "https://21burgerportaal.mendixcloud.com"
+const USER_AGENT = "kliko-burgerportaal-live-test (+https://github.com/nkootstra/kliko)"
+
+/** The portal answered in a way the oracle does not know: says what, in fixed words, never the page or a value. */
+export class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { what: Schema.String }) {}
+
+/** One collection the portal shows: its Amsterdam day and the stream's name as the portal writes it. */
+export interface PortalDay {
+  readonly date: string
+  readonly label: string
+}
+
+export interface PortalCalendar {
+  /** Whether the portal shows a calendar page for the address at all. */
+  readonly known: boolean
+  /** Every collection from `from` on, each day and stream once. */
+  readonly days: ReadonlyArray<PortalDay>
+}
+
+/** The portal slug of a registry entry's website (`…/p/<slug>/landing/`). */
+export const slugOf = (website: string): string | undefined => /\/p\/([a-z0-9-]+)\/landing\/$/.exec(website)?.[1]
+
+const Json = Schema.Record(Schema.String, Schema.Unknown)
+const MxObject = Schema.Struct({
+  guid: Schema.String,
+  objectType: Schema.String,
+  attributes: Schema.Record(Schema.String, Json)
+})
+type MxObject = typeof MxObject.Type
+const Instruction = Schema.Struct({
+  type: Schema.String,
+  args: Schema.optionalKey(Schema.Struct({ FormPath: Schema.optionalKey(Schema.String) }))
+})
+const XasAnswer = Schema.Struct({
+  csrftoken: Schema.optionalKey(Schema.String),
+  // Kept whole: the portal wants its objects back exactly as it sent them.
+  objects: Schema.optionalKey(Schema.Array(Json)),
+  changes: Schema.optionalKey(Schema.Record(Schema.String, Schema.Record(Schema.String, Json))),
+  instructions: Schema.optionalKey(Schema.Array(Instruction)),
+  datavalidation: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown)))
+})
+type XasAnswer = typeof XasAnswer.Type
+const decodeAnswer = Schema.decodeUnknownEffect(XasAnswer)
+const readObject = Schema.decodeUnknownEffect(MxObject)
+
+/** The portal's page definitions, by path, fetched once per run: static files naming the operations a page may call. */
+const pages = new Map<string, string>()
+
+const OPERATIONS = {
+  link: /"path":"Burger_Applicatie\.link","operationId":"([^"]+)"/,
+  submit: /"argMap":\{"link":\{[^}]*\},"helper":\{[^}]*\}\},"config":\{"operationId":"([^"]+)"/,
+  unit: /"argMap":\{"Adres":\{[^}]*\}\},"config":\{"operationId":"([^"]+)"/,
+  group: /"operationId":"([^"]+)","parameters":\[\{"name":"Group"/,
+  template: /"operationId":"([^"]+)","parameters":\[\{"name":"Template"/,
+  calendar: /"operationId":"([^"]+)","parameters":\[\{"name":"aid"/
+}
+
+/** One operation id on a page; a page that no longer has it is "portal changed". */
+const operation = (page: string, pattern: RegExp, what: string) => {
+  const id = pattern.exec(page)?.[1]
+  return id === undefined ? Effect.fail(new OracleError({ what: `portal changed: no ${what} operation` })) : Effect.succeed(id)
+}
+
+const amsterdamDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" })
+
+/**
+ * The days 21south's portal shows for an address at the organisation `slug`,
+ * from `from` (an ISO day) on.
+ */
+export const portalDays = (slug: string, input: LiveSample.Sampled["input"], from: string) =>
+  Effect.gen(function*() {
+    const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.withCookiesRef(jar),
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const csrf = yield* Ref.make("")
+    const objects = new Map<string, { readonly raw: unknown; readonly view: MxObject }>()
+    const changes: Record<string, Record<string, Record<string, unknown>>> = {}
+    const merge = (answer: XasAnswer) =>
+      Effect.gen(function*() {
+        for (const raw of answer.objects ?? []) {
+          const view = yield* readObject(raw).pipe(Effect.mapError(() => new OracleError({ what: "portal object unreadable" })))
+          objects.set(view.guid, { raw, view })
+        }
+        for (const [guid, attrs] of Object.entries(answer.changes ?? {})) changes[guid] = { ...changes[guid], ...attrs }
+      })
+    const value = (o: MxObject, attribute: string): unknown => {
+      const changed = changes[o.guid]?.[attribute]
+      return changed !== undefined && "value" in changed ? changed["value"] : o.attributes[attribute]?.["value"]
+    }
+    const text = (o: MxObject, attribute: string) => {
+      const v = value(o, attribute)
+      return typeof v === "string" ? v : ""
+    }
+    const ofType = (type: string) =>
+      Array.from(objects.values(), (o) => o.view).filter((o) => o.objectType === `Burger_Applicatie.${type}`)
+
+    const xas = (step: string, body: Record<string, unknown>) =>
+      Effect.gen(function*() {
+        yield* Effect.sleep("1 second")
+        const response = yield* client.execute(
+          HttpClientRequest.post(`${PORTAL}/xas/`).pipe(
+            HttpClientRequest.setHeader("X-Csrf-Token", yield* Ref.get(csrf)),
+            HttpClientRequest.bodyText(JSON.stringify(body), "application/json")
+          )
+        )
+        if (response.status !== 200) return yield* new OracleError({ what: `portal HTTP ${response.status} at ${step}` })
+        const answer = yield* Effect.flatMap(response.json, decodeAnswer).pipe(
+          Effect.mapError(() => new OracleError({ what: `portal answer unreadable at ${step}` }))
+        )
+        yield* merge(answer)
+        return answer
+      })
+    const call = (step: string, operationId: string, params: Record<string, unknown>) =>
+      xas(step, { action: "runtimeOperation", operationId, params, options: {}, changes, objects: Array.from(objects.values(), (o) => o.raw) })
+    const page = (answer: XasAnswer, ending: string) =>
+      Effect.gen(function*() {
+        const path = (answer.instructions ?? []).flatMap((i) => i.type === "open_form" && i.args?.FormPath !== undefined ? [i.args.FormPath] : [])[0]
+        if (path === undefined || !path.endsWith(ending)) return undefined
+        const held = pages.get(path)
+        if (held !== undefined) return held
+        yield* Effect.sleep("1 second")
+        const response = yield* client.get(`${PORTAL}/pages/nl_NL/${path}`)
+        if (response.status !== 200) return yield* new OracleError({ what: `portal page HTTP ${response.status}` })
+        const xml = yield* response.text
+        pages.set(path, xml)
+        return xml
+      })
+    const required = (xml: string | undefined, what: string) =>
+      xml === undefined ? Effect.fail(new OracleError({ what: `portal changed: no ${what} page` })) : Effect.succeed(xml)
+    const unknown: PortalCalendar = { known: false, days: [] }
+
+    // 1. A session, opened at the organisation's own landing page.
+    const session = yield* xas("session", {
+      action: "get_session_data",
+      params: {
+        hybrid: false,
+        offline: false,
+        referrer: `/${slug}/landing/`,
+        profile: "",
+        timezoneoffset: -60,
+        timezoneId: "Europe/Amsterdam",
+        preferredLanguages: ["nl-NL"],
+        version: 2
+      }
+    })
+    yield* Ref.set(csrf, session.csrftoken ?? "")
+    const landing = yield* required(yield* page(session, ".page.xml"), "landing")
+
+    // 2. The address form: the postcode, number, letter and addition in the portal's own fields.
+    yield* call("form", yield* operation(landing, OPERATIONS.link, "address form"), {})
+    const [helper] = ofType("helper")
+    const [link] = ofType("link")
+    if (helper === undefined || link === undefined) return yield* new OracleError({ what: "portal changed: no address form" })
+    changes[helper.guid] = {
+      ...changes[helper.guid],
+      adres: { value: input.postCode.replace(/\s/g, "").toUpperCase() },
+      housenummer: { value: String(input.houseNumber) },
+      ...(input.houseLetter === "" ? {} : { huisnummerletter: { value: input.houseLetter } }),
+      ...(input.addition === "" ? {} : { housenummeraddition: { value: input.addition } })
+    }
+    const submitted = yield* call("search", yield* operation(landing, OPERATIONS.submit, "address search"), {
+      link: { guid: link.guid },
+      helper: { guid: helper.guid }
+    })
+    if ((submitted.datavalidation ?? []).length > 0) return unknown
+
+    // 3. A number with several units: the portal lists them, the letter and the addition apart.
+    const units = yield* page(submitted, "MeerdereAdressen.page.xml")
+    const located = units === undefined ? submitted : yield* Effect.gen(function*() {
+      const exact = ofType("Adres").filter((unit) =>
+        text(unit, "Letter").trim().toUpperCase() === input.houseLetter.toUpperCase() &&
+        text(unit, "Toevoeging").trim().toUpperCase() === input.addition.toUpperCase()
+      )
+      const [only] = exact
+      if (exact.length !== 1 || only === undefined) return undefined
+      return yield* call("unit", yield* operation(units, OPERATIONS.unit, "unit choice"), { Adres: { guid: only.guid } })
+    })
+    if (located === undefined) return unknown
+    const groupsPage = yield* page(located, ".page.xml")
+    const [calendarGroup] = ofType("Group").filter((g) => text(g, "Omschrijving").includes("Afvalkalender"))
+    if (groupsPage === undefined || calendarGroup === undefined) return unknown
+
+    // 4. The group holding "Afvalkalender", then that template, then the calendar itself.
+    const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
+    const templatesPage = yield* required(yield* page(templates, ".page.xml"), "templates")
+    const [calendarTemplate] = ofType("Template").filter((t) => text(t, "Naam") === "Afvalkalender")
+    if (calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
+    const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), {
+      Template: { guid: calendarTemplate.guid }
+    })
+    const templatePage = yield* required(yield* page(template, ".page.xml"), "calendar")
+    const [results] = ofType("ResultSet_Templates")
+    if (results === undefined) return yield* new OracleError({ what: "portal changed: no result set" })
+    const calendar = yield* call("calendar", yield* operation(templatePage, OPERATIONS.calendar, "calendar"), {
+      aid: { value: text(results, "aid") }
+    })
+
+    // 5. Each planned collection: its Amsterdam day must be the day its match key names.
+    const returned = new Set((calendar.objects ?? []).map((raw) => raw["guid"]))
+    const days = yield* Effect.forEach(
+      ofType("FractieSet_Planning").filter((o) => returned.has(o.guid)),
+      (planning) => {
+        const at = value(planning, "Van")
+        if (typeof at !== "number") return Effect.fail(new OracleError({ what: "a collection without a day" }))
+        const date = amsterdamDay.format(at)
+        const [year, month, day] = date.split("-").map(Number)
+        if (text(planning, "MatchKey") !== `${day}-${month}-${year}`) {
+          return Effect.fail(new OracleError({ what: "a collection's day and match key disagree" }))
+        }
+        return Effect.succeed({ date, label: text(planning, "FractieOmschrijving") })
+      }
+    )
+    const seen = new Set<string>()
+    const unique = days.filter((d) => {
+      const key = `${d.date}|${d.label}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return d.date >= from
+    })
+    return { known: true, days: unique } satisfies PortalCalendar
+  }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `portal ${e.reason._tag}` })) }))
