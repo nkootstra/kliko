@@ -140,7 +140,7 @@ const RawMunicipality = Schema.Struct({ id: Schema.Int, name: Schema.String })
 /** Letters only, lower case: ROVA writes "Oost-Gelre" where the CBS writes "Oost Gelre". */
 const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "")
 
-/** The municipalities ROVA's own API lists (`/api/municipalities`), as name keys. */
+/** The municipalities ROVA's own API lists (`/api/municipalities`), as name keys, within 30 seconds. */
 const listedAtRova = Effect.gen(function*() {
   const client = (yield* HttpClient.HttpClient).pipe(
     HttpClient.mapRequest(HttpClientRequest.setHeader("Accept", "application/json"))
@@ -148,7 +148,7 @@ const listedAtRova = Effect.gen(function*() {
   const response = yield* client.get("https://www.rova.nl/api/municipalities")
   const listed = yield* HttpClientResponse.schemaBodyJson(Schema.Array(RawMunicipality))(response)
   return Arr.map(listed, (m) => nameKey(m.name))
-})
+}).pipe(Effect.timeout("30 seconds"))
 
 const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>) =>
   Effect.gen(function*() {
@@ -298,9 +298,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
     Effect.gen(function*() {
       const today = yield* PlainDate.today()
       if (upcoming.rovaId === undefined) {
+        const listed = yield* listedAtRova
+        // The list must be ROVA's own: every municipality it serves is on it, so an absence means something.
+        const missing = Arr.filter(Registry.registry.served, (s) => !Arr.contains(listed, nameKey(s.municipality.name)))
+        assert.deepStrictEqual(Arr.map(missing, (s) => s.municipality.name), [], "ROVA lists every municipality it serves")
         // ROVA lists a municipality once it has its addresses: from then it can be proven before its date.
         assert.notInclude(
-          yield* listedAtRova,
+          listed,
           nameKey(upcoming.municipality.name),
           `due: ROVA now lists ${upcoming.municipality.name}. Add its number (rovaId), sample it at 30, and once proven ` +
             `serve it with a starts entry from ${upcoming.from} (no previous when a collector in Kliko hands it over)`
