@@ -23,7 +23,15 @@ export const extensionOf = (query: { readonly houseLetter?: string; readonly add
   `${query.houseLetter ?? ""}${query.addition ?? ""}`
 
 /** An address id: postcode, number and Rd4's extension, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["postCode", "houseNumber", "extension"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, extension: /[A-Z0-9]{0,5}/ }, "not an Rd4 address id")
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "extension"],
+  {
+    postCode: /\d{4}[A-Z]{2}/,
+    houseNumber: /[1-9]\d{0,4}/,
+    extension: /[A-Z0-9]{0,5}/
+  },
+  "not an Rd4 address id"
+)
 
 export interface Key {
   readonly postCode: string

@@ -28,7 +28,16 @@ import type { UpstreamError } from "../errors.ts"
 import type { Requester } from "./request.ts"
 
 /** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["postCode", "houseNumber", "houseLetter", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/, addition: /[A-Z0-9]{0,4}/ }, "not a DeAfvalApp address id")
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "houseLetter", "addition"],
+  {
+    postCode: /\d{4}[A-Z]{2}/,
+    houseNumber: /[1-9]\d{0,4}/,
+    houseLetter: /[A-Z]?/,
+    addition: /[A-Z0-9]{0,4}/
+  },
+  "not a DeAfvalApp address id"
+)
 
 export interface Key {
   readonly postCode: string

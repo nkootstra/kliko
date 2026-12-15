@@ -28,7 +28,15 @@ export const addressParams = (query: Address.AddressQuery): Record<string, strin
 })
 
 /** An address id: postcode, number and ROVA's addition, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
-const Id = AddressKey.make(["postCode", "houseNumber", "addition"], { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, addition: /[A-Z0-9]{0,5}/ }, "not a ROVA address id")
+const Id = AddressKey.make(
+  ["postCode", "houseNumber", "addition"],
+  {
+    postCode: /\d{4}[A-Z]{2}/,
+    houseNumber: /[1-9]\d{0,4}/,
+    addition: /[A-Z0-9]{0,5}/
+  },
+  "not a ROVA address id"
+)
 
 export interface Key {
   readonly postCode: string
