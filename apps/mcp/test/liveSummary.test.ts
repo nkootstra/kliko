@@ -4,7 +4,7 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { summarise } from "../../../scripts/live-summary.ts"
+import { failuresChanged, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -50,5 +50,36 @@ describe("live summary: publication watches", () => {
     assert.notInclude(markdown, "## Publication watches")
     assert.include(markdown, "## Counts per municipality")
     assert.isTrue(passed)
+  })
+})
+
+describe("live summary: whether the run passed", () => {
+  it("a run where no live test ran is not a pass", () => {
+    const none = summarise({ testResults: [] }, [])
+    assert.isFalse(none.passed)
+    assert.match(none.markdown, /^# Live check: FAILED/)
+    const skipped = summarise({ testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "skipped" }] }] }, [])
+    assert.isFalse(skipped.passed, "skipped tests are not a run")
+    assert.isFalse(summarise({}, []).passed, "no results file at all")
+  })
+})
+
+describe("live summary: when the issue gets a new comment", () => {
+  const watch = (verdict: string, judged: number) => ({ watch: "Testdorp 2027", code: "9999", verdict, asked: 4, published: verdict === "due" ? 1 : 0, notYet: judged, unjudged: 4 - judged, failed: [] })
+  const night = (...reports: ReadonlyArray<Record<string, unknown>>) => summarise(results("failed"), reports).markdown
+
+  it("a watch that turns from could not judge to due is a change", () => {
+    assert.isTrue(failuresChanged(night(watch("unjudged", 0)), night(watch("due", 3))))
+  })
+
+  it("the same failures and verdicts with other counts are not", () => {
+    assert.isFalse(failuresChanged(night(watch("notYet", 1)), night(watch("notYet", 4))))
+    assert.isFalse(failuresChanged(night(watch("unjudged", 0)), night({ ...watch("unjudged", 0), failed: ["ProbeFailed"] })))
+  })
+
+  it("an issue opened before the summary had watches is compared on its failures alone", () => {
+    const old = "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n\n## Counts per municipality\n"
+    assert.isFalse(failuresChanged(old, night(watch("notYet", 3))), "the new section alone is no change")
+    assert.isTrue(failuresChanged(old, summarise({ testResults: [{ name: "/x/packages/rova/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "failed" }] }] }, []).markdown))
   })
 })

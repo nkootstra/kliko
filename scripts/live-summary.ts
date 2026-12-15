@@ -91,7 +91,36 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
   return { markdown: out.join("\n"), passed: failed.length === 0 && ran.length > 0 }
 }
 
-if (import.meta.main) {
+/**
+ * What the live-check issue compares between runs to decide whether to comment: each failed test, and each
+ * watch with its verdict (the group it is listed under), without its counts, so a watch that turns from
+ * "could not judge" to "due" notifies while counts that move night to night do not. Watches are left out
+ * when `withWatches` is false: an issue opened before the summary had them.
+ */
+export const changeKey = (markdown: string, withWatches = true): string => {
+  const lines = markdown.split("\n")
+  const keyed = lines.reduce<{ section: string; group: string; out: Array<string> }>((state, line) => {
+    if (line.startsWith("## ")) return { ...state, section: line, group: "" }
+    if (line.startsWith("### ")) return { ...state, group: line }
+    if (!line.startsWith("- ")) return state
+    if (state.section === "## Failed") state.out.push(line)
+    if (withWatches && state.section === "## Publication watches") state.out.push(`${state.group} ${line.replace(/ \(\d+ of \d+ homes judged[^)]*\)$/, "")}`)
+    return state
+  }, { section: "", group: "", out: [] })
+  return keyed.out.join("\n")
+}
+
+/** Whether the failures (or a watch's verdict) changed since the issue's last body; watches count only once that body has them. */
+export const failuresChanged = (before: string, after: string): boolean => {
+  const withWatches = before.includes("\n## Publication watches")
+  return changeKey(before, withWatches) !== changeKey(after, withWatches)
+}
+
+if (import.meta.main && process.argv[2] === "--changed") {
+  // bun scripts/live-summary.ts --changed <issue body> <summary>: prints "changed" or "same".
+  const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
+  console.log(failuresChanged(before, after) ? "changed" : "same")
+} else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}
   const lines = existsSync(reportPath) ? readFileSync(reportPath, "utf8").split("\n").filter((l) => l.trim() !== "") : []
