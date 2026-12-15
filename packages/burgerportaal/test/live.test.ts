@@ -272,7 +272,8 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
     { code: "1904", name: "Stichtse Vecht" },
     { code: "0356", name: "Nieuwegein (RMN, on BurgerPortaal too)" }
   ],
-  "gemeente-assen": [{ code: "1680", name: "Aa en Hunze" }, { code: "1731", name: "Midden-Drenthe" }, { code: "1730", name: "Tynaarlo" }]
+  "gemeente-assen": [{ code: "1680", name: "Aa en Hunze" }, { code: "1731", name: "Midden-Drenthe" }, { code: "1730", name: "Tynaarlo" }],
+  "gemeente-groningen": [{ code: "1969", name: "Westerkwartier" }, { code: "1730", name: "Tynaarlo" }]
 }
 /** Each serving organisation's neighbours, once per organisation however many municipalities it serves. */
 const neighbours = Arr.flatMap(
