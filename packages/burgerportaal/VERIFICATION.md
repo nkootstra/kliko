@@ -260,4 +260,6 @@ Every dated code seen in the run: TBD (counts per code). A code that clearly nam
 
 ### Admission run
 
-TBD: homes sampled, found at Groningen, CBS code 0014, days equal to the oracle's, with next year's calendar, with this year only. Also homes without pickups, and what the oracle and the neighbours showed for them. `emptyCalendar` becomes `NoKerbside` only if the run shows that such homes have none in the oracle either while their neighbours' calendars are published (the regulation's backing is art. 6.2 and 6.3). Until then it stays `Unproven`.
+TBD: homes sampled, found at Groningen, CBS code 0014, days equal to the oracle's, with next year's calendar, with this year only, and homes without pickups.
+
+**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Groningen stays out and goes to the owner with these counts and the CVDR references. Art. 6.2 and 6.3 above are context only, not proof. Until then `emptyCalendar` stays `Unproven`.
