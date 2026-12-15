@@ -31,6 +31,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
+import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Rova.layer.pipe(Layer.provide(http))
@@ -98,16 +99,20 @@ const publishedDays = (at: Calendar.Located, from: string, to: string) =>
  * (the nightly summary turns every digit into `#`). The SDK reports every GRIP answer it cannot read
  * as "unreadable response"; this tells the nightly log which answer it was.
  */
-const gripShape = (status: number, contentType: string, body: unknown, addressStatus: number): string => {
+const gripShape = (status: number, contentType: string, body: Option.Option<unknown>, addressStatus: number): string => {
   const json = contentType.startsWith("application/json")
   const kind = status >= 500 ? "a server error" : status >= 400 ? "a client error" : status >= 300 ? "a redirect" : "another success"
   if (status === 204) return "no content"
-  if (status === 500 && json && Schema.is(Schema.Struct({ code: Schema.Literal("ADDRESS_INVALID") }))(body)) {
+  const parsed = Option.getOrUndefined(body)
+  if (status === 500 && json && Schema.is(Schema.Struct({ code: Schema.Literal("ADDRESS_INVALID") }))(parsed)) {
     return `address invalid, ${addressStatus === 200 ? "yet the address endpoint knows it" : "nor does the address endpoint know it"}`
   }
   if (status !== 200) return `${kind}${json ? " with JSON" : ""}`
   if (!json) return "not JSON"
-  return Schema.is(RawGrip)(body) ? "readable now" : "another shape"
+  if (Option.isNone(body)) return "JSON that does not parse"
+  // Judged by the SDK's own schema: a shape only the loose oracle reads (a new date form) is not "readable now".
+  if (Option.isSome(Schema.decodeUnknownOption(GripLocation)(parsed))) return "readable now"
+  return Schema.is(RawGrip)(parsed) ? "readable raw, not by the SDK" : "another shape"
 }
 
 /** Asks the GRIP and address endpoints again, raw, and names the GRIP answer with {@link gripShape}. */
@@ -118,7 +123,7 @@ const gripAnswer = (at: Calendar.Located) =>
     const get = (path: string, params: Record<string, string>) =>
       client.get(`https://www.rova.nl${path}`, { urlParams: params, headers: { Accept: "application/json" } })
     const grip = yield* get("/api/my-rova/grip/location", { postalCode, housenumber: houseNumber, addition, token: "" })
-    const body = yield* Effect.orElseSucceed(grip.json, () => undefined)
+    const body = yield* grip.json.pipe(Effect.map(Option.some), Effect.orElseSucceed(() => Option.none()))
     const address = yield* get("/api/address", { postalCode, housenumber: houseNumber, addition })
     return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
   }).pipe(Effect.orElseSucceed(() => "no answer"))
@@ -194,16 +199,23 @@ const report = (line: Record<string, unknown>) =>
 
 describe("gripShape", () => {
   it("names each GRIP answer in fixed words, without digits", () => {
+    const json = "application/json"
+    const some = Option.some
+    const none = Option.none()
     const cases = [
-      gripShape(204, "", undefined, 200),
-      gripShape(500, "application/json", { code: "ADDRESS_INVALID" }, 200),
-      gripShape(500, "application/json", { code: "ADDRESS_INVALID" }, 404),
-      gripShape(500, "application/json", { code: "OTHER" }, 200),
-      gripShape(502, "text/html", undefined, 200),
-      gripShape(403, "text/html", undefined, 200),
-      gripShape(200, "text/html", undefined, 200),
-      gripShape(200, "application/json", { nextDate: null, fullSchedule: [] }, 200),
-      gripShape(200, "application/json", { nextDate: "soon" }, 200)
+      gripShape(204, "", none, 200),
+      gripShape(500, json, some({ code: "ADDRESS_INVALID" }), 200),
+      gripShape(500, json, some({ code: "ADDRESS_INVALID" }), 404),
+      gripShape(500, json, some({ code: "OTHER" }), 200),
+      gripShape(502, "text/html", none, 200),
+      gripShape(403, "text/html", none, 200),
+      gripShape(301, "text/html", none, 200),
+      gripShape(202, json, some({}), 200),
+      gripShape(200, "text/html", none, 200),
+      gripShape(200, json, none, 200),
+      gripShape(200, json, some({ nextDate: { date: "2027-01-09" }, fullSchedule: ["2027-01-09"] }), 200),
+      gripShape(200, json, some({ nextDate: null, fullSchedule: ["09-01-2027"] }), 200),
+      gripShape(200, json, some({ nextDate: "soon" }), 200)
     ]
     assert.deepStrictEqual(cases, [
       "no content",
@@ -212,8 +224,12 @@ describe("gripShape", () => {
       "a server error with JSON",
       "a server error",
       "a client error",
+      "a redirect",
+      "another success with JSON",
       "not JSON",
+      "JSON that does not parse",
       "readable now",
+      "readable raw, not by the SDK",
       "another shape"
     ])
     assert.isFalse(cases.some((c) => /\d/.test(c)))
