@@ -369,7 +369,7 @@ const askInFlight = (url: URL, waitUntil: (promise: Promise<unknown>) => void) =
   const started = Date.now()
   const load = Effect.andThen(Effect.sync(() => loads++), slowText(Number(url.searchParams.get("ms") ?? "600")))
   const question = Effect.gen(function*() {
-    const value = yield* shared.run(url.searchParams.get("key") ?? "k", load)
+    const value = yield* shared.run(url.searchParams.get("key") ?? "k", load, { expired: () => "expired" })
     const after = url.searchParams.get("after") === "1" ? yield* slowText(10) : ""
     return { value, after, ms: Date.now() - started }
   })

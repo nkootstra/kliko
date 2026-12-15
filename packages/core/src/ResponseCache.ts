@@ -63,7 +63,7 @@ import { Address, type AddressQuery } from "./Address.ts"
 import * as CallEvents from "./CallEvents.ts"
 import * as InFlight from "./InFlight.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
-import type { AddressNotFound, CollectorUnavailable, LocatorUnavailable, NotListed } from "./errors.ts"
+import { type AddressNotFound, CollectorUnavailable, LocatorUnavailable, type NotListed } from "./errors.ts"
 import type * as Locator from "./Locator.ts"
 import { Municipality } from "./Municipality.ts"
 import type { PostCode } from "./PostCode.ts"
@@ -264,12 +264,13 @@ export const make = Effect.fn("ResponseCache.make")(function*(
    * failure stands.
    */
   const orStale = <A, E extends AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable>(
-    fetch: Effect.Effect<A, E>,
+    fetch: Effect.Effect<InFlight.Taken<A>, E>,
     stale: Option.Option<Entry<A>>,
     fresh: Duration.Duration,
     lookup: Lookup
   ): Effect.Effect<A, E> =>
-    Effect.catch(Effect.tap(fetch, () => noted(lookup, "miss")), (error) =>
+    // A request that took another's in-flight fetch logs it as `shared`; the one that fetched, as `miss`.
+    Effect.catch(Effect.flatMap(fetch, (taken) => Effect.as(noted(lookup, taken.shared ? "shared" : "miss"), taken.value)), (error) =>
       Effect.gen(function*() {
         const usable = yield* Option.match(stale, {
           onNone: () => Effect.succeedNone,
@@ -359,7 +360,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       return yield* collector.findAddresses(query).pipe(
         Effect.tap((addresses) => write(key, AddressJson, { fetchedAt, addresses })),
         Effect.tapErrorTag("AddressNotFound", () => write(key, AddressJson, { fetchedAt, addresses: [] })),
-        (fetch) => addressFetches.run(key, fetch),
+        (fetch) => addressFetches.take(key, fetch, { expired: () => waitedTooLong(collector.name) }),
         (fetch) =>
           orStale(
             fetch,
@@ -410,7 +411,11 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
           Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
           // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
-          (fetch) => windowFetches.run(key, fetch, (w) => w.from <= query.from && w.to >= query.to),
+          (fetch) =>
+            windowFetches.take(key, fetch, {
+              expired: () => waitedTooLong(collector.name),
+              usable: (w) => w.from <= query.from && w.to >= query.to
+            }),
           (fetch) =>
             orStale(
               fetch,
@@ -464,7 +469,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const fetchedAt = yield* DateTime.now
       return yield* locator.municipalities(postCode).pipe(
         Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
-        (fetch) => locatorFetches.run(key, fetch),
+        (fetch) =>
+          locatorFetches.take(key, fetch, {
+            expired: () => new LocatorUnavailable({ locator: locator.name, transient: true, detail: WAITED_TOO_LONG })
+          }),
         (fetch) =>
           orStale(
             fetch,
@@ -484,6 +492,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 })
 
 /** Only an outage justifies stale data; an answer such as "not found" does not. */
+/** Why a request that waited on another's fetch past `InFlight`'s deadline has no answer: an outage, never "not found". */
+const WAITED_TOO_LONG = "a shared lookup did not finish in time"
+const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, detail: WAITED_TOO_LONG })
+
 const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {
     AddressNotFound: () => false,

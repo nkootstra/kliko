@@ -72,15 +72,17 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
 
     // Cache writes finish after the answer is sent, kept alive by the event's waitUntil. Outside an
     // event (which should not happen) the write runs inline: a write is never lost to a hand-off.
-    const defer = (write: Effect.Effect<void>) =>
-      inRuntime(Cloudflare.waitUntil(write)).pipe(
-        Effect.catchDefect(() =>
-          Effect.andThen(Effect.logWarning("ResponseCache: could not defer a write; writing inline"), write))
+    const underWaitUntil = (fallback: string) => (effect: Effect.Effect<void>) =>
+      inRuntime(Cloudflare.waitUntil(effect)).pipe(
+        Effect.catchDefect(() => Effect.andThen(Effect.logWarning(fallback), effect))
       )
+    const defer = underWaitUntil("ResponseCache: could not defer a write; writing inline")
 
-    // A load that concurrent requests share runs under the starting request's waitUntil, so it settles for the
+    // A fetch that concurrent requests share runs under the starting request's waitUntil, so it settles for the
     // others even if that request is aborted (see InFlight.ts; proven in workerd by `bun run test:workerd`).
-    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach: defer }).pipe(
+    // Outside an event it runs in this request, which still answers the others unless this one is aborted.
+    const detach = underWaitUntil("InFlight: could not hand a shared fetch to waitUntil; running it in this request")
+    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach }).pipe(
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )
