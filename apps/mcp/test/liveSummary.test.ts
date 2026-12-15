@@ -83,3 +83,62 @@ describe("live summary: when the issue gets a new comment", () => {
     assert.isTrue(failuresChanged(old, summarise({ testResults: [{ name: "/x/packages/rova/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "failed" }] }] }, []).markdown))
   })
 })
+
+describe("live summary: per platform, and due apart from failing", () => {
+  const assertion = (fullName: string, status: string, duration: number, message?: string) => ({
+    fullName,
+    status,
+    duration,
+    failureMessages: message === undefined ? [] : [`${message}\n    at Teststraat 1, 0000 ZZ Testdorp`]
+  })
+  const run = {
+    testResults: [
+      {
+        name: "/x/packages/rova/test/live.test.ts",
+        assertionResults: [
+          assertion("live: Testdorp", "passed", 1500),
+          assertion("live: moving to ROVA, Testdorp", "failed", 700, "AssertionError: due since 2027-01-01: ROVA lists 0000ZZ: expected false to be true"),
+          assertion("live: Teststad", "skipped", 0)
+        ]
+      },
+      {
+        name: "/x/packages/opzet/test/live.test.ts",
+        assertionResults: [
+          assertion("live: Testdorp", "failed", 2400, "AssertionError: some sampled home has a calendar to judge: expected +0 to be above +0"),
+          assertion("live: Testdorp 2027 watch", "failed", 300, "AssertionError: due: GAD now lists 2027: expected true to be false"),
+          assertion("live: Testdorp due date", "failed", 300, "Error: due: not an assertion")
+        ]
+      }
+    ]
+  }
+  const { markdown, passed } = summarise(run, [])
+
+  it("splits the failures into due and failing, with the same lines as before", () => {
+    const failed = markdown.split("## Failed")[1]?.split("\n## ")[0] ?? ""
+    const due = failed.split("### Failing")[0] ?? ""
+    const failing = failed.split("### Failing")[1] ?? ""
+    assert.include(due, "- rova: live: moving to ROVA, Testdorp")
+    assert.include(due, "- opzet: live: Testdorp # watch")
+    assert.include(failing, "- opzet: live: Testdorp\n")
+    assert.include(failing, "- opzet: live: Testdorp due date", "only an assertion that starts with due is due")
+    assert.isFalse(passed, "due still fails the run")
+    assert.include(markdown, "1 of 5 live tests passed; 2 of the 4 failing are due.")
+  })
+
+  it("counts each platform's tests and time", () => {
+    assert.include(markdown, "| opzet | 3 | 0 | 1 | 2 | 0 | 3 |")
+    assert.include(markdown, "| rova | 2 | 1 | 1 | 0 | 1 | 2 |")
+  })
+
+  it("never prints a failure message", () => {
+    assert.notInclude(markdown, "ROVA lists")
+    assert.notInclude(markdown, "0000")
+    assert.notInclude(markdown, "Teststraat")
+    assert.notInclude(markdown, "expected")
+  })
+
+  it("an issue body from before the split compares the same", () => {
+    const old = "# Live check: FAILED\n\n## Failed\n\n- rova: live: moving to ROVA, Testdorp\n- opzet: live: Testdorp\n- opzet: live: Testdorp # watch\n- opzet: live: Testdorp due date\n\n## Counts per municipality\n"
+    assert.isFalse(failuresChanged(old, markdown))
+  })
+})

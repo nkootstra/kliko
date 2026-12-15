@@ -10,11 +10,23 @@
  */
 import { existsSync, readFileSync } from "node:fs"
 
-interface Assertion { readonly fullName: string; readonly status: string }
+interface Assertion {
+  readonly fullName: string
+  readonly status: string
+  readonly duration?: number | null
+  readonly failureMessages?: ReadonlyArray<string> | null
+}
 export interface Results { readonly testResults?: ReadonlyArray<{ readonly name: string; readonly assertionResults: ReadonlyArray<Assertion> }> }
 
 /** Anything that could be part of an address goes: digits and postcode-like runs. */
 const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
+
+/**
+ * A failure that is a person's task rather than a fault: the test's first failed assertion starts with "due"
+ * (a dated move or start, a publication watch, an expiring key; see `.github/live-check.md`). Read only to
+ * sort the failure, never printed: a message could quote an address.
+ */
+export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: ]/.test(assertion.failureMessages?.[0] ?? "")
 
 /** The summary's Markdown, and whether the run passed: some live test ran and none failed. */
 export const summarise = (results: Results, reports: ReadonlyArray<Record<string, unknown>>): { readonly markdown: string; readonly passed: boolean } => {
@@ -28,9 +40,31 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
 
   const out: Array<string> = []
   out.push(`# Live check: ${failed.length === 0 && ran.length > 0 ? "passed" : "FAILED"}`, "")
-  out.push(`${ran.length - failed.length} of ${ran.length} live tests passed. Counts only; no address is ever printed.`, "")
+  const dueCount = failed.filter(isDue).length
+  out.push(`${ran.length - failed.length} of ${ran.length} live tests passed${dueCount > 0 ? `; ${dueCount} of the ${failed.length} failing are due` : ""}. Counts only; no address is ever printed.`, "")
   if (failed.length > 0) {
-    out.push("## Failed", "", ...failed.map((t) => `- ${t.package}: ${scrub(t.fullName)}`), "")
+    // Due first: a reminder to act on. The lines are the same as before the split, so the issue's comparison
+    // (changeKey) reads them the same; the group headings only sort them.
+    const line = (t: (typeof failed)[number]) => `- ${t.package}: ${scrub(t.fullName)}`
+    const due = failed.filter(isDue)
+    const broken = failed.filter((t) => !isDue(t))
+    out.push("## Failed", "")
+    if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
+    if (broken.length > 0) out.push(...(due.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
+  }
+  // One row per platform: how many of its tests ran, passed, are due or failing, and the time they took.
+  if (ran.length > 0) {
+    const platforms = [...new Set(tests.map((t) => t.package))].sort()
+    out.push("## Per platform", "", "| Platform | Ran | Passed | Due | Failing | Skipped | Seconds |", "| --- | --- | --- | --- | --- | --- | --- |")
+    for (const platform of platforms) {
+      const mine = tests.filter((t) => t.package === platform)
+      const ranHere = mine.filter((t) => t.status === "passed" || t.status === "failed")
+      const failedHere = ranHere.filter((t) => t.status === "failed")
+      const dueHere = failedHere.filter(isDue).length
+      const seconds = Math.round(ranHere.reduce((ms, t) => ms + (typeof t.duration === "number" ? t.duration : 0), 0) / 1000)
+      out.push(`| ${platform} | ${ranHere.length} | ${ranHere.length - failedHere.length} | ${dueHere} | ${failedHere.length - dueHere} | ${mine.length - ranHere.length} | ${seconds} |`)
+    }
+    out.push("")
   }
   // Publication watches and reminders (PublicationWatch.report/remind): what a person must look at, by verdict.
   // The name is the test's own fixed wording ("GAD 2027"), so its year stays; a postcode-like run still goes.
@@ -107,7 +141,8 @@ export const changeKey = (markdown: string, withWatches = true): string => {
     if (withWatches && state.section === "## Publication watches") state.out.push(`${state.group} ${line.replace(/ \(\d+ of \d+ homes judged[^)]*\)$/, "")}`)
     return state
   }, { section: "", group: "", out: [] })
-  return keyed.out.join("\n")
+  // Sorted: the order a run lists its failures in (due first since they were split) is no change.
+  return [...keyed.out].sort().join("\n")
 }
 
 /** Whether the failures (or a watch's verdict) changed since the issue's last body; watches count only once that body has them. */
