@@ -68,7 +68,8 @@ const KnownUntil = described(
     "collector_change), the next collector's last published day if this question reached its days and Kliko " +
     "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
     "day before its first day (see unavailable). Nothing after it is known yet. " +
-    "null: no kerbside pickups are scheduled at this address (often flats that use shared containers)"
+    "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
+    "null: no kerbside pickups are listed for this address in the past two months or the coming year (often flats that use shared containers)"
 )
 
 const ToolUnresolved = Schema.Struct({
