@@ -230,6 +230,46 @@ describe("Upstream.budgeted", () => {
       assert.strictEqual((yield* Fiber.join(fiber))._tag, "Failure")
       assert.strictEqual(yield* Ref.get(attempts), 2, "the second timeout comes exactly one timeout after the first: no third")
     }))
+
+  it.effect("never sleeps past the budget: a Retry-After longer than the timeout fails at once", () =>
+    Effect.gen(function*() {
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Upstream.send(
+        scripted([{ status: 429, retryAfter: "3" }, { status: 200 }], attempts),
+        read,
+        { ...options, timeout: Duration.seconds(2) }
+      ).pipe(Effect.result, Effect.forkChild)
+      // No time passes: the 3 s wait would end past the 2 s budget, so it is never started.
+      yield* TestClock.adjust("0 millis")
+      const result = fiber.pollUnsafe()
+      assert.isDefined(result, "failed without waiting")
+      assert.strictEqual(yield* Ref.get(attempts), 1)
+    }))
+
+  it.effect("Retry-After waits that fit the budget are all taken: three waits of 3 s under 10 s", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run([
+        { status: 503, retryAfter: "3" },
+        { status: 503, retryAfter: "3" },
+        { status: 503, retryAfter: "3" },
+        { status: 200 }
+      ])
+      assert.strictEqual(result._tag, "Success")
+      assert.strictEqual(attempts, 4)
+    }))
+
+  it.effect("a wait that would cross the budget is not taken, though the one before it was", () =>
+    Effect.gen(function*() {
+      // 5 s timeout: the first 3 s wait ends at 3 s, the second would end at 6 s.
+      const attempts = yield* Ref.make(0)
+      const fiber = yield* Upstream.send(scripted([{ status: 503, retryAfter: "3" }], attempts), read, {
+        ...options,
+        timeout: Duration.seconds(5)
+      }).pipe(Effect.result, Effect.forkChild)
+      yield* TestClock.adjust("3 seconds")
+      assert.isDefined(fiber.pollUnsafe(), "done at 3 s, not slept on to 6 s")
+      assert.strictEqual(yield* Ref.get(attempts), 2)
+    }))
 })
 
 describe("Upstream.makePolicy", () => {
