@@ -1,7 +1,7 @@
 /**
  * The code rules' oxlint plugin (`scripts/oxlint/kliko.ts`) over its corpus:
  * every line of `Bad.ts` reports exactly the ids its `// expect:` comment names,
- * `Good.ts` reports nothing, and every rule the plugin defines is on.
+ * `Good.ts` and `Testing.ts` report nothing, and every rule the plugin defines is on.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { spawnSync } from "node:child_process"
@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema"
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const bad = "scripts/oxlint/fixtures/Bad.ts"
 const good = "scripts/oxlint/fixtures/Good.ts"
+const testing = "scripts/oxlint/fixtures/Testing.ts"
 const read = (path: string) => readFileSync(new URL(path, new URL("../../../", import.meta.url)), "utf8")
 
 const Report = Schema.Struct({
@@ -80,6 +81,13 @@ describe("code rules (oxlint)", () => {
       assert.strictEqual(status, 0)
     }))
 
+  it.effect("Testing.ts reports nothing for what a package's Testing.ts may do", () =>
+    Effect.sync(() => {
+      const { found, status } = lint([testing])
+      assert.deepStrictEqual(found, {})
+      assert.strictEqual(status, 0)
+    }))
+
   it.effect("a `node:` import is reported (the regex scanner this replaced never saw it)", () =>
     Effect.sync(() => {
       const line = read(bad).split("\n").indexOf(`import * as Fs from "node:fs"`) + 1
@@ -98,7 +106,7 @@ describe("code rules (oxlint)", () => {
       const plugin = read("scripts/oxlint/kliko.ts")
       const body = plugin.slice(plugin.indexOf("const rules = {"), plugin.indexOf("export default"))
       const defined = Arr.map([...body.matchAll(/^  (?:"([\w-]+)"|([a-z]+)): (?:rule\(|\{)/gm)], (m) => `kliko/${m[1] ?? m[2] ?? ""}`)
-      assert.strictEqual(defined.length, 25)
+      assert.strictEqual(defined.length, 26)
       defined.forEach((rule) => assert.strictEqual(config.rules[rule], "error", `${rule} is on`))
       Record.keys(config.rules).filter((rule) => rule.startsWith("kliko/")).forEach((rule) =>
         assert.isTrue(defined.includes(rule), `${rule} is defined`))

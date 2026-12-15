@@ -26,6 +26,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Rec from "effect/Record"
+import * as Schema from "effect/Schema"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { datesOf, knownUntil, type ParitySettings, read, Reading, type RowReason } from "../schemas/Rule.ts"
 import { RULE_FIELDS, RuleRow } from "../schemas/Wire.ts"
@@ -86,11 +87,14 @@ const undated = (readings: ReadonlyArray<Reading>): ReadonlyArray<PickupSchedule
 const reasonOf = (reason: RowReason): UnresolvedReason =>
   reason === "4-weekly without a start date" ? "start_date_unknown" : "rule_not_understood"
 
+const ruleText = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
+
 /** A unit's rules, apart from which listing they came from: equal when two listings say the same. */
-const rulesOf = (rows: ReadonlyArray<RuleRow>): string =>
-  Arr.join(
-    Arr.sort(Arr.map(rows, ({ bagNummeraanduidingId: _id, gebruiksdoelWoonfunctie: _home, ...rule }) => JSON.stringify(rule)), Order.String),
-    "\n"
+const rulesOf = (rows: ReadonlyArray<RuleRow>): Effect.Effect<string, UpstreamDecodeError> =>
+  Effect.forEach(rows, ({ bagNummeraanduidingId: _id, gebruiksdoelWoonfunctie: _home, ...rule }) => ruleText(rule)).pipe(
+    Effect.map((texts) => Arr.join(Arr.sort(texts, Order.String), "\n")),
+    // Rows decoded from JSON always encode back to it; this cannot happen.
+    Effect.mapError(() => new UpstreamDecodeError({ operation: "calendar", issue: "a rule could not be compared" }))
   )
 
 /** A listing marked as a home (`gebruiksdoelWoonfunctie` not false on its rows). */
@@ -123,7 +127,7 @@ export const readings = (rows: Rows) =>
     }
     const homes = Arr.filter(listings, isHome)
     const used = Arr.isReadonlyArrayNonEmpty(homes) ? homes : listings
-    if (Arr.dedupe(Arr.map(used, rulesOf)).length !== 1) {
+    if (Arr.dedupe(yield* Effect.forEach(used, rulesOf)).length !== 1) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "two listings of the address disagree" })
     }
     const first = used[0] ?? []
