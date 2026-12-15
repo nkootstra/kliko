@@ -1,0 +1,18 @@
+/**
+ * The registry as a coverage entry, for the README's coverage list
+ * (`CoverageReport` in `@kliko/core`, written by `bun run coverage`).
+ */
+import type { CoverageReport } from "@kliko/core"
+import * as Arr from "effect/Array"
+import { registry } from "./Registry.ts"
+
+export const PLATFORM = "Reinis"
+
+export const entries: ReadonlyArray<CoverageReport.Entry> = [{
+  platform: PLATFORM,
+  name: registry.name,
+  website: registry.website,
+  verifiedAt: registry.verifiedAt,
+  served: Arr.map(registry.served, (s) => s.municipality),
+  excluded: registry.excluded
+}]
