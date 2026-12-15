@@ -99,7 +99,7 @@ export type RecurrenceProblem =
   | "interval"
 
 /** Why a kerbside row's dates cannot be worked out: a fixed label, never upstream text. */
-export type UnresolvedReason = RecurrenceProblem | "fraction and route type" | "dated notice" | "notice" | "weekday" | "put-out time"
+export type RowReason = RecurrenceProblem | "fraction and route type" | "dated notice" | "notice" | "weekday" | "put-out time"
 
 export type Reading = Data.TaggedEnum<{
   NoPickup: { readonly fraction: string; readonly reason: NoPickupReason }
@@ -115,7 +115,7 @@ export type Reading = Data.TaggedEnum<{
    * `reason` is a fixed label, never upstream text. `type` is the kerbside
    * type when the fraction and route type are known (only the days are not).
    */
-  Unresolved: { readonly fraction: string; readonly reason: UnresolvedReason; readonly type: PickupType.PickupType | undefined }
+  Unresolved: { readonly fraction: string; readonly reason: RowReason; readonly type: PickupType.PickupType | undefined }
 }>
 export const Reading = Data.taggedEnum<Reading>()
 
