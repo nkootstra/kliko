@@ -135,6 +135,9 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         ),
         // Never follow a redirect: the postcode goes to PDOK's host and nowhere else.
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+        // No client span and no `traceparent`, as `Upstream.guard` does for every SDK: the URL
+        // holds the postcode, and a lookup's trace context is nothing PDOK needs.
+        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
         Effect.timeoutOrElse({ duration: settings.requestTimeout, orElse: () => Effect.fail(failure(true, "timeout")) })
       )
     })
