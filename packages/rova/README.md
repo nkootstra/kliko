@@ -30,7 +30,7 @@ An older API at `api.inzamelkalender.rova.nl`, which ROVA called "never intended
 
 - **One host.** Every request goes to `https://www.rova.nl` (`Config.HOST`). No host or URL ever comes from a caller or a response, and redirects are never followed.
 - **No address in traces or logs.** The query string is the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name where a response broke without quoting it.
-- **Timeouts and retries.** 10 s per attempt; 3 retries with jittered backoff from 250 ms for network errors, timeouts, 408, 429 and 5xx; `Retry-After` honoured up to 3 s, never waited out longer.
+- **Timeouts and retries.** 10 s per attempt; 3 retries with jittered backoff from 250 ms for network errors, timeouts, 408, 429 and 5xx (a timeout retried once at most, `Upstream.budgeted`); `Retry-After` honoured up to 3 s, never waited out longer.
 - **Fails closed.** An outage, an unexpected status or an unreadable response is `CollectorUnavailable`, never "not found" and never "no pickups".
 
 ## Addresses

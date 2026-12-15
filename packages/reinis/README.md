@@ -58,7 +58,7 @@ A lookup is one request. A calendar is the lookup again (to open its session) an
 - **One session per lookup.** Every lookup and every calendar opens a new session with its own cookie jar (`HttpClient.withCookiesRef` over a fresh `Ref`), dropped when done: two households asked about at once never share one. Cookies and Reinis's address id are never stored, logged or cached; Kliko's address id is the postcode, number and addition (`0000ZZ:1:A2`), which the SDK builds itself.
 - **No address in traces or logs.** The form's body and the URLs hold the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name where a response broke without quoting it.
 - **Honest user agent.** `kliko-reinis/0.1.0 (+https://github.com/nkootstra/kliko)`, changeable with `REINIS_USER_AGENT`. The SDK never imitates a browser, and uses no app credentials.
-- **Bounded.** A timeout per attempt (`REINIS_REQUEST_TIMEOUT`, 10 seconds by default), at most three retries for transient failures only, and a 2 MiB cap on every body.
+- **Bounded.** A timeout per attempt (`REINIS_REQUEST_TIMEOUT`, 10 seconds by default), at most three retries for transient failures only (a timeout retried once at most, `Upstream.budgeted`), and a 2 MiB cap on every body.
 
 ## Terms and permission
 

@@ -74,4 +74,4 @@ These are notes from live calls made in December 2026, across all 30 deployments
 - `Opzet.layer` needs an `HttpClient`. It reads `OPZET_USER_AGENT` and `OPZET_REQUEST_TIMEOUT` through `Config`, falling back to a generic user agent and 10 seconds.
 - `Opzet.layerWith(options)` takes fixed options instead.
 - `Opzet.layerTest(...data)` runs the real SDK against an in-memory Opzet (`Testing.ts`). The default is an HVC deployment with addresses at the postcode `0000ZZ`, which no real address has, and a calendar from December 2026 to December 2027.
-- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. The default is three jittered retries starting at 250 ms, for network errors, timeouts, 5xx, 408 and 429. A `Retry-After` up to 3 seconds is honoured; a longer one is not retried.
+- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. The default is three jittered retries starting at 250 ms, for network errors, timeouts, 5xx, 408 and 429; `Upstream.send` retries a timeout once at most (`Upstream.budgeted`). A `Retry-After` up to 3 seconds is honoured; a longer one is not retried.

@@ -61,7 +61,7 @@ DeAfvalApp's apps read a data service at `https://dataservice.deafvalapp.nl/data
 
 - **One host.** Every request goes to `https://dataservice.deafvalapp.nl` (`Config.HOST`, `Config.SERVLET_PATH`). No host or URL ever comes from a caller or a response.
 - **No address in traces or logs.** The query string is the address, so the HTTP client's own tracing is off for these requests. Errors keep no body, and decode errors name the line number where a response broke, never its text.
-- **Timeouts and retries.** 10 s per attempt. Network errors, timeouts, 408, 429 and 5xx get up to 3 retries with jittered backoff from 250 ms. `Retry-After` is honoured up to 3 s and never waited out longer. A 4xx or an unreadable answer is never retried.
+- **Timeouts and retries.** 10 s per attempt. Network errors, timeouts, 408, 429 and 5xx get up to 3 retries with jittered backoff from 250 ms; a timeout is retried once at most (`Upstream.budgeted`). `Retry-After` is honoured up to 3 s and never waited out longer. A 4xx or an unreadable answer is never retried.
 - **Fails closed.** An outage, an unexpected status or an unreadable response is `CollectorUnavailable`, never "not found" and never "no pickups".
 
 ## Addresses
