@@ -1,6 +1,7 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
 import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PlainDate, PostCode, Testing } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { collectorChange, gapFields, partialOf, toToolFailure } from "../src/Handlers.ts"
@@ -32,6 +33,17 @@ describe("toToolFailure", () => {
       })
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
+    }))
+
+  it.effect("a partial calendar's register check over Kliko's limit is said as that limit", () =>
+    Effect.sync(() => {
+      // As Collector.confirmUnlisted passes PDOK's refusal on (Rotterdam on MijnAfvalwijzer).
+      const failure = explain(
+        new CollectorUnavailable({ collector: "Gemeente Rotterdam", transient: false, detail: `address register: ${Pdok.TOO_MANY}` })
+      )
+      assert.include(failure.error, "lists more addresses under this postcode than Kliko reads")
+      assert.include(failure.hint ?? "", "Trying again will not help")
+      assert.notInclude(failure.error, "does not understand")
     }))
 
   it.effect("counts a municipality two collectors serve on a dated switch once", () =>
