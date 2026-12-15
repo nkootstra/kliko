@@ -146,7 +146,8 @@ export const respond = (fake: FakeBurgerportaal) =>
     if (!authorised(request)) return text(request, 401, "Unauthorized")
     const address = ADDRESS.exec(url.pathname)
     if (address !== null) {
-      const organisation = address[1] ?? ""
+      const [, organisation] = address
+      if (organisation === undefined) return text(request, 404, "Not Found")
       const units = Record.get(fake, organisation).pipe(Option.getOrElse((): ReadonlyArray<FakeUnit> => []))
       const postCode = (url.searchParams.get("zipcode") ?? "").replace(/\s+/g, "").toUpperCase()
       const number = url.searchParams.get("housenumber") ?? ""
@@ -168,7 +169,8 @@ export const respond = (fake: FakeBurgerportaal) =>
     }
     const calendar = CALENDAR.exec(url.pathname)
     if (calendar !== null) {
-      const organisation = calendar[1] ?? ""
+      const [, organisation] = calendar
+      if (organisation === undefined) return text(request, 404, "Not Found")
       const units = Record.get(fake, organisation).pipe(Option.getOrElse((): ReadonlyArray<FakeUnit> => []))
       const found = Arr.findFirst(Arr.map(units, (u, i) => ({ u, id: idOf(organisation, i) })), ({ id }) => id === calendar[2])
       return Option.match(found, {

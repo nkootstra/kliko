@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis<br/>burgerportaal"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
