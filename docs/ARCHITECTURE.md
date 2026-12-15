@@ -176,6 +176,8 @@ Each SDK wraps every attempt in a timeout (`Config.requestTimeout`) and has its 
 
 When a client disconnects, Cloudflare cancels the invocation and its outstanding subrequests; Kliko adds nothing of its own for this.
 
+PDOK's address register (DeAfvalApp's unit check) reads only the pages PDOK's count needs, in one stable order (`sort=id asc`), four at a time: one request for most postcodes, at most 50 for the largest it reads (5,000 addresses). One listing shares six retries across its pages, so it costs at most 56 requests, and it has 20 seconds in all. A page whose count differs from the first page's, or a total that comes up short, means the register changed mid-read: a transient failure, never a short or shifted list. A postcode past 5,000 is refused for good with `Pdok.TOO_MANY`, which the MCP tools say as Kliko's limit ("Trying again will not help"), never "not found" and never the collector's fault. Every one of these is a Workers subrequest, and Cloudflare caps subrequests per request by plan: Workers Free allows 50, which the largest listing would pass together with the locator and the collector's own requests; the Paid plan's limit is far higher (Cloudflare's Workers limits page). On a plan whose limit is not well above 56 plus a lookup's other requests, lower `MAX_ADDRESSES`.
+
 ## Errors
 
 ```mermaid

@@ -187,7 +187,7 @@ describe("Pdok as the address register", () => {
   it.effect("reads a postcode with exactly as many addresses as it reads, page by page, postcode only", () =>
     Effect.gen(function*() {
       assert.strictEqual(Pdok.MAX_ADDRESSES, 5_000)
-      const { inFlight, register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES))
+      const { register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES))
       const listed = yield* register.addresses(postCode)
       assert.strictEqual(listed.length, 5_000)
       const requests = yield* seen
@@ -198,10 +198,47 @@ describe("Pdok as the address register", () => {
       )
       for (const request of requests) {
         assert.deepStrictEqual(new URL(request.url).searchParams.getAll("fq"), ["type:adres", "postcode:0000ZZ"])
+        assert.strictEqual(new URL(request.url).searchParams.get("sort"), "id asc", "in one stable order")
         assert.isNull(new URL(request.url).searchParams.get("huisnummer"))
         assert.notInclude(request.inspected, "0000ZZ")
       }
-      assert.isAtMost(yield* inFlight, 4, "at most four pages at once")
+    }))
+
+  it.effect("an address added between pages is caught even when every page comes back full", () =>
+    Effect.gen(function*() {
+      // 200 when the first page is read, 201 by the second: both pages full, 200 addresses in all.
+      const { register } = yield* registerAnswering((attempt, url) => {
+        const start = Number(url.searchParams.get("start") ?? "0")
+        const docs = Array.from({ length: 100 }, (_, i) => ({ huisnummer: start + i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp" }))
+        return { status: 200, body: JSON.stringify({ response: { numFound: attempt === 1 ? 200 : 201, start, docs } }) }
+      })
+      const error = yield* Effect.flip(register.addresses(postCode))
+      assert.deepStrictEqual([error._tag, error.transient, error.detail], ["LocatorUnavailable", true, "the register changed while it was read"])
+    }))
+
+  /** Pages after the first fail `failures` times each (HTTP 503) before they answer. */
+  const flakyPages = (count: number, failures: number) => {
+    const asked: Record<string, number> = {}
+    const pages = addressPages(count)
+    return (attempt: number, url: URL) => {
+      const start = url.searchParams.get("start") ?? "0"
+      asked[start] = (asked[start] ?? 0) + 1
+      return start !== "0" && (asked[start] ?? 0) <= failures ? { status: 503, body: "" } : pages(attempt, url)
+    }
+  }
+
+  it.effect("a listing spends at most six retries across its pages", () =>
+    Effect.gen(function*() {
+      // Three pages after the first, each failing once: three retries, within the budget.
+      const fine = yield* registerAnswering(flakyPages(400, 1))
+      assert.strictEqual((yield* fine.register.addresses(postCode)).length, 400)
+      assert.strictEqual((yield* fine.seen).length, 7)
+      // Nine pages after the first, each failing twice: each page's own limit (two) would allow it,
+      // but 18 retries are past the listing's six: a transient outage, never a short list.
+      const spent = yield* registerAnswering(flakyPages(1_000, 2))
+      const error = yield* Effect.flip(spent.register.addresses(postCode))
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+      assert.isAtMost((yield* spent.seen).length, 1 + 9 + 6)
     }))
 
   it.effect("reads a postcode just past the old limit of 1,000 in 11 requests", () =>

@@ -26,6 +26,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 
@@ -95,6 +96,12 @@ export const MAX_ADDRESSES = 5_000
 const CONCURRENCY = 4
 
 /**
+ * Retries one listing may spend across all its pages (each page also keeps its
+ * own `retry` limit): at most 50 + 6 requests for the largest postcode.
+ */
+const LISTING_RETRIES = 6
+
+/**
  * Why a postcode with more than {@link MAX_ADDRESSES} addresses is refused. Not
  * transient: the count will not shrink if asked again. Never "not found".
  */
@@ -115,13 +122,14 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
   const client = yield* HttpClient.HttpClient
   const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(SearchResponse))
 
-  /** One GET of the search endpoint with the given filter, fields and page; the body as text. */
+  /** One GET of the search endpoint with the given filter, fields, page and order; the body as text. */
   const search = (
     postCode: PostCode,
     type: string,
     fields: string,
     rows: number,
-    start: number
+    start: number,
+    sort: ReadonlyArray<readonly [string, string]> = []
   ): Effect.Effect<string, Failure> =>
     Effect.gen(function*() {
       const request = HttpClientRequest.get(settings.baseUrl).pipe(
@@ -132,7 +140,8 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         HttpClientRequest.appendUrlParam("fq", Redacted.make(`postcode:${postCode}`)),
         HttpClientRequest.appendUrlParam("fl", fields),
         HttpClientRequest.appendUrlParam("rows", String(rows)),
-        HttpClientRequest.appendUrlParam("start", String(start))
+        HttpClientRequest.appendUrlParam("start", String(start)),
+        HttpClientRequest.appendUrlParams(sort)
       )
       return yield* client.execute(request).pipe(
         Effect.mapError(() => failure(true, "network")),
@@ -169,26 +178,42 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     })
 
   const decodeAddresses = Schema.decodeUnknownEffect(Schema.fromJsonString(AddressResponse))
-  const page = (postCode: PostCode, start: number) =>
-    search(postCode, "adres", "huisnummer,huisletter,huisnummertoevoeging,straatnaam,woonplaatsnaam,gemeentecode", PAGE, start).pipe(
+  /**
+   * One page, in a stable order (PDOK's own `id`), so pages never overlap or
+   * skip while the register stands still. A transient failure is retried while
+   * the listing's shared `retries` last.
+   */
+  const page = (postCode: PostCode, start: number, retries: Ref.Ref<number>) =>
+    search(postCode, "adres", "huisnummer,huisletter,huisnummertoevoeging,straatnaam,woonplaatsnaam,gemeentecode", PAGE, start, [[
+      "sort",
+      "id asc"
+    ]]).pipe(
       Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
-      Effect.retry({ schedule: settings.retry, while: (f) => f.transient })
+      Effect.retry({
+        schedule: settings.retry,
+        while: (f) => f.transient ? Ref.modify(retries, (left) => [left > 0, Math.max(0, left - 1)]) : false
+      })
     )
 
   const addresses = Effect.fn("Pdok.addresses")(function*(postCode: PostCode) {
     return yield* Effect.gen(function*() {
-      const first = yield* page(postCode, 0)
+      const retries = yield* Ref.make(LISTING_RETRIES)
+      const first = yield* page(postCode, 0, retries)
       const total = first.response.numFound
       if (total > MAX_ADDRESSES) return yield* failure(false, TOO_MANY)
       // Only the pages the count needs: one request for most postcodes, 50 at most.
       const rest = yield* Effect.forEach(
         Arr.range(1, Math.ceil(total / PAGE) - 1).filter((n) => n * PAGE < total),
-        (n) => page(postCode, n * PAGE),
+        (n) => page(postCode, n * PAGE, retries),
         { concurrency: CONCURRENCY }
       )
       const docs = Arr.flatMap([first, ...rest], (body) => body.response.docs)
-      // A page that came back short (the register changed between pages) would silently drop addresses.
-      if (docs.length !== total) return yield* failure(true, "the register changed while it was read")
+      // The register changed between pages: an address added or removed shifts the pages, even when
+      // every page still comes back full. Any page counting otherwise than the first, or a short
+      // total, would silently drop or repeat addresses.
+      if (Arr.some(rest, (body) => body.response.numFound !== total) || docs.length !== total) {
+        return yield* failure(true, "the register changed while it was read")
+      }
       return Arr.map(docs, (doc): AddressRegister.RegisteredAddress => ({
         houseNumber: String(doc.huisnummer),
         houseLetter: (doc.huisletter ?? "").toUpperCase(),

@@ -16,6 +16,7 @@ import {
   type UnresolvedSchedule,
   type UpcomingPickup
 } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
@@ -295,6 +296,16 @@ const COVERAGE_URL = "https://github.com/nkootstra/kliko#coverage"
 const failure = (error: string, hint?: string): ToolFailure => (hint === undefined ? { error } : { error, hint })
 
 /**
+ * A postcode with more addresses than PDOK's register is read for (`Pdok.TOO_MANY`): a limit of
+ * Kliko's, never the collector's fault, never "not found", and asking again will not help.
+ */
+const tooManyAddresses = (detail: string): boolean => detail.endsWith(Pdok.TOO_MANY)
+const tooMany = failure(
+  "Kliko cannot check this address: the Dutch address register (PDOK) lists more addresses under this postcode than Kliko reads.",
+  "Trying again will not help; point the user to the collector's own calendar."
+)
+
+/**
  * Maps a calendar error to what the model sees. Exhaustive: a new error in
  * `@kliko/core` fails to compile here until it has a message.
  */
@@ -341,6 +352,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       LocatorUnavailable: (e) =>
         e.transient
           ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
+          : tooManyAddresses(e.detail)
+          ? tooMany
           : failure(
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
             "Trying again will not help until Kliko is updated; point the user to the collector's own calendar."
@@ -353,6 +366,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       CollectorUnavailable: (e) =>
         e.transient
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
+          : tooManyAddresses(e.detail)
+          ? tooMany
           : failure(
             `${e.collector}'s calendar could not be read: its service answered in a way Kliko does not understand.`,
             "Point the user to the collector's own calendar; trying again will not help until Kliko is updated."
