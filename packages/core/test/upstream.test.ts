@@ -256,6 +256,9 @@ describe("issueOf", () => {
       assert.strictEqual(yield* issueOf(byAddress, { "0000ZZ": { days: "x" } }), "[key].days: InvalidType")
       const byYear = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Number))
       assert.strictEqual(yield* issueOf(byYear, { "2027": { "Teststraat-1": "x" } }), "[key].[key]: InvalidType")
+      // Letters first, then a number: still the address.
+      assert.strictEqual(yield* issueOf(byAddress, { Teststraat12: { days: "x" } }), "[key].days: InvalidType")
+      assert.strictEqual(yield* issueOf(byAddress, { ZZ0000: { days: "x" } }), "[key].days: InvalidType")
     }))
 
   it.effect("names a schema's own fields and indexes", () =>
