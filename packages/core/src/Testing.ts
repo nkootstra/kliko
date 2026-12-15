@@ -18,7 +18,7 @@ import { Address, type AddressId, type AddressQuery } from "./Address.ts"
 import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
 import type { CollectorInfo, Located } from "./Calendar.ts"
 import type * as Collector from "./Collector.ts"
-import { notFoundFor, type ScheduleQuery, type WasteCollector, windowOf } from "./Collector.ts"
+import { confirmUnlisted, notFoundFor, type ScheduleQuery, type WasteCollector, windowOf } from "./Collector.ts"
 import { CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
 import { type Interface as LocatorInterface, Locator } from "./Locator.ts"
 import * as Municipality from "./Municipality.ts"
@@ -108,6 +108,12 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   readonly entries?: ReadonlyArray<FakeEntry> | undefined
   /** Default: {@link testMunicipality}, served; nothing excluded. */
   readonly coverage?: Collector.Coverage | undefined
+  /**
+   * With `coverage.unlisted`: a miss is checked against this register for its
+   * first entry ({@link Collector.confirmUnlisted}), as a collector whose
+   * calendar lists only some addresses does.
+   */
+  readonly register?: RegisterInterface | undefined
 } = {}) {
   const id = options.id ?? "fake"
   const name = options.name ?? "Fake Collector"
@@ -128,12 +134,17 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
     id,
     name,
     coverage,
-    findAddresses: (query) =>
-      Effect.gen(function*() {
+    findAddresses: (query) => {
+      const find = Effect.gen(function*() {
         yield* guard("findAddresses")
         const found = Arr.filter(Arr.map(yield* Ref.get(entries), (entry) => entry.address), matches(query))
         return Arr.isReadonlyArrayNonEmpty(found) ? found : yield* notFoundFor(query)
-      }),
+      })
+      const unlisted = Arr.head(coverage.unlisted ?? [])
+      return options.register === undefined || Option.isNone(unlisted)
+        ? find
+        : confirmUnlisted({ collector: name, unlisted: unlisted.value, register: options.register })(query)(find)
+    },
     schedules: (query) =>
       Effect.gen(function*() {
         yield* guard("schedules")

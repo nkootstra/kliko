@@ -13,7 +13,7 @@ The provider-neutral part of Kliko: what an address, a pickup type and a pickup 
 | `PickupSchedule` | `{ type, dates, putOut?, unresolved? }` as a collector returns it; `Pickup` and `UpcomingPickup` as the `Calendar` returns them |
 | `unresolvedSchedule` | A collection the collector lists but Kliko cannot date (`start_date_unknown`, `rule_not_understood`, `not_published`): no dates, never shown as days; `Calendar.unresolved` lists them |
 | `AddressRegister` | The addresses under a postcode (number, letter, addition, street, town), for a collector that cannot check an address itself, and `exactMatch`, which accepts only the unit asked for, never dropping or adding a letter or addition (`@kliko/pdok` is one) |
-| `errors` | `InvalidParameters`, `AddressNotFound`, `AmbiguousAddress`, `CollectorUnavailable` |
+| `errors` | `InvalidParameters`, `AddressNotFound`, `NotListed` (a real address a calendar that lists some addresses only does not list), `AmbiguousAddress`, `CollectorUnavailable` |
 
 ## Collectors
 
@@ -23,9 +23,9 @@ A collector is anything that implements `Collector.WasteCollector`:
 interface WasteCollector {
   readonly id: string    // stable: part of every cache key
   readonly name: string  // shown to people, e.g. "Twente Milieu"
-  readonly coverage: { served: Municipality[]; excluded: Exclusion[]; handovers?: Handover[]; starts?: Start[] }  // an allowlist
+  readonly coverage: { served: Municipality[]; excluded: Exclusion[]; handovers?: Handover[]; starts?: Start[]; unlisted?: Unlisted[] }  // an allowlist
   readonly findAddresses: (query: AddressQuery) =>
-    Effect<NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
+    Effect<NonEmptyReadonlyArray<Address>, AddressNotFound | NotListed | CollectorUnavailable>
   readonly schedules: (query: { addressId; from; to }) =>
     Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable>
 }
@@ -36,6 +36,7 @@ interface WasteCollector {
 - `starts` names served municipalities the collector takes over on a known date (a contract starts), with its first day. Its pickups before the first day are never shown, even for a range in the past. When no collector in Kliko hands the municipality over the day before, an address there resolves to it before the first day too, with `start: { firstDay }`, and `Calendar.answer` reports the days before the first day as a `BeforeStart` gap, so they are never read as days without pickups. If that collector is switched off, or cannot be reached when the address is looked up (then with `transient: true`), `NotCovered` keeps the day (and the previous collector) in `starts`; if it goes down later, its days are an `Unavailable` gap and `knownUntil` is the day before its first day.
 - Same collector, new calendar: a handover with `sameCollector: true`, or a start whose `previous` names the `calendar` residents use until then, says only the calendar moves (a municipality moving its calendar to a host of its own). The MCP tools then never announce a new collector: the handover reads "The collector does not change on <day>, only its calendar", the start "<collector> moves its calendar on <day>", and the days before point to that calendar.
 - A dated switch: when collector A hands a municipality over with `lastDay` and collector B starts there the next day, both list it under `served`. The `Calendar` resolves each address with the one whose window holds today (Europe/Amsterdam), and answers each date from the collector whose window holds that date: a range across the switch is stitched, A's days through the last day and B's from the first, so the evening before the switch already shows B's first collection. B is asked only when a question reaches its days, at most once per question; in `Calendar.answer` an outage there leaves its days as an `Unavailable` gap (the strict `pickups` fails), and an address B does not know leaves them as `NotFoundAtNext`. Before the switch, A's answers carry `handover` (`Switches { lastDay, id, to }` or `Ends { lastDay, to }` when B is not in Kliko), which the MCP tools show as `collector_change`. This lets a new collector be registered, proven and merged before its first day. A municipality served by two collectors is refused at startup unless they meet exactly like this; a gap, an overlap, a start with no handover (or the reverse), a third collector, a start or handover for a municipality the collector does not serve or names twice, and a first day after the same collector's last day are refused too.
+- `unlisted` names served municipalities where the collector's calendar lists some addresses only, the owner's decision (Rotterdam on MijnAfvalwijzer lists homes with their own bins; homes on neighbourhood containers, emptied by sensor with no fixed days, are not on it). Each entry has `listed` (who the calendar lists, shown in the README's coverage list), `reason` (for a real address it does not list: the collector's own reasons, and where to look instead) and `note` (shown with every answer for a listed address there, so a type the calendar leaves out is never read as "not collected"). The collector wraps its lookup in `Collector.confirmUnlisted`: a miss is checked against the `AddressRegister` (postcode only), and the exact unit is `NotListed`, one the register lacks stays `AddressNotFound`, and a register outage is `CollectorUnavailable`. The `Calendar` takes `NotListed` only for a municipality in `unlisted`, with the registry's reason (anywhere else it is `AddressNotFound`), never stores it in the cache, ranks it above "not found" and below an outage across collectors, and treats it as "not found" at the next collector of a switch (a `NotFoundAtNext` gap). It refuses to start when `unlisted` names a municipality the collector does not serve, or one twice. A municipality is "covered" here only with the owner's decision and its share of listed homes recorded in the package's `VERIFICATION.md`.
 - `findAddresses` returns every address the provider has for the query, including every unit behind a house letter. The `Calendar` picks the one the person means.
 - A provider maps its own failures to `CollectorUnavailable`. It sets `transient` when asking again later may help (timeouts, 5xx), which is what lets the cache serve stale data. `detail` is for logs, and must never contain an address or a response body.
 
@@ -66,6 +67,7 @@ yield* calendar.pickups(home, { from, to })           // any range up to two yea
 - asks the locator (cached). An unknown postcode is `AddressNotFound`.
 - sends the address only to the collector(s) whose coverage serves that municipality. Nobody else hears of it.
 - answers `NotCovered` when no collector serves the municipality, with the collector and reason if one leaves it out.
+- answers `NotListed` for a real address the calendar does not list, where the collector lists some addresses only (`unlisted`), and carries `partial: { listed, note }` on every address found there.
 - answers `LocatorUnavailable` when the locator is down: it never falls back to asking every collector.
 - picks the exact unit (`12A-2`), or fails with `AmbiguousAddress` and the candidates.
 

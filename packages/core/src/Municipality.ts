@@ -53,3 +53,26 @@ export const Exclusion = Schema.Struct({
   starts: Schema.optionalKey(PendingStart)
 })
 export interface Exclusion extends Schema.Schema.Type<typeof Exclusion> {}
+
+/**
+ * A served municipality whose calendar lists only some addresses, the owner's
+ * decision: Rotterdam publishes days only for homes with their own bins, and
+ * homes on neighbourhood containers (emptied by sensor, no fixed days) are not
+ * on it. A real address the calendar does not list is answered as `NotListed`
+ * with `reason`, never as "not found" or "no pickups". All three texts are
+ * shown to people.
+ */
+export const Unlisted = Schema.Struct({
+  municipality: Municipality,
+  /** Who the calendar lists, for the coverage list, e.g. `homes with their own bins only`. */
+  listed: Schema.NonEmptyString,
+  /** For a real address the calendar does not list: the collector's own reasons, and where to look instead. */
+  reason: Schema.NonEmptyString,
+  /**
+   * With every answer for a listed address there: what the calendar leaves
+   * out (a stream that goes to a neighbourhood container, say), so a type it
+   * does not list is never read as "not collected".
+   */
+  note: Schema.NonEmptyString
+})
+export interface Unlisted extends Schema.Schema.Type<typeof Unlisted> {}

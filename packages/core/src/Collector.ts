@@ -16,8 +16,9 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
-import { AddressNotFound, AmbiguousAddress, CollectorUnavailable } from "./errors.ts"
-import type { Exclusion, Municipality, PendingStart } from "./Municipality.ts"
+import { exactMatch, type Interface as Register, type RegisteredAddress } from "./AddressRegister.ts"
+import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, NotListed } from "./errors.ts"
+import type { Exclusion, Municipality, PendingStart, Unlisted } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -104,6 +105,12 @@ export interface Coverage {
   readonly handovers?: ReadonlyArray<Handover> | undefined
   /** Served municipalities this collector starts serving on a known date. */
   readonly starts?: ReadonlyArray<Start> | undefined
+  /**
+   * Served municipalities whose calendar lists only some addresses (the
+   * owner's decision): a real address it does not list is `NotListed` there.
+   * Anywhere else a collector's `NotListed` is answered as `AddressNotFound`.
+   */
+  readonly unlisted?: ReadonlyArray<Unlisted> | undefined
 }
 
 /** The days a collector answers for a municipality: its `starts` and `handovers` entries for it. */
@@ -137,11 +144,13 @@ export interface WasteCollector {
   readonly attribution?: string
   /**
    * Every address the query can mean: the building and, when the query omits
-   * them, its units. Never an empty success: no match is `AddressNotFound`.
+   * them, its units. Never an empty success: no match is `AddressNotFound`,
+   * or `NotListed` for a real address in a municipality of `coverage.unlisted`
+   * (see {@link confirmUnlisted}).
    */
   readonly findAddresses: (
     query: AddressQuery
-  ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | CollectorUnavailable>
+  ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | NotListed | CollectorUnavailable>
   /** Pickups for one address, grouped by type. An unknown id may yield an empty list. */
   readonly schedules: (query: ScheduleQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, CollectorUnavailable>
 }
@@ -197,6 +206,56 @@ export const notFoundFor = (query: AddressQuery): AddressNotFound =>
     ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
     ...(query.addition === undefined ? {} : { addition: query.addition })
   })
+
+/** The `NotListed` for a query: the collector's reasons for a municipality where its calendar lists only some addresses. */
+export const notListedFor = (query: AddressQuery, collector: string, unlisted: Unlisted): NotListed =>
+  new NotListed({
+    postCode: query.postCode,
+    houseNumber: query.houseNumber,
+    ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
+    ...(query.addition === undefined ? {} : { addition: query.addition }),
+    municipality: unlisted.municipality.name,
+    collector,
+    reason: unlisted.reason
+  })
+
+/**
+ * For a collector whose calendar lists only some addresses in a municipality
+ * (`unlisted`): a miss is checked against the national address register, by
+ * postcode only. The exact address (number, letter and addition, none dropped)
+ * is `NotListed`, with the collector's reasons; one the register lacks stays
+ * `AddressNotFound`; a register outage is `CollectorUnavailable`, never a
+ * guess either way. Anything else passes through.
+ */
+export const confirmUnlisted = (options: {
+  readonly collector: string
+  readonly unlisted: Unlisted
+  readonly register: Register
+}) =>
+(query: AddressQuery) =>
+<A, R>(
+  find: Effect.Effect<A, AddressNotFound | CollectorUnavailable, R>
+): Effect.Effect<A, AddressNotFound | NotListed | CollectorUnavailable, R> => {
+  const missedOrUnlisted = (
+    missed: AddressNotFound,
+    listed: ReadonlyArray<RegisteredAddress>
+  ): Effect.Effect<never, AddressNotFound | NotListed> =>
+    Option.isSome(exactMatch(listed, query))
+      ? Effect.fail(notListedFor(query, options.collector, options.unlisted))
+      : Effect.fail(missed)
+  return find.pipe(
+    Effect.catchTag("AddressNotFound", (missed) =>
+      options.register.addresses(query.postCode).pipe(
+        Effect.mapError((down) =>
+          new CollectorUnavailable({
+            collector: options.collector,
+            transient: down.transient,
+            detail: `address register: ${down.detail}`
+          })),
+        Effect.flatMap((listed) => missedOrUnlisted(missed, listed))
+      ))
+  )
+}
 
 const suffix = (address: Address): string =>
   `${address.houseNumber}${address.houseLetter ?? ""}${address.addition === null ? "" : `-${address.addition}`}`

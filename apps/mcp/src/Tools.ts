@@ -120,6 +120,14 @@ const UnavailableDays = Schema.optionalKey(described(
     "other days are answered. Never say nothing is collected on them; ask again in a few minutes"
 ))
 
+/** Present only where the collector's calendar lists some addresses or collections only (Rotterdam: homes with their own bins). */
+const PartialCalendar = Schema.optionalKey(described(
+  Schema.String,
+  "The collector's calendar here leaves some collections out (they go to neighbourhood containers, say): what it " +
+    "leaves out and where to look instead. A type not in pickups is not \"not collected\": tell the resident as this " +
+    "says whenever they ask about a type, a day or a week"
+))
+
 /** Present only when the collector hands this address's municipality over on a known day. */
 const CollectorChange = Schema.optionalKey(described(
   Schema.String,
@@ -162,7 +170,12 @@ export const LookupAddress = Tool.make("lookup_address", {
   description:
     "Check that a supported waste collector serves an address, and return the address as that collector knows it. Use it to confirm an address before asking about pickups.",
   parameters: Schema.Struct(AddressParams),
-  success: Schema.Struct({ address: ResolvedAddress, is_default: Schema.Boolean, collector_change: CollectorChange }),
+  success: Schema.Struct({
+    address: ResolvedAddress,
+    is_default: Schema.Boolean,
+    collector_change: CollectorChange,
+    partial_calendar: PartialCalendar
+  }),
   ...common
 }).annotate(Tool.Title, "Look up address")
   .annotate(Tool.Readonly, true)
@@ -189,6 +202,7 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     not_covered: NotCoveredDays,
     unavailable: UnavailableDays,
     collector_change: CollectorChange,
+    partial_calendar: PartialCalendar,
     source: Source
   }),
   ...common
@@ -215,6 +229,7 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
     not_covered: NotCoveredDays,
     unavailable: UnavailableDays,
     collector_change: CollectorChange,
+    partial_calendar: PartialCalendar,
     source: Source
   }),
   ...common
@@ -243,6 +258,7 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     not_covered: NotCoveredDays,
     unavailable: UnavailableDays,
     collector_change: CollectorChange,
+    partial_calendar: PartialCalendar,
     source: Source
   }),
   ...common
@@ -272,6 +288,7 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
     not_covered: NotCoveredDays,
     unavailable: UnavailableDays,
     collector_change: CollectorChange,
+    partial_calendar: PartialCalendar,
     source: Source
   }),
   ...common
@@ -308,7 +325,8 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
     unresolved_schedules: UnresolvedSchedules,
     not_covered: NotCoveredDays,
     unavailable: UnavailableDays,
-    collector_change: CollectorChange
+    collector_change: CollectorChange,
+    partial_calendar: PartialCalendar
   }),
   ...common
 }).annotate(Tool.Title, "Bins to put out")

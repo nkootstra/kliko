@@ -183,12 +183,14 @@ graph LR
   up["SDK: UpstreamHttpError / UpstreamDecodeError / TransportError<br/>(+ provider-specific, internal)"]
   cu["core: CollectorUnavailable {transient}"]
   nf["core: AddressNotFound / AmbiguousAddress"]
+  nl["core: NotListed {reason}"]
   nc["core: NotCovered {reason}"]
   lu["core: LocatorUnavailable {transient}"]
   ip["core: InvalidParameters"]
   tool["MCP: isError result with error + hint"]
   up --> cu --> tool
   nf --> tool
+  nl --> tool
   nc --> tool
   lu --> tool
   ip --> tool
@@ -197,6 +199,7 @@ graph LR
 - **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups".
 - **Defects.** A defect, such as a registry mistake or a cache key that cannot be derived at startup, stays a defect. A crypto failure while reading or writing one cache entry is a typed failure, which the cache treats like a store that is down: it never fails a request.
 - **Lasting failures.** A lasting failure (`transient: false`) tells the model to point the person to the collector's own calendar.
+- **Calendars that list some addresses only.** Where the owner admitted a municipality whose calendar lists some addresses only (`Coverage.unlisted`; Rotterdam on MijnAfvalwijzer lists homes with their own bins), a real address the calendar does not list is `NotListed`: the national register (PDOK, postcode only) has the exact unit, and the collector's own reasons are shown. It is never "not found" (there is no typo to fix) and never "no pickups" (Kliko does not know how its waste is collected, or whether it is a home). An address the register lacks stays `AddressNotFound`, and a register outage is `CollectorUnavailable`. `NotListed` is not cached, so a home added to the calendar gets its days on the next question. Every answer for a listed address there carries `partial_calendar`, the collector's note on what the calendar leaves out (streams that go to neighbourhood containers), so a type it does not list is never read as "not collected". The README's coverage list names who the calendar lists beside the collector.
 
 ## The calendar's limits
 

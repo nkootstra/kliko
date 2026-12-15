@@ -17,6 +17,7 @@ export {
   InvalidParameters,
   LocatorUnavailable,
   NotCovered,
+  NotListed,
   type ResolveError
 } from "./errors.ts"
 export * as Locator from "./Locator.ts"
