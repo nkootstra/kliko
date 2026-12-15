@@ -170,6 +170,19 @@ describe("Pdok, a host that hangs", () => {
       assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
       assert.strictEqual(yield* Ref.get(asked), 2)
     }))
+
+  it.effect("a register page that hangs is asked twice, not three times, and the listing reports a transient outage", () =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make(0)
+      const client = HttpClient.make(() => Effect.andThen(Ref.update(asked, (n) => n + 1), Effect.never))
+      const register = yield* Pdok.makeRegister({ retry: Schedule.recurs(2) }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const fiber = yield* Effect.forkChild(Effect.flip(register.addresses(postCode)))
+      // Well past the 20 s listing limit: whatever stops it, the budget must have kept it to two requests.
+      yield* TestClock.adjust("1 minute")
+      const error = yield* Fiber.join(fiber)
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+      assert.strictEqual(yield* Ref.get(asked), 2, "a third attempt would start at 10 s, inside the listing's 20 s")
+    }))
 })
 
 describe("Pdok as the address register", () => {

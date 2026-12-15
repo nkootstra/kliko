@@ -210,6 +210,13 @@ describe("Upstream.send", () => {
 })
 
 describe("Upstream.budgeted", () => {
+  it.effect("the budget counts from the first failure: a timeout, then fast failures, still gets every retry", () =>
+    Effect.gen(function*() {
+      const { result, attempts } = yield* run(["hang", { status: 503 }, { status: 503 }, { status: 200 }])
+      assert.strictEqual(result._tag, "Success")
+      assert.strictEqual(attempts, 4)
+    }))
+
   it.effect("with no backoff at all, a host that hangs is still asked twice", () =>
     Effect.gen(function*() {
       const attempts = yield* Ref.make(0)
