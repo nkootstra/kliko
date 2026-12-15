@@ -5,8 +5,8 @@
  *
  * The portal is a Mendix app with anonymous sessions. This module walks it the
  * way its pages do: the organisation's landing page, the address form, the
- * unit list when a number has several, the "Afvalkalender" group and
- * template, and the calendar itself. It uses its own client, with one session
+ * unit list when a number has several, the calendar's group (when the portal
+ * has groups) and its "Afvalkalender" template, and the calendar itself. It uses its own client, with one session
  * per address and its own cookie jar, never shared, stored or logged, and no
  * redirects followed. The operations it calls are read from the portal's own
  * page definitions (cached once per run), so a redeploy that renames them
@@ -21,9 +21,13 @@
  * municipality announced that 21south has not applied, passes.
  *
  * Errors carry fixed wording only: never an address, id, cookie, token or
- * page content. Each request waits a second first.
+ * page content. Each request waits {@link Pace} first (a second).
+ *
+ * `oracle.test.ts` runs it offline against a scripted portal.
  */
 import type { LiveSample } from "@kliko/pdok/testing"
+import * as Context from "effect/Context"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import type * as Cookies from "effect/http/Cookies"
@@ -76,6 +80,15 @@ const XasAnswer = Schema.Struct({
 type XasAnswer = typeof XasAnswer.Type
 const decodeAnswer = Schema.decodeUnknownEffect(XasAnswer)
 const readObject = Schema.decodeUnknownEffect(MxObject)
+
+/** How long the oracle waits before each request: a second against the live portal, nothing offline. */
+export const Pace = Context.Reference<Duration.Input>("@kliko/burgerportaal/test/oracle/Pace", { defaultValue: () => "1 second" })
+
+/**
+ * The calendar's group and template, by name, any case: most portals name them "Afvalkalender" (Utrecht's group
+ * holds the word, Groningen's in lower case); Tilburg's group is "Kalender/ Afvalgids".
+ */
+export const CALENDAR_NAME = /afvalkalender|^kalender\b/i
 
 /** The portal's page definitions, by path, fetched once per run: static files naming the operations a page may call. */
 const pages = new Map<string, string>()
@@ -133,7 +146,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
 
     const xas = (step: string, body: Record<string, unknown>) =>
       Effect.gen(function*() {
-        yield* Effect.sleep("1 second")
+        yield* Effect.sleep(yield* Pace)
         const response = yield* client.execute(
           HttpClientRequest.post(`${PORTAL}/xas/`).pipe(
             HttpClientRequest.setHeader("X-Csrf-Token", yield* Ref.get(csrf)),
@@ -155,7 +168,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
         if (path === undefined || !path.endsWith(ending)) return undefined
         const held = pages.get(path)
         if (held !== undefined) return held
-        yield* Effect.sleep("1 second")
+        yield* Effect.sleep(yield* Pace)
         const response = yield* client.get(`${PORTAL}/pages/nl_NL/${path}`)
         if (response.status !== 200) return yield* new OracleError({ what: `portal page HTTP ${response.status}` })
         const xml = yield* response.text
@@ -188,21 +201,37 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const [helper] = ofType("helper")
     const [link] = ofType("link")
     if (helper === undefined || link === undefined) return yield* new OracleError({ what: "portal changed: no address form" })
-    changes[helper.guid] = {
-      ...changes[helper.guid],
-      adres: { value: input.postCode.replace(/\s/g, "").toUpperCase() },
-      housenummer: { value: String(input.houseNumber) },
-      ...(input.houseLetter === "" ? {} : { huisnummerletter: { value: input.houseLetter } }),
-      ...(input.addition === "" ? {} : { housenummeraddition: { value: input.addition } })
-    }
-    const submitted = yield* call("search", yield* operation(landing, OPERATIONS.submit, "address search"), {
-      link: { guid: link.guid },
-      helper: { guid: helper.guid }
-    })
+    const search = (withUnit: boolean) =>
+      Effect.gen(function*() {
+        changes[helper.guid] = {
+          ...changes[helper.guid],
+          adres: { value: input.postCode.replace(/\s/g, "").toUpperCase() },
+          housenummer: { value: String(input.houseNumber) },
+          ...(withUnit
+            ? {
+              ...(input.houseLetter === "" ? {} : { huisnummerletter: { value: input.houseLetter } }),
+              ...(input.addition === "" ? {} : { housenummeraddition: { value: input.addition } })
+            }
+            : { huisnummerletter: { value: "" }, housenummeraddition: { value: "" } })
+        }
+        return yield* call("search", yield* operation(landing, OPERATIONS.submit, "address search"), {
+          link: { guid: link.guid },
+          helper: { guid: helper.guid }
+        })
+      })
+    // Some portals (RMN's) refuse a letter or an addition in the form, with a message ("deze postcode valt niet
+    // binnen het … van de gemeente") and no page; asked for the bare number they list its units, the letter and
+    // the addition apart (step 3). A unit is then taken only from that list: a bare number without a list is
+    // not the unit asked for, so its days are never used.
+    const first = yield* search(true)
+    const hasUnit = input.houseLetter !== "" || input.addition !== ""
+    const retried = hasUnit && (first.datavalidation ?? []).length === 0 && (yield* page(first, ".page.xml")) === undefined
+    const submitted = retried ? yield* search(false) : first
     if ((submitted.datavalidation ?? []).length > 0) return unknown
 
     // 3. A number with several units: the portal lists them, the letter and the addition apart.
     const units = yield* page(submitted, "MeerdereAdressen.page.xml")
+    if (retried && units === undefined) return unknown
     const located = units === undefined ? submitted : yield* Effect.gen(function*() {
       const exact = ofType("Adres").filter((unit) =>
         text(unit, "Letter").trim().toUpperCase() === input.houseLetter.toUpperCase() &&
@@ -214,14 +243,26 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     })
     if (located === undefined) return unknown
     const groupsPage = yield* page(located, ".page.xml")
-    const [calendarGroup] = ofType("Group").filter((g) => text(g, "Omschrijving").includes("Afvalkalender"))
-    if (groupsPage === undefined || calendarGroup === undefined) return unknown
+    if (groupsPage === undefined) return unknown
 
-    // 4. The group holding "Afvalkalender", then that template, then the calendar itself.
-    const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
-    const templatesPage = yield* required(yield* page(templates, ".page.xml"), "templates")
-    const [calendarTemplate] = ofType("Template").filter((t) => text(t, "Naam") === "Afvalkalender")
-    if (calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
+    // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
+    // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template
+    // must be the calendar's; none or several is "portal changed", never a guess.
+    const templatesPage = OPERATIONS.group.test(groupsPage)
+      ? yield* Effect.gen(function*() {
+        const groups = ofType("Group").filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
+        const [calendarGroup] = groups
+        if (groups.length !== 1 || calendarGroup === undefined) return yield* new OracleError({ what: "portal changed: no single calendar group" })
+        const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
+        return yield* required(yield* page(templates, ".page.xml"), "templates")
+      })
+      : groupsPage
+    const candidates = ofType("Template").filter((t) => CALENDAR_NAME.test(text(t, "Naam")))
+    // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
+    const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
+    const chosen = exactTemplates.length > 0 ? exactTemplates : candidates
+    const [calendarTemplate] = chosen
+    if (chosen.length !== 1 || calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
     const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), {
       Template: { guid: calendarTemplate.guid }
     })
