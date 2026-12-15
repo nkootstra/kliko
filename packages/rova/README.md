@@ -77,7 +77,8 @@ An unknown type would count as a bin, so the live test fails on any stream no ru
 `src/Registry.ts` lists the served municipalities with ROVA's own number for each (from `/api/address` and `/api/municipalities`), the exclusions with their reason, `starts`: served municipalities ROVA takes over on a known date (none of its days before then shown; answers before then name the collector until then, `previous`, unless a collector in Kliko hands it over), and `upcoming`: municipalities announced to move to ROVA that it cannot answer for yet, with their date. `VERIFICATION.md` has the proof.
 
 - **Kampen** is excluded. ROVA lists it, but the municipality collects household waste itself; ROVA collects only glass and chemical waste there. Kliko answers for Kampen through MijnAfvalwijzer.
-- **Upcoming:** Leusden and De Bilt from 1 January 2027, Arnhem from 1 July 2027. They are not routed to ROVA and not counted. One without ROVA's number (Arnhem) fails the live test with "due" as soon as ROVA's `/api/municipalities` lists it, so it can be proven and given a `starts` entry before its date. From its date on, the live test samples each one at ROVA and fails with "due", so the nightly check opens an issue to verify it and move it to `served` (for Arnhem, also taking it off PreZero in `packages/opzet/src/Deployment.ts`).
+- **De Bilt** is served from 1 January 2027 (`starts`): before then, its addresses resolve to ROVA and the days before are a gap naming PreZero and Mijn Afvalwijzer.
+- **Upcoming:** Leusden from 1 January 2027 (ROVA has no 2027 days yet for too many homes it knows; see `VERIFICATION.md`), Arnhem from 1 July 2027. They are not routed to ROVA and not counted. One without ROVA's number (Arnhem) fails the live test with "due" as soon as ROVA's `/api/municipalities` lists it, so it can be proven and given a `starts` entry before its date. From its date on, the live test samples each one at ROVA and fails with "due", so the nightly check opens an issue to verify it and move it to `served` (for Arnhem, also taking it off PreZero in `packages/opzet/src/Deployment.ts`).
 
 To add a municipality: find ROVA's number for it (`GET /api/municipalities`), add it to `served` (and to `starts` when ROVA takes it over on a later date; the live test then compares its days from that date), run `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 bunx vitest run --project rova test/live.test.ts`, record the counts in `VERIFICATION.md`, and run `bun run coverage`.
 
@@ -88,7 +89,7 @@ To add a municipality: find ROVA's number for it (`GET /api/municipalities`), ad
 - The address answer's `postalCodeFull` has no space; `city` is in capitals (`ZWOLLE`); `addition` is `null` without one.
 - The calendar for the current year includes next year's entries once they are published.
 - The GRIP endpoint answered 200 for homes in Zwolle, Hardenberg and Steenwijkerland, 204 in Amersfoort and Raalte, and `500 ADDRESS_INVALID` only for addresses `/api/address` did not know either (39 sampled addresses).
-- Leusden (25) and De Bilt (26) are in ROVA's API with 2027 calendars ahead of their move; Arnhem is not yet.
+- Leusden (25) and De Bilt (26) are in ROVA's API with 2027 calendars ahead of their move; Arnhem is not yet. ROVA lists Leusden homes it knows with no day at all more often than anywhere it serves.
 
 ## Layers
 

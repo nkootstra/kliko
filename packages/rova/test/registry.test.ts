@@ -37,6 +37,6 @@ describe("registry", () => {
   it("shows upcoming municipalities in the coverage list without counting them", () => {
     const [entry] = Coverage.entries
     assert.strictEqual(entry?.served.length, registry.served.length)
-    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["Leusden", "De Bilt", "Arnhem"])
+    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["Leusden", "Arnhem"])
   })
 })

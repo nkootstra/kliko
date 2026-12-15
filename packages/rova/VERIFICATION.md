@@ -78,14 +78,40 @@ Checked on every run:
 | --- | --- | --- |
 | Kampen | The municipality collects household waste itself (Afvalstoffenverordening Kampen 2023, art. 3). ROVA collects only glass and chemical waste there. Answered through MijnAfvalwijzer. | ROVA knew none of the survey's 4 random addresses (all `adres_niet_gevonden`). The live test checks on every run that the ROVA collector never accepts a Kampen address. |
 
+## De Bilt: served from 1 January 2027 (15 December 2026)
+
+De Bilt moves from PreZero to ROVA on 1 January 2027 ([De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova): "Vanaf 1 januari 2027 gaat ROVA het afval in gemeente De Bilt inzamelen"; residents use the Afvalwijzer for 2026). ROVA lists it as municipality 26 with 2027 calendars. It is served with a `starts` entry: before 1 January its addresses resolve to ROVA, the days before are a gap naming PreZero and Mijn Afvalwijzer, and none of ROVA's days before 1 January are shown.
+
+Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "De Bilt|dated starts"` (the sampler drew 26 and 28 addresses):
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| Addresses tried | 26 | 28 |
+| With a house letter or addition | 5 | 2 |
+| Regular pickups after January 2027 | 22 | 26 |
+| Pickups in 2026 but none in 2027 | **0** | **0** |
+| ROVA lists no day at all | 0 | 0 |
+| Days, none for a regular bin | 0 | 0 |
+| Not found, no letter or addition | 2 | 1 |
+| Not found, with a letter or addition | 2 | 1 |
+| Resolved at another collector | 0 | 0 |
+| Lookups failed | 0 | 0 |
+| Same days as ROVA's own answer, from 1 January | 22 of 22 | 26 of 26 |
+| ROVA days before 1 January (hidden) | 0 | 0 |
+
+Every stream seen is mapped. A separate check (two probes, 71 random De Bilt addresses, counts only) asked ROVA's address and 2027 calendar endpoints and the 2026 Mijn Afvalwijzer page for each: every address ROVA knows had 2027 days; 5 were unknown at ROVA (3 with a letter or addition, 2 without, both of which had 2026 kerbside days), which Kliko answers as not found, never as no pickups.
+
+## Leusden: not admitted yet (15 December 2026)
+
+ROVA lists Leusden (municipality 25) with 2027 calendars, but too many homes ROVA knows have none. Two live runs at 30: 6 of 30 and 4 of 29 sampled homes resolved at ROVA with no day at all, against 49 of 1,261 across the 22 served municipalities. Probes of 36, 35, 39, 39 and 38 random Leusden addresses compared ROVA with the 2026 Mijn Afvalwijzer calendar: in the last one, with every 2026 stream counted, 8 homes ROVA knows had no ROVA day in 2027, and all 8 had kerbside days in late 2026 (6 GFT, paper and PMD, the same streams as the 27 homes ROVA has days for; 1 paper and PMD; 1 PMD). Leusden's page says residents keep their containers, so these homes most likely will have collections that ROVA has not published yet. Kliko would show them as having no pickups, so Leusden stays in `upcoming`: from 1 January the nightly check fails with "due", and it is sampled again then.
+
 ## Upcoming
 
 Announced moves to ROVA. They are not routed or counted until verified; from their date, the live test samples them and fails with "due".
 
 | Municipality | From | Until then | State on 12 December 2026 |
 | --- | --- | --- | --- |
-| Leusden | 2027-01-01 | Remondis | ROVA has 2027 calendars (municipality 25). Trial sample: 18 of 29 with 2027 pickups, 9 without regular bins. That is more empty calendars than any served municipality, so verify again in January. |
-| De Bilt | 2027-01-01 | PreZero | ROVA has 2027 calendars (municipality 26). Trial sample: 21 of 26 with 2027 pickups. |
+| Leusden | 2027-01-01 | Remondis | ROVA has 2027 calendars (municipality 25), but not for every home it knows (above). Verify again in January. |
 | Arnhem | 2027-07-01 | PreZero, through Kliko's Opzet collector | ROVA doesn't know Arnhem addresses yet. |
 
 Sources: [ROVA annual report 2025](https://jaarverslag.rova.nl/jaarverslag-rova-2025/over-rova#kerncijfers-rova-gemeenten), [Leusden](https://www.leusden.nl/rova), [De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova), [Kampen's regulation](https://lokaleregelgeving.overheid.nl/CVDR691575/1).

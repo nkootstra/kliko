@@ -78,7 +78,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 227 municipalities through 84 collectors on 10 platforms (Ximmio: 11, Opzet: 28, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
+Kliko answers for 228 municipalities through 84 collectors on 10 platforms (Ximmio: 11, Opzet: 28, MijnAfvalwijzer: 32, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -121,6 +121,7 @@ Kliko answers for 227 municipalities through 84 collectors on 10 platforms (Ximm
 | Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
 | Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
+| De Bilt | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01; PreZero until then) | ROVA |
 | De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
 | De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Delft | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
@@ -346,7 +347,6 @@ Coming: announced moves to a collector Kliko serves, added once the new collecto
 
 | Municipality | From | Collector | Until then |
 | --- | --- | --- | --- |
-| De Bilt | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero |
 | Leusden | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | Remondis |
 | Arnhem | 2027-07-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero (served by Kliko through Opzet until then) |
 
