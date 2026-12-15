@@ -33,6 +33,7 @@ export const bun1 = Bun.version
 // expect: kliko/bun
 export const bun2 = globalThis.Bun
 
+import { PlainDate } from "@kliko/core"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 // expect: kliko/data-error
@@ -207,6 +208,12 @@ export const json1 = (text: string) => JSON.parse(text)
 export const json2 = (value: unknown) => JSON.stringify(value)
 // expect: kliko/json
 export const json3 = globalThis.JSON.stringify
+
+// brand-make: PlainDate's throwing make, written plainly or with a template.
+// expect: kliko/brand-make
+export const brandMake1 = PlainDate.PlainDate.make("2027-01-01")
+// expect: kliko/brand-make
+export const brandMake2 = (year: number) => PlainDate.PlainDate.make(`${year}-12-31`)
 
 // non-null: a `!` assertion, on a member, a call or an index.
 // expect: kliko/non-null

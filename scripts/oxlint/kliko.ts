@@ -352,6 +352,22 @@ const rules = {
     }
   }),
 
+  // `PlainDate.PlainDate.make("…")` throws on a malformed day. Build dates with `PlainDate.fromParts`
+  // (an `Option`), `firstOfYear`/`lastOfYear`, `addDays` or a Schema decode. A package's `Testing.ts`
+  // (fixed fake dates) may use it.
+  "brand-make": rule("build a PlainDate with fromParts, firstOfYear, lastOfYear or addDays, never PlainDate.make", (report, context) => {
+    const testing = /(^|[\\/])Testing\.ts$/.test(context.filename)
+    return {
+      CallExpression: (node) => {
+        const callee = node.callee
+        if (
+          !testing && isMember(callee) && propertyName(callee) === "make" && isMember(callee.object) &&
+          propertyName(callee.object) === "PlainDate"
+        ) report(node)
+      }
+    }
+  }),
+
   "non-null": rule("narrow with Option, a guard or a Schema, never a non-null assertion", (report) => ({
     TSNonNullExpression: report
   })),

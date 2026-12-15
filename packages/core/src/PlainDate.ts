@@ -175,6 +175,12 @@ export const atLocalTime = (
   )
 }
 
+/** 1 January of a year, for any year a date holds (`toParts(date).year`). Never throws. */
+export const firstOfYear = (year: number): PlainDate => makeUnchecked(year, 1, 1)
+
+/** 31 December of a year, for any year a date holds (`toParts(date).year`). Never throws. */
+export const lastOfYear = (year: number): PlainDate => makeUnchecked(year, 12, 31)
+
 /** The first day of the date's month. */
 export const firstOfMonth = (date: PlainDate): PlainDate => {
   const { year, month } = toParts(date)
