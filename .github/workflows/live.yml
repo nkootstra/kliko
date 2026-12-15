@@ -6,9 +6,11 @@
 # from PDOK's public register at run time and never stored or uploaded. All test
 # output goes to /dev/null, since a failure message could quote an address; the
 # log and job summary show only which municipalities passed, counts, and each
-# package's wall time and the run's span (for the 90-minute budget below). The one
-# secret is AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
-# expiry date, never printed); KLIKO_LIVE_POSTCODE (a personal address) is never set.
+# package's wall time and the run's span (for the 90-minute budget below). The
+# secrets are AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
+# expiry date, never printed), and BURGERPORTAAL_API_KEY, sent only to Google's
+# sign-in hosts for one anonymous BurgerPortaal account per run; KLIKO_LIVE_POSTCODE
+# (a personal address) is never set.
 #
 # Six homes per municipality. Where at most 1 in 30 homes may lack next year's
 # calendar (MijnAfvalwijzer, DeAfvalApp, Opzet's RWM), a sample that breaks it is rechecked in
@@ -54,6 +56,7 @@ jobs:
           KLIKO_LIVE_SAMPLES: "6"
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
           AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+          BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
           # Read-only, for the GitHub API in the weekly app-code watch.
           GITHUB_TOKEN: ${{ github.token }}
           WEEKLY_INPUT: ${{ inputs.weekly }}
@@ -61,7 +64,7 @@ jobs:
         # The weekly checks run on Mondays' run, or when asked for.
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project reinis \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project reinis --project burgerportaal \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |

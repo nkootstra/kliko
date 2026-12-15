@@ -1,0 +1,288 @@
+/**
+ * Contract test against the real API: the proof behind the registry, and the
+ * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`; needs
+ * `BURGERPORTAAL_API_KEY`.
+ *
+ * Generic over the registry: for every municipality an entry serves or starts
+ * in, it picks random addresses from PDOK at run time, and more among units
+ * with a house letter, an addition, and both, and asks the full stack (PDOK
+ * locator, the BurgerPortaal collectors) about them. Every sampled home's
+ * calendar is compared with what 21south's own public portal shows for it
+ * (`./oracle.ts`, sharing no code with the SDK), from the collector's first
+ * day there. A unit Kliko cannot find is checked on the portal too: the portal
+ * must not find it either. An admission adds its organisation's row to
+ * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and,
+ * optionally, to `NEIGHBOURS`; nothing else here.
+ *
+ * Addresses, ids, tokens, session cookies and responses are never written
+ * down or logged: only counts are, and the names of streams no rule covers.
+ *
+ * One anonymous account serves the whole run (the layer is built once). The
+ * portal and the API are paced at about one request a second.
+ *
+ *   KLIKO_LIVE=1 BURGERPORTAAL_API_KEY=… bunx vitest run packages/burgerportaal/test/live.test.ts
+ *   KLIKO_LIVE_SAMPLES=30 …                       # homes per municipality (units: a third of that per stratum)
+ *   KLIKO_LIVE_REPORT=/tmp/burgerportaal.jsonl …  # counts per municipality, one JSON line each
+ */
+import { assert, describe, layer } from "@effect/vitest"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import * as Layer from "effect/Layer"
+import { Burgerportaal, collectors, Registry, toCollector } from "../src/index.ts"
+import { OracleError, portalDays, slugOf } from "./oracle.ts"
+
+const LIVE = process.env["KLIKO_LIVE"] === "1"
+
+const http = FetchHttpClient.layer
+const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
+
+/** The full stack, built once for the whole file: PDOK routes, the BurgerPortaal collectors answer. */
+const stack = Calendar.layer(collectors).pipe(
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+  Layer.provideMerge(sdk),
+  Layer.provideMerge(http)
+)
+
+/** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
+type Outcome =
+  | "nextYear" // resolved at the expected collector; regular pickups after January next year
+  | "thisYearOnly" // resolved; regular pickups, but none next calendar year
+  | "seasonalOnly" // resolved; only Christmas-tree days, the same as the portal's
+  | "emptyOnBoth" // resolved; no days at all, and none on the portal either (answered "unavailable" until proven)
+  | "emptyInKlikoOnly" // resolved; no days in Kliko, but the portal lists some
+  | "elsewhere" // resolved at another collector
+  | "missedPlain" // not found, no letter or addition; the portal does not find it either
+  | "missedSuffix" // not found, with a letter or addition; the portal does not find it either
+  | "portalFindsKlikoMisses" // not found by Kliko, but the portal shows a calendar for it
+  | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
+  | `flaky:${string}` // failed once, then answered: reported, not failing
+
+/** Codes no rule maps, seen and accepted as "check with your collector". None so far. */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+
+/**
+ * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
+ * SDK's. Each admission adds its organisation's row from the portal's own names.
+ */
+const ORACLE_LABELS: Record<string, Record<string, string>> = {}
+
+interface Tallies {
+  readonly seen: Array<string>
+  readonly fidelity: Array<string>
+  /** For a home without next year's calendar: its streams and the month of its last day, nothing more. */
+  readonly ending: Array<string>
+}
+
+const EMPTY = "calendar: no days are listed for this address"
+
+const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies) =>
+  Effect.gen(function*() {
+    const { collector: collectorId, slug } = target
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    // Compared from the collector's first day there, when it starts later.
+    const from = target.firstDay !== undefined && target.firstDay > today ? PlainDate.PlainDate.make(target.firstDay) : today
+    const labels = ORACLE_LABELS[collectorId] ?? {}
+    const oracle = (input: LiveSample.Sampled["input"]) =>
+      Effect.map(portalDays(slug, input, from), (c) => ({ known: c.known, days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`) }))
+    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    if (resolved._tag === "Failure") {
+      const error = resolved.failure
+      if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
+      // Kliko says "not found": the portal must not show a calendar either.
+      const portal = yield* oracle(sampled.input)
+      if (portal.known) return "portalFindsKlikoMisses" satisfies Outcome
+      return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
+    }
+    const at = resolved.success
+    if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
+    const to = PlainDate.addDays(today, 400)
+    const listed = yield* Effect.result(calendar.pickups(at, { from, to }))
+    const portal = yield* oracle(sampled.input)
+    if (!portal.known) return yield* new OracleError({ what: "the portal does not know an address Kliko found" })
+    if (listed._tag === "Failure") {
+      const error = listed.failure
+      // An address with no days at all is answered "unavailable" until the registry says it was proven.
+      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) {
+        return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
+      }
+      return yield* Effect.fail(error)
+    }
+    const pickups = listed.success
+    // Every day and stream the portal shows, and no other.
+    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(portal.days, (d) => d.slice(0, 10) <= to), shown))
+    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    if (pickups.length === 0) return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
+    const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
+    if (regular.length === 0) return "seasonalOnly" satisfies Outcome
+    // In December, next year must be published: a pickup after January. The rest of the year the
+    // calendar must still run ahead (a pickup more than two weeks out).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    const last = Arr.reduce(regular, "", (max, p) => (p.date > max ? p.date : max))
+    tallies.ending.push(`${Arr.dedupe(Arr.map(regular, (p) => PickupType.key(p.type))).join("+")} until ${last.slice(0, 7)}`)
+    return "thisYearOnly" satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome> =>
+      Effect.succeed(
+        // Our own fixed wording, never response content: safe to count.
+        error._tag === "CollectorUnavailable"
+          ? `failed:${error.detail}` satisfies Outcome
+          : error._tag === "OracleError"
+          ? `failed:oracle ${error.what}` satisfies Outcome
+          : `failed:${error._tag}` satisfies Outcome
+      ))
+  )
+
+const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
+
+/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
+const sample = (target: Target, area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [] }
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const outcomes = yield* Effect.forEach(sampled, (s) =>
+      CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
+    return {
+      tried: outcomes.length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      nextYear: count(outcomes, "nextYear"),
+      thisYearOnly: count(outcomes, "thisYearOnly"),
+      thisYearOnlyEnding: tallies.ending,
+      seasonalOnly: count(outcomes, "seasonalOnly"),
+      emptyOnBoth: count(outcomes, "emptyOnBoth"),
+      emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),
+      elsewhere: count(outcomes, "elsewhere"),
+      missedPlain: count(outcomes, "missedPlain"),
+      missedSuffix: count(outcomes, "missedSuffix"),
+      portalFindsKlikoMisses: count(outcomes, "portalFindsKlikoMisses"),
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(tallies.seen),
+      sameDaysAsPortal: Arr.filter(tallies.fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
+    }
+  })
+
+/** Per address: about four API requests and eight to the portal, a second apart at least. */
+const timeoutFor = (samples: number) => 120_000 + samples * 45_000
+/** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 to admit), and a third of that per unit stratum. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+const UNIT_SAMPLES = Math.ceil(SAMPLES / 3)
+
+/** Counts only: one JSON line per municipality and stratum, for VERIFICATION.md and the nightly summary. */
+const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "burgerportaal", ...line })
+
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/** What every stratum must show: nothing failed, the portal's days exactly, nothing the portal finds and Kliko misses. */
+const faithful = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the portal shows")
+  assert.strictEqual(tally.portalFindsKlikoMisses, 0, "no address the portal finds is 'not found' in Kliko")
+  assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home with no days in Kliko has none on the portal either")
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+  assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  // An unmapped code is "check with your collector": a new one must be looked at, not passed quietly.
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
+}
+
+/** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */
+interface Target {
+  readonly collector: string
+  readonly slug: string
+  readonly municipality: { readonly code: string; readonly name: string }
+  readonly firstDay?: string
+}
+
+const served: ReadonlyArray<Target> = Arr.flatMap(Registry.entries, (entry): ReadonlyArray<Target> => {
+  const slug = slugOf(entry.website) ?? entry.id
+  return [
+    ...Arr.map(entry.served, (municipality) => ({ collector: entry.id, slug, municipality })),
+    ...Arr.map(entry.starts, (start) => ({ collector: entry.id, slug, municipality: start.municipality, firstDay: start.firstDay }))
+  ]
+})
+
+/** Units by kind: BurgerPortaal's API writes the letter and the addition in one field, the portal keeps them apart. */
+const STRATA = [
+  { name: "units with a letter", filter: "huisletter:[* TO *] AND -huisnummertoevoeging:[* TO *]" },
+  { name: "units with an addition", filter: "huisnummertoevoeging:[* TO *] AND -huisletter:[* TO *]" },
+  { name: "units with a letter and an addition", filter: "huisletter:[* TO *] AND huisnummertoevoeging:[* TO *]" }
+]
+
+/** Neighbours this organisation does not collect for: its API must not answer for their addresses. */
+const NEIGHBOURS: Record<string, ReadonlyArray<{ readonly code: string; readonly name: string }>> = {}
+const neighbours = Arr.flatMap(served, ({ collector }) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n })))
+
+describe.skipIf(!LIVE)("live", () => {
+  layer(stack, { excludeTestServices: true })((it) => {
+    it.effect.skipIf(served.length === 0)("has an API key: without one every collector is withdrawn and nothing here can be proven", () =>
+      Effect.gen(function*() {
+        assert.isTrue((yield* Burgerportaal).configured, "BURGERPORTAAL_API_KEY is set")
+      }))
+
+    it.effect.each(served)("$collector: $municipality.name", (target) =>
+      Effect.gen(function*() {
+        const { municipality } = target
+        const tally = yield* sample(target, { code: municipality.code }, SAMPLES)
+        report({ code: municipality.code, ...tally })
+        faithful(tally)
+        assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+      }), timeoutFor(SAMPLES))
+
+    it.effect.each(Arr.flatMap(served, (s) => Arr.map(STRATA, (stratum) => ({ ...s, stratum }))))(
+      "$collector: $municipality.name, $stratum.name",
+      ({ stratum, ...target }) =>
+        Effect.gen(function*() {
+          const { municipality } = target
+          const tally = yield* sample(target, { code: municipality.code, filter: stratum.filter }, UNIT_SAMPLES)
+          report({ code: municipality.code, stratum: stratum.name, ...tally })
+          faithful(tally)
+        }),
+      timeoutFor(UNIT_SAMPLES)
+    )
+
+    it.effect.each(neighbours)("$collector: $name is not its own", ({ collector: id, code }) =>
+      Effect.gen(function*() {
+        const entry = Registry.entries.find((e) => e.id === id)
+        if (entry === undefined) return assert.fail("no such entry")
+        const collector = toCollector(entry, yield* Burgerportaal)
+        const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
+          LiveSample.someAddress({ code: c }).pipe(
+            Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
+            Effect.flatMap(collector.findAddresses),
+            // Reduced to a tag first: a surprise success would otherwise print the address.
+            Effect.map(() => "found"),
+            Effect.catch((error) => Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
+            Effect.tap(() => Effect.sleep("2 seconds"))
+          ))
+        report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
+        assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
+      }), 90_000)
+
+    it.effect("a house number that does not exist, and a unit that does not exist, are AddressNotFound", () =>
+      Effect.gen(function*() {
+        const [first] = served
+        if (first === undefined) return
+        const entry = Registry.entries.find((e) => e.id === first.collector)
+        if (entry === undefined) return assert.fail("no such entry")
+        const collector = toCollector(entry, yield* Burgerportaal)
+        const sampled = yield* LiveSample.someAddress({ code: first.municipality.code })
+        // No real address has the number 99999 or the addition ZZ9.
+        const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: String(sampled.input.houseNumber), addition: "ZZ9" }], (input) =>
+          Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
+            Effect.flatMap(collector.findAddresses),
+            Effect.map(() => "found"),
+            Effect.catch((e) => Effect.succeed(e._tag)),
+            Effect.tap(() => Effect.sleep("1 second"))
+          ))
+        assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
+      }), 30_000)
+  })
+})
