@@ -5,12 +5,10 @@
  */
 import { type Address, type Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
-import * as Cache from "effect/Cache"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import { layer as configLayer, layerConfig, MijnAfvalwijzerConfig, type Options } from "./Config.ts"
@@ -59,7 +57,7 @@ export class MijnAfvalwijzer
  * it read the same page; within this window they share one request, and
  * concurrent reads of one page share one request too. Failures are never
  * reused. Only the decoded heading and dates are kept, in this Worker's
- * memory, never in a store.
+ * memory, never in a store (`Upstream.keepAnswers`).
  */
 export const PAGE_TTL: Duration.Duration = Duration.seconds(30)
 
@@ -68,11 +66,8 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | MijnA
     const client = yield* HttpClient.HttpClient
     const options = yield* MijnAfvalwijzerConfig
     const read = makeReader(client, options, yield* Retry.Retry)
-    const pages = yield* Cache.makeWith(read, {
-      capacity: 32,
-      timeToLive: (exit) => (Exit.isSuccess(exit) ? PAGE_TTL : Duration.zero)
-    })
-    const cached: Reader = (path) => Cache.get(pages, path)
+    const pages = yield* Upstream.keepAnswers(read, { capacity: 32, ttl: PAGE_TTL })
+    const cached: Reader = pages.get
     return MijnAfvalwijzer.of({
       forEntry: (entry) => ({
         findAddresses: findAddresses(cached),
