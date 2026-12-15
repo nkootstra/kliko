@@ -124,9 +124,14 @@ export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
   "/nl/0005ZZ/1/": { street: "Teststraat", town: "TESTDORP", entries: MawTesting.defaultEntries }
 }
 
-/** The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle). */
+/**
+ * The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle), and one at
+ * `0180ZZ 1` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then), whose December 2026 days
+ * ROVA lists too.
+ */
 export const rovaData: RovaTesting.FakeRova = {
-  "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries, grip: RovaTesting.defaultGrip }
+  "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries, grip: RovaTesting.defaultGrip },
+  "0180ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 26, entries: RovaTesting.defaultEntries }
 }
 const zwolle = RovaRegistry.registry.served.find((s) => s.rovaId === 21)!.municipality
 
@@ -230,7 +235,8 @@ export const iradoHomes: IradoTesting.FakeIrado = {
  * `0016ZZ` in Middelburg (the shared Middelburg and Vlissingen host until 31 December 2026, Middelburg's own from
  * 1 January 2027), `0017ZZ` in Best (Best's own host from 1 January 2027; MijnAfvalwijzer, not served, until then),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
- * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (not covered).
+ * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (not covered),
+ * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -254,6 +260,7 @@ export const register = {
   "0030ZZ": [Municipality.make("0622", "Vlaardingen")],
   "0031ZZ": [Municipality.make("0606", "Schiedam")],
   "0032ZZ": [Municipality.make("1992", "Voorne aan Zee")],
+  "0180ZZ": [Municipality.make("0310", "De Bilt")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
