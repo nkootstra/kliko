@@ -267,6 +267,7 @@ Future obligations live next to the data they concern and fail the nightly live 
 | Middelburg moves from the shared Middelburg and Vlissingen host to its own on 2027-01-01 | `packages/opzet/src/Deployment.ts` `middelburgvlissingen`'s `handovers`, `middelburg`'s `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry, drop Middelburg from `middelburgvlissingen`'s `served` and its handover, list it under that deployment's `excluded` again, and run `bun run coverage` |
 | Best's paper days, not published yet | `packages/opzet/src/Deployment.ts` `best`'s `undated` | answered as "not published" until then; the nightly check fails with "due" once Best's host dates paper: drop the icon from `undated` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
+| GAD's 2027 calendar (Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren) | `packages/opzet/test/live.test.ts` | when a GAD home lists a regular pickup after January 2027 |
 | Landsmeer's 2027 calendar | `packages/afvalinfolijn/test/live.test.ts` | when GSD lists December 2027 for Landsmeer |
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |

@@ -331,6 +331,32 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("l
   }, 180_000)
 })
 
+/** The year GAD has not published in its API (0 of 175 sampled homes with a calendar on 14 December 2026). */
+const GAD_MISSING_YEAR = 2027
+/** Homes asked per GAD municipality each night: enough to see a published year, small enough for GAD's host. */
+const GAD_WATCH_HOMES = 6
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: GAD's next calendar", () => {
+  const gad = Arr.findFirst(Deployment.deployments, (d) => d.id === "gad")
+  const cases = Option.match(gad, { onNone: () => [], onSome: (d) => Arr.map(d.excluded, (e) => [d, e.municipality] as const) })
+
+  it("GAD is still registered with its excluded municipalities", () => assert.isAbove(cases.length, 0))
+
+  // Asked at GAD alone, like a candidate: a regular pickup after January of the missing year means GAD has published it.
+  it.live.each(cases)("%s: %s not due until GAD lists its next calendar", ([deployment, municipality]) => {
+    const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
+    return Effect.gen(function*() {
+      const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES)
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${GAD_MISSING_YEAR} watch`, ...tally })
+      const latest = tally.lastPickup[1] ?? ""
+      assert.isFalse(
+        latest > `${GAD_MISSING_YEAR}-01-31`,
+        `due: GAD now lists ${GAD_MISSING_YEAR} for ${municipality.name}. Prove it and serve it (see .github/live-check.md)`
+      )
+    }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
+  }, 120_000)
+})
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
   const servedCodes = Arr.flatMap(Deployment.deployments, (d) => Arr.map(d.served, (m) => m.code))
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.excluded, (e) => [deployment, e.municipality] as const))
