@@ -125,9 +125,10 @@ describe("live summary: per platform, and due apart from failing", () => {
     assert.include(markdown, "1 of 5 live tests passed; 2 of the 4 failing are due.")
   })
 
-  it("counts each platform's tests and time", () => {
-    assert.include(markdown, "| opzet | 3 | 0 | 1 | 2 | 0 | 3 |")
-    assert.include(markdown, "| rova | 2 | 1 | 1 | 0 | 1 | 2 |")
+  it("counts each platform's tests", () => {
+    assert.include(markdown, "| opzet | 3 | 0 | 1 | 2 | 0 |\n")
+    assert.include(markdown, "| rova | 2 | 1 | 1 | 0 | 1 |\n")
+    assert.notInclude(markdown, "Seconds", "time per package is #100's wall minutes, not a sum of test durations")
   })
 
   it("a run whose only failures are due still fails", () => {

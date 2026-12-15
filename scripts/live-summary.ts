@@ -13,7 +13,6 @@ import { existsSync, readFileSync } from "node:fs"
 interface Assertion {
   readonly fullName: string
   readonly status: string
-  readonly duration?: number | null
   readonly failureMessages?: ReadonlyArray<string> | null
 }
 export interface Results { readonly testResults?: ReadonlyArray<{ readonly name: string; readonly assertionResults: ReadonlyArray<Assertion> }> }
@@ -52,17 +51,16 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
     if (broken.length > 0) out.push(...(due.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
   }
-  // One row per platform: how many of its tests ran, passed, are due or failing, and the time they took.
+  // One row per platform: how many of its tests ran, passed, are due or failing.
   if (ran.length > 0) {
     const platforms = [...new Set(tests.map((t) => t.package))].sort()
-    out.push("## Per platform", "", "| Platform | Ran | Passed | Due | Failing | Skipped | Seconds |", "| --- | --- | --- | --- | --- | --- | --- |")
+    out.push("## Per platform", "", "| Platform | Ran | Passed | Due | Failing | Skipped |", "| --- | --- | --- | --- | --- | --- |")
     for (const platform of platforms) {
       const mine = tests.filter((t) => t.package === platform)
       const ranHere = mine.filter((t) => t.status === "passed" || t.status === "failed")
       const failedHere = ranHere.filter((t) => t.status === "failed")
       const dueHere = failedHere.filter(isDue).length
-      const seconds = Math.round(ranHere.reduce((ms, t) => ms + (typeof t.duration === "number" ? t.duration : 0), 0) / 1000)
-      out.push(`| ${platform} | ${ranHere.length} | ${ranHere.length - failedHere.length} | ${dueHere} | ${failedHere.length - dueHere} | ${mine.length - ranHere.length} | ${seconds} |`)
+      out.push(`| ${platform} | ${ranHere.length} | ${ranHere.length - failedHere.length} | ${dueHere} | ${failedHere.length - dueHere} | ${mine.length - ranHere.length} |`)
     }
     out.push("")
   }
