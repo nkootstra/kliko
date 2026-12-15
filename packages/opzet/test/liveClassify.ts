@@ -1,6 +1,6 @@
 /**
  * How the Opzet live test judges one sampled address, and the oracle it compares with: moved out of
- * `live.test.ts` so the classification runs offline too (`liveClassify.test.ts`, over the in-memory
+ * `live.test.ts` so the classification runs offline too (`watches.test.ts`, over the in-memory
  * Opzet). Counts and tags only: never an address.
  */
 import { Calendar, Collector, Municipality, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"

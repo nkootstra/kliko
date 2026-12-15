@@ -39,7 +39,7 @@ export interface Counts {
 }
 
 /**
- * - `due`: some home shows it published: prove it and serve it.
+ * - `due`: some home shows it published (or a reminder's day has come): act on it.
  * - `notYet`: at least `minJudged` homes were judged, none shows it, no lookup failed.
  * - `unjudged`: too few homes to judge, or a lookup failed: look at the watch itself.
  */
