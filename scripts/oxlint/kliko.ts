@@ -302,6 +302,24 @@ const rules = {
     }
   })),
 
+  // `Effect.fail("…")`: an error that is only text has no tag to catch and no fields to read.
+  "string-error": rule("fail with a Schema.TaggedError, never a string", (report) => {
+    const isText = (node: Node | undefined): boolean =>
+      node !== undefined && node !== null &&
+      ((node.type === "Literal" && typeof node.value === "string") || node.type === "TemplateLiteral" ||
+        ((node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" || node.type === "ParenthesizedExpression") &&
+          isText(node.expression)))
+    return {
+      CallExpression: (node) => {
+        const callee = node.callee
+        if (
+          isMember(callee) && propertyName(callee) === "fail" && callee.object.type === "Identifier" &&
+          callee.object.name === "Effect" && isText(node.arguments[0])
+        ) report(node)
+      }
+    }
+  }),
+
   "non-null": rule("narrow with Option, a guard or a Schema, never a non-null assertion", (report) => ({
     TSNonNullExpression: report
   })),
