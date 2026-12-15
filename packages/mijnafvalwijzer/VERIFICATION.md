@@ -95,6 +95,7 @@ The live test proves Rotterdam differently from other municipalities:
 - No sampled address may be "not found": every one is real.
 - None may resolve at another collector. Every dated type must be mapped, and the 1-in-30 rule for next year applies to the homes with a calendar.
 - Rotterdam is sampled at 30 addresses at least, also at night. Its 1-in-30 rule is judged on the homes with a calendar, not on addresses: a first sample of fewer than 30 such homes that breaks it is rechecked, never failed at once, and the recheck draws 60 addresses a round, up to 180, until it has 30 such homes (fewer is `tooFew`, a failure). Every other rule fails at once, on the first sample and on the recheck.
+- Rotterdam's addresses are asked one at a time, with a 4-second pause after each, and each address gets 10 seconds in the time limits.
 - A PDOK draw that fails or comes back empty is drawn again, up to three times, and then fails the run: the sample never shrinks.
 - The test draws addresses over the whole municipality. PDOK pages stop at 10,000, so each draw first picks one of 256 buckets by the first two hex digits of PDOK's own address id (a hash, about 1,500 Rotterdam addresses each), then an address in it.
 
@@ -112,11 +113,14 @@ After the review (15 December 2026: the oracle tries every spelling, a failed dr
 | 5 | 30 | 7 | 0 | 22 | 0 | 7 of 7 | failed: one spelling other than the site's own answered 404; the oracle then counted 404 as above |
 | 6 | 30 | 10 | 0 | 20 | 0 | 10 of 10 | passed |
 | 7, first sample | 30 | 7 | 0 | 23 | 0 | 7 of 7 | passed (the recheck below was forced once, to time it) |
-| 7, recheck | 120 | 34 | 0 | 85 | 0 | 34 of 34 | failed: 1 address lies under a postcode with more than 1,000 addresses, which the register refuses to read, so Kliko answers it as unavailable (open; see below) |
+| 7, recheck | 120 | 34 | 0 | 85 | 0 | 34 of 34 | failed: 1 address lies under a postcode with more than 1,000 addresses, which the register refuses to read, so Kliko answers it as unavailable (resolved since; see below) |
+| 8 (after #77, paced) | 30 | 9 | 0 | 21 | 0 | 9 of 9 | passed |
+
+Run 8 ran after PDOK's register began reading up to 5,000 addresses under a postcode (#77; beyond that, Kliko's own fixed limit). It went one address at a time, with a 4-second pause after each, near one request a second: 30 addresses in 2 minutes 46 seconds, from 21:28 to 21:31. It began after another agent's MijnAfvalwijzer lookups, made under this run's lock by mistake from about 21:24 to 21:26, had stopped. No failures or rate limiting were seen, so nothing was rerun.
 
 The forced recheck reached 34 homes with a calendar in 120 addresses (4 rounds of 30, before the rounds became 60), in 85 seconds with the first sample.
 
-**Open: postcodes over the register's limit.** PDOK's register reads at most 1,000 addresses under a postcode and refuses more. An address Rotterdam's calendar does not list, under such a postcode, cannot be checked, so Kliko answers that the calendar cannot be reached, never "not found" or "no pickups". So far 1 of about 270 addresses drawn over the whole municipality. It fails the live check's "no lookup failed" rule on such a night; the fix is a decision for the shared register.
+**Postcodes over the register's limit (resolved by #77).** Run 7's recheck met an address under a postcode with more than 1,000 addresses, which the register then refused to read. Since #77 it reads up to 5,000. Beyond that, an address Rotterdam's calendar does not list is answered as Kliko's own limit ("trying again will not help"), never "not found", "not listed" or "no pickups".
 
 Runs 1 and 2 drew only among the first 10,000 of about 394,000 addresses, so their share is not Rotterdam's. Runs 3 and 4 found a calendar for 21 of 60 addresses, letters and additions included (35%). That frame counts every address, not only homes in use, so it differs from the probe's 11 of 60 homes. No run had a lookup failure, an unmapped type (Rotterdam's calendars use `restafval`, `gft` and `papier`), a `NotListed` the site knew, or a home without 2027.
 

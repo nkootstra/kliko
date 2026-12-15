@@ -281,7 +281,16 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const sampled = yield* (partial ? spread(code, samples) : LiveSample.randomAddresses({ code }, samples))
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes)), { concurrency: 2 })
+    // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
+    // one address at a time, with a pause after each, keeps it near one request a second.
+    const outcomes = yield* Effect.forEach(
+      sampled,
+      (s) => {
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes))
+        return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
+      },
+      { concurrency: partial ? 1 : 2 }
+    )
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -306,6 +315,10 @@ type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** The first sample's time limit, as before the recheck; a recheck gets its own (forced once: 56 addresses in 81 s). */
 const FIRST_LIMIT = 180_000
+
+/** The pause after each address of a partial entry, and the time each address gets in its limits (paced, sequential). */
+const PARTIAL_PACE = "4 seconds"
+const PARTIAL_PER_ADDRESS = 10_000
 
 /**
  * Where the calendar lists some addresses only, a recheck draws this many
@@ -342,7 +355,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // nearly always holds a home with a calendar (none in 30: about 1 night in 400).
       const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === municipality.code)
       const samples = Math.max(yield* LiveSample.samplesWanted, partial ? LiveSample.TOLERANCE : 0)
-      const tally = yield* sample(deployment, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
+      const tally = yield* sample(deployment, municipality.code, samples).pipe(
+        Effect.timeout(partial ? samples * PARTIAL_PER_ADDRESS : FIRST_LIMIT)
+      )
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
       // 1 in 30 sampled homes with a calendar may lack next year (see VERIFICATION.md). A nightly
@@ -358,13 +373,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
       const draws = partial ? PARTIAL_DRAW_FACTOR : 1
       const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n * draws)).pipe(
-        Effect.timeout(RECHECK_LIMIT * draws)
+        Effect.timeout(partial ? LiveSample.recheckLimit(PARTIAL_PER_ADDRESS) * draws : RECHECK_LIMIT)
       )
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
       strict(recheck, partial)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS * draws, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
-    }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT * PARTIAL_DRAW_FACTOR + 10_000)
+    }).pipe(Effect.provide(stack)), Math.max(FIRST_LIMIT + RECHECK_LIMIT, (LiveSample.TOLERANCE + LiveSample.recheckLimit(1) * PARTIAL_DRAW_FACTOR) * PARTIAL_PER_ADDRESS) + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
