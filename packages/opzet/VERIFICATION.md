@@ -237,6 +237,8 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | Peel en Maas | `gpem-kca` "KCA" | `MOBILE_DROP_OFF` | Chemical waste goes to the milieupark or the chemokar |
 | Peel en Maas | `gpem-kerstboom` "Kerstbomen zelf wegbrengen" | `MOBILE_DROP_OFF` | Trees are brought to collection points |
 | PreZero | `kca-logo` "Inleveren citybin" | `KERBSIDE` | The old citybin is put out at the road to be taken away |
+| Waalre | `grip` "Grondstoffen Inleverpunt (GRIP)" | `MOBILE_DROP_OFF` | "Een mobiele milieustraat": a wagon at set places and times where residents bring small bulky waste (read 15 December 2026) |
+| Waalre | `kca` "Klein Chemisch Afval (KCA)" | `MOBILE_DROP_OFF` | Chemical waste goes to the milieustraat or the chemokar at central collection points (read 15 December 2026) |
 | Spaarnelanden | `duocontainer-line` "… (duobak)" | `KERBSIDE` | One bin at the door with two compartments (no description; the title names the bin) |
 | ZRD | `kliko gft papier`, `kliko gft plastic`, `kliko gft rest` | `KERBSIDE` | Outside the towns, a side-loader empties a two-compartment bin |
 
@@ -424,7 +426,7 @@ Waalre (0866) was left out because the municipality had not published its 2027 c
 
 Four of the 30 draws in the admission run came back empty from PDOK.
 
-**Two dated streams, mapped from their own text (`content`, read 15 December 2026).** The candidate survey failed on both until they were mapped:
+**Two dated streams, mapped from their own text (`content`, read 15 December 2026).** The candidate survey listed both as unknown types (the candidate test only reports them; the served test's `strict` assertion fails on any unknown type):
 - "Grondstoffen Inleverpunt (GRIP)", icon `grip`: "Je kan de GRIP wagen vergelijken met een mobiele milieustraat": a wagon parked at set places and times where residents bring at most one big shopper of small bulky waste. It maps to `MOBILE_DROP_OFF`.
 - "Klein Chemisch Afval (KCA)", icon `kca`: chemical waste goes to the milieustraat or to "een chemokar op centrale inleverlocaties", four days a year. It also maps to `MOBILE_DROP_OFF`.
 
