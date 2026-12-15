@@ -72,17 +72,29 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 
 ## Waste types
 
+Each stream on the page carries Omrin's note (its tooltip): how to put it out, or where to bring it. The SDK reads the name and the note. The notes were surveyed in all 20 municipalities on 15 December 2026, and their wording differs between homes in one municipality (paper by 8.30 or by 18.00 in Waadhoeke, say).
+
 | Omrin's stream | Kliko type | Why |
 | --- | --- | --- |
 | Sortibak | `GREY_PACKAGES` | "Plastic, blik, drinkpakken en restafval stop je in je grijze bak (Sortibak)" ([omrin.nl/zelf-regelen/scheiden](https://www.omrin.nl/zelf-regelen/scheiden)) |
-| Restafval | `GREY` | The residual-waste container at the door |
+| Restafval, Restafvalcontainers | `GREY` | The grey container at the door ("Zet de grijze container op de aangegeven datum … aan de weg") |
 | Biobak, Biobak extra route, GFT afval, GFTe afval | `GREEN` | Vegetable, fruit and garden waste (`GFTe`: with food scraps, the Gelderland name) |
 | Oud papier en karton | `PAPER` | Paper and cardboard |
 | Kerstbomen | `TREE` | Christmas trees, collected in January |
-| Chemisch afval, Klein chemisch afval | `MOBILE_DROP_OFF` | A chemical-waste vehicle at a stop: bring it, nothing at the door |
+| Chemisch afval, Klein chemisch afval, when the note names the truck | `MOBILE_DROP_OFF` | "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt": bring it to a truck, nothing at the door |
 
-Names are matched with case, spaces and hyphens ignored (`GFT-afval`, `GFT Afval`). Any other dated stream (Grofvuil, Grofvuil aanmelden, Grofvuil en elektrische apparaten, Elektrische apparaten, Snoeiafval, Grof tuinafval en takken, Takken en snoeiafval, Klein tuinafval, Klein tuinafval zomer, Restafvalcontainers, and Textiel, dated in the Gelderland municipalities) stays `Unknown` under Omrin's name: "check with your collector", never a bin to put out. Streams with no day (Kringloopgoederen, and Textiel elsewhere) are not shown.
+- **Chemical waste without the truck** stays `Unknown` under Omrin's name. Elsewhere the same name means booking a pickup at home ("Meld chemisch afval minimaal 2 werkdagen … aan", "Kca kan aan huis worden gehaald") or bringing it to a recycling centre.
+- **A shared container is never a bin at the door.** A stream whose note sends residents to one ("kan in de dichtstbijzijnde verzamelvoorziening", "verzamelcontainer") is `Unknown` under its name, whatever the name is. In the survey such streams had no days.
+- **Names** are matched with case, spaces and hyphens ignored (`GFT-afval`, `GFT Afval`).
+- **Everything else** stays `Unknown` under Omrin's name: "check with your collector", never a bin to put out. That covers bulky waste (Grofvuil, Grofvuil aanmelden, Grofvuil en elektrische apparaten, Elektrische apparaten), garden waste (Snoeiafval, Grof tuinafval en takken, Takken en snoeiafval, Klein tuinafval, Klein tuinafval zomer), the BEST-tas (Leeuwarden), and Textiel, dated in the Gelderland municipalities.
+- **Streams with no day** (Kringloopgoederen, Textiel elsewhere) are not shown.
 
 ## Put-out rules
 
-Not recorded yet. The result page's tooltip on a stream says "Zet de bak op de aangegeven datum voor 7.00 uur aan de weg." (on the day, by 07:00). It is a deadline, not an earliest time, and whether a bin may go out the evening before is not said. Until the owner decides how to quote it, Kliko says Omrin states no time.
+Where the note of a bin at the door says when it goes out, the schedule quotes that sentence as `SameDay`, the owner's decision, following Afvalinfolijn's Bergen (L):
+
+- "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
+- "Zet de GFTe container op de aangegeven datum voor 7:30 uur aan de weg."
+- "Zet stevig verpakt papier en karton op de aangegeven datum voor 18.00 uur aan de weg."
+
+Only the sentence is quoted: what follows it (costs, "Het legen van de Biobak is gratis") is not. Kliko reads no time from it, so `earliest` stays empty. A stream whose note has no such sentence gets no rule, and neither does a drop-off or an `Unknown` stream. When two streams of one type both state a rule (Biobak and Biobak extra route), both sentences are quoted. When one of them states none, the type gets no rule.

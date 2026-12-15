@@ -36,6 +36,20 @@ export interface FakeHome {
   readonly years: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<string>>>>>
   /** Days shown with Omrin's `*` (a moved day). */
   readonly moved?: ReadonlyArray<string>
+  /** Notes (tooltips, as HTML) per stream name, over {@link NOTES}; an empty note means no tooltip. */
+  readonly notes?: Readonly<Record<string, string>>
+}
+
+/** Omrin's notes per stream, in its own wording and HTML (December 2026). A stream not listed has no tooltip. */
+export const NOTES: Readonly<Record<string, string>> = {
+  "Sortibak": "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg.",
+  "Biobak": "Zet je Biobak op de aangegeven datum voor 7.00 uur aan de weg. Het legen van de Biobak is gratis.",
+  "Biobak extra route": "Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg.",
+  "Oud papier en karton": "Zet de Papierbak op de aangegeven datum voor 7.00 uur aan de weg.",
+  "Restafvalcontainers": "Zet de grijze container op de aangegeven datum voor 7.00 uur aan de weg. Voor de grijze container wordt een bedrag per aanbieding en een bedrag per kilo in rekening gebracht.",
+  "Chemisch afval": "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt. Tijdstip en halteplaats staan in de flyer.",
+  "Grofvuil aanmelden": "Meld grofvuil minimaal 2 werkdagen voor de aangegeven datum aan. Maak een afspraak via de Afvalapp, www.omrin.nl of bel SYP.",
+  "Textiel": "Lever herbruikbaar textiel in of meld het&#xD;&#xA;aan bij de Estafette."
 }
 
 /** Every `step` days from `start` through `until`. */
@@ -83,7 +97,10 @@ const undated2027: FakeHome["years"] = {
 /**
  * The default: a home (1), two units of one number (2 A and 2 A-1), a home
  * with a unit addition only (3-2), a home whose coming year is not dated yet
- * (4), and a flat with shared containers only (5).
+ * (4), a flat with shared containers only (5), and a home whose notes test
+ * the rules (6): a grey container at the door, two GFT rounds with their own
+ * put-out sentences, and a dated stream whose note sends residents to a
+ * shared container.
  */
 export const defaultHomes: ReadonlyArray<FakeHome> = [
   home(1, { moved: ["2027-01-04"] }),
@@ -95,7 +112,29 @@ export const defaultHomes: ReadonlyArray<FakeHome> = [
     years: {
       "2026": { "Restafval": [], "GFT afval": [], "Chemisch afval": ["2026-04-22"] },
       "2027": { "Restafval": [], "GFT afval": [], "Chemisch afval": ["2027-04-21"] }
+    },
+    notes: {
+      "Restafval": "Restafval kan in de dichtstbijzijnde verzamelvoorziening.",
+      "GFT afval": "Gft-afval &#x2B; etensresten kunnen in de dichtstbijzijnde verzamelcontainer.",
+      "Chemisch afval": "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
     }
+  }),
+  home(6, {
+    years: {
+      "2026": {
+        "Restafvalcontainers": every("2026-01-07", 14, "2026-12-31"),
+        "Biobak": every("2026-01-14", 14, "2026-12-31"),
+        "Biobak extra route": ["2026-07-08", "2026-08-05"],
+        "Oud papier en karton": every("2026-01-21", 28, "2026-12-31")
+      },
+      "2027": {
+        "Restafvalcontainers": every("2027-01-06", 14, "2027-12-31"),
+        "Biobak": every("2027-01-13", 14, "2027-12-31"),
+        "Biobak extra route": ["2027-07-07", "2027-08-04"],
+        "Oud papier en karton": every("2027-01-20", 28, "2027-12-31")
+      }
+    },
+    notes: { "Oud papier en karton": "Papier en karton kan in de dichtstbijzijnde verzamelvoorziening." }
   })
 ]
 
@@ -208,9 +247,10 @@ const desktopTable = (days: ReadonlyArray<string>) =>
     Arr.map(days, (d) => `<tr><td><span>${Number(d.slice(8))}</span></td></tr>`).join("\n")
   }\n</tbody>\n</table>`
 
-const block = (year: string, name: string, days: ReadonlyArray<string>, moved: ReadonlyArray<string>) =>
+const block = (year: string, name: string, days: ReadonlyArray<string>, moved: ReadonlyArray<string>, note: string) =>
   `<div class="toggle__item" data-toggle-item>\n<h3 class="toggle__title" data-toggle-title>\n ${name}\n` +
-  `<div class="icon icon--information tooltip"><div class='tooltip-container' role='tooltip'>Zet de bak op de aangegeven datum voor 7.00 uur aan de weg.<div data-popper-arrow></div></div></div>\n</h3>\n` +
+  (note === "" ? "" : `<div class="icon icon--information tooltip"><div class='tooltip-container' role='tooltip'>${note}<div data-popper-arrow></div></div></div>`) +
+  `\n</h3>\n` +
   `<div class="toggle__content" data-toggle-content>\n${mobileTable(year, MOBILE[0] ?? [], 0, days, moved)}\n${
     mobileTable(year, MOBILE[1] ?? [], 6, days, moved)
   }\n${desktopTable(days)}\n</div>\n</div>`
@@ -227,7 +267,7 @@ export const resultPage = (homes: ReadonlyArray<FakeHome>, sent: Option.Option<S
       Arr.map(Record.toEntries(h.years), ([year, streams], i) =>
         `<input type="radio" name="tabs" id="tab${i}" ${i === 0 ? "checked " : ""}/>\n<label for="tab${i}">${year}</label>\n` +
         `<div class="tab"><div class="tab__header"><h2>Afvalkalender ${year}</h2></div><div class="tab__content"><div class="toggle" data-toggle-group>\n${
-          Arr.map(Record.toEntries(streams), ([name, days]) => block(year, name, days, h.moved ?? [])).join("\n")
+          Arr.map(Record.toEntries(streams), ([name, days]) => block(year, name, days, h.moved ?? [], h.notes?.[name] ?? NOTES[name] ?? "")).join("\n")
         }\n</div>\n<p><span class="text--small">*Let op gewijzigde inzameldag</span></p></div></div>`).join("\n")
   })
   const links = Option.match(sent, {

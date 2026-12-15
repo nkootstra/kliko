@@ -84,15 +84,62 @@ describe("the lookup's suffix", () => {
   })
 })
 
-describe("stream names", () => {
+describe("stream names and notes", () => {
+  const type = (name: string, note = "") => OmrinPickupType.fromStream({ name, note })._tag
+  const AUTO = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
+
   it("map only the streams Omrin's own text settles, however the name is written", () => {
-    assert.strictEqual(OmrinPickupType.fromName("Sortibak")._tag, "ResidualAndPackages")
-    assert.strictEqual(OmrinPickupType.fromName("GFT-afval")._tag, "Green")
-    assert.strictEqual(OmrinPickupType.fromName("GFT Afval")._tag, "Green")
-    assert.strictEqual(OmrinPickupType.fromName("GFTe afval")._tag, "Green")
-    assert.strictEqual(OmrinPickupType.fromName("Textiel")._tag, "Unknown")
-    assert.strictEqual(OmrinPickupType.fromName("Klein chemisch afval")._tag, "MobileDropOff")
-    assert.strictEqual(OmrinPickupType.fromName("Grofvuil aanmelden")._tag, "Unknown")
-    assert.strictEqual(OmrinPickupType.fromName("Restafvalcontainers")._tag, "Unknown")
+    assert.strictEqual(type("Sortibak"), "ResidualAndPackages")
+    assert.strictEqual(type("GFT-afval"), "Green")
+    assert.strictEqual(type("GFT Afval"), "Green")
+    assert.strictEqual(type("GFTe afval"), "Green")
+    assert.strictEqual(type("Restafvalcontainers"), "Grey")
+    assert.strictEqual(type("Textiel"), "Unknown")
+    assert.strictEqual(type("Grofvuil aanmelden"), "Unknown")
+  })
+
+  it("chemical waste is a drop-off only when the note names the truck", () => {
+    assert.strictEqual(type("Chemisch afval", AUTO), "MobileDropOff")
+    assert.strictEqual(type("Klein chemisch afval", "Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."), "MobileDropOff")
+    assert.strictEqual(type("Chemisch afval", "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."), "Unknown")
+    assert.strictEqual(type("Klein chemisch afval", "Kca kan aan huis worden gehaald."), "Unknown")
+    assert.strictEqual(type("Chemisch afval"), "Unknown")
+  })
+
+  it("a stream whose note sends residents to a shared container is never a bin at the door", () => {
+    assert.strictEqual(type("Restafval", "Restafval kan in de dichtstbijzijnde verzamelvoorziening."), "Unknown")
+    assert.strictEqual(type("GFT afval", "Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer."), "Unknown")
+  })
+
+  it("put-out is the note's own sentence, on the day, for a bin at the door only", () => {
+    const putOut = (name: string, note: string) =>
+      Option.getOrUndefined(OmrinPickupType.putOutOf(OmrinPickupType.fromStream({ name, note }), note))
+    assert.deepStrictEqual(putOut("Sortibak", "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg. Voor de Sortibak wordt per aanbieding betaald."), {
+      from: "SameDay",
+      instruction: "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
+    })
+    // Omrin's own typo ("aangeven") and a container place are read as written.
+    assert.strictEqual(
+      putOut("Restafval", "Zet de restafvalcontainer op de aangeven datum voor 07:00 uur aan de weg.")?.instruction,
+      "Zet de restafvalcontainer op de aangeven datum voor 07:00 uur aan de weg."
+    )
+    assert.strictEqual(
+      putOut("Oud papier en karton", "Zet oud papier en karton stevig verpakt op de aangegeven datum voor 9.00 uur op de containeraanbiedplaats.")?.from,
+      "SameDay"
+    )
+    assert.isUndefined(putOut("Oud papier en karton", "Papier en karton kan in de dichtstbijzijnde verzamelvoorziening."))
+    assert.isUndefined(putOut("Chemisch afval", AUTO))
+    assert.isUndefined(putOut("Takken en snoeiafval", "Meld takken- en snoeiafval vooraf aan en leg het voor 7.30 uur op de aangegeven datum aan de weg."))
+    assert.isUndefined(putOut("Biobak", ""))
+    // A stream Kliko does not know as a bin gets no rule, even when its note says how to put it out.
+    assert.isUndefined(putOut("Klein tuinafval", "Zet het tuinafval op de aangegeven datum voor 7.30 uur aan de weg."))
+  })
+
+  it("reads a note's entities and drops its markup", () => {
+    const page = Testing.resultPage(Testing.defaultHomes, Option.some({ zipCode: "0000ZZ", houseNumber: "5", addition: "" }))
+    const read = Page.readResult(page)
+    assert.isTrue(Result.isSuccess(read))
+    const notes = Result.isSuccess(read) ? read.success.years.flatMap((y) => y.streams.map((s) => s.note)) : []
+    assert.include(notes, "Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer.")
   })
 })
