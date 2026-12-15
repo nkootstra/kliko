@@ -327,3 +327,31 @@ describe("a host that ignores the year it is asked for", () => {
       ])
     }))
 })
+
+describe("an undated stream across the turn of the year", () => {
+  // HVC with paper listed as not dated yet; paper was dated last December, not this year.
+  const undatedPaper: Deployment.Deployment = { ...hvc, undated: ["papier-en-karton"] }
+  const data = withSchedule(Testing.defaultStreams, [
+    { streamId: 3, date: "2026-12-10" },
+    { streamId: 2, date: "2026-12-15" },
+    { streamId: 2, date: "2027-01-12" }
+  ])
+  /** Paper's answer over the window the cache reads (from the first of the month 62 days back): its reasons and dates. */
+  const paperAt = (iso: string, from: string) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+      const [collector] = yield* collectorsFor([undatedPaper])
+      const schedules = yield* collector.schedules({ addressId: Address.Address.fields.id.make("0000010000000001"), from: d(from), to: d("2027-12-31") })
+      return Arr.map(Arr.filter(schedules, (s) => PickupType.key(s.type) === "PAPER"), (s) => [s.unresolved ?? "dated", s.dates.length])
+    }).pipe(Effect.provide(Opzet.layerTest(data)))
+
+  it.effect("in January, last December's paper day does not date it: still not published", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* paperAt("2027-01-10T10:00:00Z", "2026-11-01"), [["dated", 1], ["not_published", 0]])
+    }))
+
+  it.effect("in December, its own year's day dates it", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* paperAt("2026-12-14T10:00:00Z", "2026-10-01"), [["dated", 1]])
+    }))
+})
