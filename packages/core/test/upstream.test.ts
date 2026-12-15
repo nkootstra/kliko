@@ -1,5 +1,6 @@
 /** The shared upstream safeguards: a body cap that stops the download, a fixed host, no redirects followed. */
 import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -233,4 +234,54 @@ describe("Retry-After", () => {
         assert.strictEqual(at(date, (nowSeconds + ahead) * 1000 + 1), 0)
       })
   )
+})
+
+/**
+ * `issueOf` is what an SDK's `UpstreamDecodeError` says, and it reaches the
+ * nightly live check's public log as a failure tag: it may name where a
+ * response broke the schema, never a value or a key from the response.
+ */
+describe("issueOf", () => {
+  const address = "Teststraat 1 0000ZZ Testdorp"
+  const issueOf = (schema: Schema.Decoder<unknown>, input: unknown, options?: { readonly onExcessProperty: "error" }) =>
+    Schema.decodeUnknownEffect(schema)(input, options).pipe(
+      Effect.flip,
+      Effect.map(Upstream.issueOf)
+    )
+
+  it.effect("names a record's key from the response as [key], never the key", () =>
+    Effect.gen(function*() {
+      const byAddress = Schema.Record(Schema.String, Schema.Struct({ days: Schema.Array(Schema.String) }))
+      assert.strictEqual(yield* issueOf(byAddress, { [address]: { days: [1] } }), "[key].days.0: InvalidType")
+      assert.strictEqual(yield* issueOf(byAddress, { "0000ZZ": { days: "x" } }), "[key].days: InvalidType")
+      const byYear = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Number))
+      assert.strictEqual(yield* issueOf(byYear, { "2027": { "Teststraat-1": "x" } }), "[key].[key]: InvalidType")
+    }))
+
+  it.effect("names a schema's own fields and indexes", () =>
+    Effect.gen(function*() {
+      const answer = Schema.Struct({ ResponseCode: Schema.String, data_list: Schema.Array(Schema.Struct({ $id: Schema.Number })) })
+      assert.strictEqual(yield* issueOf(answer, { ResponseCode: "00", data_list: [{ $id: 1 }, { $id: address }] }), "data_list.1.$id: InvalidType")
+      assert.strictEqual(yield* issueOf(answer, { data_list: [] }), "ResponseCode: MissingKey")
+    }))
+
+  it.effect("never quotes a value, in a field, a check, a union or an unexpected key", () =>
+    Effect.gen(function*() {
+      const answer = Schema.Struct({
+        street: Schema.Number,
+        postcode: Schema.String.check(Schema.isPattern(/^\d{4}[A-Z]{2}$/)),
+        waar: Schema.Union([Schema.Literal("a"), Schema.Null])
+      })
+      const issues = [
+        yield* issueOf(answer, { street: address, postcode: address, waar: address }),
+        // Effect's own wording for an unexpected key quotes its value: "Unexpected key with value ...".
+        yield* issueOf(Schema.Struct({ id: Schema.String }), { id: "x", street: address }, { onExcessProperty: "error" })
+      ]
+      assert.deepStrictEqual(issues[1], "street: UnexpectedKey")
+      Arr.forEach(issues, (issue) => {
+        assert.notInclude(issue, "Teststraat")
+        assert.notInclude(issue, "0000")
+        assert.notInclude(issue, "Testdorp")
+      })
+    }))
 })
