@@ -157,6 +157,21 @@ describe("Pdok", () => {
     }))
 })
 
+describe("Pdok, a host that hangs", () => {
+  it.effect("the locator asks twice, not three times, and reports a transient outage", () =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make(0)
+      const client = HttpClient.make(() => Effect.andThen(Ref.update(asked, (n) => n + 1), Effect.never))
+      const locator = yield* Pdok.make({ retry: Schedule.recurs(2) }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const fiber = yield* Effect.forkChild(Effect.flip(locator.municipalities(postCode)))
+      // Two 5 s timeouts and no backoff in this policy: done by 10 s, where three attempts took 15 s.
+      yield* TestClock.adjust("10100 millis")
+      const error = yield* Fiber.join(fiber)
+      assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+      assert.strictEqual(yield* Ref.get(asked), 2)
+    }))
+})
+
 describe("Pdok as the address register", () => {
   it.effect("asks for the addresses under the postcode alone, never a house number, and reads every page", () =>
     Effect.gen(function*() {

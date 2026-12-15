@@ -320,7 +320,7 @@ describe("HTTP errors and retries", () => {
       assert.strictEqual(requests.length, 2)
     }))
 
-  it.effect("times out a hanging request, then retries it", () =>
+  it.effect("times out a hanging request, then retries it once only", () =>
     Effect.gen(function*() {
       const fiber = yield* withReplies(
         [{ hang: true }],
@@ -332,7 +332,8 @@ describe("HTTP errors and retries", () => {
       const { result, requests } = yield* Fiber.join(fiber)
       assert.strictEqual(result._tag, "TransportError")
       if (result._tag === "TransportError") assert.strictEqual(result.reason, "timeout")
-      assert.strictEqual(requests.length, 4)
+      // Upstream.budgeted: no retry starts once one timeout has passed since the first failure.
+      assert.strictEqual(requests.length, 2)
     }))
 
   it.effect("uses a retry policy provided under the SDK layer", () =>
