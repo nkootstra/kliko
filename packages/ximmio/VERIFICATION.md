@@ -88,9 +88,16 @@ A first run seemed to show 2027 published for only some homes in Enschede (7 of 
 | Westland (1783) | own tenant | Moved to HVC; Ximmio holds stale addresses. |
 | Buren, Culemborg, Maasdriel, Neder-Betuwe, Tiel, West Betuwe, West Maas en Waal, Zaltbommel | Avri | Data for 2025 and 2026, nothing yet for 2027. Add them back once Avri publishes 2027. |
 
-Tenants whose codes are dead everywhere (code 164): Area Reiniging, BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
+Tenants that moved, whose codes answer 164 on every host: BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
 
-ACV answers code 164 too, but it has not moved. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) still loads the Ximmio module with ACV's company code on `wasteapi.ximmio.com` (checked 2026-12-14), and the ACV app is built on the same platform. Unsigned requests with that code were answered 164 on every host (2026-12-11). On 2026-12-15, the day ACV published its 2027 calendar, one more unsigned address lookup (postcode 0000ZZ) got the same answer by its size; its code was not read. Kliko does not sign requests or take keys from an app or page, so ACV's municipalities (Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal, Wageningen, and from 2027-01-01 Utrechtse Heuvelrug and Wijk bij Duurstede) are not covered. The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.
+Tenants whose codes answer 164 on every host (2026-12-11) but that have not visibly moved:
+
+- **ACV**, which refuses unsigned requests. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) still loads the Ximmio module with ACV's company code on `wasteapi.ximmio.com` (seen 2026-12-14). On 2026-12-15, the day ACV published its 2027 calendar, one more unsigned address lookup (postcode 0000ZZ) got a response of the same size as the 164 answer (inferred; messageCode not read). ACV serves Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal and Wageningen, and from 1 January 2027 Wijk bij Duurstede ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1)) and Utrechtse Heuvelrug, where Remondis collects until then ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar), seen 2026-12-14).
+- **Area Reiniging.** Its calendar page (`area-afval.nl/afvalkalender`) still calls `wasteapi.ximmio.com` with Area's company code, with no key header in its script (seen 2026-12-15). Why the code answers 164 was not established: no request was sent to check, so Area is not described as refusing unsigned requests.
+
+Kliko does not sign requests or take keys from an app or page, so neither is covered.
+
+The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.
 
 ## Repeating it
 
