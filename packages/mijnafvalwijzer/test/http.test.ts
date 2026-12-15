@@ -14,7 +14,7 @@ import { type Reply, scripted, testPage } from "./helpers.ts"
 
 const cure = Arr.headNonEmpty(Registry.entries)
 const lookup = Effect.gen(function*() {
-  const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure))
+  const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure), (yield* MijnAfvalwijzer).register)
   return yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
 })
 const outcome = (replies: ReadonlyArray<Reply>, policy: Retry.Policy = Retry.noRetries) =>

@@ -248,6 +248,7 @@ Kliko answers for 230 municipalities through 86 collectors on 11 platforms (Ximm
 | Rijswijk | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Roerdalen | [Gemeente Roerdalen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Roosendaal | [Saver](https://saver.nl) | Opzet |
+| Rotterdam | [Gemeente Rotterdam](https://www.rotterdam.nl/ophaaldagen-afval) (homes with their own bins (kliko's) only) | MijnAfvalwijzer |
 | Rozendaal | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Rucphen | [Saver](https://saver.nl) | Opzet |
 | Schagen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -338,7 +339,6 @@ Left out, though the collector uses the same system:
 | Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender. |
 | Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Cyclus's API has no calendar for most addresses in Duivendrecht (checked 2026-12-12), so Kliko cannot tell an address without kerbside pickups from a missing one. See https://cyclusnv.nl/afvalkalender. |
 | Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | BAR Afvalbeheer collects household waste in Ridderkerk, not HVC, and Kliko does not read BAR Afvalbeheer's calendar (checked 2026-12-14). HVC's API knows these addresses but has no pickup calendar for them. See https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/ and https://www.bar-afvalbeheer.nl/afvalkalender. |
-| Rotterdam | [Gemeente Rotterdam](https://www.mijnafvalwijzer.nl) | Rotterdam publishes collection days on MijnAfvalwijzer only for homes with their own bins (kliko's). Homes that use neighbourhood containers (wijkcontainers) have no fixed days: sensors decide when those are emptied. Kliko cannot tell the two apart, so it leaves Rotterdam out (checked 2026-12-14). See https://www.rotterdam.nl/ophaaldagen-afval. |
 | Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |

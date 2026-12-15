@@ -126,7 +126,7 @@ const withKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ AMSTERDAM_API_
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(fetchLayer))),
   platform("Opzet", Opzet.collectors, Opzet.Opzet.layer.pipe(Layer.provide(fetchLayer))),
-  platform("MijnAfvalwijzer", MijnAfvalwijzer.collectors, MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(fetchLayer))),
+  platform("MijnAfvalwijzer", MijnAfvalwijzer.collectors, MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))),
   platform("ROVA", Rova.collectors, Rova.Rova.layer.pipe(Layer.provide(fetchLayer))),
   platform("Circulus", Circulus.collectors, Circulus.Circulus.layer.pipe(Layer.provide(fetchLayer))),
   platform("Amsterdam (no key)", Amsterdam.collectors, Amsterdam.Amsterdam.layer.pipe(Layer.provide([fetchLayer, noKey]))),

@@ -8,6 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import type * as Retry from "../src/Retry.ts"
+import { Testing as CoreTesting } from "@kliko/core"
 import { MijnAfvalwijzer, Retry as RetryModule, Testing } from "../src/index.ts"
 
 export type Reply =
@@ -59,7 +60,10 @@ export const scripted = (replies: ReadonlyArray<Reply>, policy?: Retry.Policy) =
         return Testing.textResponse(request, reply.status ?? 200, reply.text, reply.headers)
       })
     )
-    const sdk = MijnAfvalwijzer.layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+    const sdk = MijnAfvalwijzer.layerWith({}).pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      Layer.provide(CoreTesting.layerRegister({}))
+    )
     const layer = policy === undefined ? sdk : sdk.pipe(Layer.provide(RetryModule.layer(policy)))
     return { layer, seen: Ref.get(seen) }
   })

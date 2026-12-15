@@ -16,7 +16,8 @@ export const entriesFor = (list: ReadonlyArray<Entry>): ReadonlyArray<CoverageRe
     website: entry.website,
     verifiedAt: entry.verifiedAt,
     served: entry.served,
-    excluded: entry.excluded
+    excluded: entry.excluded,
+    ...(entry.unlisted === undefined ? {} : { unlisted: entry.unlisted })
   }))
 
 /** Every entry in the registry. */

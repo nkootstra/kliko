@@ -64,7 +64,7 @@ describe("findAddresses", () => {
     Effect.gen(function*() {
       const { layer } = yield* scripted([{ page: testPage, path: "/nl/0000ZZ/9/" }])
       const error = yield* Effect.gen(function*() {
-        const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure))
+        const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure), (yield* MijnAfvalwijzer).register)
         return yield* Effect.flip(collector.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
       }).pipe(Effect.provide(layer))
       assert.strictEqual(error._tag, "CollectorUnavailable")
@@ -105,7 +105,7 @@ describe("schedules", () => {
 
   it.effect("an address the site no longer knows is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
-      const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure))
+      const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure), (yield* MijnAfvalwijzer).register)
       const error = yield* Effect.flip(collector.schedules({ addressId: id("/nl/0000ZZ/7/"), ...range("2026-12-01", "2027-12-31") }))
       assert.strictEqual(error._tag, "CollectorUnavailable")
       assert.isFalse(error.transient)
