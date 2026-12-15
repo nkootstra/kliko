@@ -20,7 +20,7 @@
     "deploy": "turbo run build && alchemy deploy",
     "destroy": "alchemy destroy",
     "coverage": "bun scripts/coverage.ts",
-    "test:workerd": "bun scripts/workerd-check.ts"
+    "test:workerd": "turbo run build && bun scripts/workerd-check.ts"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
