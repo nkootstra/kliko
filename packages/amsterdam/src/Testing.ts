@@ -216,8 +216,8 @@ export const jsonResponse = (
 
 /** Whether a row passes one of the table's filters (`postcode`, `huisletter[isnull]`, ...). */
 const passes = (row: Record<string, unknown>, name: string, value: string): boolean => {
-  const isNull = /^(.+)\[isnull\]$/.exec(name)
-  if (isNull !== null) return (row[isNull[1] ?? ""] === null) === (value === "true")
+  const column = /^(.+)\[isnull\]$/.exec(name)?.[1]
+  if (column !== undefined) return (row[column] === null) === (value === "true")
   return String(row[name]) === value
 }
 

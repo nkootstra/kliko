@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as HashMap from "effect/HashMap"
 import * as Match from "effect/Match"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import type { HttpClientResponse } from "effect/http/HttpClientResponse"
@@ -46,6 +47,16 @@ export const throw1 = Effect.fail(new Typed())
 export const stringError1 = (reason: "a" | "b") => Effect.fail(new Typed()).pipe(Effect.as(reason))
 export const stringError2 = { fail: (text: string) => text }.fail("not Effect")
 export const stringError3 = Effect.succeed("text")
+
+// regex-index-default: a group destructured and checked, no match read as empty, an index that is not a number, a default that is not text.
+export const regexDefault1 = (text: string) => {
+  const [, code] = /^([A-Z]+)$/.exec(text) ?? []
+  return code === undefined ? Option.none() : Option.some(code)
+}
+export const regexDefault2 = (text: string) => /^([A-Z]+)$/.exec(text)?.[1] ?? ""
+export const regexDefault3 = (names: ReadonlyArray<string>, i: number) => names[i] ?? ""
+export const regexDefault4 = (counts: ReadonlyArray<number>) => counts[0] ?? 0
+export const regexDefault5 = (labels: Readonly<Record<string, string>>) => labels["code"] ?? ""
 
 // any and cast: unknown, and `as const`.
 export const any1 = (v: unknown): unknown => v

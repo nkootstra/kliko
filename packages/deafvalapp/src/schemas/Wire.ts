@@ -65,10 +65,11 @@ export class WireProblem extends Schema.TaggedError<WireProblem>()("WireProblem"
 }
 
 const lineEntries = (line: string, index: number): Effect.Effect<ReadonlyArray<Entry>, WireProblem> => {
-  const match = LINE.exec(line)
-  if (match === null) return Effect.fail(new WireProblem({ reason: WireReason.cases.NotALine.make({ line: index + 1 }) }))
-  const code = match[1] ?? ""
-  const days = Array.from((match[2] ?? "").matchAll(DAY), (d) => ({ year: Number(d[3]), month: Number(d[2]), day: Number(d[1]) }))
+  const [, code, list] = LINE.exec(line) ?? []
+  if (code === undefined || list === undefined) {
+    return Effect.fail(new WireProblem({ reason: WireReason.cases.NotALine.make({ line: index + 1 }) }))
+  }
+  const days = Array.from(list.matchAll(DAY), (d) => ({ year: Number(d[3]), month: Number(d[2]), day: Number(d[1]) }))
   return Effect.forEach(days, (parts) =>
     Option.match(PlainDate.fromParts(parts), {
       onNone: () => Effect.fail(new WireProblem({ reason: WireReason.cases.NotADate.make({ line: index + 1 }) })),

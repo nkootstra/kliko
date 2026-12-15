@@ -50,6 +50,7 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - Use `Match` instead of `switch`, and the `.match` of a `Schema.TaggedUnion` for unions.
 - Use `Effect.catchTag`/`catchTags` or `Match.valueTags` for errors and unions, never a hand-written `._tag ===` comparison.
 - Model tagged unions with `Data.TaggedEnum` or `Schema.TaggedUnion`, never a `_tag: "…"` written by hand in a type, an object or a class field, `as const` or not (`kliko/hand-union`; a Schema field such as `_tag: Schema.tag("…")` is fine).
+- Never default a regex group with a string (`match[1] ?? ""`): destructure it and check it, or read it as an `Option` (`kliko/regex-index-default`).
 - No non-null assertions (`x!`): narrow with `Option`, a guard or a `Schema` (`kliko/non-null`).
 - Typed errors are `Schema.TaggedError`, never `Data.TaggedError` or `Data.Error`.
 - No loops (`for`, `while`) and no `let`: use `effect/Array` (`Arr.map`, `Arr.reduce`, `Arr.groupBy`) and `effect/Record`.
