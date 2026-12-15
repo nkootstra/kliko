@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import { TestClock } from "effect/testing"
@@ -19,6 +20,8 @@ import {
   Collector,
   CoverageReport,
   Municipality,
+  PickupType,
+  PlainDate,
   ResponseCache,
   SealedStore,
   Testing
@@ -175,6 +178,151 @@ describe("NotListed", () => {
       )
       assert.deepStrictEqual(tags, ["NotListed", "1000000005"])
       assert.strictEqual((yield* fake.calls).findAddresses, 2)
+    }))
+
+  it.effect("a listed address answered from the cache still carries the note", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-14T09:00:00Z")))
+      const { fake } = yield* partialFake
+      const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
+      const range = { from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-01-31") }
+      const [first, second] = yield* Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const ask = Effect.gen(function*() {
+          const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+          return { partial: home.partial, days: (yield* calendar.pickups(home, range)).length }
+        })
+        const first = yield* ask
+        // Gone from the collector: only the cache can answer the second question.
+        yield* fake.setDown(true)
+        return [first, yield* ask] as const
+      }).pipe(
+        Effect.provide(
+          Calendar.layerOf(fake).pipe(
+            Layer.provide(ResponseCache.layer({ secret })),
+            Layer.provide(Testing.layerLocator()),
+            Layer.provide(KVS.layerMemory)
+          )
+        )
+      )
+      assert.deepStrictEqual(yield* fake.calls, { findAddresses: 1, schedules: 1 }, "the second question came from the cache")
+      assert.isAbove(first.days, 0)
+      assert.deepStrictEqual(second, first)
+      assert.deepStrictEqual(second.partial, { listed: unlisted.listed, note: unlisted.note })
+    }))
+})
+
+describe("NotListed across a municipal border", () => {
+  const other = Municipality.make("9998", "Andergemeente")
+  const acrossBorder = (...collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>) =>
+    Effect.provide(
+      Effect.service(Calendar.Calendar),
+      Calendar.layerOf(...collectors).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator({ "0000ZZ": [other, Testing.testMunicipality] }))
+      )
+    )
+  const plain = (entries: ReadonlyArray<Testing.FakeEntry>) =>
+    Testing.makeFake({ id: "plain", name: "Plain Collector", entries, coverage: { served: [other], excluded: [] } })
+  const three = [{ address: Testing.testAddress("1000000009", "3", null, null), schedules: Testing.sampleSchedules }]
+
+  it.effect("an outage at the first collector outranks not listed at the second", () =>
+    Effect.gen(function*() {
+      const down = yield* plain([])
+      yield* down.setDown(true)
+      const { fake } = yield* partialFake
+      const calendar = yield* acrossBorder(down, fake)
+      const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 3 }))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+      assert.strictEqual(error._tag === "CollectorUnavailable" && error.collector, "Plain Collector")
+    }))
+
+  it.effect("not listed at the first collector and found at the second gives the address", () =>
+    Effect.gen(function*() {
+      const { fake } = yield* partialFake
+      const calendar = yield* acrossBorder(fake, yield* plain(three))
+      const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 3 })
+      assert.deepStrictEqual([home.collector.id, home.municipality.code, home.partial], ["plain", "9998", undefined])
+    }))
+
+  it.effect("not listed at one collector and not found at the other stays not listed", () =>
+    Effect.gen(function*() {
+      const { fake } = yield* partialFake
+      for (const calendar of [yield* acrossBorder(fake, yield* plain([])), yield* acrossBorder(yield* plain([]), fake)]) {
+        const error = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 3 }))
+        assert.strictEqual(error._tag, "NotListed")
+      }
+    }))
+
+  it.effect("an address the register places across the border is never said to lie here: not found", () =>
+    Effect.gen(function*() {
+      // 0000ZZ crosses into Andergemeente, which no collector serves; the register puts 3 there, 4A-2 here.
+      const register = yield* Testing.makeRegister({
+        "0000ZZ": Arr.map(Testing.testAddresses, (a) => a.houseNumber === "3" ? { ...a, municipality: other.code } : a)
+      })
+      const fake = yield* Testing.makeFake({ coverage: partialCoverage, register })
+      const calendar = yield* acrossBorder(fake)
+      const tagOf = (houseNumber: number, houseLetter?: string, addition?: string) =>
+        Effect.map(Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber, houseLetter, addition })), (e) => e._tag)
+      assert.deepStrictEqual([yield* tagOf(3), yield* tagOf(4, "A", "2")], ["AddressNotFound", "NotListed"])
+    }))
+})
+
+describe("NotListed at the next collector of a switch", () => {
+  const d = (date: string) => PlainDate.PlainDate.make(date)
+  const muni = Testing.testMunicipality
+  const oldEntries = [
+    ...Testing.sampleEntries,
+    { address: Testing.testAddress("1000000009", "3", null, null), schedules: Testing.sampleSchedules }
+  ]
+  const switching = Effect.gen(function*() {
+    yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2027-01-03T20:00:00Z")))
+    const before = yield* Testing.makeFake({
+      id: "old",
+      name: "Old Collector",
+      entries: oldEntries,
+      coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2027-01-03"), to: "Nieuw" }] }
+    })
+    const register = yield* Testing.makeRegister()
+    const after = yield* Testing.makeFake({
+      id: "new",
+      name: "Nieuw",
+      register,
+      coverage: { ...partialCoverage, starts: [{ municipality: muni, firstDay: d("2027-01-04") }] }
+    })
+    return yield* calendarOver(after, before)
+  })
+  const range = { from: d("2027-01-01"), to: d("2027-01-10") }
+
+  it.effect("a real address it does not list leaves its days as NotListedAtNext, with its reason and note", () =>
+    Effect.gen(function*() {
+      const calendar = yield* switching
+      const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 3 })
+      assert.strictEqual(house.collector.id, "old")
+      const answer = yield* calendar.answer(house, range)
+      assert.deepStrictEqual(answer.gaps, [
+        Calendar.Gap.NotListedAtNext({
+          days: { from: d("2027-01-04"), to: d("2027-01-10") },
+          lastDay: d("2027-01-03"),
+          next: "Nieuw",
+          reason: unlisted.reason,
+          note: unlisted.note
+        })
+      ])
+      assert.isTrue(Option.isNone(answer.nextPartial))
+    }))
+
+  it.effect("an address it lists carries its note for the days after the switch, and only when the question reaches them", () =>
+    Effect.gen(function*() {
+      const calendar = yield* switching
+      const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      assert.isUndefined(house.partial, "the old collector lists every address")
+      const across = yield* calendar.answer(house, range)
+      assert.deepStrictEqual(across.gaps, [])
+      assert.isTrue(Arr.some(across.pickups, (p) => p.date >= d("2027-01-04") && PickupType.equals(p.type, PickupType.Green)))
+      assert.deepStrictEqual(across.nextPartial, Option.some({ collector: "Nieuw", from: d("2027-01-04"), note: unlisted.note }))
+      const before = yield* calendar.answer(house, { from: d("2027-01-01"), to: d("2027-01-03") })
+      assert.isTrue(Option.isNone(before.nextPartial))
     }))
 })
 

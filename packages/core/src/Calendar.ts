@@ -92,6 +92,9 @@ export const UpcomingHandover = Data.taggedEnum<UpcomingHandover>()
  *   not in Kliko;
  * - `NotFoundAtNext`: after its last day, when `next` is in Kliko but does
  *   not know the address (or knows several that match);
+ * - `NotListedAtNext`: after its last day, when `next` is in Kliko and lists
+ *   some addresses only there (`Coverage.unlisted`), and this real address is
+ *   not one of them: its registry's reason and note, never "not found";
  * - `Unavailable`: the collector that holds these days (the next one, or one
  *   that starts later) could not be reached. Ask again later.
  */
@@ -119,6 +122,15 @@ export type Gap = Data.TaggedEnum<{
   }
   AfterLastDay: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
   NotFoundAtNext: { readonly days: DateRange; readonly lastDay: PlainDate.PlainDate; readonly next: string }
+  NotListedAtNext: {
+    readonly days: DateRange
+    readonly lastDay: PlainDate.PlainDate
+    readonly next: string
+    /** Why `next`'s calendar leaves the address out (`Unlisted.reason`). */
+    readonly reason: string
+    /** What `next`'s calendar leaves out for every address there (`Unlisted.note`). */
+    readonly note: string
+  }
   Unavailable: { readonly days: DateRange; readonly collector: string; readonly error: CollectorUnavailable }
 }>
 export const Gap = Data.taggedEnum<Gap>()
@@ -134,6 +146,19 @@ export interface Answer {
   readonly knownUntil: Option.Option<PlainDate.PlainDate>
   /** As `unresolved`, with this range as the question. */
   readonly unresolved: ReadonlyArray<UnresolvedSchedule>
+  /**
+   * When the range reaches the days after a switch and the next collector's
+   * calendar lists only some addresses there: its note, for those days (the
+   * located address's own `partial` covers the days before).
+   */
+  readonly nextPartial: Option.Option<NextPartial>
+}
+
+/** The next collector's partial listing, for the days after a switch. */
+export interface NextPartial {
+  readonly collector: string
+  readonly from: PlainDate.PlainDate
+  readonly note: string
 }
 
 /**
@@ -508,6 +533,7 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
 type Lookup = Data.TaggedEnum<{
   Found: { readonly at: Located }
   Missing: {}
+  Unlisted: { readonly reason: string; readonly note: string }
   Down: { readonly error: CollectorUnavailable }
 }>
 const Lookup = Data.taggedEnum<Lookup>()
@@ -641,8 +667,12 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
             Effect.map((found) => Lookup.Found({ at: found })),
             Effect.catchTags({
               AddressNotFound: () => Effect.succeed(Lookup.Missing()),
-              // A real address its calendar does not list: no days from it either, the same gap.
-              NotListed: () => Effect.succeed(Lookup.Missing()),
+              // A real address its calendar does not list: no days from it, and its own reasons, never "not found".
+              NotListed: (unlisted) =>
+                Effect.succeed(Option.match(unlistedIn(collector.coverage, at.municipality), {
+                  onNone: () => Lookup.Missing(),
+                  onSome: ({ note }) => Lookup.Unlisted({ reason: unlisted.reason, note })
+                })),
               AmbiguousAddress: () => Effect.succeed(Lookup.Missing()),
               CollectorUnavailable: (error) => Effect.as(warnDown(error), Lookup.Down({ error }))
             }),
@@ -733,6 +763,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
                       Effect.as(warnDown(error), missing(Gap.Unavailable({ days, collector: next.collector.name, error }))))
                   ),
                 Missing: () => Effect.succeed(missing(Gap.NotFoundAtNext({ days, lastDay: handover.lastDay, next: handover.to }))),
+                Unlisted: ({ note, reason }) =>
+                  Effect.succeed(missing(Gap.NotListedAtNext({ days, lastDay: handover.lastDay, next: handover.to, reason, note }))),
                 Down: ({ error }) => Effect.succeed(missing(Gap.Unavailable({ days, collector: handover.to, error })))
               })
           })),
@@ -833,6 +865,17 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     )
   })
 
+  /** The next collector's note, when the range reaches its days and its calendar lists some addresses only there. */
+  const nextPartialOf = (q: Asked, asked: DateRange): Effect.Effect<Option.Option<NextPartial>, InvalidParameters> =>
+    Effect.map(nextReached(q, asked), (next) =>
+      Option.flatMap(Option.fromNullishOr(q.at.handover), (handover) =>
+        Option.flatMap(next, (at) =>
+          Option.map(Option.fromNullishOr(at.partial), ({ note }) => ({
+            collector: at.collector.name,
+            from: PlainDate.addDays(handover.lastDay, 1),
+            note
+          })))))
+
   const answerOf = (q: Asked, range: DateRange, parts: ReadonlyArray<Part>) =>
     Effect.gen(function*() {
       return {
@@ -840,7 +883,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         pickups: Arr.sort(Arr.flatMap(parts, (part) => part.pickups), byDateThenType),
         gaps: gapsOf(parts),
         knownUntil: yield* knownUntilOf(q, range),
-        unresolved: yield* unresolvedOf(q, range)
+        unresolved: yield* unresolvedOf(q, range),
+        nextPartial: yield* nextPartialOf(q, range)
       } satisfies Answer
     })
 

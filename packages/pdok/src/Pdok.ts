@@ -68,7 +68,8 @@ const AddressDoc = Schema.Struct({
   huisletter: Schema.optionalKey(Schema.String),
   huisnummertoevoeging: Schema.optionalKey(Schema.String),
   straatnaam: Schema.String,
-  woonplaatsnaam: Schema.String
+  woonplaatsnaam: Schema.String,
+  gemeentecode: Municipality.MunicipalityCode
 })
 
 const AddressResponse = Schema.Struct({
@@ -154,7 +155,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
 
   const decodeAddresses = Schema.decodeUnknownEffect(Schema.fromJsonString(AddressResponse))
   const page = (postCode: PostCode, start: number) =>
-    search(postCode, "adres", "huisnummer,huisletter,huisnummertoevoeging,straatnaam,woonplaatsnaam", PAGE, start).pipe(
+    search(postCode, "adres", "huisnummer,huisletter,huisnummertoevoeging,straatnaam,woonplaatsnaam,gemeentecode", PAGE, start).pipe(
       Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
       Effect.retry({ schedule: settings.retry, while: (f) => f.transient })
     )
@@ -177,7 +178,8 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         houseLetter: (doc.huisletter ?? "").toUpperCase(),
         addition: (doc.huisnummertoevoeging ?? "").toUpperCase(),
         street: doc.straatnaam,
-        city: doc.woonplaatsnaam
+        city: doc.woonplaatsnaam,
+        municipality: doc.gemeentecode
       }))
     }).pipe(
       Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))

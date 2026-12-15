@@ -179,6 +179,9 @@ const gapMessage = (gap: Calendar.Gap): string =>
     NotFoundAtNext: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, but ${next} did not find this address. Never say nothing ` +
       `is collected; point the user to ${next}'s own calendar, and to check the address with ${next}.`,
+    NotListedAtNext: ({ lastDay, next, note, reason }) =>
+      `${noData}: ${next} collects here after ${lastDay}, and ${next}'s calendar does not list this address. ` +
+      `${reason} ${note} The address exists, so don't ask the user to check it, and never say nothing is collected.`,
     Unavailable: ({ collector }) =>
       `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
       "in a few minutes."
@@ -233,6 +236,7 @@ const gapHint = (gap: Calendar.Gap): string =>
       `${untilThen(previous, handedOverBy)} ${collector}'s days start on ${firstDay}: ask for days from then.`,
     AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    NotListedAtNext: ({ next }) => `Tell the user why ${next}'s calendar leaves this address out, as the message says.`,
     Unavailable: () => "Ask again in a few minutes."
   })
 
@@ -243,6 +247,7 @@ const nextHint = (gap: Calendar.Gap): string =>
       `For ${collector}'s first pickups, call get_upcoming_pickups with enough days to reach ${firstDay}.`,
     AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
+    NotListedAtNext: ({ next }) => `Tell the user why ${next}'s calendar leaves this address out, as the message says.`,
     Unavailable: () => "Ask again in a few minutes."
   })
 
@@ -250,9 +255,24 @@ const nextHint = (gap: Calendar.Gap): string =>
 export const collectsToday = (at: Calendar.Located): string | null =>
   at.start === undefined ? at.collector.name : at.start.previous?.collector ?? null
 
-/** What a calendar that lists some collections only leaves out, for every answer about an address there. */
-const partialOf = (at: Calendar.Located): { readonly partial_calendar?: string } =>
-  at.partial === undefined ? {} : { partial_calendar: at.partial.note }
+/**
+ * What a calendar that lists some collections only leaves out, for every answer about an address there: the located
+ * collector's note, and the next collector's for the days after a switch, when the answer reaches them.
+ */
+export const partialOf = (
+  at: Calendar.Located,
+  answer?: Calendar.Answer
+): { readonly partial_calendar?: string } => {
+  const after = Option.flatMap(Option.fromNullishOr(answer), (a) => a.nextPartial)
+  const notes = Arr.dedupe([
+    ...(at.partial === undefined ? [] : [at.partial.note]),
+    ...Option.match(after, {
+      onNone: () => [],
+      onSome: ({ collector, from, note }) => [at.partial?.note === note ? note : `From ${from} (${collector}): ${note}`]
+    })
+  ])
+  return Arr.isReadonlyArrayNonEmpty(notes) ? { partial_calendar: Arr.join(notes, " ") } : {}
+}
 
 /** The collector's credit line, when its data's licence asks for one. */
 const sourceOf = (at: Calendar.Located): { readonly source?: string } =>
@@ -422,7 +442,7 @@ export const HandlersLive = KlikoTools.toLayer(
       calendar_known_until: Option.getOrNull(answer.knownUntil),
       ...unresolvedOf(answer),
       ...collectorChange(at),
-      ...partialOf(at),
+      ...partialOf(at, answer),
       ...sourceOf(at)
     })
 
@@ -551,7 +571,7 @@ export const HandlersLive = KlikoTools.toLayer(
           check_with_collector: where(PickupType.isUnverified),
           ...unresolvedOf(answer),
           ...collectorChange(at),
-          ...partialOf(at)
+          ...partialOf(at, answer)
         }
       })
     }

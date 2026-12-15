@@ -14,6 +14,7 @@ import type * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { AddressQuery } from "./Address.ts"
 import type { LocatorUnavailable } from "./errors.ts"
+import type { MunicipalityCode } from "./Municipality.ts"
 import type { PostCode } from "./PostCode.ts"
 
 /** One address the register lists: a house, flat, shop or other unit. */
@@ -25,6 +26,11 @@ export interface RegisteredAddress {
   readonly addition: string
   readonly street: string
   readonly city: string
+  /**
+   * The municipality (CBS code) the register places this address in. A postcode
+   * can cross a municipal border, so each address carries its own.
+   */
+  readonly municipality: MunicipalityCode
 }
 
 export interface Interface {
