@@ -324,6 +324,7 @@ Left out, though the collector uses the same system:
 | Blaricum | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Borsele | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Borsele. |
 | Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |
+| Drimmelen | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Drimmelen has not published its 2027 calendar in Straatbeeld yet (checked 2026-12-14). See https://drimmelen.afvalkalender.straatbeeld.online. |
 | Eemnes | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |

@@ -71,7 +71,7 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 29 | 6 | 26 | 0 | 0 | 0 | 3 | 5 | 0 | 0 | 0 | none | 26 of 26 |
 
-Every address that resolved did so at Drimmelen and showed exactly Straatbeeld's days and streams, units included. The 3 not found are addresses whose postcode gets Straatbeeld's 422 "no data" answer, as the oracle confirmed for each (2 of 12 in the 14 December probe). Every home's last listed day fell between 2026-12-24 and 2026-12-31, and none had a 2027 day: this is why Drimmelen stays left out.
+Every address that resolved did so at Drimmelen and showed exactly Straatbeeld's days and streams, units included. The 3 not found are addresses whose postcode gets Straatbeeld's 422 "no data" answer, as the oracle confirmed for each (2 of 12 in the 14 December probe). Every home's last listed day fell between 2026-12-24 and 2026-12-31, and none had a 2027 day: this is why Drimmelen stays left out. A later probe (15 December 2026, evening, 4 draws, 3 homes) found the same: 3 of 3 this year only, last days 2026-12-29 to 2026-12-31, and the watch read "not yet".
 
 ### Units with a letter or addition
 
@@ -94,6 +94,7 @@ Each rule was broken once and its test failed, then the change was undone:
 | A unit the register does not list matched without its letter and addition | 3 tests in `client.test.ts` (15 December) |
 | Units refused again (the rule before the owner's decision) | 1 test in `client.test.ts`, 1 in `http.test.ts` (15 December) |
 | A unit given its bare number's id | 1 test in `client.test.ts` (15 December) |
+| The watch counting homes with nothing to judge as "not yet" | 2 tests in `watches.test.ts` (15 December) |
 | Every sampled home "not found" (the watch judging nothing) | the live test (3 samples): the pending watch and the units test both fail, "some sampled home has a calendar to judge" (15 December) |
 | Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
 | The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |

@@ -35,7 +35,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -45,6 +45,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Registry, Straatbeeld, toCollector } from "../src/index.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -265,16 +266,19 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
     Effect.gen(function*() {
       const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, pending, ...tally })
-      faithful(tally)
       if (pending) {
-        // Not due only means something when a sampled home had a calendar to judge.
-        assert.isAbove(tally.thisYearOnly + tally.nextYear, 0, "some sampled home has a calendar to judge")
+        // The watch judges this same sample: "not yet" only when a home had a calendar to judge and no lookup failed.
+        const counts = Watches.drimmelen(tally)
+        const verdict = PublicationWatch.verdict(counts)
+        PublicationWatch.report({ watch: `${municipality.name} next year`, code: municipality.code, counts, verdict })
         assert.strictEqual(
-          tally.nextYear,
-          0,
-          `due: ${municipality.name} now lists next year in Straatbeeld. Prove it at 30 samples and serve it (see .github/live-check.md)`
+          verdict,
+          "notYet",
+          PublicationWatch.message(verdict, counts, `${municipality.name} now lists next year in Straatbeeld. Prove it at 30 samples and serve it (see .github/live-check.md)`)
         )
-      } else {
+      }
+      faithful(tally)
+      if (!pending) {
         assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }

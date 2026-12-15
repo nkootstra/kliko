@@ -5,7 +5,7 @@
  * put-out rules and the stream table shape the answer.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PickupType, PlainDate } from "@kliko/core"
+import { Address, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { collectors, Registry, Straatbeeld, type Testing, toCollector, toSchedules } from "../src/index.ts"
@@ -114,7 +114,7 @@ describe("schedules", () => {
             { date: "2028-02-29", name: "gft" }
           ]
         },
-        register: { "0000ZZ": [{ houseNumber: "5", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp" }] }
+        register: { "0000ZZ": [{ houseNumber: "5", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: CoreTesting.testMunicipality.code }] }
       }
       const c = yield* Effect.provide(collector, Straatbeeld.layerTest(fake))
       const got = yield* c.schedules({ addressId: id("0000ZZ:5::"), ...range("2028-02-01", "2028-03-31") })

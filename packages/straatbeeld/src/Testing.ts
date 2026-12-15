@@ -9,7 +9,7 @@
  * fake postcodes `0000ZZ` and `0070ZZ` (real postcodes start at 1000), in
  * Teststraat, Testdorp.
  */
-import { AddressRegister, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import { AddressRegister, Municipality, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -60,7 +60,7 @@ export const defaultStraatbeeld: FakeStraatbeeld = {
   schedules: { "0000ZZ": defaultEntries },
   register: {
     "0000ZZ": CoreTesting.testAddresses,
-    "0070ZZ": [{ houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp" }]
+    "0070ZZ": [{ houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("1719") }]
   }
 }
 
