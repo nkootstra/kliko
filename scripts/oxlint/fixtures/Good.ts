@@ -1,5 +1,6 @@
 // The oxlint corpus's near misses: none of these may report anything.
 // apps/mcp/test/rules.test.ts runs it. Not application code: never imported.
+import { Address, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
 import * as DateTime from "effect/DateTime"
@@ -62,6 +63,12 @@ export const regexDefault5 = (labels: Readonly<Record<string, string>>) => label
 export const json1 = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))
 export const json2 = (JSON: { readonly parse: (text: string) => number }) => JSON.parse("1")
 export const json3 = { JSON: { stringify: (n: number) => String(n) } }.JSON.stringify(1)
+
+// brand-make: dates from parts, a year's bounds, or a Schema.
+export const brandMake1 = PlainDate.fromParts({ year: 2027, month: 1, day: 1 })
+export const brandMake2 = (year: number) => PlainDate.lastOfYear(year)
+export const brandMake3 = Schema.decodeUnknownEffect(PlainDate.PlainDate)
+export const brandMake4 = Address.AddressId.make("0000ZZ:1:")
 
 // any and cast: unknown, and `as const`.
 export const any1 = (v: unknown): unknown => v

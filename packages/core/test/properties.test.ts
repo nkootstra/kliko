@@ -69,6 +69,18 @@ describe("PlainDate", () => {
       assert.strictEqual(PlainDate.Order(a, b), sign(PlainDate.daysBetween(b, a)))
     }))
 
+  it.effect.prop("firstOfYear and lastOfYear are real dates, 1 January and 31 December of the date's year", [date], ([d]) =>
+    Effect.sync(() => {
+      const { year } = PlainDate.toParts(d)
+      const first = PlainDate.firstOfYear(year)
+      const last = PlainDate.lastOfYear(year)
+      assert.isTrue(Schema.is(PlainDate.PlainDate)(first) && Schema.is(PlainDate.PlainDate)(last))
+      assert.deepStrictEqual([PlainDate.toParts(first), PlainDate.toParts(last)], [{ year, month: 1, day: 1 }, { year, month: 12, day: 31 }])
+      assert.isTrue(PlainDate.daysBetween(first, d) >= 0 && PlainDate.daysBetween(d, last) >= 0)
+      assert.include([364, 365], PlainDate.daysBetween(first, last))
+      assert.strictEqual(PlainDate.addDays(last, 1), PlainDate.firstOfYear(year + 1))
+    }))
+
   it.effect.prop("firstOfMonth is the first of the same month, at most 30 days back", [date], ([d]) =>
     Effect.sync(() => {
       const first = PlainDate.firstOfMonth(d)

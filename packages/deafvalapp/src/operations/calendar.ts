@@ -37,7 +37,7 @@ export type CalendarError = InvalidParameters | UpstreamError
 export const publishedThrough = (listed: ReadonlyArray<Entry>): Option.Option<PlainDate.PlainDate> =>
   Option.map(
     Arr.last(Arr.sort(Arr.filter(Arr.map(listed, (e) => e.date), (d) => PlainDate.toParts(d).month === 12), PlainDate.Order)),
-    (d) => PlainDate.PlainDate.make(`${PlainDate.toParts(d).year}-12-31`)
+    (d) => PlainDate.lastOfYear(PlainDate.toParts(d).year)
   )
 
 /**

@@ -41,6 +41,7 @@
     "kliko/string-error": "error",
     "kliko/regex-index-default": "error",
     "kliko/json": "error",
+    "kliko/brand-make": "error",
     "kliko/disable-reason": "error",
     "unicorn/no-abusive-eslint-disable": "error"
   }

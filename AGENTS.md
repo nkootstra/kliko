@@ -50,6 +50,7 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - Use `Match` instead of `switch`, and the `.match` of a `Schema.TaggedUnion` for unions.
 - Use `Effect.catchTag`/`catchTags` or `Match.valueTags` for errors and unions, never a hand-written `._tag ===` comparison.
 - Model tagged unions with `Data.TaggedEnum` or `Schema.TaggedUnion`, never a `_tag: "…"` written by hand in a type, an object or a class field, `as const` or not (`kliko/hand-union`; a Schema field such as `_tag: Schema.tag("…")` is fine).
+- Build a `PlainDate` with `fromParts`, `firstOfYear`/`lastOfYear` or `addDays`, never the throwing `PlainDate.PlainDate.make` (`kliko/brand-make`; a package's `Testing.ts` may, for fixed fake dates).
 - Read and write JSON with `Schema.fromJsonString`, never `JSON.parse`/`JSON.stringify` (`kliko/json`; a package's `Testing.ts` may, for its fake answers).
 - Never default a numeric index with a string (`match[1] ?? ""`, `parts[0] ?? ""`), usually a regex group: destructure it and check it, or read it as an `Option` (`kliko/regex-index-default`; not reported: `?.[1] ?? ""`, a destructuring default).
 - No non-null assertions (`x!`): narrow with `Option`, a guard or a `Schema` (`kliko/non-null`).
