@@ -17,7 +17,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, Collector, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -30,6 +30,7 @@ import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, handedOver, judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -268,6 +269,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
   it.live("dated starts: due once the first day has passed", () =>
     Effect.gen(function*() {
       const due = CoreTesting.startsDue(yield* collectors, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: "Opzet dated starts past their first day", code: "", due: due.length > 0 })
       assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
     }).pipe(Effect.provide(sdk)))
 })
@@ -317,6 +319,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         notAnswered: n("notAnswered")
       }
       LiveSample.report({ deployment: deployment.id, code: municipality.code, undated: icon, ...tally })
+      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name.
+      const counts: PublicationWatch.Counts = {
+        asked: tally.tried,
+        published: tally.dated,
+        notYet: tally.noted,
+        unjudged: tally.absent + tally.notAnswered,
+        failed: Arr.filter(outcomes, (o) => o === "missing")
+      }
+      PublicationWatch.report({ watch: `${deployment.id} ${icon} dated`, code: municipality.code, counts, verdict: PublicationWatch.verdict(counts) })
       assert.strictEqual(tally.dated, 0, `due: ${deployment.id} now dates ${icon}; drop it from \`undated\` in Deployment.ts`)
       assert.strictEqual(tally.missing, 0, `every home with ${icon} is told its days are not published yet`)
       assert.isAbove(tally.noted, 0, `some home lists ${icon}`)
@@ -352,14 +363,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: GAD's next calendar", 
     return Effect.gen(function*() {
       const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES)
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${GAD_MISSING_YEAR} watch`, ...tally })
-      // Never a vacuous pass: every lookup answered, the days match GAD's own API, and some home has a calendar to judge.
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days GAD publishes")
-      assert.isAbove(tally.thisYearOnly + tally.nextYear, 0, "some sampled home has a calendar to judge")
-      const latest = tally.lastPickup[1] ?? ""
-      assert.isFalse(
-        latest > `${GAD_MISSING_YEAR}-01-31`,
-        `due: GAD now lists ${GAD_MISSING_YEAR} for ${municipality.name}. Prove it and serve it (see .github/live-check.md)`
+      // See Watches.gadCounts: from the last week of December a home GAD knows with no pickups left is judged.
+      const counts = Watches.gadCounts(tally, yield* PlainDate.today(), GAD_MISSING_YEAR)
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `GAD ${GAD_MISSING_YEAR}`, code: municipality.code, counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(verdict, counts, `GAD now lists ${GAD_MISSING_YEAR} for ${municipality.name}. Prove it and serve it (see .github/live-check.md)`)
       )
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
   }, 120_000)
