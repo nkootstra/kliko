@@ -80,11 +80,14 @@ const m = (code: string, name: string) => ({ code, name })
 
 /**
  * Avri's put-out rule for its minicontainers and PMD bags, quoted from
- * https://www.avri.nl/nl/inwoners/afval/aanbiedregels (read 2026-12-14).
+ * https://www.avri.nl/nl/inwoners/afval/aanbiedregels (read 2026-12-14), with its
+ * stormy-weather exception. The 07:30 deadline lives only in the quoted text:
+ * `PutOut` has no field for a latest time.
  */
 const AVRI_PUT_OUT = {
   from: "EveningBefore" as const,
-  instruction: "Zet uw container of pmd-zak de avond van tevoren vanaf 18.00 uur of op de ophaaldag uiterlijk 7.30 uur aan de straat.",
+  instruction:
+    "Zet uw container of pmd-zak de avond van tevoren vanaf 18.00 uur of op de ophaaldag uiterlijk 7.30 uur aan de straat. Zet de container of zak bij stormachtig weer pas in de ochtend neer (uiterlijk 7.30 uur).",
   earliest: "18:00"
 }
 
