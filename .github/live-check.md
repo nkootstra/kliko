@@ -12,7 +12,7 @@ The nightly live check (`.github/workflows/live.yml`) asks every provider about 
 
 ## Triage
 
-The summary's "Failed" section lists the tests whose message starts with "due" first, under "Due": a dated reminder or a publication to act on (the rows below that say `due`). The rest, under "Failing", are faults. "Per platform" counts each platform's tests, and the seconds they took, to show whether one platform's failures are many tests or one, and which platform is slow.
+The summary's "Failed" section lists the tests whose message starts with "due" first, under "Due": a dated reminder or a publication to act on (the rows below that say `due`). The rest, under "Failing", are faults. A publication watch is "due" as soon as one sampled home shows the publication, even if other lookups in the same watch failed: read its counts line under "Publication watches" (`published`, `failed`) before trusting the rest. "Per platform" counts each platform's tests, and the seconds they took, to show whether one platform's failures are many tests or one, and which platform is slow.
 
 Run the failing package's live test locally, with `KLIKO_LIVE_REPORT` set to read the counts:
 

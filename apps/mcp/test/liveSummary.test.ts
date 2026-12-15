@@ -130,6 +130,22 @@ describe("live summary: per platform, and due apart from failing", () => {
     assert.include(markdown, "| rova | 2 | 1 | 1 | 0 | 1 | 2 |")
   })
 
+  it("a run whose only failures are due still fails", () => {
+    const dueOnly = summarise({
+      testResults: [{
+        name: "/x/packages/rova/test/live.test.ts",
+        assertionResults: [
+          assertion("live: Testdorp", "passed", 100),
+          assertion("live: moving to ROVA, Testdorp", "failed", 100, "AssertionError: due since 2027-01-01: x: expected false to be true")
+        ]
+      }]
+    }, [])
+    assert.isFalse(dueOnly.passed)
+    assert.match(dueOnly.markdown, /^# Live check: FAILED/)
+    assert.include(dueOnly.markdown, "1 of 2 live tests passed; 1 of the 1 failing are due.")
+    assert.notInclude(dueOnly.markdown, "### Failing", "no fault to list")
+  })
+
   it("never prints a failure message", () => {
     assert.notInclude(markdown, "ROVA lists")
     assert.notInclude(markdown, "0000")
