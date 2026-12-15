@@ -3,7 +3,8 @@
  * that says where its time went: per lookup, which collector or locator,
  * what kind of entry, and whether the store answered (`hit`), the upstream
  * answered (`miss`), the upstream failed and a stale entry stood in
- * (`stale`), the upstream failed with nothing to stand in (`fail`), or the
+ * (`stale`), the upstream was unavailable with nothing to stand in (`fail`,
+ * transient or not; a "not found" is an answer, so a `miss`), or the
  * range lay outside the cached window and went to the collector unasked
  * (`uncached`).
  *

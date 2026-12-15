@@ -5,15 +5,17 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Context from "effect/Context"
+import * as Deferred from "effect/Deferred"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
-import { Calendar, CallEvents, type Collector, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
+import { Calendar, CallEvents, type Collector, CollectorUnavailable, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
 
 const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
@@ -115,19 +117,22 @@ describe("CallEvents", () => {
       assert.isTrue(Exit.isFailure(missing.exit))
     }))
 
-  it.effect("a range outside the cached window is uncached", () =>
+  it.effect("a range outside the cached window is uncached, or fail when the collector is down", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T08:00:00Z")
       const fake = yield* Testing.makeFake()
-      const far = yield* cached(
-        fake,
-        collected(Effect.gen(function*() {
-          const calendar = yield* Calendar.Calendar
-          const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
-          return yield* calendar.on(home, PlainDate.PlainDate.make("2028-06-01"))
-        }))
-      )
+      const farOff = collected(Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        return yield* calendar.on(home, PlainDate.PlainDate.make("2028-06-01"))
+      }))
+      const [far, down] = yield* cached(fake, Effect.gen(function*() {
+        const far = yield* farOff
+        yield* fake.setDown(true)
+        return [far, yield* farOff] as const
+      }))
       assert.include(outcomes(far.events), "fake:schedule:uncached")
+      assert.include(outcomes(down.events), "fake:schedule:fail")
     }))
 
   it.effect("never records a key, postcode, number or address id", () =>
@@ -174,5 +179,47 @@ describe("CallEvents", () => {
       yield* CallEvents.record({ source: "fake", kind: "address", outcome: "hit" })
       const { events } = yield* collected(Effect.void)
       assert.deepStrictEqual(events, [])
+    }))
+
+  it.effect("two calls running at once each keep their own events, a forked child's included", () =>
+    Effect.gen(function*() {
+      const event = (source: string): CallEvents.Event => ({ source, kind: "schedule", outcome: "hit" })
+      const aStarted = yield* Deferred.make<void>()
+      const bRecorded = yield* Deferred.make<void>()
+      const kept = yield* Ref.make<Record<string, ReadonlyArray<string>>>({})
+      const keep = (name: string) => (events: ReadonlyArray<CallEvents.Event>) =>
+        Ref.update(kept, (all) => ({ ...all, [name]: events.map((e) => e.source) }))
+      // A records, lets B run, then records again from a child fiber; B records between A's two.
+      const a = CallEvents.collect(
+        Effect.gen(function*() {
+          yield* CallEvents.record(event("a1"))
+          yield* Deferred.succeed(aStarted, undefined)
+          yield* Deferred.await(bRecorded)
+          yield* Fiber.join(yield* Effect.forkChild(CallEvents.record(event("a2"))))
+        }),
+        keep("a")
+      )
+      const b = CallEvents.collect(
+        Effect.gen(function*() {
+          yield* Deferred.await(aStarted)
+          yield* CallEvents.record(event("b1"))
+          yield* Deferred.succeed(bRecorded, undefined)
+        }),
+        keep("b")
+      )
+      yield* Effect.all([a, b, CallEvents.record(event("outside"))], { concurrency: "unbounded" })
+      assert.deepStrictEqual(yield* Ref.get(kept), { a: ["a1", "a2"], b: ["b1"] }, "and the record outside any call is dropped")
+    }))
+
+  it.effect("a collector that refuses for good is a failure too, not a miss", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const refusing: Collector.WasteCollector = {
+        ...fake,
+        schedules: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "rejected" }))
+      }
+      const { events } = yield* cached(refusing, collected(call))
+      assert.deepStrictEqual(outcomes(events).slice(1), ["fake:address:miss", "fake:schedule:fail"])
     }))
 })
