@@ -20,6 +20,7 @@
 import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import type { UpstreamError } from "../errors.ts"
+import type { Answers } from "./answers.ts"
 import { Answer, type Key, type Requester } from "./request.ts"
 
 /** The letter and addition as Irado's form spells them: `A`, `2`, `A-2`. Already upper-case. */
@@ -47,10 +48,12 @@ export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => 
 export type FindAddressesError = AddressNotFound | UpstreamError
 
 /** The address the query names, if Irado knows it; otherwise {@link AddressNotFound}. */
-export const findAddresses = (request: Requester) =>
+export const findAddresses = (request: Requester, answers: Answers) =>
   Effect.fn("Irado.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
     const key = { postCode: query.postCode, houseNumber: query.houseNumber, extension: extensionOf(query) }
     const answered = yield* request("address", key)
+    // The calendar that follows asks for the same URL: it reads this answer instead of asking again.
+    yield* answers.keep(key, answered)
     return yield* Answer.$match(answered, {
       Unknown: () => Effect.fail(Collector.notFoundFor(query)),
       Known: () =>

@@ -17,6 +17,7 @@ import { IradoConfig, layer as configLayer, layerConfig, type Options } from "./
 import { type UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
+import { makeAnswers } from "./operations/answers.ts"
 import { makeRequester } from "./operations/request.ts"
 import { entries, type Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
@@ -48,7 +49,8 @@ export class Irado extends Context.Service<Irado, Interface>()("@kliko/irado/Ira
 
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | IradoConfig> = Effect.gen(function*() {
   const request = makeRequester(yield* HttpClient.HttpClient, yield* IradoConfig, yield* Retry.Retry)
-  return Irado.of({ findAddresses: findAddresses(request), calendar: calendar(request) })
+  const answers = yield* makeAnswers(request)
+  return Irado.of({ findAddresses: findAddresses(request, answers), calendar: calendar(answers) })
 })
 
 /**

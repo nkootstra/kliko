@@ -73,28 +73,60 @@ describe("requests", () => {
 })
 
 describe("request count", () => {
-  // The lookup and the calendar are separate calls from the Calendar (often in separate questions,
-  // with the cache between them), and the SDK keeps no state across calls: a cold question asks
-  // Irado twice for the same URL, once to find the address and once for its days. Pinned, so a
-  // change that adds a request (or starts sharing state) is seen.
-  it.effect("a cold lookup and calendar make exactly two requests, both for the same address URL", () =>
+  // The lookup and the calendar are separate calls from the Calendar, to the same URL: Irado has no
+  // address endpoint, so the lookup asks for the address's pickups. The calendar reads that answer
+  // instead of asking again (`answers.ts`): a cold question is one request.
+  const december = { from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") }
+  const collectorOf = Effect.map(Effect.service(Irado), (api) => toCollector(Registry.entries[0], api))
+  const find = (input: Address.AddressInput) =>
+    Effect.flatMap(collectorOf, (collector) =>
+      Effect.flatMap(Effect.orDie(Address.toQuery(input)), (query) => Effect.map(collector.findAddresses(query), (found) => found[0])))
+
+  it.effect("a cold lookup and the calendar make one request: 1, not 2", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
       const { layer, seen } = yield* scripted([known])
       const days = yield* Effect.gen(function*() {
-        const collector = toCollector(Registry.entries[0], yield* Irado)
-        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
-        assert.isDefined(address)
-        return yield* collector.schedules({
-          addressId: address?.id ?? Address.AddressId.make("0000ZZ:1:"),
-          from: PlainDate.PlainDate.make("2026-12-14"),
-          to: PlainDate.PlainDate.make("2027-12-31")
-        })
+        const address = yield* find({ postCode: "0000ZZ", houseNumber: "1" })
+        return yield* (yield* collectorOf).schedules({ addressId: address.id, ...december })
       }).pipe(Effect.provide(layer))
       assert.isAbove(days.length, 0)
-      const urls = (yield* seen).map((s) => s.url)
-      assert.strictEqual(urls.length, 2)
-      assert.strictEqual(urls[0], urls[1])
+      assert.strictEqual((yield* seen).length, 1)
+      // A unit with a letter and an addition is reused the same way.
+      const unit = yield* scripted([known])
+      yield* Effect.gen(function*() {
+        const address = yield* find({ postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" })
+        return yield* (yield* collectorOf).schedules({ addressId: address.id, ...december })
+      }).pipe(Effect.provide(unit.layer))
+      assert.deepStrictEqual((yield* unit.seen).map((s) => new URL(s.url).searchParams.get("extention")), ["A-2"])
+    }))
+
+  it.effect("the reused answer is the one asked for: another unit is asked, and so is the same one after 30 seconds", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([calendarWith({ "2026": { "12": { "21": [pickup] } } })])
+      yield* Effect.gen(function*() {
+        const collector = yield* collectorOf
+        const bare = yield* find({ postCode: "0000ZZ", houseNumber: "1" })
+        yield* collector.schedules({ addressId: Address.AddressId.make("0000ZZ:1:A"), ...december })
+        yield* collector.schedules({ addressId: bare.id, ...december })
+        yield* TestClock.adjust("31 seconds")
+        yield* collector.schedules({ addressId: bare.id, ...december })
+      }).pipe(Effect.provide(layer))
+      const extensions = (yield* seen).map((s) => new URL(s.url).searchParams.get("extention"))
+      assert.deepStrictEqual(extensions, ["", "A", ""])
+    }))
+
+  it.effect("a failure is never kept: the next question asks Irado again", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const { layer, seen } = yield* scripted([{ text: "busy", status: 503 }, known])
+      const outcomes = yield* Effect.gen(function*() {
+        const ask = (yield* collectorOf).schedules({ addressId: Address.AddressId.make("0000ZZ:1:"), ...december })
+        return [(yield* Effect.exit(ask))._tag, (yield* Effect.exit(ask))._tag]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(outcomes, ["Failure", "Success"])
+      assert.strictEqual((yield* seen).length, 2)
     }))
 })
 
