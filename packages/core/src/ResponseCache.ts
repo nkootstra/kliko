@@ -13,8 +13,12 @@
  * - Schedules are cached per collector and address as one window: from the
  *   first of the month `lookbackDays` ago (so the days a calendar has just
  *   run out on are still in it) through `windowDays` after the first of the
- *   current month. Any range inside the window is answered from it; a range
- *   outside it goes to the collector.
+ *   current month, but never past the end of next year unless a question can
+ *   reach further (`horizonDays` ahead, on 31 December): no question reaches
+ *   the year after next, which no collector has published in November and
+ *   December, so a collector asked one year per request is not asked for it.
+ *   Any range inside the window is answered from it; a range outside it goes
+ *   to the collector.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`.
  * - Nothing readable is stored: keys are HMACs and values are encrypted
@@ -73,6 +77,11 @@ export interface Options {
   readonly staleFor: Duration.Duration
   /** How far the schedule window ends, counted from the first of the current month. */
   readonly windowDays: number
+  /**
+   * The furthest any question looks ahead from today: the window ends at the end of next year when that is
+   * sooner than `windowDays`, but never before today plus this.
+   */
+  readonly horizonDays: number
   /** How far back the schedule window starts: the first of the month this many days ago. */
   readonly lookbackDays: number
   /** Bump to orphan every stored entry after a format change. */
@@ -94,6 +103,8 @@ export const defaults: Options = {
   scheduleFresh: Duration.hours(12),
   staleFor: Duration.days(7),
   windowDays: 430,
+  // As far ahead as any Calendar question reaches (`Calendar.MAX_RANGE_DAYS`).
+  horizonDays: 366,
   // As far back as the Calendar looks for the last published day (`Calendar.LOOKBACK_DAYS`).
   lookbackDays: 62,
   // Bumped when what a stored entry means changes (v3: waste-type mappings), so old entries become misses.
@@ -170,6 +181,24 @@ interface Lookup {
 
 /** Records how `lookup` was answered, for the current call's log line (nothing outside one). */
 const noted = (lookup: Lookup, outcome: CallEvents.Outcome) => CallEvents.record({ ...lookup, outcome })
+
+/**
+ * Where the schedule window ends: `windowDays` after the first of this month, cut back to the end of next year
+ * (from November, when it would reach the year after next), but never before `horizonDays` from today.
+ */
+export const windowEnd = (
+  today: PlainDate.PlainDate,
+  options: { readonly windowDays: number; readonly horizonDays: number }
+): PlainDate.PlainDate => {
+  const full = PlainDate.addDays(PlainDate.firstOfMonth(today), options.windowDays)
+  const endOfNextYear = Option.getOrElse(
+    PlainDate.fromParts({ year: PlainDate.toParts(today).year + 1, month: 12, day: 31 }),
+    () => full
+  )
+  const horizon = PlainDate.addDays(today, options.horizonDays)
+  const needed = endOfNextYear < horizon ? horizon : endOfNextYear
+  return needed < full ? needed : full
+}
 
 /** A cached value and when it was fetched. */
 interface Entry<A> {
@@ -319,7 +348,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     const schedules = Effect.fn("ResponseCache.schedules")(function*(query: ScheduleQuery) {
       const today = yield* PlainDate.today()
       const from = PlainDate.firstOfMonth(PlainDate.addDays(today, -settings.lookbackDays))
-      const to = PlainDate.addDays(PlainDate.firstOfMonth(today), settings.windowDays)
+      const to = windowEnd(today, settings)
       const lookup: Lookup = { source: collector.id, kind: "schedule" }
       if (query.from < from || query.to > to) {
         return yield* Effect.tap(collector.schedules(query), () => noted(lookup, "uncached")).pipe(
