@@ -79,8 +79,9 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     ],
     excluded: [{
       municipality: m("0158", "Haaksbergen"),
-      reason: "Twente Milieu publishes the Haaksbergen calendar only as PDFs per waste type, " +
-        "at https://www.twentemilieu.nl/haaksbergen; its API has no dates for Haaksbergen."
+      reason: "Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found " +
+        "(checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering " +
+        "or logging in. See https://www.twentemilieu.nl/haaksbergen/afval."
     }],
     sources: ["https://www.twentemilieu.nl/afvalkalender"]
   }),
