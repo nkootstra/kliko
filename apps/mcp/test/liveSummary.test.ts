@@ -174,3 +174,39 @@ describe("live summary: per platform, and due apart from failing", () => {
     assert.isFalse(failuresChanged(failing, night("Error: upstream answered 502")))
   })
 })
+
+describe("live summary: time per package", () => {
+  const file = (pkg: string, minutes: number, status: "passed" | "failed" = "passed") => ({
+    name: `/x/packages/${pkg}/test/live.test.ts`,
+    startTime: 1_000_000,
+    endTime: 1_000_000 + minutes * 60_000,
+    assertionResults: [{ fullName: "live: Testdorp 0000ZZ", status }]
+  })
+
+  it("prints each package's wall time, slowest first, and nothing else about the tests", () => {
+    const { markdown } = summarise({ testResults: [file("rova", 4.24), file("opzet", 31.5), file("irado", 0.96)] }, [])
+    const times = markdown.split("## Time per package")[1] ?? ""
+    assert.include(times, "| Package | Minutes |")
+    const rows = times.split("\n").filter((l) => /^\| [a-z]/.test(l) && !l.startsWith("| Package"))
+    assert.deepStrictEqual(rows, ["| opzet | 31.5 |", "| rova | 4.2 |", "| irado | 1.0 |"])
+    assert.notInclude(times, "Testdorp")
+    assert.notInclude(times, "0000ZZ")
+  })
+
+  it("leaves out files that are not live tests or carry no times, and the section when none has", () => {
+    const other = { name: "/x/packages/core/test/calendar.test.ts", startTime: 0, endTime: 600_000, assertionResults: [] }
+    const untimed = { name: "/x/packages/rd4/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "passed" }] }
+    assert.notInclude(summarise({ testResults: [other, untimed] }, []).markdown, "## Time per package")
+    const times = summarise({ testResults: [other, untimed, file("circulus", 2)] }, []).markdown.split("## Time per package")[1] ?? ""
+    assert.include(times, "| circulus | 2.0 |")
+    assert.notInclude(times, "| core |")
+    assert.notInclude(times, "| rd4 |")
+  })
+
+  it("does not count as a change for the live-check issue", () => {
+    const before = summarise({ testResults: [file("opzet", 30, "failed")] }, []).markdown
+    const after = summarise({ testResults: [file("opzet", 41, "failed")] }, []).markdown
+    assert.notStrictEqual(before, after)
+    assert.isFalse(failuresChanged(before, after))
+  })
+})

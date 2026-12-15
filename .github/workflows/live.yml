@@ -5,7 +5,8 @@
 # Privacy: this repository and its logs are public. Addresses are drawn at random
 # from PDOK's public register at run time and never stored or uploaded. All test
 # output goes to /dev/null, since a failure message could quote an address; the
-# log and job summary show only which municipalities passed, and counts. The one
+# log and job summary show only which municipalities passed, counts, and each
+# package's wall time (for the 90-minute budget below). The one
 # secret is AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
 # expiry date, never printed); KLIKO_LIVE_POSTCODE (a personal address) is never set.
 #

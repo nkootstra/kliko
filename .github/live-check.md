@@ -14,6 +14,8 @@ The nightly live check (`.github/workflows/live.yml`) asks every provider about 
 
 The summary's "Failed" section lists the tests whose message starts with "due" first, under "Due": a dated reminder or a publication to act on (the rows below that say `due`). The rest, under "Failing", are faults. A publication watch is "due" as soon as one sampled home shows the publication, even if other lookups in the same watch failed: read its counts line under "Publication watches" (`published`, `failed`) before trusting the rest. "Per platform" counts each platform's tests, to show whether one platform's failures are many tests or one.
 
+"Time per package" is the run's only time measure, and the one to read for the job's 90-minute limit (`timeout-minutes` in `live.yml`): each package's wall time in minutes, slowest first. Packages run side by side, so the slowest one, not the sum, sets the run's length. A package near or past an hour, or a run that stops without a summary, means the budget is running out: find the slow package here, then its test's pacing, sample size and rechecks.
+
 Run the failing package's live test locally, with `KLIKO_LIVE_REPORT` set to read the counts:
 
 ```bash
