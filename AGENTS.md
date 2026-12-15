@@ -54,7 +54,7 @@ Shortcuts from the repo root: `bun run test:changed` runs only the affected test
 - No loops (`for`, `while`) and no `let`: use `effect/Array` (`Arr.map`, `Arr.reduce`, `Arr.groupBy`) and `effect/Record`.
 - No mutable `Map`, `Set` or `WeakMap`; state lives in a `Ref` or in a service.
 - Sort with `Arr.sort` and an `Order` (`Order.combine`, `Order.mapInput`), never `.sort()` or `.localeCompare()`.
-- `Effect.die` takes a typed error, never a string.
+- `Effect.die` takes a typed error, never a string, and `Effect.fail` never takes a string either (`kliko/string-error`).
 - Use `Effect.gen` for workflows, and `Effect.fn("Domain.op")` for public and non-trivial functions.
 - Use `Schema` for every external shape: upstream payloads, tool parameters, config and stored state. Decode unknown input; never cast it.
 - Typed errors use `Schema.TaggedError`. Each operation's type lists exactly the errors it can fail with.

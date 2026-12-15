@@ -24,7 +24,7 @@ export const async1 = Effect.gen(function*() { return yield* Effect.succeed(1) }
 export const async2 = { async: true }.async
 
 // try-catch: typed errors.
-export const try1 = Effect.fail("x").pipe(Effect.catch(() => Effect.succeed(1)))
+export const try1 = Effect.fail(new Typed()).pipe(Effect.catch(() => Effect.succeed(1)))
 
 // fetch, Promise, Date, Bun, Map: a local binding or a property of the same name is fine.
 export const fetch1 = (client: { readonly fetch: (url: string) => number }) => client.fetch("u")
@@ -40,7 +40,12 @@ export const map1 = (Map: new() => object) => new Map()
 export const map2 = HashMap.empty<string, number>()
 
 // throw: Effect.fail.
-export const throw1 = Effect.fail("no")
+export const throw1 = Effect.fail(new Typed())
+
+// string-error: a typed error, or text that is not the error itself.
+export const stringError1 = (reason: "a" | "b") => Effect.fail(new Typed()).pipe(Effect.as(reason))
+export const stringError2 = { fail: (text: string) => text }.fail("not Effect")
+export const stringError3 = Effect.succeed("text")
 
 // any and cast: unknown, and `as const`.
 export const any1 = (v: unknown): unknown => v

@@ -184,6 +184,14 @@ export const die1 = Effect.die("boom")
 // expect: kliko/die-message
 export const die2 = (n: number) => Effect.die(`boom ${n}`)
 
+// string-error: `Effect.fail` with text, written plainly, as a template or cast.
+// expect: kliko/string-error
+export const stringError1 = Effect.fail("boom")
+// expect: kliko/string-error
+export const stringError2 = (n: number) => Effect.fail(`line ${n} is not a date`)
+// expect: kliko/string-error
+export const stringError3 = Effect.fail("too_long" as const)
+
 // non-null: a `!` assertion, on a member, a call or an index.
 // expect: kliko/non-null
 export const nonNull1 = (v: string | undefined) => v!.length
