@@ -116,6 +116,15 @@ export const remind = (line: { readonly watch: string; readonly code: string; re
   return v
 }
 
+/**
+ * A reminder that cannot be judged (a key whose expiry cannot be read, a secret
+ * missing where it must be set): reported as "could not judge", like a watch.
+ */
+export const cannotJudge = (line: { readonly watch: string; readonly code: string }): Verdict => {
+  LiveSample.report({ watch: line.watch, code: line.code, verdict: "unjudged" })
+  return "unjudged"
+}
+
 /** The failure message for a verdict that is not `notYet`; `due` is the package's own instruction. Names no address. */
 export const message = (v: Verdict, counts: Counts, due: string, minJudged = 1): string =>
   v === "due"

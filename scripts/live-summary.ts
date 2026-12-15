@@ -45,7 +45,7 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
       if (these.length > 0) out.push(`### ${heading}`, "", ...these.map((r) => `- ${name(r)}${typeof r["code"] === "string" && r["code"] !== "" ? `, CBS ${r["code"]}` : ""}${judged(r)}`), "")
     }
     out.push("## Publication watches", "")
-    group("due", "Due: prove it and serve it")
+    group("due", "Due: act on it")
     group("unjudged", "Could not judge: look at the watch")
     group("notYet", "Not yet")
   }

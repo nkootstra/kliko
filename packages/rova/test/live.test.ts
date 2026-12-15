@@ -37,6 +37,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
+import * as Reminders from "./reminders.ts"
 import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
@@ -288,8 +289,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
   it.live("dated starts: due once the first day has passed", () =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
-      const due = CoreTesting.startsDue(calendar.collectors, yield* PlainDate.today())
-      PublicationWatch.remind({ watch: "ROVA dated starts past their first day", code: "", due: due.length > 0 })
+      const today = yield* PlainDate.today()
+      const due = CoreTesting.startsDue(calendar.collectors, today)
+      // One reminder per start: its name, CBS code and day, due from the day after it (no line when there is none).
+      for (const start of Registry.registry.starts) {
+        PublicationWatch.remind({
+          watch: `ROVA starts in ${start.municipality.name} on ${start.firstDay}`,
+          code: start.municipality.code,
+          due: Reminders.startDue(start.firstDay, today)
+        })
+      }
       assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
     }).pipe(Effect.provide(stack)), 30_000)
 })
@@ -303,7 +312,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
         PublicationWatch.remind({
           watch: `${upcoming.municipality.name} moves to ROVA on ${upcoming.from}`,
           code: upcoming.municipality.code,
-          due: listedNow || today >= upcoming.from
+          due: Reminders.moveDue(upcoming.from, today, listedNow)
         })
       if (upcoming.rovaId !== undefined) remind(false)
       if (upcoming.rovaId === undefined) {

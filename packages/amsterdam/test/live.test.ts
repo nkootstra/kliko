@@ -44,6 +44,7 @@ import * as Order from "effect/Order"
 import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
+import * as Reminders from "./reminders.ts"
 import { RULE_FIELDS, RuleRow } from "../src/schemas/Wire.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -491,7 +492,7 @@ describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
         HttpClientResponse.schemaBodyJson(Schema.Struct({ page: Schema.Struct({ totalElements: Schema.Number }) }))
       )
       report({ code: "0363", stratum: "v2/planningen", rows: page.page.totalElements })
-      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: page.page.totalElements > 0 })
+      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: Reminders.plannedRunsDue(page.page.totalElements) })
       assert.strictEqual(page.page.totalElements, 0, "due: Amsterdam now publishes planned runs; compare Kliko's days with them (see VERIFICATION.md)")
     }).pipe(Effect.provide(http)), 30_000)
 })
@@ -502,7 +503,7 @@ describe.skipIf(!LIVE)("live: reminders", () => {
       const today = yield* PlainDate.today()
       const until = Rule.knownUntil(Rule.Recurrence.Parity({ days: [1], even: true }), today, Registry.registry.parity)
       const left = Option.match(until, { onNone: () => -1, onSome: (end) => PlainDate.daysBetween(today, end) })
-      PublicationWatch.remind({ watch: "Amsterdam even/odd weeks known", code: "0363", due: left <= 5 })
+      PublicationWatch.remind({ watch: "Amsterdam even/odd weeks known", code: "0363", due: Reminders.parityDue(left) })
       assert.isAbove(
         left,
         5,
@@ -514,20 +515,17 @@ describe.skipIf(!LIVE)("live: reminders", () => {
 
   it.live("the API key is not about to expire", () =>
     Effect.gen(function*() {
-      const key = (process.env["AMSTERDAM_API_KEY"] ?? "").trim()
-      if (key === "") return // no key: Amsterdam's table is open without one
-      // Only the expiry is read: the key is a JWT, its middle part a JSON payload. Never print the key.
-      const payload = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ exp: Schema.Number })))(
-        Buffer.from(key.split(".")[1] ?? "", "base64url").toString("utf8")
-      )
-      // A key whose expiry cannot be read is never "not due": it could expire unseen.
-      if (Option.isNone(payload)) {
-        LiveSample.report({ watch: "Amsterdam API key expiry", code: "0363", verdict: "unjudged" })
-        return assert.fail("could not judge: AMSTERDAM_API_KEY is set but its expiry (the JWT's exp claim) cannot be read")
-      }
+      // Only the expiry is read (the key is a JWT, its middle part a JSON payload); the key is never printed.
       const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis)
-      const daysLeft = Math.floor((payload.value.exp * 1000 - now) / DAY)
-      PublicationWatch.remind({ watch: "Amsterdam API key expiry", code: "0363", due: daysLeft <= 30 })
+      const reading = Reminders.keyExpiry((process.env["AMSTERDAM_API_KEY"] ?? "").trim(), (process.env["GITHUB_ACTIONS"] ?? "") !== "", now)
+      if (reading.verdict === "skip") return // no key outside CI: Amsterdam's table is open without one
+      // A key whose expiry cannot be read, or none in CI, is never "not due": it could expire unseen.
+      if (reading.verdict === "unjudged") {
+        PublicationWatch.cannotJudge({ watch: "Amsterdam API key expiry", code: "0363" })
+        return assert.fail(`could not judge: ${reading.reason}`)
+      }
+      const daysLeft = Option.getOrElse(reading.daysLeft, () => 0)
+      PublicationWatch.remind({ watch: "Amsterdam API key expiry", code: "0363", due: reading.verdict === "due" })
       assert.isAbove(daysLeft, 30, `due: the Amsterdam API key expires in ${daysLeft} days. Request a new one and replace the AMSTERDAM_API_KEY secret.`)
     }), 10_000)
 })
