@@ -198,9 +198,9 @@ const municipalitiesKnowing = (input: LiveSample.Sampled["input"]) =>
 
 /**
  * GSD's API, read raw, for the due checks only (never logged): for an address GSD knows exactly, how many
- * days it lists and how many of them fall in December of `year`; none when GSD has no exact row for it.
+ * of its days fall in December of `year`; none when GSD has no exact row for it.
  */
-const calendarDays = (input: LiveSample.Sampled["input"], year: number) =>
+const decemberDays = (input: LiveSample.Sampled["input"], year: number) =>
   Effect.gen(function*() {
     const http = yield* HttpClient.HttpClient
     const ask = (cmd: number, info: Record<string, string | number>) =>
@@ -227,15 +227,12 @@ const calendarDays = (input: LiveSample.Sampled["input"], year: number) =>
       squash(r.adr_postcode) === input.postCode && String(r.adr_huisnummer).trim() === String(input.houseNumber) &&
       squash(r.adr_huisletter) === input.houseLetter.toUpperCase() && squash(r.adr_toevoeging) === input.addition.toUpperCase())
     const row = exact[0]
-    if (row === undefined) return Option.none<{ readonly days: number; readonly december: number }>()
+    if (row === undefined) return Option.none<{ readonly december: number }>()
     yield* Effect.sleep("1200 millis")
     const days = yield* Schema.decodeUnknownEffect(Schema.Struct({ inzameldagen: Schema.Array(Schema.Struct({ rtd_datum: Schema.String })) }))(
       yield* ask(4, { adm_id: row.adm_id, adr_id: row.adr_id })
     ).pipe(Effect.mapError(() => new OracleError({ what: "an api answer it cannot read" })))
-    return Option.some({
-      days: days.inzameldagen.length,
-      december: Arr.filter(days.inzameldagen, (d) => d.rtd_datum.startsWith(`${year}-12`)).length
-    })
+    return Option.some({ december: Arr.filter(days.inzameldagen, (d) => d.rtd_datum.startsWith(`${year}-12`)).length })
   })
 
 interface Tallies {
@@ -400,13 +397,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
       })
       // Without the control, an empty answer judges nothing: the watch is due (a known Texel home) or could not judge.
       const controlled = PublicationWatch.verdict(control) === "notYet"
-      const verdict = PublicationWatch.verdict(controlled ? counts : { ...counts, notYet: 0 })
-      PublicationWatch.report({ watch: "Texel on GSD's platform", code: "0448", counts, verdict })
+      const judged = controlled ? counts : { ...counts, notYet: 0, unjudged: counts.unjudged + counts.notYet }
+      const verdict = PublicationWatch.verdict(judged)
+      PublicationWatch.report({ watch: "Texel on GSD's platform", code: "0448", counts: judged, verdict })
       assert.strictEqual(
         verdict,
         "notYet",
         controlled || verdict === "due"
-          ? PublicationWatch.message(verdict, counts, "Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)")
+          ? PublicationWatch.message(verdict, judged, "Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)")
           : `could not judge: GSD knew none of ${control.asked} sampled Oosterhout homes (the control), so an empty answer for Texel means nothing`
       )
     }).pipe(Effect.provide(http)), 120_000)
@@ -421,11 +419,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
         homes: 4,
         pace: "2 seconds",
         probe: (s) =>
-          // Published means to its end, as the SDK reads it: a day in December. A home GSD does not know, or one
-          // with no days at all, has nothing to judge.
-          Effect.map(calendarDays(s.input, LANDSMEER_MISSING_YEAR), Option.match({
+          // Published means to its end, as the SDK reads it: a day in December. A home GSD does not know exactly has
+          // nothing to judge; one it knows is judged even with no days left (GSD's window runs from today, so after
+          // 31 December a home without next year's calendar lists none).
+          Effect.map(decemberDays(s.input, LANDSMEER_MISSING_YEAR), Option.match({
             onNone: (): PublicationWatch.Judgement => "unjudged",
-            onSome: ({ days, december }): PublicationWatch.Judgement => december > 0 ? "published" : days > 0 ? "notYet" : "unjudged"
+            onSome: ({ december }): PublicationWatch.Judgement => december > 0 ? "published" : "notYet"
           }))
       })
       const verdict = PublicationWatch.verdict(counts)

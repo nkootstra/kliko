@@ -36,9 +36,10 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
   // The name is the test's own fixed wording ("GAD 2027"), so its year stays; a postcode-like run still goes.
   const watches = reports.filter((r) => typeof r["watch"] === "string")
   if (watches.length > 0) {
+    const num = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? r[k] : 0)
     const name = (r: Record<string, unknown>) => String(r["watch"]).replace(/\d{4}\s?[A-Z]{2}/g, "####XX")
     const judged = (r: Record<string, unknown>) =>
-      typeof r["asked"] === "number" ? ` (${count(r, "notYet")} of ${count(r, "asked")} homes judged${count(r, "published") !== "0" ? `, ${count(r, "published")} published` : ""}${Array.isArray(r["failed"]) && r["failed"].length > 0 ? `, ${r["failed"].length} failed` : ""})` : ""
+      typeof r["asked"] === "number" ? ` (${num(r, "published") + num(r, "notYet")} of ${count(r, "asked")} homes judged${count(r, "published") !== "0" ? `, ${count(r, "published")} published` : ""}${Array.isArray(r["failed"]) && r["failed"].length > 0 ? `, ${r["failed"].length} failed` : ""})` : ""
     const group = (verdict: string, heading: string) => {
       const these = watches.filter((r) => r["verdict"] === verdict)
       if (these.length > 0) out.push(`### ${heading}`, "", ...these.map((r) => `- ${name(r)}, CBS ${String(r["code"] ?? "")}${judged(r)}`), "")

@@ -26,7 +26,7 @@ describe("live summary: publication watches", () => {
     const unjudged = watches.indexOf("### Could not judge")
     const notYet = watches.indexOf("### Not yet")
     assert.isTrue(due >= 0 && due < unjudged && unjudged < notYet, "due first, then could not judge, then not yet")
-    assert.include(watches, "- Testdorp paper, CBS 9998 (2 of 4 homes judged, 2 published)")
+    assert.include(watches, "- Testdorp paper, CBS 9998 (4 of 4 homes judged, 2 published)")
     assert.include(watches, "- Testdorp moves to Testcollector, CBS 9996\n")
     assert.include(watches, "- Testdorp 2027, CBS 9997 (0 of 4 homes judged, 2 failed)")
     assert.include(watches, "- Testdorp 2027, CBS 9999 (3 of 4 homes judged)")

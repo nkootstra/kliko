@@ -306,30 +306,46 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
 
 /** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
 const MAASHORST_MISSING_YEAR = 2027
+/** After this day Maashorst's current calendar has no days left (its last is one GFT day in January). */
+const MAASHORST_RUNS_OUT = `${MAASHORST_MISSING_YEAR}-01-31`
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbours", () => {
   it.live("Maashorst: not due until DeAfvalApp lists its next calendar", () =>
     Effect.gen(function*() {
+      const days = (s: LiveSample.Sampled) =>
+        rawDayCount({ postCode: s.input.postCode, houseNumber: s.input.houseNumber, extension: `${s.input.houseLetter}${s.input.addition}` })
       const counts = yield* PublicationWatch.probe({
         area: { code: "1991" },
         homes: 4,
         pace: "2 seconds",
         probe: (s) =>
-          rawDayCount({ postCode: s.input.postCode, houseNumber: s.input.houseNumber, extension: `${s.input.houseLetter}${s.input.addition}` }).pipe(
-            // Published means to its end, as the SDK reads it: a day in December. A run-over day in January is not.
-            // An empty answer is DeAfvalApp's "unknown address" (or no kerbside pickups): nothing to judge.
-            Effect.map((r): PublicationWatch.Judgement =>
-              Arr.some(r.days, (d) => d.slice(3) === `12-${MAASHORST_MISSING_YEAR}`) ? "published" : r.days.length > 0 ? "notYet" : "unjudged")
-          )
+          // Published means to its end, as the SDK reads it: a day in December. A run-over day in January is not.
+          // An empty answer is DeAfvalApp's "unknown address" too: on its own, nothing to judge.
+          Effect.map(days(s), (r): PublicationWatch.Judgement =>
+            Arr.some(r.days, (d) => d.slice(3) === `12-${MAASHORST_MISSING_YEAR}`) ? "published" : r.days.length > 0 ? "notYet" : "unjudged")
       })
-      const verdict = PublicationWatch.verdict(counts)
-      PublicationWatch.report({ watch: `Maashorst ${MAASHORST_MISSING_YEAR}`, code: "1991", counts, verdict })
+      // Once Maashorst's current calendar has run out (its last day is in January), every home answers empty.
+      // From then on an empty answer is judged, but only beside a control: DeAfvalApp lists days for a Helmond home.
+      const runOut = (yield* PlainDate.today()) > MAASHORST_RUNS_OUT
+      const control = runOut
+        ? yield* PublicationWatch.probe({
+          area: { code: "0794" },
+          homes: 2,
+          pace: "2 seconds",
+          probe: (s) => Effect.map(days(s), (r): PublicationWatch.Judgement => r.days.length > 0 ? "notYet" : "unjudged")
+        })
+        : undefined
+      const judged = control !== undefined && PublicationWatch.verdict(control) === "notYet"
+        ? { ...counts, notYet: counts.notYet + counts.unjudged, unjudged: 0 }
+        : counts
+      const verdict = PublicationWatch.verdict(judged)
+      PublicationWatch.report({ watch: `Maashorst ${MAASHORST_MISSING_YEAR}`, code: "1991", counts: judged, verdict })
       assert.strictEqual(
         verdict,
         "notYet",
-        PublicationWatch.message(verdict, counts, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`)
+        PublicationWatch.message(verdict, judged, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`)
       )
-    }).pipe(Effect.provide(http)), 90_000)
+    }).pipe(Effect.provide(http)), 120_000)
 
   /** Neighbours on other platforms: DeAfvalApp's data service lists nothing for them. */
   const NEIGHBOURS = [{ code: "1652", name: "Gemert-Bakel" }, { code: "1771", name: "Geldrop-Mierlo" }]
