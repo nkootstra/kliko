@@ -226,6 +226,7 @@ describe("dates", () => {
     assert.isTrue(Option.isNone(Rule.anchorOf("Papier_Weesp_1e_Vrijdag_V/d_Maand240L")))
     assert.isTrue(Option.isNone(Rule.anchorOf("x_vanaf_31februari_2023")))
     // A capitalised month is read in any case.
+    assert.deepStrictEqual(Rule.anchorOf("vanaf_3_Maart_2025"), Option.some(PlainDate.PlainDate.make("2025-03-03")))
     assert.strictEqual(Option.getOrNull(Rule.anchorOf("Rest_Testdorp_maandag_om_de_4_weken_vanaf_3_Maart_2025")), "2025-03-03")
     assert.strictEqual(Option.getOrNull(Rule.anchorOf("Rest_Testdorp_vanaf_3_MAART_2025")), "2025-03-03")
   })

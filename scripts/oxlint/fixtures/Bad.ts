@@ -192,11 +192,13 @@ export const stringError2 = (n: number) => Effect.fail(`line ${n} is not a date`
 // expect: kliko/string-error
 export const stringError3 = Effect.fail("too_long" as const)
 
-// regex-index-default: a group read with a string default.
+// regex-index-default: a numeric index defaulted with a string, a regex group or any other array.
 // expect: kliko/regex-index-default
 export const regexDefault1 = (m: RegExpExecArray) => m[1] ?? ""
 // expect: kliko/regex-index-default
 export const regexDefault2 = (m: RegExpExecArray) => (m[2] ?? "none").toLowerCase()
+// expect: kliko/regex-index-default
+export const regexDefault3 = (line: string) => line.split(",")[0] ?? ""
 
 // non-null: a `!` assertion, on a member, a call or an index.
 // expect: kliko/non-null
