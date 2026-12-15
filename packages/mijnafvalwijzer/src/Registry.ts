@@ -41,6 +41,13 @@ export const Entry = Schema.Struct({
   /** May be empty: an entry whose every municipality is excluded still explains why. */
   served: Schema.Array(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /**
+   * Served municipalities whose calendar lists some addresses only, the
+   * owner's decision (Rotterdam: homes with their own bins). A real address
+   * the site does not know is `NotListed` there, checked against the national
+   * address register, never "not found" or "no pickups".
+   */
+  unlisted: Schema.optionalKey(Schema.Array(Municipality.Unlisted)),
   /** This entry's own waste-type rules, over the shared ones in `schemas/PickupType.ts`. */
   types: Rules,
   /** Public pages that show this municipality uses MijnAfvalwijzer. */
@@ -57,9 +64,11 @@ const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
 
 const m = (code: string, name: string) => ({ code, name })
 
-/** Rotterdam's own page on collection days, which says which homes the app covers. */
+/** Rotterdam's own page on collection days, which says which homes the app covers and why an address is missing. */
 const ROTTERDAM_PAGE = "https://www.rotterdam.nl/ophaaldagen-afval"
-const ROTTERDAM_CHECKED = "2026-12-14"
+/** Rotterdam's map of neighbourhood containers, and how they are emptied (by sensor, on no fixed days). */
+const ROTTERDAM_CONTAINERS = "https://www.rotterdam.nl/plattegrond-wijkcontainers"
+const ROTTERDAM_VERIFIED = "2026-12-15"
 
 /** A municipality that publishes its own calendar on MijnAfvalwijzer. */
 const municipality = (fields: {
@@ -163,19 +172,30 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
   municipality({ id: "rijssenholten", code: "1742", name: "Rijssen-Holten" }),
   municipality({ id: "roerdalen", code: "1669", name: "Roerdalen" }),
+  // Admitted for homes with their own bins only, the owner's decision of 15 December 2026 (see VERIFICATION.md).
   entry({
     id: "rotterdam",
     name: "Gemeente Rotterdam",
-    website: HOST,
-    verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
+    website: ROTTERDAM_PAGE,
+    verifiedAt: ROTTERDAM_VERIFIED,
+    served: [m("0599", "Rotterdam")],
+    excluded: [],
+    unlisted: [{
       municipality: m("0599", "Rotterdam"),
+      listed: "homes with their own bins (kliko's) only",
       reason:
-        `Rotterdam publishes collection days on MijnAfvalwijzer only for homes with their own bins (kliko's). Homes that use neighbourhood containers (wijkcontainers) have no fixed days: sensors decide when those are emptied. Kliko cannot tell the two apart, so it leaves Rotterdam out (checked ${ROTTERDAM_CHECKED}). See ${ROTTERDAM_PAGE}.`
+        "Rotterdam publishes collection days on MijnAfvalwijzer only for homes with their own bins (kliko's). " +
+        "Rotterdam gives two reasons an address is not on it: the home uses neighbourhood containers (wijkcontainers) " +
+        "for residual waste, GFT and paper, which are emptied when their sensor says they are full, on no fixed days; " +
+        "or the address is a business or shop. Kliko cannot tell which applies here. Nearby containers: " +
+        `${ROTTERDAM_CONTAINERS}. See ${ROTTERDAM_PAGE}.`,
+      note:
+        "Rotterdam's calendar lists only what is collected from this home's own bins (kliko's). Glass and textiles " +
+        "always go to neighbourhood containers (wijkcontainers), and so does any other waste type not listed here " +
+        `(paper or GFT in some streets): those are emptied when full, on no fixed days. Map: ${ROTTERDAM_CONTAINERS}.`
     }],
     types: {},
-    sources: [APP_LISTING, ROTTERDAM_PAGE]
+    sources: [APP_LISTING, ROTTERDAM_PAGE, ROTTERDAM_CONTAINERS]
   }),
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),

@@ -20,15 +20,17 @@ import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
-const sdk = MijnAfvalwijzer.layer.pipe(Layer.provide(http))
+const sdk = MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
 
 /** Candidates to survey, as one served entry each, so the same stack answers for them. */
 const candidates: ReadonlyArray<Registry.Entry> = Arr.map(
@@ -61,6 +63,8 @@ type Outcome =
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
+  | "notListed" // a real address the calendar does not list (Rotterdam), and the site's own answer agrees
+  | "notListedButShown" // NotListed, yet the site shows a calendar for it: a bug
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
@@ -136,6 +140,30 @@ const pageDays = (entry: Registry.Entry, html: string, from: string, to: string)
   return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
 }
 
+/**
+ * The oracle for `NotListed`: the site's own answer for the address, asked
+ * here without the SDK (its own path, no redirect followed). `unknown` is the
+ * site's redirect to its "unknown address" page; `page` is a calendar page.
+ * Fixed words only, never the address or the response.
+ */
+const siteAnswer = (input: LiveSample.Sampled["input"]) =>
+  Effect.gen(function*() {
+    const letter = (input.houseLetter ?? "").toUpperCase()
+    const addition = (input.addition ?? "").toUpperCase()
+    const suffix = `${letter}${letter !== "" && addition !== "" ? "-" : ""}${addition}`
+    const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
+    const url = `${MijnAfvalwijzerConfig.HOST}/nl/${postCode}/${String(input.houseNumber).trim()}/${encodeURIComponent(suffix)}`
+    const response = yield* (yield* HttpClient.HttpClient).execute(HttpClientRequest.get(url)).pipe(
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
+    )
+    const location = response.headers["location"] ?? ""
+    return response.status >= 300 && response.status < 400 && /\/error\/?$/.test(location)
+      ? "unknown"
+      : response.status === 200
+      ? "page"
+      : `status ${response.status}`
+  })
+
 const classify = (
   deployment: Registry.Entry,
   sampled: LiveSample.Sampled,
@@ -174,9 +202,17 @@ const classify = (
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
     return "thisYearOnly" satisfies Outcome
   }).pipe(
-    Effect.catch((error): Effect.Effect<Outcome> => {
+    Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
       // Our own fixed wording, never page content: safe to count.
       if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      // A real address the calendar does not list: only if the site itself does not know it.
+      if (error._tag === "NotListed") {
+        return siteAnswer(sampled.input).pipe(
+          Effect.map((answer): Outcome =>
+            answer === "unknown" ? "notListed" : answer === "page" ? "notListedButShown" : `failed:oracle ${answer}`),
+          Effect.catch(() => Effect.succeed<Outcome>("failed:oracle unreachable"))
+        )
+      }
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${error._tag}`
       return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
@@ -185,11 +221,31 @@ const classify = (
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
+/**
+ * `samples` random addresses over the whole municipality. PDOK pages stop at
+ * 10,000, so in a larger one (Rotterdam has about 394,000 addresses) a plain
+ * draw only ever sees the first 10,000 in PDOK's order. Each draw here first
+ * picks one of 256 buckets by the first two hex digits of PDOK's own id (a
+ * hash: about 1,500 Rotterdam addresses each, unrelated to place), then an
+ * address in it.
+ */
+const spread = (code: string, samples: number) =>
+  Effect.map(
+    Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
+      Effect.flatMap(Random.nextIntBetween(0, 256, { halfOpen: true }), (bucket) =>
+        LiveSample.randomAddress({ code: c, filter: `id:adr-${bucket.toString(16).padStart(2, "0")}*` }).pipe(
+          Effect.orElseSucceed(() => Option.none<LiveSample.Sampled>())
+        ))),
+    Arr.getSomes
+  )
+
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
 const sample = (deployment: Registry.Entry, code: string, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
-    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
+    // Where the calendar lists some addresses only, the share listed is the point: draw over the whole municipality.
+    const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === code)
+    const sampled = yield* (partial ? spread(code, samples) : LiveSample.randomAddresses({ code }, samples))
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes)), { concurrency: 2 })
@@ -202,6 +258,8 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
+      notListed: count(outcomes, "notListed"),
+      notListedButShown: count(outcomes, "notListedButShown"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownPairs: Arr.dedupe(seen),
@@ -218,8 +276,16 @@ const FIRST_LIMIT = 180_000
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-const strict = (tally: Tally) => {
+const strict = (tally: Tally, partial: boolean) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.strictEqual(tally.notListedButShown, 0, "NotListed only for an address the site itself does not know")
+  if (partial) {
+    // Where the calendar lists some addresses only, every sampled address (a real one, from PDOK) either has the
+    // page's days or is NotListed: never "not found".
+    assert.strictEqual(tally.missedPlain + tally.missedSuffix, 0, "a real address is never not found here")
+  } else {
+    assert.strictEqual(tally.notListed, 0, "NotListed only where the calendar lists some addresses only")
+  }
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
   assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
@@ -230,7 +296,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 
   it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
     Effect.gen(function*() {
-      const samples = yield* LiveSample.samplesWanted
+      // Where the calendar lists some addresses only (Rotterdam: about 1 home in 5), 30 at least, so a sample
+      // nearly always holds a home with a calendar (none in 30: about 1 night in 400).
+      const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === municipality.code)
+      const samples = Math.max(yield* LiveSample.samplesWanted, partial ? LiveSample.TOLERANCE : 0)
       const tally = yield* sample(deployment, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
@@ -238,12 +307,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // sample that breaks it is rechecked at 30 fresh homes and judged on those alone.
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
       LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
-      strict(tally)
+      strict(tally, partial)
       const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
       const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n)).pipe(Effect.timeout(RECHECK_LIMIT))
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
-      strict(recheck)
+      strict(recheck, partial)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
     }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)

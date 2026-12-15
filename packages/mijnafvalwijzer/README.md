@@ -60,6 +60,15 @@ A lookup and the calendar that follows it share one request: decoded pages are k
 
 `Registry.ts` lists who publishes each municipality's calendar on the site. The address alone selects the calendar, so an entry configures nothing about the platform: it records a municipality that the live test proved, the collector residents know (Cure for Eindhoven, Geldrop-Mierlo and Valkenswaard; otherwise the municipality itself), where residents can check, and any waste-type rules only that municipality needs. Municipalities on the site that failed the proof are under `excluded`, with the reason. See `VERIFICATION.md`.
 
+### Rotterdam: a calendar that lists some addresses only
+
+Rotterdam publishes days on the site only for homes with their own bins (kliko's). Homes on neighbourhood containers (wijkcontainers, emptied by sensor on no fixed days) and businesses are not on it. Its entry carries `unlisted` (the owner's decision, 15 December 2026), and the SDK needs the `AddressRegister` (`@kliko/pdok`, asked by postcode only):
+
+- A redirect to `/error` there is checked against the register (`Collector.confirmUnlisted` in `@kliko/core`). The exact unit (number, letter and addition) is `NotListed`, with Rotterdam's reasons. One the register lacks is `AddressNotFound`. A register outage is `CollectorUnavailable`.
+- A listed home's answers carry Rotterdam's note: glass, textiles and any type the calendar does not list go to neighbourhood containers, so a missing type is never "not collected".
+
+Every other entry lists every address, so a redirect to `/error` stays `AddressNotFound` and the register is never asked. See `VERIFICATION.md` for the counts.
+
 ## Waste types
 
 `schemas/PickupType.ts` maps an entry by its code **and** label, never by the code alone: `takken` is branches in one municipality and a drop-off truck ("Mobiel Scheidingsstation") or a chemical-waste truck ("KCA Wagen") in others. Only pairs seen in live calendars and checked by hand are mapped. Anything else is `Unknown` with the collector's own label, so it is shown as the collector names it. A few entries are not collections at the address and are left out: a chemical-waste depot (`kcalocatie`), a closed recycling centre (`milieustraat_gesloten`), and days to bring garden waste somewhere.

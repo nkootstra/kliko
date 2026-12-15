@@ -80,7 +80,8 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
 
 /**
  * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address
- * from a made-up one, so its SDK checks each address against PDOK's address
+ * from a made-up one, and MijnAfvalwijzer's Rotterdam calendar lists some
+ * addresses only, so both SDKs check an address against PDOK's address
  * register, asked by postcode alone.
  */
 export const sdks: Layer.Layer<
@@ -100,7 +101,7 @@ export const sdks: Layer.Layer<
 > = Layer.mergeAll(
   Ximmio.Ximmio.layer,
   Opzet.Opzet.layer,
-  MijnAfvalwijzer.MijnAfvalwijzer.layer,
+  MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister())),
   Rova.Rova.layer,
   Circulus.Circulus.layer,
   Amsterdam.Amsterdam.layer,

@@ -60,17 +60,51 @@ A BAG check of 3 such addresses (Barneveld 2, Aa en Hunze 1) found ordinary home
 | Barneveld | 0203 | 6 of 58 sampled homes with a calendar lack 2027 (about 1 in 10) |
 | Aa en Hunze | 1680 | 2 of 54 lack 2027 (about 1 in 27) |
 | Leiderdorp | 0547 | Reverified 12 December 2026: 1 of 19 in a run of 30, then 4 of 39 in a run of 60 sampled homes with a calendar lack 2027 (about 1 in 10) |
-| Rotterdam | 0599 | Many addresses unknown to the site: 16 of 40 plain addresses not found; 21 of 49 tried had a calendar. Excluded on the owner's decision. Why, from Rotterdam itself: below |
 
-### Rotterdam: why so many addresses are unknown
+## Rotterdam (0599): homes with their own bins only
+
+Admitted on 15 December 2026 on the owner's decision, for homes with their own bins (kliko's) only. Rotterdam does not meet the usual bar: random addresses do not all resolve on the site. Rotterdam's coverage entry carries `unlisted`, so:
+
+- a home the site lists gets the site's days, plus Rotterdam's note on what the calendar leaves out (`partial_calendar`);
+- a real address the site does not know is `NotListed` with Rotterdam's own reasons. It must be an exact unit in the national address register (PDOK, asked by postcode only), never "not found" and never "no pickups";
+- an address the register lacks stays "not found", and a register outage is an outage.
+
+The README's coverage list says "homes with their own bins (kliko's) only".
+
+### Why addresses are missing
 
 Rotterdam explains it on its own page about collection days (https://www.rotterdam.nl/ophaaldagen-afval, read 14 December 2026). When the app does not recognise a postcode and house number, one possible reason is:
 
 > U gebruikt voor restafval, gfe+t en papier geen huiscontainers maar wijkcontainers. In deze app staan niet de dagen waarop wij de wijkcontainers legen, alleen de huiscontainers (kliko’s).
 
-The days on MijnAfvalwijzer are for homes with their own bins (kliko's) only. Homes that use neighbourhood containers have no fixed days: Rotterdam's page on them (https://www.rotterdam.nl/plattegrond-wijkcontainers) says each of its more than 7,000 wijkcontainers has a sensor that measures every hour how full it is, and the sensors decide when a container is emptied and which route the lorries drive. An address the site does not know may be a home on wijkcontainers, or a business, or a unit the site does not list; Kliko cannot tell these apart, so it cannot say "no kerbside pickups" with confidence and leaves Rotterdam out.
+The days on MijnAfvalwijzer are for homes with their own bins (kliko's) only. Homes that use neighbourhood containers have no fixed days: Rotterdam's page on them (https://www.rotterdam.nl/plattegrond-wijkcontainers) says each of its more than 7,000 wijkcontainers has a sensor that measures every hour how full it is, and the sensors decide when a container is emptied and which route the lorries drive. An address the site does not know may be a home on wijkcontainers, or a business, or a unit the site does not list; Kliko cannot tell these apart, so it never says "no kerbside pickups" for such an address. Until 15 December 2026 it left Rotterdam out for this reason, after a first survey in which 16 of 40 plain addresses were not found and 21 of 49 tried had a calendar.
 
-A stratified probe on 14 December 2026 (a different frame from the 21-of-49 count above, so the two are not comparable): 8 of 40 random addresses had a calendar (6 of 23 without a letter or addition, 2 of 17 with one). The 32 not found were, by BAG status and use: 24 homes in use, 5 not homes, 2 not yet built, 1 under renovation. Counts only; no address was recorded.
+A stratified probe on 14 December 2026 (a different frame from that survey, so the two are not comparable): 8 of 40 random addresses had a calendar (6 of 23 without a letter or addition, 2 of 17 with one). The 32 not found were, by BAG status and use: 24 homes in use, 5 not homes, 2 not yet built, 1 under renovation. Counts only; no address was recorded.
+
+Rotterdam's page names a second reason an address is not on the site: it is a business or shop. Kliko cannot tell a wijkcontainer home, a business and a home the site simply lacks apart: no open dataset links an address to its collection method. Rotterdam's container map (kaartlaag.rotterdam.nl, about 9,400 containers) has locations only, and the BAG records no collection method. So the `NotListed` answer names Rotterdam's reasons and does not pick one.
+
+A probe of BAG homes in use on 14 December 2026, drawn over postcode areas holding 97.8% of Rotterdam's addresses, found a calendar for 11 of 60 homes (about 18%, roughly 11–30%). Every miss was the site's own redirect to its "unknown address" page. None of 27 homes with an apartment right had a calendar, against 11 of 33 without one. With 341,933 households (CBS, 1 January 2026), about 62,000 (36,000–102,000) would get real days. Counts only; no address was recorded.
+
+Rotterdam's page also says glass and textiles go to neighbourhood containers for everyone, and some streets have a bin for residual waste only, or residual waste and GFT. In a follow-up, 3 of 11 calendars of homes without an apartment right lacked paper and/or GFT. So the note shown with every answer says that a type not listed goes to a neighbourhood container, never that it is not collected.
+
+### Live runs, 15 December 2026
+
+The live test proves Rotterdam differently from other municipalities:
+
+- Every sampled address either shows exactly the page's days (the oracle reads the month grid, as for every municipality), or is `NotListed`. A `NotListed` counts only when the site itself, asked without the SDK (its own path, no redirect followed), answers with its redirect to "unknown address".
+- No sampled address may be "not found": every one is real.
+- None may resolve at another collector. Every dated type must be mapped, and the 1-in-30 rule for next year applies to the homes with a calendar.
+- Rotterdam is sampled at 30 addresses at least, also at night.
+- The test draws addresses over the whole municipality. PDOK pages stop at 10,000, so each draw first picks one of 256 buckets by the first two hex digits of PDOK's own address id (a hash, about 1,500 Rotterdam addresses each), then an address in it.
+
+| Run | Addresses | With a calendar (next year) | This year only | `NotListed`, confirmed by the site | Not found | Same days as the page |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 (first 10,000 in PDOK's order) | 29 | 12 | 0 | 17 | 0 | 12 of 12 |
+| 2 (first 10,000 in PDOK's order) | 29 | 16 | 0 | 13 | 0 | 16 of 16 |
+| 3 (over the whole municipality) | 30 | 10 | 0 | 20 | 0 | 10 of 10 |
+| 4 (over the whole municipality) | 30 | 11 | 0 | 19 | 0 | 11 of 11 |
+
+Runs 1 and 2 drew only among the first 10,000 of about 394,000 addresses, so their share is not Rotterdam's. Runs 3 and 4 found a calendar for 21 of 60 addresses, letters and additions included (35%). That frame counts every address, not only homes in use, so it differs from the probe's 11 of 60 homes. No run had a lookup failure, an unmapped type (Rotterdam's calendars use `restafval`, `gft` and `papier`), a `NotListed` the site knew, or a home without 2027.
 
 ## Reverified 12 December 2026: days and types
 
