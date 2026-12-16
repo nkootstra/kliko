@@ -206,6 +206,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "cyclus",
     name: "Cyclus",
     host: "https://cyclusnv.nl",
+    verifiedAt: "2026-12-15",
     website: "https://cyclusnv.nl/afvalkalender",
     served: [
       m("1901", "Bodegraven-Reeuwijk"),
@@ -396,6 +397,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "venray",
     name: "Gemeente Venray",
     host: "https://afvalkalender.venray.nl",
+    verifiedAt: "2026-12-15",
     served: [m("0984", "Venray")]
   }),
   own({
