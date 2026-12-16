@@ -99,10 +99,17 @@ export interface Page {
   readonly snapshots: ReadonlyArray<string>
 }
 
+/**
+ * The issue for a page after an accepted address that has neither the address
+ * heading nor the calendar title: another page, which Afvalhulp shows some
+ * accepted addresses in place of their calendar (see `VERIFICATION.md`).
+ */
+export const NOT_A_CALENDAR_PAGE = "not a calendar page"
+
 /** Which part of a calendar page is missing, in fixed words (for errors: never what the page says). */
 export const missingParts = (html: string): string =>
   !html.includes("betrekking op het adres") && !/<title>[^<]*Ledigingsschema/.test(html)
-    ? "not a calendar page"
+    ? NOT_A_CALENDAR_PAGE
     : !HEADING.test(html)
     ? "the page's address heading is not in the form the SDK knows"
     : "the page's title names no municipality"

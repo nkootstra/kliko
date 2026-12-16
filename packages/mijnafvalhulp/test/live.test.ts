@@ -37,6 +37,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import { MijnAfvalhulp, Registry, toCollector } from "../src/index.ts"
+import { allowanceVerdict, isNoCalendar } from "./allowance.ts"
 import { outage } from "./outage.ts"
 
 /** Every request waits a second first. */
@@ -63,6 +64,7 @@ type Outcome =
   | "missedSuffix" // not found, with a letter or addition
   | "notListedPlain" // a real address Afvalhulp does not list, no letter or addition
   | "notListedSuffix" // a real address Afvalhulp does not list, with a letter or addition
+  | `noCalendar:${string}` // accepted, then Afvalhulp's other page in place of the calendar, again 30 s later (`allowance.ts`); its shape
   | `failed:${string}`
   | `flaky:${string}`
 
@@ -262,19 +264,20 @@ const classify = (
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, Calendar.Calendar | HttpClient.HttpClient> => {
       if (error._tag === "CollectorUnavailable" && error.detail.includes("page:")) {
-        // Diagnosis, shapes only: what the page is in a new session now, and whether the
-        // same address reads in a new SDK session 30 seconds later (transient or not).
+        // Diagnosis, shapes only: what the page is in a new session of the test's own, and the
+        // SDK's own fixed issue in a new session now and again 30 seconds later (transient or not).
+        const issue = Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
+          Effect.as("found"),
+          Effect.catch((e) => Effect.succeed("issue" in e ? e.issue : e._tag))
+        )
         return Effect.gen(function*() {
           const shape = yield* pageShape(sampled.input).pipe(Effect.catch((e) => Effect.succeed(`shape failed: ${e._tag}`)))
+          const now = yield* issue
           yield* Effect.sleep("30 seconds")
-          const calendar = yield* Calendar.Calendar
-          const today = yield* PlainDate.today()
-          const later = yield* calendar.resolve(sampled.input).pipe(
-            Effect.flatMap((at) => calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 30) })),
-            Effect.as("read 30 s later"),
-            Effect.catch((e) => Effect.succeed(`still unreadable 30 s later (${e._tag})`))
-          )
-          return `failed:${error.detail} [${shape}; ${later}]` satisfies Outcome
+          const later = yield* issue
+          // Afvalhulp's other page both times: a home without a calendar, judged by the allowance.
+          if (isNoCalendar({ now, later })) return `noCalendar:${shape}` satisfies Outcome
+          return `failed:${error.detail} [${shape}; now: ${now}; 30 s later: ${later}]` satisfies Outcome
         })
       }
       if (error._tag === "CollectorUnavailable") {
@@ -331,6 +334,9 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
       missedSuffix: count(outcomes, "missedSuffix"),
       notListedPlain: count(outcomes, "notListedPlain"),
       notListedSuffix: count(outcomes, "notListedSuffix"),
+      // Homes shown Afvalhulp's other page in place of their calendar, and that page's shapes (never its text).
+      noCalendar: Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")).length,
+      noCalendarPages: Arr.map(Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")), (o) => o.slice("noCalendar:".length)),
       plainTried: Arr.filter(sampled, (x) => !x.hasSuffix).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
@@ -344,22 +350,54 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
     }
   })
 
+type Tally = Effect.Success<ReturnType<typeof sample>>
+
+/** The main suite's first sample: 15 minutes, as before the allowance. */
+const FIRST_LIMIT = 900_000
+/** A recheck's own bound: 20 s an address (about ten requests, one a second, and the oracle's). */
+const RECHECK_LIMIT = LiveSample.recheckLimit(20_000)
+
+/** Every rule but the allowance, which `allowanceVerdict` judges: these fail at once, on the first sample and on a recheck. */
+const strict = (tally: Tally, units: boolean) => {
+  if (!units) assert.isFalse(outage(tally), "Afvalhulp refuses at most half of the sampled plain addresses (more is an outage)")
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days, under the names, of Afvalhulp's calendar file")
+  assert.strictEqual(tally.shownAhead, 0, "Kliko shows no day past the last year published to December")
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+  if (!units) assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+  assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every product Afvalhulp lists is mapped or known")
+}
+
+/**
+ * Samples an area, reports and judges it. The owner's decision (16 December 2026): at most 1 in
+ * 30 sampled homes may be shown Afvalhulp's other page in place of their calendar (`allowance.ts`);
+ * a nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone. The
+ * recheck draws from the whole municipality: the allowance is Terneuzen's, and few units have a
+ * calendar (8 of 31 in runs 1 to 4), so 90 units could not yield 30 homes to judge.
+ */
+const proven = (entry: Registry.Entry, code: string, area: LiveSample.Area, line: Record<string, unknown>, units: boolean) =>
+  Effect.gen(function*() {
+    const samples = yield* LiveSample.samplesWanted
+    const tally = yield* sample(entry, area, samples)
+    LiveSample.report({ ...line, ...tally })
+    strict(tally, units)
+    const first = allowanceVerdict(tally, samples, "first")
+    if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
+    const recheck = yield* LiveSample.recheckSample((n) => sample(entry, { code }, n)).pipe(Effect.timeout(RECHECK_LIMIT))
+    LiveSample.report({ ...line, recheck: true, ...recheck })
+    strict(recheck, false)
+    const verdict = allowanceVerdict(recheck, LiveSample.RECHECK_DRAWS, "recheck")
+    assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
+  })
+
 const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (municipality) => ({ entry, municipality })))
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("Afvalhulp: $municipality.name", ({ entry, municipality }) =>
-    Effect.gen(function*() {
-      const tally = yield* sample(entry, { code: municipality.code }, yield* LiveSample.samplesWanted)
-      LiveSample.report({ entry: entry.id, code: municipality.code, ...tally })
-      assert.isFalse(outage(tally), "Afvalhulp refuses at most half of the sampled plain addresses (more is an outage)")
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days, under the names, of Afvalhulp's calendar file")
-      assert.strictEqual(tally.shownAhead, 0, "Kliko shows no day past the last year published to December")
-      assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-      assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
-      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every product Afvalhulp lists is mapped or known")
-    }).pipe(Effect.provide(stackFor(entry))), 900_000)
+    proven(entry, municipality.code, { code: municipality.code }, { entry: entry.id, code: municipality.code }, false).pipe(
+      Effect.provide(stackFor(entry))
+    ), FIRST_LIMIT + RECHECK_LIMIT)
 })
 
 /**
@@ -370,16 +408,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
  */
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
   it.live.each(served)("Afvalhulp: $municipality.name, units", ({ entry, municipality }) =>
-    Effect.gen(function*() {
-      const area = { code: municipality.code, filter: "(huisletter:* OR huisnummertoevoeging:*)" }
-      const tally = yield* sample(entry, area, yield* LiveSample.samplesWanted)
-      LiveSample.report({ entry: entry.id, stratum: "units", code: municipality.code, ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "every unit found shows exactly its own calendar file's days")
-      assert.strictEqual(tally.shownAhead, 0, "Kliko shows no day past the last year published to December")
-      assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")
-      assert.strictEqual(tally.thisYearOnly, 0, "no unit has pickups this year but none next year")
-    }).pipe(Effect.provide(stackFor(entry))), 900_000)
+    proven(
+      entry,
+      municipality.code,
+      { code: municipality.code, filter: "(huisletter:* OR huisnummertoevoeging:*)" },
+      { entry: entry.id, stratum: "units", code: municipality.code },
+      true
+    ).pipe(Effect.provide(stackFor(entry))), FIRST_LIMIT + RECHECK_LIMIT)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Afvalhulp's own answers", () => {
