@@ -91,7 +91,7 @@ Avri collects for Buren (0214), Culemborg (0216), Maasdriel (0263), Neder-Betuwe
   
   None of these has a dated type to map.
 - **Residual waste is mostly brought, not collected.** Many homes have no residual-waste (`GREY`) pickup, and that is Avri's own arrangement, not missing data. https://avri.nl/nl/inwoners/afval/afvalinzameling/meer-informatie-over-containers: "Grondstoffen zamelen wij in aan huis en restafval brengt u zelf weg. In sommige gevallen is dat anders." The tariffs page, https://avri.nl/nl/inwoners/afval/betaal-mijn-afval/tarieven, puts in the basic rate "één restafvalcontainer of toegang met een afvalpas tot een ondergrondse container voor restafval". https://www.avri.nl/nl/inwoners/afval/scheid-mijn-afval/restafval: "Restafval kan in de ondergrondse container voor restafval of in de container voor restafval die sommige inwoners (uit het buitengebied en kleine dorpen) thuis hebben." For a house in a built-up area (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-binnen-bebouwde-kom), "Dit halen we op aan huis" lists GFT, PMD and paper, and residual waste is under "Dit brengt u zelf weg: met afvalpas (betaald)"; only the rural page (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-buitengebied) lists residual waste under "Dit halen wij op aan huis". In the city centres of Culemborg, Tiel and Zaltbommel, residents bring their waste to shared containers, "Soms is er ruimte voor een eigen gft- of papiercontainer" (https://www.avri.nl/nl/inwoners/afval/afvalinzameling/woon-huis/woon-huis-stadscentrum), so a centre home can still have GFT or paper dates.
-- **2027.** The API already holds 2027 for every sampled home with a schedule, but Avri announces its 2027 calendar for 16 December 2026. The live test must be run again on or after that day, before this is released.
+- **2027.** The API already held 2027 for every sampled home with a schedule on 14 December, but Avri announced its 2027 calendar for 16 December 2026. The live test was run again on that day; see "Admission run after Avri's 2027 publication" below.
 
 `test/live.test.ts` with `KLIKO_LIVE_SAMPLES=30`, 2026-12-14. Every municipality passed: no lookup failed, none resolved at another collector, no home with a schedule lacks 2027 pickups, every dated type is mapped, and every home that resolved showed exactly the days Ximmio publishes (202 of 202). The last regular pickup listed is between 10 and 31 December 2027.
 
@@ -124,6 +124,65 @@ Totals: 235 homes tried, 199 with 2027 pickups, 0 with pickups this year but non
   - other units only, for 6 misses.
   - the same unit with its letter and addition split differently, for 0 misses.
 - So the misses are not a gap in Ximmio's lookup. They are addresses without a household calendar of their own. The `AddressRegister` cannot turn any of them into a correct answer: it can only confirm that the address exists, and Ximmio still has no calendar for it.
+
+**Admission run after Avri's 2027 publication (16 December 2026).** `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30` for Avri's eight municipalities, in two parts:
+- a first run, with the sampler from before #123, for Buren and Culemborg, which got their 30 homes;
+- a rerun on #123's sampler for the other six. Five of them had come back with 28 or 29 homes, and West Maas en Waal had no case in the first run.
+
+Every municipality passed:
+- no lookup failed;
+- none resolved at another collector;
+- no home with a schedule lacks 2027 pickups;
+- no dated type is unmapped;
+- every home that resolved showed exactly the days Ximmio publishes (201 of 201).
+
+The last regular pickup listed is between 6 and 31 December 2027.
+
+| Municipality | CBS | Tried | 2027 pickups | This year only | No schedule | Not found (plain) | Not found (letter/addition) | Same days as published |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Buren | 0214 | 30 | 27 | 0 | 1 | 1 | 1 | 28 of 28 |
+| Culemborg | 0216 | 30 | 26 | 0 | 0 | 1 | 3 | 26 of 26 |
+| Maasdriel | 0263 | 30 | 26 | 0 | 1 | 1 | 2 | 27 of 27 |
+| Neder-Betuwe | 1740 | 30 | 26 | 0 | 1 | 2 | 1 | 27 of 27 |
+| Tiel | 0281 | 30 | 21 | 0 | 0 | 2 | 7 | 21 of 21 |
+| West Betuwe | 1960 | 30 | 25 | 0 | 0 | 2 | 3 | 25 of 25 |
+| West Maas en Waal | 0668 | 30 | 23 | 0 | 0 | 3 | 4 | 23 of 23 |
+| Zaltbommel | 0297 | 30 | 24 | 0 | 0 | 2 | 4 | 24 of 24 |
+
+Totals:
+- 240 homes tried;
+- 198 with 2027 pickups;
+- 0 with pickups this year but none in 2027;
+- 3 without any schedule;
+- 14 not found (no letter or addition);
+- 25 not found or ambiguous (with a letter or addition).
+
+**Every miss checked against Ximmio's own lookup (16 December 2026).** The live test does not record which addresses it missed, so a separate check was run, counts only:
+- 30 fresh random PDOK addresses per municipality, 240 in all;
+- each one asked through Kliko;
+- for each address Kliko answered "not found" or "ambiguous", Ximmio's raw `FetchAdress`, which is the lookup Avri's own calendar page uses, asked by postcode and number, with no code from the SDK.
+
+Results:
+- 202 addresses resolved at Avri, and 38 were missed.
+- For 0 of the 38 misses does Ximmio hold exactly the unit asked for. So Kliko misses no address that Avri knows.
+- What Ximmio holds for the 38 misses:
+  - nothing under the postcode and number, for 25 (17 plain, 8 with a letter or addition);
+  - only the bare number, for 3 units with a letter or addition;
+  - only other units, for 5 with a letter or addition;
+  - only other units under a plain number, for 5 plain addresses that Kliko answers as ambiguous. The bare number is not a unit of its own there, so no single household's calendar can be given.
+
+| Municipality | CBS | Tried | Resolved | Ximmio has nothing | Bare number only | Other units only (not found) | Other units only (ambiguous, plain) | Ximmio has the exact unit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Buren | 0214 | 30 | 26 | 2 | 1 | 1 | 0 | 0 |
+| Culemborg | 0216 | 30 | 27 | 3 | 0 | 0 | 0 | 0 |
+| Maasdriel | 0263 | 30 | 27 | 1 | 0 | 0 | 2 | 0 |
+| Neder-Betuwe | 1740 | 30 | 22 | 5 | 2 | 1 | 0 | 0 |
+| Tiel | 0281 | 30 | 24 | 5 | 0 | 0 | 1 | 0 |
+| West Betuwe | 1960 | 30 | 26 | 2 | 0 | 1 | 1 | 0 |
+| West Maas en Waal | 0668 | 30 | 24 | 5 | 0 | 1 | 0 | 0 |
+| Zaltbommel | 0297 | 30 | 26 | 2 | 0 | 1 | 1 | 0 |
+
+Zaltbommel's 5 plain misses of 28 in the first run came from the old sampler. On #123's sampler it had 2 plain misses of 30, and the separate check found 2 plain misses there: 1 that Ximmio has nothing for, and 1 number that Ximmio holds only as other units.
 
 
 ## Left out
