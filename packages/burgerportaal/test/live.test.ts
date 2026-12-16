@@ -133,6 +133,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const oracle = (input: LiveSample.Sampled["input"]) =>
       Effect.map(portalDays(slug, input, from), (c) => ({
         known: c.known,
+        unknownBecause: c.unknownBecause,
         viaUnitList: c.viaUnitList,
         days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`)
       }))
@@ -153,7 +154,12 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const to = PlainDate.addDays(today, 400)
     const listed = yield* Effect.result(calendar.pickups(at, { from, to }))
     const portal = yield* oracle(sampled.input)
-    if (!portal.known) return yield* new OracleError({ what: "the portal does not know an address Kliko found" })
+    if (!portal.known) {
+      // Which path gave up, and whether the home is a unit: fixed words, never the address.
+      return yield* new OracleError({
+        what: `the portal does not know an address Kliko found (${portal.unknownBecause ?? "no reason"}, ${sampled.hasSuffix ? "unit" : "plain"})`
+      })
+    }
     if (listed._tag === "Failure") {
       const error = listed.failure
       // An address with no days at all is answered "unavailable" until the registry says it was proven.

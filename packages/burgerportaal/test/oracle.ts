@@ -48,9 +48,32 @@ export interface PortalDay {
   readonly label: string
 }
 
+/**
+ * Why the portal shows no calendar for an address, in fixed words (never a value), one per path that gives up:
+ * - `validation`: the search answered with a validation message (the unit's own search, or the bare number's);
+ * - `no unit list`: a unit refused in the form, and its bare number lists no units;
+ * - `no listed unit matches`: the list has no unit with that letter and addition, field by field;
+ *   `… (one does with letter and addition joined)` when exactly one does once both are joined, case, spaces and
+ *   hyphens ignored (the SDK's rule): the portal writes the unit differently, not that it lacks it;
+ * - `several listed units match`: more than one, never one picked;
+ * - `no page`: a plain number's search opens no page (a unit's opens its list instead, see above);
+ * - `no page after the unit choice`: the unit chosen from the list opens no page.
+ */
+export type UnknownReason =
+  | "validation on the unit's search"
+  | "validation on the bare number"
+  | "no unit list"
+  | "no listed unit matches"
+  | "no listed unit matches (one does with letter and addition joined)"
+  | "several listed units match"
+  | "no page"
+  | "no page after the unit choice"
+
 export interface PortalCalendar {
   /** Whether the portal shows a calendar page for the address at all. */
   readonly known: boolean
+  /** When it does not: which path gave up. */
+  readonly unknownBecause?: UnknownReason
   /** Every collection from `from` on, each day and stream once. */
   readonly days: ReadonlyArray<PortalDay>
   /** Whether the unit was taken from the bare number's unit list, its own search having opened no page (RMN's form). */
@@ -179,7 +202,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
       })
     const required = (xml: string | undefined, what: string) =>
       xml === undefined ? Effect.fail(new OracleError({ what: `portal changed: no ${what} page` })) : Effect.succeed(xml)
-    const unknown: PortalCalendar = { known: false, days: [], viaUnitList: false }
+    const unknown = (unknownBecause: UnknownReason): PortalCalendar => ({ known: false, days: [], viaUnitList: false, unknownBecause })
 
     // 1. A session, opened at the organisation's own landing page.
     const session = yield* xas("session", {
@@ -229,23 +252,30 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const hasUnit = input.houseLetter !== "" || input.addition !== ""
     const retried = hasUnit && (first.datavalidation ?? []).length === 0 && (yield* page(first, ".page.xml")) === undefined
     const submitted = retried ? yield* search(false) : first
-    if ((submitted.datavalidation ?? []).length > 0) return unknown
+    if ((submitted.datavalidation ?? []).length > 0) return unknown(retried || !hasUnit ? "validation on the bare number" : "validation on the unit's search")
 
     // 3. A number with several units: the portal lists them, the letter and the addition apart.
     const units = yield* page(submitted, "MeerdereAdressen.page.xml")
-    if (retried && units === undefined) return unknown
+    if (retried && units === undefined) return unknown("no unit list")
+    const joined = (letter: string, addition: string) => `${letter}${addition}`.replace(/[\s-]/g, "").toUpperCase()
     const located = units === undefined ? submitted : yield* Effect.gen(function*() {
-      const exact = ofType("Adres").filter((unit) =>
+      const listed = ofType("Adres")
+      const exact = listed.filter((unit) =>
         text(unit, "Letter").trim().toUpperCase() === input.houseLetter.toUpperCase() &&
         text(unit, "Toevoeging").trim().toUpperCase() === input.addition.toUpperCase()
       )
       const [only] = exact
-      if (exact.length !== 1 || only === undefined) return undefined
+      if (exact.length > 1) return unknown("several listed units match")
+      if (only === undefined) {
+        const wanted = joined(input.houseLetter, input.addition)
+        const loose = listed.filter((unit) => joined(text(unit, "Letter"), text(unit, "Toevoeging")) === wanted)
+        return unknown(loose.length === 1 ? "no listed unit matches (one does with letter and addition joined)" : "no listed unit matches")
+      }
       return yield* call("unit", yield* operation(units, OPERATIONS.unit, "unit choice"), { Adres: { guid: only.guid } })
     })
-    if (located === undefined) return unknown
+    if ("known" in located) return located
     const groupsPage = yield* page(located, ".page.xml")
-    if (groupsPage === undefined) return unknown
+    if (groupsPage === undefined) return unknown(units === undefined ? "no page" : "no page after the unit choice")
 
     // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
     // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template

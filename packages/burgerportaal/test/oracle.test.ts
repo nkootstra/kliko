@@ -24,6 +24,12 @@ interface Portal {
   readonly units: ReadonlyArray<Unit>
   /** RMN's: a letter or an addition in the form opens no page. */
   readonly refusesUnit?: boolean
+  /** Answers a search with a validation message: a unit's search only, the bare number's only, or every search. */
+  readonly validates?: "unit" | "bare" | "all"
+  /** A plain number's search opens no page. */
+  readonly opensNothing?: boolean
+  /** The unit chosen from the list opens no page. */
+  readonly unitOpensNothing?: boolean
   /** The groups and the templates each leads to; `undefined`: no group step. */
   readonly groups?: Readonly<Record<string, ReadonlyArray<string>>>
   /** The templates, when there is no group step. */
@@ -82,18 +88,20 @@ const fakePortal = (portal: Portal) => {
       if (postCode !== "0000ZZ") return { datavalidation: [{ message: "unknown" }] }
       const letter = form["huisnummerletter"]?.value ?? ""
       const addition = form["housenummeraddition"]?.value ?? ""
-      if (portal.refusesUnit === true && (letter !== "" || addition !== "")) return {}
+      const hasUnit = letter !== "" || addition !== ""
+      if (portal.validates === "all" || (portal.validates === "unit" && hasUnit) || (portal.validates === "bare" && !hasUnit)) return { datavalidation: [{ message: "refused" }] }
+      if (portal.refusesUnit === true && hasUnit) return {}
       if (portal.units.length > 0) {
         return { ...open("MeerdereAdressen"), objects: portal.units.map((u, i) => object(`u${i}`, "Adres", { Letter: u.letter, Toevoeging: u.addition })) }
       }
       chosen = "|"
-      return located()
+      return portal.opensNothing === true ? {} : located()
     }
     if (id === "op-unit") {
       const index = Number(String(body["params"]?.["Adres"]?.guid ?? "").slice(1))
       const unit = portal.units[index]
       chosen = unit === undefined ? "?" : `${unit.letter}|${unit.addition}`
-      return located()
+      return portal.unitOpensNothing === true ? {} : located()
     }
     if (id === "op-group") {
       const index = Number(String(body["params"]?.["Group"]?.guid ?? "").slice(1))
@@ -220,4 +228,56 @@ describe("portal oracle", () => {
       const portal = { name: "refusesbare", units: [], refusesUnit: true, groups: GROUPS }
       assert.strictEqual(yield* outcome(portal, { letter: "A", addition: "" }), "unknown")
     }))
+
+  describe("says which path gave up, in fixed words", () => {
+    const because = (portal: Portal, unit?: Unit) => Effect.map(ask(portal, unit), (c) => c.known ? "known" : c.unknownBecause ?? "no reason")
+    const refused = (name: string, units: ReadonlyArray<Unit>, extra: Partial<Portal> = {}): Portal => ({ name, units, refusesUnit: true, groups: GROUPS, ...extra })
+
+    it.effect("a validation message, on the unit's own search or on the bare number", () =>
+      Effect.gen(function*() {
+        const unit = { name: "validatesunit", units: [{ letter: "A", addition: "" }], validates: "unit", groups: GROUPS } satisfies Portal
+        assert.strictEqual(yield* because(unit, { letter: "A", addition: "" }), "validation on the unit's search")
+        assert.strictEqual(yield* because({ name: "validatesall", units: [], validates: "all", groups: GROUPS }), "validation on the bare number")
+        // A unit refused in the form, then its bare number refused with a message.
+        const refusedThenValid = refused("refusesvalidates", [], { validates: "bare" })
+        assert.strictEqual(yield* because(refusedThenValid, { letter: "A", addition: "" }), "validation on the bare number")
+      }))
+
+    it.effect("a refused unit whose bare number lists none", () =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* because(refused("refusesbare", []), { letter: "A", addition: "" }), "no unit list")
+      }))
+
+    it.effect("no listed unit, and whether one matches once letter and addition are joined", () =>
+      Effect.gen(function*() {
+        const listed = refused("refuses", [{ letter: "", addition: "2" }, { letter: "", addition: "3" }])
+        assert.strictEqual(yield* because(listed, { letter: "", addition: "4" }), "no listed unit matches")
+        // The portal writes the letter as an addition, or with a hyphen: the same unit, written differently.
+        const asAddition = refused("letterasaddition", [{ letter: "", addition: "A" }, { letter: "", addition: "B" }])
+        assert.strictEqual(yield* because(asAddition, { letter: "A", addition: "" }), "no listed unit matches (one does with letter and addition joined)")
+        const hyphen = refused("hyphen", [{ letter: "", addition: "-2" }, { letter: "", addition: "3" }])
+        assert.strictEqual(yield* because(hyphen, { letter: "", addition: "2" }), "no listed unit matches (one does with letter and addition joined)")
+        // Joined, two match: not one unit written differently.
+        const two = refused("twojoined", [{ letter: "", addition: "A2" }, { letter: "A", addition: "-2" }])
+        assert.strictEqual(yield* because(two, { letter: "A", addition: "2" }), "no listed unit matches")
+      }))
+
+    it.effect("several listed units that match", () =>
+      Effect.gen(function*() {
+        const twins = { name: "twins", units: [{ letter: "A", addition: "" }, { letter: "a", addition: " " }], groups: GROUPS }
+        assert.strictEqual(yield* because(twins, { letter: "A", addition: "" }), "several listed units match")
+      }))
+
+    it.effect("no page for a plain number, or after the unit choice", () =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* because({ name: "nothing", units: [], opensNothing: true, groups: GROUPS }), "no page")
+        const unitNothing = refused("unitnothing", [{ letter: "", addition: "2" }], { unitOpensNothing: true })
+        assert.strictEqual(yield* because(unitNothing, { letter: "", addition: "2" }), "no page after the unit choice")
+      }))
+
+    it.effect("a known address has no reason", () =>
+      Effect.gen(function*() {
+        assert.isUndefined((yield* ask(utrechtLike)).unknownBecause)
+      }))
+  })
 })
