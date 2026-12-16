@@ -78,6 +78,7 @@ describe("liveRuns: when the live block runs", () => {
   it("decides live.test's live block, and nothing else does", () => {
     const source = readFileSync(join(root, "packages/burgerportaal/test/live.test.ts"), "utf8")
     assert.include(source, "describe.runIf(liveRuns(process.env, PAUSED))(\"live\"")
+    assert.match(source, /^const PAUSED = Registry\.paused !== null$/m)
     assert.notInclude(source, "process.env[\"KLIKO_LIVE\"]")
     assert.notInclude(source, "process.env[\"KLIKO_LIVE_ADMIT\"]")
     assert.notMatch(source, /describe\.(skipIf|runIf)\((?!liveRuns\(|PAUSED && !admitted\()/)
