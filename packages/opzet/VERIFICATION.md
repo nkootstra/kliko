@@ -189,6 +189,8 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 
 Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.
 
+**De Ronde Venen and Stichtse Vecht before 1 January 2027.** Cyclus takes both over from PreZero on 1 January 2027, and Kliko already serves them through Cyclus, so December 2026 is answered from Cyclus's copy of the PreZero calendar. Compared with MijnAfvalwijzer (the calendar residents use until then), the December days matched for 34 of 35 comparable homes (26 of 26 in Stichtse Vecht, 8 of 9 in De Ronde Venen); the 35th lacks two December days MijnAfvalwijzer lists. A Cyclus `starts` entry from 2027-01-01 would turn December into a gap naming PreZero, removing correct days for the 34 to protect the one, so they are left as served without a date (the owner's trade-off). From 1 January 2027 Cyclus is the collector and the question no longer arises.
+
 ## PreZero, reverified 12 December 2026
 
 PreZero said in March 2024 that it would stop collecting household waste for municipalities; it honours running contracts but does not extend them ([Teylingen council letter](https://teylingen.bestuurlijkeinformatie.nl/Document/View/177752d9-6af5-4601-bc20-d58342b37b17), [Arnhem council letter](https://arnhem.bestuurlijkeinformatie.nl/Document/View/cc88cd81-82df-4cd2-9da5-4b93aeb35d39)). Its one Dutch calendar host is `inzamelwijzer.prezero.nl`; the legacy SUEZ hosts no longer resolve.
