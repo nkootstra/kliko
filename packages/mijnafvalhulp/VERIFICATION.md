@@ -134,6 +134,17 @@ Not reproduced outside the live test: probes with a separate client (3 requests 
 
 An earlier attempt the same day (12 addresses) failed every comparison in the oracle, not in Kliko: the file's starts are UTC times, which the first oracle refused to read. The oracle now converts them to the day in Amsterdam.
 
+### 16 December 2026
+
+Run 7 (30 asked per suite, the main suite, the units suite and Afvalhulp's own answers, on the code with the owner's 1 in 30 allowance, rebased on main) passed: 4 of 4 tests, 720 seconds. The first samples were within the allowance, so no recheck ran.
+
+| Run | Area | Tried | With suffix | Next year | No schedule | Elsewhere | Not listed (plain / suffix) | Not found | Without a calendar (allowance) | Failed | Same days as the file |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | Terneuzen | 25 | 1 | 23 | 1 | 0 | 0 / 1 | 0 | 0 | 0 | 24 of 24 found |
+| 7 | Terneuzen, units only | 19 | 19 | 5 | 6 | 0 | 0 / 8 | 0 | 0 | 0 | 11 of 11 found |
+
+`drawsMissed` empty:5 (main) and empty:11 (units); `thisYearOnly` 0, `shownAhead` 0, `differentDays` none, no unmapped product; `fileDaysAhead` 167 (main) and 0 (units). The outage alarm held: 0 of 24 plain addresses refused. Afvalhulp's own answers passed (`0000ZZ` not found; a real number with `ZZ9` not found, not "not listed").
+
 ## Result
 
 | Code | Municipality | Collector | Status |
