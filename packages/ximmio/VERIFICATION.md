@@ -182,7 +182,7 @@ Results:
 | West Maas en Waal | 0668 | 30 | 24 | 5 | 0 | 1 | 0 | 0 |
 | Zaltbommel | 0297 | 30 | 26 | 2 | 0 | 1 | 1 | 0 |
 
-Zaltbommel's 5 plain misses of 28 in the first run came from the old sampler. On #123's sampler it had 2 plain misses of 30, and the separate check found 2 plain misses there: 1 that Ximmio has nothing for, and 1 number that Ximmio holds only as other units.
+In the first admission run of 16 December, on the sampler from before #123, Zaltbommel had 5 plain misses of 28. On #123's sampler it had 2 plain misses of 30, and the separate check found 2 plain misses there: 1 that Ximmio has nothing for, and 1 number that Ximmio holds only as other units.
 
 
 ## Left out
