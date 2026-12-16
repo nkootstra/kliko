@@ -3,6 +3,7 @@
  * claimed as proven before a live test, and every code table well formed.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { Registry } from "../src/index.ts"
 
@@ -21,6 +22,28 @@ describe("registry", () => {
       assert.deepStrictEqual(entry.served, [], entry.id)
       assert.deepStrictEqual(entry.starts, [], entry.id)
     }
+  })
+
+  it("maps a code only for an organisation that serves a municipality", () => {
+    for (const entry of Registry.entries) {
+      // Utrecht's codes come from its admission run, kept while it is left out (see VERIFICATION.md).
+      if (entry.served.length === 0 && entry.id !== "gemeente-utrecht") assert.deepStrictEqual(entry.codes, {}, entry.id)
+    }
+  })
+
+  it("is paused by the owner: turning BurgerPortaal on takes a change that clears Registry.paused", () => {
+    assert.deepStrictEqual(Registry.paused, {
+      since: PlainDate.PlainDate.make("2026-12-16"),
+      reason: "The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now."
+    })
+  })
+
+  it("leaves Utrecht out with its reason, the owner's decision pending, and keeps its code table", () => {
+    const utrecht = Registry.entries.find((e) => e.id === "gemeente-utrecht")
+    assert.deepStrictEqual(utrecht?.served, [])
+    assert.deepStrictEqual(Arr.map(utrecht?.excluded ?? [], (x) => x.municipality.code), ["0344"])
+    assert.include(utrecht?.excluded[0]?.reason ?? "", "3 of 56 sampled homes list days this year only")
+    assert.deepStrictEqual(utrecht?.codes, { GFT: "GREEN", PK: "PAPER", RST: "GREY", KERST: "TREE" })
   })
 
   it("points every organisation at its own page on 21south's portal", () => {

@@ -85,9 +85,10 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * The live SDKs behind {@link all}. DeAfvalApp cannot tell a real address
  * from a made-up one, and MijnAfvalwijzer's Rotterdam calendar lists some
  * addresses only, so both SDKs check an address against PDOK's address
- * register, asked by postcode alone. BurgerPortaal needs an API key
- * (`BURGERPORTAAL_API_KEY`); without one its collectors are withdrawn, so its
- * municipalities are answered as not covered.
+ * register, asked by postcode alone. BurgerPortaal is paused in code
+ * (`Registry.paused` in `@kliko/burgerportaal`): it yields no collector, key or
+ * not. Unpaused, it needs an API key (`BURGERPORTAAL_API_KEY`); without one its
+ * collectors are withdrawn, so its municipalities are answered as not covered.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio

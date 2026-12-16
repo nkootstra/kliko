@@ -29,7 +29,7 @@ import { calendar, type CalendarError, type Listed } from "./operations/calendar
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
 import { makeTokens } from "./operations/token.ts"
-import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import { entries, type Entry as RegistryEntry, type Pause, paused } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as BurgerportaalPickupType from "./schemas/PickupType.ts"
 import type { Entry } from "./schemas/Wire.ts"
@@ -196,8 +196,21 @@ export const collectorsOf = (
       })
   )
 
-/** The registry's collectors (see {@link collectorsOf}). */
-export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> = collectorsOf(entries)
+/**
+ * The registry's collectors (see {@link collectorsOf}), or none at all while `pause` holds one, whatever the
+ * key: nothing is built and nothing is asked.
+ */
+export const collectorsUnless = (
+  pause: Pause | null,
+  list: Arr.NonEmptyReadonlyArray<RegistryEntry>
+): Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> =>
+  pause === null ? collectorsOf(list) : Effect.succeed([])
+
+/** The registry's collectors: none while BurgerPortaal is paused (`Registry.paused`). */
+export const collectors: Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, Burgerportaal> = collectorsUnless(
+  paused,
+  entries
+)
 
 export const layer: Layer.Layer<Burgerportaal, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Burgerportaal, make).pipe(
   Layer.provide(layerConfig)

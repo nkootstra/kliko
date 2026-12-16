@@ -67,6 +67,31 @@ describe("coverage", () => {
       assert.strictEqual(CoverageReport.municipalityCount([...entries, twice]), CoverageReport.municipalityCount(entries))
     }))
 
+  it.effect("lists a paused platform's municipalities apart, as paused (not served), never counted as served", () =>
+    Effect.sync(() => {
+      const zandvoort = Municipality.make("0473", "Zandvoort")
+      const serves = { platform: "B", name: "Serves", website: "https://b.example", verifiedAt: "2026-12-12", served: [Municipality.make("0363", "Amsterdam")], excluded: [] }
+      const paused: CoverageReport.Entry = {
+        platform: "P",
+        name: "Paused",
+        website: "https://p.example",
+        verifiedAt: "2026-12-16",
+        served: [zandvoort],
+        excluded: [],
+        paused: { since: "2026-12-16", reason: "the owner's pause" }
+      }
+      const markdown = CoverageReport.markdown([serves, paused])
+      assert.strictEqual(CoverageReport.municipalityCount([serves, paused]), 1)
+      assert.include(markdown, "Kliko answers for 1 municipalities through 1 collectors on 1 platforms (B: 1), last verified on 2026-12-12.")
+      assert.include(markdown, "Paused (not served)")
+      assert.include(markdown, "| Zandvoort | [Paused](https://p.example) | P | paused since 2026-12-16: the owner's pause |")
+      assert.notInclude(markdown, "| Zandvoort | [Paused](https://p.example) | P |\n")
+      // The same platform unpaused counts and lists it as served.
+      const unpaused = CoverageReport.markdown([serves, { ...paused, paused: undefined }])
+      assert.include(unpaused, "| Zandvoort | [Paused](https://p.example) | P |")
+      assert.notInclude(unpaused, "Paused (not served)")
+    }))
+
   it.effect("lists a municipality one collector leaves out but another serves only as served", () =>
     Effect.sync(() => {
       const zandvoort = Municipality.make("0473", "Zandvoort")

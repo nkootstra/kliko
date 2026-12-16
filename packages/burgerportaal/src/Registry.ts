@@ -79,6 +79,25 @@ export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 export const Registry = Schema.NonEmptyArray(Entry)
 export type Registry = typeof Registry.Type
 
+/**
+ * BurgerPortaal is switched off in code: while `paused` holds a pause, `collectors` yields no collector at all,
+ * whether or not an API key is set, so every municipality here is answered as not covered and nothing is asked
+ * of BurgerPortaal. Turning it on is a change that sets this to `null`, after the checklist in VERIFICATION.md
+ * ("Before unpausing") is done.
+ */
+export const Pause = Schema.Struct({
+  /** The day the owner paused it. */
+  since: PlainDate.PlainDate,
+  /** Why, in the owner's terms. */
+  reason: Schema.NonEmptyString
+})
+export interface Pause extends Schema.Schema.Type<typeof Pause> {}
+
+export const paused: Pause | null = Schema.decodeSync(Schema.NullOr(Pause))({
+  since: "2026-12-16",
+  reason: "The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now."
+})
+
 /** The day the organisation ids were checked against the live API. */
 export const CHECKED = "2026-12-15"
 
@@ -90,7 +109,10 @@ const RMN_CODES = {
   REST: "GREY",
   GFT: "GREEN",
   PAPIER: "PAPER",
-  PMD: "PACKAGES"
+  PMD: "PACKAGES",
+  // RMN's portal names this code's one day a year "Kerstboom"; no rmn.nl page describes the collection, so it
+  // stays "check with your collector", under RMN's own label rather than the code.
+  "Grof Groen": { unverified: "Kerstboom" }
 } as const
 
 const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`
@@ -99,12 +121,15 @@ const attribution = (name: string) =>
   `Calendar from ${name} through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either.`
 
 const organisation = (
-  fields: Pick<Entry, "id" | "name" | "organisationId" | "website"> & Partial<Pick<Entry, "codes" | "putOut">>
+  fields:
+    & Pick<Entry, "id" | "name" | "organisationId" | "website">
+    & Partial<Pick<Entry, "codes" | "putOut">>
+    & Partial<Pick<typeof Entry.Encoded, "excluded">>
 ) => ({
   ...fields,
   verifiedAt: CHECKED,
   served: [],
-  excluded: [],
+  excluded: fields.excluded ?? [],
   starts: [],
   attribution: attribution(fields.name),
   codes: fields.codes ?? {},
@@ -172,7 +197,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     attribution: attribution("RMN (Reinigingsbedrijf Midden Nederland)"),
     // rmn.nl/over-afval/huis-aan-huis-inzameling lists RMN's four bins at the door: "Papier en karton", "PMD",
     // "GFT" and "Restafval" (rmn.nl/baarn-pmd: "PMD staat voor plastic, metaal en drankkartons"). Any other code
-    // (the Christmas tree, `Grof Groen`) is "check with your collector": no RMN page describes it.
+    // (`Grof Groen`, which RMN's portal calls "Kerstboom") is "check with your collector": no RMN page describes it.
     codes: RMN_CODES,
     // RMN states no time to put a bin out (only for pruning wood and bulky waste, both by appointment).
     putOut: {},
@@ -182,6 +207,18 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     id: "gemeente-utrecht",
     name: "Gemeente Utrecht",
     organisationId: "452048812597339479",
-    website: portal("utrecht")
+    website: portal("utrecht"),
+    // Left out, the owner's decision pending (see VERIFICATION.md, "Gemeente Utrecht"). The code table stays, for
+    // when it is admitted.
+    excluded: [{
+      municipality: { code: "0344", name: "Utrecht" },
+      reason: "3 of 56 sampled homes list days this year only, above the 1 in 30 allowed, and empty calendars would be " +
+        "answered \"unavailable\"; the owner's decision is pending"
+    }],
+    // Utrecht's own stream table, as its calendar portal lists it (code, name): GFT "Groente-, fruit-
+    // etensresten en tuinafval" (gfe+t), PK "Papier en Karton", RST "Restafval", KERST "Kerstbomen".
+    // Its other codes (GFE, TEX, GLS, EPS, KGA, GROF, SNOEI, MIL, AS, FRIT, WB) are drop-off points or
+    // appointments and have never been dated in a sampled calendar; dated, they are "check with your collector".
+    codes: { GFT: "GREEN", PK: "PAPER", RST: "GREY", KERST: "TREE" }
   })
 ])

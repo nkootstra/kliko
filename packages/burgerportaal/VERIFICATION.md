@@ -29,6 +29,15 @@ The owner's conditions, and where the code keeps each:
 - **Oisterwijk moves to BAT on 4 January 2027**: a dated switch (Afvalstoffendienst, on Opzet, hands over on 3 January; BAT starts on the 4th), added with BAT's admission.
 - **Admission: 30 random homes per municipality against an independent oracle**, never the same API.
 
+## Paused (the owner's decision, 16 December 2026)
+
+The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. The code is merged but switched off in code, not by a missing secret: `Registry.paused` holds the pause.
+
+- **Answers.** While paused, `collectors` yields no collector, with or without `BURGERPORTAAL_API_KEY`. Every municipality below is answered as not covered, and nothing is asked of BurgerPortaal or of Google's sign-in hosts. `client.test.ts` checks this with a key set: 0 collectors, 0 requests.
+- **Nightly check.** The live test skips as a whole, even with `KLIKO_LIVE=1`; it needs no key and cannot fail on a missing one. The project stays in `live.yml`.
+- **README.** The coverage list shows RMN's municipalities as "paused (not served)", not counted in the totals.
+- **Turning it on** is a change that sets `paused` to `null`, after every item under "RMN: before unpausing" below.
+
 ## The organisations
 
 The organisation ids are the ones 21south's apps and portal use, as published in the Home Assistant source, checked against the live API on 15 December 2026: five anonymous accounts in all (four survey runs, and one check of the current sign-in endpoint with the key in a header, which also renewed its token once), and at most seven requests to the data API per organisation (BAT: seven; Breda and RMN: five; the others three):
@@ -54,7 +63,7 @@ Per organisation, in its own change, with the shared PDOK sampler and paced requ
 
 ## RMN (`rmn`)
 
-**Status: admitted on 16 December 2026**: the six members, and Houten from 1 January 2027 (see "Live admission" below).
+**Status: proven on 16 December 2026, paused** (see "Paused" above): the six members, and Houten from 1 January 2027, are in `served` but answered as not covered until BurgerPortaal is unpaused. See "Before unpausing" below.
 
 ### Municipalities
 
@@ -71,7 +80,7 @@ RMN's page on collection at the door (rmn.nl/over-afval/huis-aan-huis-inzameling
 | `GFT` | GFT (`GREEN`) | "GFT" on the page above |
 | `PAPIER` | paper (`PAPER`) | "Papier en karton" on the page above |
 | `PMD` | packaging (`PACKAGES`) | "PMD" on the page above; rmn.nl/baarn-pmd: "PMD staat voor plastic, metaal en drankkartons" |
-| `Grof Groen` | not mapped: "check with your collector" | No RMN page describes the code. RMN's own portal shows its one day a year as "Kerstboom" (the live test compares them as the same day), but no rmn.nl page describes a Christmas-tree collection, and RMN's pruning-wood rounds are by appointment only. |
+| `Grof Groen` | not mapped: "check with your collector", shown under RMN's own label "Kerstboom" (`{ unverified: "Kerstboom" }`) | The label is RMN's own: its BurgerPortaal calendar names this code's one day a year "Kerstboom" (the live test compares them as the same day). No rmn.nl page describes the code or a Christmas-tree collection, and RMN's pruning-wood rounds are by appointment only. |
 
 RMN's portal names the streams "Restafval", "GFT", "Papier & Karton", "PMD" and "Kerstboom" (a four-home probe on 15 December 2026, which printed stream names and counts only).
 
@@ -123,14 +132,50 @@ Units with a letter, an addition or both, 174 in all (each stratum takes what PD
 - **Fewer than 30 random homes in Baarn (29) and IJsselstein (28).** The shared sampler (`LiveSample.randomAddresses`) makes one PDOK draw per home and skips a draw that fails or comes back empty, without an error or a retry. Baarn lost 1 draw that way and IJsselstein 2. No lookup failed: every home drawn was classified. A capped rerun tops these two up to 30 (see "Rerun" below).
 - **Next year.** No sampled home had days this year but none in 2027: `thisYearOnly` is 0 in every row. Houten's homes already have RMN days from 2027, so Houten is admitted with its start on 1 January 2027.
 - **Neighbours.** RMN's API refused all 4 sampled homes in each of Utrecht (0344), De Bilt (0310), Amersfoort (0307) and Lopik (0331).
-- **Codes.** The only unmapped code seen was `Grof Groen`, as expected (the portal's "Kerstboom").
+- **Codes.** The only unmapped code seen was `Grof Groen`, as expected (the portal's "Kerstboom", now its label).
 - **The oracle on RMN's portal.** RMN's portal differs from Utrecht's in two ways. Both are handled in `test/oracle.ts` (#120):
   - It has no group step.
   - It refuses a letter or an addition in its address form. The oracle takes the unit from the bare number's unit list instead.
   - The first 30-home run, made before that change, failed 2 Bunnik and 4 IJsselstein units as "the portal does not know an address Kliko found". The whole admission was rerun after the change.
 
-### Rerun
+### Before unpausing
 
-Pending, after review: 30 unit homes across RMN's municipalities and one Utrecht home, plus random homes to bring Baarn and IJsselstein up to 30. It runs under the lock, after gad.
+Every item must be done, in a reviewed change, before `Registry.paused` is cleared:
 
-The counts above came from this change's own earlier oracle, before #120 replaced it with the shared oracle now on main. The rerun uses #120's oracle. Where its unit counts differ from those above, the rerun's counts supersede them.
+- [ ] **The key.** The `BURGERPORTAAL_API_KEY` secret is set for the Worker and the nightly run (the owner's step; Kliko never sets it).
+- [ ] **A fresh admission.** 30 random homes per municipality, plus the unit strata, under the shared oracle now on main (#120), with its default pace and under `locks/burgerportaal`. Its counts replace the ones above: those came from this change's own earlier oracle, which #120 replaced, and the capped rerun planned on 16 December was never run. Baarn (29) and IJsselstein (28) must reach 30.
+- [ ] **Empty calendars.** The owner accepts that units with no days at all are answered "unavailable": 64 of 174 units (37%) and 20 of 207 random homes in the run above. Or RMN states a rule that lets them be "no pickups at the door" (`emptyCalendar: "NoKerbside"`).
+- [ ] **Utrecht.** The owner decides on Utrecht (see below): admit it with its two open points accepted, or keep it left out.
+
+## Gemeente Utrecht (0344): excluded, two owner decisions open
+
+**Status: left out** (`excluded` in the registry), the owner's decision pending. The run below did not meet admission: 3 of 56 homes list days this year only, above the 1 in 30 allowed, and its 5 empty calendars would be answered "unavailable". The code table (`GFT`, `PK`, `RST`, `KERST`) and the oracle's labels stay, for when it is admitted. This run used #86's oracle, before #120 changed it; an admission reruns it under #120's.
+
+Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`), counts only. The run made one anonymous account and was paced at one portal request a second.
+
+**The oracle.** This is 21south's public Mendix portal (`21burgerportaal.mendixcloud.com/p/utrecht/landing/`), read by `test/oracle.ts`.
+- It is a different transport from the data API (the portal's own backend), with its own parser and its own label table (`ORACLE_LABELS`), and no SDK code.
+- It uses one anonymous session per address, never stored.
+- The organisation id is confirmed independently: the portal's session names Utrecht's organisation as `452048812597339479`, the registry's id.
+- Each portal day is checked twice within the portal itself: the Amsterdam date of its start time must equal its own `d-m-yyyy` match key, or the oracle fails.
+- The portal also lists past days, so both sides are compared from today.
+
+**What the oracle cannot prove.**
+- Both read 21south's data, so a day missing from 21south's own records is missing from both.
+- An empty calendar looks the same on the portal whether the home uses shared containers or its calendar is not published yet. The portal's location and free-text fields were blank for every sampled home.
+
+| Sample | Homes | Next year | Christmas tree only | This year only | Empty on both | Same days as the portal |
+| --- | --- | --- | --- | --- | --- | --- |
+| Random homes | 30 | 25 | 3 | 1 | 1 | 29 of 29 |
+| Units with a letter | 10 | 6 | 0 | 2 | 2 | 8 of 8 |
+| Units with an addition | 10 | 8 | 1 | 0 | 1 | 9 of 9 |
+| Units with both | 6 | 5 | 0 | 0 | 1 | 5 of 5 |
+| **All** | **56** | **44** | **4** | **3** | **5** | **51 of 51** |
+
+- No home was found at another municipality or collector. No home Kliko missed was found by the portal. There were no failures and no unmapped codes.
+- Neighbours: De Bilt (0310), Stichtse Vecht (1904) and Nieuwegein (0356) were each 4 of 4 not found at Utrecht's organisation.
+- Codes: Utrecht's portal template lists 15 stream codes. Only `GFT`, `PK`, `RST` and `KERST` were dated in any sampled calendar, and they are mapped. The others are drop-off points or by appointment, and are "check with your collector" if ever dated.
+
+**Open, for the owner.**
+- **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
+- **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.

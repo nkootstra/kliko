@@ -1,7 +1,9 @@
 /**
  * Contract test against the real API: the proof behind the registry, and the
  * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`; needs
- * `BURGERPORTAAL_API_KEY`.
+ * `BURGERPORTAAL_API_KEY`. Skipped as a whole, live or not, while BurgerPortaal
+ * is paused (`Registry.paused`): nothing is asked of it then, and a missing key
+ * cannot fail the nightly run.
  *
  * Generic over the registry: for every municipality an entry serves or starts
  * in, it picks random addresses from PDOK at run time, and more among units
@@ -25,7 +27,7 @@
  *   KLIKO_LIVE_SAMPLES=30 …                       # homes per municipality (units: a third of that per stratum)
  *   KLIKO_LIVE_REPORT=/tmp/burgerportaal.jsonl …  # counts per municipality, one JSON line each
  */
-import { assert, describe, layer } from "@effect/vitest"
+import { assert, describe, it, layer } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
@@ -33,17 +35,22 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
-import { Burgerportaal, collectors, Registry, toCollector } from "../src/index.ts"
+import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
+/** The owner's pause, when BurgerPortaal is switched off in code (see `Registry.paused`). */
+const PAUSED = Registry.paused !== null
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
 
-/** The full stack, built once for the whole file: PDOK routes, the BurgerPortaal collectors answer. */
-const stack = Calendar.layer(collectors).pipe(
+/**
+ * The full stack, built once for the whole file: PDOK routes, the BurgerPortaal collectors answer. It is the
+ * registry as admitted (`collectorsOf`), the collectors it serves once unpaused; it is never built while paused.
+ */
+const stack = Calendar.layer(collectorsOf(Registry.entries)).pipe(
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
   Layer.provideMerge(sdk),
@@ -67,7 +74,7 @@ type Outcome =
 /** Codes no rule maps, seen and accepted as "check with your collector". */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   // RMN: shown as "Kerstboom" on its portal; no RMN page describes the code (see VERIFICATION.md, "RMN").
-  "Grof Groen"
+  "Kerstboom"
 ]
 
 /**
@@ -75,8 +82,16 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
  * SDK's. Each admission adds its organisation's row from the portal's own names.
  */
 const ORACLE_LABELS: Record<string, Record<string, string>> = {
-  // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year); Kliko leaves it "check with your collector".
-  rmn: { Restafval: "GREY", GFT: "GREEN", "Papier & Karton": "PAPER", PMD: "PACKAGES", Kerstboom: "Grof Groen" }
+  // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year); Kliko shows it under that label as
+  // "check with your collector".
+  rmn: { Restafval: "GREY", GFT: "GREEN", "Papier & Karton": "PAPER", PMD: "PACKAGES", Kerstboom: "Kerstboom" },
+  // The portal's Afvalwijzer template for Utrecht (Fractie_V3 names).
+  "gemeente-utrecht": {
+    "Groente-, fruit- etensresten en tuinafval": "GREEN",
+    "Papier en Karton": "PAPER",
+    "Restafval": "GREY",
+    "Kerstbomen": "TREE"
+  }
 }
 
 interface Tallies {
@@ -247,7 +262,12 @@ const STRATA = [
  */
 const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
   // Around RMN's area: Utrecht (another BurgerPortaal organisation), De Bilt (PreZero, then ROVA), Amersfoort, Lopik.
-  rmn: [{ code: "0344", name: "Utrecht" }, { code: "0310", name: "De Bilt" }, { code: "0307", name: "Amersfoort" }, { code: "0331", name: "Lopik" }]
+  rmn: [{ code: "0344", name: "Utrecht" }, { code: "0310", name: "De Bilt" }, { code: "0307", name: "Amersfoort" }, { code: "0331", name: "Lopik" }],
+  "gemeente-utrecht": [
+    { code: "0310", name: "De Bilt" },
+    { code: "1904", name: "Stichtse Vecht" },
+    { code: "0356", name: "Nieuwegein (RMN, on BurgerPortaal too)" }
+  ]
 }
 /** Each serving organisation's neighbours, once per organisation however many municipalities it serves. */
 const neighbours = Arr.flatMap(
@@ -255,7 +275,13 @@ const neighbours = Arr.flatMap(
   (collector) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n }))
 )
 
-describe.skipIf(!LIVE)("live", () => {
+describe.runIf(PAUSED)("while BurgerPortaal is paused", () => {
+  it("skips the whole live block, live or not: nothing is asked of BurgerPortaal, and no key is needed", () => {
+    assert.isNotNull(Registry.paused, "the owner's pause is recorded in Registry.paused")
+  })
+})
+
+describe.skipIf(!LIVE || PAUSED)("live", () => {
   layer(stack, { excludeTestServices: true })((it) => {
     it.effect.skipIf(served.length === 0)("has an API key: without one every collector is withdrawn and nothing here can be proven", () =>
       Effect.gen(function*() {

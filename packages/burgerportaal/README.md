@@ -20,8 +20,11 @@ Burgerportaal.layerTest()
 | `Burgerportaal.layer` | Live. Needs an `HttpClient`. Reads `BURGERPORTAAL_API_KEY`, `BURGERPORTAAL_USER_AGENT` and `BURGERPORTAAL_REQUEST_TIMEOUT` from `Config`. |
 | `Burgerportaal.layerWith(options)` | Live with fixed options. |
 | `Burgerportaal.layerTest(fake?)` | The real SDK over `Testing.fakeHttpClient`, with the fake's key set. |
-| `collectors` | One `WasteCollector` per registry entry; all withdrawn when no key is set. |
+| `collectors` | None while `Registry.paused` holds the owner's pause, key or not. Otherwise one `WasteCollector` per registry entry, all withdrawn when no key is set. |
+| `collectorsOf`, `collectorsUnless` | The same for a given list of entries: `collectorsOf` ignores the pause (the live test's stack, built only when unpaused); `collectorsUnless(pause, list)` yields none for any pause. |
 | `Registry.entries` | The organisations: id, BurgerPortaal's organisation id, calendar page, served municipalities, stream codes, what an empty calendar means. |
+
+**Paused.** The owner paused BurgerPortaal on 16 December 2026 (`Registry.paused`): Kliko answers none of its municipalities, asks it nothing, and its live test skips as a whole. Turning it on is a change that sets `paused` to `null`, after the checklist in `VERIFICATION.md` ("Before unpausing").
 
 **The API key.** `BURGERPORTAAL_API_KEY` is the Firebase Web API key 21south's own apps sign in with. Kliko uses it with the owner's permission, under conditions (see `VERIFICATION.md`). It is a `Redacted` value, sent only to Google's sign-in hosts as `X-Goog-Api-Key`, never in a URL, and never logged, traced or put in an error. Unset or blank: every collector is withdrawn (`Collector.withdraw`), so its municipalities are answered as not covered and nothing is asked.
 

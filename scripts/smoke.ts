@@ -34,6 +34,7 @@ const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0826", "Afvalinfolijn"],
   ["0606", "Irado"],
   ["1992", "Reinis"]
+  // BurgerPortaal is paused (packages/burgerportaal/src/Registry.ts): it serves nothing, so it has no row here.
 ]
 
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
