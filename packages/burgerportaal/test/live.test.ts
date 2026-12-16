@@ -41,12 +41,10 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { admitted, liveRuns } from "./pause.ts"
 
-const LIVE = process.env["KLIKO_LIVE"] === "1"
 /** The owner's pause, when BurgerPortaal is switched off in code (see `Registry.paused`). */
 const PAUSED = Registry.paused !== null
-/** A local admission run while paused: lifts this file's skip, nothing else (never set by the nightly workflow). */
-const ADMIT = process.env["KLIKO_LIVE_ADMIT"] === "1"
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
@@ -280,13 +278,13 @@ const neighbours = Arr.flatMap(
   (collector) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n }))
 )
 
-describe.runIf(PAUSED && !ADMIT)("while BurgerPortaal is paused", () => {
+describe.runIf(PAUSED && !admitted(process.env))("while BurgerPortaal is paused", () => {
   it("skips the whole live block, live or not, unless a local admission sets KLIKO_LIVE_ADMIT=1: nothing is asked of BurgerPortaal, and no key is needed", () => {
     assert.isNotNull(Registry.paused, "the owner's pause is recorded in Registry.paused")
   })
 })
 
-describe.skipIf(!LIVE || (PAUSED && !ADMIT))("live", () => {
+describe.runIf(liveRuns(process.env, PAUSED))("live", () => {
   layer(stack, { excludeTestServices: true })((it) => {
     it.effect.skipIf(served.length === 0)("has an API key: without one every collector is withdrawn and nothing here can be proven", () =>
       Effect.gen(function*() {
