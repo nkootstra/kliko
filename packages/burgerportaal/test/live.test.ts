@@ -94,7 +94,8 @@ const ORACLE_LABELS: Record<string, Record<string, string>> = {
     "Papier en Karton": "PAPER",
     "Restafval": "GREY",
     "Kerstbomen": "TREE"
-  }
+  },
+  "gemeente-assen": { "Restafval": "GREY", "Groente, Fruit en Tuinafval": "GREEN", "Papier en karton": "PAPER", "PMD": "PACKAGES" }
 }
 
 interface Tallies {

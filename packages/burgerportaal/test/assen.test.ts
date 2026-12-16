@@ -1,6 +1,6 @@
 /**
  * Gemeente Assen's code table and put-out rule, as a person sees them for a
- * home: paper and PMD as Assen's regulation names them, every other code
+ * home: residual waste, GFT, paper and PMD as Assen's regulation names them, every other code
  * "check with your collector", put out from 20.00 the evening before, and an
  * address with no pickup at all unavailable until the live test proves it.
  */
@@ -42,11 +42,11 @@ const year = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.Plain
 const collector = (e: Registry.Entry = entry()) => Effect.map(Effect.service(Burgerportaal), (api) => toCollector(e, api))
 
 describe("Gemeente Assen", () => {
-  it.effect("shows paper and PMD as bins, put out from 20.00 the evening before, in Assen's own words", () =>
+  it.effect("shows residual waste, GFT, paper and PMD as bins, put out from 20.00 the evening before, in Assen's own words", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
-      assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["PACKAGES", "PAPER"])
+      assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       for (const s of known) {
         assert.isTrue(PickupType.isKerbside(s.type))
         assert.deepStrictEqual(s.putOut, {
@@ -64,7 +64,7 @@ describe("Gemeente Assen", () => {
       const unknown = Arr.filter(got, (s) => PickupType.isUnverified(s.type))
       assert.deepStrictEqual(
         Arr.sort(Arr.map(unknown, (s) => PickupType.key(s.type)), Order.String),
-        ["GFT", "KCA", "KERSTBOMEN", "LUIERS", "REST"]
+        ["KCA", "KERSTBOMEN", "LUIERS"]
       )
       for (const s of unknown) {
         assert.isFalse(PickupType.isKerbside(s.type))
