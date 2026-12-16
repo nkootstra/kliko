@@ -343,7 +343,7 @@ Left out, though the collector uses the same system:
 | Eemsdelta | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Elburg | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ermelo | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Goes | [Gemeente Goes](https://afvalkalender.goes.nl) | Goes's 2027 calendar was published on 14 December 2026; its site awaits proof. See https://afvalkalender.goes.nl. |
+| Goes | [Gemeente Goes](https://afvalkalender.goes.nl) | Kliko does not read Goes's calendar site. See https://afvalkalender.goes.nl. |
 | Goes | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Goes. |
 | Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |

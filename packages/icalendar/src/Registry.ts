@@ -143,7 +143,7 @@ const raw = [
     served: [],
     excluded: [{
       municipality: m("0664", "Goes"),
-      reason: "Goes's 2027 calendar was published on 14 December 2026; its site awaits proof. See https://afvalkalender.goes.nl."
+      reason: "Kliko does not read Goes's calendar site. See https://afvalkalender.goes.nl."
     }],
     attribution: credit("Goes", "afvalkalender.goes.nl"),
     source: null,

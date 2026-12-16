@@ -123,7 +123,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
           return Arr.isReadonlyArrayNonEmpty(unknown)
             ? Effect.logDebug("icalendar events with an unmapped name").pipe(
-              Effect.annotateLogs({ collector: entry.id, names: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
+              Effect.annotateLogs({ collector: entry.id, unmapped: unknown.length })
             )
             : Effect.void
         }),
