@@ -3,7 +3,10 @@
  * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`; needs
  * `BURGERPORTAAL_API_KEY`. Skipped as a whole, live or not, while BurgerPortaal
  * is paused (`Registry.paused`): nothing is asked of it then, and a missing key
- * cannot fail the nightly run.
+ * cannot fail the nightly run. An admission proves a municipality before it is
+ * unpaused: `KLIKO_LIVE_ADMIT=1`, set by hand on a local run only, lifts that
+ * skip for this file. It never reaches `collectors` in `src`, which stay paused,
+ * and the nightly workflow never sets it (`pause.test.ts` checks both).
  *
  * Generic over the registry: for every municipality an entry serves or starts
  * in, it picks random addresses from PDOK at run time, and more among units
@@ -42,6 +45,8 @@ import { OracleError, portalDays, slugOf } from "./oracle.ts"
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 /** The owner's pause, when BurgerPortaal is switched off in code (see `Registry.paused`). */
 const PAUSED = Registry.paused !== null
+/** A local admission run while paused: lifts this file's skip, nothing else (never set by the nightly workflow). */
+const ADMIT = process.env["KLIKO_LIVE_ADMIT"] === "1"
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
@@ -275,13 +280,13 @@ const neighbours = Arr.flatMap(
   (collector) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n }))
 )
 
-describe.runIf(PAUSED)("while BurgerPortaal is paused", () => {
-  it("skips the whole live block, live or not: nothing is asked of BurgerPortaal, and no key is needed", () => {
+describe.runIf(PAUSED && !ADMIT)("while BurgerPortaal is paused", () => {
+  it("skips the whole live block, live or not, unless a local admission sets KLIKO_LIVE_ADMIT=1: nothing is asked of BurgerPortaal, and no key is needed", () => {
     assert.isNotNull(Registry.paused, "the owner's pause is recorded in Registry.paused")
   })
 })
 
-describe.skipIf(!LIVE || PAUSED)("live", () => {
+describe.skipIf(!LIVE || (PAUSED && !ADMIT))("live", () => {
   layer(stack, { excludeTestServices: true })((it) => {
     it.effect.skipIf(served.length === 0)("has an API key: without one every collector is withdrawn and nothing here can be proven", () =>
       Effect.gen(function*() {
