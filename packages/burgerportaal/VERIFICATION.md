@@ -183,7 +183,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
 
-**Draft: not admitted.** The live run waits for the shared oracle (`test/oracle.ts`) and its turn on the lock. Every `TBD` below is a count from that run.
+**Parked, not admitted: the owner decided on 16 December 2026 not to go ahead with BurgerPortaal for now.** One admission run was made before that decision. Its counts are below, and it did not pass.
 
 ### Sources
 
@@ -196,18 +196,32 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 ### Code table
 
-| Code | Shown as | Source |
-| --- | --- | --- |
-| `PAPIER` | paper and cardboard (`PAPER`) | art. 4 under e |
-| `PMD` | packaging (`PACKAGES`) | art. 4 under f and g |
-| any other code | "check with your collector" | no source names it |
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `REST` | Restafval | residual waste (`GREY`) | art. 4 under a (grey bin) |
+| `GFT` | Groente, Fruit en Tuinafval | GFT (`GREEN`) | art. 4 under b (green bin) |
+| `PAPIER` | Papier en karton | paper and cardboard (`PAPER`) | art. 4 under e (blue bin) |
+| `PMD` | PMD | packaging (`PACKAGES`) | art. 4 under f and g (orange-lid bin, PMD bags) |
+| any other code | | "check with your collector" | no source names it |
 
-Every dated code seen in the run: TBD (counts per code).
+The portal's names come from a survey of 8 random homes on 16 December 2026, which paired each dated code with the portal's name one-to-one. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. Dated codes seen in the admission run: `REST`, `GFT`, `PAPIER`, `PMD`. None was unmapped.
 
-**Put-out time** for `PAPIER` and `PMD`: from 20.00 the evening before (`EveningBefore`, earliest `20:00`), quoting art. 6 under f.
+**Put-out time** for all four codes: from 20.00 the evening before (`EveningBefore`, earliest `20:00`), quoting art. 6 under f.
 
 ### Admission run
 
-TBD: homes sampled, found at Assen, CBS code 0106, days equal to the oracle's, with next year's calendar, with this year only, and homes without pickups.
+Admission run, 16 December 2026 (`KLIKO_LIVE_SAMPLES=30`, the oracle from before #120):
+
+| Sample | Tried | Next year | Same days as the portal | Empty on both | Oracle failed |
+| --- | --- | --- | --- | --- | --- |
+| Random homes | 27 | 23 | 23 | 2 | 2 |
+| Units with a letter | 8 | 4 | 4 | 3 | 1 |
+| Units with an addition | 7 | 0 | 0 | 4 | 3 |
+| Units with a letter and an addition | 9 | 4 | 4 | 0 | 5 |
+
+- No home had this year only, resolved at another collector, or was not found.
+- No home's days differed from the portal's.
+- Neighbours refused: Aa en Hunze 4 of 4, Midden-Drenthe 4 of 4, Tynaarlo 4 of 4.
+- Every failure was the oracle's "portal changed: no group operation", which #120 addresses. The run therefore did not pass, and Assen is not served.
 
 **Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Assen stays out and goes to the owner with these counts and the CVDR references. Art. 4 above is context only, not proof. Until then `emptyCalendar` stays `Unproven`.
