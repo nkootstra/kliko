@@ -21,6 +21,7 @@
     "@kliko/irado": "workspace:*",
     "@kliko/reinis": "workspace:*",
     "@kliko/omrin": "workspace:*",
+    "@kliko/mijnafvalhulp": "workspace:*",
     "@kliko/rd4": "workspace:*",
     "@kliko/rova": "workspace:*",
     "@kliko/amsterdam": "workspace:*",

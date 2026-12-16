@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis<br/>burgerportaal · omrin"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
@@ -20,7 +20,7 @@ graph TD
 ```
 
 - **Core** knows no provider. Its only dependency is `effect`.
-- **SDKs** never depend on each other. DeAfvalApp needs an `AddressRegister`, which the Worker provides from PDOK.
+- **SDKs** never depend on each other. DeAfvalApp, MijnAfvalwijzer (for Rotterdam) and Afvalhulp need an `AddressRegister`, which the Worker provides from PDOK.
 - **The Worker** is the only place that names every provider (`apps/mcp/src/Collectors.ts`).
 
 ## Layers
@@ -122,7 +122,7 @@ graph LR
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. One info line per tool call (`apps/mcp/src/CallLog.ts`): the tool's name (a call to a tool the server lacks never reaches the middleware, so it gets no line; `toolName` still logs any name it does not know as "unknown"), owner or guest, how it ended (answered, a tool error, failed with its JSON-RPC code, interrupted), its milliseconds and each cache lookup as collector, kind and outcome (`CallEvents`). Never the arguments, the guest's IP, a cache key or an error's message. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK turns them off too, and sends no `traceparent`, though its postcode is a `Redacted` URL parameter. |
 | Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
-| Provider session state | Circulus: one cookie jar per lookup, never shared, stored or logged. BurgerPortaal: one anonymous account per isolate, its tokens held in memory (`Redacted`), never stored, shared beyond the isolate or logged. |
+| Provider session state | Circulus and Afvalhulp: one cookie jar per lookup, never shared, stored or logged. Afvalhulp's form token lives only in that session; the calendar file URL its page links opens without a session, so the SDK never reads it (only the live test's oracle does, in memory). BurgerPortaal: one anonymous account per isolate, its tokens held in memory (`Redacted`), never stored, shared beyond the isolate or logged. |
 | Credentials | `AMSTERDAM_API_KEY` goes only to Amsterdam's API, as `X-Api-Key`, and only when set. `BURGERPORTAAL_API_KEY` goes only to Google's sign-in hosts, as `X-Goog-Api-Key`; the anonymous account's ID token goes only to BurgerPortaal's API, and neither token nor the account's uid is logged. The owner token and cache secret never leave the Worker. |
 
 ## Addresses
@@ -139,6 +139,7 @@ Each collector checks addresses its own way:
 | Collector | How it checks an address |
 |---|---|
 | Ximmio, Opzet, ROVA, Circulus, MijnAfvalwijzer, Amsterdam | The upstream itself says whether it knows the address. The SDK keeps only the units that match. |
+| Afvalhulp | Its form refuses an unknown address in its own words. Its address list is not BAG: it can accept a letter or addition and name the bare number, so the calendar page's heading must name exactly the unit asked for, or it is "not found". A real address it refuses is `NotListed` (`unlisted`, below): the SDK asks the `AddressRegister` (PDOK, postcode only) only then. Afvalhulp once refused every address for an evening in its ordinary words; `NotListed` is never cached, and the nightly check fails when more than half of the sampled plain addresses are refused. |
 | Rd4 | The current year's calendar is the check. A 422 "no such address" means not found. Rd4 gives no street or town, so those stay blank. |
 | Afvalinfolijn | Upstream returns only rows that match the unit asked for. The SDK still keeps only a row whose postcode, number, letter and addition all equal the request, and one in the collector's own GSD municipality; anything else is "not found" or an upstream error. |
 | Irado | The calendar answer is the check: `{"valid":false}` means not found. Irado's register is its own, and lacks many units with an addition; those are "not found", as on Irado's own site. The answer's address is one line of text, not split: street and town stay blank. |
@@ -152,7 +153,7 @@ Each collector checks addresses its own way:
 - A named letter or addition is never dropped: `1C` is never answered with `1`.
 - A bare number may be answered with its only unit, and the answer names that unit (the owner's decision).
 
-A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. Only DeAfvalApp needs it, because DeAfvalApp cannot tell "unknown address" from "no pickups".
+A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. DeAfvalApp needs it for every address, because DeAfvalApp cannot tell "unknown address" from "no pickups"; a collector with `unlisted` (MijnAfvalwijzer in Rotterdam, Afvalhulp in Terneuzen) asks it only for an address the collector does not list.
 
 ## Upstream calls
 
@@ -205,7 +206,7 @@ graph LR
 - **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups".
 - **Defects.** A defect, such as a registry mistake or a cache key that cannot be derived at startup, stays a defect. A crypto failure while reading or writing one cache entry is a typed failure, which the cache treats like a store that is down: it never fails a request.
 - **Lasting failures.** A lasting failure (`transient: false`) tells the model to point the person to the collector's own calendar.
-- **Calendars that list some addresses only.** Where the owner admitted a municipality whose calendar lists some addresses only (`Coverage.unlisted`; Rotterdam on MijnAfvalwijzer lists homes with their own bins), a real address the calendar does not list is `NotListed`: the national register (PDOK, postcode only) has the exact unit, and the collector's own reasons are shown. It is never "not found" (there is no typo to fix) and never "no pickups" (Kliko does not know how its waste is collected, or whether it is a home). An address the register lacks, or places in another municipality (a postcode can cross a border, and PDOK gives each address its own `gemeentecode`), stays `AddressNotFound`, and a register outage is `CollectorUnavailable`. `NotListed` is never cached: the `ResponseCache` stores a found address (30 days) and `AddressNotFound` (1 hour) only, so a home added to the calendar gets its days on the next question, and each `NotListed` asks the collector and the register again. A listed address is cached like any other, and its note comes from the registry each time, so a cached answer still carries it. At the next collector of a switch, an address it does not list leaves its days as a `NotListedAtNext` gap, and when B lists the address, answers that reach its days carry B's note for them. Every answer for a listed address there carries `partial_calendar`, the collector's note on what the calendar leaves out (streams that go to neighbourhood containers), so a type it does not list is never read as "not collected". The README's coverage list names who the calendar lists beside the collector.
+- **Calendars that list some addresses only.** Where the owner admitted a municipality whose calendar lists some addresses only (`Coverage.unlisted`; Rotterdam on MijnAfvalwijzer lists homes with their own bins; Afvalhulp's own address list in Terneuzen is not the national one), a real address the calendar does not list is `NotListed`: the national register (PDOK, postcode only) has the exact unit, and the collector's own reasons are shown. It is never "not found" (there is no typo to fix) and never "no pickups" (Kliko does not know how its waste is collected, or whether it is a home). An address the register lacks, or places in another municipality (a postcode can cross a border, and PDOK gives each address its own `gemeentecode`), stays `AddressNotFound`, and a register outage is `CollectorUnavailable`. `NotListed` is never cached: the `ResponseCache` stores a found address (30 days) and `AddressNotFound` (1 hour) only, so a home added to the calendar gets its days on the next question, and each `NotListed` asks the collector and the register again. A listed address is cached like any other, and its note comes from the registry each time, so a cached answer still carries it. At the next collector of a switch, an address it does not list leaves its days as a `NotListedAtNext` gap, and when B lists the address, answers that reach its days carry B's note for them. Every answer for a listed address there carries `partial_calendar`, the collector's note on what the calendar leaves out (streams that go to neighbourhood containers), so a type it does not list is never read as "not collected". The README's coverage list names who the calendar lists beside the collector.
 
 ## The calendar's limits
 
@@ -325,7 +326,7 @@ The nightly workflow publishes pass or fail per municipality. On failure it open
 The unit and live tests run under Bun; production runs under workerd. Two checks cover the difference:
 
 - **`bun run test:workerd`** (CI, every push; no network). It runs `turbo run build` first, since the harness imports the packages' `dist` (cached, so free when nothing changed). `scripts/workerd-check.ts` bundles `apps/mcp/test/workerd/harness.ts` and starts it in workerd with the Worker's compatibility date and flags. workerd's `globalOutbound` sends every request the harness makes to `fixtures.ts`, which answers provider hosts with each SDK's own in-memory upstream (`Testing.respond`, postcode 0000ZZ) and serves misbehaving bodies on a fake host. It checks, in workerd:
-  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's session cookie and redirect, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, Reinis's server action, session cookies and JSON calendar, Omrin's form session (cookie, tokens and redirect), and Amsterdam with and without a key;
+  - each platform's real SDK and collectors, through `FetchHttpClient`: address lookup and a year of schedules, including Circulus's and Afvalhulp's session cookies and redirects, MijnAfvalwijzer's streamed page, DeAfvalApp's plain text, Irado's JSON calendar, Reinis's server action, session cookies and JSON calendar, Omrin's form session (cookie, tokens and redirect), and Amsterdam with and without a key;
   - PDOK's locator and address register;
   - the shared safeguards: a body past the cap fails and its download stops, a body that breaks off is a `TransportError`, UTF-8 split across chunks decodes, a redirect is not followed, a stalled body yields to a timeout, `Retry-After` reaches the SDK;
   - the sealed cache's WebCrypto round trip, and a failing encrypt staying in the error channel.

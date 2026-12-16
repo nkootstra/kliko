@@ -30,6 +30,7 @@
         "@kliko/core": "workspace:*",
         "@kliko/deafvalapp": "workspace:*",
         "@kliko/irado": "workspace:*",
+        "@kliko/mijnafvalhulp": "workspace:*",
         "@kliko/mijnafvalwijzer": "workspace:*",
         "@kliko/omrin": "workspace:*",
         "@kliko/opzet": "workspace:*",
@@ -143,6 +144,22 @@
     },
     "packages/irado": {
       "name": "@kliko/irado",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/mijnafvalhulp": {
+      "name": "@kliko/mijnafvalhulp",
       "version": "0.1.0",
       "devDependencies": {
         "@effect/vitest": "4.2.1",
@@ -418,6 +435,8 @@
     "@kliko/irado": ["@kliko/irado@workspace:packages/irado"],
 
     "@kliko/mcp": ["@kliko/mcp@workspace:apps/mcp"],
+
+    "@kliko/mijnafvalhulp": ["@kliko/mijnafvalhulp@workspace:packages/mijnafvalhulp"],
 
     "@kliko/mijnafvalwijzer": ["@kliko/mijnafvalwijzer@workspace:packages/mijnafvalwijzer"],
 

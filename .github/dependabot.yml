@@ -17,6 +17,7 @@ updates:
       - "/packages/irado"
       - "/packages/reinis"
       - "/packages/omrin"
+      - "/packages/mijnafvalhulp"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
