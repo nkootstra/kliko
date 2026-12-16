@@ -134,16 +134,72 @@ describe("LiveSample.randomAddresses", () => {
       assert.strictEqual((yield* seen).length, 12, "two requests per sample")
     }))
 
-  it.effect("skips a draw that fails or comes back empty", () =>
+  /** The `n`th row asked for (from 1) is empty while `empty(n)`, else a home. */
+  const emptyWhile = (empty: (n: number) => boolean) => {
+    const asked = { rows: 0 }
+    return () => {
+      asked.rows += 1
+      return empty(asked.rows) ? { huisnummer: 1 } : plain
+    }
+  }
+
+  const shortOf = <A>(exit: Exit.Exit<A, LiveSample.SampleShort | LiveSample.SampleFailed>) =>
+    Exit.isFailure(exit)
+      ? Option.map(Cause.findErrorOption(exit.cause), (e) =>
+        e._tag === "SampleShort" ? { wanted: e.wanted, got: e.got, failed: e.failed, empty: e.empty } : e._tag)
+      : Option.none()
+
+  it.effect("draws again after a draw that comes back empty, until it has every address asked for", () =>
     Effect.gen(function*() {
-      const { client } = yield* pdok(100, (start) => start % 2 === 0 ? plain : { huisnummer: 1 })
+      // Every third draw is empty: 20 homes take 29 draws.
+      const { client, seen } = yield* pdok(100, emptyWhile((n) => n % 3 === 0))
+      const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 20).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.strictEqual(sampled.length, 20)
+      assert.isTrue(Arr.every(sampled, (s) => s.input.postCode === "0000ZZ"))
+      assert.strictEqual((yield* seen).length, 29 * 2)
+    }))
+
+  it.effect("meets the count with its last allowed draw: samples x DRAWS_PER_SAMPLE draws in all", () =>
+    Effect.gen(function*() {
+      // 3 asked: 3 empty draws, then 3 homes, in 6 draws, the most it makes.
+      const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 3))
+      const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.strictEqual(sampled.length, 3)
+      assert.strictEqual((yield* seen).length, 3 * LiveSample.DRAWS_PER_SAMPLE * 2, "six draws of two requests")
+    }))
+
+  it.effect("fails with SampleShort, counts alone, when the draws run out one address short", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 4))
+      const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
+      assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 3, got: 2, failed: 0, empty: 4 }))
+      assert.strictEqual((yield* seen).length, 12, "never more than six draws")
+    }))
+
+  it.effect("counts failed draws apart, and fails when PDOK fails every one", () =>
+    Effect.gen(function*() {
       const failing = yield* pdok(100, () => plain, 500)
-      const some = yield* LiveSample.randomAddresses({ code: "9999" }, 20).pipe(Effect.provideService(HttpClient.HttpClient, client))
-      const none = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, failing.client))
-      assert.isTrue(some.length < 20 && Arr.every(some, (s) => s.input.postCode === "0000ZZ"))
-      assert.deepStrictEqual(none, [])
-      assert.strictEqual((yield* failing.seen).length, 3, "a failed draw is not asked again")
-    }).pipe(Random.withSeed("kliko")))
+      const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(
+        Effect.provideService(HttpClient.HttpClient, failing.client),
+        Effect.exit
+      )
+      assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 3, got: 0, failed: 6, empty: 0 }))
+      assert.strictEqual((yield* failing.seen).length, 6, "six draws, each stopped at its first request")
+    }))
+
+  it.effect("fails on an area with no addresses at all", () =>
+    Effect.gen(function*() {
+      const { client } = yield* pdok(0, () => plain)
+      const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
+      assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 2, got: 0, failed: 0, empty: 4 }))
+    }))
+
+  it.effect("asks nothing for no samples", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(100, () => plain)
+      assert.deepStrictEqual(yield* LiveSample.randomAddresses({ code: "9999" }, 0).pipe(Effect.provideService(HttpClient.HttpClient, client)), [])
+      assert.strictEqual((yield* seen).length, 0)
+    }))
 })
 
 describe("LiveSample.someAddress", () => {
