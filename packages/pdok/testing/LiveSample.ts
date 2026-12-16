@@ -104,11 +104,48 @@ export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(are
   })
 })
 
-/** `samples` draws in the area, one after another; a failed or empty draw is skipped. */
+/** A sample came up short: counts alone, never an address. */
+export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort", {
+  /** Addresses asked for. */
+  wanted: Schema.Number,
+  /** Addresses drawn. */
+  got: Schema.Number,
+  /** Draws that failed (an upstream error). */
+  failed: Schema.Number,
+  /** Draws that came back empty (no addresses in the area, or a row without a postcode or number). */
+  empty: Schema.Number
+}) {}
+
+/** The most draws `randomAddresses` makes, per address asked for: a failed or empty draw is drawn again, within this. */
+export const DRAWS_PER_SAMPLE = 2
+
+interface Drawing {
+  readonly got: ReadonlyArray<Sampled>
+  readonly failed: number
+  readonly empty: number
+}
+
+/**
+ * `samples` addresses in the area, drawn one after another. A draw that fails or comes back empty is drawn again,
+ * up to `samples × DRAWS_PER_SAMPLE` draws in all; if that still leaves fewer than `samples`, it fails with
+ * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
+ */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number) {
-  const drawn = yield* Effect.forEach(Arr.makeBy(samples, () => area), (a) =>
-    randomAddress(a).pipe(Effect.orElseSucceed(() => Option.none<Sampled>())))
-  return Arr.getSomes(drawn)
+  const most = samples * DRAWS_PER_SAMPLE
+  const draw = (so: Drawing): Effect.Effect<ReadonlyArray<Sampled>, SampleShort, HttpClient.HttpClient> =>
+    so.got.length >= samples
+      ? Effect.succeed(so.got)
+      : so.failed + so.empty + so.got.length >= most
+      ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
+      : randomAddress(area).pipe(
+        Effect.map(Option.match({
+          onNone: (): Drawing => ({ ...so, empty: so.empty + 1 }),
+          onSome: (sampled): Drawing => ({ ...so, got: [...so.got, sampled] })
+        })),
+        Effect.orElseSucceed((): Drawing => ({ ...so, failed: so.failed + 1 })),
+        Effect.flatMap(draw)
+      )
+  return yield* draw({ got: [], failed: 0, empty: 0 })
 })
 
 /** One address in the area, drawn again up to three times when a draw fails or comes back empty. */
