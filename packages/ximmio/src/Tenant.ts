@@ -281,7 +281,7 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     companyCode: "78cd4156-394b-413d-8936-d407e334559a",
     host: A,
     website: "https://www.avri.nl/nl/inwoners/afval/afvalkalender",
-    verifiedAt: "2026-12-14",
+    verifiedAt: "2026-12-16",
     served: [
       m("0214", "Buren"),
       m("0216", "Culemborg"),
