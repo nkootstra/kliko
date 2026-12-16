@@ -414,6 +414,47 @@ describe("ResponseCache under failure", () => {
       )
     }))
 
+  it.effect("serves a window exactly 8 days short of the far end until it is 7 days and 12 hours old", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-30T22:30:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          yield* calendar.knownUntil(home)
+          yield* fake.setDown(true)
+          yield* at("2027-01-07T10:00:00Z")
+          assert.isTrue(Exit.isSuccess(yield* Effect.exit(calendar.knownUntil(home))))
+          yield* at("2027-01-07T11:00:00Z")
+          assert.strictEqual((yield* Effect.flip(calendar.knownUntil(home)))._tag, "CollectorUnavailable")
+        })
+      )
+    }))
+
+  it.effect("asks a down collector once per call when the window is served stale", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-30T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          yield* calendar.knownUntil(home)
+          yield* fake.setDown(true)
+          yield* at("2026-12-31T06:00:00Z")
+          const before = (yield* fake.calls).schedules
+          const exit = yield* Effect.exit(
+            ResponseCache.perRequest(
+              Effect.all([calendar.upcoming(home, { days: 7 }), calendar.knownUntil(home), calendar.unresolved(home)])
+            )
+          )
+          assert.isTrue(Exit.isSuccess(exit))
+          assert.strictEqual((yield* fake.calls).schedules - before, 1)
+        })
+      )
+    }))
+
   it.effect("serves stale data during an outage, then gives up after 7 days", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T08:00:00Z")
