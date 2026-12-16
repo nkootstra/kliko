@@ -7,8 +7,8 @@
  *   of them asking again may help (`isTransient`, `isRetryable`);
  * - the retry policy (`defaultPolicy`): jittered exponential backoff, at most
  *   three retries, never shorter than a `Retry-After` upstream sent (as
- *   delay-seconds or an HTTP-date, read by `httpError`), and none started once
- *   one attempt's timeout has passed since the first failure (`budgeted`), so a
+ *   delay-seconds or an HTTP-date, read by `httpError`), and none whose wait
+ *   would end one attempt's timeout or more after the first failure (`budgeted`), so a
  *   hanging host is asked twice, not four times;
  * - `guard`, which narrows an `HttpClient` to one fixed host with the SDK's
  *   headers, never follows a redirect and records no client span (its
@@ -265,7 +265,7 @@ const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string
   return typeof key === "number" ? String(key) : typeof key === "string" && FIELD.test(key) ? key : "[key]"
 }
 
-/** `path: issue` for each place a response broke the schema, never quoting a value or a key from the response. */
+/** `path: issue` for each place a response broke the schema, never quoting a value (a response key shows only when it is one bare word without a digit). */
 export const issueOf = (error: Schema.SchemaError): string =>
   Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(segmentOf).join(".") || "(root)"}: ${i.message}`)
     .join("; ")

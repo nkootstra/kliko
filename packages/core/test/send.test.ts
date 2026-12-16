@@ -243,6 +243,16 @@ describe("Upstream.budgeted", () => {
       yield* TestClock.adjust("0 millis")
       const result = fiber.pollUnsafe()
       assert.isDefined(result, "failed without waiting")
+      assert.isTrue(result !== undefined && Exit.isSuccess(result))
+      if (result !== undefined && Exit.isSuccess(result)) {
+        const outcome = result.value
+        assert.strictEqual(outcome._tag, "Failure")
+        if (outcome._tag === "Failure") {
+          assert.instanceOf(outcome.failure, Upstream.UpstreamHttpError)
+          if (outcome.failure instanceof Upstream.UpstreamHttpError) assert.strictEqual(outcome.failure.status, 429)
+          assert.isTrue(Upstream.toUnavailable("Test", outcome.failure).transient)
+        }
+      }
       assert.strictEqual(yield* Ref.get(attempts), 1)
     }))
 
