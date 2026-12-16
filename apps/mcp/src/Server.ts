@@ -53,26 +53,24 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
     return (effect, { headers, method, target }) =>
       authenticate(headers, settings.authToken).pipe(
         Effect.mapError(() => new Unauthorized({ message: "Invalid bearer token" })),
-        Effect.tap((caller) =>
-          Caller.$match(caller, {
+        Effect.flatMap((caller) => {
+          // The guest limit: a refused call is still a tool call, so it is logged below.
+          const limit = Caller.$match(caller, {
             Owner: () => Effect.void,
             Guest: ({ clientKey }) =>
-              method === "tools/call"
-                ? limiter.allow(clientKey).pipe(
-                  Effect.filterOrFail(
-                    (allowed) => allowed,
-                    () => new RateLimited({ message: "Too many requests; try again in a minute" })
-                  )
-                )
-                : Effect.void
+              limiter.allow(clientKey).pipe(
+                Effect.filterOrFail(
+                  (allowed) => allowed,
+                  () => new RateLimited({ message: "Too many requests; try again in a minute" })
+                ),
+                Effect.asVoid
+              )
           })
-        ),
-        // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
-        Effect.flatMap((caller) => {
+          // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
           const call = ResponseCache.perRequest(Effect.provideService(effect, CurrentCaller, caller))
-          // One log line per tool call: tool, owner or guest, ending, time and cache outcomes, never the address.
+          // One log line per tool call, refused or answered: tool, owner or guest, ending, time and cache outcomes, never the address.
           return method === "tools/call"
-            ? logged(call, {
+            ? logged(Effect.andThen(limit, call), {
               tool: toolName(target, tools),
               caller: Caller.$match(caller, { Owner: () => "owner" as const, Guest: () => "guest" as const })
             })
