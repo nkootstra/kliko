@@ -802,7 +802,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Eleven platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (Avri, GAD, Maashorst and others; see [Coverage](#coverage)).
+- **Eleven platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado and Reinis are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (GAD, Maashorst and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.
