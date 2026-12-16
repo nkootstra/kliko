@@ -233,7 +233,7 @@ In this run, 23 of 60 homes had no days in Kliko and none on the portal either. 
 
 ## Gemeente Groningen (`gemeente-groningen`): Groningen 0014
 
-**Draft: not admitted.** The live run waits for the shared oracle (`test/oracle.ts`) and its turn on the lock. Every `TBD` below is a count from that run.
+**Parked, not admitted: the owner decided on 16 December 2026 not to go ahead with BurgerPortaal for now.** No admission run was made. In a survey of 8 random homes, the codes dated were `KCA` (6 homes), `KERSTBOMEN` (6), `PAPIER` (4), `GFT` (2) and `RESTAFVAL` (1). 2 of the 8 homes were empty. The oracle did not then find Groningen's calendar group, "Containerlocaties, afvalkalender, afvalwijzer" (fixed in #120), so no home was compared. The portal also lists a group "Gft op afroep, grote elektrische apparaten, grof snoeiafval, grofvuil".
 
 ### Sources
 
