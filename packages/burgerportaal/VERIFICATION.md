@@ -27,7 +27,7 @@ The owner's conditions, and where the code keeps each:
 - **Exact addresses.** Postcode, number, letter and addition, or "not found". Never the last row of the list, the way the Home Assistant source does.
 - **An empty calendar is never "no pickups" until proven.** An address with no pickup at all is unavailable until the registry's `emptyCalendar` says `NoKerbside` for that organisation, which the live test must prove first.
 - **The day is an Amsterdam day, checked.** A pickup's `collectionDate` must be midnight UTC of the day its `year`, `month` and `day` name; anything else fails the answer, so a time-zone shift is never every day off by one.
-- **Oisterwijk moves to BAT on 4 January 2027**: a dated switch (Afvalstoffendienst, on Opzet, hands over on 3 January; BAT starts on the 4th), added with BAT's admission.
+- **Oisterwijk moves to BAT on 4 January 2027**: a dated start (BAT `starts` on 4 January; until then Afvalstoffendienst is named with Oisterwijk's afvalkalender page, and no day from either is shown), added with BAT's admission. A handover from Afvalstoffendienst on Opzet would need Oisterwijk admitted there first, and its last days could not be (`packages/opzet/VERIFICATION.md`). Either way no BAT day before 4 January is shown.
 - **Admission: 30 random homes per municipality against an independent oracle**, never the same API.
 
 ## Paused (the owner's decision, 16 December 2026)

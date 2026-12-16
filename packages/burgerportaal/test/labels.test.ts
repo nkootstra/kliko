@@ -26,7 +26,7 @@ describe("RMN's Restafval HoogBouw (RESTHB)", () => {
   })
 })
 
-describe("Assen's and Groningen's portal names", () => {
+describe("Assen's, Groningen's and BAT's portal names", () => {
   // Each organisation's portal names against the types Kliko shows for its codes (and its accepted unmapped codes,
   // which Kliko shows under the code): every name compares equal to exactly one of them, and each is named once.
   const cases = [
@@ -35,6 +35,19 @@ describe("Assen's and Groningen's portal names", () => {
       id: "gemeente-groningen",
       unmapped: ["KCA", "KERSTBOMEN"],
       names: ["Groente-, fruit- en tuinafval", "Kerstbomen", "Klein chemisch afval", "Papier en karton", "Restafval & Plastic"]
+    },
+    {
+      id: "bat",
+      unmapped: [],
+      names: [
+        "GFT Oisterwijk",
+        "Kerstbomen",
+        "PMD Oisterwijk",
+        "Papier Oisterwijk",
+        "Papier/PMD",
+        "Rest/GFTe",
+        "Restafval Oisterwijk"
+      ]
     }
   ]
   it.each(cases)("$id: every portal name is one type Kliko shows, each once", ({ id, unmapped, names }) => {
@@ -47,5 +60,15 @@ describe("Assen's and Groningen's portal names", () => {
     const labels = ORACLE_LABELS[id] ?? {}
     assert.deepStrictEqual(Object.keys(labels).sort(), names)
     assert.deepStrictEqual(Object.values(labels).sort(), shown.filter((k) => k !== "skipped").sort())
+  })
+})
+
+describe("BAT's Kerstbomen", () => {
+  it("is 'check with your collector' under the portal's name, accepted as unmapped by the live test", () => {
+    const bat = Registry.entries.find((e) => e.id === "bat")
+    const shown = bat === undefined ? "no bat entry" : Option.match(BurgerportaalPickupType.fromCode(bat.codes, "KERSTBO"), { onNone: () => "skipped", onSome: PickupType.key })
+    assert.strictEqual(shown, "Kerstbomen")
+    assert.include(KNOWN_UNMAPPED, "Kerstbomen")
+    assert.strictEqual(ORACLE_LABELS["bat"]?.["Kerstbomen"], shown)
   })
 })
