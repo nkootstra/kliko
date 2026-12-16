@@ -108,6 +108,18 @@ describe("an answer Kliko cannot trust is an error, never not found or no pickup
       assert.strictEqual(unit._tag, "AddressNotFound")
     }))
 
+  it.effect("the lookup answering a unit with its bare number: never the unit asked for", () =>
+    Effect.gen(function*() {
+      const json = (body: unknown): Override => ({ status: 200, body: JSON.stringify(body), headers: { "content-type": "application/json" } })
+      const bare = { id: 1, street: "Teststraat", houseNr: 1, houseNrAddition: "", zipcode: "0000ZZ", city: "TESTDORP" }
+      const { layer } = yield* site(when(isLookup, json(bare)))
+      const asked = yield* Effect.provide(
+        Effect.flatMap(collector, (c) => Effect.flip(Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1, addition: "A" }), c.findAddresses))),
+        layer
+      )
+      assert.strictEqual(asked._tag, "AddressNotFound")
+    }))
+
   it.effect("a form page without its tokens, and a form Omrin does not accept", () =>
     Effect.gen(function*() {
       assert.strictEqual(

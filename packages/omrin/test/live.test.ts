@@ -485,9 +485,10 @@ const faithful = (tally: Tally) => {
 }
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
-  it.live.each(entry.served.length === 0 ? [{ code: "", name: "none served yet" }] : entry.served)("$name", (municipality) =>
+  // Nothing served yet: a skipped test, so the nightly summary never counts it as a pass.
+  if (entry.served.length === 0) it.skip("none served yet", () => {})
+  it.live.each(entry.served)("$name", (municipality) =>
     Effect.gen(function*() {
-      if (municipality.code === "") return
       const tally = yield* sample({ code: municipality.code }, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, ...tally })
       faithful(tally)
