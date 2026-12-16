@@ -393,6 +393,27 @@ describe("ResponseCache privacy", () => {
 })
 
 describe("ResponseCache under failure", () => {
+  it.effect("serves a window fetched in late December through New Year, though the far end moved past it", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-30T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"])
+          yield* calendar.knownUntil(home)
+          yield* fake.setDown(true)
+          yield* at("2026-12-31T06:00:00Z")
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"], "the day the question outgrows the window")
+          assert.isTrue(Exit.isSuccess(yield* Effect.exit(calendar.knownUntil(home))))
+          yield* at("2027-01-03T06:00:00Z")
+          assert.deepStrictEqual(yield* onNewYear, ["GREY"], "still inside the stale limit")
+          assert.isTrue(Exit.isSuccess(yield* Effect.exit(calendar.knownUntil(home))))
+        })
+      )
+    }))
+
   it.effect("serves stale data during an outage, then gives up after 7 days", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T08:00:00Z")
