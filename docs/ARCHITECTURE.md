@@ -289,7 +289,6 @@ A watch on a municipality left out until it publishes (GAD, Maashorst, Landsmeer
 | GAD's 2027 calendar (Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren) | `packages/opzet/test/live.test.ts` | when a GAD home lists a regular pickup after January 2027 |
 | Landsmeer's 2027 calendar | `packages/afvalinfolijn/test/live.test.ts` | when GSD lists December 2027 for Landsmeer |
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
-| Goes's 2027 calendar files | `packages/icalendar/test/live.test.ts` | when Goes's result pages link 2027 |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
 | Amsterdam planned-runs table | live test | when it has rows |

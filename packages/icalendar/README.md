@@ -21,7 +21,7 @@ The registry (`src/Registry.ts`) has one declarative entry per municipality. Eac
 | Entry | Municipality | Status |
 | --- | --- | --- |
 | `borsele` | Borsele (0654) | Served, from `afvalkalender.borsele.nl` |
-| `goes` | Goes (0664) | Left out until proven: its 2027 files appeared on 14 December 2026 |
+| `goes` | Goes (0664) | Left out: Kliko does not read Goes's calendar site |
 | `edamvolendam` | Edam-Volendam (0385) | Left out: its file ignores the year asked for, and 2027 appears only on 1 January |
 
 The site names no municipality, so routing is PDOK's: an address reaches Borsele's site only when PDOK places its postcode in Borsele.

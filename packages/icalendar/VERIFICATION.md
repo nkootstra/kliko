@@ -23,9 +23,8 @@ Kliko asks only about the address a person asked about, behind its encrypted cac
   - No other collector in Kliko serves Borsele. The production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
 - **Goes (0664)**: left out.
   - Its site (`afvalkalender.goes.nl`) runs the same software and offered 2026 files (one sampled home: 65 events, including "Kerstboom").
-  - In the morning, the 2027 file URL answered 302 to the home page, and the result page linked 2026 only. By the afternoon, Goes had published 2027: 3 of 3 random plain homes linked 2026 and 2027, and each 2027 file held 65 events, all in 2027. Goes stays left out until its site is proven like Borsele's (a follow-up). The "due" check below fails from that day on purpose.
+  - In the morning, the 2027 file URL answered 302 to the home page, and the result page linked 2026 only. By the afternoon, Goes had published 2027: 3 of 3 random plain homes linked 2026 and 2027, and each 2027 file held 65 events, all in 2027. Kliko does not read Goes's calendar site.
   - Its Opzet/ZRD exclusion stays, so Goes appears in both left-out lists, and people asking about Goes are told ZRD's reason (the first collector that excludes a municipality answers for it).
-  - The nightly live check fails with "due" once Goes's result pages link 2027 files (`GOES_MISSING_YEAR` in `test/live.test.ts`).
 - **Edam-Volendam (0385)**: left out.
   - Its download (`/trash-calendar/download/{postcode}/{number}/{letter}?year=`) ignores `year`: asked for 2027, it returned the same bytes as for 2026, only the rest of December 2026 (one home: 10 events).
   - Its own page says: "LET OP! De kalender voor 2027 wordt op 1 januari weergegeven."
