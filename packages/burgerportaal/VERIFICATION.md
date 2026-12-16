@@ -36,7 +36,7 @@ The owner raised a concern about access to BurgerPortaal's API and decided not t
 
 - **Answers.** While paused, `collectors` yields no collector, with or without `BURGERPORTAAL_API_KEY`. Every municipality below is answered as not covered, and nothing is asked of BurgerPortaal or of Google's sign-in hosts. `client.test.ts` checks this with a key set: 0 collectors, 0 requests.
 - **Nightly check.** The live test skips as a whole, even with `KLIKO_LIVE=1`; it cannot fail on a missing key. The project stays in `live.yml`. The `BURGERPORTAAL_API_KEY` secret is set (16 December 2026), but nothing uses it while paused.
-- **Admissions while paused.** A local run with `KLIKO_LIVE_ADMIT=1` lifts the live test's skip, so a municipality can be proven before unpausing. Only the live test reads it; `collectors` in `src` stay paused, and no workflow sets it (`test/pause.test.ts` checks both).
+- **Admissions while paused.** A local run with `KLIKO_LIVE=1 KLIKO_LIVE_ADMIT=1` lifts the live test's skip, so a municipality can be proven before unpausing. Run it with `bunx vitest run` directly: Turborepo's `globalEnv` does not pass `KLIKO_LIVE_ADMIT`, so `bun run test` skips the block. The skip is one function, `liveRuns` in `test/pause.ts`. Only the live test reads the override; `collectors` in `src` stay paused, and no workflow sets it. `test/pause.test.ts` checks all of this: the function on every combination, on live.yml's own environment for the live step (it never runs while paused), and that the live block skips on it.
 - **README.** The coverage list shows RMN's municipalities as "paused (not served)", not counted in the totals.
 - **Turning it on** is a change that sets `paused` to `null`, after every item under "RMN: before unpausing" below.
 
