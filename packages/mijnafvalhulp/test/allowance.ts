@@ -15,6 +15,17 @@
 import { LiveSample } from "@kliko/pdok/testing"
 import { NOT_A_CALENDAR_PAGE } from "../src/schemas/Page.ts"
 
+/** The collector's fixed detail when the calendar page after an accepted address cannot be read. */
+export const PAGE_UNREADABLE = "page: unreadable response"
+
+/**
+ * Whether a failed lookup gets the allowance's diagnosis: the collector could
+ * not read the calendar page, and nothing else (no other operation, no HTTP
+ * status, no transport failure that merely mentions the page).
+ */
+export const diagnosable = (error: { readonly _tag: string; readonly detail?: string }): boolean =>
+  error._tag === "CollectorUnavailable" && error.detail === PAGE_UNREADABLE
+
 /**
  * Whether a lookup that met an unreadable page counts as a home without a
  * calendar: the SDK's own issue, in a new session at once and again 30

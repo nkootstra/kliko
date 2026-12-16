@@ -5,7 +5,7 @@
  * at 30 fresh homes; nothing else is admitted.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { allowanceVerdict, isNoCalendar } from "./allowance.ts"
+import { allowanceVerdict, diagnosable, isNoCalendar } from "./allowance.ts"
 
 const homes = (nextYear: number, noCalendar: number) => ({ nextYear, noCalendar })
 
@@ -28,6 +28,16 @@ describe("Terneuzen's allowance", () => {
 
   it("a recheck with fewer than 30 homes is too few to judge", () => {
     assert.strictEqual(allowanceVerdict(homes(20, 0), 90, "recheck"), "tooFew")
+  })
+
+  it("diagnoses only a calendar page the collector could not read", () => {
+    assert.isTrue(diagnosable({ _tag: "CollectorUnavailable", detail: "page: unreadable response" }))
+    // Another operation, an HTTP status or a timeout on the page: drift or an outage, never the allowance.
+    assert.isFalse(diagnosable({ _tag: "CollectorUnavailable", detail: "calendar: unreadable response" }))
+    assert.isFalse(diagnosable({ _tag: "CollectorUnavailable", detail: "page: HTTP 500" }))
+    assert.isFalse(diagnosable({ _tag: "CollectorUnavailable", detail: "page: timed out" }))
+    assert.isFalse(diagnosable({ _tag: "CollectorUnavailable", detail: "submit: unreadable response (page: unreadable response)" }))
+    assert.isFalse(diagnosable({ _tag: "AddressNotFound" }))
   })
 
   it("counts only Afvalhulp's other page, seen now and again 30 seconds later", () => {

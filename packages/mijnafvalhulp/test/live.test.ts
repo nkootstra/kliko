@@ -37,7 +37,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import { MijnAfvalhulp, Registry, toCollector } from "../src/index.ts"
-import { allowanceVerdict, isNoCalendar } from "./allowance.ts"
+import { allowanceVerdict, diagnosable, isNoCalendar } from "./allowance.ts"
 import { outage } from "./outage.ts"
 
 /** Every request waits a second first. */
@@ -263,7 +263,7 @@ const classify = (
     return (Arr.some(containers, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, Calendar.Calendar | HttpClient.HttpClient> => {
-      if (error._tag === "CollectorUnavailable" && error.detail.includes("page:")) {
+      if (error._tag === "CollectorUnavailable" && diagnosable(error)) {
         // Diagnosis, shapes only: what the page is in a new session of the test's own, and the
         // SDK's own fixed issue in a new session now and again 30 seconds later (transient or not).
         const issue = Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
