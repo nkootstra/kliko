@@ -8,11 +8,13 @@ import { assert, describe, it } from "@effect/vitest"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
 import * as References from "effect/References"
 import * as Tracer from "effect/Tracer"
 import { TestClock } from "effect/testing"
 import { logged, toolName } from "../src/CallLog.ts"
+import { GuestLimiter } from "../src/Server.ts"
 import { connect, OWNER_TOKEN, serve } from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
@@ -94,6 +96,26 @@ describe("one log line per tool call", () => {
         assert.notInclude(all, secret)
         assert.notInclude(traced, secret, "nor in any span's name or attributes")
       }
+    }).pipe(Effect.scoped))
+
+  it.effect("logs a call the rate limit refuses, as failed with its code, without the address or IP", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      yield* Effect.gen(function*() {
+        const refuse = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })
+        const client = yield* connect(yield* serve({ limiter: refuse }), { ip: "192.0.2.77" })
+        yield* Effect.exit(call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 }))
+      }).pipe(Effect.provide(log.layer))
+      const [line, ...rest] = callLines(log.lines)
+      assert.deepStrictEqual(rest, [], "exactly one line")
+      assert.include(line, "\"caller\":\"guest\"")
+      assert.include(line, "\"tool\":\"get_next_pickup\"")
+      assert.include(line, "\"ending\":\"failed\"")
+      assert.include(line, "\"code\":-32002")
+      assert.include(line, "\"lookups\":[]", "refused before any lookup")
+      const all = log.lines.join("\n")
+      for (const secret of ["0000ZZ", "192.0.2.77"]) assert.notInclude(all, secret)
     }).pipe(Effect.scoped))
 })
 
