@@ -37,7 +37,6 @@ export const keyOf = (query: Address.AddressQuery): Key => ({
 })
 
 /** An address id: postcode, number and suffix, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
-/** An address id: postcode, number and suffix, `0000ZZ:1:A2`. The SDK builds them and accepts only those. */
 const Id = AddressKey.make(
   ["postCode", "houseNumber", "suffix"],
   { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, suffix: /[A-Z0-9]{0,8}/ },

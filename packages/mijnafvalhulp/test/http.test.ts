@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import * as TestClock from "effect/testing/TestClock"
 import { MijnAfvalhulp, Registry, Retry, Testing, toCollector } from "../src/index.ts"
+import { diagnosable } from "./allowance.ts"
 
 type Reply =
   | { readonly fake: true }
@@ -257,6 +258,8 @@ describe("the calendar", () => {
         const error = yield* schedulesWith(page)
         assert.strictEqual(error._tag, "CollectorUnavailable")
         assert.strictEqual(error._tag === "CollectorUnavailable" ? error.detail : "", "page: unreadable response")
+        // The live check's allowance diagnoses exactly this answer.
+        assert.isTrue(diagnosable(error))
       }
     }))
 
