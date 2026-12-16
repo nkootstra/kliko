@@ -4,10 +4,10 @@
  *
  * A lookup of a unit with a letter or addition asks for its calendar (see
  * `findAddresses.ts`), and the calendar that follows asks for the same URL
- * again (see `calendar.ts`). So the unit's answer is kept for
- * 30 seconds (`Upstream.keepAnswers`), and the calendar reads the one the lookup has just read
- * instead of asking DeAfvalApp twice. An address without a letter or addition
- * is not asked about in the lookup, so nothing is kept for it.
+ * again (see `calendar.ts`). Every calendar answer is kept for
+ * 30 seconds (`Upstream.keepAnswers`); for a unit the lookup's answer is kept too, and the
+ * calendar reads the one the lookup has just read instead of asking DeAfvalApp twice.
+ * An address without a letter or addition is not asked about in the lookup.
  *
  * Only answers are kept (the listed days, an empty one included), in this
  * Worker's memory, never in a store, and never logged. A failure is never
