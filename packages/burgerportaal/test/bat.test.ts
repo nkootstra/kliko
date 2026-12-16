@@ -41,7 +41,10 @@ const oisterwijk = [
   ...Arr.map(Testing.every("2027-01-02", 7, "2027-12-31"), (date) => ({ date, fraction: "REST-O" })),
   ...Arr.map(Testing.every("2027-01-05", 14, "2027-12-31"), (date) => ({ date, fraction: "GFT-O" })),
   ...Arr.map(Testing.every("2027-01-01", 28, "2027-12-31"), (date) => ({ date, fraction: "PAPIER-O" })),
-  ...Arr.map(Testing.every("2027-01-06", 14, "2027-12-31"), (date) => ({ date, fraction: "PMD-O" }))
+  ...Arr.map(Testing.every("2027-01-06", 14, "2027-12-31"), (date) => ({ date, fraction: "PMD-O" })),
+  // A day either side of midnight on 3 January: BurgerPortaal's 3rd is never shown, its 4th always is.
+  { date: "2027-01-03", fraction: "PMD-O" },
+  { date: "2027-01-04", fraction: "GFT-O" }
 ]
 /** Homes at BAT's organisation: Tilburg (0190ZZ), Oisterwijk (0191ZZ), a Tilburg flat (0192ZZ 3), and one BurgerPortaal places in Heusden. */
 const fake: Testing.FakeBurgerportaal = {
@@ -129,8 +132,8 @@ describe("Oisterwijk through the Calendar, as BAT's entry answers once BurgerPor
       const before = yield* dates
       yield* at("2027-01-03T23:00:01Z")
       const after = yield* dates
-      // BurgerPortaal's 1 and 2 January days are never shown: those days are Afvalstoffendienst's.
-      assert.deepStrictEqual(before.dates, ["2027-01-05", "2027-01-06", "2027-01-09"])
+      // BurgerPortaal's 1, 2 and 3 January days are never shown: those days are Afvalstoffendienst's.
+      assert.deepStrictEqual(before.dates, ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-09"])
       assert.deepStrictEqual(after.dates, before.dates)
       assert.strictEqual(after.collector, "BAT (Brabants Afval Team)")
       assert.isTrue(Arr.some(oisterwijk, (p) => p.date === "2027-01-01") && Arr.some(oisterwijk, (p) => p.date === "2027-01-02"))
@@ -142,7 +145,7 @@ describe("Oisterwijk through the Calendar, as BAT's entry answers once BurgerPor
       const calendar = yield* Calendar.Calendar
       const located = yield* calendar.resolve({ postCode: "0191ZZ", houseNumber: 1 })
       const answer = yield* calendar.answer(located, range("2027-01-01", "2027-01-05"))
-      assert.deepStrictEqual(Arr.map(answer.pickups, (p) => p.date), ["2027-01-05"])
+      assert.deepStrictEqual(Arr.map(answer.pickups, (p) => p.date), ["2027-01-04", "2027-01-05"])
       const [gap] = answer.gaps
       assert.strictEqual(answer.gaps.length, 1)
       assert.strictEqual(gap?._tag, "BeforeStart")
