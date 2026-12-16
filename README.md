@@ -79,7 +79,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
+Kliko answers for 233 municipalities through 88 collectors on 12 platforms (Ximmio: 11, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -269,6 +269,7 @@ Kliko answers for 232 municipalities through 87 collectors on 11 platforms (Ximm
 | Stein | [RWM](https://rwm.nl) | Opzet |
 | Stichtse Vecht | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Súdwest-Fryslân | [Gemeente Súdwest-Fryslân](https://afvalkalender.sudwestfryslan.nl) | Opzet |
+| Terneuzen | [Gemeente Terneuzen](https://www.terneuzen.nl/direct-regelen/de-afvalapp-afvalhulp/) (addresses in Afvalhulp's own address list) | Afvalhulp |
 | Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
 | Tholen | [ZRD](https://zrd.nl) | Opzet |
 | Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
@@ -354,7 +355,6 @@ Left out, though the collector uses the same system:
 | Pekela | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ridderkerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | BAR Afvalbeheer collects household waste in Ridderkerk, not HVC, and Kliko does not read BAR Afvalbeheer's calendar (checked 2026-12-14). HVC's API knows these addresses but has no pickup calendar for them. See https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/ and https://www.bar-afvalbeheer.nl/afvalkalender. |
 | Schiermonnikoog | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Terneuzen | [ZRD](https://zrd.nl) | ZRD's API knows these addresses but has no pickup calendar for them. Ask the municipality of Terneuzen. |
 | Terschelling | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Tytsjerksteradiel | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |

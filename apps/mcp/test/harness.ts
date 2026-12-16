@@ -15,6 +15,7 @@ import { Irado, Testing as IradoTesting } from "@kliko/irado"
 import { Burgerportaal, Registry as BurgerportaalRegistry, Testing as BurgerportaalTesting } from "@kliko/burgerportaal"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
+import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -277,6 +278,22 @@ export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
 }
 
 /**
+ * The in-memory Afvalhulp, in Terneuzen: a home at `0018ZZ 1`, a unit 2-A
+ * whose bare number Afvalhulp does not list, and a number 3 that Afvalhulp
+ * accepts with any letter or addition but names bare (so 3A is not found).
+ */
+export const afvalhulpHomes: MijnAfvalhulpTesting.FakeAfvalhulp = [
+  { postCode: "0018ZZ", houseNumber: 1, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT, days: MijnAfvalhulpTesting.defaultDays },
+  { postCode: "0018ZZ", houseNumber: 2, suffix: "A", street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT, days: { "2027-01-04": ["Papier"] } },
+  { postCode: "0018ZZ", houseNumber: 3, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT, days: MijnAfvalhulpTesting.defaultDays, acceptsAnySuffix: true }
+]
+
+/** A real Terneuzen home (in the register) that Afvalhulp does not list: `0018ZZ 4`. */
+export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
+  { postCode: "0018ZZ", houseNumber: 4, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT }
+]
+
+/**
  * The fake register: `0000ZZ` is in a municipality Twente Milieu (Ximmio)
  * serves, `0002ZZ` in one it leaves out, `0003ZZ` in one nobody serves,
  * `0004ZZ` in one HVC (Opzet) serves, `0005ZZ` in one Cure (MijnAfvalwijzer) serves,
@@ -287,6 +304,7 @@ export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
  * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then),
  * `0016ZZ` in Middelburg (the shared Middelburg and Vlissingen host until 31 December 2026, Middelburg's own from
  * 1 January 2027), `0017ZZ` in Best (Best's own host from 1 January 2027; MijnAfvalwijzer, not served, until then),
+ * `0018ZZ` in Terneuzen (on Afvalhulp),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
@@ -310,6 +328,7 @@ export const register = {
   "0015ZZ": [Municipality.make("0907", "Gennep")],
   "0016ZZ": [Municipality.make("0687", "Middelburg")],
   "0017ZZ": [Municipality.make("0753", "Best")],
+  "0018ZZ": [Municipality.make("0715", "Terneuzen")],
   "0020ZZ": [Municipality.make("0893", "Bergen (L)")],
   "0021ZZ": [Municipality.make("0826", "Oosterhout")],
   "0022ZZ": [Municipality.make("0415", "Landsmeer")],
@@ -328,7 +347,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal and Omrin,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin and Afvalhulp,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
@@ -359,7 +378,8 @@ export const calendarWith = (options: {
         Irado.layerTest(iradoHomes),
         Reinis.layerTest(reinisHomes),
         Burgerportaal.layerTest(burgerportaalHomes),
-        Omrin.layerTest()
+        Omrin.layerTest(),
+        MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

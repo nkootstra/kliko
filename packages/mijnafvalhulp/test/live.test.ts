@@ -1,0 +1,410 @@
+/**
+ * Contract test against the real site: the proof behind the registry and the
+ * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`.
+ *
+ * For every served municipality it picks random addresses from PDOK at run
+ * time and asks the full stack (PDOK locator, the Afvalhulp collector) about
+ * them. Addresses are never written down or logged: only counts are, and
+ * Afvalhulp's own names for products no rule covers. Every request waits a
+ * second first, so the site sees at most about one request a second.
+ *
+ * The oracle is the address's calendar file, the one Afvalhulp's calendar
+ * page offers residents to add to their own calendar: another format than
+ * the Livewire snapshot the SDK reads, found and read here with nothing of
+ * the SDK's, in its own session. Its URL opens the file without a session,
+ * so it is a capability: it is held in memory for one comparison and never
+ * logged, written or kept. Every day Kliko shows must be in the file under
+ * the product's name, and no other: that checks the product rules too. Its
+ * limit: it is the same platform, not a second source.
+ *
+ *   KLIKO_LIVE=1 bun run test
+ *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=12 bun run test             # more addresses per municipality
+ *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/afvalhulp.jsonl ...      # counts per municipality, one JSON line each
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Pdok } from "@kliko/pdok"
+import { LiveSample } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import type * as Cookies from "effect/http/Cookies"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import * as Ref from "effect/Ref"
+import { MijnAfvalhulp, Registry, toCollector } from "../src/index.ts"
+import { outage } from "./outage.ts"
+
+/** Every request waits a second first. */
+const http = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.map(Effect.service(HttpClient.HttpClient), (client) => client.pipe(HttpClient.tapRequest(() => Effect.sleep("1 second"))))
+).pipe(Layer.provide(FetchHttpClient.layer))
+const sdk = MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
+
+const stackFor = (entry: Registry.Entry) =>
+  Calendar.layer(Effect.map(Effect.service(MijnAfvalhulp), (api) => Arr.of(toCollector(entry, api)))).pipe(
+    Layer.provide(ResponseCache.layerNone),
+    Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+    Layer.provideMerge(sdk),
+    Layer.provideMerge(http)
+  )
+
+type Outcome =
+  | "nextYear" // resolved at Afvalhulp; container pickups past the reach (see `CoreTesting.reach`)
+  | "thisYearOnly" // resolved at Afvalhulp; pickups, but none next calendar year
+  | "noSchedule" // resolved at Afvalhulp; no kerbside collections
+  | "elsewhere" // resolved at another collector
+  | "missedPlain" // not found, no letter or addition
+  | "missedSuffix" // not found, with a letter or addition
+  | "notListedPlain" // a real address Afvalhulp does not list, no letter or addition
+  | "notListedSuffix" // a real address Afvalhulp does not list, with a letter or addition
+  | `failed:${string}`
+  | `flaky:${string}`
+
+/** The containers: only these prove a household calendar. */
+const CONTAINERS: ReadonlyArray<string> = ["GREY", "GREEN", "PAPER", "PACKAGES", "GREY_PACKAGES"]
+
+/** Products no rule maps, seen and accepted as "check with your collector" (see VERIFICATION.md). */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+
+const HOST = "https://mijn.afvalhulp.nl"
+
+/**
+ * The oracle: `product|day` for every event in the address's calendar file,
+ * between two dates. Its own session, its own reading of the form and the
+ * page, nothing of the SDK's. Fails on anything it does not understand.
+ */
+const fileDays = (id: string, from: string, to: string) =>
+  Effect.gen(function*() {
+    const [postCode = "", houseNumber = "", suffix = ""] = id.split(":")
+    const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.withCookiesRef(jar),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })),
+      HttpClient.transformResponse(Effect.provideService(HttpClient.TracerDisabledWhen, () => true))
+    )
+    const form = yield* Effect.flatMap(client.get(`${HOST}/postcode`), (r) => r.text)
+    const token = /name="_token"\s+value="([^"]+)"/.exec(form)?.[1]
+    assert.isDefined(token, "the form has a token")
+    const answer = yield* HttpClientRequest.post(`${HOST}/postcode`).pipe(
+      HttpClientRequest.bodyUrlParams({ _token: token ?? "", postcode: postCode, housenumber: houseNumber, addition: suffix }),
+      client.execute
+    )
+    assert.strictEqual(answer.status, 302, "the form answers with a redirect")
+    assert.match(answer.headers["location"] ?? "", /^https:\/\/mijn\.afvalhulp\.nl\/?$/, "the form accepts the address")
+    const page = yield* Effect.flatMap(client.get(`${HOST}/pickup-schedule`), (r) => r.text)
+    // Held in memory for this comparison only: it opens the file without a session.
+    const links = Arr.dedupe(Arr.map(Arr.fromIterable(page.matchAll(/https:\/\/mijn\.afvalhulp\.nl\/api\/v1\/ical\/[0-9a-f-]{36}\/calendar\.ics/g)), (m) => m[0]))
+    assert.strictEqual(links.length, 1, "the page links one calendar file")
+    const response = yield* client.get(links[0] ?? "")
+    assert.strictEqual(response.status, 200, "the file answers")
+    assert.match(response.headers["content-type"] ?? "", /^text\/calendar/, "the file is a calendar")
+    const file = (yield* response.text).replace(/\r?\n[ \t]/g, "")
+    const lines = file.split(/\r?\n/)
+    assert.isFalse(Arr.some(lines, (l) => /^(RRULE|EXDATE|RDATE)[:;]/.test(l)), "the file lists every day")
+    const events = Arr.map(file.split("BEGIN:VEVENT").slice(1), (event) => {
+      const start = /\nDTSTART(;[^:\r\n]*)?:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?\r?\n/.exec(event)
+      const summary = /\nSUMMARY:(.*?)\r?\n/.exec(event)
+      assert.isNotNull(start, "every event has a start")
+      assert.isNotNull(summary, "every event says what is collected")
+      const [, params = "", y = "", mo = "", d = "", h, mi, sec, utc] = start ?? []
+      // A time in UTC is a day in Amsterdam; a floating or Amsterdam time is that day already.
+      assert.isTrue(utc === "Z" || params === "" || /^;(VALUE=DATE|TZID=Europe\/Amsterdam)$/.test(params), "every start is a day in Amsterdam")
+      const day = utc === "Z"
+        ? PlainDate.fromDateTime(
+          DateTime.makeUnsafe(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec))),
+          PlainDate.amsterdam()
+        )
+        : `${y}-${mo}-${d}`
+      const name = (summary?.[1] ?? "").replace(/\\,/g, ",").replace(/ ophaal$/, "")
+      return `${name}|${day}`
+    })
+    // The file runs a few days into the year after the last one the page offers (December 2026: a
+    // PMD+ day in January 2028). Compared through 31 December of the last year with December days,
+    // as the page publishes whole years; the days past it are counted, never compared.
+    const decembers = Arr.filter(events, (e) => (e.split("|")[1] ?? "").slice(5, 7) === "12")
+    const through = Arr.match(Arr.sort(Arr.map(decembers, (e) => (e.split("|")[1] ?? "").slice(0, 4)), Order.String), {
+      onEmpty: () => to,
+      onNonEmpty: (years) => `${Arr.lastNonEmpty(years)}-12-31` < to ? `${Arr.lastNonEmpty(years)}-12-31` : to
+    })
+    const inRange = (e: string) => (e.split("|")[1] ?? "") >= from && (e.split("|")[1] ?? "") <= through
+    return {
+      days: Arr.dedupe(Arr.sort(Arr.filter(events, inRange), Order.String)),
+      through,
+      ahead: Arr.filter(events, (e) => (e.split("|")[1] ?? "") > through && (e.split("|")[1] ?? "") <= to).length
+    }
+  })
+
+/** Masks a text to its shape: letters `a`, digits `9`, the rest kept; at most 80 characters. */
+const shapeOf = (text: string) => text.replace(/\p{L}/gu, "a").replace(/\d/g, "9").replace(/\s+/g, " ").trim().slice(0, 80)
+
+/** Where a redirect goes, as a class: never the URL. */
+const locationClass = (location: string | undefined) =>
+  location === undefined ? "none"
+  : /^https:\/\/mijn\.afvalhulp\.nl\/?$/.test(location) ? "root"
+  : /^https:\/\/mijn\.afvalhulp\.nl\/postcode$/.test(location) ? "postcode"
+  : location.startsWith(HOST) ? `same-host:${shapeOf(new URL(location).pathname)}`
+  : "other-host"
+
+/** Words of Afvalhulp's own pages, to tell which page came instead of the calendar. Fixed: no address can be among them. */
+const PAGE_WORDS: ReadonlyArray<string> = [
+  "Ledigingsschema",
+  "Terneuzen",
+  "geen ophaaldagen",
+  "Ophaalmomenten",
+  "Ophaal momenten",
+  "verzamelcontainer",
+  "ondergrondse",
+  "Scheidingsinformatie",
+  "Meldingen",
+  "Kies",
+  "niet beschikbaar",
+  "niet vinden",
+  "calendar.ics",
+  "pickup-schedule"
+]
+
+/**
+ * For a lookup whose calendar page could not be read: the shape of what
+ * `/pickup-schedule` answers in a new session of the test's own (status,
+ * content type, body length, masked title, redirect class), never the body,
+ * the address or a URL.
+ */
+const pageShape = (input: LiveSample.Sampled["input"]) =>
+  Effect.gen(function*() {
+    const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.withCookiesRef(jar),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })),
+      HttpClient.transformResponse(Effect.provideService(HttpClient.TracerDisabledWhen, () => true))
+    )
+    const form = yield* Effect.flatMap(client.get(`${HOST}/postcode`), (r) => r.text)
+    const token = /name="_token"\s+value="([^"]+)"/.exec(form)?.[1] ?? ""
+    const answer = yield* HttpClientRequest.post(`${HOST}/postcode`).pipe(
+      HttpClientRequest.bodyUrlParams({
+        _token: token,
+        postcode: input.postCode,
+        housenumber: String(input.houseNumber),
+        addition: `${input.houseLetter}${input.addition}`.toUpperCase()
+      }),
+      client.execute
+    )
+    const page = yield* client.get(`${HOST}/pickup-schedule`)
+    const body = yield* page.text
+    const title = /<title>([^<]*)<\/title>/i.exec(body)?.[1]
+    return [
+      `submit ${answer.status} ${locationClass(answer.headers["location"])}`,
+      `page ${page.status} ${locationClass(page.headers["location"])}`,
+      (page.headers["content-type"] ?? "none").split(";")[0],
+      `${body.length} chars`,
+      `title "${title === undefined ? "(none)" : shapeOf(title)}"`,
+      body.includes("betrekking op het adres") ? "heading" : "no heading",
+      body.includes("wire:snapshot") ? "livewire" : "no livewire",
+      // Afvalhulp's own component names, and which of a fixed list of its words the page has: never other text.
+      `components ${Arr.dedupe(Arr.map(Arr.fromIterable(body.matchAll(/&quot;name&quot;:&quot;([a-z.-]+)&quot;/g)), (m) => m[1] ?? "")).join("|")}`,
+      `words ${Arr.filter(PAGE_WORDS, (w) => body.includes(w)).join("|")}`
+    ].join(", ")
+  })
+
+const classify = (
+  entry: Registry.Entry,
+  sampled: LiveSample.Sampled,
+  seen: Array<string>,
+  fidelity: Array<string>,
+  unmatched: Array<string>,
+  ahead: Array<number>,
+  extraAhead: Array<number>,
+  api: MijnAfvalhulp["Service"]
+) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const at = yield* calendar.resolve(sampled.input)
+    if (at.collector.id !== entry.id) return "elsewhere" satisfies Outcome
+    const to = PlainDate.addDays(today, 400)
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    /** The product name for a type: the entry's own table read backwards, or the name already shown. */
+    const productOf = (type: PickupType.PickupType) =>
+      Option.getOrElse(
+        Option.map(Arr.findFirst(Object.entries(entry.products), ([, key]) => key === PickupType.key(type)), ([product]) => product),
+        () => PickupType.key(type)
+      )
+    const file = yield* fileDays(at.address.id, today, to)
+    ahead.push(file.ahead)
+    const filed = file.days
+    const shown = Arr.dedupe(Arr.sort(
+      Arr.map(Arr.filter(pickups, (p) => p.date <= file.through), (p) => `${productOf(p.type)}|${p.date}`),
+      Order.String
+    ))
+    // Kliko never shows a day past the last year the file holds to December.
+    extraAhead.push(Arr.filter(pickups, (p) => p.date > file.through).length)
+    fidelity.push(CoreTesting.compareDays(filed, shown))
+    // Names only, never days: which file names Kliko showed under another name, and which it invented.
+    const names = (pairs: ReadonlyArray<string>) => Arr.dedupe(Arr.map(pairs, (p) => p.split("|")[0] ?? ""))
+    unmatched.push(
+      ...Arr.map(Arr.difference(names(filed), names(shown)), (n) => `file:${n}`),
+      ...Arr.map(Arr.difference(names(shown), names(filed)), (n) => `kliko:${n}`),
+      // A day that differs, as its name and year only.
+      ...Arr.map(Arr.difference(shown, filed), (p) => `extra:${p.slice(0, p.indexOf("|") + 5)}`),
+      ...Arr.map(Arr.difference(filed, shown), (p) => `missing:${p.slice(0, p.indexOf("|") + 5)}`)
+    )
+    seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    const containers = Arr.filter(pickups, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
+    if (containers.length === 0) return "noSchedule" satisfies Outcome
+    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    return (Arr.some(containers, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome, never, Calendar.Calendar | HttpClient.HttpClient> => {
+      if (error._tag === "CollectorUnavailable" && error.detail.includes("page:")) {
+        // Diagnosis, shapes only: what the page is in a new session now, and whether the
+        // same address reads in a new SDK session 30 seconds later (transient or not).
+        return Effect.gen(function*() {
+          const shape = yield* pageShape(sampled.input).pipe(Effect.catch((e) => Effect.succeed(`shape failed: ${e._tag}`)))
+          yield* Effect.sleep("30 seconds")
+          const calendar = yield* Calendar.Calendar
+          const today = yield* PlainDate.today()
+          const later = yield* calendar.resolve(sampled.input).pipe(
+            Effect.flatMap((at) => calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 30) })),
+            Effect.as("read 30 s later"),
+            Effect.catch((e) => Effect.succeed(`still unreadable 30 s later (${e._tag})`))
+          )
+          return `failed:${error.detail} [${shape}; ${later}]` satisfies Outcome
+        })
+      }
+      if (error._tag === "CollectorUnavailable") {
+        // The SDK's own wording of where the answer broke: fixed text, never response content.
+        return Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
+          Effect.map(() => `failed:${error.detail}`),
+          Effect.catch((e) => Effect.succeed(`failed:${error.detail} (${"issue" in e ? e.issue : e._tag})`)),
+          Effect.map((o): Outcome => `failed:${o.slice("failed:".length)}`)
+        )
+      }
+      const missed: Outcome = sampled.hasSuffix ? "missedSuffix" : "missedPlain"
+      const notListed: Outcome = sampled.hasSuffix ? "notListedSuffix" : "notListedPlain"
+      return Effect.succeed<Outcome>(
+        error._tag === "NotListed" ? notListed
+        : error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed
+        : `failed:${error._tag}`
+      )
+    }),
+    // An assertion in the oracle is a defect: counted by its own message, never the address.
+    Effect.catchDefect((defect): Effect.Effect<Outcome> =>
+      Effect.succeed<Outcome>(`failed:oracle ${defect instanceof Error ? defect.message.split(": expected")[0] ?? "" : "defect"}`))
+  )
+
+const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
+
+const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const seen: Array<string> = []
+    const fidelity: Array<string> = []
+    const unmatched: Array<string> = []
+    const ahead: Array<number> = []
+    const extraAhead: Array<number> = []
+    const api = yield* MijnAfvalhulp
+    // Drawn one by one, so a short sample says why: a PDOK draw that failed (by reason) or came back empty.
+    const draws = yield* Effect.forEach(Arr.makeBy(samples, () => area), (a) =>
+      LiveSample.randomAddress(a).pipe(
+        Effect.map(Option.match({ onNone: () => "empty", onSome: (x): LiveSample.Sampled | string => x })),
+        Effect.catch((e) => Effect.succeed(`failed:${e.reason}`))
+      ))
+    const sampled = Arr.filter(draws, (d): d is LiveSample.Sampled => typeof d !== "string")
+    const drawsMissed = Arr.filter(draws, (d): d is string => typeof d === "string")
+    // One at a time: the site sees about one request a second.
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, api)))
+    return {
+      asked: samples,
+      drawsMissed: Arr.map(Arr.dedupe(drawsMissed), (d) => `${d}:${Arr.filter(drawsMissed, (x) => x === d).length}`),
+      tried: outcomes.length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      nextYear: count(outcomes, "nextYear"),
+      thisYearOnly: count(outcomes, "thisYearOnly"),
+      noSchedule: count(outcomes, "noSchedule"),
+      elsewhere: count(outcomes, "elsewhere"),
+      missedPlain: count(outcomes, "missedPlain"),
+      missedSuffix: count(outcomes, "missedSuffix"),
+      notListedPlain: count(outcomes, "notListedPlain"),
+      notListedSuffix: count(outcomes, "notListedSuffix"),
+      plainTried: Arr.filter(sampled, (x) => !x.hasSuffix).length,
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(seen),
+      unmatchedNames: Arr.dedupe(unmatched),
+      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+      // Days in the file past its last full year, not compared; and days Kliko shows there (must be 0).
+      fileDaysAhead: Arr.reduce(ahead, 0, (a, b) => a + b),
+      shownAhead: Arr.reduce(extraAhead, 0, (a, b) => a + b)
+    }
+  })
+
+const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (municipality) => ({ entry, municipality })))
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
+  it.live.each(served)("Afvalhulp: $municipality.name", ({ entry, municipality }) =>
+    Effect.gen(function*() {
+      const tally = yield* sample(entry, { code: municipality.code }, yield* LiveSample.samplesWanted)
+      LiveSample.report({ entry: entry.id, code: municipality.code, ...tally })
+      assert.isFalse(outage(tally), "Afvalhulp refuses at most half of the sampled plain addresses (more is an outage)")
+      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days, under the names, of Afvalhulp's calendar file")
+      assert.strictEqual(tally.shownAhead, 0, "Kliko shows no day past the last year published to December")
+      assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+      assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every product Afvalhulp lists is mapped or known")
+    }).pipe(Effect.provide(stackFor(entry))), 900_000)
+})
+
+/**
+ * Units only: Afvalhulp's address list is not the national one, so a unit can
+ * be unknown to it while its bare number is listed. Such a unit is "not listed"
+ * (counted as `notListedSuffix`), never the bare number's days; every unit it does
+ * find must show exactly its own calendar file's days.
+ */
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
+  it.live.each(served)("Afvalhulp: $municipality.name, units", ({ entry, municipality }) =>
+    Effect.gen(function*() {
+      const area = { code: municipality.code, filter: "(huisletter:* OR huisnummertoevoeging:*)" }
+      const tally = yield* sample(entry, area, yield* LiveSample.samplesWanted)
+      LiveSample.report({ entry: entry.id, stratum: "units", code: municipality.code, ...tally })
+      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+      assert.deepStrictEqual(tally.differentDays, [], "every unit found shows exactly its own calendar file's days")
+      assert.strictEqual(tally.shownAhead, 0, "Kliko shows no day past the last year published to December")
+      assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")
+      assert.strictEqual(tally.thisYearOnly, 0, "no unit has pickups this year but none next year")
+    }).pipe(Effect.provide(stackFor(entry))), 900_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Afvalhulp's own answers", () => {
+  const collector = Effect.map(Effect.service(MijnAfvalhulp), (api) => toCollector(Registry.entries[0], api))
+
+  it.live("a postcode Afvalhulp does not serve is not found", () =>
+    Effect.gen(function*() {
+      // 0000ZZ cannot exist: Dutch postcodes start at 1000.
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
+      const api = yield* MijnAfvalhulp
+      assert.strictEqual((yield* Effect.flip(api.findAddresses(query)))._tag, "PostcodeNotServed")
+      assert.strictEqual((yield* Effect.flip((yield* collector).findAddresses(query)))._tag, "AddressNotFound")
+    }).pipe(Effect.provide(sdk)), 60_000)
+
+  it.live("a unit that does not exist is not found, never the bare number or not listed", () =>
+    Effect.gen(function*() {
+      const sampled = yield* LiveSample.someAddress({ code: "0715" }) // Terneuzen
+      // No real address has the addition ZZ9: Afvalhulp must not answer for it.
+      const query = yield* Effect.orDie(
+        Address.toQuery({ postCode: sampled.input.postCode, houseNumber: sampled.input.houseNumber, addition: "ZZ9" })
+      )
+      const outcome = yield* (yield* collector).findAddresses(query).pipe(
+        Effect.map(() => "found"),
+        Effect.catch((e) => Effect.succeed(e._tag))
+      )
+      assert.strictEqual(outcome, "AddressNotFound")
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+})

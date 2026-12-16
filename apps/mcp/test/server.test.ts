@@ -794,6 +794,63 @@ describe("MCP server", () => {
       assert.isTrue((yield* lookup({ house_number: 4, house_letter: "A" })).isError)
     }).pipe(Effect.scoped))
 
+  it.effect("answers for a Terneuzen home on Afvalhulp, credits Afvalhulp and the municipality, and puts the grey bin with PMD out tonight", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-07T18:00:00Z") // Thursday 19:00 in Terneuzen; the grey bin (PMD+) goes Friday
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0018ZZ", house_number: 1 }
+      const found = ((yield* call(client, "lookup_address", address)).structuredContent as {
+        address: { collector: string; source?: string; street: string; city: string }
+      }).address
+      assert.deepStrictEqual([found.collector, found.street, found.city], ["Gemeente Terneuzen", "Teststraat", "Testdorp"])
+      assert.include(found.source ?? "", "Afvalhulp")
+      assert.include(found.source ?? "", "OMS")
+      assert.include(found.source ?? "", "Gemeente Terneuzen")
+      const bins = (yield* call(client, "get_bins_to_put_out", address)).structuredContent as {
+        put_out_tonight: Array<{ type: string; put_out?: string }>
+      }
+      assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREY_PACKAGES"])
+      // Terneuzen publishes no put-out rule: none is quoted, and Kliko says so.
+      assert.include(bins.put_out_tonight[0]?.put_out ?? "", "The collector states no time")
+      // Afvalhulp lists 2027 through December, and nothing after it: the calendar is known that far, no further.
+      const calendar = (yield* call(client, "get_pickup_calendar", { ...address, months: 12 })).structuredContent as {
+        calendar_known_until: string | null
+      }
+      assert.isTrue((calendar.calendar_known_until ?? "").startsWith("2027-12"))
+    }).pipe(Effect.scoped))
+
+  it.effect("an Afvalhulp unit is found only when Afvalhulp names that unit, never its bare number, through the cache", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const lookup = (input: Record<string, unknown>) => call(client, "lookup_address", { postcode: "0018ZZ", ...input })
+      const unit = (yield* lookup({ house_number: 2, house_letter: "A" })).structuredContent as { address: { formatted: string } }
+      assert.include(unit.address.formatted, "2A")
+      // Afvalhulp does not list 2 itself.
+      assert.isTrue((yield* lookup({ house_number: 2 })).isError)
+      // Afvalhulp accepts 3A but names 3: not found, before and after asking for 3.
+      assert.isTrue((yield* lookup({ house_number: 3, house_letter: "A" })).isError)
+      assert.isNotTrue((yield* lookup({ house_number: 3 })).isError)
+      assert.isTrue((yield* lookup({ house_number: 3, house_letter: "A" })).isError)
+    }).pipe(Effect.scoped))
+
+  it.effect("a real Terneuzen home Afvalhulp does not list is told so, never not found; a listed one carries Afvalhulp's note", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-03T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const unlisted = yield* call(client, "get_next_pickup", { postcode: "0018ZZ", house_number: 4 })
+      assert.isTrue(unlisted.isError)
+      assert.include(text(unlisted), "0018ZZ 4 is an address in Terneuzen, but Gemeente Terneuzen's calendar does not list it.")
+      assert.include(text(unlisted), "Look the address up at mijn.afvalhulp.nl")
+      assert.notInclude(text(unlisted), "No address found")
+      // Not in the register either: not found.
+      assert.include(text(yield* call(client, "lookup_address", { postcode: "0018ZZ", house_number: 9 })), "No address found for 0018ZZ 9")
+      const listed = (yield* call(client, "get_next_pickup", { postcode: "0018ZZ", house_number: 1 })).structuredContent as {
+        partial_calendar?: string
+      }
+      assert.include(listed.partial_calendar ?? "", "Afvalhulp's address list is not the national one")
+    }).pipe(Effect.scoped))
+
   it.effect("quotes Land van Cuijk's put-out rule for its blue bag, and says Kliko leaves Maashorst out", () =>
     Effect.gen(function*() {
       yield* at("2027-01-04T18:00:00Z") // Monday 19:00; the blue bag goes Tuesday

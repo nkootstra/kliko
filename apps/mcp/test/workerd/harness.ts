@@ -28,6 +28,7 @@ import { Address, type Collector, InFlight, Municipality, PlainDate, PostCode, S
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as Omrin from "@kliko/omrin"
+import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -179,7 +180,12 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
       `${all.length} collectors withdrawn, Utrecht not covered`
     ]
   ),
-  platform("Omrin", Omrin.collectors, Omrin.Omrin.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Omrin", Omrin.collectors, Omrin.Omrin.layer.pipe(Layer.provide(fetchLayer))),
+  platform(
+    "Afvalhulp",
+    MijnAfvalhulp.collectors,
+    MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  )
 ]
 
 const pdok: ReadonlyArray<Effect.Effect<Result>> = [
