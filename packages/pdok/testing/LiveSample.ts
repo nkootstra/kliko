@@ -14,6 +14,7 @@
 import { appendFileSync } from "node:fs"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -119,15 +120,21 @@ export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort"
 /** The most draws `randomAddresses` makes, per address asked for: a failed or empty draw is drawn again, within this. */
 export const DRAWS_PER_SAMPLE = 2
 
+/** How long `randomAddresses` waits after a failed draw before the next one (an empty draw is drawn again at once). */
+export const FAILED_DRAW_PAUSE: Duration.Duration = Duration.seconds(1)
+
 interface Drawing {
   readonly got: ReadonlyArray<Sampled>
   readonly failed: number
   readonly empty: number
+  /** Whether the last draw failed: the next one waits `FAILED_DRAW_PAUSE`. */
+  readonly lastFailed: boolean
 }
 
 /**
  * `samples` addresses in the area, drawn one after another. A draw that fails or comes back empty is drawn again,
- * up to `samples × DRAWS_PER_SAMPLE` draws in all; if that still leaves fewer than `samples`, it fails with
+ * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each one or two PDOK
+ * requests, so at most about `4 × samples` requests); if that still leaves fewer than `samples`, it fails with
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number) {
@@ -137,15 +144,17 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.succeed(so.got)
       : so.failed + so.empty + so.got.length >= most
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
-      : randomAddress(area).pipe(
+      // After a failed draw (a PDOK blip, a 429) the next one waits, so failures cannot spend the budget at once;
+      // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
+      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, randomAddress(area)).pipe(
         Effect.map(Option.match({
-          onNone: (): Drawing => ({ ...so, empty: so.empty + 1 }),
-          onSome: (sampled): Drawing => ({ ...so, got: [...so.got, sampled] })
+          onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
+          onSome: (sampled): Drawing => ({ ...so, got: [...so.got, sampled], lastFailed: false })
         })),
-        Effect.orElseSucceed((): Drawing => ({ ...so, failed: so.failed + 1 })),
+        Effect.orElseSucceed((): Drawing => ({ ...so, failed: so.failed + 1, lastFailed: true })),
         Effect.flatMap(draw)
       )
-  return yield* draw({ got: [], failed: 0, empty: 0 })
+  return yield* draw({ got: [], failed: 0, empty: 0, lastFailed: false })
 })
 
 /** One address in the area, drawn again up to three times when a draw fails or comes back empty. */

@@ -11,7 +11,9 @@ import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
+import * as Duration from "effect/Duration"
 import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Logger from "effect/Logger"
@@ -19,6 +21,7 @@ import * as Option from "effect/Option"
 import * as Random from "effect/Random"
 import * as Ref from "effect/Ref"
 import * as References from "effect/References"
+import { TestClock } from "effect/testing"
 import { LiveSample } from "../testing/index.ts"
 
 type Doc = Record<string, unknown>
@@ -143,6 +146,9 @@ describe("LiveSample.randomAddresses", () => {
     }
   }
 
+  /** Lets the fake's responses (real promises) settle while the TestClock stands still. */
+  const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 10)))
+
   const shortOf = <A>(exit: Exit.Exit<A, LiveSample.SampleShort | LiveSample.SampleFailed>) =>
     Exit.isFailure(exit)
       ? Option.map(Cause.findErrorOption(exit.cause), (e) =>
@@ -176,18 +182,33 @@ describe("LiveSample.randomAddresses", () => {
       assert.strictEqual((yield* seen).length, 12, "never more than six draws")
     }))
 
-  it.effect("counts failed draws apart, and fails when PDOK fails every one", () =>
+  it.effect("counts failed draws apart, waiting FAILED_DRAW_PAUSE before each draw after one, and fails when PDOK fails every one", () =>
     Effect.gen(function*() {
       const failing = yield* pdok(100, () => plain, 500)
-      const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(
+      const asked = Effect.map(failing.seen, (all) => all.length)
+      const fiber = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(
         Effect.provideService(HttpClient.HttpClient, failing.client),
-        Effect.exit
+        Effect.exit,
+        Effect.forkChild
       )
+      yield* settle
+      assert.strictEqual(yield* asked, 1, "the first draw at once")
+      yield* TestClock.adjust(Duration.millis(999))
+      yield* settle
+      assert.strictEqual(yield* asked, 1, "no second draw before the pause ends")
+      yield* TestClock.adjust(Duration.millis(1))
+      yield* settle
+      assert.strictEqual(yield* asked, 2, "the second draw once it ends")
+      // Six draws, five pauses between them, and none after the last.
+      yield* Effect.forEach(Arr.range(1, 4), () => Effect.andThen(TestClock.adjust(LiveSample.FAILED_DRAW_PAUSE), settle))
+      const exit = yield* Fiber.join(fiber)
       assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 3, got: 0, failed: 6, empty: 0 }))
-      assert.strictEqual((yield* failing.seen).length, 6, "six draws, each stopped at its first request")
+      assert.strictEqual(yield* asked, 6, "six draws, each stopped at its first request")
     }))
 
-  it.effect("fails on an area with no addresses at all", () =>
+
+  // Run straight under the TestClock: a pause after an empty draw would hang it.
+  it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw", () =>
     Effect.gen(function*() {
       const { client } = yield* pdok(0, () => plain)
       const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
