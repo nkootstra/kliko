@@ -6,11 +6,14 @@
  * bins), and an empty calendar never "no pickups".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Municipality, PickupType, PlainDate } from "@kliko/core"
+import { Address, Calendar, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as DateTime from "effect/DateTime"
 import * as Exit from "effect/Exit"
-import { Burgerportaal, Registry, Testing, toCollector } from "../src/index.ts"
+import * as Layer from "effect/Layer"
+import * as TestClock from "effect/testing/TestClock"
+import { Burgerportaal, collectorsOf, Registry, Testing, toCollector } from "../src/index.ts"
 
 const RMN = Registry.entries.find((e) => e.id === "rmn")
 const rmn = (): Registry.Entry => {
@@ -65,7 +68,13 @@ describe("RMN's registry entry", () => {
 
   it("maps only the bins RMN describes, states no put-out time, and never calls an empty calendar 'no pickups'", () => {
     const entry = rmn()
-    assert.deepStrictEqual(entry.codes, { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" })
+    assert.deepStrictEqual(entry.codes, {
+      REST: "GREY",
+      GFT: "GREEN",
+      PAPIER: "PAPER",
+      PMD: "PACKAGES",
+      "Grof Groen": { unverified: "Kerstboom" }
+    })
     assert.deepStrictEqual(entry.putOut, {})
     assert.strictEqual(entry.emptyCalendar, "Unproven")
   })
@@ -77,8 +86,9 @@ describe("RMN's collector", () => {
       const c = yield* collector
       const [home] = yield* c.findAddresses(yield* query({ postCode: "0070ZZ", houseNumber: 1 }))
       const got = yield* c.schedules({ addressId: home.id, ...range("2027-03-01", "2027-03-31") })
-      assert.deepStrictEqual(Arr.sort(Arr.map(got, (s) => PickupType.key(s.type)), (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)), ["GREEN", "GREY", "Grof Groen", "PACKAGES", "PAPER"])
-      const other = got.find((s) => PickupType.key(s.type) === "Grof Groen")?.type ?? PickupType.Grey
+      assert.deepStrictEqual(Arr.sort(Arr.map(got, (s) => PickupType.key(s.type)), (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)), ["GREEN", "GREY", "Kerstboom", "PACKAGES", "PAPER"])
+      // RMN's `Grof Groen` is shown under RMN's own label, "check with your collector": never a bin to put out.
+      const other = got.find((s) => PickupType.key(s.type) === "Kerstboom")?.type ?? PickupType.Grey
       assert.isTrue(PickupType.isUnverified(other))
       assert.isFalse(PickupType.isKerbside(other))
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined), "RMN states no put-out time")
@@ -104,4 +114,40 @@ describe("RMN's collector", () => {
       const result = yield* failure((yield* collector).findAddresses(yield* query({ postCode: "0073ZZ", houseNumber: 1 })))
       assert.include(result, "a municipality this collector does not serve")
     }).pipe(Effect.provide(layer)))
+})
+
+describe("Houten through the Calendar, as RMN's entry answers once BurgerPortaal is unpaused", () => {
+  // BurgerPortaal already lists December days for this home; RMN starts on 1 January.
+  const houten: Testing.FakeBurgerportaal = {
+    [rmn().organisationId]: [{ postCode: "0071ZZ", houseNumber: 1, addition: "", municipalityId: "0321", pickups }]
+  }
+  const stack = Layer.unwrap(Effect.map(
+    CoreTesting.makeLocator({ "0071ZZ": [Municipality.make("0321", "Houten")] }),
+    (locator) =>
+      Calendar.layer(collectorsOf([rmn()])).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Layer.succeed(Locator.Locator, locator)),
+        Layer.provide(Burgerportaal.layerTest(houten))
+      )
+  ))
+  const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+  const dates = Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const located = yield* calendar.resolve({ postCode: "0071ZZ", houseNumber: 1 })
+    const listed = yield* calendar.pickups(located, range("2026-12-28", "2027-01-14"))
+    return { collector: located.collector.name, dates: Arr.dedupe(Arr.map(listed, (p) => p.date)) }
+  })
+
+  it.effect("shows RMN's days from 1 January only, before midnight and after", () =>
+    Effect.gen(function*() {
+      // 23:59 on 31 December in Amsterdam, then a second after midnight.
+      yield* at("2026-12-31T22:59:00Z")
+      const before = yield* dates
+      yield* at("2026-12-31T23:00:01Z")
+      const after = yield* dates
+      // BurgerPortaal's 28 December GFT day is never shown; RMN's January days are, the same on both sides of midnight.
+      assert.deepStrictEqual(before.dates, ["2027-01-04", "2027-01-07", "2027-01-11", "2027-01-14"])
+      assert.deepStrictEqual(after.dates, before.dates)
+      assert.isTrue(Arr.some(houten[rmn().organisationId]?.[0]?.pickups ?? [], (p) => p.date === "2026-12-28"), "the fake lists a December day")
+    }).pipe(Effect.provide(stack)))
 })

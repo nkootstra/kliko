@@ -50,6 +50,11 @@ export interface Entry {
   }> | undefined
   /** Served municipalities whose calendar lists some addresses only: shown with who it lists (`listed`). */
   readonly unlisted?: ReadonlyArray<{ readonly municipality: Municipality; readonly listed: string }> | undefined
+  /**
+   * The platform is switched off in code (the owner's pause): its served municipalities are listed apart as
+   * "paused (not served)", never counted or shown as served, and its verification date is not counted either.
+   */
+  readonly paused?: { readonly since: string; readonly reason: string } | undefined
 }
 
 /** A municipality announced to move to a collector. */
@@ -114,16 +119,19 @@ const untilOf = (row: Row): string => {
 export const servedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
   Arr.sort(Arr.flatMap(entries, (entry) => Arr.map(entry.served, (municipality) => ({ municipality, entry }))), byName)
 
-/** The distinct municipalities served. */
+/** The distinct municipalities served: a paused platform's are not. */
 export const municipalityCount = (entries: ReadonlyArray<Entry>): number =>
-  Arr.dedupe(Arr.map(servedRows(entries), (row) => row.municipality.code)).length
+  Arr.dedupe(Arr.map(servedRows(Arr.filter(entries, (entry) => entry.paused === undefined)), (row) => row.municipality.code)).length
 
 /** The section between {@link START} and {@link END}, markers included. */
-export const markdown = (entries: ReadonlyArray<Entry>): string => {
+export const markdown = (all: ReadonlyArray<Entry>): string => {
+  const entries = Arr.filter(all, (entry) => entry.paused === undefined)
+  const pausedRows = servedRows(Arr.filter(all, (entry) => entry.paused !== undefined))
   const served = servedRows(entries)
   const servedCodes = Arr.map(served, (row) => row.municipality.code)
+  // A paused platform's left-out municipalities are left out all the same.
   const excluded = Arr.sort(
-    Arr.flatMap(entries, (entry) =>
+    Arr.flatMap(all, (entry) =>
       Arr.map(
         Arr.filter(entry.excluded, (e) => !Arr.contains(servedCodes, e.municipality.code)),
         (e) => ({ municipality: e.municipality, entry, reason: e.reason })
@@ -158,6 +166,18 @@ export const markdown = (entries: ReadonlyArray<Entry>): string => {
     "| Municipality | Collector | Why |",
     "| --- | --- | --- |",
     ...Arr.map(excluded, (row) => `| ${row.municipality.name} | ${link(row.entry)} | ${row.reason} |`),
+    ...(Arr.isReadonlyArrayNonEmpty(pausedRows)
+      ? [
+        "",
+        "Paused (not served): proven against the collector's calendar, but switched off in Kliko for now, so answered as not covered:",
+        "",
+        "| Municipality | Collector | Platform | Why |",
+        "| --- | --- | --- | --- |",
+        ...Arr.map(pausedRows, (row) =>
+          `| ${row.municipality.name} | ${link(row.entry)}${untilOf(row)} | ${row.entry.platform} | ` +
+          `paused since ${row.entry.paused?.since ?? ""}: ${row.entry.paused?.reason ?? ""} |`)
+      ]
+      : []),
     ...(Arr.isReadonlyArrayNonEmpty(upcoming)
       ? [
         "",

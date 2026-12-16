@@ -10,7 +10,16 @@ import { Address, Collector, Municipality, PickupType, PlainDate } from "@kliko/
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import { Burgerportaal, collectors, collectorsOf, NOT_CONFIGURED, Registry, Testing, toCollector } from "../src/index.ts"
+import {
+  Burgerportaal,
+  collectors,
+  collectorsOf,
+  collectorsUnless,
+  NOT_CONFIGURED,
+  Registry,
+  Testing,
+  toCollector
+} from "../src/index.ts"
 import { scripted, testEntry } from "./helpers.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -185,9 +194,23 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("are one per organisation, each with a source line, none but RMN serving a municipality until its live test proves it", () =>
+  it.effect("while BurgerPortaal is paused, are none at all, with an API key set, and nothing is asked", () =>
     Effect.gen(function*() {
-      const list = yield* collectors
+      const { layer, seen } = yield* scripted()
+      yield* Effect.gen(function*() {
+        assert.isTrue((yield* Burgerportaal).configured, "the key is set")
+        assert.isNotNull(Registry.paused, "the owner's pause is in the registry")
+        assert.deepStrictEqual(yield* collectors, [])
+        // The same for any pause: a serving entry yields nothing either.
+        const pause = { since: PlainDate.PlainDate.make("2026-12-16"), reason: "paused" }
+        assert.deepStrictEqual(yield* collectorsUnless(pause, Registry.entries), [])
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(yield* seen, [])
+    }))
+
+  it.effect("once unpaused, are one per organisation, each with a source line, none but RMN serving a municipality until its live test proves it", () =>
+    Effect.gen(function*() {
+      const list = yield* collectorsUnless(null, Registry.entries)
       assert.deepStrictEqual(Arr.map(list, (c) => c.id), [
         "bar-afvalbeheer",
         "gemeente-assen",
@@ -219,9 +242,13 @@ describe("collectors", () => {
         const served = yield* collectorsOf([entry])
         assert.deepStrictEqual(Arr.map(served, (c) => c.coverage.served), [[]])
         assert.deepStrictEqual(Arr.flatMap(served, (c) => Arr.map(c.coverage.excluded, (x) => [x.municipality.code, x.reason])), [["0344", NOT_CONFIGURED]])
-        // And `collectors` withdraws every one.
-        const list = yield* collectors
+        // And, once unpaused, the registry's collectors withdraw every one: RMN's municipalities are not covered.
+        const list = yield* collectorsUnless(null, Registry.entries)
         assert.isTrue(Arr.every(list, (c) => c.coverage.served.length === 0))
+        assert.deepStrictEqual(
+          Arr.flatMap(list, (c) => c.id === "rmn" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
+          Arr.map(["0308", "0312", "0353", "0356", "0342", "0355", "0321"], (code) => `${code}:${NOT_CONFIGURED}`)
+        )
       }).pipe(Effect.provide(layer))
       assert.deepStrictEqual(yield* seen, [])
     }))

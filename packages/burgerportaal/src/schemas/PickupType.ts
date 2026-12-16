@@ -6,8 +6,10 @@
  * `VERIFICATION.md`).
  *
  * A code an entry's table does not list is `Unknown` under the code itself:
- * shown as "check with your collector", never as a bin to put out. `SKIP`
- * marks a code that is not a collection at the address and is left out.
+ * shown as "check with your collector", never as a bin to put out. A code the
+ * collector names but does not describe can carry its own label
+ * (`{ unverified: "…" }`): still "check with your collector", under that label.
+ * `SKIP` marks a code that is not a collection at the address and is left out.
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
@@ -15,10 +17,14 @@ import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 
-/** What a code is: a known type, a kerbside collection under the collector's name, or no collection at the address. */
+/**
+ * What a code is: a known type, a kerbside collection under the collector's name, an unverified collection
+ * under the collector's own label, or no collection at the address.
+ */
 export const Rule = Schema.Union([
   PickupType.KnownPickupTypeKey,
   Schema.Struct({ kerbside: Schema.NonEmptyString }),
+  Schema.Struct({ unverified: Schema.NonEmptyString }),
   Schema.Literal("SKIP")
 ])
 export type Rule = typeof Rule.Type
@@ -32,7 +38,9 @@ export const fromCode = (rules: Readonly<Record<string, Rule>>, code: string): O
         ? Option.none()
         : typeof rule === "string"
         ? Option.some(PickupType.fromKey(rule))
-        : Option.some(PickupType.otherKerbside(rule.kerbside))
+        : "kerbside" in rule
+        ? Option.some(PickupType.otherKerbside(rule.kerbside))
+        : Option.some(PickupType.PickupType.cases.Unknown.make({ text: rule.unverified }))
   })
 
 /** Schedules in `PickupType.Order`: known types in a fixed order, then the others by name. */

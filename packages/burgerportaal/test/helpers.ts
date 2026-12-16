@@ -115,6 +115,7 @@ export const testEntry = (overrides: Partial<Registry.Entry> = {}): Registry.Ent
   return {
     ...base,
     served: [Municipality.make("0344", "Utrecht")],
+    excluded: [],
     codes: { GFT: "GREEN", PAPIER: "PAPER", KERST: "TREE", KCA: "MOBILE_DROP_OFF" },
     ...overrides
   }
