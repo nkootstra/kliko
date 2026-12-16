@@ -20,7 +20,11 @@
  *   Any range inside the window is answered from it; a range outside it goes
  *   to the collector.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
- *   that refetch fails transiently, the entry is served until `staleFor`.
+ *   that refetch fails transiently, the entry is served until `staleFor`. During
+ *   such an outage a stored window may fall short of a question's far end by up
+ *   to `ceil((fresh + staleFor) / 1 day)` days (8): over New Year, `knownUntil`
+ *   asks a day past a window fetched in late December. It is served for what it
+ *   covers, not refused.
  * - Nothing readable is stored: keys are HMACs and values are encrypted
  *   (see `SealedStore.ts`), so the store never holds a postcode or address.
  * - The cache never fails a request: store errors and undecodable entries
@@ -117,6 +121,8 @@ interface ScheduleWindow {
   readonly from: PlainDate.PlainDate
   readonly to: PlainDate.PlainDate
   readonly schedules: ReadonlyArray<PickupSchedule>
+  /** Served stale during an outage. Held in memory for one request, never stored. */
+  readonly stale?: boolean
 }
 
 /** The schedule windows one request has read, by cache key, each settled once. */
@@ -274,6 +280,9 @@ export const make = Effect.fn("ResponseCache.make")(function*(
    * about that window gets the same failure (an outage, say), and the store
    * and the collector are not asked again until the next request.
    *
+   * A stale window is held for questions it falls short of by up to the days
+   * a window can be stale, so an outage asks the collector once per request.
+   *
    * A held window that does not cover the query (an older stored entry, near
    * the end of its range) is replaced by the one `load` returns, which covers
    * the whole current window; if that load fails, the held window stays for
@@ -357,11 +366,18 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       }
 
       const key = `${collector.id}:schedule:${query.addressId}`
+      // In an outage a stored window may fall short of the far end by the days a window can be stale.
+      const staleDays = Math.ceil(Duration.toDays(Duration.sum(settings.scheduleFresh, settings.staleFor)))
       /** The window from the store if it covers the query and is fresh, else from the collector. */
       const load = Effect.gen(function*() {
+        const stored = yield* read(key, ScheduleJson)
         const covering = Option.filter(
-          yield* read(key, ScheduleJson),
+          stored,
           (entry) => entry.from <= query.from && entry.to >= query.to
+        )
+        const staleCovering = Option.filter(
+          stored,
+          (entry) => entry.from <= query.from && entry.to >= PlainDate.addDays(query.to, -staleDays)
         )
         const fresh = yield* Option.match(covering, {
           onNone: () => Effect.succeedNone,
@@ -377,7 +393,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           (fetch) =>
             orStale(
               fetch,
-              Option.map(covering, (entry) => ({ fetchedAt: entry.fetchedAt, value: entry })),
+              Option.map(staleCovering, (entry) => ({ fetchedAt: entry.fetchedAt, value: { ...entry, stale: true } })),
               settings.scheduleFresh,
               lookup
             )
@@ -385,7 +401,13 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       })
       const window = yield* Option.match(yield* CurrentRequest, {
         onNone: () => load,
-        onSome: (seen) => once(seen, key, load, (w) => w.from <= query.from && w.to >= query.to)
+        onSome: (seen) =>
+          once(
+            seen,
+            key,
+            load,
+            (w) => w.from <= query.from && w.to >= (w.stale === true ? PlainDate.addDays(query.to, -staleDays) : query.to)
+          )
       })
       return slice(window.schedules, query.from, query.to)
     })
