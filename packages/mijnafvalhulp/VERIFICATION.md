@@ -68,7 +68,7 @@ Afvalhulp's address list is not the national one: across runs 1 to 5, Afvalhulp 
 | --- | --- |
 | Share listed | About 94% of plain addresses (98 of 104) and 67% of units (28 of 42) in runs 1 to 6. |
 | How | Every miss (Afvalhulp's two refusals, or another municipality on the page) is checked against PDOK's address register by postcode alone (`Collector.confirmUnlisted` in `@kliko/core`). The exact unit, number, letter and addition, placed in Terneuzen by PDOK, is `NotListed`; one PDOK lacks or places elsewhere stays "not found"; a PDOK outage is unavailable. A listed address never asks PDOK. |
-| Decision | The plan (NotListed for a real address Afvalhulp refuses, "not found" for one PDOK lacks, and the outage alarm) was approved by the team lead in wave 3, after `NotListed` was added for Rotterdam. The owner has not confirmed it for Terneuzen in their own words: ask them before this PR leaves draft. |
+| Decision | **The owner's decision, 16 December 2026:** NotListed for a real address Afvalhulp refuses, "not found" for one PDOK lacks. In their own words: "I think this is the right call." The outage alarm's threshold (below) is the team lead's call, made in wave 3. |
 
 **Outages look like refusals.** On the evening of 14 December 2026 Afvalhulp refused every address, in its ordinary "We kunnen dit adres niet vinden" words: two preview smokes and 10 local lookups were all refused, 4 direct form checks too, with the form unchanged; on 15 December 4 of 5 were accepted again. One refusal cannot be told from the next, so with `NotListed` every real Terneuzen address would have been told it is not listed that evening. Two things bound that:
 
