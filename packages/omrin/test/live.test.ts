@@ -381,7 +381,7 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     )
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
-    // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (proposed, pending the owner's decision).
+    // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
     if (!pdf.known) return (sampled.hasSuffix ? "oracleUnavailable" : "pdfRefusesFound") satisfies Outcome
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
@@ -411,7 +411,7 @@ const PACE = "5 seconds"
 /** At most this many draws per home wanted: an area that cannot be compared fails instead of drawing forever. */
 const MAX_DRAWS_PER_HOME = 3
 
-/** The most drawn units whose PDF Omrin refuses, as a share of the drawn units (proposed, pending the owner's decision). */
+/** The most drawn units whose PDF Omrin refuses, as a share of the drawn units (the owner's decision, 16 December 2026). */
 const MAX_UNAVAILABLE_SHARE = 1 / 5
 
 /**
