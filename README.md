@@ -717,6 +717,17 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The API's JSON, read strictly (each day checked against itself)
 │   ├── VERIFICATION.md            #   The owner's decision and its conditions, how the ids were checked
 │   └── README.md                  #   SDK docs, how the live API behaves
+├── packages/omrin/                # @kliko/omrin: Effect SDK for Omrin's calendar form (no municipality served until proven)
+│   ├── src/Registry.ts            #   One collector: served and left-out municipalities
+│   ├── src/operations/session.ts  #   One session per lookup: the address lookup, the form and its tokens, the result page
+│   ├── src/schemas/Page.ts        #   The form's tokens and the result page, read strictly
+│   ├── VERIFICATION.md            #   Permission, terms and how each municipality was proven or left out
+│   └── README.md                  #   SDK docs, how the live site behaves
+├── packages/mijnafvalhulp/        # @kliko/mijnafvalhulp: Effect SDK for Afvalhulp's calendar site (Terneuzen)
+│   ├── src/operations/session.ts  #   One session per lookup: the address form, its token and redirect, the calendar page
+│   ├── src/schemas/Wire.ts        #   The calendar page's Livewire snapshot, read strictly
+│   ├── VERIFICATION.md            #   How Terneuzen was proven, and the owner's decisions (terms, NotListed, the 1 in 30)
+│   └── README.md                  #   SDK docs, how the live site behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
