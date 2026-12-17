@@ -14,7 +14,7 @@ Where Kliko's next municipalities come from, ranked by how many each step unlock
 | # | Cluster | Municipalities | What unlocks it | Effort | Status |
 | --- | --- | ---: | --- | --- | --- |
 | 1 | Omrin | 21 | The Omrin live test admitting them (SDK built; the owner's decision of 16 December covers reuse) | Admission runs only | In progress (wave 6 streams 1 and 2); Nunspeet still has to be added to the registry |
-| 2 | MijnAfvalwijzer | 20 | Each municipality publishing 2027 on MijnAfvalwijzer, then a `KLIKO_LIVE_CODES` survey and admission | Registry entries only | 4 in review (#151: Aa en Hunze, Stadskanaal, Zoetermeer; #174: Midden-Groningen). Oss announced 2027 for mid-December and Roermond for 28 December at the latest (#166); Sint-Michielsgestel moves to Afvalstoffendienst (Opzet) on 1 January. Out after admission runs: Tynaarlo (5 addresses not found, next year over 1 in 30) and Doetinchem (5 of 26 homes without 2027). No 2027 yet: Lopik, Oegstgeest, Lansingerland, Veendam; no announcement: Barneveld, Leiderdorp, Boxtel, Bladel, Beesel, Alphen-Chaam, Baarle-Nassau |
+| 2 | MijnAfvalwijzer | 20 | Each municipality publishing 2027 on MijnAfvalwijzer, then a `KLIKO_LIVE_CODES` survey and admission | Registry entries only | 5 in review (#151: Aa en Hunze, Stadskanaal, Zoetermeer; #174: Midden-Groningen; #175: Oss, 26 of 26 homes with 2027). Roermond announced 2027 for 28 December at the latest (#166). Sint-Michielsgestel moves to Afvalstoffendienst (Opzet) on 1 January; on 17 December 0 of 28 homes had 2027 on MijnAfvalwijzer and Afvalstoffendienst knew none of 30 addresses. Out after admission runs: Tynaarlo (5 addresses not found, next year over 1 in 30) and Doetinchem (5 of 26 homes without 2027). No 2027 yet: Lopik, Oegstgeest, Lansingerland, Veendam; no announcement: Barneveld, Leiderdorp, Boxtel, Bladel, Beesel, Alphen-Chaam, Baarle-Nassau |
 | 3 | BurgerPortaal | 11 | Admission runs: BAR (3), Breda with Moerdijk and Altena (3), Goirle with BAT (1); organisation ids for Leiden and Nijkerk from an official page; owner decisions for Groningen and Utrecht | Registry entries, two organisations to identify | BAR and Breda in progress (wave 6 stream 3) |
 | 4 | ACV (Ximmio tenant) | 8 | A readable source: Ximmio answers ACV's company code with 164 to Kliko's requests; ACV's own page loads a Ximmio module script | ACV's cooperation, or an owner decision on the module endpoint | Blocked; 2027 is published at ACV. No other route: every municipal page links only ACV's module and app (#168) |
 | 5 | GAD (Opzet) | 7 (6 from 2027) | Done | None | Served since #159; Wijdemeren goes after 1 January (#158) |
@@ -31,12 +31,12 @@ Where Kliko's next municipalities come from, ranked by how many each step unlock
 
 Ranked by what can be admitted soonest under rules that already exist: no new tolerance or exception. Each step names only what already exists in Kliko.
 
-1. **In review, 4** → 264: #151 (Aa en Hunze, Stadskanaal, Zoetermeer) and #174 (Midden-Groningen), each with 2027 for every sampled home.
-2. **1 January, net 0** → 264: Leusden joins (ROVA, #84, from its first day), Wijdemeren leaves (#158; its homes stay answered as Hilversum's).
-3. **Omrin, 21** → 285. Admissions in flight; reuse is the owner's decision of 16 December.
-4. **BurgerPortaal BAR, Breda (with Moerdijk and Altena) and Goirle, 7** → 292. BAR's empty calendars fall under the owner's decision already taken for RMN and Assen; Goirle is a municipality on BAT's portal (#163).
-5. **Announced 2027 on platforms Kliko reads, 3** → 295: Oss (MijnAfvalwijzer, due now), Sint-Michielsgestel (a dated start at Afvalstoffendienst's Opzet host, if its survey there passes) and Roermond (MijnAfvalwijzer, by 28 December).
-6. **Publication waits, 6** → 301: Edam-Volendam (iCalendar, 1 January), Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Nissewaard (Reinis), Veere and Zundert (Opzet). The nightly check fails with "due" for most of them; Kliko needs five of the six.
+1. **In review, 5** → 265: #151 (Aa en Hunze, Stadskanaal, Zoetermeer), #174 (Midden-Groningen) and #175 (Oss), each with 2027 for every sampled home.
+2. **1 January, net 0** → 265: Leusden joins (ROVA, #84, from its first day), Wijdemeren leaves (#158; its homes stay answered as Hilversum's).
+3. **Omrin, 21** → 286. Admissions in flight; reuse is the owner's decision of 16 December.
+4. **BurgerPortaal BAR, Breda (with Moerdijk and Altena) and Goirle, 7** → 293. BAR's empty calendars fall under the owner's decision already taken for RMN and Assen; Goirle is a municipality on BAT's portal (#163).
+5. **Announced 2027 on platforms Kliko reads, 2** → 295: Roermond (MijnAfvalwijzer; recheck on 28 December) and Sint-Michielsgestel (recheck on 1 January at Afvalstoffendienst's Opzet host, then a dated start there; at MijnAfvalwijzer if the calendar stays there).
+6. **Publication waits, 6** → 301: Edam-Volendam (iCalendar, 1 January), Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Nissewaard (Reinis), Veere and Zundert (Opzet). The nightly check fails with "due" for most of them; five of the six reach 300.
 
 In reserve: the eleven other MijnAfvalwijzer municipalities as they publish, and Texel once its platform is known (personal calendar from 21 December). Not on the road: ACV (8) and Area (5), which have no route Kliko can read (#168); Tynaarlo and Doetinchem until a fresh run passes.
 
