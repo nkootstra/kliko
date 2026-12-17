@@ -51,6 +51,12 @@ describe("apiOnly: units only the data API knows, the owner's acceptance of 17 D
     const [rmn, bat] = perCollector(night)
     assert.isFalse(nightWithinBound(rmn ?? { collector: "rmn", tried: 0, apiOnly: 0 }), "2 of 10 is above 1 in 30")
     assert.isTrue(nightWithinBound(bat ?? { collector: "bat", tried: 0, apiOnly: 0 }))
+    // A collector's first run counts in full: its apiOnly is never dropped.
+    assert.deepStrictEqual(
+      perCollector([{ collector: "bat", tried: 2, apiOnly: 1 }, { collector: "rmn", tried: 6, apiOnly: 0 }, { collector: "bat", tried: 6, apiOnly: 1 }]),
+      [{ collector: "bat", tried: 8, apiOnly: 2 }, { collector: "rmn", tried: 6, apiOnly: 0 }]
+    )
+    assert.deepStrictEqual(perCollector([{ collector: "bat", tried: 2, apiOnly: 1 }]), [{ collector: "bat", tried: 2, apiOnly: 1 }])
     assert.isTrue(nightWithinBound({ collector: "rmn", tried: 10, apiOnly: 1 }), "a night under 30 homes may have one")
     assert.isTrue(nightWithinBound({ collector: "rmn", tried: 90, apiOnly: 3 }))
     assert.isFalse(nightWithinBound({ collector: "rmn", tried: 90, apiOnly: 4 }))
