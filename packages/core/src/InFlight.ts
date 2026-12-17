@@ -24,6 +24,10 @@
  *   settles): it drops the stale entry and fails with the caller's
  *   `expired` error, a transient outage, never loading again; so a waiter's
  *   worst case is the deadline, and its own stale entry can still answer.
+ * - Entries cannot pile up: each is dated when its load starts, and every
+ *   caller drops those older than `deadline` before it looks (a load whose
+ *   context died, under a key nobody asks again, would otherwise stay for the
+ *   isolate's life). A dropped load that settles later changes nothing.
  * - A failure reaches every caller; an interrupted load (no answer at all)
  *   makes each caller load on its own.
  *
@@ -37,6 +41,7 @@
  * Keys are used only to find the entry: never logged, never in a span.
  */
 import * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -87,14 +92,22 @@ export interface InFlight<A, E> {
   readonly size: Effect.Effect<number>
 }
 
+/** One load in flight: its outcome, once settled, and when it started (epoch milliseconds). */
+interface Entry<A, E> {
+  readonly settled: Deferred.Deferred<Exit.Exit<A, E>>
+  readonly since: number
+}
+
 /** In-flight loads of one kind (one value and error type). */
 export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlight<A, E>> =>
-  Effect.map(Ref.make<Record.ReadonlyRecord<string, Deferred.Deferred<Exit.Exit<A, E>>>>({}), (entries) => {
+  Effect.map(Ref.make<Record.ReadonlyRecord<string, Entry<A, E>>>({}), (entries) => {
     const settings = { ...defaults, ...options }
+    const deadline = Duration.toMillis(settings.deadline)
 
     /** Drops the entry for `key`, if it is still this one. */
     const release = (key: string, entry: Deferred.Deferred<Exit.Exit<A, E>>) =>
-      Ref.update(entries, (all) => Record.get(all, key).pipe(Option.filter((held) => held === entry), Option.isSome) ? Record.remove(all, key) : all)
+      Ref.update(entries, (all) =>
+        Record.get(all, key).pipe(Option.filter((held) => held.settled === entry), Option.isSome) ? Record.remove(all, key) : all)
 
     const own = (load: Effect.Effect<A, E>) => Effect.map(load, (value): Taken<A> => ({ value, shared: false }))
 
@@ -140,11 +153,14 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function*() {
           const mine = yield* Deferred.make<Exit.Exit<A, E>>()
-          const held = yield* Ref.modify(entries, (all) =>
-            Option.match(Record.get(all, key), {
-              onSome: (theirs) => [Option.some(theirs), all] as const,
-              onNone: () => [Option.none(), { ...all, [key]: mine }] as const
-            }))
+          const now = yield* Clock.currentTimeMillis
+          const held = yield* Ref.modify(entries, (every) => {
+            const all = Record.filter(every, (entry) => now - entry.since < deadline)
+            return Option.match(Record.get(all, key), {
+              onSome: (theirs) => [Option.some(theirs.settled), all] as const,
+              onNone: () => [Option.none(), { ...all, [key]: { settled: mine, since: now } }] as const
+            })
+          })
           if (Option.isSome(held)) return yield* restore(follow(key, held.value, load, options))
           yield* handOff(key, mine, load)
           return yield* restore(Effect.flatMap(Deferred.await(mine), (exit) => outcome(exit, load, () => true, false)))
