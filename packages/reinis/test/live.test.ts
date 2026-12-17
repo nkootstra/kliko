@@ -106,6 +106,9 @@ const readPage = (html: string) =>
     }
   })
 
+/** The last day both the page's window and the range Kliko was asked for cover (ISO days compare as strings). */
+export const overlapEnd = (pageTo: string, askedTo: string): string => pageTo < askedTo ? pageTo : askedTo
+
 /**
  * Where the oracle stops: the coming year's `publishedThrough`; without it (Reinis sends it only when
  * a range runs past it), the far year's; without that either, 31 December of today's year.
@@ -255,8 +258,9 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (asked._tag === "Failure") return yield* Effect.fail(asked.failure)
     const pickups = asked.success
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    // The page: every day it shows from today to the end of its window, and no other.
-    const pageEnd = site.page.to
+    // The page: every day it shows from today to the end of its window, and no other. Its window runs
+    // to the end of a month, past the 365 days Kliko was asked for: compare only the days both cover.
+    const pageEnd = overlapEnd(site.page.to, to)
     tallies.pageFidelity.push(CoreTesting.compareDays(
       Arr.filter(site.page.days, (d) => d.slice(0, 10) >= today && d.slice(0, 10) <= pageEnd),
       Arr.filter(shown, (d) => d.slice(0, 10) <= pageEnd)
@@ -402,6 +406,14 @@ describe("live oracle rules", () => {
 })
 
 const served = Arr.map(Registry.registry.served, (s) => ({ collector: Registry.registry.id, municipality: s.municipality }))
+
+describe("overlapEnd", () => {
+  it("stops the page comparison at the earlier of the page's last day and the range's", () => {
+    // 17 December 2026: Kliko asked through 2027-12-17, the page's window ran to 2027-12-31.
+    assert.strictEqual(overlapEnd("2027-12-31", "2027-12-17"), "2027-12-17")
+    assert.strictEqual(overlapEnd("2027-11-30", "2027-12-17"), "2027-11-30")
+  })
+})
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
