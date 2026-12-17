@@ -210,7 +210,8 @@ describe("collectors", () => {
       const ADMITTED: Record<string, { readonly served: ReadonlyArray<string>; readonly starts: ReadonlyArray<string> }> = {
         rmn: { served: ["0308", "0312", "0353", "0356", "0342", "0355", "0321"], starts: ["0321"] },
         "gemeente-assen": { served: ["0106"], starts: [] },
-        bat: { served: ["0855", "0824"], starts: ["0824"] }
+        bat: { served: ["0855", "0824"], starts: ["0824"] },
+        "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] }
       }
       for (const c of list) {
         const admitted = ADMITTED[c.id] ?? { served: [], starts: [] }
@@ -249,7 +250,7 @@ describe("collectors", () => {
         const served = yield* collectorsOf([entry])
         assert.deepStrictEqual(Arr.map(served, (c) => c.coverage.served), [[]])
         assert.deepStrictEqual(Arr.flatMap(served, (c) => Arr.map(c.coverage.excluded, (x) => [x.municipality.code, x.reason])), [["0344", NOT_CONFIGURED]])
-        // And the registry's collectors withdraw every one: RMN's, Assen's and BAT's municipalities are not covered.
+        // And the registry's collectors withdraw every one: RMN's, Assen's, BAT's and Breda's municipalities are not covered.
         const list = yield* collectors
         assert.isTrue(Arr.every(list, (c) => c.coverage.served.length === 0))
         assert.deepStrictEqual(
@@ -263,6 +264,10 @@ describe("collectors", () => {
         assert.deepStrictEqual(
           Arr.flatMap(list, (c) => c.id === "bat" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
           [`0855:${NOT_CONFIGURED}`, `0824:${NOT_CONFIGURED}`]
+        )
+        assert.deepStrictEqual(
+          Arr.flatMap(list, (c) => c.id === "gemeente-breda" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
+          Arr.map(["0758", "1959", "1709"], (code) => `${code}:${NOT_CONFIGURED}`)
         )
         assert.isTrue(Arr.every(list, (c) => (c.coverage.starts ?? []).length === 0), "no dated start survives the withdrawal")
       }).pipe(Effect.provide(layer))

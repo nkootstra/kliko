@@ -294,7 +294,18 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
   "gemeente-assen": [{ code: "1680", name: "Aa en Hunze" }, { code: "1731", name: "Midden-Drenthe" }, { code: "1730", name: "Tynaarlo" }],
   "gemeente-groningen": [{ code: "1969", name: "Westerkwartier" }, { code: "1730", name: "Tynaarlo" }],
   // Around Tilburg and Oisterwijk: Heusden and Vught (Afvalstoffendienst, on Opzet).
-  bat: [{ code: "0797", name: "Heusden" }, { code: "0865", name: "Vught" }]
+  bat: [{ code: "0797", name: "Heusden" }, { code: "0865", name: "Vught" }],
+  // Around Breda: Etten-Leur, Oosterhout (Afvalinfolijn), Gilze en Rijen and Alphen-Chaam.
+  "gemeente-breda": [
+    { code: "0777", name: "Etten-Leur" },
+    { code: "0826", name: "Oosterhout" },
+    { code: "0784", name: "Gilze en Rijen" },
+    { code: "1723", name: "Alphen-Chaam" },
+    // Around Altena and Moerdijk: Gorinchem, Drimmelen, Halderberge.
+    { code: "0512", name: "Gorinchem" },
+    { code: "1719", name: "Drimmelen" },
+    { code: "1655", name: "Halderberge" }
+  ]
 }
 /** Each serving organisation's neighbours, once per organisation however many municipalities it serves. */
 const neighbours = Arr.flatMap(

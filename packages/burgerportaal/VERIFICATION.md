@@ -50,7 +50,7 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 | BAR-Afvalbeheer (`bar-afvalbeheer`) | Barendrecht 0489, Albrandswaard 0613, Ridderkerk 0597 | `[]` | 0489 = PDOK's | 80 (77) | `MAAS` |
 | Gemeente Assen (`gemeente-assen`) | Assen 0106 | `[]` | 0106 | 56 (51) | `PAPIER`, `PMD` |
 | BAT (`bat`) | Tilburg 0855; Oisterwijk 0824 from 4 January 2027 | `[]` | 0855; 0824 | Tilburg: 56 (53); a Tilburg flat: 1 (1); Oisterwijk: 78 (78, January to December 2027 only) | `REST-GFTe`, `PAPIER-PMD`, `KERSTBO`; Oisterwijk `REST-O`, `GFT-O`, `PAPIER-O`, `PMD-O` |
-| Gemeente Breda (`gemeente-breda`) | Breda 0758 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
+| Gemeente Breda (`gemeente-breda`) | Breda 0758, Altena 1959, Moerdijk 1709 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
 | Gemeente Groningen (`gemeente-groningen`) | Groningen 0014 | `[]` | 0014 | a flat: 12 (12) | `KCA`, `KERSTBOMEN` |
 | RMN (`rmn`) | Baarn 0308, Bunnik 0312, IJsselstein 0353, Nieuwegein 0356, Soest 0342, Zeist 0355 | `[]` | 0356 | a home: 69 (66); a flat: none (204) | `REST`, `GFT`, `PAPIER`, `Grof Groen` |
 | Gemeente Utrecht (`gemeente-utrecht`) | Utrecht 0344 | `[]` | 0344 | 55 (52) | `GFT`, `KERST` |
@@ -373,3 +373,66 @@ It is not proven to be a fault in the oracle rather than in Kliko or BurgerPorta
 ### For the owner: flats with only Christmas-tree days
 
 In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, had only "Kerstbomen" days on the portal and in Kliko. These are flats whose residual waste, GFT, paper and PMD go to shared containers (Tilburg's Uitvoeringsbesluit 2026, art. 4 a, c and f). Kliko answers them with those days alone, shown as "check with your collector", and no note says the other streams go to shared containers. That is faithful to the portal. A note like Rotterdam's `partial_calendar` would say more, and is left to the owner.
+
+## Gemeente Breda (`gemeente-breda`): Breda 0758, Altena 1959, Moerdijk 1709
+
+**The admission run of 17 December 2026 passed.** Its share of empty calendars is with the owner (see "Empty calendars" below). An address with no pickup at all stays unavailable, never "no pickups".
+
+### Sources
+
+- **Who collects.** Breda's organisation lists homes in three municipalities. In a survey of 3 random homes per municipality on 17 December 2026, every Breda, Altena and Moerdijk home resolved at `gemeente-breda` with its own municipality's CBS code. Altena's Uitvoeringsbesluit 2026 (CVDR763103) names the Gemeente Breda as its collection service.
+- **The bins.**
+  - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging, tins and drink cartons together (g).
+  - Altena's Uitvoeringsbesluit 2026, art. 4: the same grey, green and blue-lid minicontainers.
+  - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
+- **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ, and the registry records a put-out rule per code, not per municipality, so none is shown.
+
+### Code table
+
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `REST` | Restafval | residual waste (`GREY`) | Breda art. 2 a; Altena art. 4 |
+| `GFT+E` | Groente, fruit, tuinafval en etensresten | GFT (`GREEN`) | Breda art. 2 b; Altena art. 4 |
+| `OPK` | Papier en karton | paper and cardboard (`PAPER`) | Breda art. 2 c; Altena art. 4 |
+| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g; Altena art. 4 |
+| `KERSTBOMEN` | Kerstbomen | "check with your collector", under the portal's name "Kerstbomen" | the portal's name only: no rule says the trees are collected at the door |
+| any other code | | "check with your collector" | no source names it |
+
+The portal's names come from the survey of 17 December 2026, which paired each dated code with one portal name. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. Dated codes seen in the admission run: the five above. None was unmapped.
+
+### The oracle at Breda's portal
+
+Breda's portal differs from the others in two ways, and the oracle handles both by reading every candidate and requiring that they agree, never by picking one (team-lead's decision, 17 December 2026):
+- Breda's and Moerdijk's groups list **two calendar templates with the same name** ("Afvalkalender", and "Gemeente Moerdijk Afvalkalender"). The oracle reads both. If their days differ it fails with "portal changed".
+- Breda's group can open its calendar at once, with **two result sets**. The oracle reads each one. If their days differ it fails with "portal changed".
+
+Both rules are tested offline in `test/oracle.test.ts`. Each was broken once (comparison skipped, first template only, any names taken as one, direct opening removed), and each break failed its test. In the admission run, no two readings disagreed.
+
+### Admission run
+
+17 December 2026, seed 985145528. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30`, on a local run only. All 22 tests passed.
+
+| Sample | Tried | Next year | Christmas trees only | Empty on both | Same days as the portal |
+| --- | --- | --- | --- | --- | --- |
+| Breda, random homes | 30 | 15 | 0 | 15 | 15 |
+| Breda, units with a letter | 10 | 4 | 0 | 6 | 4 |
+| Breda, units with an addition | 10 | 1 | 0 | 9 | 1 |
+| Breda, units with a letter and an addition | 10 | 0 | 0 | 10 | 0 |
+| Altena, random homes | 30 | 29 | 0 | 1 | 29 |
+| Altena, units with a letter | 10 | 7 | 0 | 3 | 7 |
+| Altena, units with an addition | 10 | 6 | 0 | 4 | 6 |
+| Altena, units with a letter and an addition | 10 | 1 | 0 | 9 | 1 |
+| Moerdijk, random homes | 30 | 27 | 3 | 0 | 30 |
+| Moerdijk, units with a letter | 10 | 5 | 4 | 0 | 9 |
+| Moerdijk, units with an addition | 10 | 3 | 6 | 0 | 10 |
+| Moerdijk, units with a letter and an addition | 10 | 1 | 9 | 0 | 10 |
+
+- No lookup failed. One Moerdijk lookup timed out once and succeeded on retry (flaky, counted).
+- No home had this year only, resolved at another collector, or was not found. No home was found by the portal but missed by Kliko. No home had days in Kliko but none on the portal, or the reverse.
+- No home's days or streams differed from the portal's, and no dated code was unmapped.
+- **Known to the data API only:** 1 Moerdijk unit with a letter. The portal lists no unit to choose for it, and its days are the same as its bare number's (84 days). That is 1 of 120 homes, within the owner's bound of 1 in 30 per collector per night.
+- Neighbours refused: Etten-Leur, Oosterhout, Gilze en Rijen, Alphen-Chaam, Gorinchem, Drimmelen and Halderberge, 4 of 4 each.
+
+### Empty calendars (for the owner)
+
+In this run 57 of 360 homes had no days in Kliko and none on the portal: Breda 40 of 60 (15 of 30 random homes), Altena 17 of 60 (1 of 30 random homes), Moerdijk 0. The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes are answered as unavailable, never "no pickups". Serving Breda with half its random homes answered as unavailable is the owner's decision, the same question as for RMN, Assen and BAR-Afvalbeheer.
