@@ -360,6 +360,8 @@ See [`packages/core/README.md`](../packages/core/README.md#adding-a-provider). I
 
 ## Follow-ups
 
+Which municipalities come next, and what blocks each, is in [COVERAGE-ROADMAP.md](COVERAGE-ROADMAP.md) (per municipality: [INVENTORY.md](INVENTORY.md)).
+
 Ranked, each its own PR:
 
 1. **Weesp's 4-weekly residual waste (Amsterdam).**
