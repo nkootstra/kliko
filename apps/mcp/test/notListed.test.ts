@@ -66,6 +66,7 @@ describe("MCP server, a calendar that lists some addresses only", () => {
       assert.include(text, "0000ZZ 3 is an address in Testgemeente, but Fake Collector's calendar does not list it.")
       assert.include(text, REASON)
       assert.notInclude(text, "No address found")
+      assert.include(text, "https://github.com/nkootstra/kliko/issues")
       const missing = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 9 })
       assert.include(JSON.stringify(missing.content), "No address found for 0000ZZ 9")
     }).pipe(Effect.scoped))

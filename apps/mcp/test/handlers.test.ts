@@ -4,7 +4,7 @@ import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, Hous
 import { Pdok } from "@kliko/pdok"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { collectorChange, gapFields, partialOf, toToolFailure } from "../src/Handlers.ts"
+import { collectorChange, gapFields, ISSUES_URL, partialOf, toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -13,6 +13,9 @@ const explainOn = toToolFailure([
   { id: "elsewhere", name: "Elsewhere Afval", coverage }
 ])
 const explain = (error: Parameters<typeof explainOn>[0]) => explainOn(error, TODAY)
+const askFor = (municipality: string) =>
+  ` To ask Kliko to answer for ${municipality}, the user can open an issue at ${ISSUES_URL} (issues are public: name ` +
+  "the municipality, never the address)."
 
 describe("toToolFailure", () => {
   it.effect("names the collector that is down, and says to try again", () =>
@@ -24,15 +27,32 @@ describe("toToolFailure", () => {
       })
     }))
 
-  it.effect("does not promise a retry helps when the failure is lasting", () =>
+  it.effect("a short outage says to try again, and sends no one to the issues page", () =>
     Effect.sync(() => {
-      const failure = explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: false, detail: "schedules: unreadable response" }))
+      const failures = [
+        explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: true, detail: "HTTP 503" })),
+        explain(new LocatorUnavailable({ locator: "PDOK", transient: true, detail: "HTTP 503" }))
+      ]
+      for (const failure of failures) {
+        assert.include(failure.hint ?? "", "Try again in a few minutes.")
+        assert.notInclude(JSON.stringify(failure), ISSUES_URL)
+      }
+    }))
+
+  it.effect("a lasting failure says Kliko cannot read the calendar, points to the collector and the issues page, never to retry", () =>
+    Effect.sync(() => {
+      // As BurgerPortaal answers a home with an empty calendar it cannot tell from shared containers.
+      const failure = explain(
+        new CollectorUnavailable({ collector: "Elsewhere Afval", transient: false, detail: "calendar: no days are listed for this address" })
+      )
       assert.deepStrictEqual(failure, {
-        error: "Elsewhere Afval's calendar could not be read: its service answered in a way Kliko does not understand.",
-        hint: "Point the user to the collector's own calendar; trying again will not help until Kliko is updated."
+        error: "Kliko cannot read Elsewhere Afval's calendar for this address.",
+        hint: "Trying again will not help; point the user to Elsewhere Afval's own calendar. Never say nothing is collected " +
+          `there. The user can report it at ${ISSUES_URL} (issues are public: name the municipality, never the address).`
       })
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
+      assert.include(register.hint ?? "", ISSUES_URL)
     }))
 
   it.effect("a partial calendar's register check over Kliko's limit is said as that limit", () =>
@@ -92,7 +112,7 @@ describe("toToolFailure", () => {
         reason: "paused",
         starts: { firstDay: PlainDate.PlainDate.make("2027-01-01"), previous: { collector: "Remondis", website: "https://gennep.afvalinfolijn.nl" } }
       }))
-      assert.strictEqual(pointed.hint, "Until then Remondis collects: point the user to its calendar at https://gennep.afvalinfolijn.nl.")
+      assert.strictEqual(pointed.hint, "Until then Remondis collects: point the user to its calendar at https://gennep.afvalinfolijn.nl." + askFor("Gennep"))
     }))
 
   it.effect("says only the calendar moves, never that the collector starts, when the previous names a calendar", () =>
@@ -103,16 +123,41 @@ describe("toToolFailure", () => {
       }
       const paused = explain(new NotCovered({ postCode: "0017ZZ", municipality: "Testdorp", collector: "Gemeente Test", reason: "paused", starts }))
       assert.strictEqual(paused.error, "Kliko does not answer for Testdorp: paused. Gemeente Test moves its calendar there on 2027-01-01.")
-      assert.strictEqual(paused.hint, "Until then the days are in Testdorp's 2026 calendar on Elders: point the user to https://example.nl.")
+      assert.strictEqual(paused.hint, "Until then the days are in Testdorp's 2026 calendar on Elders: point the user to https://example.nl." + askFor("Testdorp"))
       const down = explain(new NotCovered({ postCode: "0017ZZ", municipality: "Testdorp", collector: "Gemeente Test", reason: "down", starts, transient: true }))
       assert.strictEqual(down.error, "Kliko cannot reach Gemeente Test's calendar right now. Gemeente Test moves its calendar in Testdorp on 2027-01-01.")
       assert.notInclude(JSON.stringify([paused, down]), "starts collecting")
+      // A collector that starts later and is down for now: ask again, no issue to open.
+      assert.notInclude(JSON.stringify(down), ISSUES_URL)
     }))
 
   it.effect("says which address was not found", () =>
     Effect.sync(() => {
       const failure = explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "9", houseLetter: "C" }))
       assert.strictEqual(failure.error, "No address found for 0000ZZ 9C.")
+    }))
+
+  it.effect("a home Kliko cannot answer for points to the issues page: not found, not listed, not covered", () =>
+    Effect.sync(() => {
+      const answers = {
+        notFound: explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "9" })),
+        notListed: explain(new NotListed({
+          postCode: "0000ZZ",
+          houseNumber: "3",
+          municipality: "Testgemeente",
+          collector: "Fake Collector",
+          reason: "Testgemeente lists only homes with their own bins."
+        })),
+        nobody: explain(new NotCovered({ postCode: "0003ZZ", municipality: "Nergenshuizen" })),
+        excluded: explain(new NotCovered({ postCode: "0002ZZ", municipality: "Haaksbergen", collector: "Twente Milieu", reason: "PDF only" }))
+      }
+      for (const [name, answer] of Object.entries(answers)) {
+        assert.include(answer.hint ?? "", ISSUES_URL, name)
+        assert.include(answer.hint ?? "", "never the address", name)
+        assert.notInclude(JSON.stringify(answer), "few minutes", name)
+      }
+      assert.include(answers.notFound.hint ?? "", "Check the postcode and house number.")
+      assert.include(answers.nobody.hint ?? "", "https://github.com/nkootstra/kliko#coverage")
     }))
 
   it.effect("a real address the calendar does not list is neither not found nor without pickups", () =>
@@ -166,6 +211,9 @@ describe("gapFields", () => {
       assert.deepStrictEqual([fields.not_covered?.length, fields.unavailable?.length], [1, 1])
       assert.include(fields.not_covered?.[0]?.message ?? "", "Kliko has no data for these days: Nieuw collects here after 2027-01-03, but Nieuw did not find this address.")
       assert.include(fields.unavailable?.[0]?.message ?? "", "Nieuw's calendar could not be reached")
+      assert.include(fields.unavailable?.[0]?.message ?? "", "ask again in a few minutes")
+      assert.notInclude(fields.unavailable?.[0]?.message ?? "", ISSUES_URL)
+      assert.include(fields.not_covered?.[0]?.message ?? "", ISSUES_URL)
       assert.notInclude(JSON.stringify(fields), "HTTP 503")
       assert.deepStrictEqual(gapFields([]), {})
     }))
@@ -186,7 +234,23 @@ describe("gapFields", () => {
       assert.include(message, "Nieuw lists only homes with their own bins. Glass goes to neighbourhood containers.")
       assert.notInclude(message, "did not find")
       assert.notInclude(message, "check the address")
+      assert.include(message, ISSUES_URL)
       assert.isUndefined(fields.unavailable)
+    }))
+
+  it.effect("days a collector cannot answer for, for longer than an outage: cannot be read, the issues page, never ask again", () =>
+    Effect.sync(() => {
+      const lasting = new CollectorUnavailable({ collector: "Nieuw", transient: false, detail: "calendar: no days are listed for this address" })
+      const fields = gapFields([Calendar.Gap.Unavailable({ days, collector: "Nieuw", error: lasting })])
+      const message = fields.unavailable?.[0]?.message ?? ""
+      assert.strictEqual(
+        message,
+        "Kliko has no data for these days: Kliko cannot read Nieuw's calendar for this address. Never say nothing is " +
+          "collected. Trying again will not help; point the user to Nieuw's own calendar. The user can report it at " +
+          `${ISSUES_URL} (issues are public: name the municipality, never the address).`
+      )
+      assert.notInclude(message, "few minutes")
+      assert.notInclude(message, "no days are listed", "the detail is for logs")
     }))
 })
 

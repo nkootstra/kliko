@@ -10,11 +10,20 @@ import * as Ref from "effect/Ref"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { McpProtocol } from "effect/ai"
-import { Calendar, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, CollectorUnavailable, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
 import { GuestLimiter } from "../src/Server.ts"
 import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
+
+const ISSUES = "https://github.com/nkootstra/kliko/issues"
+
+/** A collector that finds the address but cannot answer for its days for longer than an outage, as BurgerPortaal does for a home with an empty calendar. */
+const lastingDown = (collector: Testing.FakeCollector) => ({
+  ...collector,
+  schedules: () =>
+    Effect.fail(new CollectorUnavailable({ collector: collector.name, transient: false, detail: "calendar: no days are listed for this address" }))
+})
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
@@ -166,6 +175,7 @@ describe("MCP server", () => {
       const notFound = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 999 })
       assert.isTrue(notFound.isError)
       assert.include(text(notFound), "No address found for 0000ZZ 999")
+      assert.include(text(notFound), ISSUES)
       const ambiguous = yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 2, house_letter: "A" })
       assert.include(text(ambiguous), "2A-1, 2A-2")
       const badPostcode = yield* call(client, "lookup_address", { postcode: "nope", house_number: 1 })
@@ -189,11 +199,39 @@ describe("MCP server", () => {
       }).pipe(Effect.provide(Logger.layer([capture])))
       assert.isTrue(result.isError)
       assert.include(text(result), "Fake Afval's calendar service is not answering right now")
+      assert.include(text(result), "Try again in a few minutes.")
+      assert.notInclude(text(result), ISSUES, "a short outage: ask again, nothing to report")
       assert.notInclude(text(result), "switched off", "the detail is for logs, not the model")
       const warning = logs.find((line) => line.includes("collector unavailable"))
       assert.isDefined(warning)
       assert.include(warning ?? "", "switched off by the test")
       assert.notInclude(logs.join(), "0000ZZ")
+    }).pipe(Effect.scoped))
+
+  it.effect("a collector that cannot answer for a home for longer than an outage: cannot be read, the issues page, never ask again", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const calendar = Calendar.layerOf(lastingDown(yield* Testing.makeFake({ name: "Fake Afval" }))).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator())
+      )
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      for (const [tool, args] of [
+        ["get_next_pickup", address],
+        ["get_upcoming_pickups", { ...address, days: 14 }],
+        ["get_pickups_on_date", { ...address, date: "2026-12-11" }],
+        ["get_pickup_calendar", address],
+        ["get_bins_to_put_out", address]
+      ] as const) {
+        const result = yield* call(client, tool, args)
+        assert.isTrue(result.isError ?? false, tool)
+        assert.include(text(result), "Kliko cannot read Fake Afval's calendar for this address.", tool)
+        assert.include(text(result), "point the user to Fake Afval's own calendar", tool)
+        assert.include(text(result), ISSUES, tool)
+        assert.notInclude(text(result), "few minutes", tool)
+        assert.notInclude(text(result), "no days are listed", "the detail is for logs, not the model")
+      }
     }).pipe(Effect.scoped))
 
   it.effect("says why a municipality is left out, and where to look instead", () =>
@@ -203,9 +241,11 @@ describe("MCP server", () => {
       assert.isTrue(excluded.isError)
       assert.include(text(excluded), "Twente Milieu collects in Haaksbergen, but Kliko does not answer for it")
       assert.include(text(excluded), "https://www.twentemilieu.nl/haaksbergen")
+      assert.include(text(excluded), ISSUES)
       const nobody = yield* call(client, "get_next_pickup", { postcode: "0003ZZ", house_number: 1 })
       assert.include(text(nobody), "Kliko does not cover Nergenshuizen")
       assert.include(text(nobody), "https://github.com/nkootstra/kliko#coverage")
+      assert.include(text(nobody), ISSUES)
     }).pipe(Effect.scoped))
 
   it.effect("when the address register is down, tells the model to retry and logs why", () =>
@@ -223,6 +263,7 @@ describe("MCP server", () => {
         return yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 })
       }).pipe(Effect.provide(Logger.layer([capture])))
       assert.include(text(result), "address register (PDOK) is not answering")
+      assert.notInclude(text(result), ISSUES)
       assert.isDefined(logs.find((line) => line.includes("locator unavailable")))
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
@@ -1290,14 +1331,45 @@ describe("MCP server", () => {
         assert.isTrue(day.isError ?? false)
         assert.include(text(day), "could not be reached")
         assert.include(text(day), "Ask again in a few minutes.")
+        assert.notInclude(text(day), ISSUES)
         assert.notInclude(text(day), "Kliko has no days to give here")
         // No next pickup before the switch, and the next collector down: never "none within a year".
         const tree = yield* call(evening, "get_next_pickup", { ...address, type: "TREE" })
         assert.isTrue(tree.isError ?? false)
         assert.include(text(tree), "Ask again in a few minutes.")
+        assert.notInclude(text(tree), ISSUES)
         yield* next.setDown(false)
         const none = body(yield* call(evening, "get_next_pickup", { ...address, type: "TREE" }))
         assert.isNull(none.next ?? null, "up, and no tree pickup: a plain null")
+      }).pipe(Effect.scoped))
+
+    it.effect("collector to collector: days the next collector cannot answer for, for longer than an outage, are never retried", () =>
+      Effect.gen(function*() {
+        const calendar = over(yield* fakeOld, lastingDown(yield* fakeNew))
+        yield* at("2026-12-29T10:00:00Z")
+        const client = yield* connect(yield* serve({ calendar }))
+        // A question across the switch: the old collector's days, and the rest marked as unreadable.
+        const across = body(yield* call(client, "get_upcoming_pickups", { ...address, days: 7 }))
+        assert.deepStrictEqual(across.unavailable?.map((g) => `${g.from}..${g.to}`), ["2027-01-01..2027-01-05"])
+        const message = across.unavailable?.[0]?.message ?? ""
+        assert.include(message, "Kliko cannot read New Collector's calendar for this address.")
+        assert.include(message, "Never say nothing is collected.")
+        assert.include(message, ISSUES)
+        assert.notInclude(message, "few minutes")
+        // Wholly on the next collector's days: fails with the same, never "ask again".
+        yield* at("2026-12-31T18:00:00Z")
+        const evening = yield* connect(yield* serve({ calendar }))
+        const day = yield* call(evening, "get_pickups_on_date", { ...address, date: "2027-01-08" })
+        assert.isTrue(day.isError ?? false)
+        assert.include(text(day), "Kliko cannot read New Collector's calendar for this address.")
+        assert.include(text(day), ISSUES)
+        assert.notInclude(text(day), "few minutes")
+        // No next pickup before the switch: never "none within a year", and never "ask again".
+        const tree = yield* call(evening, "get_next_pickup", { ...address, type: "TREE" })
+        assert.isTrue(tree.isError ?? false)
+        assert.include(text(tree), "point the user to New Collector's own calendar")
+        assert.include(text(tree), ISSUES)
+        assert.notInclude(text(tree), "few minutes")
       }).pipe(Effect.scoped))
 
     it.effect("one question asks the next collector once", () =>
