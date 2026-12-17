@@ -33,10 +33,25 @@ const Id = AddressKey.make(
   "not an iCalendar address id"
 )
 
+/**
+ * The id the SDK built before it took additions (Borsele only, `0000ZZ:4:A`): three parts, no
+ * addition. Such ids stay in the response cache for up to 30 days after an upgrade, so they are
+ * still read, as the same address with no addition. The SDK never builds one any more.
+ */
+const LegacyId = AddressKey.make(
+  ["postCode", "houseNumber", "houseLetter"],
+  { postCode: /\d{4}[A-Z]{2}/, houseNumber: /[1-9]\d{0,4}/, houseLetter: /[A-Z]?/ },
+  "not an iCalendar address id"
+)
+
 export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 
-/** The address an id names, refusing anything the SDK did not build. */
-export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
+/** The address an id names, refusing anything the SDK did not build (now or before it took additions). */
+export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> =>
+  Option.match(Option.orElse(Id.read(id), () => Option.map(LegacyId.read(id), (legacy): Key => ({ ...legacy, addition: "" }))), {
+    onNone: () => Id.decode(id),
+    onSome: Effect.succeed
+  })
 
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
 
