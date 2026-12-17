@@ -33,6 +33,7 @@ export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]>
   ["1992", "Reinis"],
   ["0715", "Afvalhulp"],
   ["0654", "iCalendar"],
+  ["0080", "Omrin"],
   // Moerdijk: no empty calendar among 120 homes at admission, so two "cannot read" in a row is a real signal.
   ["1709", "BurgerPortaal"]
 ]

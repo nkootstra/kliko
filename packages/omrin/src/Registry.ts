@@ -34,7 +34,7 @@ export interface Registry extends Schema.Schema.Type<typeof Registry> {}
 
 const m = (code: string, name: string) => ({ code, name })
 
-export const VERIFIED = "2026-12-15"
+export const VERIFIED = "2026-12-17"
 
 /** Why a municipality Omrin collects in is not answered yet. */
 export const NOT_YET_PROVEN = "Omrin collects here, but Kliko's live check has not proven its calendar yet"
@@ -46,14 +46,13 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   name: "Omrin",
   website: "https://www.omrin.nl/zelf-regelen/afvalkalender",
   verifiedAt: VERIFIED,
-  served: [],
+  // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland").
+  served: [m("0072", "Harlingen"), m("0080", "Leeuwarden")],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
     unproven("0059", "Achtkarspelen"),
     unproven("0060", "Ameland"),
-    unproven("0072", "Harlingen"),
     unproven("0074", "Heerenveen"),
-    unproven("0080", "Leeuwarden"),
     unproven("0085", "Ooststellingwerf"),
     unproven("0086", "Opsterland"),
     unproven("0088", "Schiermonnikoog"),

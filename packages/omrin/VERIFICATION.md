@@ -79,4 +79,15 @@ On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland
 
 ### Admission
 
-Not yet run: no municipality is served. The 30-home counts per municipality go here.
+The 30-home counts per municipality, under the rule above, one run per municipality with every municipality treated as a candidate (`KLIKO_LIVE_CANDIDATES=1`, `KLIKO_LIVE_SAMPLES=30`), at most one request a second.
+
+### Admission: Friesland
+
+Run on 17 December 2026. "Drawn" counts every random PDOK address asked; "compared" the homes Kliko found whose calendar was compared with Omrin's PDF (this year and next, day by day and stream by stream). "No bin" is a home Kliko finds whose dated streams include no bin at the door (bulky waste, booked chemical waste and the like): Kliko lists no bin day and no put-out rule for it, and the PDF lists no bin day either. "Not found" is an address Kliko answers "not found" that the PDF refuses too.
+
+| Municipality | Drawn (units) | Compared | Same days as the PDF | Next year | No bin | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Harlingen (0072) | 35 (8) | 30 | 30 | 21 | 9 | 1, 4 | 0 | 0 | served |
+| Leeuwarden (0080) | 37 (11) | 30 | 30 | 22 | 8 | 3, 4 | 0 | 0 | served |
+
+In both: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0, and `emptyOnBoth` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. Dated but left as "check with your collector": Grofvuil, Snoeiafval, Elektrische apparaten and Chemisch afval (its note names no truck) in Harlingen; BEST-tas and Grofvuil aanmelden in Leeuwarden. These two runs predate the count of why a home has no bin (`noScheduleWhy`); the runs that follow report it.
