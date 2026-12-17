@@ -123,7 +123,7 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     types: {},
     sources: ["https://www.cure-afvalbeheer.nl", HOST]
   }),
-  notYetPublished({ id: "aaenhunze", code: "1680", name: "Aa en Hunze" }),
+  municipality({ id: "aaenhunze", code: "1680", name: "Aa en Hunze", verifiedAt: "2026-12-17" }),
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
@@ -198,9 +198,14 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     sources: [APP_LISTING, ROTTERDAM_PAGE, ROTTERDAM_CONTAINERS]
   }),
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
+  // stadskanaal.nl/inwoners/afval/kalender links MijnAfvalwijzer and a printable 2027 calendar (read 2026-12-17).
+  municipality({ id: "stadskanaal", code: "0037", name: "Stadskanaal", verifiedAt: "2026-12-17" }),
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
   municipality({ id: "waalwijk", code: "0867", name: "Waalwijk", website: "https://www.waalwijk.nl/afvalwijzer" }),
   municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),
+  // zoetermeer.nl/afvalkalender redirects to MijnAfvalwijzer (checked 2026-12-17). GSD's API names a `zoetermeer`
+  // tenant, but the municipality does not send residents there (packages/afvalinfolijn/VERIFICATION.md).
+  municipality({ id: "zoetermeer", code: "0637", name: "Zoetermeer", verifiedAt: "2026-12-17" }),
   municipality({
     id: "zoeterwoude",
     code: "0638",

@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 253 | 13,269,299 |
+| admitted | 256 | 13,459,157 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 74 | 3,748,079 |
+| sdk-not-admitted | 71 | 3,558,221 |
 | unsupported-platform | 7 | 241,596 |
 | unknown | 0 | 0 |
 
@@ -24,7 +24,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
 | Omrin | 21 | 688,139 | Achtkarspelen (sdk-not-admitted), Ameland (sdk-not-admitted), Harlingen (sdk-not-admitted), Heerenveen (sdk-not-admitted), Leeuwarden (sdk-not-admitted), Ooststellingwerf (sdk-not-admitted), Opsterland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Weststellingwerf (sdk-not-admitted), Elburg (sdk-not-admitted), Ermelo (sdk-not-admitted), Harderwijk (sdk-not-admitted), Oldebroek (sdk-not-admitted), Nunspeet (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Pekela (sdk-not-admitted), Waadhoeke (sdk-not-admitted), Westerwolde (sdk-not-admitted), Het Hogeland (sdk-not-admitted), Eemsdelta (sdk-not-admitted) |
-| MijnAfvalwijzer | 20 | 850,173 | Stadskanaal (sdk-not-admitted), Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Zoetermeer (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Oss (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Aa en Hunze (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted), Midden-Groningen (sdk-not-admitted) |
+| MijnAfvalwijzer | 17 | 660,315 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Oss (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted), Midden-Groningen (sdk-not-admitted) |
 | BurgerPortaal | 11 | 1,240,606 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Barendrecht (sdk-not-admitted), Leiden (sdk-not-admitted), Ridderkerk (sdk-not-admitted), Albrandswaard (sdk-not-admitted), Breda (sdk-not-admitted), Goirle (sdk-not-admitted), Moerdijk (sdk-not-admitted), Altena (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
@@ -50,7 +50,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0014 | Groningen (gemeente) | 244,418 | sdk-not-admitted | Gemeente Groningen (BurgerPortaal), left out | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days | Gemeente Groningen | BurgerPortaal | https://gemeente.groningen.nl/ |  | partly (left out) | next year missing for 6 of 60 homes | recheck | 2026-12-14 (verified) | https://gemeente.groningen.nl/ |
 | 0034 | Almere | 234,369 | admitted | Gemeente Almere (Ximmio) |  |  |  |  |  |  |  |  |  |  |
-| 0037 | Stadskanaal | 32,165 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.stadskanaal.nl/inwoners/afval/afvalwijzer |  | not yet (0 of 4 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.stadskanaal.nl/inwoners/afval/afvalwijzer |
+| 0037 | Stadskanaal | 32,165 | admitted | Gemeente Stadskanaal (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.stadskanaal.nl/inwoners/afval/kalender |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.stadskanaal.nl/inwoners/afval/kalender |
 | 0047 | Veendam | 27,893 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.veendam.nl/Onderwerpen/Afval |  | not yet (0 of 3 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.veendam.nl/Onderwerpen/Afval |
 | 0050 | Zeewolde | 24,757 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0059 | Achtkarspelen | 28,324 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
@@ -222,7 +222,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0627 | Waddinxveen | 36,192 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0629 | Wassenaar | 28,306 | admitted | Avalex (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0632 | Woerden | 54,420 | admitted | Gemeente Woerden en Oudewater (Ximmio) |  |  |  |  |  |  |  |  |  |  |
-| 0637 | Zoetermeer | 131,520 | sdk-not-admitted |  |  | Gemeente Zoetermeer | MijnAfvalwijzer per the municipal page; a GSD Afvalinzicht portal is also live | https://www.zoetermeer.nl/huishoudelijk-afval |  | not yet on MijnAfvalwijzer (0 of 2 homes on 14 Dec) | unclear which source is current | ask the municipality which calendar is authoritative; compare both | 2026-12-17 (verified) | https://www.zoetermeer.nl/huishoudelijk-afval |
+| 0637 | Zoetermeer | 131,520 | admitted | Gemeente Zoetermeer (MijnAfvalwijzer) |  | Gemeente Zoetermeer | MijnAfvalwijzer (zoetermeer.nl/afvalkalender redirects there; the GSD tenant is not linked and resolves no address) | https://www.zoetermeer.nl/afvalkalender |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.zoetermeer.nl/afvalkalender |
 | 0638 | Zoeterwoude | 10,325 | admitted | Gemeente Zoeterwoude (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0642 | Zwijndrecht | 44,873 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0654 | Borsele | 23,342 | admitted | Gemeente Borsele (iCalendar) |  |  |  |  |  |  |  |  |  |  |
@@ -318,7 +318,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1669 | Roerdalen | 21,098 | admitted | Gemeente Roerdalen (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1674 | Roosendaal | 78,408 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1676 | Schouwen-Duiveland | 34,920 | admitted | Gemeente Schouwen-Duiveland (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
-| 1680 | Aa en Hunze | 26,173 | sdk-not-admitted | Gemeente Aa en Hunze (MijnAfvalwijzer), left out | Aa en Hunze has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. | Remondis | MijnAfvalwijzer | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |  | partly (left out: too many homes without next year); 2027 not announced on the municipality's pages (17 Dec) | next year missing for more than 1 in 30 homes | resurvey after the next publication (wave 6 stream 5) | 2026-12-17 (verified) | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |
+| 1680 | Aa en Hunze | 26,173 | admitted | Gemeente Aa en Hunze (MijnAfvalwijzer) |  | Remondis | MijnAfvalwijzer | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |
 | 1681 | Borger-Odoorn | 26,210 | sdk-not-admitted |  |  | -> Area Reiniging | MijnAfvalwijzer (no calendar, 3 of 4 homes on 14 Dec) -> Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender | 2027-01-01: Area Reiniging designated | not visible | as Area | as Area | 2026-12-17 (verified) | https://lokaleregelgeving.overheid.nl/CVDR763443/1 |
 | 1690 | De Wolden | 24,724 | sdk-not-admitted |  |  | Area Reiniging (collector H) | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164; Area's disclaimer forbids reuse without written permission | ask Area for permission and a readable source | 2026-12-17 (verified) | https://dewolden.nl/afval/afvalkalender-bekijken/ |
 | 1695 | Noord-Beveland | 8,126 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
