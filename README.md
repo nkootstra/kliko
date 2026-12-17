@@ -84,12 +84,12 @@ Kliko answers for 260 municipalities through 95 collectors on 14 platforms (Ximm
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 246 |
+| Answers today, for every address | 253 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 43 |
+| Left out, with the reason | 36 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
