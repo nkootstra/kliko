@@ -17,8 +17,9 @@ export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   // trees; no source says either is collected at the door (see VERIFICATION.md, "Gemeente Groningen").
   "KCA",
   "KERSTBOMEN",
-  // BAT: the portal's "Kerstbomen"; no Tilburg rule says the trees are collected at the door (see VERIFICATION.md,
-  // "BAT"), so Kliko shows it under that name as "check with your collector".
+  // BAT and Breda: the portal's "Kerstbomen"; no Tilburg, Breda, Altena or Moerdijk rule says the trees are collected
+  // at the door (see VERIFICATION.md, "BAT" and "Gemeente Breda"), so Kliko shows it under that name as "check with
+  // your collector".
   "Kerstbomen"
 ]
 
@@ -27,6 +28,15 @@ export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
  * SDK's. Each admission adds its organisation's row from the portal's own names.
  */
 export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // Breda's portal (for Breda, Altena and Moerdijk): its Christmas trees under the portal's name, as "check with your
+  // collector".
+  "gemeente-breda": {
+    Restafval: "GREY",
+    "Groente, fruit, tuinafval en etensresten": "GREEN",
+    "Papier en karton": "PAPER",
+    "Plastic verpakkingen, blik en drinkpakken": "PACKAGES",
+    Kerstbomen: "Kerstbomen"
+  },
   // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year), and Houten's `RESTHB` as
   // "Restafval HoogBouw"; Kliko shows each as "check with your collector", under "Kerstboom" and "RESTHB".
   rmn: {

@@ -218,12 +218,28 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     putOut: { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
     emptyCalendar: "Unproven" as const
   },
-  organisation({
-    id: "gemeente-breda",
-    name: "Gemeente Breda",
-    organisationId: "452048812597352613",
-    website: portal("breda")
-  }),
+  {
+    ...organisation({
+      id: "gemeente-breda",
+      name: "Gemeente Breda",
+      organisationId: "452048812597352613",
+      website: portal("breda")
+    }),
+    served: [{ code: "0758", name: "Breda" }, { code: "1959", name: "Altena" }, { code: "1709", name: "Moerdijk" }],
+    // Each code as the portal names it, and the bin Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257)
+    // assign it in art. 2: residual waste (a), GFT (b), paper and cardboard (c), plastic packaging and drink cartons
+    // together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 the same, with plastic and metal packaging
+    // and drink cartons in see-through bags (g). Tins come from the portal's name and Altena's art. 4 g. Christmas trees are "check with your collector": no rule says they are collected at the
+    // door. No put-out rule: Breda allows bins out from 21.00 the evening before, Altena from 20.00 (see
+    // VERIFICATION.md, "Gemeente Breda").
+    codes: {
+      REST: "GREY",
+      "GFT+E": "GREEN",
+      OPK: "PAPER",
+      PBD: "PACKAGES",
+      KERSTBOMEN: { unverified: "Kerstbomen" }
+    }
+  },
   {
     ...organisation({
       id: "gemeente-groningen",

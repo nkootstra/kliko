@@ -34,6 +34,12 @@ interface Portal {
   readonly groups?: Readonly<Record<string, ReadonlyArray<string>>>
   /** The templates, when there is no group step. */
   readonly templates?: ReadonlyArray<string>
+  /** Each template after the first lists a different day (two "Afvalkalender" templates that disagree). */
+  readonly disagrees?: boolean
+  /** Breda's: the calendar's group opens its calendar at once (with two "Afvalkalender" templates shown). */
+  readonly groupOpensCalendar?: boolean
+  /** An earlier step (the groups page) also carries a result set, for another calendar with other days. */
+  readonly staleResultSet?: boolean
 }
 
 /** The days per unit (`letter|addition`, `|` for the bare number), each labelled with its unit so a wrong one shows. */
@@ -65,6 +71,7 @@ const fakePortal = (portal: Portal) => {
   let chosen = "|"
   let shown: ReadonlyArray<string> = []
   let template = ""
+  let templateIndex = 0
   const open = (page: string) => ({ instructions: [{ type: "open_form", args: { FormPath: path(page) } }] })
   const templates = (names: ReadonlyArray<string>) => {
     shown = names
@@ -77,7 +84,13 @@ const fakePortal = (portal: Portal) => {
   const located = () =>
     portal.groups === undefined
       ? templates(portal.templates ?? [])
-      : { ...open("Groups"), objects: Object.keys(portal.groups).map((n, i) => object(`g${i}`, "Group", { Omschrijving: n })) }
+      : {
+        ...open("Groups"),
+        objects: [
+          ...Object.keys(portal.groups).map((n, i) => object(`g${i}`, "Group", { Omschrijving: n })),
+          ...(portal.staleResultSet === true ? [object("rs", "ResultSet_Templates", { aid: "fake-aid-stale" })] : [])
+        ]
+      }
   const answer = (body: Record<string, any>): unknown => {
     if (body["action"] === "get_session_data") return { csrftoken: "fake", ...open("Landing") }
     const id = body["operationId"]
@@ -105,17 +118,37 @@ const fakePortal = (portal: Portal) => {
     }
     if (id === "op-group") {
       const index = Number(String(body["params"]?.["Group"]?.guid ?? "").slice(1))
+      if (portal.groupOpensCalendar === true) {
+        return {
+          ...open("Calendar"),
+          objects: [
+            object("r0", "ResultSet_Templates", { aid: "fake-aid" }),
+            object("r1", "ResultSet_Templates", { aid: "fake-aid-1" }),
+            object("t0", "Template", { Naam: "Afvalkalender" }),
+            object("t1", "Template", { Naam: "Afvalkalender" })
+          ]
+        }
+      }
       return templates(Object.values(portal.groups ?? {})[index] ?? [])
     }
     if (id === "op-template") {
-      template = shown[Number(String(body["params"]?.["Template"]?.guid ?? "").slice(1))] ?? "?"
-      if (template.toLowerCase() !== "afvalkalender") return {}
+      templateIndex = Number(String(body["params"]?.["Template"]?.guid ?? "").slice(1))
+      template = shown[templateIndex] ?? "?"
+      if (!CALENDAR_NAME.test(template)) return {}
     }
     if (id === "op-template") return { ...open("Calendar"), objects: [object("r", "ResultSet_Templates", { aid: "fake-aid" })] }
     if (id === "op-calendar") {
+      if (body["params"]?.["aid"]?.value === "fake-aid-1") templateIndex = 1
+      if (body["params"]?.["aid"]?.value === "fake-aid-stale") {
+        return { objects: [object("ps-0", "FractieSet_Planning", { Van: Date.UTC(2027, 0, 9, 6), MatchKey: "9-1-2027", FractieOmschrijving: "Stale" })] }
+      }
       return {
         objects: daysOf(chosen).map((d, i) =>
-          object(`p${i}`, "FractieSet_Planning", { Van: d.day, MatchKey: d.key, FractieOmschrijving: d.label })
+          object(`p${templateIndex}-${i}`, "FractieSet_Planning", {
+            Van: d.day,
+            MatchKey: d.key,
+            FractieOmschrijving: portal.disagrees === true && templateIndex > 0 ? `${d.label} (another template)` : d.label
+          })
         )
       }
     }
@@ -173,7 +206,7 @@ describe("portal oracle", () => {
     Effect.gen(function*() {
       assert.strictEqual(
         yield* outcome({ name: "notemplate", units: [], templates: ["Afvalgids"] }),
-        "OracleError: portal changed: no Afvalkalender"
+        "OracleError: portal changed: no Afvalkalender (0 of templates Afvalgids)"
       )
       // Only the calendar's group leads to its template: any other group is a loud failure, never another page's days.
       const wrong = { name: "wronggroup", units: [], groups: { "Minicontainer": ["Aanvragen"], "Gft op afroep": ["Afvalgids"] } }
@@ -185,7 +218,28 @@ describe("portal oracle", () => {
       const groups = { name: "twogroups", units: [], groups: { "Afvalkalender": ["Afvalkalender"], "Kalender/ Afvalgids": ["Afvalkalender"] } }
       assert.strictEqual(yield* outcome(groups), "OracleError: portal changed: no single calendar group")
       const templates = { name: "twotemplates", units: [], templates: ["Kalender 2026", "Kalender 2027"] }
-      assert.strictEqual(yield* outcome(templates), "OracleError: portal changed: no Afvalkalender")
+      assert.strictEqual(yield* outcome(templates), "OracleError: portal changed: no Afvalkalender (2 of templates Kalender 2026 / Kalender 2027)")
+    }))
+
+  it.effect("two templates of one calendar name (Breda's, Moerdijk's): both are read, and their days must agree", () =>
+    Effect.gen(function*() {
+      const agree = { name: "twoexact", units: [], templates: ["Afvalkalender", "Afvalkalender"] }
+      assert.strictEqual(yield* outcome(agree), "2027-01-04 Restafval |")
+      const moerdijk = { name: "twosamename", units: [], templates: ["Gemeente Moerdijk Afvalkalender", "Gemeente Moerdijk Afvalkalender"] }
+      assert.strictEqual(yield* outcome(moerdijk), "2027-01-04 Restafval |")
+      const differ = { name: "twoexactdiffer", units: [], templates: ["Afvalkalender", "Afvalkalender"], disagrees: true }
+      assert.strictEqual(yield* outcome(differ), "OracleError: portal changed: 2 calendar templates of one name list different days")
+    }))
+
+  it.effect("a group that opens its calendar at once (Breda's) is read from that page, with no template step", () =>
+    Effect.gen(function*() {
+      const breda = { name: "groupcalendar", units: [], groups: { "Afvalkalender": [] }, groupOpensCalendar: true }
+      assert.strictEqual(yield* outcome(breda), "2027-01-04 Restafval |")
+      const differ = { ...breda, name: "groupcalendardiffer", disagrees: true }
+      assert.strictEqual(yield* outcome(differ), "OracleError: portal changed: 2 result sets list different days")
+      // A result set an earlier step left behind is not this answer's: never read, so it can neither agree nor differ.
+      const stale = { ...breda, name: "groupcalendarstale", staleResultSet: true }
+      assert.strictEqual(yield* outcome(stale), "2027-01-04 Restafval |")
     }))
 
   it.effect("an exact Afvalkalender template wins over another calendar-like name", () =>
