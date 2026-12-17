@@ -9,7 +9,9 @@ const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
 
 describe("a stratum too small to sample", () => {
   it("is reported with its count, then marked skipped through the test's context, and nothing else", () => {
-    const branch = /if \(LiveSample\.tooFew\(holds, UNIT_SAMPLES\)\) \{\n([\s\S]*?)\n {10}\}/.exec(source)?.[1] ?? ""
+    // Inside the stratum's one deadline (`reportIfStopped`), too few addresses return no tally; outside it, no tally is a skip.
+    assert.include(source, "if (LiveSample.tooFew(holds, UNIT_SAMPLES)) return { holds, tally: undefined }")
+    const branch = /if \(tally === undefined\) \{\n([\s\S]*?)\n {10}\}/.exec(source)?.[1] ?? ""
     const lines = branch.split("\n").map((line) => line.trim())
     assert.deepStrictEqual(lines, [
       "report({ code: municipality.code, stratum: stratum.name, skipped: \"too few addresses with a postcode\", available: holds })",
