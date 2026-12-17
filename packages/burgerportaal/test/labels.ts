@@ -20,7 +20,10 @@ export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   // BAT and Breda: the portal's "Kerstbomen"; no Tilburg, Breda, Altena or Moerdijk rule says the trees are collected
   // at the door (see VERIFICATION.md, "BAT" and "Gemeente Breda"), so Kliko shows it under that name as "check with
   // your collector".
-  "Kerstbomen"
+  "Kerstbomen",
+  // BAR-Afvalbeheer: the portal's "Mobiel afvalaanbiedstation (zie afvalwijzer)"; no rule of Barendrecht, Albrandswaard
+  // or Ridderkerk says where or when it stands (see VERIFICATION.md, "BAR-Afvalbeheer").
+  "Mobiel afvalaanbiedstation"
 ]
 
 /**
@@ -36,6 +39,13 @@ export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     "Papier en karton": "PAPER",
     "Plastic verpakkingen, blik en drinkpakken": "PACKAGES",
     Kerstbomen: "Kerstbomen"
+  },
+  // BAR-Afvalbeheer's portal: its residual-and-PMD bin, and its mobile drop-off station as "check with your collector".
+  "bar-afvalbeheer": {
+    GFT: "GREEN",
+    "Papier en karton": "PAPER",
+    "PMD + restafval": "GREY_PACKAGES",
+    "Mobiel afvalaanbiedstation (zie afvalwijzer)": "Mobiel afvalaanbiedstation"
   },
   // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year), and Houten's `RESTHB` as
   // "Restafval HoogBouw"; Kliko shows each as "check with your collector", under "Kerstboom" and "RESTHB".

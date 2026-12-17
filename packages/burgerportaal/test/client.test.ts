@@ -21,6 +21,7 @@ import {
 } from "../src/index.ts"
 import { scripted, testEntry } from "./helpers.ts"
 
+const barExcluded = () => Registry.entries.find((e) => e.id === "bar-afvalbeheer")?.excluded ?? []
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
 const id = (value: string) => Address.AddressId.make(value)
 const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
@@ -77,6 +78,42 @@ describe("findAddresses", () => {
       [Testing.FAKE_ORGANISATION]: [
         { postCode: "0000ZZ", houseNumber: 7, addition: "A", municipalityId: "0344", pickups: Testing.defaultPickups },
         { postCode: "0000ZZ", houseNumber: 7, addition: "a", municipalityId: "0344", pickups: Testing.defaultPickups }
+      ]
+    }))))
+
+  // Albrandswaard's building: a letter with an addition (A, 12) and an addition alone (A12) read the same once joined.
+  // BurgerPortaal writes the first "A 12" and the second "A12"; each query gets its own row, by that writing alone.
+  it.effect("a letter with an addition and an addition alone that read the same are told apart by how they are written", () =>
+    Effect.gen(function*() {
+      const c = yield* collector()
+      const both = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, houseLetter: "A", addition: "12" }))
+      const alone = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, addition: "A12" }))
+      assert.deepStrictEqual([both.length, alone.length], [1, 1])
+      const types = (found: typeof both) =>
+        Effect.map(
+          c.schedules({ addressId: found[0]?.id ?? id("0000ZZ:7::"), ...range("2027-01-01", "2027-12-31") }),
+          (schedules) => Arr.map(flat(schedules), (s) => `${s.type} ${s.dates.join(",")}`)
+        )
+      // Each unit's own calendar: the GFT row is the letter with an addition, the paper row the addition alone.
+      assert.deepStrictEqual(yield* types(both), ["GREEN 2027-01-12"])
+      assert.deepStrictEqual(yield* types(alone), ["PAPER 2027-01-13"])
+    }).pipe(Effect.provide(Burgerportaal.layerTest({
+      [Testing.FAKE_ORGANISATION]: [
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A 12", municipalityId: "0344", pickups: [{ date: "2027-01-12", fraction: "GFT" }] },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A12", municipalityId: "0344", pickups: [{ date: "2027-01-13", fraction: "PAPIER" }] }
+      ]
+    }))))
+
+  it.effect("two rows written the same way are still not found, even when they read the same as another", () =>
+    Effect.gen(function*() {
+      const c = yield* collector()
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, houseLetter: "A", addition: "12" })))
+      assert.strictEqual(error._tag, "AddressNotFound")
+    }).pipe(Effect.provide(Burgerportaal.layerTest({
+      [Testing.FAKE_ORGANISATION]: [
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A 12", municipalityId: "0344", pickups: Testing.defaultPickups },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "a 12", municipalityId: "0344", pickups: Testing.defaultPickups },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A12", municipalityId: "0344", pickups: Testing.defaultPickups }
       ]
     }))))
 
@@ -211,7 +248,8 @@ describe("collectors", () => {
         rmn: { served: ["0308", "0312", "0353", "0356", "0342", "0355", "0321"], starts: ["0321"] },
         "gemeente-assen": { served: ["0106"], starts: [] },
         bat: { served: ["0855", "0824"], starts: ["0824"] },
-        "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] }
+        "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] },
+        "bar-afvalbeheer": { served: ["0489", "0597"], starts: [] }
       }
       for (const c of list) {
         const admitted = ADMITTED[c.id] ?? { served: [], starts: [] }
@@ -250,7 +288,7 @@ describe("collectors", () => {
         const served = yield* collectorsOf([entry])
         assert.deepStrictEqual(Arr.map(served, (c) => c.coverage.served), [[]])
         assert.deepStrictEqual(Arr.flatMap(served, (c) => Arr.map(c.coverage.excluded, (x) => [x.municipality.code, x.reason])), [["0344", NOT_CONFIGURED]])
-        // And the registry's collectors withdraw every one: RMN's, Assen's, BAT's and Breda's municipalities are not covered.
+        // And the registry's collectors withdraw every one: RMN's, Assen's, BAT's, Breda's and BAR's municipalities are not covered.
         const list = yield* collectors
         assert.isTrue(Arr.every(list, (c) => c.coverage.served.length === 0))
         assert.deepStrictEqual(
@@ -268,6 +306,11 @@ describe("collectors", () => {
         assert.deepStrictEqual(
           Arr.flatMap(list, (c) => c.id === "gemeente-breda" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
           Arr.map(["0758", "1959", "1709"], (code) => `${code}:${NOT_CONFIGURED}`)
+        )
+        assert.deepStrictEqual(
+          Arr.flatMap(list, (c) => c.id === "bar-afvalbeheer" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
+          // Albrandswaard keeps its own reason: it was never served.
+          [`0489:${NOT_CONFIGURED}`, `0597:${NOT_CONFIGURED}`, ...Arr.map(barExcluded(), (x) => `${x.municipality.code}:${x.reason}`)]
         )
         assert.isTrue(Arr.every(list, (c) => (c.coverage.starts ?? []).length === 0), "no dated start survives the withdrawal")
       }).pipe(Effect.provide(layer))
