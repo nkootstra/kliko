@@ -438,6 +438,7 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
     }),
     Effect.tap(() => CallEvents.attempt("ok")),
     Effect.tapError((error) => CallEvents.attempt(attemptOutcome(error))),
+    Effect.onInterrupt(() => CallEvents.attempt("interrupted")),
     Effect.tapError((error) =>
       Effect.logDebug(options.log).pipe(
         Effect.annotateLogs({ operation, error: error._tag })
@@ -451,13 +452,14 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
 /**
  * How one attempt ended, for the call's count ({@link CallEvents.attempt}).
  * A failure of the SDK's own (an answer it reads as "not found", say) came
- * from an answer: `ok`.
+ * from an answer: `ok`. An attempt cut off before it ended counts as
+ * `interrupted` (in `send`, not here).
  */
 export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
   error instanceof TransportError
     ? error.reason
     : error instanceof UpstreamHttpError
-    ? error.status >= 500 ? "http5xx" : "http4xx"
+    ? error.status >= 500 ? "http5xx" : error.status >= 400 ? "http4xx" : "http3xx"
     : error instanceof UpstreamDecodeError
     ? "unreadable"
     : "ok"

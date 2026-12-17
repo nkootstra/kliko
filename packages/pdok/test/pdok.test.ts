@@ -345,4 +345,36 @@ describe("PDOK's requests in a call's count (CallEvents.attempt)", () => {
       assert.deepStrictEqual(yield* call, { ...CallEvents.noAttempts, http5xx: 1, unreadable: 1 })
       assert.deepStrictEqual(yield* call, { ...CallEvents.noAttempts, ok: 1 })
     }))
+
+  it.effect("counts every page of a listing, three at once, a retried page twice: a 503, then its answer", () =>
+    Effect.gen(function*() {
+      const asked: Record<string, number> = {}
+      const pages = addressPages(400)
+      const { register, inFlight } = yield* registerAnswering((attempt, url) => {
+        const start = url.searchParams.get("start") ?? "0"
+        asked[start] = (asked[start] ?? 0) + 1
+        return start === "200" && asked[start] === 1 ? { status: 503, body: "" } : pages(attempt, url)
+      }, Duration.millis(10))
+      const seen = yield* Ref.make(CallEvents.noAttempts)
+      const fiber = yield* Effect.forkChild(
+        CallEvents.collect(register.addresses(postCode), (_events, _exit, attempts) => Ref.set(seen, attempts))
+      )
+      yield* TestClock.adjust("10 seconds")
+      assert.strictEqual((yield* Fiber.join(fiber)).length, 400)
+      assert.strictEqual(yield* inFlight, 3)
+      // Four pages, the third asked twice.
+      assert.deepStrictEqual(yield* Ref.get(seen), { ...CallEvents.noAttempts, ok: 4, http5xx: 1 })
+    }))
+
+  it.effect("a request cut off before PDOK answers (a deadline above it) is counted, as interrupted", () =>
+    Effect.gen(function*() {
+      const { register } = yield* registerAnswering(addressPages(1), Duration.seconds(4))
+      const seen = yield* Ref.make(CallEvents.noAttempts)
+      const fiber = yield* Effect.forkChild(
+        CallEvents.collect(Effect.exit(Effect.timeout(register.addresses(postCode), "1 second")), (_events, _exit, attempts) => Ref.set(seen, attempts))
+      )
+      yield* TestClock.adjust("10 seconds")
+      yield* Fiber.join(fiber)
+      assert.deepStrictEqual(yield* Ref.get(seen), { ...CallEvents.noAttempts, interrupted: 1 })
+    }))
 })

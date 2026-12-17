@@ -151,7 +151,7 @@ describe("CallLog", () => {
       yield* logged(requests, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
       yield* logged(Effect.void, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
       const [busy, quiet] = callLines(log.lines)
-      assert.include(busy, "\"upstream\":{\"requests\":3,\"ok\":1,\"timeout\":1,\"network\":0,\"http4xx\":0,\"http5xx\":0,\"unreadable\":1}")
+      assert.include(busy, "\"upstream\":{\"requests\":3,\"ok\":1,\"timeout\":1,\"network\":0,\"http3xx\":0,\"http4xx\":0,\"http5xx\":0,\"unreadable\":1,\"interrupted\":0}")
       assert.include(quiet, "\"upstream\":{\"requests\":0,")
     }))
 

@@ -284,17 +284,30 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
     Effect.gen(function*() {
       assert.deepStrictEqual(yield* counted(sent(["hang", 503, "network", 200])), { ...CallEvents.noAttempts, timeout: 1, http5xx: 1, network: 1, ok: 1 })
       assert.deepStrictEqual(yield* counted(sent([400])), { ...CallEvents.noAttempts, http4xx: 1 })
+      assert.deepStrictEqual(yield* counted(sent([302])), { ...CallEvents.noAttempts, http3xx: 1 })
       assert.deepStrictEqual(yield* counted(sent(["garbled"])), { ...CallEvents.noAttempts, unreadable: 1 })
       // An answer the SDK reads as "not found" is an answer.
       assert.deepStrictEqual(yield* counted(sent([404])), { ...CallEvents.noAttempts, ok: 1 })
-      assert.strictEqual(CallEvents.total({ ...CallEvents.noAttempts, timeout: 1, ok: 2 }), 3)
+      assert.strictEqual(CallEvents.total({ ...CallEvents.noAttempts, timeout: 1, ok: 2, http3xx: 1, interrupted: 1 }), 5)
     }))
 
   it.effect("outside a call nothing is counted, and two calls never count each other's", () =>
     Effect.gen(function*() {
+      // Requests outside any call land nowhere: a call that follows them counts none.
       yield* sent([200])
+      yield* sent([503, 200]).pipe(Effect.forkChild, Effect.tap(() => TestClock.adjust("1 minute")), Effect.flatMap(Fiber.join))
+      assert.deepStrictEqual(yield* counted(Effect.void), CallEvents.noAttempts)
       const [a, b] = yield* Effect.all([counted(sent([200])), counted(Effect.void)], { concurrency: "unbounded" })
       assert.deepStrictEqual([a, b], [{ ...CallEvents.noAttempts, ok: 1 }, CallEvents.noAttempts])
+    }))
+
+  it.effect("an attempt cut off before it ends is counted, as interrupted: one request fails, its sibling is cut off", () =>
+    Effect.gen(function*() {
+      // The 400 comes a second in, while its sibling's request is surely under way.
+      const both = Effect.all([Effect.andThen(Effect.sleep("1 second"), sent([400])), sent(["hang"])], { concurrency: "unbounded" })
+      const attempts = yield* counted(both)
+      assert.deepStrictEqual(attempts, { ...CallEvents.noAttempts, http4xx: 1, interrupted: 1 })
+      assert.strictEqual(CallEvents.total(attempts), 2)
     }))
 
   it.effect("a fetch another call shares counts in the call that made it, once", () =>

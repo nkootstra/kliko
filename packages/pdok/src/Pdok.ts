@@ -123,14 +123,16 @@ const attemptOutcome = (f: Failure): CallEvents.AttemptOutcome =>
   f.detail === "timeout" ? "timeout"
   : f.detail === "network" ? "network"
   : f.detail.startsWith("HTTP 5") ? "http5xx"
-  : f.detail.startsWith("HTTP ") ? "http4xx"
+  : f.detail.startsWith("HTTP 4") ? "http4xx"
+  : f.detail.startsWith("HTTP ") ? "http3xx"
   : "unreadable"
 
-/** One request (a search and the reading of its answer), counted for the current call. */
+/** One request (a search and the reading of its answer), counted for the current call; one cut off is `interrupted`. */
 const counted = <A>(request: Effect.Effect<A, Failure>): Effect.Effect<A, Failure> =>
   request.pipe(
     Effect.tap(() => CallEvents.attempt("ok")),
-    Effect.tapError((f) => CallEvents.attempt(attemptOutcome(f)))
+    Effect.tapError((f) => CallEvents.attempt(attemptOutcome(f))),
+    Effect.onInterrupt(() => CallEvents.attempt("interrupted"))
   )
 
 const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429

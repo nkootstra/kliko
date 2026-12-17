@@ -11,9 +11,16 @@
  *
  * It also counts the call's requests to upstream ({@link Attempts}), one per
  * attempt, retries included, by how each ended: answered (`ok`, whatever the
- * SDK made of the answer), timed out, a network failure, an HTTP 4xx or 5xx,
- * or an answer the SDK could not read (`unreadable`). A fetch another request
- * shares counts in the call that made it.
+ * SDK made of the answer), timed out, a network failure, an HTTP 3xx (a
+ * redirect, never followed), 4xx or 5xx, an answer the SDK could not read
+ * (`unreadable`), or cut off before it ended (`interrupted`: another request
+ * of the same call failed first, or a deadline above it passed).
+ *
+ * A fetch another request shares counts in the call that made it (the
+ * leader), once, and never in the waiters'. If the leader's own request ends
+ * first (aborted by its client), the shared fetch runs on under the Worker's
+ * `waitUntil`, and its requests after that moment are in no log line: the
+ * leader's line was written when it ended, and the waiters count none.
  *
  * Privacy: an event holds a collector id or locator name, a kind and an
  * outcome, and an attempt only how it ended: never a cache key, postcode,
@@ -22,6 +29,7 @@
  * Outside {@link collect} nothing is recorded: {@link record} is a no-op, so
  * the cache behaves the same with or without a listener.
  */
+import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import type * as Exit from "effect/Exit"
@@ -42,18 +50,18 @@ export const Event = Schema.Struct({ source: Schema.String, kind: Kind, outcome:
 export type Event = typeof Event.Type
 
 /** How one request to upstream ended. */
-export const AttemptOutcome = Schema.Literals(["ok", "timeout", "network", "http4xx", "http5xx", "unreadable"])
+export const AttemptOutcome = Schema.Literals(["ok", "timeout", "network", "http3xx", "http4xx", "http5xx", "unreadable", "interrupted"])
 export type AttemptOutcome = typeof AttemptOutcome.Type
 
 /** A call's requests to upstream, counted by how each ended. */
 export type Attempts = { readonly [K in AttemptOutcome]: number }
 
 /** No requests at all. */
-export const noAttempts: Attempts = { ok: 0, timeout: 0, network: 0, http4xx: 0, http5xx: 0, unreadable: 0 }
+export const noAttempts: Attempts = { ok: 0, timeout: 0, network: 0, http3xx: 0, http4xx: 0, http5xx: 0, unreadable: 0, interrupted: 0 }
 
 /** How many requests in all. */
 export const total = (attempts: Attempts): number =>
-  attempts.ok + attempts.timeout + attempts.network + attempts.http4xx + attempts.http5xx + attempts.unreadable
+  Arr.reduce(AttemptOutcome.literals, 0, (sum, outcome) => sum + attempts[outcome])
 
 const CurrentAttempts = Context.Reference<Option.Option<Ref.Ref<Attempts>>>("@kliko/core/CallEvents/CurrentAttempts", {
   defaultValue: () => Option.none()
