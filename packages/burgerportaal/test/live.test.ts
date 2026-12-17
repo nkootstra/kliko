@@ -10,7 +10,9 @@
  * calendar is compared with what 21south's own public portal shows for it
  * (`./oracle.ts`, sharing no code with the SDK), from the collector's first
  * day there. A unit Kliko cannot find is checked on the portal too: the portal
- * must not find it either. An admission adds its organisation's row to
+ * must not find it either. A unit only the data API lists (the portal lists
+ * no unit to choose) is counted as `apiOnly`, at most 1 in 30 per run, the
+ * owner's acceptance of 17 December 2026 (`./apiOnly.ts`). An admission adds its organisation's row to
  * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and to
  * `NEIGHBOURS` (required: at least one municipality it does not collect for,
  * whose addresses must be not found or placed elsewhere); nothing else here.
@@ -36,6 +38,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { API_ONLY_RATE, isApiOnly, withinOneIn } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
@@ -67,6 +70,7 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition; the portal does not find it either
   | "missedSuffix" // not found, with a letter or addition; the portal does not find it either
   | "portalFindsKlikoMisses" // not found by Kliko, but the portal shows a calendar for it
+  | "apiOnly" // found and answered by Kliko; the portal lists no unit to choose (accepted by the owner, at most 1 in 30)
   | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
@@ -79,6 +83,8 @@ interface Tallies {
   readonly unitList: Array<boolean>
   /** For each unmapped code: the portal's streams on its days, with counts ("RESTHB≈Restafval (52/52 days)"). */
   readonly pairs: Array<string>
+  /** For each `apiOnly` home: what Kliko tells it against the portal's days for the bare number (fixed words and counts). */
+  readonly apiOnly: Array<string>
 }
 
 const EMPTY = "calendar: no days are listed for this address"
@@ -123,9 +129,16 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       const kliko = listed._tag === "Success" && listed.success.length > 0
         ? Arr.dedupe(Arr.map(Arr.filter(listed.success, (p) => p.date <= to), (p) => `${p.date}|${PickupType.key(p.type)}`))
         : undefined
-      const bare = portal.unknownBecause === "no unit list"
-        ? `; ${bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))}`
-        : ""
+      const verdict = bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))
+      // A unit only the data API knows, which Kliko answers (its days, or "cannot read" when it lists none): the
+      // owner's acceptance of 17 December 2026, counted apart and bounded per run (`faithful`).
+      const answered = listed._tag === "Success" ||
+        (listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY)
+      if (isApiOnly(portal.unknownBecause) && answered) {
+        tallies.apiOnly.push(verdict)
+        return "apiOnly" satisfies Outcome
+      }
+      const bare = isApiOnly(portal.unknownBecause) ? `; ${verdict}` : ""
       return yield* new OracleError({
         what: `the portal does not know an address Kliko found (${portal.unknownBecause ?? "no reason"}, ${sampled.hasSuffix ? "unit" : "plain"}${bare})`
       })
@@ -178,7 +191,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
@@ -195,6 +208,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       portalFindsKlikoMisses: count(outcomes, "portalFindsKlikoMisses"),
+      apiOnly: count(outcomes, "apiOnly"),
+      apiOnlyVerdicts: tallies.apiOnly,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
@@ -223,6 +238,11 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the portal shows")
   assert.strictEqual(tally.portalFindsKlikoMisses, 0, "no address the portal finds is 'not found' in Kliko")
+  // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 homes per run.
+  assert.isTrue(
+    withinOneIn(tally.apiOnly, tally.tried, API_ONLY_RATE),
+    `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${tally.apiOnly} of ${tally.tried})`
+  )
   assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home with no days in Kliko has none on the portal either")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")

@@ -277,3 +277,17 @@ describe("live summary: the run seed", () => {
     assert.isFalse(failuresChanged(summarise(results("failed"), []).markdown, withSeed(222)))
   })
 })
+
+describe("live summary: homes known to the data API only", () => {
+  it("lists each run's apiOnly count with its verdicts, and none when there are none", () => {
+    const reports = [
+      { entry: "burgerportaal", code: "9999", stratum: "letter", tried: 10, nextYear: 9, apiOnly: 1, apiOnlyVerdicts: ["same as the bare number (52 days)"] },
+      { entry: "burgerportaal", code: "9998", tried: 6, nextYear: 6, apiOnly: 0, apiOnlyVerdicts: [] }
+    ]
+    const { markdown } = summarise(results("passed"), reports)
+    const listed = markdown.split("## Known to the data API only (accepted, at most 1 in 30)")[1]?.split("\n## ")[0] ?? ""
+    assert.include(listed, "- burgerportaal: letter, CBS 9999: 1 of 10 (same as the bare number (# days))", "verdicts are scrubbed of numbers")
+    assert.notInclude(listed, "CBS 9998")
+    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Known to the data API only")
+  })
+})

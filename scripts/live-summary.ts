@@ -117,6 +117,13 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     out.push("## Skipped, not proven", "", ...skipped.map((r) =>
       `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${scrub(String(r["skipped"]))}${typeof r["available"] === "number" ? ` (${r["available"]} available)` : ""}`), "")
   }
+  // Homes only the data API knows (BurgerPortaal's `apiOnly`): accepted by the owner, at most 1 in 30 per run,
+  // so they pass; listed with their counts and fixed verdicts so a rise is seen.
+  const apiOnly = reports.filter((r) => typeof r["apiOnly"] === "number" && r["apiOnly"] > 0)
+  if (apiOnly.length > 0) {
+    out.push("## Known to the data API only (accepted, at most 1 in 30)", "", ...apiOnly.map((r) =>
+      `- ${scrub(String(r["entry"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${count(r, "apiOnly")} of ${count(r, "tried")}${Array.isArray(r["apiOnlyVerdicts"]) && r["apiOnlyVerdicts"].length > 0 ? ` (${r["apiOnlyVerdicts"].map((v) => scrub(String(v))).join("; ")})` : ""}`), "")
+  }
   // Publication watches and reminders (PublicationWatch.report/remind): what a person must look at, by verdict.
   // The name is the test's own fixed wording ("GAD 2027"), so its year stays; a postcode-like run still goes.
   const watches = reports.filter((r) => typeof r["watch"] === "string")
