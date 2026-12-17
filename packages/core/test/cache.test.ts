@@ -7,7 +7,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
+import * as Duration from "effect/Duration"
 import * as DateTime from "effect/DateTime"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -28,6 +30,7 @@ import {
   CallEvents,
   Collector,
   CollectorUnavailable,
+  InFlight,
   Locator,
   LocatorUnavailable,
   Municipality,
@@ -878,8 +881,9 @@ describe("ResponseCache across concurrent requests", () => {
 
 describe("ResponseCache when a shared fetch never settles", () => {
   /**
-   * A cached Calendar whose collector's schedules and register hang while `stuck` is set, as a load whose request
-   * died would. Waiters reach InFlight's deadline (30 s).
+   * A cached Calendar whose collector's schedules and register hang while `stuck` is set. The step deadline (20 s)
+   * ends the leader's fetch for its waiter too, before InFlight's (30 s); a waiter reaches InFlight's own deadline only
+   * when the fetch's context died and its timer never fires, which `inFlight.test.ts` covers.
    */
   const setup = Effect.gen(function*() {
     const stuck = yield* Ref.make(false)
@@ -1037,4 +1041,106 @@ describe("SealedStore.make", () => {
       )
       assert.include(names, "SealedStore.make")
     }))
+})
+
+describe("ResponseCache step deadline", () => {
+  const turn = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+  const settle = Effect.repeat(turn, { times: 20 })
+
+  /** A cached Calendar whose collector's schedules take `slow` (never, if none) before they answer. */
+  const over = (slow: Option.Option<Duration.Duration>) =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake()
+      const held: Collector.WasteCollector = {
+        ...fake,
+        schedules: (query) =>
+          Option.match(slow, { onNone: () => Effect.andThen(fake.schedules(query), Effect.never), onSome: (d) => Effect.andThen(Effect.sleep(d), fake.schedules(query)) })
+      }
+      const calendar = yield* Layer.build(
+        Calendar.layerOf(held).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Testing.layerLocator()),
+          Layer.provide(KVS.layerMemory)
+        )
+      )
+      const days = Effect.flatMap(ask, ({ calendar, home }) => calendar.upcoming(home, { days: 14 }))
+      /** Two requests asking at once; their exits, and the seconds on the clock when both had ended. */
+      const both = Effect.gen(function*() {
+        const run = Effect.exit(Effect.provide(ResponseCache.perRequest(days), calendar))
+        const start = yield* Clock.currentTimeMillis
+        const leader = yield* Effect.forkChild(run)
+        yield* settle
+        const waiter = yield* Effect.forkChild(run)
+        yield* settle
+        const step: Effect.Effect<void> = Effect.suspend(() =>
+          leader.pollUnsafe() !== undefined && waiter.pollUnsafe() !== undefined
+            ? Effect.void
+            : Effect.andThen(Effect.andThen(TestClock.adjust("500 millis"), settle), step)
+        )
+        yield* step
+        const exits = [yield* Fiber.join(leader), yield* Fiber.join(waiter)]
+        return { exits, seconds: ((yield* Clock.currentTimeMillis) - start) / 1000, calls: (yield* fake.calls).schedules }
+      })
+      return both
+    })
+
+  it.effect("a fetch past the step deadline fails for the leader and its waiter alike, as an outage, before a waiter's deadline", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { exits, seconds, calls } = yield* Effect.flatten(over(Option.none()))
+      for (const exit of exits) {
+        const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
+        assert.instanceOf(error, CollectorUnavailable)
+        assert.isTrue(error instanceof CollectorUnavailable && error.transient && error.detail === "upstream did not answer in time")
+      }
+      assert.isAtMost(seconds, Duration.toSeconds(ResponseCache.defaults.stepDeadline) + 1)
+      assert.isBelow(seconds, Duration.toSeconds(InFlight.defaults.deadline))
+      assert.strictEqual(calls, 1)
+    }).pipe(Effect.scoped))
+
+  it.effect("a fetch that answers just inside the step deadline answers its waiter too", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const { exits, calls } = yield* Effect.flatten(over(Option.some(Duration.seconds(19))))
+      assert.isTrue(exits.every(Exit.isSuccess), String(exits))
+      assert.strictEqual(calls, 1)
+    }).pipe(Effect.scoped))
+
+  it.effect.each(["address", "postcode"] as const)("the %s lookup that never answers fails at the step deadline as an outage", (step) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const register = yield* Testing.makeLocator()
+      const collector: Collector.WasteCollector = step === "address" ? { ...fake, findAddresses: () => Effect.never } : fake
+      const locator: Locator.Interface = step === "postcode" ? { name: register.name, municipalities: () => Effect.never } : register
+      const calendar = yield* Layer.build(
+        Calendar.layerOf(collector).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Layer.succeed(Locator.Locator, locator)),
+          Layer.provide(KVS.layerMemory)
+        )
+      )
+      const fiber = yield* Effect.forkChild(Effect.exit(Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.resolve({ postCode: "0000ZZ", houseNumber: 1 })), calendar)))
+      yield* settle
+      yield* TestClock.adjust(Duration.subtract(ResponseCache.defaults.stepDeadline, Duration.millis(1)))
+      yield* settle
+      assert.isUndefined(fiber.pollUnsafe())
+      yield* TestClock.adjust("1 millis")
+      yield* settle
+      const exit = yield* Fiber.join(fiber)
+      const error: unknown = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
+      assert.isTrue(step === "address" ? error instanceof CollectorUnavailable : error instanceof LocatorUnavailable)
+      assert.isTrue(
+        (error instanceof CollectorUnavailable || error instanceof LocatorUnavailable) && error.transient &&
+          error.detail === "upstream did not answer in time"
+      )
+    }).pipe(Effect.scoped))
+
+  it.effect("a step deadline that does not stay below InFlight's deadline is refused", () =>
+    Effect.gen(function*() {
+      const exit = yield* Effect.exit(Layer.build(
+        ResponseCache.layer({ secret, stepDeadline: InFlight.defaults.deadline }).pipe(Layer.provide(KVS.layerMemory))
+      ))
+      assert.isTrue(Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ResponseCache.StepDeadlineTooLong)
+    }).pipe(Effect.scoped))
 })

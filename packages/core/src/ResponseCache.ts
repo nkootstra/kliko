@@ -107,6 +107,13 @@ export interface Options {
   readonly coalesce: boolean
   /** How a shared fetch runs and how long others wait for it (`InFlight.Options`); the Worker passes `waitUntil` as `detach`. */
   readonly inFlight: Partial<InFlight.Options>
+  /**
+   * How long one fetch from upstream (a postcode, an address, a window) may take, every request and retry in it
+   * included. Past it the fetch fails as a transient outage, for the request that started it and every request
+   * waiting on it alike, and a stale entry answers if there is one. It must stay below `InFlight`'s deadline, so a
+   * waiter never gives up on a fetch that could still succeed ({@link make} refuses one that does not).
+   */
+  readonly stepDeadline: Duration.Duration
 }
 
 /**
@@ -127,7 +134,9 @@ export const defaults: Options = {
   keyPrefix: "kliko:v3:",
   defer: (write) => write,
   coalesce: true,
-  inFlight: {}
+  inFlight: {},
+  // Three steps (postcode, address, window) fit a 60 s client timeout: PDOK's postcode ends within 15 s on its own.
+  stepDeadline: Duration.seconds(20)
 }
 
 /** A schedule window as one request saw it: its bounds and what the collector lists in them. */
@@ -230,6 +239,13 @@ export const make = Effect.fn("ResponseCache.make")(function*(
   options: Partial<Options> & { readonly secret: Redacted.Redacted<SealedStore.CacheSecret> }
 ) {
   const settings = { ...defaults, ...options }
+  const waiterDeadline = settings.inFlight.deadline ?? InFlight.defaults.deadline
+  if (!Duration.isLessThan(settings.stepDeadline, waiterDeadline)) {
+    return yield* Effect.die(new StepDeadlineTooLong({ step: settings.stepDeadline, waiter: waiterDeadline }))
+  }
+  /** `fetch` under the step deadline: past it, `late()`, a transient outage. */
+  const bounded = <A, E, R>(fetch: Effect.Effect<A, E, R>, late: () => E): Effect.Effect<A, E, R> =>
+    Effect.timeoutOrElse(fetch, { duration: settings.stepDeadline, orElse: () => Effect.fail(late()) })
   const store = yield* SealedStore.make({ secret: options.secret, prefix: settings.keyPrefix })
   const shared = <A, E>() => settings.coalesce ? InFlight.make<A, E>(settings.inFlight) : Effect.succeed(InFlight.none<A, E>())
   const locatorFetches = yield* shared<ReadonlyArray<Municipality>, LocatorUnavailable>()
@@ -357,7 +373,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const fetchedAt = yield* DateTime.now
       // `NotListed` is not stored: the next question asks again (one page and one register lookup), so a home the
       // collector adds to its calendar gets its days at once.
-      return yield* collector.findAddresses(query).pipe(
+      return yield* bounded(collector.findAddresses(query), () => tookTooLong(collector.name)).pipe(
         Effect.tap((addresses) => write(key, AddressJson, { fetchedAt, addresses })),
         Effect.tapErrorTag("AddressNotFound", () => write(key, AddressJson, { fetchedAt, addresses: [] })),
         (fetch) => addressFetches.take(key, fetch, { expired: () => waitedTooLong(collector.name) }),
@@ -380,7 +396,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const to = windowEnd(today, settings)
       const lookup: Lookup = { source: collector.id, kind: "schedule" }
       if (query.from < from || query.to > to) {
-        return yield* Effect.tap(collector.schedules(query), () => noted(lookup, "uncached")).pipe(
+        return yield* Effect.tap(bounded(collector.schedules(query), () => tookTooLong(collector.name)), () => noted(lookup, "uncached")).pipe(
           Effect.tapError((error) => noted(lookup, failedAs(error)))
         )
       }
@@ -407,7 +423,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         if (Option.isSome(fresh)) return yield* Effect.as(noted(lookup, "hit"), fresh.value)
 
         const fetchedAt = yield* DateTime.now
-        return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
+        return yield* bounded(collector.schedules({ addressId: query.addressId, from, to }), () => tookTooLong(collector.name)).pipe(
           Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
           Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
           // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
@@ -467,7 +483,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       if (Option.isSome(hit)) return yield* Effect.as(noted(lookup, "hit"), hit.value)
 
       const fetchedAt = yield* DateTime.now
-      return yield* locator.municipalities(postCode).pipe(
+      return yield* bounded(
+        locator.municipalities(postCode),
+        () => new LocatorUnavailable({ locator: locator.name, transient: true, detail: TOOK_TOO_LONG })
+      ).pipe(
         Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
         (fetch) =>
           locatorFetches.take(key, fetch, {
@@ -495,6 +514,16 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 /** Why a request that waited on another's fetch past `InFlight`'s deadline has no answer: an outage, never "not found". */
 const WAITED_TOO_LONG = "a shared lookup did not finish in time"
 const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, detail: WAITED_TOO_LONG })
+
+/** Why a fetch past the step deadline has no answer: an outage, never "not found". */
+const TOOK_TOO_LONG = "upstream did not answer in time"
+const tookTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, detail: TOOK_TOO_LONG })
+
+/** A step deadline that does not stay below `InFlight`'s: waiters would give up on fetches that could still succeed. */
+export class StepDeadlineTooLong extends Schema.TaggedError<StepDeadlineTooLong>()("StepDeadlineTooLong", {
+  step: Schema.Duration,
+  waiter: Schema.Duration
+}) {}
 
 const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {
