@@ -174,7 +174,7 @@ const noData = "Kliko has no data for these days"
  * points there; the issues are public, so the model is told never to post the address.
  */
 export const ISSUES_URL = "https://github.com/nkootstra/kliko/issues"
-const atIssues = `${ISSUES_URL} (issues are public: name the municipality, never the address)`
+const atIssues = `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number)`
 
 /** A collector that cannot answer for this address for longer than a short outage: retrying will not help. */
 const unreadable = (collector: string) => `Kliko cannot read ${collector}'s calendar for this address`
@@ -372,6 +372,13 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
             `Kliko cannot reach ${e.collector}'s calendar right now. ` +
               `${startsIn(e.collector, `in ${e.municipality}`, e.starts)}.`,
             `${untilThen(e.starts.previous)} Ask again in a few minutes for days from ${e.starts.firstDay}.`
+          )
+          : e.starts !== undefined && today < e.starts.firstDay && e.transient === false
+          // A collector that starts later cannot be read for this address: asking again will not help.
+          ? failure(
+            `${unreadable(e.collector)}. ${startsIn(e.collector, `in ${e.municipality}`, e.starts)}.`,
+            `${untilThen(e.starts.previous)} Trying again will not help. Never say nothing is collected there. The ` +
+              `user can report it at ${atIssues}.`
           )
           : e.starts !== undefined && today < e.starts.firstDay
           // A collector switched off before its first day: never "collects in" before then.

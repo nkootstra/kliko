@@ -109,9 +109,11 @@ export class NotCovered extends Schema.TaggedError<NotCovered>()("NotCovered", {
   starts: Schema.optionalKey(PendingStart),
   reason: Schema.optionalKey(Schema.String),
   /**
-   * `collector` starts there later and could not be reached right now: the
-   * days from its first day are worth asking for again shortly. Absent when
-   * Kliko does not answer for it at all (switched off, not proven).
+   * `collector` starts there later and could not answer when the address was
+   * looked up: `true` for a short outage (the days from its first day are
+   * worth asking for again shortly), `false` for a lasting one (an answer Kliko
+   * cannot read). Absent when Kliko does not answer for it at all (switched
+   * off, not proven).
    */
   transient: Schema.optionalKey(Schema.Boolean)
 }) {

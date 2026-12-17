@@ -623,7 +623,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     if (Arr.isReadonlyArrayNonEmpty(pending)) {
       const [, firstMunicipality, firstStart] = pending[0]
       // Down before its first day: answer as not covered yet, keeping the day and who collects until then, so the
-      // resident is still pointed to a calendar (never an outage for days that are not its own yet).
+      // resident is still pointed to a calendar (never an outage for days that are not its own yet). Only a short
+      // outage is worth asking again for; a lasting one (an answer it cannot read) is said as such.
       const at = yield* findAcross(Arr.map(pending, ([c, m]): readonly [WasteCollector, Municipality] => [c, m]), query).pipe(
         Effect.catchTag("CollectorUnavailable", (error) =>
           Effect.andThen(
@@ -634,8 +635,10 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
                 municipality: firstMunicipality.name,
                 collector: error.collector,
                 starts: firstStart,
-                reason: `${error.collector}'s calendar cannot be reached right now`,
-                transient: true
+                reason: error.transient
+                  ? `${error.collector}'s calendar cannot be reached right now`
+                  : `Kliko cannot read ${error.collector}'s calendar for this address`,
+                transient: error.transient
               })
             )
           ))
