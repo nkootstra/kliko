@@ -47,7 +47,7 @@ describe("BAR-Afvalbeheer", () => {
     assert.deepStrictEqual(entry().served, [Municipality.make("0489", "Barendrecht"), Municipality.make("0597", "Ridderkerk")])
     assert.deepStrictEqual(entry().starts, [])
     assert.strictEqual(entry().emptyCalendar, "Unproven")
-    assert.deepStrictEqual(entry().putOut, {})
+    assert.deepStrictEqual(entry().putOut, { everywhere: {}, byMunicipality: {} })
   })
 
   it("leaves Albrandswaard out, with a reason that names why", () => {
