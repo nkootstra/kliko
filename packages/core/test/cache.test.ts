@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Deferred from "effect/Deferred"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Exit from "effect/Exit"
@@ -892,7 +893,9 @@ describe("ResponseCache when a shared fetch never settles", () => {
     const locator: Locator.Interface = { name: register.name, municipalities: (postCode) => hang(register.municipalities(postCode)) }
     const calendar = yield* Layer.build(
       Calendar.layerOf(held).pipe(
-        Layer.provide(ResponseCache.layer({ secret })),
+        // Waiters look once a second, not every 10 ms: the same outcome at the deadline (its own timer), but 30
+        // wake-ups instead of 3,000 to reach it, each a real turn of the scheduler, slow on a busy machine.
+        Layer.provide(ResponseCache.layer({ secret, inFlight: { pollEvery: Duration.seconds(1) } })),
         Layer.provide(Layer.succeed(Locator.Locator, locator)),
         Layer.provide(KVS.layerMemory)
       )
