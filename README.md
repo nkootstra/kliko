@@ -91,6 +91,8 @@ Kliko answers for 253 municipalities through 94 collectors on 14 platforms (Ximm
 | Paused: proven, but answered as not covered for now | 0 |
 | Left out, with the reason | 43 |
 
+Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
+
 | Municipality | Collector | Platform |
 | --- | --- | --- |
 | 's-Gravenhage | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |

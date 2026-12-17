@@ -10,6 +10,7 @@
  * as served.
  */
 import * as Arr from "effect/Array"
+import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Inventory from "./Inventory.ts"
@@ -158,13 +159,17 @@ export const breakdown = (entries: ReadonlyArray<Entry>): Breakdown => {
     const { status } = Inventory.klikoOf(entries, { code: m.code, name: m.name, population: 0 })
     const servedBy = (paused: boolean) =>
       Arr.some(entries, (e) => (e.paused !== undefined) === paused && Arr.some(e.served, (s) => s.code === m.code))
-    return status === "future-dated"
-      ? servedBy(false) ? "fromDate" : "announced"
-      : status === "sdk-not-admitted"
-      ? servedBy(true) ? "paused" : "leftOut"
-      : status === "partial"
-      ? "partial"
-      : "served"
+    return Match.value(status).pipe(
+      Match.when("admitted", (): keyof Breakdown => "served"),
+      Match.when("partial", (): keyof Breakdown => "partial"),
+      Match.when("future-dated", (): keyof Breakdown => servedBy(false) ? "fromDate" : "announced"),
+      Match.when("sdk-not-admitted", (): keyof Breakdown => servedBy(true) ? "paused" : "leftOut"),
+      // A municipality a registry names always has a platform Kliko reads, so the inventory never calls it
+      // either of these; if it ever did, it is not answered today: left out, never served.
+      Match.when("unsupported-platform", (): keyof Breakdown => "leftOut"),
+      Match.when("unknown", (): keyof Breakdown => "leftOut"),
+      Match.exhaustive
+    )
   })
   const count = (key: keyof Breakdown) => Arr.filter(statuses, (s) => s === key).length
   return {
@@ -186,7 +191,9 @@ const breakdownTable = (b: Breakdown): ReadonlyArray<string> => [
   `| Answers from a recorded first day, when a new collector starts (before it: no data) | ${b.fromDate} |`,
   `| Announced move to a collector Kliko serves: not covered until verified | ${b.announced} |`,
   `| Paused: proven, but answered as not covered for now | ${b.paused} |`,
-  `| Left out, with the reason | ${b.leftOut} |`
+  `| Left out, with the reason | ${b.leftOut} |`,
+  "",
+  "Only municipalities a registry names are counted here. The inventory's \"sdk-not-admitted\" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than \"left out\" (see docs/INVENTORY.md)."
 ]
 
 /** The section between {@link START} and {@link END}, markers included. */
