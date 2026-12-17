@@ -60,6 +60,21 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 - RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
 - **Left out at other platforms.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Since 17 December 2026 BAR-Afvalbeheer answers for Ridderkerk here (see "BAR-Afvalbeheer"). Oisterwijk stays left out at Opzet, with that reason, and BAT answers for it from 4 January 2027 (see "BAT").
 
+
+## How the data API writes a unit
+
+The address lookup gives a unit's letter and addition in one field. Kliko compares it with the letter and addition asked for, joined, with case, spaces and hyphens ignored. Two different units can read the same that way: a letter with an addition, and an addition alone made of the same characters. In Albrandswaard's admission run, 4 units the portal shows were "not found" for that reason (see "BAR-Afvalbeheer").
+
+**The evidence (17 December 2026).** An opt-in pass of the live test (`KLIKO_LIVE_SHAPES=1`; seed 941629687; one lookup every 3 seconds) took 5 random numbers per municipality from each of the three unit groups. For every unit PDOK lists under those numbers it counted the data API's rows written exactly one way: a letter and an addition parted by one space, anything else as it is. Shapes are notation, never values: `L` is any letter, `D` any digit, so the two forms are `L DD` and `LDD`. Counts only:
+- 255 numbers and 11,833 units, at BAR-Afvalbeheer, Gemeente Assen, BAT, Gemeente Groningen, RMN (with Houten) and Gemeente Utrecht.
+- 11,831 units were written that way in exactly one row: 5,249 with a letter and an addition, 5,772 with an addition alone, 630 with a letter alone, 180 bare numbers.
+- No unit matched only once spaces and hyphens were removed.
+- The other 2, both at RMN: 1 unit with an addition that the data API does not list, and 1 bare number listed in two rows. Neither is another way of writing a unit; both stay "not found".
+- Breda's organisation was not in this pass.
+- The first attempt asked about 30 numbers in 35 seconds and the data API answered 429 (too many requests). It was stopped and rerun at one lookup every 3 seconds, with no 429.
+
+**The rule (team-lead's decision, 17 December 2026: stricter matching inside the owner's exact-unit condition).** One row that matches the unit is the unit, as before. Of several, only the one written exactly as above (case and surrounding spaces aside) is the unit; none or several of those is "not found", never the first, the last or the bare number. `test/client.test.ts` gives a letter with an addition and an addition alone that read the same each its own row and calendar, and keeps two rows written the same way "not found"; breaking the preference, or taking the first of several, fails them.
+
 ## Admission
 
 Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
@@ -493,7 +508,7 @@ The 4 Albrandswaard units the portal found and Kliko did not (3 with an addition
 - The data API lists 41 rows under the number, under one postcode. It writes these two units differently: the letter-and-addition unit as `L DD` (with a space), the addition-only unit as `LDD`. The two rows have different coordinates and different address ids.
 - Kliko compares the data API's field with the letter and addition joined and with spaces and hyphens removed, so both rows match either unit. Two matching rows are "not found", by design. The portal reaches the unit through the bare number's list, and shows it with no days.
 
-Answering a unit the portal shows with "not found" is a wrong answer (team-lead's decision, 17 December 2026), so Albrandswaard is left out: 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition). Telling the two kinds of unit apart by how the data API writes them is a separate change to the SDK, with its own evidence and review; Albrandswaard's admission follows it in its own change.
+Answering a unit the portal shows with "not found" is a wrong answer (team-lead's decision, 17 December 2026), so Albrandswaard is left out: 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition). Telling the two kinds of unit apart by how the data API writes them is a separate change to the SDK (see "How the data API writes a unit"); Albrandswaard's admission follows it in its own change.
 
 **Pacing.** The opt-in shapes pass (`KLIKO_LIVE_SHAPES=1`) first asked about 30 numbers in 35 seconds, and the data API answered 429 (too many requests). It was stopped. Every diagnostic lookup now waits 3 seconds, the floor under 21south's conditions, and any further 429 stops the pass at once, before a retry.
 

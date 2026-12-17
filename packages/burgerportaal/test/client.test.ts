@@ -81,6 +81,42 @@ describe("findAddresses", () => {
       ]
     }))))
 
+  // Albrandswaard's building: a letter with an addition (A, 12) and an addition alone (A12) read the same once joined.
+  // BurgerPortaal writes the first "A 12" and the second "A12"; each query gets its own row, by that writing alone.
+  it.effect("a letter with an addition and an addition alone that read the same are told apart by how they are written", () =>
+    Effect.gen(function*() {
+      const c = yield* collector()
+      const both = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, houseLetter: "A", addition: "12" }))
+      const alone = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, addition: "A12" }))
+      assert.deepStrictEqual([both.length, alone.length], [1, 1])
+      const types = (found: typeof both) =>
+        Effect.map(
+          c.schedules({ addressId: found[0]?.id ?? id("0000ZZ:7::"), ...range("2027-01-01", "2027-12-31") }),
+          (schedules) => Arr.map(flat(schedules), (s) => `${s.type} ${s.dates.join(",")}`)
+        )
+      // Each unit's own calendar: the GFT row is the letter with an addition, the paper row the addition alone.
+      assert.deepStrictEqual(yield* types(both), ["GREEN 2027-01-12"])
+      assert.deepStrictEqual(yield* types(alone), ["PAPER 2027-01-13"])
+    }).pipe(Effect.provide(Burgerportaal.layerTest({
+      [Testing.FAKE_ORGANISATION]: [
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A 12", municipalityId: "0344", pickups: [{ date: "2027-01-12", fraction: "GFT" }] },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A12", municipalityId: "0344", pickups: [{ date: "2027-01-13", fraction: "PAPIER" }] }
+      ]
+    }))))
+
+  it.effect("two rows written the same way are still not found, even when they read the same as another", () =>
+    Effect.gen(function*() {
+      const c = yield* collector()
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, houseLetter: "A", addition: "12" })))
+      assert.strictEqual(error._tag, "AddressNotFound")
+    }).pipe(Effect.provide(Burgerportaal.layerTest({
+      [Testing.FAKE_ORGANISATION]: [
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A 12", municipalityId: "0344", pickups: Testing.defaultPickups },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "a 12", municipalityId: "0344", pickups: Testing.defaultPickups },
+        { postCode: "0000ZZ", houseNumber: 7, addition: "A12", municipalityId: "0344", pickups: Testing.defaultPickups }
+      ]
+    }))))
+
   it.effect("a row for another postcode is never the address, even with the same number and addition", () =>
     Effect.gen(function*() {
       const row = { addressId: "x", addition: "", street: "Teststraat", city: "Testdorp", housenumber: 1, municipalityId: "0344", latitude: 0, longitude: 0 }
