@@ -9,8 +9,15 @@
  * range lay outside the cached window and went to the collector unasked
  * (`uncached`).
  *
+ * It also counts the call's requests to upstream ({@link Attempts}), one per
+ * attempt, retries included, by how each ended: answered (`ok`, whatever the
+ * SDK made of the answer), timed out, a network failure, an HTTP 4xx or 5xx,
+ * or an answer the SDK could not read (`unreadable`). A fetch another request
+ * shares counts in the call that made it.
+ *
  * Privacy: an event holds a collector id or locator name, a kind and an
- * outcome, never a cache key, postcode, address, address id or error detail.
+ * outcome, and an attempt only how it ended: never a cache key, postcode,
+ * address, address id, URL, status text or error detail.
  *
  * Outside {@link collect} nothing is recorded: {@link record} is a no-op, so
  * the cache behaves the same with or without a listener.
@@ -34,6 +41,31 @@ export type Outcome = typeof Outcome.Type
 export const Event = Schema.Struct({ source: Schema.String, kind: Kind, outcome: Outcome })
 export type Event = typeof Event.Type
 
+/** How one request to upstream ended. */
+export const AttemptOutcome = Schema.Literals(["ok", "timeout", "network", "http4xx", "http5xx", "unreadable"])
+export type AttemptOutcome = typeof AttemptOutcome.Type
+
+/** A call's requests to upstream, counted by how each ended. */
+export type Attempts = { readonly [K in AttemptOutcome]: number }
+
+/** No requests at all. */
+export const noAttempts: Attempts = { ok: 0, timeout: 0, network: 0, http4xx: 0, http5xx: 0, unreadable: 0 }
+
+/** How many requests in all. */
+export const total = (attempts: Attempts): number =>
+  attempts.ok + attempts.timeout + attempts.network + attempts.http4xx + attempts.http5xx + attempts.unreadable
+
+const CurrentAttempts = Context.Reference<Option.Option<Ref.Ref<Attempts>>>("@kliko/core/CallEvents/CurrentAttempts", {
+  defaultValue: () => Option.none()
+})
+
+/** Counts one request to upstream for the current call; nothing when no call is collecting. */
+export const attempt = (outcome: AttemptOutcome): Effect.Effect<void> =>
+  Effect.flatMap(CurrentAttempts, Option.match({
+    onNone: () => Effect.void,
+    onSome: (attempts) => Ref.update(attempts, (all) => ({ ...all, [outcome]: all[outcome] + 1 }))
+  }))
+
 const Current = Context.Reference<Option.Option<Ref.Ref<ReadonlyArray<Event>>>>("@kliko/core/CallEvents/Current", {
   defaultValue: () => Option.none()
 })
@@ -46,16 +78,18 @@ export const record = (event: Event): Effect.Effect<void> =>
   }))
 
 /**
- * Runs `effect` as one call, collecting its events, and hands them with the
- * call's exit to `done` when it ends (success, failure or interruption).
- * `effect`'s own result is unchanged.
+ * Runs `effect` as one call, collecting its events and counting its requests
+ * to upstream, and hands them with the call's exit to `done` when it ends
+ * (success, failure or interruption). `effect`'s own result is unchanged.
  */
 export const collect = <A, E, R, R2>(
   effect: Effect.Effect<A, E, R>,
-  done: (events: ReadonlyArray<Event>, exit: Exit.Exit<A, E>) => Effect.Effect<void, never, R2>
+  done: (events: ReadonlyArray<Event>, exit: Exit.Exit<A, E>, attempts: Attempts) => Effect.Effect<void, never, R2>
 ): Effect.Effect<A, E, R | R2> =>
-  Effect.flatMap(Ref.make<ReadonlyArray<Event>>([]), (events) =>
+  Effect.flatMap(Effect.all([Ref.make<ReadonlyArray<Event>>([]), Ref.make(noAttempts)]), ([events, attempts]) =>
     effect.pipe(
       Effect.provideService(Current, Option.some(events)),
-      Effect.onExit((exit) => Effect.flatMap(Ref.get(events), (all) => done(all, exit)))
+      Effect.provideService(CurrentAttempts, Option.some(attempts)),
+      Effect.onExit((exit) =>
+        Effect.flatMap(Effect.all([Ref.get(events), Ref.get(attempts)]), ([all, counted]) => done(all, exit, counted)))
     ))

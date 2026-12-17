@@ -5,6 +5,7 @@
  * never the address, the arguments or the guest's IP.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { CallEvents } from "@kliko/core"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -141,6 +142,17 @@ describe("CallLog", () => {
       assert.include(line, "\"ending\":\"failed\"")
       assert.include(line, "\"code\":-32001")
       assert.notInclude(line, "0000ZZ", "never the message")
+    }))
+
+  it.effect("counts the call's requests to upstream by how each ended, and nothing else about them", () =>
+    Effect.gen(function*() {
+      const log = capturing()
+      const requests = Effect.all([CallEvents.attempt("timeout"), CallEvents.attempt("ok"), CallEvents.attempt("unreadable")])
+      yield* logged(requests, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
+      yield* logged(Effect.void, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
+      const [busy, quiet] = callLines(log.lines)
+      assert.include(busy, "\"upstream\":{\"requests\":3,\"ok\":1,\"timeout\":1,\"network\":0,\"http4xx\":0,\"http5xx\":0,\"unreadable\":1}")
+      assert.include(quiet, "\"upstream\":{\"requests\":0,")
     }))
 
   it("logs a tool name the server knows, and never the caller's own text", () => {

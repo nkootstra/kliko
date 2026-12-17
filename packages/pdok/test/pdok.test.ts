@@ -3,7 +3,7 @@
  * Locatieserver (December 2026). Uses the fake postcode 0000ZZ.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Municipality, PostCode } from "@kliko/core"
+import { CallEvents, Municipality, PostCode } from "@kliko/core"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -322,5 +322,27 @@ describe("Pdok as the address register", () => {
       const { register } = yield* registerAnswering(() => ({ status: 503, body: "busy" }))
       const error = yield* Effect.flip(register.addresses(postCode))
       assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
+    }))
+})
+
+describe("PDOK's requests in a call's count (CallEvents.attempt)", () => {
+  it.effect("counts each attempt by how it ended: a 503 then an unreadable answer, then one it reads", () =>
+    Effect.gen(function*() {
+      const good = { status: 200, body: JSON.stringify(found) }
+      const answers = [{ status: 503, body: "" }, { status: 200, body: "{" }]
+      const { locator } = yield* locatorAnswering((attempt) => answers[attempt - 1] ?? good)
+      /** One call: its attempts, with time moved past every retry. */
+      const call = Effect.gen(function*() {
+        const seen = yield* Ref.make(CallEvents.noAttempts)
+        const fiber = yield* Effect.forkChild(
+          CallEvents.collect(Effect.exit(locator.municipalities(postCode)), (_events, _exit, attempts) => Ref.set(seen, attempts))
+        )
+        yield* TestClock.adjust("10 seconds")
+        yield* Fiber.join(fiber)
+        return yield* Ref.get(seen)
+      })
+      // The 503 is retried; the unreadable answer is not, so the call fails. The next call reads the good one.
+      assert.deepStrictEqual(yield* call, { ...CallEvents.noAttempts, http5xx: 1, unreadable: 1 })
+      assert.deepStrictEqual(yield* call, { ...CallEvents.noAttempts, ok: 1 })
     }))
 })

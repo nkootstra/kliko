@@ -49,6 +49,7 @@ import * as Schema from "effect/Schema"
 import type * as SchemaAST from "effect/SchemaAST"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
+import * as CallEvents from "./CallEvents.ts"
 import { CollectorUnavailable } from "./errors.ts"
 
 /**
@@ -435,6 +436,8 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
       orElse: () =>
         Effect.fail(new TransportError({ operation, reason: "timeout", detail: `no response within ${timeout.toString()}` }))
     }),
+    Effect.tap(() => CallEvents.attempt("ok")),
+    Effect.tapError((error) => CallEvents.attempt(attemptOutcome(error))),
     Effect.tapError((error) =>
       Effect.logDebug(options.log).pipe(
         Effect.annotateLogs({ operation, error: error._tag })
@@ -444,6 +447,20 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
   )
   return options.span === undefined ? attempts : Effect.withSpan(attempts, options.span)
 }
+
+/**
+ * How one attempt ended, for the call's count ({@link CallEvents.attempt}).
+ * A failure of the SDK's own (an answer it reads as "not found", say) came
+ * from an answer: `ok`.
+ */
+export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
+  error instanceof TransportError
+    ? error.reason
+    : error instanceof UpstreamHttpError
+    ? error.status >= 500 ? "http5xx" : "http4xx"
+    : error instanceof UpstreamDecodeError
+    ? "unreadable"
+    : "ok"
 
 /**
  * A shared failure as the `CollectorUnavailable` a `WasteCollector` answers

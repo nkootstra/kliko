@@ -16,7 +16,7 @@
  *   rows a page; `start` pages on.
  * - The service is free and needs no key.
  */
-import { AddressRegister, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
+import { AddressRegister, CallEvents, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -118,6 +118,21 @@ export class Failure extends Schema.TaggedError<Failure>()("PdokFailure", {
 
 const failure = (transient: boolean, detail: string): Failure => new Failure({ transient, detail })
 
+/** How one request ended, for the call's count of upstream requests (`CallEvents.attempt`). */
+const attemptOutcome = (f: Failure): CallEvents.AttemptOutcome =>
+  f.detail === "timeout" ? "timeout"
+  : f.detail === "network" ? "network"
+  : f.detail.startsWith("HTTP 5") ? "http5xx"
+  : f.detail.startsWith("HTTP ") ? "http4xx"
+  : "unreadable"
+
+/** One request (a search and the reading of its answer), counted for the current call. */
+const counted = <A>(request: Effect.Effect<A, Failure>): Effect.Effect<A, Failure> =>
+  request.pipe(
+    Effect.tap(() => CallEvents.attempt("ok")),
+    Effect.tapError((f) => CallEvents.attempt(attemptOutcome(f)))
+  )
+
 const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
 const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) {
@@ -171,14 +186,14 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     })
 
   const attempt = (postCode: PostCode): Effect.Effect<ReadonlyArray<Municipality.Municipality>, Failure> =>
-    Effect.gen(function*() {
+    counted(Effect.gen(function*() {
       const text = yield* search(postCode, "postcode", "gemeentecode,gemeentenaam", 10, 0)
       const body = yield* decode(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))
       return Arr.dedupeWith(
         Arr.map(body.response.docs, (doc) => Municipality.make(doc.gemeentecode, doc.gemeentenaam)),
         (a, b) => a.code === b.code
       )
-    })
+    }))
 
   const decodeAddresses = Schema.decodeUnknownEffect(Schema.fromJsonString(AddressResponse))
   /**
@@ -192,6 +207,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       "id asc"
     ]]).pipe(
       Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
+      counted,
       Effect.retry({
         schedule: Upstream.budgeted(settings.retry, settings.requestTimeout),
         while: (f) => f.transient ? Ref.modify(retries, (left) => [left > 0, Math.max(0, left - 1)]) : false
