@@ -16,7 +16,10 @@ export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   // Groningen: small chemical waste, handed in at listed addresses (CVDR731221 art. 6.4), and Christmas
   // trees; no source says either is collected at the door (see VERIFICATION.md, "Gemeente Groningen").
   "KCA",
-  "KERSTBOMEN"
+  "KERSTBOMEN",
+  // BAT: the portal's "Kerstbomen"; no Tilburg rule says the trees are collected at the door (see VERIFICATION.md,
+  // "BAT"), so Kliko shows it under that name as "check with your collector".
+  "Kerstbomen"
 ]
 
 /**
@@ -50,5 +53,16 @@ export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     "Papier en karton": "PAPER",
     "Klein chemisch afval": "KCA",
     "Kerstbomen": "KERSTBOMEN"
+  },
+  // BAT's portal: Tilburg's two-compartment bins under their own names, its Christmas trees under the portal's name
+  // as "check with your collector", and Oisterwijk's one bin per stream.
+  bat: {
+    "Rest/GFTe": "Rest/GFTe",
+    "Papier/PMD": "Papier/PMD",
+    Kerstbomen: "Kerstbomen",
+    "Restafval Oisterwijk": "GREY",
+    "GFT Oisterwijk": "GREEN",
+    "Papier Oisterwijk": "PAPER",
+    "PMD Oisterwijk": "PACKAGES"
   }
 }

@@ -248,10 +248,18 @@ export const reinisHomes: ReinisTesting.FakeReinis = {
   bareChooses: { "0060ZZ:4": "A2" }
 }
 
+/** BAT's organisation id, from its registry entry. */
+const batOrganisation = () => {
+  const entry = BurgerportaalRegistry.entries.find((e) => e.id === "bat")
+  if (entry === undefined) throw new Error("no BAT entry in the BurgerPortaal registry")
+  return entry.organisationId
+}
+
 /**
  * The in-memory BurgerPortaal: its default homes, and at RMN's organisation a home at `0070ZZ 1` in Nieuwegein and one
  * at `0071ZZ 1` in Houten (RMN from 1 January 2027; PreZero, outside Kliko, until then), for which BurgerPortaal also
- * lists a December 2026 day that is never shown.
+ * lists a December 2026 day that is never shown; and at BAT's, a home at `0181ZZ 1` in Oisterwijk (BAT from 4 January
+ * 2027) and one at `0182ZZ 1` in Tilburg.
  */
 export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
   ...BurgerportaalTesting.defaultBurgerportaal,
@@ -275,6 +283,10 @@ export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
         { date: "2027-01-12", fraction: "GFT" }
       ]
     }
+  ],
+  [batOrganisation()]: [
+    { postCode: "0181ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: [{ date: "2027-01-05", fraction: "REST-O" }] },
+    { postCode: "0182ZZ", houseNumber: 1, addition: "", municipalityId: "0855", pickups: [{ date: "2027-01-04", fraction: "REST-GFTe" }] }
   ]
 }
 
@@ -357,6 +369,8 @@ export const register = {
   "0071ZZ": [Municipality.make("0321", "Houten")],
   "0040ZZ": [Municipality.make("0654", "Borsele")],
   "0041ZZ": [Municipality.make("0664", "Goes")],
+  "0181ZZ": [Municipality.make("0824", "Oisterwijk")],
+  "0182ZZ": [Municipality.make("0855", "Tilburg")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }

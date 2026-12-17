@@ -1251,6 +1251,20 @@ describe("MCP server", () => {
         assert.include(text(houten), "Kliko does not cover Houten")
       }).pipe(Effect.scoped))
 
+    it.effect("Tilburg and Oisterwijk while BurgerPortaal is paused: not covered, Oisterwijk with Afvalstoffendienst's reason", () =>
+      Effect.gen(function*() {
+        // After Oisterwijk's first day with BAT, so only the pause can keep it out.
+        yield* at("2027-01-04T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const tilburg = yield* call(client, "get_next_pickup", { postcode: "0182ZZ", house_number: 1 })
+        assert.isTrue(tilburg.isError ?? false, "never an answer from a paused platform")
+        assert.include(text(tilburg), "Kliko does not cover Tilburg")
+        const oisterwijk = yield* call(client, "get_upcoming_pickups", { postcode: "0181ZZ", house_number: 1, days: 14 })
+        assert.isTrue(oisterwijk.isError ?? false, "never an answer from a paused platform")
+        // Opzet still leaves Oisterwijk out at Afvalstoffendienst, with the move to BAT as its reason.
+        assert.include(text(oisterwijk), "From 4 January 2027 BAT (Brabants Afval Team) collects there")
+      }).pipe(Effect.scoped))
+
     it.effect("Middelburg: the shared host's days through 31 December, Middelburg's own host's from 1 January", () =>
       Effect.gen(function*() {
         const middelburg = { postcode: "0016ZZ", house_number: 1 }

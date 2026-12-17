@@ -115,6 +115,41 @@ const RMN_CODES = {
   "Grof Groen": { unverified: "Kerstboom" }
 } as const
 
+/** The day BAT's municipalities were last proven against the live API. */
+const BAT_VERIFIED = "2026-12-16"
+
+/**
+ * BAT's stream codes, each with the name BAT's own portal shows for it (see VERIFICATION.md, "BAT"). Tilburg's homes
+ * have two two-compartment bins, each emptied as one: "Rest/GFTe" (residual waste and GFT) and "Papier/PMD", so
+ * neither is one core type and each is a kerbside collection under BAT's own name. "Groenafval" is the extra garden
+ * waste container Tilburg gives households that ask for one (Uitvoeringsbesluit 2026, art. 4d). Oisterwijk keeps one
+ * bin per stream ("Restafval Oisterwijk", "GFT Oisterwijk", "Papier Oisterwijk", "PMD Oisterwijk"). The portal's
+ * "Kerstbomen" has no Tilburg rule saying where the trees go, so it stays "check with your collector".
+ */
+const BAT_CODES = {
+  "REST-GFTe": { kerbside: "Rest/GFTe" },
+  "PAPIER-PMD": { kerbside: "Papier/PMD" },
+  // The portal's "Kerstbomen": no Tilburg rule says the trees are collected at the door, so "check with your collector".
+  KERSTBO: { unverified: "Kerstbomen" },
+  "REST-O": "GREY",
+  "GFT-O": "GREEN",
+  "PAPIER-O": "PAPER",
+  "PMD-O": "PACKAGES"
+} as const
+
+/**
+ * Tilburg's put-out rule (Uitvoeringsbesluit 2026 Afvalstoffenverordening gemeente Tilburg 2019, art. 8): out from
+ * 20.00 the evening before, and by 07.30 on the day at the latest. Oisterwijk states none for BAT yet.
+ */
+const TILBURG_PUT_OUT = {
+  from: "EveningBefore",
+  earliest: "20:00",
+  instruction:
+    "Art. 8 b: \"Inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden " +
+    "aangeboden.\" Art. 8 a: \"Inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag zoals aangegeven in de " +
+    "afvalkalender en op de website van de gemeente Tilburg om uiterlijk 07.30 uur.\""
+} as const
+
 const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`
 
 const attribution = (name: string) =>
@@ -176,13 +211,32 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     codes: { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" },
     putOut: { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut }
   },
-  organisation({
+  // BAT: Tilburg, and Oisterwijk from 4 January 2027 (see VERIFICATION.md, "BAT").
+  {
     id: "bat",
     name: "BAT (Brabants Afval Team)",
     organisationId: "452048812597339353",
     // Oisterwijk's own page links BAT's calendar here, and BAT's app is `…burgerportaal.tilburg.prod`.
-    website: portal("tilburg")
-  }),
+    website: portal("tilburg"),
+    verifiedAt: BAT_VERIFIED,
+    served: [
+      { code: "0855", name: "Tilburg" },
+      // From its first day only (`starts` below).
+      { code: "0824", name: "Oisterwijk" }
+    ],
+    excluded: [],
+    starts: [{
+      municipality: { code: "0824", name: "Oisterwijk" },
+      firstDay: "2027-01-04",
+      // oisterwijk.nl/afval/afvalkalender: Afvalstoffendienst collects "tot en met 3 januari 2027", through its own
+      // app; Kliko leaves Oisterwijk out at Afvalstoffendienst (Opzet), so it is named, not read.
+      previous: { collector: "Afvalstoffendienst", website: "https://www.oisterwijk.nl/afval/afvalkalender" }
+    }],
+    attribution: attribution("BAT (Brabants Afval Team)"),
+    codes: BAT_CODES,
+    putOut: { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
+    emptyCalendar: "Unproven" as const
+  },
   organisation({
     id: "gemeente-breda",
     name: "Gemeente Breda",

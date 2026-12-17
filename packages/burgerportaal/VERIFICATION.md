@@ -27,7 +27,7 @@ The owner's conditions, and where the code keeps each:
 - **Exact addresses.** Postcode, number, letter and addition, or "not found". Never the last row of the list, the way the Home Assistant source does.
 - **An empty calendar is never "no pickups" until proven.** An address with no pickup at all is unavailable until the registry's `emptyCalendar` says `NoKerbside` for that organisation, which the live test must prove first.
 - **The day is an Amsterdam day, checked.** A pickup's `collectionDate` must be midnight UTC of the day its `year`, `month` and `day` name; anything else fails the answer, so a time-zone shift is never every day off by one.
-- **Oisterwijk moves to BAT on 4 January 2027**: a dated switch (Afvalstoffendienst, on Opzet, hands over on 3 January; BAT starts on the 4th), added with BAT's admission.
+- **Oisterwijk moves to BAT on 4 January 2027**: a dated start (BAT `starts` on 4 January; until then Afvalstoffendienst is named with Oisterwijk's afvalkalender page, and no day from either is shown), added with BAT's admission. A handover from Afvalstoffendienst on Opzet would need Oisterwijk admitted there first, and its last days could not be (`packages/opzet/VERIFICATION.md`). Either way no BAT day before 4 January is shown.
 - **Admission: 30 random homes per municipality against an independent oracle**, never the same API.
 
 ## Paused (the owner's decision, 16 December 2026)
@@ -57,7 +57,7 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 - **What the answers look like.** The address lookup lists every unit under a number (1 to 22 rows in the sample), the letter or addition in one field: `""`, a letter (`A`), or a number (`1`, `12`). The calendars listed 475 pickups. The 272 whose time was printed were all at `T00:00:00.000Z`, and all 420 whose date was compared with their `year`, `month` and `day` agreed. Each calendar ran to December 2027 (Oisterwijk's from January 2027). The first listed day is today or later: in 6 more Utrecht homes the first day was today in 1 and later in 5, and in 26 homes compared with 21south's own portal the API listed none of the 7 earlier December days the portal still shows.
 - **Flats.** A flat with shared containers had only seasonal entries (a Christmas-tree day, a chemical-waste drop-off) or none at all (204). Groningen's `KCA` is a drop-off point at a shopping centre at set times, not a pickup at the door.
 - RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
-- **Not in Kliko yet, all fifteen.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Both move here with their organisation's admission.
+- **Not in Kliko yet, all fifteen.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Ridderkerk moves here with its organisation's admission. Oisterwijk stays left out at Opzet while BurgerPortaal is paused, so it keeps that reason, and BAT answers for it from 4 January 2027 once unpaused (see "BAT").
 
 ## Admission
 
@@ -293,3 +293,81 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
 - **Neighbours refused:** Westerkwartier 4 of 4, Tynaarlo 4 of 4.
 
 **Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Groningen stays out and goes to the owner with these counts and the CVDR references. Art. 6.2 and 6.3 above are context only, not proof. In this run 12 of 60 homes were empty on both, far above 1 in 30, so `emptyCalendar` stays `Unproven`; a later admission must settle it too.
+
+## BAT (`bat`): Tilburg 0855, and Oisterwijk 0824 from 4 January 2027
+
+**Served once BurgerPortaal is unpaused.** The one Tilburg home the oracle did not find was accepted by the owner on 17 December 2026 (see "Tilburg: one home the oracle did not find" below). While BurgerPortaal is paused (`Registry.paused`), Tilburg is answered as paused. Oisterwijk is answered as not covered, with Opzet's reason for leaving it out at Afvalstoffendienst, which names the move to BAT. An address with no pickup at all stays unavailable, never "no pickups".
+
+### Sources
+
+- **Who collects.** Tilburg's Uitvoeringsbesluit 2026 Afvalstoffenverordening gemeente Tilburg 2019 (CVDR763291), art. 2, names the Brabants Afval Team (BAT) as its collection service. oisterwijk.nl/afval/afvalkalender, read 15 December 2026, says BAT collects in Oisterwijk from 4 January 2027. Until then Afvalstoffendienst collects "tot en met 3 januari 2027", through its own app.
+- **The portal.** The same page links "Afvalkalender BAT - Afval Thuis" to `21burgerportaal.mendixcloud.com/p/tilburg/landing/`. The AfvalThuis app is 21south's Tilburg app, `nl.qubz21.burgerportaal.tilburg.prod`.
+- **The bins.** Tilburg's Uitvoeringsbesluit 2026, art. 4:
+  - under a and b: low-rise homes have a two-compartment bin for residual waste and GFT;
+  - under f: a two-compartment bin for paper and PMD;
+  - under d: on request, an extra container for garden waste.
+  Each two-compartment bin is emptied as one.
+- **Put-out time.** Tilburg's Uitvoeringsbesluit 2026, art. 8, quoted for both bins: "inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden" (b), and by "uiterlijk 07.30 uur" on the day (a). Kliko found no rule for BAT in Oisterwijk, so none is shown there.
+
+### Dated start: Oisterwijk
+
+BAT `starts` Oisterwijk on 4 January 2027, with `previous` Afvalstoffendienst and Oisterwijk's afvalkalender page. BurgerPortaal already lists Oisterwijk days from 1 January, and none of them before the 4th is shown.
+
+A handover from Afvalstoffendienst (Opzet) on 3 January would need Oisterwijk admitted there first. 8 random Oisterwijk homes asked at Afvalstoffendienst alone on 15 December 2026 gave:
+- 4 with days only in 2026, the last on 30 December;
+- 4 with none;
+- none with a day in 2027.
+So Oisterwijk stays left out at Opzet, and the Calendar starts with both (`apps/mcp/test/bat.test.ts`).
+
+### Code table
+
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `REST-GFTe` | Rest/GFTe | its own kerbside collection, "Rest/GFTe" | art. 4 under a and b (one two-compartment bin) |
+| `PAPIER-PMD` | Papier/PMD | its own kerbside collection, "Papier/PMD" | art. 4 under f (one two-compartment bin) |
+| `KERSTBO` | Kerstbomen | "check with your collector", under the portal's name "Kerstbomen" | the portal's name only: no Tilburg rule says the trees are collected at the door |
+| `REST-O` | Restafval Oisterwijk | residual waste (`GREY`) | the portal's name |
+| `GFT-O` | GFT Oisterwijk | GFT (`GREEN`) | the portal's name |
+| `PAPIER-O` | Papier Oisterwijk | paper and cardboard (`PAPER`) | the portal's name |
+| `PMD-O` | PMD Oisterwijk | packaging (`PACKAGES`) | the portal's name |
+| any other code | | "check with your collector" | no source names it |
+
+The portal also shows a stream it calls "Groenafval" (the garden-waste container under art. 4 d), seen on one Tilburg home in a survey on 16 December 2026. Its API code never came up in 188 sampled addresses, so it is not mapped, and if it is dated it is "check with your collector". Dated codes seen in the admission run: the seven above. None was unmapped. `Kerstbomen` was first mapped to Christmas trees (`TREE`, a kerbside type), and changed in review: like RMN's "Kerstboom" and Assen's Christmas trees, it has no source saying the trees go to the door, and many sampled Tilburg flats list only that stream.
+
+### Admission run
+
+16 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30` and `KLIKO_LIVE_ADMIT=1`, on a local run only, under the oracle as fixed in #120. 10 of 11 tests passed.
+
+| Sample | Tried | Next year | Christmas trees only | Same days as the portal | Failed |
+| --- | --- | --- | --- | --- | --- |
+| Tilburg, random homes | 30 | 26 | 3 | 29 | 1 |
+| Tilburg, units with a letter | 10 | 4 | 6 | 10 | 0 |
+| Tilburg, units with an addition | 10 | 1 | 9 | 10 | 0 |
+| Tilburg, units with a letter and an addition | 10 | 2 | 8 | 10 | 0 |
+| Oisterwijk, random homes | 30 | 30 | 0 | 30 | 0 |
+| Oisterwijk, units with a letter | 10 | 10 | 0 | 10 | 0 |
+| Oisterwijk, units with an addition | 10 | 10 | 0 | 10 | 0 |
+| Oisterwijk, units with a letter and an addition | 10 | 10 | 0 | 10 | 0 |
+
+- No home had this year only or resolved at another collector, and none was found by the portal but missed by Kliko.
+- No home was empty, in Kliko or on the portal. A home whose only days are Christmas trees is the same on the portal: these are flats with shared containers.
+- No dated code was unmapped.
+- Oisterwijk is compared from 4 January 2027. The portal itself shows nothing for Oisterwijk before that day.
+- Neighbours refused: Heusden 4 of 4, Vught 4 of 4.
+
+### Tilburg: one home the oracle did not find (accepted by the owner, 17 December 2026)
+
+In the admission run, 1 of 30 random Tilburg homes failed with "oracle: the portal does not know an address Kliko found": Kliko found the home at BAT, and the portal's pages did not lead to its calendar. The run does not say which step gave up.
+
+Two more passes over Tilburg's random homes were run with a local copy of the oracle that names the step it gives up on (never committed):
+- 16 December: 30 tried, 20 next year, 10 Christmas trees only, 30 the same as the portal, 0 failed;
+- 17 December: 30 tried, 24 next year, 6 Christmas trees only, 30 the same as the portal, 0 failed.
+Neither reproduced the failure. Over the three passes that is 1 in 90 Tilburg homes, with the cause unknown.
+
+It is not proven to be a fault in the oracle rather than in Kliko or BurgerPortaal. Its direction is that BurgerPortaal's data API knows a unit the portal's pages do not lead to, with Kliko's exact unit match.
+
+**The owner's decision (17 December 2026): accepted.** It is one of three single cases of this kind across BurgerPortaal's admissions, and is taken as that pattern, not as a fault in BAT's entry.
+
+### For the owner: flats with only Christmas-tree days
+
+In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, had only "Kerstbomen" days on the portal and in Kliko. These are flats whose residual waste, GFT, paper and PMD go to shared containers (Tilburg's Uitvoeringsbesluit 2026, art. 4 a, c and f). Kliko answers them with those days alone, shown as "check with your collector", and no note says the other streams go to shared containers. That is faithful to the portal. A note like Rotterdam's `partial_calendar` would say more, and is left to the owner.
