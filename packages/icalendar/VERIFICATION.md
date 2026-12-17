@@ -122,9 +122,9 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 - **Additions are never answered.** Borsele's calendar knows numbers and letters only.
 - **A home without next year's file** (about 1 in 150; see the main run) shows this year's days only. The live test allows at most 1 in 30, the owner's decision.
 - **Goes: about half of the units with an addition are "not found"** (46 of 96 sampled; each confirmed against Goes's own page for that exact unit). Goes's calendar does not know them; Kliko never answers them with the bare number's days (the owner's decision). Whether that rate is acceptable is the owner's call.
-- **Goes: a plain address Goes does not know** (about 1 in 20 register addresses) is "not found", checked in the live test against Goes's own page for that unit.
+- **Goes: a plain address Goes does not know** is "not found", checked in the live test against Goes's own page for that unit: 2 of 29, 0 of 24 and 0 of 30 tried in the three admission runs of 15 and 16 December, about 1 in 20 in the earlier survey. The live test allows at most 1 in 20 plain addresses (one in a run of fewer than 20), that observed rate, **pending the owner's decision**; Borsele must know every plain address.
 - **Goes: a shared GFT container** ("GFT Verzamelcontainer") is shown under its own name as "check with your collector".
-- **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, then 0 in 88, 53 and 28) makes the answer for that address an error ("unavailable"), never "no pickups", the lead's decision. The live test counts it as `upstream302` only when Goes's own link redirects too; any other failure fails the run.
+- **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, then 0 in 88, 53 and 28) makes the answer for that address an error ("unavailable"), never "no pickups", the lead's decision. The live test counts it as `upstream302` only when Goes's own link for the same year redirects too (it asks the SDK alone once per year, and every year that failed there must be one the site now redirects), at most 1 in 30 homes (one in a run of fewer than 30), **pending the owner's decision**; any other failure, or more such homes, fails the run.
 
 ## Goes
 
