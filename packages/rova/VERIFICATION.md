@@ -123,3 +123,13 @@ None of 4 random addresses in each of 35 neighbouring municipalities was known a
 ## Days, compared with ROVA's own answer (12 December 2026)
 
 The live test now compares every sampled home's days with ROVA's calendar and GRIP endpoints, read without the SDK. In a run of 6 homes per municipality, all 28 tests passed and 102 of 102 homes showed exactly the dates ROVA publishes, GRIP-wagen stops included. This proves Kliko passes on the dates ROVA's API publishes; it does not check the types or compare with a second source.
+
+## GRIP refusing homes ROVA knows (December 2026)
+
+ROVA's GRIP endpoint answers `500 ADDRESS_INVALID` for some homes its address endpoint knows. Kliko then fails closed: that home's whole calendar is "can't be read", never shown without the truck (README, "The GRIP-wagen"). The live test names the answer since 15 December (#74).
+
+- **16 December** (nightly run 49966442542, not yet seeded): Urk, 1 of 6 homes, "address invalid, yet the address endpoint knows it". A local run of 30 Urk homes on 17 December (seed 20261217) had none: 24 with 2027 pickups, 6 not found, 24 of 24 the same days as ROVA publishes.
+- **17 December** (nightly run 50025181478, seed 276442313): Hattem, 1 of 6 homes, the same answer. The same seed drew the same homes locally that day, and the same home failed the same way, again on the test's second try. It has no letter or addition. GRIP answered 500 to every request for it that day, in the nightly run and in two local runs about two hours later, so it is lasting for that home, not a passing fault.
+- **Before #74** the same failure ("grip: unreadable response", answer unnamed) hit one home each in Heerde and Westerveld (14 December) and Olst-Wijhe ("Waste types" above); none could be drawn again.
+
+So: about one home in a few hundred, in municipalities with and without a GRIP-wagen, lastingly refused by GRIP while ROVA's address endpoint and calendar know it. For such a home Kliko shows no calendar at all. Showing its calendar without the GRIP-wagen days (with a note that ROVA does not list the truck for it) would change the rule that a GRIP failure makes the calendar unavailable: that is the owner's decision, not made here.
