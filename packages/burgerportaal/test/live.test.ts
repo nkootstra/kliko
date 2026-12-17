@@ -309,7 +309,14 @@ describe.runIf(liveRuns(process.env, PAUSED))("live", () => {
       ({ stratum, ...target }) =>
         Effect.gen(function*() {
           const { municipality } = target
-          const tally = yield* sample(target, { code: municipality.code, filter: stratum.filter }, UNIT_SAMPLES)
+          const area = { code: municipality.code, filter: stratum.filter }
+          // A stratum with fewer addresses than a sample is skipped, with its count: never sampled with repeats.
+          const holds = yield* LiveSample.available(area)
+          if (LiveSample.tooFew(holds, UNIT_SAMPLES)) {
+            report({ code: municipality.code, stratum: stratum.name, skipped: "too few addresses with a postcode", available: holds })
+            return yield* Effect.logWarning(`${municipality.code} ${stratum.name}: skipped, too few addresses with a postcode (${holds})`)
+          }
+          const tally = yield* sample(target, area, UNIT_SAMPLES)
           report({ code: municipality.code, stratum: stratum.name, ...tally })
           faithful(tally)
         }),
