@@ -424,7 +424,7 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
 - 22 of the units were taken by the oracle from the bare number's unit list (a unit refused in the portal's form); all 22 showed the same days.
 - Neighbours refused: Hilvarenbeek 4 of 4, Alphen-Chaam 4 of 4.
 
-**Empty units, with the owner.** 2 of 60 sampled Goirle homes and units list nothing in Kliko or on the portal. Kliko answers them as unavailable, never "no pickups". The share is put to the owner, together with Albrandswaard's.
+**Empty units: the owner's decision (17 December 2026): accepted**, as for RMN, Assen and BAR-Afvalbeheer. 2 of 60 sampled Goirle homes and units list nothing in Kliko or on the portal (0 of 30 random homes, 1 of 10 units with a letter, 1 of 10 units with a letter and an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
 ## Gemeente Breda (`gemeente-breda`): Breda 0758, Altena 1959, Moerdijk 1709
 
