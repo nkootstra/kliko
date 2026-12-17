@@ -164,28 +164,6 @@ describe("CallEvents", () => {
       assert.deepStrictEqual(events.map((e) => Object.keys(e).sort()), events.map(() => ["kind", "ms", "outcome", "source"]))
     }))
 
-  it.effect("says how long each lookup waited on upstream, retries and all; a store hit asked no one and has no time", () =>
-    Effect.gen(function*() {
-      yield* at("2026-12-10T08:00:00Z")
-      const fake = yield* Testing.makeFake()
-      const slow: Collector.WasteCollector = {
-        ...fake,
-        findAddresses: (query) => Effect.delay(fake.findAddresses(query), "1200 millis"),
-        schedules: (query) => Effect.delay(fake.schedules(query), "3 seconds")
-      }
-      const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        Effect.gen(function*() {
-          const fiber = yield* Effect.forkChild(effect)
-          // A step at a time, so each sleep is registered before the clock passes it.
-          yield* Effect.repeat(Effect.yieldNow, { times: 50 })
-          yield* Effect.repeat(Effect.andThen(TestClock.adjust("100 millis"), Effect.repeat(Effect.yieldNow, { times: 20 })), { times: 60 })
-          return yield* Fiber.join(fiber)
-        })
-      const [cold, warm] = yield* cached(slow, Effect.all([timed(collected(call)), timed(collected(call))]))
-      assert.deepStrictEqual(cold.events.map((e) => [e.outcome, e.ms]), [["miss", 0], ["miss", 1200], ["miss", 3000]])
-      assert.deepStrictEqual(warm.events.map((e) => [e.outcome, e.ms]), [["hit", undefined], ["hit", undefined], ["hit", undefined]])
-    }))
-
   it.effect("changes nothing: the same answers, collector calls and store reads and writes with or without a listener", () =>
     Effect.gen(function*() {
       const run = (listen: boolean) =>
@@ -368,5 +346,108 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
       yield* TestClock.adjust("10 millis")
       const [mine, theirs] = [yield* Fiber.join(leader), yield* Fiber.join(waiter)]
       assert.deepStrictEqual([mine.ok, theirs.ok], [1, 0])
+    }))
+})
+
+describe("CallEvents: how long each lookup waited on upstream", () => {
+  /** The fake collector, its address answered after 1.2 s and its windows after 3 s (down or not). */
+  const slowFake = Effect.gen(function*() {
+    yield* at("2026-12-10T08:00:00Z")
+    const fake = yield* Testing.makeFake()
+    const slow: Collector.WasteCollector = {
+      ...fake,
+      findAddresses: (query) => Effect.delay(fake.findAddresses(query), "1200 millis"),
+      schedules: (query) => Effect.delay(fake.schedules(query), "3 seconds")
+    }
+    return { fake, slow }
+  })
+  /** Lets forked fibers run until they block. */
+  const settle = Effect.repeat(Effect.yieldNow, { times: 50 })
+  /** Moves the clock `n` steps of 100 ms, letting every fiber run after each, so each sleep fires at its own time. */
+  const step = (n: number) =>
+    Effect.repeat(Effect.andThen(TestClock.adjust("100 millis"), Effect.repeat(Effect.yieldNow, { times: 20 })), { times: n - 1 })
+  /** Runs `effect` to its end while the clock moves a minute. */
+  const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function*() {
+      const fiber = yield* Effect.forkChild(effect)
+      yield* settle
+      yield* step(600)
+      return yield* Fiber.join(fiber)
+    })
+  const msOf = (events: ReadonlyArray<CallEvents.Event>) => events.map((e) => `${e.source}:${e.kind}:${e.outcome}:${e.ms ?? "-"}`)
+
+  it.effect("a miss waited for its own fetch, retries and all; a store hit asked no one and has no time", () =>
+    Effect.gen(function*() {
+      const { slow } = yield* slowFake
+      const [cold, warm] = yield* cached(slow, Effect.all([timed(collected(call)), timed(collected(call))]))
+      assert.deepStrictEqual(msOf(cold.events), ["fake-register:municipality:miss:0", "fake:address:miss:1200", "fake:schedule:miss:3000"])
+      assert.deepStrictEqual(msOf(warm.events), ["fake-register:municipality:hit:-", "fake:address:hit:-", "fake:schedule:hit:-"])
+    }))
+
+  it.effect("a request that shared another's fetch waited only for the rest of it, give or take one look (10 ms)", () =>
+    Effect.gen(function*() {
+      const { slow } = yield* slowFake
+      const [leader, waiter] = yield* cached(
+        slow,
+        Effect.gen(function*() {
+          const leader = yield* Effect.forkChild(collected(call))
+          yield* settle
+          // Two seconds in, the leader has its address (1.2 s) and is 0.8 s into the window (3 s): 2.2 s to go.
+          yield* step(20)
+          const waiter = yield* Effect.forkChild(collected(call))
+          yield* settle
+          yield* step(600)
+          return [yield* Fiber.join(leader), yield* Fiber.join(waiter)] as const
+        })
+      )
+      assert.deepStrictEqual(msOf(leader.events), ["fake-register:municipality:miss:0", "fake:address:miss:1200", "fake:schedule:miss:3000"])
+      assert.deepStrictEqual(msOf(waiter.events).slice(0, 2), ["fake-register:municipality:hit:-", "fake:address:hit:-"])
+      const [, , window] = waiter.events
+      assert.strictEqual(window?.outcome, "shared")
+      assert.isAtLeast(window?.ms ?? -1, 2200)
+      assert.isAtMost(window?.ms ?? Infinity, 2210)
+    }))
+
+  it.effect("a stale entry standing in waited until the fetch failed; an outage with nothing to stand in, the same", () =>
+    Effect.gen(function*() {
+      const { fake, slow } = yield* slowFake
+      const [stale, failed] = yield* cached(
+        slow,
+        Effect.gen(function*() {
+          yield* timed(collected(call))
+          yield* fake.setDown(true)
+          yield* TestClock.adjust("1 day")
+          const stale = yield* timed(collected(call))
+          yield* TestClock.adjust("8 days")
+          return [stale, yield* timed(collected(call))] as const
+        })
+      )
+      assert.deepStrictEqual(msOf(stale.events).slice(1), ["fake:address:hit:-", "fake:schedule:stale:3000"])
+      assert.deepStrictEqual(msOf(failed.events).slice(1), ["fake:address:hit:-", "fake:schedule:fail:3000"])
+    }))
+
+  it.effect("a lookup that failed with no entry at all (down from the start) waited until it failed", () =>
+    Effect.gen(function*() {
+      const { fake, slow } = yield* slowFake
+      yield* fake.setDown(true)
+      const { events } = yield* cached(slow, timed(collected(call)))
+      assert.deepStrictEqual(msOf(events), ["fake-register:municipality:miss:0", "fake:address:fail:1200"])
+    }))
+
+  it.effect("a range outside the cached window, sent to the collector unasked, waited for the collector, answered or down", () =>
+    Effect.gen(function*() {
+      const { fake, slow } = yield* slowFake
+      const farOff = timed(collected(Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        return yield* calendar.on(home, PlainDate.PlainDate.make("2028-06-01"))
+      })))
+      const [answered, down] = yield* cached(slow, Effect.gen(function*() {
+        const answered = yield* farOff
+        yield* fake.setDown(true)
+        return [answered, yield* farOff] as const
+      }))
+      assert.include(msOf(answered.events), "fake:schedule:uncached:3000")
+      assert.include(msOf(down.events), "fake:schedule:fail:3000")
     }))
 })
