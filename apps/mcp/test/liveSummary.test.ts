@@ -260,12 +260,12 @@ describe("live summary: skipped areas", () => {
 })
 
 describe("live summary: the run seed", () => {
-  const withSeed = (seed: number) => summarise(results("failed"), [], seed).markdown
+  const withSeed = (seed: number) => summarise(results("failed"), [], seed, 6).markdown
 
   it("prints the seed and how to rerun a package with it, and nothing else about the homes", () => {
     const markdown = withSeed(123456)
     assert.include(markdown, "Seed: 123456")
-    assert.include(markdown, "KLIKO_LIVE=1 KLIKO_LIVE_SEED=123456 bunx vitest run --project <pkg> test/live.test.ts")
+    assert.include(markdown, "KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=6 KLIKO_LIVE_SEED=123456 bunx vitest run --project <pkg> test/live.test.ts")
   })
 
   it("prints no seed section when there is none", () => {

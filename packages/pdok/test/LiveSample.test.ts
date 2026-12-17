@@ -18,11 +18,13 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
-import * as Random from "effect/Random"
 import * as Ref from "effect/Ref"
 import * as References from "effect/References"
 import { TestClock } from "effect/testing"
 import { LiveSample } from "../testing/index.ts"
+
+// The unseeded draws of the shared sampler: a fixed seed, so no test prints a random one.
+process.env["KLIKO_LIVE_SEED"] ??= "1"
 
 type Doc = Record<string, unknown>
 
@@ -118,9 +120,8 @@ describe("LiveSample.randomAddress", () => {
         Effect.gen(function*() {
           const total = seed % 2 === 0 ? 1 : 50_000
           const { client, seen } = yield* pdok(total, () => plain)
-          yield* LiveSample.randomAddress({ code: "9999" }).pipe(
-            Effect.provideService(HttpClient.HttpClient, client),
-            Random.withSeed(seed)
+          yield* LiveSample.randomAddress({ code: "9999" }, yield* LiveSample.makeDraws(seed)).pipe(
+            Effect.provideService(HttpClient.HttpClient, client)
           )
           const [, row] = yield* seen
           return { total, start: Number(row?.searchParams.get("start")) }

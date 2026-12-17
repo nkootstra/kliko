@@ -46,6 +46,9 @@ jobs:
   live:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # Job-level: the summary prints it with the seed, since a rerun draws the same homes only at the same sample size.
+      KLIKO_LIVE_SAMPLES: "6"
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -56,12 +59,11 @@ jobs:
       - name: Draw the run's seed
         # One seed for every package's live test: the homes they sample come from it, so a failing
         # home can be drawn again locally with the seed alone. The seed is not an address; the
-        # summary prints it. 32 bits, never 0.
-        run: echo "KLIKO_LIVE_SEED=$(( (RANDOM * 32768 + RANDOM) % 4294967295 + 1 ))" >> "$GITHUB_ENV"
+        # summary prints it. 30 bits, never 0.
+        run: echo "KLIKO_LIVE_SEED=$(( RANDOM * 32768 + RANDOM + 1 ))" >> "$GITHUB_ENV"
       - name: Run the live tests (output discarded)
         env:
           KLIKO_LIVE: "1"
-          KLIKO_LIVE_SAMPLES: "6"
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
           AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
           BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
