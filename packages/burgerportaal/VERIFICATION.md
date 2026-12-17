@@ -296,7 +296,7 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
 
 ## BAT (`bat`): Tilburg 0855, and Oisterwijk 0824 from 4 January 2027
 
-**Served once BurgerPortaal is unpaused, with one open point for the owner** (see "Open point" below). While BurgerPortaal is paused (`Registry.paused`), Tilburg is answered as paused. Oisterwijk is answered as not covered, with Opzet's reason for leaving it out at Afvalstoffendienst, which names the move to BAT. An address with no pickup at all stays unavailable, never "no pickups".
+**Served once BurgerPortaal is unpaused.** The one Tilburg home the oracle did not find was accepted by the owner on 17 December 2026 (see "Tilburg: one home the oracle did not find" below). While BurgerPortaal is paused (`Registry.paused`), Tilburg is answered as paused. Oisterwijk is answered as not covered, with Opzet's reason for leaving it out at Afvalstoffendienst, which names the move to BAT. An address with no pickup at all stays unavailable, never "no pickups".
 
 ### Sources
 
@@ -355,7 +355,7 @@ The portal also shows a stream it calls "Groenafval" (the garden-waste container
 - Oisterwijk is compared from 4 January 2027. The portal itself shows nothing for Oisterwijk before that day.
 - Neighbours refused: Heusden 4 of 4, Vught 4 of 4.
 
-### Open point: one Tilburg home the oracle did not find
+### Tilburg: one home the oracle did not find (accepted by the owner, 17 December 2026)
 
 In the admission run, 1 of 30 random Tilburg homes failed with "oracle: the portal does not know an address Kliko found": Kliko found the home at BAT, and the portal's pages did not lead to its calendar. The run does not say which step gave up.
 
@@ -364,7 +364,9 @@ Two more passes over Tilburg's random homes were run with a local copy of the or
 - 17 December: 30 tried, 24 next year, 6 Christmas trees only, 30 the same as the portal, 0 failed.
 Neither reproduced the failure. Over the three passes that is 1 in 90 Tilburg homes, with the cause unknown.
 
-It is not proven to be a fault in the oracle rather than in Kliko or BurgerPortaal. **This is open for the owner's decision, not accepted.**
+It is not proven to be a fault in the oracle rather than in Kliko or BurgerPortaal. Its direction is that BurgerPortaal's data API knows a unit the portal's pages do not lead to, with Kliko's exact unit match.
+
+**The owner's decision (17 December 2026): accepted.** It is one of three single cases of this kind across BurgerPortaal's admissions, and is taken as that pattern, not as a fault in BAT's entry.
 
 ### For the owner: flats with only Christmas-tree days
 
