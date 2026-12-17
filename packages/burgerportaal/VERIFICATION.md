@@ -193,6 +193,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
   - art. 6: how often each stream is collected;
   - art. 6 under f: the put-out rule.
 - **Nothing on 2027.** CVDR has no newer Assen waste rules, and the official gazette has no 2027 Assen waste publication. Any change to PMD in 2027 is unsourced. The calendar is shown as published, with nothing claimed beyond it.
+- **PMD in 2027, as published (17 December 2026).** A count of 8 random homes, through the SDK and the portal, counts only. 7 homes had PMD days, 9 days in all, and every one of them falls in 2026. 0 homes and 0 days had PMD in 2027. The other streams do run through 2027: residual waste 131 days over 5 homes, GFT 115 over 5, paper 167 over 7. 1 home was empty on both. Kliko shows the calendar as published. No source explains the missing 2027 PMD days, so none is claimed.
 
 ### Code table
 
