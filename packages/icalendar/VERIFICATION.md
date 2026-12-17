@@ -121,6 +121,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 - **A home linked to next year only** (1 of 15 probed, probably a new address) shows next year's days and nothing before them.
 - **Additions are never answered.** Borsele's calendar knows numbers and letters only.
 - **A home without next year's file** (about 1 in 150; see the main run) shows this year's days only. The live test allows at most 1 in 30, the owner's decision.
+- **Goes: about half of the units with an addition are "not found"** (46 of 96 sampled; each confirmed against Goes's own page for that exact unit). Goes's calendar does not know them; Kliko never answers them with the bare number's days (the owner's decision). Whether that rate is acceptable is the owner's call.
 - **Goes: a plain address Goes does not know** (about 1 in 20 register addresses) is "not found", checked in the live test against Goes's own page for that unit.
 - **Goes: a shared GFT container** ("GFT Verzamelcontainer") is shown under its own name as "check with your collector".
 - **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, then 0 in 88, 53 and 28) makes the answer for that address an error ("unavailable"), never "no pickups", the lead's decision. The live test counts it as `upstream302` only when Goes's own link redirects too; any other failure fails the run.
@@ -170,6 +171,28 @@ The same oracle as Borsele's: Goes's printable calendar, the per-year PDF its re
 - The page notes the Christmas-tree day inside a GFT line. The oracle counts it as its own stream.
 - Every "not found" is checked against Goes's own page for the exact unit; if the page knows it, the run fails.
 - Page and files must agree both ways: every home whose files list days has the list of next collections (`class="garbage-dates-list"`), and no home with that list has only empty files. A template change that drops the list fails the run instead of turning homes into "no pickups". Breaking it once (an oracle that never finds the list) failed 2 of 2 Goes homes with days ("Kliko shows collections, the page lists none").
+- Goes draws a home's green container and the shared GFT container with one picture. Each day of a picture that streams with different meanings share is named by exactly the streams the page lists on that day; a day none of them lists fails. Named after the longer stream instead (the first version), green days read as GFT: 3 of 28 resolved units with an addition differed (1 missing and 27 extra, twice; 2 and 2 once), and in each Kliko's extra days all carried the picture and were listed on the page as "groene container". The naming is a pure function (`test/oracleNames.ts`) tested offline: the old rule and a widened one (every shared stream on every day) each failed 5 of 7 tests, and a green day Kliko invents (on a GFT day, or on a day without the picture) or drops is caught.
+
+### The main run
+
+One run of `test/live.test.ts` on 16 December 2026, with `KLIKO_LIVE_SAMPLES=30`, paced at one address every 6 seconds.
+
+| Count | Goes (0664) | Goes, units with an addition |
+| --- | --- | --- |
+| Tried (random register addresses) | 30 | 10 |
+| Next year's calendar (`nextYear`) | 25 | 5 |
+| Pickups this year but none next year (`thisYearOnly`) | 0 | 0 |
+| No kerbside schedule (`noSchedule`) | 4 | 1 |
+| Answered by another collector (`elsewhere`) | 0 | 0 |
+| Not found, each checked against Goes's own page | 0 | 4 |
+| A linked year's file redirected, the site's own link too (`upstream302`) | 1 | 0 |
+| Failed or flaky | 0 | 0 |
+| Names not mapped (`unknownTypes`) | none (GFT Verzamelcontainer on purpose) | GFT Verzamelcontainer, on purpose |
+| **Same days and streams as the PDFs** | **29 of 29** | **6 of 6** |
+| Different days | 0 | 0 |
+| Homes with a picture two streams share | 25 | 0 |
+
+Units with an addition, in all samples since the owner's decision on additions: 96 tried, 50 resolved, 46 not found (each confirmed against Goes's own page): 4 of 6, 16 of 30, 22 of 50 and 4 of 10 on 15 and 16 December (two probes in between, of 12 and 20 units, recorded no such counts).
 
 ### Put-out rules
 
