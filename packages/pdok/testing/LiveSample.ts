@@ -63,11 +63,18 @@ const AddressDocs = Schema.Struct({
   })
 })
 
+/**
+ * Only addresses with a postcode: Kliko looks every address up by its postcode, so one without can never be asked
+ * about. In some unit strata most PDOK rows have none (IJsselstein's additions, December 2026), and drawing them
+ * spent every draw as empty.
+ */
+export const WITH_POSTCODE = "postcode:[* TO *]"
+
 const addressSearch = (area: Area, rows: number, start: number) =>
   HttpClientRequest.get(BASE_URL).pipe(
     HttpClientRequest.setUrlParams({
       q: "*",
-      fq: ["type:adres", `gemeentecode:${area.code}`, ...(area.filter === undefined ? [] : [area.filter])],
+      fq: ["type:adres", `gemeentecode:${area.code}`, WITH_POSTCODE, ...(area.filter === undefined ? [] : [area.filter])],
       fl: "postcode,huisnummer,huisletter,huisnummertoevoeging",
       rows: String(rows),
       start: String(start)
@@ -77,22 +84,37 @@ const addressSearch = (area: Area, rows: number, start: number) =>
 /** PDOK pages stop at 10,000: a draw picks among the first 10,000 matches. */
 export const MAX_START = 10_000
 
+const readDocs = (request: HttpClientRequest.HttpClientRequest) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    return yield* client.execute(request).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(AddressDocs)),
+      Effect.mapError((error) => new SampleFailed({ reason: error._tag }))
+    )
+  })
+
+/**
+ * How many addresses with a postcode the area holds: one request. A live test asks before sampling a small area,
+ * and skips it, with this count, when it holds fewer than it would sample (draws are with replacement, so a
+ * sample bigger than the area would repeat addresses).
+ */
+export const available = Effect.fn("LiveSample.available")(function*(area: Area) {
+  return (yield* readDocs(addressSearch(area, 0, 0))).response.numFound
+})
+
+/** Whether an area holding `holds` addresses is too small for `samples`: a test skips it, with the count, rather than repeat draws. */
+export const tooFew = (holds: number, samples: number): boolean => holds < samples
+
 /**
  * One random address in the area, from PDOK: two requests, the count and then
  * one row at a random offset. None when the area has no addresses (one request)
  * or the row lacks a postcode or number.
  */
 export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(area: Area) {
-  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-  const read = (request: HttpClientRequest.HttpClientRequest) =>
-    client.execute(request).pipe(
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(AddressDocs)),
-      Effect.mapError((error) => new SampleFailed({ reason: error._tag }))
-    )
-  const total = (yield* read(addressSearch(area, 0, 0))).response.numFound
+  const total = yield* available(area)
   if (total === 0) return Option.none<Sampled>()
   const start = yield* Random.nextIntBetween(0, Math.min(total, MAX_START), { halfOpen: true })
-  const [doc] = (yield* read(addressSearch(area, 1, start))).response.docs
+  const [doc] = (yield* readDocs(addressSearch(area, 1, start))).response.docs
   if (doc?.postcode === undefined || doc.huisnummer === undefined) return Option.none<Sampled>()
   return Option.some<Sampled>({
     input: {

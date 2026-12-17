@@ -59,7 +59,8 @@ describe("LiveSample.randomAddress", () => {
       const urls = yield* seen
       assert.strictEqual(urls.length, 2, "two requests per draw, no more")
       const [count, row] = urls
-      assert.deepStrictEqual(count?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", `wijknaam:"Wijk 01 Test"`])
+      assert.deepStrictEqual(count?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", "postcode:[* TO *]", `wijknaam:"Wijk 01 Test"`])
+      assert.deepStrictEqual(row?.searchParams.getAll("fq"), count?.searchParams.getAll("fq"), "the row is drawn among the rows counted")
       assert.strictEqual(count?.searchParams.get("rows"), "0")
       assert.strictEqual(row?.searchParams.get("rows"), "1")
       assert.strictEqual(row?.searchParams.get("fl"), "postcode,huisnummer,huisletter,huisnummertoevoeging")
@@ -73,8 +74,8 @@ describe("LiveSample.randomAddress", () => {
       yield* LiveSample.randomAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client))
       yield* LiveSample.randomAddress(LiveSample.inTown("9999", "Testdorp")).pipe(Effect.provideService(HttpClient.HttpClient, client))
       const [alone, , town] = yield* seen
-      assert.deepStrictEqual(alone?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999"])
-      assert.deepStrictEqual(town?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", `woonplaatsnaam:"Testdorp"`])
+      assert.deepStrictEqual(alone?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", "postcode:[* TO *]"])
+      assert.deepStrictEqual(town?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", "postcode:[* TO *]", `woonplaatsnaam:"Testdorp"`])
     }))
 
   it.effect("keeps a house letter and an addition, and marks the address as having one", () =>
@@ -126,6 +127,29 @@ describe("LiveSample.randomAddress", () => {
         }))
       assert.isTrue(Arr.every(starts, ({ total, start }) => start >= 0 && start < Math.min(total, LiveSample.MAX_START)))
     }))
+})
+
+describe("LiveSample.available", () => {
+  it.effect("counts the area's addresses with a postcode, in one request, under the same filters as a draw", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(7, () => plain)
+      const n = yield* LiveSample.available({ code: "9999", filter: "huisnummertoevoeging:[* TO *]" }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.strictEqual(n, 7)
+      const urls = yield* seen
+      assert.strictEqual(urls.length, 1)
+      assert.strictEqual(urls[0]?.searchParams.get("rows"), "0")
+      assert.deepStrictEqual(urls[0]?.searchParams.getAll("fq"), ["type:adres", "gemeentecode:9999", "postcode:[* TO *]", "huisnummertoevoeging:[* TO *]"])
+    }))
+})
+
+describe("LiveSample.tooFew", () => {
+  it("an area is too small only below the sample: exactly as many addresses is enough", () => {
+    assert.isTrue(LiveSample.tooFew(6, 10))
+    assert.isTrue(LiveSample.tooFew(0, 1))
+    assert.isFalse(LiveSample.tooFew(10, 10))
+    assert.isFalse(LiveSample.tooFew(11, 10))
+    assert.isFalse(LiveSample.tooFew(0, 0))
+  })
 })
 
 describe("LiveSample.randomAddresses", () => {
