@@ -42,7 +42,7 @@ import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
-import { isUpstream302 } from "./outcome.ts"
+import { isUpstream302, withinOneIn } from "./outcome.ts"
 
 const http = FetchHttpClient.layer
 const sdk = ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -283,16 +283,26 @@ const siteKinds = (collectorId: string, input: Address.AddressInput) =>
     return `page 200, files: ${files.length === 0 ? "none linked" : files.join(", ")}`
   }).pipe(Effect.catch((e) => Effect.succeed(`oracle ${e.reason}`)))
 
-/** The SDK's own fixed reason for an unreadable answer, asked once more of the SDK alone (never response content). */
+/**
+ * The SDK's own fixed reason for an unreadable answer, asked once more of the SDK alone, one year at a time
+ * (never response content): `(kliko by year: 2026 HTTP 302, 2027 read)`, so a redirect is tied to its year.
+ */
 const sdkIssue = (collectorId: string, addressId: Address.AddressId, from: PlainDate.PlainDate, to: PlainDate.PlainDate) =>
   Effect.gen(function*() {
     const source = entryOf(collectorId).source
     if (source === null) return ""
     const api = yield* ICalendar
-    return yield* api.calendar(source, { addressId, from, to }).pipe(
-      Effect.map(() => " (the SDK alone then read it)"),
-      Effect.catch((error) => Effect.succeed(error._tag === "UpstreamDecodeError" ? ` (${error.operation}: ${error.issue})` : ` (then ${error._tag})`))
-    )
+    const years = Arr.range(PlainDate.toParts(from).year, PlainDate.toParts(to).year)
+    const kinds = yield* Effect.forEach(years, (year) => {
+      const first = PlainDate.firstOfYear(year)
+      const last = PlainDate.lastOfYear(year)
+      return api.calendar(source, { addressId, from: from > first ? from : first, to: to < last ? to : last }).pipe(
+        Effect.map(() => `${year} read`),
+        Effect.catch((error) =>
+          Effect.succeed(`${year} ${error._tag === "UpstreamHttpError" ? `HTTP ${error.status}` : error._tag}`))
+      )
+    })
+    return ` (kliko by year: ${kinds.join(", ")})`
   })
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
@@ -384,7 +394,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
-      // Goes's fault, not Kliko's: Kliko got a redirect for a linked year's file, twice, and the site's own link redirects as well.
+      // Kliko got a redirect for a linked year's file, twice, and the site's own link for that same year redirects as well (`outcome.ts`).
       upstream302: Arr.filter(outcomes, isUpstream302).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
@@ -406,11 +416,24 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-const strict = (tally: Tally) => {
+/** Plain addresses a site may not know, 1 in this many, by collector: pending the owner's decision. Absent: none. */
+const PLAIN_NOT_FOUND: Record<string, number> = { goes: 20 }
+
+/** Homes whose linked year redirects at the site as well, 1 in this many at most: pending the owner's decision. */
+const UPSTREAM_302_RATE = 30
+
+const strict = (collector: string, tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the municipality's printable calendar shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-  // A plain address may be unknown to the site (Goes: about 1 in 20, see VERIFICATION.md); each such "not found" was checked against the site's own page.
+  // A plain address unknown to the site: never at Borsele; at Goes at most 1 in PLAIN_NOT_FOUND[collector], the
+  // observed rate, pending the owner's decision (see VERIFICATION.md). Each such "not found" was checked against the site's own page.
+  const plain = tally.tried - tally.withSuffix
+  const plainRate = PLAIN_NOT_FOUND[collector]
+  if (plainRate === undefined) assert.strictEqual(tally.missedPlain, 0, "every plain address resolves")
+  else assert.isTrue(withinOneIn(tally.missedPlain, plain, plainRate), `at most 1 in ${plainRate} plain addresses is unknown to the site (${tally.missedPlain} of ${plain})`)
+  // A year whose file the site's own link redirects too, pending the owner's decision: at most 1 in UPSTREAM_302_RATE homes.
+  assert.isTrue(withinOneIn(tally.upstream302, tally.tried, UPSTREAM_302_RATE), `at most 1 in ${UPSTREAM_302_RATE} homes gets a redirect for a linked year (${tally.upstream302} of ${tally.tried})`)
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every name the files list is mapped or known")
 }
@@ -424,14 +447,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const samples = yield* LiveSample.samplesWanted
       const tally = yield* sample(collector, { code: municipality.code }, samples)
       report({ code: municipality.code, ...tally })
-      strict(tally)
+      strict(collector, tally)
       // At most 1 in 30 sampled homes with a calendar may lack next year, the owner's decision (see VERIFICATION.md).
       // A nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone.
       const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
       const recheck = yield* LiveSample.recheckSample((n) => sample(collector, { code: municipality.code }, n)).pipe(Effect.timeout(RECHECK_LIMIT))
       report({ code: municipality.code, recheck: true, ...recheck })
-      strict(recheck)
+      strict(collector, recheck)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
