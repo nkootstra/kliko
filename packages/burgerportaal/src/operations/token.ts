@@ -205,13 +205,27 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
       Effect.flatMap(Clock.currentTimeMillis, (now) =>
         SynchronizedRef.update(state, (held) => ({ ...held, failed: Option.some({ error, until: now + cooldownFor(error) }) })))
 
+    /**
+     * Holds off sign-ins after a sign-in that was interrupted, unless another
+     * lookup has signed in since: the lock is free once the interrupted one
+     * lets go, so a waiting lookup may sign in before this runs, and its fresh
+     * token must not be shut out for the cooldown.
+     */
+    const coolDownUnlessRenewed = (began: Option.Option<Session>) =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        SynchronizedRef.update(state, (held) =>
+          held.session === began
+            ? { ...held, failed: Option.some({ error: signInTimeout, until: now + cooldownFor(signInTimeout) }) }
+            : held))
+
     const current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError> = Option.match(options.apiKey, {
       onNone: () => Effect.fail(new NotConfigured()),
       onSome: (key) =>
         Effect.gen(function*() {
           // Whether this lookup began a sign-in: if it is interrupted (its WAIT ran out, or its caller
           // went away) before the result is kept, the cooldown starts all the same.
-          const signingIn = yield* Ref.make(false)
+          // It holds the account as the sign-in found it, so a later sign-in by another lookup is told apart.
+          const signingIn = yield* Ref.make<Option.Option<Option.Option<Session>>>(Option.none())
           return yield* SynchronizedRef.modifyEffect(state, (held) =>
             Effect.gen(function*() {
               const now = yield* Clock.currentTimeMillis
@@ -220,13 +234,13 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
               if (Option.isSome(cooling)) return step(Exit.fail(cooling.value.error), held)
               const fresh = Option.filter(held.session, (s) => s.expiresAt - now > Duration.toMillis(MARGIN))
               if (Option.isSome(fresh)) return step(Exit.succeed(fresh.value.idToken), held)
-              yield* Ref.set(signingIn, true)
+              yield* Ref.set(signingIn, Option.some(held.session))
               const next = yield* Effect.exit(
                 Option.match(held.session, { onNone: () => signUp(key), onSome: (s) => renew(key, s) }).pipe(
                   Effect.timeoutOrElse({ duration: SIGN_IN_BUDGET, orElse: () => Effect.fail(signInTimeout) })
                 )
               )
-              yield* Ref.set(signingIn, false)
+              yield* Ref.set(signingIn, Option.none())
               return Exit.match(next, {
                 onSuccess: (session) => step(Exit.succeed(session.idToken), { session: Option.some(session), failed: Option.none() }),
                 onFailure: (cause) =>
@@ -240,7 +254,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
               })
             })).pipe(
               Effect.onInterrupt(() =>
-                Effect.flatMap(Ref.get(signingIn), (began) => (began ? coolDown(signInTimeout) : Effect.void))),
+                Effect.flatMap(Ref.get(signingIn), Option.match({ onNone: () => Effect.void, onSome: coolDownUnlessRenewed }))),
               Effect.flatMap((outcome) => outcome),
               Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.fail(signInTimeout) })
             )
