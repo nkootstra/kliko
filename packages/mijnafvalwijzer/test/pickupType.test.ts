@@ -57,6 +57,13 @@ describe("fromEntry", () => {
     assert.strictEqual(key("grofvuil", "Grofvuil", own), "Grofvuil")
   })
 
+  it("reads Oss's PMD bag from its own rule only", () => {
+    const oss = Registry.entries.find((entry) => entry.id === "oss")
+    assert.isDefined(oss, "Oss is a registry entry")
+    assert.strictEqual(key("plastic", "PMD", oss?.types ?? {}), "PACKAGES")
+    assert.strictEqual(key("plastic", "PMD"), "PMD")
+  })
+
   it("leaves Meierijstad's new rounds unverified: never a bin, never left out", () => {
     const meierijstad = Registry.entries.find((entry) => entry.id === "meierijstad")
     assert.isDefined(meierijstad, "Meierijstad is a registry entry")

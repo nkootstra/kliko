@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 257 | 13,520,527 |
+| admitted | 258 | 13,616,182 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 70 | 3,496,851 |
+| sdk-not-admitted | 69 | 3,401,196 |
 | unsupported-platform | 7 | 241,596 |
 | unknown | 0 | 0 |
 
@@ -24,7 +24,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
 | Omrin | 21 | 688,139 | Achtkarspelen (sdk-not-admitted), Ameland (sdk-not-admitted), Harlingen (sdk-not-admitted), Heerenveen (sdk-not-admitted), Leeuwarden (sdk-not-admitted), Ooststellingwerf (sdk-not-admitted), Opsterland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Weststellingwerf (sdk-not-admitted), Elburg (sdk-not-admitted), Ermelo (sdk-not-admitted), Harderwijk (sdk-not-admitted), Oldebroek (sdk-not-admitted), Nunspeet (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Pekela (sdk-not-admitted), Waadhoeke (sdk-not-admitted), Westerwolde (sdk-not-admitted), Het Hogeland (sdk-not-admitted), Eemsdelta (sdk-not-admitted) |
-| MijnAfvalwijzer | 16 | 598,945 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Oss (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
+| MijnAfvalwijzer | 15 | 503,290 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | BurgerPortaal | 11 | 1,240,606 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Barendrecht (sdk-not-admitted), Leiden (sdk-not-admitted), Ridderkerk (sdk-not-admitted), Albrandswaard (sdk-not-admitted), Breda (sdk-not-admitted), Goirle (sdk-not-admitted), Moerdijk (sdk-not-admitted), Altena (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
@@ -263,7 +263,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0823 | Oirschot | 19,939 | admitted | Gemeente Oirschot (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0824 | Oisterwijk | 33,466 | future-dated | BAT (Brabants Afval Team) (BurgerPortaal), from 2027-01-04; Afvalstoffendienst (Opzet), left out | Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and Kliko serves it through BurgerPortaal from that day (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender. |  |  |  |  |  |  |  |  |  |
 | 0826 | Oosterhout | 59,178 | admitted | Gemeente Oosterhout (Afvalinfolijn) |  |  |  |  |  |  |  |  |  |  |
-| 0828 | Oss | 95,655 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://loket.oss.nl/afvalkalender-bekijken |  | announced: "Half december vindt u uw inzameldagen voor 2027 in de Afvalwijzer-app en op mijnafvalwijzer.nl" (oss.nl, "Effe wennen") | not in the MijnAfvalwijzer registry; next year not seen yet | survey first: 2027 announced for mid-December | 2026-12-17 (verified) | https://www.oss.nl/inwoners/afval/Effe-wennen.htm https://loket.oss.nl/afvalkalender-bekijken |
+| 0828 | Oss | 95,655 | admitted | Gemeente Oss (MijnAfvalwijzer) |  | Gemeente Oss | MijnAfvalwijzer | https://loket.oss.nl/afvalkalender-bekijken |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.oss.nl/inwoners/afval/Effe-wennen.htm https://loket.oss.nl/afvalkalender-bekijken |
 | 0840 | Rucphen | 24,141 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0845 | Sint-Michielsgestel | 30,221 | sdk-not-admitted |  |  | Van Kaathoven -> Afvalstoffendienst 's-Hertogenbosch (2027-01-01) | MijnAfvalwijzer | https://www.sint-michielsgestel.nl/afval/afvalwijzer | 2027-01-01: Afvalstoffendienst 's-Hertogenbosch collects (press release); its calendar page still links MijnAfvalwijzer | not yet (17 Dec): 0 of 28 homes with a calendar have 2027 on MijnAfvalwijzer; Afvalstoffendienst knows none of 30 addresses | not in the MijnAfvalwijzer registry; next year not seen yet | recheck after 1 January at Opzet's afvalstoffendienst deployment (KLIKO_LIVE_CANDIDATES=afvalstoffendienst:0845), then MijnAfvalwijzer; if it passes there, a dated start like Best's | 2026-12-17 (verified) | https://www.sint-michielsgestel.nl/persberichten/afvalstoffendienst-s-hertogenbosch-gaat-containers-in-sint-michielsgestel-legen https://www.sint-michielsgestel.nl/afval/afvalwijzer |
 | 0847 | Someren | 20,439 | admitted | Blink (Ximmio) |  |  |  |  |  |  |  |  |  |  |

@@ -178,6 +178,17 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     // The page's own waste guide (checked 2026-12-12): "Retourstoffen" are put out at home on the day.
     types: { "dhm|retourstoffen": "KERBSIDE" }
   }),
+  municipality({
+    id: "oss",
+    code: "0828",
+    name: "Oss",
+    verifiedAt: "2026-12-17",
+    // oss.nl, "Afval inzamelen" (read 2026-12-17): the municipality collects PMD, GFT, residual waste and
+    // paper itself on a fixed day each, PMD in a bag put out at the street, and sends residents to
+    // MijnAfvalwijzer for the days.
+    website: "https://www.oss.nl/inwoners/afval-1/afvalinzameling_oss.htm",
+    types: { "plastic|pmd": "PACKAGES" }
+  }),
   municipality({ id: "putten", code: "0273", name: "Putten" }),
   municipality({ id: "reuseldemierden", code: "1667", name: "Reusel-De Mierden" }),
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
