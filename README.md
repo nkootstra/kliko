@@ -80,11 +80,11 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 264 municipalities through 99 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 37, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 265 municipalities through 100 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 257 |
+| Answers today, for every address | 258 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
@@ -265,6 +265,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Oosterhout | [Gemeente Oosterhout](https://afvalinzicht.nl) | Afvalinfolijn |
 | Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
 | Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Oss | [Gemeente Oss](https://www.oss.nl/inwoners/afval-1/afvalinzameling_oss.htm) | MijnAfvalwijzer |
 | Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
 | Overbetuwe | [Dar](https://afvalkalender.dar.nl) | Opzet |
