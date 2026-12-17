@@ -124,17 +124,22 @@ const BAT_CODES = {
   "GFT-O": "GREEN",
   "PAPIER-O": "PAPER",
   "PMD-O": "PACKAGES",
+  // Goirle's own codes (CVDR737615, art. 5.1 a): residual waste (ii) and GFT (i), each in its own bin.
   REST: "GREY",
   GFTe: "GREEN"
 } as const
 
 /**
- * Goirle's put-out rule (goirle.nl, "Afval ophalen"): out the evening before, by 07.30 on the day. It names no hour
- * for the evening, so no `earliest`.
+ * Goirle's put-out rule (Uitvoeringsbesluit Afvalstoffenverordening Goirle 2025, CVDR737615, art. 8 lid 9): out from
+ * 20:00 the evening before, and before 07:30 on the day at the latest. Quoted as written ("vóor" included).
  */
 const GOIRLE_PUT_OUT = {
   from: "EveningBefore",
-  instruction: "Zet uw container vóór 7.30 uur aan de weg. U mag de container de avond vóór de ophaaldag buiten zetten."
+  earliest: "20:00",
+  instruction:
+    "Art. 8 lid 9: \"De rolcontainers worden aangeboden op de in het eerste lid aangegeven inzameldag tussen 20:00 uur " +
+    "op de dag onmiddellijk voorafgaand aan de inzameldag en het tijdstip van komst van de inzamelaar op de " +
+    "inzameldag, doch in ieder geval vóor 07:30 uur.\""
 } as const
 
 /**

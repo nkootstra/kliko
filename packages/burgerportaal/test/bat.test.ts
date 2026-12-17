@@ -121,7 +121,7 @@ describe("BAT's collector", () => {
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined), "Tilburg's art. 8 is Tilburg's own")
     }).pipe(Effect.provide(layer)))
 
-  it.effect("shows Goirle's bins with Goirle's own put-out rule: the evening before, no hour, by 07.30", () =>
+  it.effect("shows Goirle's bins with Goirle's own put-out rule, art. 8 lid 9 word for word, never Tilburg's", () =>
     Effect.gen(function*() {
       const c = yield* collector
       const [home] = yield* c.findAddresses(yield* query({ postCode: "0195ZZ", houseNumber: 1 }))
@@ -129,8 +129,17 @@ describe("BAT's collector", () => {
       assert.deepStrictEqual(keys(got), ["GREEN", "GREY", "Kerstbomen", "Papier/PMD"])
       const bins = Arr.filter(got, (s) => PickupType.key(s.type) !== "Kerstbomen")
       assert.isTrue(Arr.every(bins, (s) => PickupType.isKerbside(s.type)))
-      assert.isTrue(Arr.every(bins, (s) => s.putOut?.from === "EveningBefore" && s.putOut.earliest === undefined), "no hour: never Tilburg's 20.00")
-      assert.isTrue(Arr.every(bins, (s) => (s.putOut?.instruction ?? "").includes("vóór 7.30 uur")), "goirle.nl, quoted")
+      for (const s of bins) {
+        // An edited quote fails.
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          earliest: "20:00",
+          instruction: "Art. 8 lid 9: \"De rolcontainers worden aangeboden op de in het eerste lid aangegeven inzameldag " +
+            "tussen 20:00 uur op de dag onmiddellijk voorafgaand aan de inzameldag en het tijdstip van komst van de " +
+            "inzamelaar op de inzameldag, doch in ieder geval vóor 07:30 uur.\""
+        })
+        assert.notInclude(s.putOut?.instruction ?? "", "Art. 8 b", "Tilburg's text is Tilburg's own")
+      }
       const trees = got.find((s) => PickupType.key(s.type) === "Kerstbomen")
       assert.isUndefined(trees?.putOut)
     }).pipe(Effect.provide(layer)))

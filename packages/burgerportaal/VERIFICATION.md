@@ -398,7 +398,7 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
   - a grey 140-litre bin for residual waste (ii);
   - a grey two-compartment bin (duobak) for paper and PMD (iii).
   Residents of a high-rise block get access to shared containers instead (iv).
-- **Put-out time.** The same goirle.nl page: "Zet uw container vóór 7.30 uur aan de weg. U mag de container de avond vóór de ophaaldag buiten zetten." It is recorded for Goirle (0785) only, as `EveningBefore` with no `earliest`, because the page names no hour for the evening. Tilburg's 20.00 is never shown in Goirle (`test/bat.test.ts`).
+- **Put-out time.** CVDR737615, art. 8 lid 9, quoted as written: "De rolcontainers worden aangeboden op de in het eerste lid aangegeven inzameldag tussen 20:00 uur op de dag onmiddellijk voorafgaand aan de inzameldag en het tijdstip van komst van de inzamelaar op de inzameldag, doch in ieder geval vóor 07:30 uur." It is recorded for Goirle (0785) only, as `EveningBefore` with `earliest` `20:00`, on `REST`, `GFTe` and `PAPIER-PMD`. goirle.nl's "Afval ophalen" agrees: "Zet uw container vóór 7.30 uur aan de weg. U mag de container de avond vóór de ophaaldag buiten zetten." Tilburg's text is never shown in Goirle (`test/bat.test.ts`).
 
 **Codes.** Goirle's homes list Tilburg's `PAPIER-PMD` (the duobak), Goirle's own `REST` (the portal's "Restafval") and `GFTe` ("GFTe"), and `KERSTBO`. The organisation's table gains two codes:
 
