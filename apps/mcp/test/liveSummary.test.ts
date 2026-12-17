@@ -225,3 +225,36 @@ describe("live summary: time per package", () => {
     assert.notStrictEqual(spanOf(before), spanOf(after))
   })
 })
+
+describe("live summary: skipped areas", () => {
+  const run = {
+    testResults: [{
+      name: "/x/packages/burgerportaal/test/live.test.ts",
+      assertionResults: [
+        { fullName: "live rmn: Testdorp", status: "passed" },
+        { fullName: "live rmn: Testdorp, units with an addition", status: "skipped" }
+      ]
+    }]
+  }
+  const reports = [
+    { entry: "burgerportaal", code: "9999", tried: 30, nextYear: 30, thisYearOnly: 0, failed: [], flaky: [], differentDays: [] },
+    { entry: "burgerportaal", code: "9999", stratum: "units with an addition", skipped: "too few addresses with a postcode", available: 6 }
+  ]
+
+  it("lists each skipped area in its own section, with its stratum, CBS code, reason and count", () => {
+    const { markdown } = summarise(run, reports)
+    const skipped = markdown.split("## Skipped, not proven")[1]?.split("\n## ")[0] ?? ""
+    assert.include(skipped, "- burgerportaal: units with an addition, CBS 9999: too few addresses with a postcode (6 available)")
+    assert.notInclude(markdown.split("## Counts per municipality")[1] ?? "", "units with an addition", "never a row of counts")
+  })
+
+  it("never counts a skipped area as a pass", () => {
+    const { markdown } = summarise(run, reports)
+    assert.include(markdown, "1 of 1 live tests passed")
+    assert.include(markdown, "| burgerportaal | 1 | 1 | 0 | 0 | 1 |", "ran 1, passed 1, skipped 1")
+  })
+
+  it("leaves the section out when nothing was skipped", () => {
+    assert.notInclude(summarise(run, reports.slice(0, 1)).markdown, "## Skipped")
+  })
+})
