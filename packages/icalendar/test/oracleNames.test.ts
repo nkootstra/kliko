@@ -91,3 +91,25 @@ describe("a picture one meaning names", () => {
     assert.isFalse(result.sharedPicture)
   })
 })
+
+describe("a picture no stream covers (none of the page's streams carries it on every listed day)", () => {
+  it("names its day by the one stream the page lists on it", () => {
+    const result = named(pdfOf([{ date: "2027-01-06", picture: "moved" }]))
+    assert.include([...result.days], "2027-01-06|PAPER")
+    assert.strictEqual(CoreTesting.compareDays(result.days, kliko), "same")
+    // Nothing names such a picture past the page's last listed day.
+    assert.strictEqual(result.until, "2027-02-01")
+  })
+
+  it("names its day by several streams when each of them carries the picture on every day it lists (a December file's January day)", () => {
+    const together: ReadonlyArray<Stream> = [{ name: "groene container", days: ["2027-01-05"] }, { name: "gft verzamelcontainer", days: ["2027-01-05"] }]
+    const result = named([{ year: 2026, days: [{ date: "2027-01-05", picture: "gft" }] }], together)
+    assert.sameMembers([...result.days], ["2027-01-05|GREEN", "2027-01-05|GFT Verzamelcontainer"])
+  })
+
+  it("fails, rather than guess, when several streams list the day and one of them does not carry the picture", () => {
+    const result = nameDays(pdfOf([{ date: "2027-01-04", picture: "moved" }]), page, [], FROM, TO)
+    assert.isFalse(result.ok)
+    if (!result.ok) assert.include(result.reason, "an icon no stream on the page names")
+  })
+})
