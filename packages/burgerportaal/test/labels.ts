@@ -1,0 +1,54 @@
+/**
+ * The live test's own tables (never the SDK's): which unmapped codes it accepts as "check with your collector",
+ * and the portal's stream names as Kliko names them. `labels.test.ts` checks them offline.
+ */
+
+/** Codes no rule maps, seen and accepted as "check with your collector". */
+export const KNOWN_UNMAPPED: ReadonlyArray<string> = [
+  // RMN: shown as "Kerstboom" on its portal; no RMN page describes the code (see VERIFICATION.md, "RMN").
+  "Kerstboom",
+  // RMN, Houten from 2027: the portal names this code's days "Restafval HoogBouw" (live run of 17 December 2026,
+  // 52 of 52 days). High-rise residual waste: Houten's Afvalstoffenverordening 2024 has households with
+  // underground collection put their biowaste in with residual waste
+  // (https://zoek.officielebekendmakingen.nl/gmb-2024-127288.pdf), so it is a container or a combined stream, not
+  // a grey bin. It stays unmapped until RMN describes it (see VERIFICATION.md, "RMN").
+  "RESTHB",
+  // Groningen: small chemical waste, handed in at listed addresses (CVDR731221 art. 6.4), and Christmas
+  // trees; no source says either is collected at the door (see VERIFICATION.md, "Gemeente Groningen").
+  "KCA",
+  "KERSTBOMEN"
+]
+
+/**
+ * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
+ * SDK's. Each admission adds its organisation's row from the portal's own names.
+ */
+export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year), and Houten's `RESTHB` as
+  // "Restafval HoogBouw"; Kliko shows each as "check with your collector", under "Kerstboom" and "RESTHB".
+  rmn: {
+    Restafval: "GREY",
+    GFT: "GREEN",
+    "Papier & Karton": "PAPER",
+    PMD: "PACKAGES",
+    Kerstboom: "Kerstboom",
+    "Restafval HoogBouw": "RESTHB"
+  },
+  // The portal's Afvalwijzer template for Utrecht (Fractie_V3 names).
+  "gemeente-utrecht": {
+    "Groente-, fruit- etensresten en tuinafval": "GREEN",
+    "Papier en Karton": "PAPER",
+    "Restafval": "GREY",
+    "Kerstbomen": "TREE"
+  },
+  "gemeente-assen": { "Restafval": "GREY", "Groente, Fruit en Tuinafval": "GREEN", "Papier en karton": "PAPER", "PMD": "PACKAGES" },
+  // Groningen's portal names; its residual-and-plastic bin is shown under that name, and chemical waste and
+  // Christmas trees under their codes, as "check with your collector" (see VERIFICATION.md, "Gemeente Groningen").
+  "gemeente-groningen": {
+    "Restafval & Plastic": "Restafval & Plastic",
+    "Groente-, fruit- en tuinafval": "GREEN",
+    "Papier en karton": "PAPER",
+    "Klein chemisch afval": "KCA",
+    "Kerstbomen": "KERSTBOMEN"
+  }
+}
