@@ -22,7 +22,7 @@
  * down or logged: only counts are, and the names of streams no rule covers.
  *
  * One anonymous account serves the whole run (the layer is built once). The
- * portal and the API are paced at about one request a second.
+ * portal and the API are paced: 3 seconds after each address or lookup (`PACE`).
  *
  *   KLIKO_LIVE=1 BURGERPORTAAL_API_KEY=… bunx vitest run packages/burgerportaal/test/live.test.ts
  *   KLIKO_LIVE_SAMPLES=30 …                       # homes per municipality (units: a third of that per stratum)
@@ -49,6 +49,12 @@ import * as Rows from "./rows.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
+
+/**
+ * The pause after each address, neighbour or diagnostic lookup: 3 seconds, the floor under 21south's conditions since
+ * a faster diagnostic pass met a 429 on 17 December 2026 (see VERIFICATION.md, "How the data API writes a unit").
+ */
+const PACE = "3 seconds"
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
@@ -219,7 +225,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
+      CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -404,7 +410,7 @@ describe.runIf(LIVE)("live", () => {
           // One lookup every 3 seconds at most: the floor under 21south's conditions (a faster pass met a 429).
           return entry === undefined
             ? Effect.succeed(`${collector}: no entry`)
-            : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep("3 seconds")))
+            : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep(PACE)))
         })
         report({ stratum: "missed units", rows: seen })
       }), 120_000)
@@ -425,7 +431,7 @@ describe.runIf(LIVE)("live", () => {
             const sums = yield* Effect.forEach(Arr.makeBy(5, (i) => i), () =>
               LiveSample.someAddress({ code, filter: stratum.filter }).pipe(
                 Effect.flatMap((sampled) => count(entry.organisationId, sampled.input)),
-                Effect.tap(() => Effect.sleep("3 seconds")),
+                Effect.tap(() => Effect.sleep(PACE)),
                 Effect.catchTag("SampleFailed", (): Effect.Effect<Record<string, number>> => Effect.succeed({ "sample failed": 1 }))
               ))
             const total = Arr.reduce(sums, {} as Record<string, number>, (acc, one) =>
@@ -454,7 +460,7 @@ describe.runIf(LIVE)("live", () => {
             Effect.map(() => "found"),
             // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
             Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
-            Effect.tap(() => Effect.sleep("2 seconds"))
+            Effect.tap(() => Effect.sleep(PACE))
           ))
         report({ code, stratum: "neighbour", refused: Arr.filter(outcomes, (o) => o === "refused").length, tried: outcomes.length })
         assert.deepStrictEqual(outcomes, ["refused", "refused", "refused", "refused"])
@@ -474,7 +480,7 @@ describe.runIf(LIVE)("live", () => {
             Effect.flatMap(collector.findAddresses),
             Effect.map(() => "found"),
             Effect.catch((e) => Effect.succeed(e._tag)),
-            Effect.tap(() => Effect.sleep("1 second"))
+            Effect.tap(() => Effect.sleep(PACE))
           ))
         assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
       }), 30_000)
