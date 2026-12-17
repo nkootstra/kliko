@@ -11,6 +11,7 @@
  */
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import type * as Duration from "effect/Duration"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
@@ -251,14 +252,16 @@ export const layerRegister = (
  * For live checks: asks once more when a lookup failed. A failure that doesn't
  * repeat comes back as `flaky:<reason>`, to count and report without failing the
  * check; one that repeats stays `failed:<reason>`. A real change upstream (new
- * markup, a new field) fails both times, a one-off bad answer doesn't.
+ * markup, a new field) fails both times, a one-off bad answer doesn't. The
+ * second ask waits `wait` (2 seconds unless a provider's pace asks for more).
  */
 export const retryFailedOnce = <O extends string, R>(
-  attempt: Effect.Effect<O, never, R>
+  attempt: Effect.Effect<O, never, R>,
+  wait: Duration.Input = "2 seconds"
 ): Effect.Effect<O | `flaky:${string}`, never, R> =>
   Effect.flatMap(attempt, (first): Effect.Effect<O | `flaky:${string}`, never, R> =>
     first.startsWith("failed:")
-      ? Effect.map(Effect.delay(attempt, "2 seconds"), (second): O | `flaky:${string}` =>
+      ? Effect.map(Effect.delay(attempt, wait), (second): O | `flaky:${string}` =>
         second.startsWith("failed:") ? second : `flaky:${first.slice("failed:".length)}`)
       : Effect.succeed(first))
 
