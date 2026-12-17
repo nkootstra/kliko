@@ -69,8 +69,16 @@ export const Entry = Schema.Struct({
   attribution: Schema.NonEmptyString,
   /** What each of this organisation's stream codes means. */
   codes: Schema.Record(Schema.String, Rule),
-  /** The collector's own put-out rule per stream code. */
-  putOut: Schema.Record(Schema.String, PutOut),
+  /**
+   * The collector's own put-out rules per stream code: `byMunicipality` for one member (its CBS code), from that
+   * municipality's own source; `everywhere` for every member, only where a source says the rule is the organisation's
+   * own and holds in every member. A municipality's own rule wins; a member with neither shows none. Never one
+   * member's rule for another (Tilburg's 20.00 for Goirle, say).
+   */
+  putOut: Schema.Struct({
+    everywhere: Schema.Record(Schema.String, PutOut),
+    byMunicipality: Schema.Record(Schema.String, Schema.Record(Schema.String, PutOut))
+  }),
   /** What an address with no pickup at all means (see the module comment). */
   emptyCalendar: Schema.Literals(["NoKerbside", "Unproven"])
 })
@@ -136,6 +144,9 @@ const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${sl
 const attribution = (name: string) =>
   `Calendar from ${name} through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either.`
 
+/** No put-out rule anywhere: no source states one. */
+const NO_PUT_OUT = { everywhere: {}, byMunicipality: {} }
+
 const organisation = (
   fields:
     & Pick<Entry, "id" | "name" | "organisationId" | "website">
@@ -149,7 +160,7 @@ const organisation = (
   starts: [],
   attribution: attribution(fields.name),
   codes: fields.codes ?? {},
-  putOut: fields.putOut ?? {},
+  putOut: fields.putOut ?? NO_PUT_OUT,
   emptyCalendar: "Unproven" as const
 })
 
@@ -213,7 +224,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // (b), paper in the blue bin (e, which takes PMD too), PMD in the orange-lid bin or PMD bags (f, g).
     // Any other code is "check with your collector" (see VERIFICATION.md).
     codes: { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" },
-    putOut: { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut }
+    putOut: { everywhere: {}, byMunicipality: { "0106": { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut } } }
   },
   // BAT: Tilburg, and Oisterwijk from 4 January 2027 (see VERIFICATION.md, "BAT").
   {
@@ -238,7 +249,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     }],
     attribution: attribution("BAT (Brabants Afval Team)"),
     codes: BAT_CODES,
-    putOut: { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
+    // Tilburg's own rule, for Tilburg only: Oisterwijk states none for BAT yet.
+    putOut: { everywhere: {}, byMunicipality: { "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT } } },
     emptyCalendar: "Unproven" as const
   },
   {
@@ -285,7 +297,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // have no source that they are collected at the door: "check with your collector" (see
     // VERIFICATION.md).
     codes: { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" },
-    putOut: { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut }
+    putOut: { everywhere: {}, byMunicipality: { "0014": { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut } } }
   },
   // RMN: its six member municipalities, and Houten from 1 January 2027 (see VERIFICATION.md, "RMN").
   {
@@ -318,7 +330,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // (`Grof Groen`, which RMN's portal calls "Kerstboom") is "check with your collector": no RMN page describes it.
     codes: RMN_CODES,
     // RMN states no time to put a bin out (only for pruning wood and bulky waste, both by appointment).
-    putOut: {},
+    putOut: NO_PUT_OUT,
     emptyCalendar: "Unproven" as const
   },
   organisation({

@@ -226,7 +226,7 @@ graph LR
 `PutOut { from: EveningBefore | SameDay, instruction, earliest? }` comes only from what a collector publishes:
 
 - **Amsterdam** gives a rule per row.
-- **Rd4, DeAfvalApp, Afvalinfolijn, Irado and iCalendar** have rules recorded by hand in their registries (Irado per municipality: one registry entry each; Borsele: `SameDay`, "uiterlijk om 07.30 uur", no earliest time; Goes: `EveningBefore`, "vanaf 22.00 uur", earliest 22:00).
+- **Rd4, DeAfvalApp, Afvalinfolijn, Irado and iCalendar** have rules recorded by hand in their registries (Irado per municipality: one registry entry each; BurgerPortaal per municipality within an organisation, by CBS code, with an organisation-wide rule only where a source says it holds in every member, so one member's rule is never shown in another; Borsele: `SameDay`, "uiterlijk om 07.30 uur", no earliest time; Goes: `EveningBefore`, "vanaf 22.00 uur", earliest 22:00).
 - **`earliest`** (`HH:MM`, Amsterdam time) is recorded only where the collector's text states one time for everyone. A registry test pins each `earliest` to that text.
 - **Without a rule,** a collection still counts as "out the evening before", as residents expect. `get_bins_to_put_out` says that the collector states no time (the owner's decision).
 - **`put_out_from` and `not_before_now`.** When an earliest time is known, the pickup carries `put_out_from`. Before that hour it also carries `not_before_now: true`, so the model says "from 22:00", not "now".

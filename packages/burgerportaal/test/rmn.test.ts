@@ -75,7 +75,7 @@ describe("RMN's registry entry", () => {
       PMD: "PACKAGES",
       "Grof Groen": { unverified: "Kerstboom" }
     })
-    assert.deepStrictEqual(entry.putOut, {})
+    assert.deepStrictEqual(entry.putOut, { everywhere: {}, byMunicipality: {} })
     assert.strictEqual(entry.emptyCalendar, "Unproven")
   })
 })

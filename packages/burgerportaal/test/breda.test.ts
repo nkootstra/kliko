@@ -51,7 +51,7 @@ describe("Gemeente Breda", () => {
     ])
     assert.deepStrictEqual(entry().starts, [])
     assert.strictEqual(entry().emptyCalendar, "Unproven")
-    assert.deepStrictEqual(entry().putOut, {})
+    assert.deepStrictEqual(entry().putOut, { everywhere: {}, byMunicipality: {} })
   })
 
   it.effect("shows residual waste, GFT, paper and packaging as bins, with no put-out time", () =>

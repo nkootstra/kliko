@@ -225,7 +225,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      CoreTesting.retryFailedOnce(classify(target, s, tallies), PACE).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,

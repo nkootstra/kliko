@@ -322,7 +322,7 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
   - under f: a two-compartment bin for paper and PMD;
   - under d: on request, an extra container for garden waste.
   Each two-compartment bin is emptied as one.
-- **Put-out time.** Tilburg's Uitvoeringsbesluit 2026, art. 8, quoted for both bins: "inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden" (b), and by "uiterlijk 07.30 uur" on the day (a). Kliko found no rule for BAT in Oisterwijk, so none is shown there.
+- **Put-out time.** Tilburg's Uitvoeringsbesluit 2026, art. 8, quoted for both bins: "inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden" (b), and by "uiterlijk 07.30 uur" on the day (a). The rule is recorded for Tilburg (0855) only. Kliko found no rule for BAT in Oisterwijk, so none is shown there, even for a home BurgerPortaal lists under Tilburg's codes (`test/bat.test.ts`).
 
 ### Dated start: Oisterwijk
 
@@ -400,7 +400,7 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
   - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging and drink cartons together (g, "plastic verpakkingsafval en drankenkartons"). It does not name tins; they come from the portal's name ("Plastic verpakkingen, blik en drinkpakken") and Altena's art. 4 g.
   - Altena's Uitvoeringsbesluit 2026, art. 4: a grey bin for residual waste (a), a green bin for GFT (b), a blue-lid bin for paper (e), and see-through bags for plastic and metal packaging and drink cartons (g).
   - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
-- **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ, and the registry records a put-out rule per code, not per municipality, so none is shown.
+- **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ. They were not recorded while the registry held one rule per code for a whole organisation; it now holds them per municipality, but none is quoted into it yet, so none is shown.
 
 ### Code table
 
@@ -462,7 +462,7 @@ Why so many in Breda, from the data already in hand (no new traffic): Breda's ar
 
 - **Who collects.** The Uitvoeringsbesluiten Afvalstoffenverordening 2026 of Barendrecht (gmb-2025-563299), Albrandswaard (CVDR752727) and Ridderkerk (CVDR752587) each name NV BAR-Afvalbeheer as the collection service (art. 2). In Ridderkerk, HVC runs the Milieustraat only. Kliko found no change of collector for 2027 in any of the three, so there is no handover. bar-afvalbeheer.nl answered 403 to automated reads, so it is not read.
 - **The bins.** Art. 6 of each: GFT and paper each in their own minicontainer, and residual waste in a minicontainer that takes PMD too. Art. 5 sorts PMD out of residual waste afterwards, so the portal's "PMD + restafval" is one bin.
-- **Put-out time.** Art. 8b: Barendrecht and Albrandswaard allow bins out from 20.00 the evening before, Ridderkerk from 22.00. The registry records one rule per code, so none is shown.
+- **Put-out time.** Art. 8b: Barendrecht and Albrandswaard allow bins out from 20.00 the evening before, Ridderkerk from 22.00. They were not recorded while the registry held one rule per code for a whole organisation; it now holds them per municipality, but none is quoted into it yet, so none is shown.
 - **Ridderkerk at HVC.** Ridderkerk stays left out under HVC (Opzet), and its reason now names BAR-Afvalbeheer.
 
 ### Code table
