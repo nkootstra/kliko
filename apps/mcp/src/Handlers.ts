@@ -7,6 +7,7 @@ import {
   Address,
   Calendar,
   Collector,
+  type CollectorUnavailable,
   type Municipality,
   outTheEveningBefore,
   type Pickup,
@@ -168,6 +169,17 @@ export const collectorChange = (at: Calendar.Located): { readonly collector_chan
 
 const noData = "Kliko has no data for these days"
 
+/**
+ * Where users report a home Kliko cannot answer for, or ask for a municipality. One place, for every message that
+ * points there; the issues are public, so the model is told never to post the address.
+ */
+export const ISSUES_URL = "https://github.com/nkootstra/kliko/issues"
+const atIssues = `${ISSUES_URL} (issues are public: name the municipality, never the address)`
+
+/** A collector that cannot answer for this address for longer than a short outage: retrying will not help. */
+const unreadable = (collector: string) => `Kliko cannot read ${collector}'s calendar for this address`
+const toItsOwn = (collector: string) => `Trying again will not help; point the user to ${collector}'s own calendar.`
+
 /** A gap as the model reads it: never "nothing is collected" on its days. */
 const gapMessage = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
@@ -179,20 +191,28 @@ const gapMessage = (gap: Calendar.Gap): string =>
       `Never say nothing is collected; point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, but ${next} did not find this address. Never say nothing ` +
-      `is collected; point the user to ${next}'s own calendar, and to check the address with ${next}.`,
+      `is collected; point the user to ${next}'s own calendar, and to check the address with ${next}. If it is ` +
+      `right, the user can report it at ${atIssues}.`,
     NotListedAtNext: ({ lastDay, next, note, reason }) =>
       `${noData}: ${next} collects here after ${lastDay}, and ${next}'s calendar does not list this address. ` +
-      `${reason} ${note} The address exists, so don't ask the user to check it, and never say nothing is collected.`,
-    Unavailable: ({ collector }) =>
-      `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
-      "in a few minutes."
+      `${reason} ${note} The address exists, so don't ask the user to check it, and never say nothing is collected. ` +
+      `If the user thinks Kliko should answer for this home, they can report it at ${atIssues}.`,
+    Unavailable: ({ collector, error }) =>
+      error.transient
+        ? `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
+          "in a few minutes."
+        // Lasting (an empty calendar BurgerPortaal cannot tell from shared containers, an answer Kliko cannot read):
+        // asking again will not help.
+        : `${noData}: ${unreadable(collector)}. Never say nothing is collected. ${toItsOwn(collector)} The user can ` +
+          `report it at ${atIssues}.`
   })
 
 export const toToolGap = (gap: Calendar.Gap): ToolGap => ({ from: gap.days.from, to: gap.days.to, message: gapMessage(gap) })
 
 /**
- * The gaps of an answer, in two fields so the model can tell "ask elsewhere" (`not_covered`) from "ask again later"
- * (`unavailable`); each only when there are any, so other answers keep their shape.
+ * The gaps of an answer, in two fields so the model can tell "ask elsewhere" (`not_covered`) from "the collector could
+ * not answer" (`unavailable`: ask again later for a short outage, the collector's own calendar for a lasting one, as
+ * each message says); each only when there are any, so other answers keep their shape.
  */
 export const gapFields = (gaps: ReadonlyArray<Calendar.Gap>): {
   readonly not_covered?: ReadonlyArray<ToolGap>
@@ -226,9 +246,13 @@ export const nothingToSay = (answer: Calendar.Answer): Option.Option<ToolFailure
 export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.Answer): Option.Option<ToolFailure> => {
   const down = Arr.filter(answer.gaps, Calendar.Gap.$is("Unavailable"))
   return Option.isNone(next) && Arr.isReadonlyArrayNonEmpty(down)
-    ? Option.some(failure(Arr.join(Arr.map(down, gapMessage), " "), "Ask again in a few minutes."))
+    ? Option.some(failure(Arr.join(Arr.map(down, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(down, gapHint)), " ")))
     : Option.none()
 }
+
+/** What to do about days whose collector could not answer: the issues link is in the gap's message already. */
+const unavailableHint = ({ collector, error }: { readonly collector: string; readonly error: CollectorUnavailable }) =>
+  error.transient ? "Ask again in a few minutes." : toItsOwn(collector)
 
 /** What to do about a gap in a range question. */
 const gapHint = (gap: Calendar.Gap): string =>
@@ -238,7 +262,7 @@ const gapHint = (gap: Calendar.Gap): string =>
     AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotListedAtNext: ({ next }) => `Tell the user why ${next}'s calendar leaves this address out, as the message says.`,
-    Unavailable: () => "Ask again in a few minutes."
+    Unavailable: unavailableHint
   })
 
 /** What to do instead of asking for the next pickup on a day Kliko has no data for. */
@@ -249,7 +273,7 @@ const nextHint = (gap: Calendar.Gap): string =>
     AfterLastDay: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotFoundAtNext: ({ next }) => `Point the user to ${next}'s own calendar.`,
     NotListedAtNext: ({ next }) => `Tell the user why ${next}'s calendar leaves this address out, as the message says.`,
-    Unavailable: () => "Ask again in a few minutes."
+    Unavailable: unavailableHint
   })
 
 /** Who collects at this address today, as residents know them: never a collector before its first day there. */
@@ -302,7 +326,7 @@ const failure = (error: string, hint?: string): ToolFailure => (hint === undefin
 const tooManyAddresses = (detail: string): boolean => detail.endsWith(Pdok.TOO_MANY)
 const tooMany = failure(
   "Kliko cannot check this address: the Dutch address register (PDOK) lists more addresses under this postcode than Kliko reads.",
-  "Trying again will not help; point the user to the collector's own calendar."
+  `Trying again will not help; point the user to the collector's own calendar. The user can report it at ${atIssues}.`
 )
 
 /**
@@ -318,19 +342,29 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       (m) => m.code
     ))).length
   const coverage = `Kliko covers ${municipalities} municipalities, listed at ${COVERAGE_URL}.`
+  const askToCover = (municipality: string) =>
+    `To ask Kliko to answer for ${municipality}, the user can open an issue at ${atIssues}.`
   return Match.valueTags(error, {
       InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
-      AddressNotFound: (e) => failure(`No address found for ${e.query}.`, "Check the postcode and house number."),
+      AddressNotFound: (e) =>
+        failure(
+          `No address found for ${e.query}.`,
+          `Check the postcode and house number. If they are right, the user can report it at ${atIssues}.`
+        ),
       // A real address: never "not found" (no typo to fix) and never "no pickups" (Kliko does not know how it is collected).
       NotListed: (e) =>
         failure(
           `${e.query} is an address in ${e.municipality}, but ${e.collector}'s calendar does not list it. ${e.reason}`,
           "The address exists, so don't ask the user to check it, and never say nothing is collected there: Kliko does " +
-            "not know how its waste is collected. Tell the user as the message says."
+            "not know how its waste is collected. Tell the user as the message says. If the user thinks Kliko should " +
+            `answer for this home, they can report it at ${atIssues}.`
         ),
       NotCovered: (e) =>
         e.collector === undefined
-          ? failure(`Kliko does not cover ${e.municipality} (yet).`, `${coverage} Elsewhere, ask the municipality.`)
+          ? failure(
+            `Kliko does not cover ${e.municipality} (yet).`,
+            `${coverage} Elsewhere, ask the municipality. ${askToCover(e.municipality)}`
+          )
           : e.starts !== undefined && today < e.starts.firstDay && e.transient === true
           // A collector that starts later is down: the days from its first day are worth asking for again.
           ? failure(
@@ -343,11 +377,11 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure(
             `Kliko does not answer for ${e.municipality}: ${e.reason ?? "not verified"}. ` +
               `${startsIn(e.collector, "there", e.starts)}.`,
-            untilThen(e.starts.previous)
+            `${untilThen(e.starts.previous)} ${askToCover(e.municipality)}`
           )
           : failure(
             `${e.collector} collects in ${e.municipality}, but Kliko does not answer for it: ${e.reason ?? "not verified"}`,
-            "Point the user to the collector's own calendar."
+            `Point the user to the collector's own calendar. ${askToCover(e.municipality)}`
           ),
       LocatorUnavailable: (e) =>
         e.transient
@@ -356,7 +390,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? tooMany
           : failure(
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
-            "Trying again will not help until Kliko is updated; point the user to the collector's own calendar."
+            "Trying again will not help until Kliko is updated; point the user to the collector's own calendar. " +
+              `The user can report it at ${atIssues}.`
           ),
     AmbiguousAddress: (e) =>
       failure(
@@ -368,9 +403,10 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
           : tooManyAddresses(e.detail)
           ? tooMany
+          // Lasting: an answer Kliko cannot read, or one it cannot tell from "no pickups" (BurgerPortaal's empty calendar).
           : failure(
-            `${e.collector}'s calendar could not be read: its service answered in a way Kliko does not understand.`,
-            "Point the user to the collector's own calendar; trying again will not help until Kliko is updated."
+            `${unreadable(e.collector)}.`,
+            `${toItsOwn(e.collector)} Never say nothing is collected there. The user can report it at ${atIssues}.`
           )
     })
 }

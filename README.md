@@ -435,7 +435,7 @@ Example result of `get_next_pickup` with `{ "postcode": "0000ZZ", "house_number"
 }
 ```
 
-Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, a municipality Kliko doesn't cover (with the reason and where to look instead), or a collector or PDOK that is not answering right now.
+Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, a municipality Kliko doesn't cover (with the reason and where to look instead), or a collector or PDOK that is not answering right now. When Kliko cannot answer for a home for a reason other than a short outage (an address the collector does not know or does not list, a municipality it does not cover, a calendar it cannot read for that home), the message also points to [the issues page](https://github.com/nkootstra/kliko/issues) to report it or ask for coverage, naming the municipality, never the address.
 
 ## Connecting a client
 
@@ -812,6 +812,8 @@ bunx vitest run packages/core/test/cache.test.ts
 **A client says "unsupported protocol version".** Kliko supports 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28. The 2024-11-05 revision isn't supported.
 
 **A tool says the calendar service is not answering.** The collector (or PDOK) is down or slow, and nothing usable is cached for that address. Try again later.
+
+**A tool says Kliko cannot read a collector's calendar for an address.** This is not an outage, and trying again will not help: the collector's answer for that home is one Kliko cannot read, or cannot tell from "no pickups" (BurgerPortaal lists no day for homes on shared containers). Use the collector's own calendar, and [open an issue](https://github.com/nkootstra/kliko/issues) naming the municipality (never the address).
 
 **A tool says Kliko does not cover a municipality.** It isn't in [Coverage](#coverage). If the collector uses Ximmio or Opzet and you can prove the municipality works, add it to that registry.
 

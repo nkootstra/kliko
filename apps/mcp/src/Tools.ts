@@ -115,11 +115,12 @@ const NotCoveredDays = Schema.optionalKey(described(
     "message says"
 ))
 
-/** Present only when a collector that holds some days of the question could not be reached. */
+/** Present only when a collector that holds some days of the question could not answer for them. */
 const UnavailableDays = Schema.optionalKey(described(
   Schema.Array(ToolGap),
-  "Days of this question Kliko has no data for right now: the collector that holds them could not be reached. The " +
-    "other days are answered. Never say nothing is collected on them; ask again in a few minutes"
+  "Days of this question Kliko has no data for: the collector that holds them could not be reached, or Kliko cannot " +
+    "read its calendar for this address. The other days are answered. Never say nothing is collected on them; ask " +
+    "again in a few minutes only when message says so, otherwise do as message says"
 ))
 
 /** Present only where the collector's calendar lists some addresses or collections only (Rotterdam: homes with their own bins). */
