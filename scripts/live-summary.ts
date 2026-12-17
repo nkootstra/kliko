@@ -103,6 +103,12 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     }
     out.push("")
   }
+  // Areas a live test skipped (LiveSample.tooFew): never a pass, so each is listed with its reason and count.
+  const skipped = reports.filter((r) => typeof r["skipped"] === "string")
+  if (skipped.length > 0) {
+    out.push("## Skipped, not proven", "", ...skipped.map((r) =>
+      `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${scrub(String(r["skipped"]))}${typeof r["available"] === "number" ? ` (${r["available"]} available)` : ""}`), "")
+  }
   // Publication watches and reminders (PublicationWatch.report/remind): what a person must look at, by verdict.
   // The name is the test's own fixed wording ("GAD 2027"), so its year stays; a postcode-like run still goes.
   const watches = reports.filter((r) => typeof r["watch"] === "string")
