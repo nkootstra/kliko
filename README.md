@@ -82,6 +82,17 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 Kliko answers for 253 municipalities through 94 collectors on 14 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
+| What Kliko does | Municipalities |
+| --- | ---: |
+| Answers today, for every address | 246 |
+| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
+| Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
+| Announced move to a collector Kliko serves: not covered until verified | 1 |
+| Paused: proven, but answered as not covered for now | 0 |
+| Left out, with the reason | 43 |
+
+Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
+
 | Municipality | Collector | Platform |
 | --- | --- | --- |
 | 's-Gravenhage | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |

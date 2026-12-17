@@ -1,7 +1,9 @@
 /**
  * One log line per tool call, for Workers logs: the tool, who called (owner
- * or guest), how it ended, how long it took, and how the cache answered each
- * lookup it made (`CallEvents`: collector or locator, kind, outcome).
+ * or guest), how it ended, how long it took, how the cache answered each
+ * lookup it made (`CallEvents`: collector or locator, kind, outcome), and its
+ * requests to upstream, counted by how each ended (`upstream`: retries
+ * included, the fetches other requests shared counted once, where made).
  *
  * Privacy: never the arguments (they hold the postcode and number), the
  * guest's client key, a cache key, an address id or an error's detail. The
@@ -46,7 +48,7 @@ export const logged = <A, E, R>(
   call: { readonly tool: string; readonly caller: "owner" | "guest" }
 ): Effect.Effect<A, E, R> =>
   Effect.flatMap(Clock.currentTimeMillis, (start) =>
-    CallEvents.collect(effect, (events, exit) =>
+    CallEvents.collect(effect, (events, exit, attempts) =>
       Effect.flatMap(Clock.currentTimeMillis, (end) =>
         Effect.logInfo("tool call", {
           tool: call.tool,
@@ -55,7 +57,8 @@ export const logged = <A, E, R>(
           toolError: isToolError(exit),
           code: codeOf(exit),
           ms: end - start,
-          lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}`)
+          lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}`),
+          upstream: { requests: CallEvents.total(attempts), ...attempts }
         }))))
 
 /** The tool's name if the server has it, else "unknown": the caller's own text never reaches the log. */
