@@ -11,5 +11,18 @@ export const API_ONLY_RATE = 30
 /** The oracle's reason that marks a home only the data API knows: the bare number's form lists no unit to choose. */
 export const isApiOnly = (unknownBecause: UnknownReason | undefined): boolean => unknownBecause === "no unit list"
 
+/**
+ * What Kliko answered for the home: its days, no days ("cannot read this calendar"), or an error (a lookup that
+ * failed, a transient upstream failure included).
+ */
+export type KlikoAnswer = "days" | "noDays" | "error"
+
+/**
+ * Whether a home the portal does not know counts as `apiOnly`: only with the portal's `no unit list`, and only when
+ * Kliko answered. An error is never counted, so a failing lookup still fails the run.
+ */
+export const countsAsApiOnly = (unknownBecause: UnknownReason | undefined, answer: KlikoAnswer): boolean =>
+  isApiOnly(unknownBecause) && answer !== "error"
+
 /** At most `count` in `homes` is 1 in `n`: a run under `n` homes may have one. */
 export const withinOneIn = (count: number, homes: number, n: number): boolean => count * n <= Math.max(homes, n)

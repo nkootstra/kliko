@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { API_ONLY_RATE, isApiOnly, withinOneIn } from "./apiOnly.ts"
+import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, withinOneIn } from "./apiOnly.ts"
 import type { UnknownReason } from "./oracle.ts"
 
 describe("apiOnly: units only the data API knows, the owner's acceptance of 17 December 2026", () => {
@@ -18,6 +18,14 @@ describe("apiOnly: units only the data API knows, the owner's acceptance of 17 D
     for (const reason of others) {
       assert.isFalse(isApiOnly(reason), String(reason))
     }
+  })
+
+  it("counts a home only when Kliko answered it, with days or none, never when the lookup failed", () => {
+    assert.isTrue(countsAsApiOnly("no unit list", "days"))
+    assert.isTrue(countsAsApiOnly("no unit list", "noDays"))
+    assert.isFalse(countsAsApiOnly("no unit list", "error"), "a failed lookup, transient or not, still fails the run")
+    assert.isFalse(countsAsApiOnly("no listed unit matches", "days"), "another reason the portal gives up still fails")
+    assert.isFalse(countsAsApiOnly(undefined, "days"))
   })
 
   it("allows at most 1 in 30 homes per run, a run under 30 homes one", () => {

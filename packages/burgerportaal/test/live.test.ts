@@ -38,7 +38,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
-import { API_ONLY_RATE, isApiOnly, withinOneIn } from "./apiOnly.ts"
+import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, withinOneIn } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
@@ -132,9 +132,12 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       const verdict = bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))
       // A unit only the data API knows, which Kliko answers (its days, or "cannot read" when it lists none): the
       // owner's acceptance of 17 December 2026, counted apart and bounded per run (`faithful`).
-      const answered = listed._tag === "Success" ||
-        (listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY)
-      if (isApiOnly(portal.unknownBecause) && answered) {
+      const answer: KlikoAnswer = listed._tag === "Success"
+        ? (listed.success.length > 0 ? "days" : "noDays")
+        : listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY
+        ? "noDays"
+        : "error"
+      if (countsAsApiOnly(portal.unknownBecause, answer)) {
         tallies.apiOnly.push(verdict)
         return "apiOnly" satisfies Outcome
       }
