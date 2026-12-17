@@ -1,0 +1,93 @@
+/**
+ * The live test's oracle, offline: naming each PDF icon from its picture and the result page's own
+ * listing, never from Kliko's answer. Shapes taken from Goes's PDFs (counts only), dates made up.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Testing as CoreTesting } from "@kliko/core"
+import { nameDays, type Pdf, type Stream } from "./oracleNames.ts"
+
+const FROM = "2027-01-01"
+const TO = "2027-12-31"
+
+// Grey every other Monday; a home's green container on the other Mondays; the shared GFT container
+// every Thursday and on two of the grey Mondays (so grey is only partly drawn with its picture); paper on Wednesdays. Goes draws green and GFT with one picture.
+const grey = ["2027-01-04", "2027-01-18", "2027-02-01"]
+const green = ["2027-01-11", "2027-01-25"]
+const gft = ["2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28", "2027-01-04", "2027-01-18"]
+const paper = ["2027-01-06", "2027-01-20"]
+
+const page: ReadonlyArray<Stream> = [
+  { name: "grijze container", days: grey },
+  { name: "groene container", days: green },
+  { name: "gft verzamelcontainer", days: gft },
+  { name: "papierinzameling", days: paper }
+]
+
+const pdfOf = (extra: ReadonlyArray<{ date: string; picture: string }> = []): ReadonlyArray<Pdf> => [{
+  year: 2027,
+  days: [
+    ...grey.map((date) => ({ date, picture: "grey" })),
+    ...[...green, ...gft].map((date) => ({ date, picture: "gft" })),
+    ...paper.map((date) => ({ date, picture: "paper" })),
+    ...extra
+  ]
+}]
+
+/** What Kliko shows when it shows exactly what Goes publishes. */
+const kliko = [
+  ...grey.map((d) => `${d}|GREY`),
+  ...green.map((d) => `${d}|GREEN`),
+  ...gft.map((d) => `${d}|GFT Verzamelcontainer`),
+  ...paper.map((d) => `${d}|PAPER`)
+]
+
+const named = (pdfs: ReadonlyArray<Pdf>, streams: ReadonlyArray<Stream> = page) => {
+  const result = nameDays(pdfs, streams, [], FROM, TO)
+  if (!result.ok) throw new Error(result.reason)
+  return result
+}
+
+describe("a picture two streams with different meanings share", () => {
+  it("names each day exactly by the streams the page lists on it: the green container's days stay green", () => {
+    const result = named(pdfOf())
+    assert.strictEqual(CoreTesting.compareDays(result.days, kliko), "same")
+    assert.isTrue(result.days.includes("2027-01-11|GREEN"))
+    assert.isFalse(result.days.includes("2027-01-11|GFT Verzamelcontainer"))
+    // A grey day that also shows the GFT icon is grey and GFT, never green.
+    assert.includeMembers([...result.days], ["2027-01-04|GREY", "2027-01-04|GFT Verzamelcontainer"])
+    assert.notInclude([...result.days], "2027-01-04|GREEN")
+    assert.isTrue(result.sharedPicture)
+  })
+
+  it("still catches a green day Kliko invents on a day the page does not list as green (a GFT day with the shared icon)", () => {
+    assert.strictEqual(CoreTesting.compareDays(named(pdfOf()).days, [...kliko, "2027-01-14|GREEN"]), "differs:0 missing, 1 extra")
+  })
+
+  it("still catches a green day Kliko invents on a day with no icon of that picture", () => {
+    assert.strictEqual(CoreTesting.compareDays(named(pdfOf()).days, [...kliko, "2027-01-12|GREEN"]), "differs:0 missing, 1 extra")
+  })
+
+  it("still catches a green day Kliko drops", () => {
+    assert.strictEqual(CoreTesting.compareDays(named(pdfOf()).days, kliko.filter((k) => k !== "2027-01-25|GREEN")), "differs:1 missing, 0 extra")
+  })
+
+  it("fails on an icon of the shared picture on a day none of its streams lists, rather than guess", () => {
+    const result = nameDays(pdfOf([{ date: "2027-01-12", picture: "gft" }]), page, [], FROM, TO)
+    assert.isFalse(result.ok)
+  })
+
+  it("names both streams on a day both list (two streams on the same days under one picture)", () => {
+    const together: ReadonlyArray<Stream> = [{ name: "groene container", days: gft }, { name: "gft verzamelcontainer", days: gft }]
+    const result = named([{ year: 2027, days: gft.map((date) => ({ date, picture: "gft" })) }], together)
+    assert.includeMembers([...result.days], ["2027-01-07|GREEN", "2027-01-07|GFT Verzamelcontainer"])
+  })
+})
+
+describe("a picture one meaning names", () => {
+  it("names its every day by that stream, and stops nowhere short of the range", () => {
+    const result = named([{ year: 2027, days: paper.map((date) => ({ date, picture: "paper" })) }], [{ name: "papierinzameling", days: paper }])
+    assert.deepStrictEqual([...result.days], paper.map((d) => `${d}|PAPER`))
+    assert.strictEqual(result.until, TO)
+    assert.isFalse(result.sharedPicture)
+  })
+})

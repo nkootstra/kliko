@@ -41,6 +41,8 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
+import { nameDays } from "./oracleNames.ts"
+import { isUpstream302 } from "./outcome.ts"
 
 const http = FetchHttpClient.layer
 const sdk = ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -74,16 +76,6 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = ["GFT Verzamelcontainer"]
 class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { reason: Schema.String }) {}
 
 /** What each stream on the result page is in Kliko, by the name the page gives it: the oracle's own table. */
-const ORACLE_KEYS: Record<string, string> = {
-  "groene container": "GREEN",
-  "grijze container": "GREY",
-  "papierinzameling": "PAPER",
-  // Goes's page notes it on a GFT day: "U kunt op deze dag ook uw kerstboom aanbieden."
-  "kerstboom": "TREE",
-  // Left unmapped on purpose: Kliko shows it under the file's own name, as "check with your collector".
-  "gft verzamelcontainer": "GFT Verzamelcontainer"
-}
-
 /** Each served site as the oracle reaches it, written out here rather than taken from the registry. */
 interface OracleSite {
   readonly host: string
@@ -215,11 +207,10 @@ const pdfDays = (bytes: Uint8Array, year: number) =>
   })
 
 /**
- * The oracle: every day and stream Borsele's printable calendars show for an address between two
- * dates, as `date|KEY`, or null when the site does not know the address. An icon's picture is named
- * by the stream whose next days on the result page it covers, in any of the address's PDFs (two
- * streams can share a day, so the one with the most such days names it; a tie names nothing). So a
- * next year's PDF is read with the names learned from this year's.
+ * The oracle: every day and stream a site's printable calendars show for an address between two
+ * dates, as `date|KEY`, or null when the site does not know the address. Which stream each icon
+ * stands for is named from the PDFs' pictures and the result page's listing alone (`nameDays` in
+ * `oracleNames.ts`, tested offline); a next year's PDF is read with the names learned from this year's.
  */
 const publishedDays = (site: OracleSite, input: Address.AddressInput, from: string, to: string) =>
   Effect.gen(function*() {
@@ -236,57 +227,9 @@ const publishedDays = (site: OracleSite, input: Address.AddressInput, from: stri
         if (status !== 200) return yield* new OracleError({ reason: `pdf HTTP ${status}` })
         return { year: pdf.year, days: yield* pdfDays(bytes, pdf.year) }
       }))
-    const names = new Map<string, string>()
-    // A picture on cancelled days only (the page's struck-out "Datum vervalt" days) marks a day without
-    // collection (Goes draws one on the old day of a moved collection): not a collection.
-    const lastListed = page.streams.flatMap((st) => st.days).reduce((a, b) => (a > b ? a : b), from)
-    const cancelledOnly = new Set<string>()
-    for (const pdf of pdfs) {
-      for (const picture of new Set(pdf.days.map((d) => d.picture))) {
-        const own = pdf.days.filter((d) => d.picture === picture).map((d) => d.date)
-        const listedSpan = own.filter((day) => day >= from && day <= lastListed)
-        if (listedSpan.length > 0 && listedSpan.every((day) => page.cancelled.includes(day))) cancelledOnly.add(picture)
-        const covering = page.streams
-          .map((s) => ({ name: s.name, days: s.days.filter((day) => day.startsWith(String(pdf.year))) }))
-          .filter((s) => s.days.length > 0 && s.days.every((day) => own.includes(day)))
-          .sort((x, y) => y.days.length - x.days.length)
-        const [best, next] = covering
-        // A tie names the picture only when both streams mean the same thing to the oracle (one stream listed twice).
-        const same = (x: { name: string }, y: { name: string }) => (ORACLE_KEYS[x.name] ?? x.name) === (ORACLE_KEYS[y.name] ?? y.name)
-        if (best !== undefined && (next === undefined || next.days.length < best.days.length || same(best, next))) names.set(picture, best.name)
-      }
-    }
-    const inRange = pdfs.flatMap((pdf) => pdf.days.filter((d) => d.date >= from && d.date <= to && !(cancelledOnly.has(d.picture) && !names.has(d.picture))))
-    // Counts only, for the failure: how the unnamed picture's days relate to the page's streams.
-    const unnamedShape = (picture: string) => {
-      const own = pdfs.flatMap((pdf) => pdf.days.filter((d) => d.picture === picture).map((d) => d.date))
-      const top = page.streams
-        .map((st) => ({ name: ORACLE_KEYS[st.name] ?? "other", shared: st.days.filter((day) => own.includes(day)).length, listed: st.days.length }))
-        .sort((x, y) => y.shared - x.shared)
-        .slice(0, 3)
-      return `${own.length} days, ${own.filter((day) => page.cancelled.includes(day)).length} struck out, ` +
-        `${pdfs.length} pdfs, ${page.streams.length} streams; most shared: ${top.map((t) => `${t.name} ${t.shared} of ${t.listed}`).join(", ")}`
-    }
-    // A picture no single stream names may be drawn for two streams on different days (seen at Goes). Such a day is
-    // named only by the one stream the page lists on it; past the page's last listed day nothing can name it, so the
-    // comparison for that home stops there (`until`). A day two streams list, or none, is never guessed: it fails.
-    const shared = new Set(inRange.filter((d) => !names.has(d.picture)).map((d) => d.picture))
-    const until = shared.size > 0 && lastListed < to ? lastListed : to
-    // Two streams listed on the same days under one picture (Goes: a home's green container and a shared GFT
-    // container) are both that picture's: each such stream's every listed day must carry the picture.
-    const pictureDays = (picture: string) => pdfs.flatMap((pdf) => pdf.days.filter((d) => d.picture === picture).map((d) => d.date))
-    const named = yield* Effect.forEach(inRange.filter((d) => d.date <= until), (d) => {
-      const name = names.get(d.picture)
-      if (name !== undefined) return Effect.succeed([`${d.date}|${ORACLE_KEYS[name] ?? name}`])
-      const own = pictureDays(d.picture)
-      const listing = page.streams.filter((st) => st.days.includes(d.date))
-      const keys = Arr.dedupe(listing.map((st) => ORACLE_KEYS[st.name] ?? st.name))
-      const allCarry = listing.every((st) => st.days.every((day) => own.includes(day)))
-      return keys.length === 1 || (keys.length > 1 && allCarry)
-        ? Effect.succeed(keys.map((key) => `${d.date}|${key}`))
-        : Effect.fail(new OracleError({ reason: `pdf: an icon no stream on the page names (${unnamedShape(d.picture)}; ${keys.length} streams list the day)` }))
-    })
-    return { days: Arr.dedupe(named.flat()), until, sharedPicture: shared.size > 0, datesList: page.datesList }
+    const named = nameDays(pdfs, page.streams, page.cancelled, from, to)
+    if (!named.ok) return yield* new OracleError({ reason: named.reason })
+    return { days: named.days, until: named.until, sharedPicture: named.sharedPicture, datesList: page.datesList }
   })
 
 /** Whether the site's own result page knows the exact unit (letter and addition as the site writes them); false when the site takes no additions and the unit has one. */
@@ -402,9 +345,6 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
       )
     })
   )
-
-const isUpstream302 = (o: Outcome) =>
-  o.startsWith("failed:calendar: HTTP 302; site now: page 200, files:") && / HTTP 302/.test(o.slice(o.indexOf("files:")))
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
