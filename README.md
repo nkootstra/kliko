@@ -80,16 +80,16 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 271 municipalities through 102 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 272 municipalities through 102 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 264 |
+| Answers today, for every address | 265 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 35 |
+| Left out, with the reason | 34 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -101,6 +101,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Aalten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Alblasserdam | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Albrandswaard | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
 | Alkmaar | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) | Ximmio |
@@ -373,7 +374,6 @@ Left out, though the collector uses the same system:
 | Municipality | Collector | Why |
 | --- | --- | --- |
 | Achtkarspelen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Albrandswaard | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition) |
 | Ameland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |

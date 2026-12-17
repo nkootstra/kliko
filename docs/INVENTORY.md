@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 264 | 14,027,420 |
+| admitted | 265 | 14,054,023 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 63 | 2,989,958 |
+| sdk-not-admitted | 62 | 2,963,355 |
 | unsupported-platform | 7 | 241,596 |
 | unknown | 0 | 0 |
 
@@ -26,9 +26,9 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Omrin | 21 | 688,139 | Achtkarspelen (sdk-not-admitted), Ameland (sdk-not-admitted), Harlingen (sdk-not-admitted), Heerenveen (sdk-not-admitted), Leeuwarden (sdk-not-admitted), Ooststellingwerf (sdk-not-admitted), Opsterland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Weststellingwerf (sdk-not-admitted), Elburg (sdk-not-admitted), Ermelo (sdk-not-admitted), Harderwijk (sdk-not-admitted), Oldebroek (sdk-not-admitted), Nunspeet (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Pekela (sdk-not-admitted), Waadhoeke (sdk-not-admitted), Westerwolde (sdk-not-admitted), Het Hogeland (sdk-not-admitted), Eemsdelta (sdk-not-admitted) |
 | MijnAfvalwijzer | 15 | 503,290 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
-| BurgerPortaal | 5 | 829,368 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted), Albrandswaard (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
+| BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | 83,124 | Zevenaar (unsupported-platform), Montferland (unsupported-platform) |
 | Kliko Groep Container Manager | 2 | 77,160 | Maassluis (unsupported-platform), Oude IJsselstreek (unsupported-platform) |
@@ -216,7 +216,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0603 | Rijswijk (ZH.) | 63,011 | admitted | Avalex (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0606 | Schiedam | 82,040 | admitted | Irado (Irado) |  |  |  |  |  |  |  |  |  |  |
 | 0610 | Sliedrecht | 26,559 | admitted | Gemeente Sliedrecht (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0613 | Albrandswaard | 26,603 | sdk-not-admitted | BAR-Afvalbeheer (BurgerPortaal), left out | 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition) | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | 2027 published (checked 17 Dec) | unit collision: 4 of 20 sampled units with an addition that the portal shows are not matched exactly by the data API's rows | the SDK change telling a letter with an addition from an addition alone, then Albrandswaard's own admission | 2026-12-17 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
+| 0613 | Albrandswaard | 26,603 | admitted | BAR-Afvalbeheer (BurgerPortaal) |  | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | 2027 published (checked 17 Dec); 6 of 30 sampled homes empty on both sides | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
 | 0622 | Vlaardingen | 77,536 | admitted | Irado (Irado) |  |  |  |  |  |  |  |  |  |  |
 | 0626 | Voorschoten | 26,001 | admitted | Gemeente Voorschoten (Opzet); Avalex (Ximmio), left out |  |  |  |  |  |  |  |  |  |  |
 | 0627 | Waddinxveen | 36,192 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |

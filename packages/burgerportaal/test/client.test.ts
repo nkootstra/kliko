@@ -21,7 +21,6 @@ import {
 } from "../src/index.ts"
 import { scripted, testEntry } from "./helpers.ts"
 
-const barExcluded = () => Registry.entries.find((e) => e.id === "bar-afvalbeheer")?.excluded ?? []
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
 const id = (value: string) => Address.AddressId.make(value)
 const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
@@ -249,7 +248,7 @@ describe("collectors", () => {
         "gemeente-assen": { served: ["0106"], starts: [] },
         bat: { served: ["0855", "0824", "0785"], starts: ["0824"] },
         "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] },
-        "bar-afvalbeheer": { served: ["0489", "0597"], starts: [] }
+        "bar-afvalbeheer": { served: ["0489", "0613", "0597"], starts: [] }
       }
       for (const c of list) {
         const admitted = ADMITTED[c.id] ?? { served: [], starts: [] }
@@ -309,8 +308,7 @@ describe("collectors", () => {
         )
         assert.deepStrictEqual(
           Arr.flatMap(list, (c) => c.id === "bar-afvalbeheer" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
-          // Albrandswaard keeps its own reason: it was never served.
-          [`0489:${NOT_CONFIGURED}`, `0597:${NOT_CONFIGURED}`, ...Arr.map(barExcluded(), (x) => `${x.municipality.code}:${x.reason}`)]
+          Arr.map(["0489", "0613", "0597"], (code) => `${code}:${NOT_CONFIGURED}`)
         )
         assert.isTrue(Arr.every(list, (c) => (c.coverage.starts ?? []).length === 0), "no dated start survives the withdrawal")
       }).pipe(Effect.provide(layer))
