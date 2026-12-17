@@ -1,5 +1,6 @@
 /** `pairUnknown`: offline, no addresses. */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
 import { pairUnknown } from "./pairing.ts"
 
 const weekly = (name: string, weeks: number, from = 4) =>
@@ -16,6 +17,12 @@ describe("pairUnknown", () => {
     assert.deepStrictEqual(pairUnknown(unknown, portal), ["RESTHB≈Restafval (4/4 days)", "RESTHB≈GFT (2/4 days)"])
   })
 
+  it("counts a portal stream only on the code's days, never its other days", () => {
+    const unknown = weekly("RESTHB", 4)
+    const portal = [...weekly("Restafval", 4), ...weekly("Restafval", 3, 6)]
+    assert.deepStrictEqual(pairUnknown(unknown, portal), ["RESTHB≈Restafval (4/4 days)"])
+  })
+
   it("says so when the portal shows nothing on those days, and pairs each code apart", () => {
     const unknown = [...weekly("RESTHB", 3), ...weekly("Kerstboom", 1, 9)]
     assert.deepStrictEqual(pairUnknown(unknown, weekly("PMD", 3, 5)), ["Kerstboom≈nothing (0/1 days)", "RESTHB≈nothing (0/3 days)"])
@@ -28,5 +35,11 @@ describe("pairUnknown", () => {
 
   it("no unknown code, nothing", () => {
     assert.deepStrictEqual(pairUnknown([], weekly("Restafval", 2)), [])
+  })
+
+  it("is reported as unmappedOnPortal, never unknownPairs: the nightly summary would list each pairing as an unmapped label", () => {
+    const live = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+    assert.include(live, "unmappedOnPortal: Arr.dedupe(tallies.pairs)")
+    assert.notInclude(live, "unknownPairs")
   })
 })
