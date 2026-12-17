@@ -36,6 +36,8 @@ Each step names only what already exists in Kliko, so no new platform is needed 
 4. **Leusden, 1** → 294, from 1 January.
 5. **MijnAfvalwijzer, 6 of 20** → 300, as municipalities publish 2027. Twenty are waiting; Kliko needs six of them, each through the existing survey and admission.
 
+**300 is a January figure.** Arnhem (about 171,000 people) is served through PreZero only until 2027-06-30; from 1 July ROVA collects there, and Arnhem counts again only once ROVA's calendar for it is admitted (its `upcoming` entry in `packages/rova/src/Registry.ts`, whose nightly watch fails with "due" from that day). Without that admission the count drops by one on 1 July.
+
 The denominator falls to 341 on 1 January, so 300 is 88% of municipalities. Beyond 300 the remaining large gains need a collector's cooperation, not code: ACV (8, 364,000 people) and Area Reiniging (5, 253,000), both Ximmio tenants Kliko cannot read today; then BurgerPortaal's Groningen and Utrecht (625,000 together), which wait on the owner.
 
 ## Clusters asked about, checked
