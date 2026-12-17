@@ -91,6 +91,8 @@ export const make = Effect.gen(function*() {
   const teeing = HttpClient.make((request) =>
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
+      // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
+      if (response.status === 429) return yield* Effect.die(new Error("the data API answered 429 (too many requests): the pass stops"))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
       // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
@@ -154,6 +156,8 @@ export const makeConvention = Effect.gen(function*() {
   const teeing = HttpClient.make((request) =>
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
+      // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
+      if (response.status === 429) return yield* Effect.die(new Error("the data API answered 429 (too many requests): the pass stops"))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
       // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.

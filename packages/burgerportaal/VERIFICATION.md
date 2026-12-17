@@ -441,7 +441,7 @@ Why so many in Breda, from the data already in hand (no new traffic): Breda's ar
 
 ## BAR-Afvalbeheer (`bar-afvalbeheer`): Barendrecht 0489, Ridderkerk 0597; Albrandswaard 0613 left out
 
-**The admission run of 17 December 2026 passed for Barendrecht and Ridderkerk.** Their share of empty calendars is with the owner (see "Empty calendars" below). Albrandswaard is left out (see "Albrandswaard: two units with the same joined suffix").
+**Barendrecht and Ridderkerk served since 17 December 2026.** Their admission run of 17 December 2026 passed, and the owner accepted their share of empty calendars (see "Empty calendars" below). Albrandswaard is left out (see "Albrandswaard: two units with the same joined suffix").
 
 ### Sources
 
@@ -483,18 +483,20 @@ The portal's names come from a survey on 17 December 2026 that paired each dated
 
 - No home had this year only or resolved at another collector, and no home's days differed from the portal's. The only stream left as "check with your collector" was the mobile drop-off station.
 - **Earlier runs.** A first run that day, whose seed was not kept, had 1 Albrandswaard random home the portal found and Kliko missed. A rerun of Albrandswaard's random homes on seed 51681362 gave 30 tried, 23 next year, 7 empty on both, and 0 missed.
-- **Known to the data API only:** 1 Ridderkerk home, unavailable in Kliko, with a bare number with no days. That is 1 of the collector's 360 homes in this run, within the owner's bound of 1 in 30 per collector per night.
+- **Known to the data API only:** 1 Ridderkerk home, unavailable in Kliko, with a bare number with no days. That is 1 of the 180 homes tried for the collector in this run, within the owner's bound of 1 in 30 per collector per night.
 - Neighbours refused: Rotterdam, Zwijndrecht, Hoeksche Waard and Hendrik-Ido-Ambacht, 4 of 4 each.
 
 ### Albrandswaard: two units with the same joined suffix
 
-The 4 Albrandswaard units the portal found and Kliko did not (3 with an addition, 1 with a letter and an addition) are in one building. A count-only diagnostic (`test/rows.ts`: counts, field names and character shapes, never a value; seed 941629687) gave the same for each:
+The 4 Albrandswaard units the portal found and Kliko did not (3 with an addition, 1 with a letter and an addition) are in one building. A count-only diagnostic (`test/rows.ts`: counts, field names and character shapes, never a value; seed 941629687) gave the same for each. The shapes below are notation, not values: `L` stands for any letter, `D` for any digit, and a space for a space.
 - PDOK lists 42 units under the number. Two of them join to the same suffix: one has a letter and an addition (letter `L`, addition `DD`), the other an addition only (`LDD`).
 - The data API lists 41 rows under the number, under one postcode. It writes these two units differently: the letter-and-addition unit as `L DD` (with a space), the addition-only unit as `LDD`. The two rows have different coordinates and different address ids.
 - Kliko compares the data API's field with the letter and addition joined and with spaces and hyphens removed, so both rows match either unit. Two matching rows are "not found", by design. The portal reaches the unit through the bare number's list, and shows it with no days.
 
-Answering a unit the portal shows with "not found" is a wrong answer (team-lead's decision, 17 December 2026), so Albrandswaard is left out. Reading the space as the line between a letter and an addition would tell the two apart. It is seen in this one building only, so it is not an SDK rule.
+Answering a unit the portal shows with "not found" is a wrong answer (team-lead's decision, 17 December 2026), so Albrandswaard is left out: 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition). Telling the two kinds of unit apart by how the data API writes them is a separate change to the SDK, with its own evidence and review; Albrandswaard's admission follows it in its own change.
 
-### Empty calendars (for the owner)
+**Pacing.** The opt-in shapes pass (`KLIKO_LIVE_SHAPES=1`) first asked about 30 numbers in 35 seconds, and the data API answered 429 (too many requests). It was stopped. Every diagnostic lookup now waits 3 seconds, the floor under 21south's conditions, and any further 429 stops the pass at once, before a retry.
 
-In this run, Barendrecht had 2 of 60 homes empty on both sides, and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes are answered as unavailable, never "no pickups". Serving them that way is the owner's decision, the same question as for RMN, Assen and Breda.
+### Empty calendars
+
+**The owner's decision (17 December 2026): accepted**, as for RMN and Assen. Barendrecht had 2 of 60 homes empty on both sides (0 of 30 random homes, 2 of 10 units with a letter and an addition), and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.

@@ -178,13 +178,12 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       website: portal("afvalbeheer")
     }),
     served: [{ code: "0489", name: "Barendrecht" }, { code: "0597", name: "Ridderkerk" }],
-    // Left out: 4 of 20 sampled Albrandswaard units are two units, one with a letter and an addition and one with
-    // an addition only, whose suffixes are the same once joined, so Kliko cannot tell them apart and answers "not
-    // found" where the portal shows the unit (see VERIFICATION.md, "BAR-Afvalbeheer").
+    // Left out: 4 sampled Albrandswaard units the portal shows are not matched exactly by the data API's rows, so
+    // Kliko answers "not found" for them (see VERIFICATION.md, "BAR-Afvalbeheer").
     excluded: [{
       municipality: { code: "0613", name: "Albrandswaard" },
-      reason: "4 of 20 sampled units with an addition share their joined letter and addition with another unit " +
-        "under the same number, so Kliko cannot tell which one is meant"
+      reason: "4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units " +
+        "with an addition)"
     }],
     // Each code as the portal names it, and the bin the three municipalities' Uitvoeringsbesluiten
     // Afvalstoffenverordening 2026 (Barendrecht gmb-2025-563299, Albrandswaard CVDR752727, Ridderkerk

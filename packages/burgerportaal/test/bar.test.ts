@@ -52,7 +52,7 @@ describe("BAR-Afvalbeheer", () => {
 
   it("leaves Albrandswaard out, with a reason that names why", () => {
     assert.deepStrictEqual(Arr.map(entry().excluded, (x) => x.municipality.code), ["0613"])
-    assert.include(entry().excluded[0]?.reason ?? "", "cannot tell which one is meant")
+    assert.include(entry().excluded[0]?.reason ?? "", "not matched exactly")
   })
 
   it.effect("shows GFT and paper as bins, and residual waste with PMD as one bin, with no put-out time", () =>

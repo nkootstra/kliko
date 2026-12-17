@@ -401,7 +401,10 @@ describe.runIf(LIVE)("live", () => {
         const ask = yield* Rows.make.pipe(Effect.provide(Layer.mergeAll(configLayer, Pdok.layerRegister().pipe(Layer.provide(http)))))
         const seen = yield* Effect.forEach(missedUnits, ({ collector, unit }) => {
           const entry = Registry.entries.find((e) => e.id === collector)
-          return entry === undefined ? Effect.succeed(`${collector}: no entry`) : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`)
+          // One lookup every 3 seconds at most: the floor under 21south's conditions (a faster pass met a 429).
+          return entry === undefined
+            ? Effect.succeed(`${collector}: no entry`)
+            : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep("3 seconds")))
         })
         report({ stratum: "missed units", rows: seen })
       }), 120_000)
