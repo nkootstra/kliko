@@ -5,27 +5,11 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
-import { Coverage as AmsterdamCoverage } from "@kliko/amsterdam"
-import { Coverage as Rd4Coverage } from "@kliko/rd4"
-import { Coverage as DeAfvalAppCoverage } from "@kliko/deafvalapp"
-import { Coverage as AfvalinfolijnCoverage } from "@kliko/afvalinfolijn"
-import { Coverage as IradoCoverage } from "@kliko/irado"
-import { Coverage as BurgerportaalCoverage } from "@kliko/burgerportaal"
-import { Coverage as ReinisCoverage } from "@kliko/reinis"
-import { Coverage as ICalendarCoverage } from "@kliko/icalendar"
-import { Coverage as OmrinCoverage } from "@kliko/omrin"
-import { Coverage as MijnAfvalhulpCoverage } from "@kliko/mijnafvalhulp"
-import { Coverage as CirculusCoverage } from "@kliko/circulus"
 import { CoverageReport, Inventory, Municipality } from "@kliko/core"
-import { Coverage as MawCoverage } from "@kliko/mijnafvalwijzer"
-import { Coverage as OpzetCoverage } from "@kliko/opzet"
-import { Coverage as RovaCoverage } from "@kliko/rova"
-import { Coverage as XimmioCoverage } from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-
-const entries = [...XimmioCoverage.entries, ...OpzetCoverage.entries, ...MawCoverage.entries, ...RovaCoverage.entries, ...CirculusCoverage.entries, ...AmsterdamCoverage.entries, ...Rd4Coverage.entries, ...DeAfvalAppCoverage.entries, ...AfvalinfolijnCoverage.entries, ...IradoCoverage.entries, ...ReinisCoverage.entries, ...BurgerportaalCoverage.entries, ...OmrinCoverage.entries, ...MijnAfvalhulpCoverage.entries, ...ICalendarCoverage.entries]
+import { entries } from "../../../scripts/registries.ts"
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8")
 const file = Schema.decodeUnknownSync(Inventory.FileFromJson)(read("docs/inventory/municipalities.json"))
@@ -70,6 +54,10 @@ describe("inventory", () => {
       const served = Arr.filter(all, (r) =>
         r.kliko.status === "admitted" || r.kliko.status === "partial" || (r.kliko.status === "future-dated" && servedByEntry(r.research.code))).length
       assert.strictEqual(served, CoverageReport.municipalityCount(entries))
+      // And the number the README states, so a README rendered from other entries cannot pass.
+      const stated = /Kliko answers for (\d+) municipalities/.exec(read("README.md"))
+      assert.isNotNull(stated, "the README states how many municipalities Kliko answers for")
+      assert.strictEqual(served, Number(stated?.[1]))
     }))
 
   it.effect("a research row names only a platform Kliko reads as Kliko's", () =>
