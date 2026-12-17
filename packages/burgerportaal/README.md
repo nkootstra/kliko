@@ -24,7 +24,7 @@ Burgerportaal.layerTest()
 | `collectorsOf` | The same for a given list of entries (the live test's stack). |
 | `Registry.entries` | The organisations: id, BurgerPortaal's organisation id, calendar page, served municipalities, stream codes, what an empty calendar means. |
 
-**Served.** RMN's seven municipalities (Houten from 1 January 2027), Assen, and BAT's Tilburg and Oisterwijk (from 4 January 2027), each after its live admission and the owner's decisions recorded in `VERIFICATION.md`. The owner paused BurgerPortaal from 16 to 17 December 2026 while an access concern was settled; the pause is gone from the code.
+**Served.** RMN's seven municipalities (Houten from 1 January 2027), Assen, and BAT's Tilburg, Goirle and Oisterwijk (from 4 January 2027), each after its live admission and the owner's decisions recorded in `VERIFICATION.md`. The owner paused BurgerPortaal from 16 to 17 December 2026 while an access concern was settled; the pause is gone from the code.
 
 **The API key.** `BURGERPORTAAL_API_KEY` is the Firebase Web API key 21south's own apps sign in with. Kliko uses it with the owner's permission, under conditions (see `VERIFICATION.md`). It is a `Redacted` value, sent only to Google's sign-in hosts as `X-Goog-Api-Key`, never in a URL, and never logged, traced or put in an error. Unset or blank: every collector is withdrawn (`Collector.withdraw`), so its municipalities are answered as not covered and nothing is asked.
 

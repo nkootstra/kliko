@@ -46,9 +46,16 @@ const oisterwijk = [
   { date: "2027-01-03", fraction: "PMD-O" },
   { date: "2027-01-04", fraction: "GFT-O" }
 ]
+/** Goirle's bins: residual waste and GFT each in its own bin, paper and PMD in the two-compartment one, and the tree. */
+const goirle = [
+  ...Arr.map(Testing.every("2026-12-22", 14, "2027-12-31"), (date) => ({ date, fraction: "REST" })),
+  ...Arr.map(Testing.every("2026-12-29", 14, "2027-12-31"), (date) => ({ date, fraction: "GFTe" })),
+  ...Arr.map(Testing.every("2026-12-23", 14, "2027-12-31"), (date) => ({ date, fraction: "PAPIER-PMD" })),
+  { date: "2027-01-14", fraction: "KERSTBO" }
+]
 /**
  * Homes at BAT's organisation: Tilburg (0190ZZ), Oisterwijk (0191ZZ), a Tilburg flat (0192ZZ 3), one BurgerPortaal
- * places in Heusden, and an Oisterwijk home listed under Tilburg's codes (0194ZZ).
+ * places in Heusden, an Oisterwijk home listed under Tilburg's codes (0194ZZ), and Goirle (0195ZZ).
  */
 const fake: Testing.FakeBurgerportaal = {
   [bat().organisationId]: [
@@ -57,16 +64,17 @@ const fake: Testing.FakeBurgerportaal = {
     { postCode: "0192ZZ", houseNumber: 3, addition: "", municipalityId: "0855", pickups: [] },
     { postCode: "0193ZZ", houseNumber: 1, addition: "", municipalityId: "0797", pickups: tilburg },
     // An Oisterwijk home under Tilburg's codes: Tilburg's rule is Tilburg's own, never shown here.
-    { postCode: "0194ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: tilburg }
+    { postCode: "0194ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: tilburg },
+    { postCode: "0195ZZ", houseNumber: 1, addition: "", municipalityId: "0785", pickups: goirle }
   ]
 }
 const layer = Burgerportaal.layerTest(fake)
 
 describe("BAT's registry entry", () => {
-  it("serves Tilburg, and Oisterwijk from 4 January 2027 with Afvalstoffendienst named until then", () => {
+  it("serves Tilburg and Goirle, and Oisterwijk from 4 January 2027 with Afvalstoffendienst named until then", () => {
     const entry = bat()
     assert.strictEqual(entry.website, "https://21burgerportaal.mendixcloud.com/p/tilburg/landing/")
-    assert.deepStrictEqual(Arr.map(entry.served, (m) => `${m.code} ${m.name}`), ["0855 Tilburg", "0824 Oisterwijk"])
+    assert.deepStrictEqual(Arr.map(entry.served, (m) => `${m.code} ${m.name}`), ["0855 Tilburg", "0824 Oisterwijk", "0785 Goirle"])
     assert.deepStrictEqual(Arr.map(entry.starts, (s) => ({ ...s })), [{
       municipality: Municipality.make("0824", "Oisterwijk"),
       firstDay: PlainDate.PlainDate.make("2027-01-04"),
@@ -111,6 +119,29 @@ describe("BAT's collector", () => {
       const got = yield* c.schedules({ addressId: home.id, ...range("2027-01-04", "2027-01-31") })
       assert.deepStrictEqual(keys(got), ["Kerstbomen", "Papier/PMD", "Rest/GFTe"])
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined), "Tilburg's art. 8 is Tilburg's own")
+    }).pipe(Effect.provide(layer)))
+
+  it.effect("shows Goirle's bins with Goirle's own put-out rule, art. 8 lid 9 word for word, never Tilburg's", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      const [home] = yield* c.findAddresses(yield* query({ postCode: "0195ZZ", houseNumber: 1 }))
+      const got = yield* c.schedules({ addressId: home.id, ...range("2027-01-01", "2027-01-31") })
+      assert.deepStrictEqual(keys(got), ["GREEN", "GREY", "Kerstbomen", "Papier/PMD"])
+      const bins = Arr.filter(got, (s) => PickupType.key(s.type) !== "Kerstbomen")
+      assert.isTrue(Arr.every(bins, (s) => PickupType.isKerbside(s.type)))
+      for (const s of bins) {
+        // An edited quote fails.
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          earliest: "20:00",
+          instruction: "Art. 8 lid 9: \"De rolcontainers worden aangeboden op de in het eerste lid aangegeven inzameldag " +
+            "tussen 20:00 uur op de dag onmiddellijk voorafgaand aan de inzameldag en het tijdstip van komst van de " +
+            "inzamelaar op de inzameldag, doch in ieder geval vóor 07:30 uur.\""
+        })
+        assert.notInclude(s.putOut?.instruction ?? "", "Art. 8 b", "Tilburg's text is Tilburg's own")
+      }
+      const trees = got.find((s) => PickupType.key(s.type) === "Kerstbomen")
+      assert.isUndefined(trees?.putOut)
     }).pipe(Effect.provide(layer)))
 
   it.effect("a flat with no pickup at all is unavailable, never 'no pickups'", () =>

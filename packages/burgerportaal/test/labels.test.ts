@@ -57,11 +57,13 @@ describe("Assen's, Groningen's, BAT's, Breda's and BAR-Afvalbeheer's portal name
       unmapped: [],
       names: [
         "GFT Oisterwijk",
+        "GFTe",
         "Kerstbomen",
         "PMD Oisterwijk",
         "Papier Oisterwijk",
         "Papier/PMD",
         "Rest/GFTe",
+        "Restafval",
         "Restafval Oisterwijk"
       ]
     }

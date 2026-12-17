@@ -123,7 +123,23 @@ const BAT_CODES = {
   "REST-O": "GREY",
   "GFT-O": "GREEN",
   "PAPIER-O": "PAPER",
-  "PMD-O": "PACKAGES"
+  "PMD-O": "PACKAGES",
+  // Goirle's own codes (CVDR737615, art. 5.1 a): residual waste (ii) and GFT (i), each in its own bin.
+  REST: "GREY",
+  GFTe: "GREEN"
+} as const
+
+/**
+ * Goirle's put-out rule (Uitvoeringsbesluit Afvalstoffenverordening Goirle 2025, CVDR737615, art. 8 lid 9): out from
+ * 20:00 the evening before, and before 07:30 on the day at the latest. Quoted as written ("vóor" included).
+ */
+const GOIRLE_PUT_OUT = {
+  from: "EveningBefore",
+  earliest: "20:00",
+  instruction:
+    "Art. 8 lid 9: \"De rolcontainers worden aangeboden op de in het eerste lid aangegeven inzameldag tussen 20:00 uur " +
+    "op de dag onmiddellijk voorafgaand aan de inzameldag en het tijdstip van komst van de inzamelaar op de " +
+    "inzameldag, doch in ieder geval vóor 07:30 uur.\""
 } as const
 
 /**
@@ -284,7 +300,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     served: [
       { code: "0855", name: "Tilburg" },
       // From its first day only (`starts` below).
-      { code: "0824", name: "Oisterwijk" }
+      { code: "0824", name: "Oisterwijk" },
+      { code: "0785", name: "Goirle" }
     ],
     excluded: [],
     starts: [{
@@ -296,8 +313,14 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     }],
     attribution: attribution("BAT (Brabants Afval Team)"),
     codes: BAT_CODES,
-    // Tilburg's own rule, for Tilburg only: Oisterwijk states none for BAT yet.
-    putOut: { everywhere: {}, byMunicipality: { "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT } } },
+    // Each member's own rule: Tilburg's and Goirle's. Oisterwijk states none for BAT yet.
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
+        "0785": { REST: GOIRLE_PUT_OUT, GFTe: GOIRLE_PUT_OUT, "PAPIER-PMD": GOIRLE_PUT_OUT }
+      }
+    },
     emptyCalendar: "Unproven" as const
   },
   {
