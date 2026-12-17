@@ -1,7 +1,7 @@
 /**
  * For each stream Kliko leaves unmapped, which of the portal's own streams fall on its days: so a live run says
  * what an unknown code is in the portal's words ("RESTHB≈Restafval (52/52 days)"). Stream names and counts only,
- * never a day, an address or an id. The live test reports them as `unmappedOnPortal`, never as `unknownPairs`,
+ * never a day, an address or an id. The live test reports them as `unknownCodePairs`, never as `unknownPairs`,
  * which the nightly summary lists as unmapped labels, one row each.
  */
 export interface Dated {

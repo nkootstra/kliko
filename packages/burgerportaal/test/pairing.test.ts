@@ -37,9 +37,9 @@ describe("pairUnknown", () => {
     assert.deepStrictEqual(pairUnknown([], weekly("Restafval", 2)), [])
   })
 
-  it("is reported as unmappedOnPortal, never unknownPairs: the nightly summary would list each pairing as an unmapped label", () => {
+  it("is reported as unknownCodePairs, never unknownPairs: the nightly summary would list each pairing as an unmapped label", () => {
     const live = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
-    assert.include(live, "unmappedOnPortal: Arr.dedupe(tallies.pairs)")
+    assert.include(live, "unknownCodePairs: Arr.dedupe(tallies.pairs)")
     assert.notInclude(live, "unknownPairs")
   })
 })
