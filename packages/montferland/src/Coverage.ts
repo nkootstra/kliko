@@ -6,7 +6,7 @@ import type { CoverageReport } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { entries as registry } from "./Registry.ts"
 
-export const PLATFORM = "Montferland app"
+export const PLATFORM = "Montferland afvalwijzer"
 
 export const entries: ReadonlyArray<CoverageReport.Entry> = Arr.map(registry, (entry) => ({
   platform: PLATFORM,

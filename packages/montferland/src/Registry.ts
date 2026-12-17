@@ -1,18 +1,18 @@
 /**
- * The municipalities Kliko answers for through the Montferland app API, the
- * API behind Gemeente Montferland's own app (built by I-Pulse), which carries
- * the calendar Reinigingsdienst De Liemers collects by.
+ * The municipalities Kliko answers for through Montferland's digital
+ * afvalwijzer (`montferland.afvalwijzer.net`, GSD ICT-Services), the calendar
+ * Reinigingsdienst De Liemers collects Montferland's waste by.
  *
- * Zevenaar shares the collector (Reinigingsdienst De Liemers) but not the app:
- * the API lists no collections for its homes (4 of 4, 17 December 2026), so
- * it is not listed here, where its residents would be told the Gemeente
- * Montferland collects there.
+ * Zevenaar shares the collector (Reinigingsdienst De Liemers) but not the
+ * calendar: the site knows Zevenaar's addresses and lists no day for them
+ * (17 December 2026). It is not listed here, where its residents would be
+ * told the Gemeente Montferland collects there.
  *
- * One entry, one host (`Config.API_HOST`). The API takes a postcode, number and
- * suffix and names no municipality, so routing is PDOK's. The entry has its own
- * fraction table (`fractions`, see `schemas/PickupType.ts`) and the
- * collector's own put-out rule per fraction, quoted as published (`putOut`),
- * where it publishes one for every address.
+ * One entry, one host (`Config.HOST`). The site takes a postcode, number and
+ * suffix and names no municipality, so routing is PDOK's. The entry has its
+ * own table of the names the printable calendar uses (`names`, see
+ * `schemas/PickupType.ts`) and the collector's own put-out rule per name,
+ * quoted as published (`putOut`), where it publishes one for every address.
  *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
@@ -36,9 +36,9 @@ export const Entry = Schema.Struct({
   excluded: Schema.Array(Municipality.Exclusion),
   /** Shown with every answer: where the calendar comes from. */
   attribution: Schema.NonEmptyString,
-  /** What each fraction number means. */
-  fractions: Schema.Record(Schema.String, Rule),
-  /** The collector's own put-out rule per fraction number, where it publishes one for every address. */
+  /** What each name on the printable calendar means. */
+  names: Schema.Record(Schema.String, Rule),
+  /** The collector's own put-out rule per name, where it publishes one for every address. */
   putOut: Schema.Record(Schema.String, PutOut),
   /** Public pages for the municipality, the streams and the put-out rules. */
   sources: Schema.NonEmptyArray(HttpsUrl)
@@ -62,23 +62,23 @@ const raw = [
     excluded: [
       {
         municipality: m("1955", "Montferland"),
-        reason: "The Montferland app lists only each home's next few collections (two to four weeks ahead), while the municipality's " +
-          "afvalwijzer publishes the whole of 2027; some homes get no 2027 day from the app (checked 2026-12-17). " +
+        reason: "Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper " +
+          "every month (checked 2026-12-17). Kliko serves a municipality once next year is published in full. " +
           "See https://www.montferland.info/afvalwijzer."
       }
     ],
-    attribution: "Calendar from the Gemeente Montferland app (Reinigingsdienst De Liemers), read by Kliko with the municipality's permission. " +
-      "Kliko is not affiliated with the municipality.",
-    fractions: {
-      "1": "GREY", // Rest: the black container
-      "2": "GREEN", // GFT: the green container
-      "3": "PAPER", // Paper: the blue container
-      "10": "PACKAGES" // PMD: the orange container
+    attribution: "Calendar from the Gemeente Montferland's afvalwijzer (Reinigingsdienst De Liemers), read by Kliko with the municipality's " +
+      "permission. Kliko is not affiliated with the municipality.",
+    names: {
+      Restafval: "GREY", // the black container
+      "GFT afval": "GREEN", // the green container
+      Papier: "PAPER", // the blue container
+      PMD: "PACKAGES" // the orange container
     },
     putOut: {},
     sources: [
       "https://www.montferland.info/afvalwijzer",
-      "https://montferlandapp-api-prod.azurewebsites.net/swagger/v1/swagger.json"
+      "https://montferland.afvalwijzer.net/introductie.aspx"
     ]
   }
 ]

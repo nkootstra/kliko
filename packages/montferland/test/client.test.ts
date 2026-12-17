@@ -1,186 +1,130 @@
 /**
- * The SDK and its collector over the in-memory Montferland API: what a person
- * sees for an address, with letters and additions, an address the API does not
- * know, across the turn of the year, an answer with nothing from today on, and
- * how the fraction table shapes the answer.
+ * What a person sees, over the real SDK and the in-memory afvalwijzer: an
+ * address the site knows is found with the street and town it names, an
+ * address it refuses or names as another unit is "not found", the calendar
+ * shows exactly the printed days of each published year in the range, an
+ * address with no day is unavailable (never "no pickups"), and a name no rule
+ * covers is "check with your collector".
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Address, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
-import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
 import * as TestClock from "effect/testing/TestClock"
-import { collectors, Montferland, NOT_CONFIGURED, Registry, type Testing, toCollector, toSchedules } from "../src/index.ts"
-import { scripted } from "./helpers.ts"
+import { Montferland, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
 
-const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
-const id = (value: string) => Address.AddressId.make(value)
-const range = (from: string, to: string) => ({ from: PlainDate.PlainDate.make(from), to: PlainDate.PlainDate.make(to) })
-const [montferland] = Registry.entries
-const collector = Effect.map(Effect.service(Montferland), (api) => toCollector(montferland, api))
-const flat = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly dates: ReadonlyArray<string> }>) =>
-  Arr.map(schedules, (s) => ({ type: PickupType.key(s.type), dates: [...s.dates] }))
-const home = (suffix: string | null, entries: ReadonlyArray<Testing.FakeEntry>): Testing.FakeHome => ({ street: "Teststraat", city: "Testdorp", suffix, entries })
-const setToday = (date: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(`${date}T12:00:00Z`)))
+const DEC_14 = Date.UTC(2026, 11, 14, 9)
+const [entry] = Registry.entries
+const d = PlainDate.PlainDate.make
+
+const collector = Effect.map(Effect.service(Montferland), (api) => toCollector(entry, api))
+
+const find = (input: Address.AddressInput) =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(DEC_14)
+    return yield* (yield* collector).findAddresses(yield* Effect.orDie(Address.toQuery(input)))
+  })
+
+const schedules = (input: Address.AddressInput, from: string, to: string) =>
+  Effect.gen(function*() {
+    const [found] = yield* find(input)
+    return yield* (yield* collector).schedules({ addressId: found.id, from: d(from), to: d(to) })
+  })
+
+const outcome = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.map(() => "ok"), Effect.catch((e) => Effect.succeed(e._tag)))
+
+const expected = (name: string, from: string, to: string) =>
+  Arr.map(Arr.filter(Testing.defaultDays, (day) => day.name === name && day.date >= from && day.date <= to), (day) => d(day.date))
 
 describe("findAddresses", () => {
-  it.effect("finds a plain address with the API's street and town", () =>
+  it.effect("finds a home with the street and town the site names", () =>
     Effect.gen(function*() {
-      const [address] = yield* (yield* collector).findAddresses(yield* query({ postCode: "0000 zz", houseNumber: 1 }))
-      assert.deepStrictEqual(address, {
-        id: id("0000ZZ:1::"),
-        street: "Teststraat",
-        houseNumber: "1",
-        houseLetter: null,
-        addition: null,
-        postCode: "0000ZZ",
-        city: "Testdorp"
-      })
+      const [found] = yield* find({ postCode: "0000ZZ", houseNumber: "1" })
+      assert.deepStrictEqual(
+        { street: found.street, city: found.city, houseLetter: found.houseLetter, addition: found.addition },
+        { street: "Teststraat", city: "Testdorp", houseLetter: null, addition: null }
+      )
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("finds a unit with a letter under its own id", () =>
+  it.effect("finds a letter unit and an addition, in any case", () =>
     Effect.gen(function*() {
-      const [lettered] = yield* (yield* collector).findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "a" }))
-      assert.deepStrictEqual([lettered.id, lettered.houseLetter, lettered.addition], [id("0000ZZ:2:A:"), "A", null])
+      const [letter] = yield* find({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "a" })
+      const [addition] = yield* find({ postCode: "0000ZZ", houseNumber: "3", addition: "2" })
+      assert.deepStrictEqual([letter.houseLetter, addition.addition], ["A", "2"])
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("is not found for an address the API does not know", () =>
+  it.effect("an address the site refuses is not found", () =>
     Effect.gen(function*() {
-      const c = yield* collector
-      for (const input of [{ houseNumber: 9 }, { houseNumber: 1, houseLetter: "B" }, { houseNumber: 2 }]) {
-        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
-        assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
-      }
+      assert.strictEqual(yield* outcome(find({ postCode: "0000ZZ", houseNumber: "99" })), "AddressNotFound")
+      assert.strictEqual(yield* outcome(find({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "B" })), "AddressNotFound")
+      assert.strictEqual(yield* outcome(find({ postCode: "0000ZZ", houseNumber: "2" })), "AddressNotFound")
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("never takes another unit's answer: an echo that is not the unit asked for is not found", () =>
+  it.effect("a unit the site signs in but names as another unit is not found", () =>
     Effect.gen(function*() {
-      // The API answers 0000ZZ 3B with the bare number 3, and 3 with 3B.
-      const fake: Testing.FakeMontferland = { homes: { "0000ZZ/3/B": home(null, []), "0000ZZ/3/": home("B", []) } }
-      const c = yield* Effect.provide(collector, Montferland.layerTest(fake))
-      for (const input of [{ houseNumber: 3, houseLetter: "B" }, { houseNumber: 3 }]) {
-        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
-        assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
-      }
-    }))
-
-  it.effect("asks for a letter and an addition as one suffix", () =>
-    Effect.gen(function*() {
-      const fake: Testing.FakeMontferland = { homes: { "0000ZZ/4/A2": home("A2", []) } }
-      const { layer, seen } = yield* scripted([{ montferland: fake }])
-      const [both] = yield* Effect.gen(function*() {
-        return yield* (yield* collector).findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
-      }).pipe(Effect.provide(layer))
-      assert.deepStrictEqual([both.id, both.houseLetter, both.addition], [id("0000ZZ:4:A:2"), "A", "2"])
-      assert.deepStrictEqual(Arr.map(yield* seen, (s) => new URL(s.url).pathname), ["/api/v1/Garbage/0000ZZ/4/A2"])
-    }))
+      assert.strictEqual(yield* outcome(find({ postCode: "0000ZZ", houseNumber: "6", houseLetter: "B" })), "AddressNotFound")
+    }).pipe(Effect.provide(Montferland.layerTest())))
 })
 
 describe("schedules", () => {
-  it.effect("shows the API's days per type, in Kliko's fixed order", () =>
+  it.effect("shows exactly the printed days in the range, across both years", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2027-12-31") })
-      assert.deepStrictEqual(Arr.map(got, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
-      assert.isTrue(Arr.every(got, (s) => s.putOut === undefined), "Montferland publishes no put-out rule for every address")
+      const list = yield* schedules({ postCode: "0000ZZ", houseNumber: "1" }, "2026-12-01", "2027-02-28")
+      assert.deepStrictEqual(Arr.map(list, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
+      const byKey = Object.fromEntries(Arr.map(list, (s) => [PickupType.key(s.type), s.dates]))
+      assert.deepStrictEqual(byKey["GREEN"], expected("GFT afval", "2026-12-01", "2027-02-28"))
+      assert.deepStrictEqual(byKey["PAPER"], expected("Papier", "2026-12-01", "2027-02-28"))
+      assert.deepStrictEqual(byKey["GREY"], expected("Restafval", "2026-12-01", "2027-02-28"))
+      assert.deepStrictEqual(byKey["PACKAGES"], expected("PMD", "2026-12-01", "2027-02-28"))
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("crosses the turn of the year and keeps only the range", () =>
+  it.effect("a unit gets its own calendar", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-28", "2027-01-08") })
-      assert.deepStrictEqual(flat(got), [
-        { type: "GREEN", dates: ["2027-01-06"] },
-        { type: "PACKAGES", dates: ["2027-01-04"] }
-      ])
+      const list = yield* schedules({ postCode: "0000ZZ", houseNumber: "3", addition: "2" }, "2027-01-01", "2027-12-31")
+      assert.strictEqual(Arr.flatMap(list, (s) => s.dates).length, Arr.filter(Testing.defaultDays, (day) => day.date.startsWith("2027")).length)
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("keeps several fractions on one day, each day once, an unmapped fraction as unverified, and 29 February", () =>
+  it.effect("a year the site has no tab for adds nothing: the days stop where the calendar does", () =>
     Effect.gen(function*() {
-      const fake: Testing.FakeMontferland = {
-        homes: {
-          "0000ZZ/5/": home(null, [
-            { date: "2028-02-29", fraction: 2 },
-            { date: "2028-02-29", fraction: 3 },
-            { date: "2028-02-29", fraction: 11 },
-            { date: "2028-02-29", fraction: 2 }
-          ])
-        }
-      }
-      const c = yield* Effect.provide(collector, Montferland.layerTest(fake))
-      const got = yield* c.schedules({ addressId: id("0000ZZ:5::"), ...range("2028-02-01", "2028-03-31") })
-      assert.deepStrictEqual(flat(got), [
-        { type: "GREEN", dates: ["2028-02-29"] },
-        { type: "PAPER", dates: ["2028-02-29"] },
-        { type: "fraction 11", dates: ["2028-02-29"] }
-      ])
-      const unknown = Arr.filter(got, (s) => PickupType.PickupType.guards.Unknown(s.type))
-      assert.isTrue(Arr.every(unknown, (s) => !PickupType.isKerbside(s.type)))
-    }))
-
-  it.effect("has none for a range outside what the API lists", () =>
-    Effect.gen(function*() {
-      const got = yield* (yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2028-01-01", "2028-12-31") })
-      assert.deepStrictEqual(got, [])
+      const list = yield* schedules({ postCode: "0000ZZ", houseNumber: "1" }, "2027-12-01", "2028-03-31")
+      const last = Arr.reduce(Arr.flatMap(list, (s) => s.dates), "", (a, b) => (b > a ? b : a))
+      assert.isTrue(last <= "2027-12-31" && last >= "2027-12-01")
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("is unavailable, never 'no pickups', when nothing from today on is listed", () =>
+  it.effect("a known address with no printed day is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
-      yield* setToday("2028-01-02")
-      const error = yield* Effect.flip((yield* collector).schedules({ addressId: id("0000ZZ:1::"), ...range("2028-01-01", "2028-12-31") }))
-      assert.strictEqual(error._tag, "CollectorUnavailable")
-      assert.isFalse(error._tag === "CollectorUnavailable" && error.transient)
+      const failure = yield* schedules({ postCode: "0000ZZ", houseNumber: "4" }, "2026-12-01", "2027-12-31").pipe(Effect.flip)
+      assert.strictEqual(failure._tag, "CollectorUnavailable")
+      assert.isTrue(failure._tag === "CollectorUnavailable" && !failure.transient)
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it.effect("is unavailable when the API no longer knows the address, or answers for another unit", () =>
+  it.effect("a range past every published year is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
-      const gone = yield* Effect.flip(
-        Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:7::"), ...range("2026-12-01", "2027-12-31") }))
-      ).pipe(Effect.provide(Montferland.layerTest()))
-      assert.strictEqual(gone._tag, "CollectorUnavailable")
-      const other = yield* Effect.flip(
-        Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:3::"), ...range("2026-12-01", "2027-12-31") }))
-      ).pipe(Effect.provide(Montferland.layerTest({ homes: { "0000ZZ/3/": home("B", [{ date: "2027-01-04", fraction: 1 }]) } })))
-      assert.strictEqual(other._tag, "CollectorUnavailable")
-    }))
-
-  it.effect("refuses an id it did not make", () =>
-    Effect.gen(function*() {
-      const exit = yield* Effect.exit((yield* collector).schedules({ addressId: id("0000ZZ:1"), ...range("2027-01-01", "2027-01-31") }))
-      assert.isTrue(exit._tag === "Failure")
+      const failure = yield* schedules({ postCode: "0000ZZ", houseNumber: "1" }, "2028-01-01", "2028-03-31").pipe(Effect.flip)
+      assert.strictEqual(failure._tag, "CollectorUnavailable")
     }).pipe(Effect.provide(Montferland.layerTest())))
 
-  it("maps fractions only through the entry's own table", () => {
-    const got = toSchedules(montferland, [
-      { date: PlainDate.PlainDate.make("2027-01-04"), fraction: 1 },
-      { date: PlainDate.PlainDate.make("2027-01-05"), fraction: 10 },
-      { date: PlainDate.PlainDate.make("2027-01-06"), fraction: 4 }
-    ])
-    assert.deepStrictEqual(flat(got), [
-      { type: "GREY", dates: ["2027-01-04"] },
-      { type: "PACKAGES", dates: ["2027-01-05"] },
-      { type: "fraction 4", dates: ["2027-01-06"] }
-    ])
-  })
+  it.effect("a name no rule covers is 'check with your collector', under its own name", () =>
+    Effect.gen(function*() {
+      const list = yield* schedules({ postCode: "0000ZZ", houseNumber: "5" }, "2027-01-01", "2027-01-31")
+      const unknown = Arr.filter(list, (s) => PickupType.PickupType.guards.Unknown(s.type))
+      assert.deepStrictEqual(Arr.map(unknown, (s) => [PickupType.key(s.type), s.dates]), [["Kerstbomen", [d("2027-01-09")]]])
+      assert.isFalse(Arr.some(unknown, (s) => PickupType.isKerbside(s.type)))
+    }).pipe(Effect.provide(Montferland.layerTest())))
 })
 
-describe("collectors", () => {
-  it.effect("one per registry entry, with Montferland left out", () =>
-    Effect.gen(function*() {
-      const all = yield* collectors
-      assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["montferland"])
-      const [c] = all
-      assert.deepStrictEqual(c.coverage.served, [])
-      assert.deepStrictEqual(Arr.map(c.coverage.excluded, (e) => e.municipality.code), ["1955"])
-      assert.match(c.attribution ?? "", /Montferland/)
-    }).pipe(Effect.provide(Montferland.layerTest())))
-
-  it.effect("are withdrawn without an API key, and ask nothing", () =>
-    Effect.gen(function*() {
-      const { layer, seen } = yield* scripted([{ json: {} }], undefined, Option.none())
-      const [c] = yield* Effect.provide(collectors, layer)
-      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
-      assert.strictEqual(error._tag, "CollectorUnavailable")
-      assert.deepStrictEqual(yield* seen, [])
-      assert.strictEqual(NOT_CONFIGURED, "Kliko has paused answers from this collector for now.")
-    }))
+describe("toSchedules", () => {
+  it("groups by type, each day once, in date order", () => {
+    const list = toSchedules(entry, [
+      { date: d("2027-01-05"), name: "Papier" },
+      { date: d("2027-01-04"), name: "Papier" },
+      { date: d("2027-01-04"), name: "Papier" },
+      { date: d("2027-01-04"), name: "PMD" }
+    ])
+    assert.deepStrictEqual(Arr.map(list, (s) => [PickupType.key(s.type), s.dates]), [
+      ["PACKAGES", [d("2027-01-04")]],
+      ["PAPER", [d("2027-01-04"), d("2027-01-05")]]
+    ])
+  })
 })

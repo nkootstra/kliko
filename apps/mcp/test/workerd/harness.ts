@@ -142,7 +142,6 @@ const servingUtrecht: readonly [Burgerportaal.Registry.Entry, ...Array<Burgerpor
 ]
 
 const burgerportaalKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ BURGERPORTAAL_API_KEY: Burgerportaal.Testing.FAKE_API_KEY }))
-const montferlandKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ MONTFERLAND_API_KEY: Montferland.Testing.FAKE_API_KEY }))
 /** Montferland's entry serving the fake's municipality: none is served until a live test proves it. */
 const montferlandServing = Effect.map(Effect.service(Montferland.Montferland), (sdk) => [
   Montferland.toCollector({ ...Montferland.Registry.entries[0], served: [Municipality.make("1955", "Montferland")], excluded: [] }, sdk)
@@ -198,18 +197,7 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     ICalendar.collectors,
     ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
-  platform("Montferland", montferlandServing, Montferland.Montferland.layer.pipe(Layer.provide([fetchLayer, montferlandKey]))),
-  check(
-    "Montferland (no key): switched off, nothing asked",
-    Effect.flatMap(Montferland.collectors, (all) =>
-      Effect.map(
-        Effect.exit(Effect.flatMap(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }), (q) => all[0].findAddresses(q))),
-        (exit) => ({ all, exit })
-      )).pipe(
-        Effect.provide(Montferland.Montferland.layer.pipe(Layer.provide([fetchLayer, noKey])))
-      ),
-    ({ all, exit }) => [all.every((c) => c.coverage.served.length === 0) && Exit.isFailure(exit), `${all.length} collectors withdrawn`]
-  )
+  platform("Montferland", montferlandServing, Montferland.Montferland.layer.pipe(Layer.provide(fetchLayer)))
 ]
 
 /** iCalendar: 0000ZZ 2 is in the register but not on Borsele's site, whose result page redirects back with `command=Default`. */

@@ -1,0 +1,55 @@
+# Verification
+
+How Montferland and Zevenaar were checked, as counts only. No address, address id, session cookie, form field, page, PDF, key or response is recorded here or anywhere else. Every number below comes from probes and live tests that printed counts and shapes only, on 17 December 2026.
+
+**No municipality is served.** Montferland is listed under `excluded`; Zevenaar is not in the registry (see below).
+
+## Permission and terms: PERMITTED
+
+PERMITTED: written permission from Montferland/De Liemers, as stated by the owner on 17 December 2026 (not reproduced here)
+
+The owner states that this permission also covers the municipality's digital afvalwijzer website (`montferland.afvalwijzer.net`), as stated by the owner on 17 December 2026 (not reproduced here).
+
+| Question | Finding |
+| --- | --- |
+| Who runs it? | The Gemeente Montferland's digital afvalwijzer, linked from [montferland.info/afvalwijzer](https://www.montferland.info/afvalwijzer), built by GSD ICT-Services (the PDF's creator). Reinigingsdienst De Liemers collects the waste. |
+| Is it public? | Yes: an address is all it asks for. No login, account or key. |
+| What does Kliko call? | The address form, the calendar page, a year tab's postback and that year's printable PDF, as a resident's browser does, in one session per lookup. |
+| Rate limit? | None published or signalled. `robots.txt` answers 404. Live tests wait two seconds before every request. |
+| The app's key | `MONTFERLAND_API_KEY` (the Gemeente Montferland app's token, under the same permission) is read only by the live test, for its second oracle. The Worker never reads it. It is never in this repository, never logged, and sent only to the app's API host as `authToken`. |
+
+## The oracles
+
+1. **The afvalwijzer's month views** (`kalender.aspx`, a month at a time), read by the live test in its own session (cookie jar in memory, never stored or logged), with its own form handling, row parser and label table (`Restafval`, `GFT afval`, `Papier`, `PMD`), sharing no code with the SDK, which reads the printable PDF instead. Every sampled home is compared from today through 31 December next year. Each month view's heading must name the month asked for, every day row must be read, and each row's weekday must be its date's.
+2. **The Gemeente Montferland app's API** (its next three to seven collections per home), compared with Kliko's days over the weeks it lists. Before this SDK, the app and the month views agreed on 7 of 8 compared homes (the eighth, a unit, showed 2 days the month views did not; not explained).
+
+Before the live run, the PDF and the month views listed the same days for every month from December 2026 through May 2027 (2 of 2 homes).
+
+## What the site does (probes, 17 December 2026)
+
+| Probe | Count |
+| --- | --- |
+| Plain addresses the site knows | 11 of 12 (the twelfth also has no collections in the app) |
+| Addresses with a letter the site knows | 5 of 6 |
+| Addresses with an addition the site knows | 2 of 4 (typed after the number, with or without a space; a dash is refused) |
+| Addresses with a letter and an addition | 1 of 3 known, named `N L A` |
+| 2027 paper only through February | 8 of 12 sampled homes; the other 4 have about 13 paper days in each year |
+| Rest, GFT and PMD in 2027 | through December for every sampled home |
+| Zevenaar addresses | 3 of 4 known; 5 of 5 and 3 of 3 checked with no day in 2026 or 2027 |
+| Doetinchem, Oude IJsselstreek addresses | 0 of 4 and 0 of 4 known |
+
+## Montferland (1955): excluded
+
+AGENTS.md admits a municipality only when every sampled home shows next year's days. For most homes the afvalwijzer lists 2027's paper only on two Saturdays in January and February, while 2026 has paper every month: next year is not published in full.
+
+Live test, the collector promoted to served through the full stack (PDOK locator, Kliko's collector), every home compared with both oracles:
+
+TBD_COUNTS
+
+The nightly check keeps asking Montferland as if it were served and fails with "due" once no sampled home's paper next year stops by February.
+
+Put-out rules: none recorded, and none found. A rule is quoted only when the municipality states one for every address; the regulation published as gmb-2025-505089 is the afvalstoffenheffing (the waste tax), not a put-out rule.
+
+## Zevenaar (0299): not in the registry
+
+Zevenaar shares the collector, Reinigingsdienst De Liemers, and the afvalwijzer knows many of its addresses, but lists no day for them in 2026 or 2027. `zevenaar.afvalwijzer.net` does not resolve, and `zevenaar.nl` answered 403 (left unread). Listing it under `excluded` would tell its residents the Gemeente Montferland collects there, so it is left out of the registry altogether. The nightly check fails with "due" if the afvalwijzer starts listing days there, or in Doetinchem or Oude IJsselstreek.

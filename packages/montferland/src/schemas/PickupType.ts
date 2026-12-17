@@ -1,10 +1,10 @@
 /**
- * What a Montferland fraction number means. The API's own description names
- * four, each a container (`1` rest, black; `2` GFT, green; `3` paper, blue;
- * `10` PMD, orange); the registry entry's table maps them, read from the
- * municipality's own description of each stream (see `VERIFICATION.md`).
+ * What a stream name on Montferland's printable calendar means. The registry
+ * entry's table maps the names the afvalwijzer prints (`Restafval`,
+ * `GFT afval`, `Papier`, `PMD`), read from the municipality's own description
+ * of each stream (see `VERIFICATION.md`).
  *
- * A number the table does not list is `Unknown` (`fraction 11`): shown as
+ * A name the table does not list is `Unknown` under its own name: shown as
  * "check with your collector", never as a bin to put out.
  */
 import { PickupType } from "@kliko/core"
@@ -21,10 +21,10 @@ export const Rule = Schema.Union([
 ])
 export type Rule = typeof Rule.Type
 
-/** The type of a fraction under an entry's table, or `None` when it is not a collection at the address. */
-export const fromFraction = (rules: Readonly<Record<string, Rule>>, fraction: number): Option.Option<PickupType.PickupType> =>
-  Option.match(Record.get(rules, String(fraction)), {
-    onNone: () => Option.some(PickupType.PickupType.cases.Unknown.make({ text: `fraction ${fraction}` })),
+/** The type of a printed name under an entry's table, or `None` when it is not a collection at the address. */
+export const fromName = (rules: Readonly<Record<string, Rule>>, name: string): Option.Option<PickupType.PickupType> =>
+  Option.match(Record.get(rules, name), {
+    onNone: () => Option.some(PickupType.PickupType.cases.Unknown.make({ text: name })),
     onSome: (rule) =>
       rule === "SKIP"
         ? Option.none()

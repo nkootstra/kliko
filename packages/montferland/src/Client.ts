@@ -1,9 +1,10 @@
 /**
- * The `Montferland` service: the address lookup and the calendar over the
- * Montferland app API, with every failure typed; and `collectors`, one
- * `WasteCollector` per registry entry for `@kliko/core`'s `Calendar`.
+ * The `Montferland` service: the address lookup and the calendar over
+ * Montferland's digital afvalwijzer, with every failure typed; and
+ * `collectors`, one `WasteCollector` per registry entry for `@kliko/core`'s
+ * `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, type Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -13,25 +14,22 @@ import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
-import * as Redacted from "effect/Redacted"
 import { layer as configLayer, layerConfig, MontferlandConfig, type Options } from "./Config.ts"
-import type { MontferlandError, NotConfigured, NotPublished } from "./errors.ts"
+import type { MontferlandError, NotPublished } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
-import { makeRequester } from "./operations/request.ts"
+import { makeSessions } from "./operations/session.ts"
 import { entries, type Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as MontferlandPickupType from "./schemas/PickupType.ts"
-import type { Entry } from "./schemas/Wire.ts"
-import { FAKE_API_KEY, type FakeMontferland, fakeHttpClient } from "./Testing.ts"
+import type { Day } from "./schemas/Pdf.ts"
+import { type FakeMontferland, fakeHttpClient } from "./Testing.ts"
 
 export interface Interface {
-  /** Whether an API key is set; without one nothing is asked and the collectors are withdrawn. */
-  readonly configured: boolean
-  /** The address the query names, exactly as typed, if the API knows that unit. */
+  /** The address the query names, exactly as typed, if the afvalwijzer knows that unit. */
   readonly findAddresses: (query: Address.AddressQuery) => Effect.Effect<Address.Address, FindAddressesError>
-  /** The API's entries (a day and a fraction number) for the address in a date range, as far as it lists them. */
-  readonly calendar: (query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Entry>, CalendarError>
+  /** The printed days (a day and a stream's name) for the address in a date range, as far as the calendar lists them. */
+  readonly calendar: (query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Day>, CalendarError>
 }
 
 export class Montferland extends Context.Service<Montferland, Interface>()("@kliko/montferland/Montferland") {
@@ -43,7 +41,7 @@ export class Montferland extends Context.Service<Montferland, Interface>()("@kli
   static layerWith(options: Partial<Options>): Layer.Layer<Montferland, never, HttpClient.HttpClient> {
     return layerWith(options)
   }
-  /** The real SDK over an in-memory API with these addresses (see `Testing.ts`). */
+  /** The real SDK over an in-memory afvalwijzer with these homes (see `Testing.ts`). */
   static layerTest(fake?: FakeMontferland): Layer.Layer<Montferland> {
     return layerTest(fake)
   }
@@ -53,31 +51,29 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Montf
   const client = yield* HttpClient.HttpClient
   const options = yield* MontferlandConfig
   const policy = yield* Retry.Retry
-  const request = makeRequester(client, options, policy)
+  const sessions = makeSessions(client, options, policy)
   return Montferland.of({
-    configured: Option.isSome(options.apiKey),
-    findAddresses: findAddresses(request),
-    calendar: calendar(request)
+    findAddresses: findAddresses(sessions),
+    calendar: calendar(sessions)
   })
 })
 
 /**
- * The API's entries as a collector's schedules: each fraction mapped under the
- * entry's own table (a skipped fraction dropped), grouped by type with every
- * day once in date order, the collector's put-out rule attached where it has
- * one. Pure, so the rules are tested without HTTP.
+ * The printed days as a collector's schedules: each name mapped under the
+ * entry's own table (a skipped name dropped), grouped by type with every day
+ * once in date order, the collector's put-out rule attached where it has one.
+ * Pure, so the rules are tested without HTTP.
  */
-export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
+export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Day>): ReadonlyArray<PickupSchedule> => {
   const typed = Arr.getSomes(
-    Arr.map(list, (e) =>
-      Option.map(MontferlandPickupType.fromFraction(entry.fractions, e.fraction), (type) => ({ type, fraction: String(e.fraction), date: e.date })))
+    Arr.map(list, (day) => Option.map(MontferlandPickupType.fromName(entry.names, day.name), (type) => ({ type, name: day.name, date: day.date })))
   )
   const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
   return Arr.sort(
     Arr.map(Record.values(byType), (group): PickupSchedule => {
       const first = Arr.headNonEmpty(group)
       const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.fraction), {
+      return Option.match(Record.get(entry.putOut, first.name), {
         onNone: () => ({ type: first.type, dates }),
         onSome: (putOut) => ({ type: first.type, dates, putOut })
       })
@@ -86,35 +82,30 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
   )
 }
 
-/** Why a municipality is answered as not covered when no API key is set. */
-export const NOT_CONFIGURED = "Kliko has paused answers from this collector for now."
-
 /**
- * What a consumer of `@kliko/core` sees when the API fails: whether asking
- * again may help, and a reason without response content. An outage or a
- * refused key is never reported as "not found" or "no pickups".
+ * What a consumer of `@kliko/core` sees when the afvalwijzer fails: whether
+ * asking again may help, and a reason without response content. An outage or
+ * a changed page is never reported as "not found" or "no pickups".
  */
 export const toUnavailable = (collector: string, error: MontferlandError | NotPublished): CollectorUnavailable =>
   Match.valueTags(error, {
-    NotConfigured: () => new CollectorUnavailable({ collector, transient: false, detail: "switched off: no API key" }),
-    NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, detail: `${e.operation}: no day from today is listed yet` }),
+    NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, detail: `${e.operation}: no day is published for this address yet` }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e)
   })
 
 /**
- * A registry entry as a `WasteCollector`. The API names no municipality: the
+ * A registry entry as a `WasteCollector`. The site names no municipality: the
  * `Calendar` routes an address here only when PDOK puts it in a municipality
- * this entry serves, and the API confirms the exact unit.
+ * this entry serves, and the site confirms the exact unit.
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
   const unavailable = (e: MontferlandError | NotPublished) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = {
     TransportError: unavailable,
     UpstreamHttpError: unavailable,
-    UpstreamDecodeError: unavailable,
-    NotConfigured: (e: NotConfigured) => unavailable(e)
+    UpstreamDecodeError: unavailable
   }
   return {
     id: entry.id,
@@ -129,8 +120,8 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
           return Arr.isReadonlyArrayNonEmpty(unknown)
-            ? Effect.logDebug("montferland entries with an unmapped fraction").pipe(
-              Effect.annotateLogs({ collector: entry.id, fractions: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
+            ? Effect.logDebug("montferland days with an unmapped name").pipe(
+              Effect.annotateLogs({ collector: entry.id, names: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
             )
             : Effect.void
         }),
@@ -143,18 +134,10 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   }
 }
 
-/**
- * Montferland as collectors for `Calendar.layer`: one per registry entry.
- * Without an API key every one is withdrawn: its municipalities are answered
- * as not covered and nothing is asked.
- */
+/** Montferland as collectors for `Calendar.layer`: one per registry entry. */
 export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Montferland> = Effect.map(
   Effect.service(Montferland),
-  (sdk) =>
-    Arr.map(entries, (entry) => {
-      const collector = toCollector(entry, sdk)
-      return sdk.configured ? collector : Collector.withdraw(collector, NOT_CONFIGURED)
-    })
+  (sdk) => Arr.map(entries, (entry) => toCollector(entry, sdk))
 )
 
 export const layer: Layer.Layer<Montferland, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Montferland, make).pipe(
@@ -164,6 +147,6 @@ export const layer: Layer.Layer<Montferland, Config.ConfigError, HttpClient.Http
 export const layerWith = (options: Partial<Options>): Layer.Layer<Montferland, never, HttpClient.HttpClient> =>
   Layer.effect(Montferland, make).pipe(Layer.provide(configLayer(options)))
 
-/** The real SDK over the fake, with the fake's API key set. */
+/** The real SDK over the fake afvalwijzer. */
 export const layerTest = (fake?: FakeMontferland): Layer.Layer<Montferland> =>
-  layerWith({ apiKey: Option.some(Redacted.make(FAKE_API_KEY)) }).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(fake))))
+  layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(fake))))
