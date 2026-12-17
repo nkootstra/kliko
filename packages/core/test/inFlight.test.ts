@@ -270,6 +270,20 @@ describe("InFlight laws", () => {
       assert.strictEqual(yield* shared.size, 0)
     }))
 
+  it.effect("a caller one millisecond before the deadline joins the live load: one fetch, the leader's value for both", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const gate = yield* gated(Effect.succeed(6))
+      const [leader] = yield* callers(1, shared.run("k", gate.load, opts))
+      yield* TestClock.adjust("29999 millis")
+      const [joiner] = yield* callers(1, shared.run("k", Effect.succeed(-1), opts))
+      assert.strictEqual(yield* shared.size, 1)
+      yield* gate.open
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach([leader!, joiner!], Fiber.join), [6, 6])
+      assert.strictEqual(yield* gate.starts, 1)
+    }))
+
   it.effect("entries cannot pile up: loads that never settle, under keys nobody asks again, are dropped after the deadline", () =>
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })

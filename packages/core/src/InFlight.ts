@@ -28,6 +28,10 @@
  *   caller drops those older than `deadline` before it looks (a load whose
  *   context died, under a key nobody asks again, would otherwise stay for the
  *   isolate's life). A dropped load that settles later changes nothing.
+ *   A leader has no deadline of its own: a load still running past
+ *   `deadline` is dropped all the same, so the next caller fetches again (a
+ *   duplicate, never a wrong answer). Upstream timeouts keep loads well
+ *   under it.
  * - A failure reaches every caller; an interrupted load (no answer at all)
  *   makes each caller load on its own.
  *
