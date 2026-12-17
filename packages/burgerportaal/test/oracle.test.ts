@@ -268,6 +268,18 @@ describe("portal oracle", () => {
         assert.strictEqual(yield* because(twins, { letter: "A", addition: "" }), "several listed units match")
       }))
 
+    it.effect("with no unit list, the bare number's own days, or none when it opens no calendar", () =>
+      Effect.gen(function*() {
+        const bare = yield* ask(refused("refusesbare", []), { letter: "A", addition: "" })
+        assert.strictEqual(bare.unknownBecause, "no unit list")
+        assert.deepStrictEqual(bare.days, [], "never the bare number's days as the unit's")
+        assert.deepStrictEqual(bare.bareNumberDays?.map((d) => `${d.date} ${d.label}`), ["2027-01-04 Restafval |"])
+        const nothing = yield* ask(refused("refusesnothing", [], { opensNothing: true }), { letter: "A", addition: "" })
+        assert.strictEqual(nothing.unknownBecause, "no unit list")
+        assert.isUndefined(nothing.bareNumberDays)
+        assert.isUndefined((yield* ask(refused("refuses", [{ letter: "", addition: "2" }]), { letter: "", addition: "9" })).bareNumberDays, "only with no unit list")
+      }))
+
     it.effect("no page for a plain number, or after the unit choice", () =>
       Effect.gen(function*() {
         assert.strictEqual(yield* because({ name: "nothing", units: [], opensNothing: true, groups: GROUPS }), "no page")
