@@ -41,7 +41,7 @@ describe("toToolFailure", () => {
 
   it.effect("a lasting failure says Kliko cannot read the calendar, points to the collector and the issues page, never to retry", () =>
     Effect.sync(() => {
-      // As BurgerPortaal answers a home with an empty calendar it cannot tell from shared containers.
+      // As BurgerPortaal answers a home with no listed day (shared containers or not published yet: Kliko can't tell).
       const failure = explain(
         new CollectorUnavailable({ collector: "Elsewhere Afval", transient: false, detail: "calendar: no days are listed for this address" })
       )
