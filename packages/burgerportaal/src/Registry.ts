@@ -170,12 +170,36 @@ const groningenPutOut: PutOut = {
 }
 
 export const entries: Registry = Schema.decodeSync(Registry)([
-  organisation({
-    id: "bar-afvalbeheer",
-    name: "BAR-Afvalbeheer",
-    organisationId: "138204213564933497",
-    website: portal("afvalbeheer")
-  }),
+  {
+    ...organisation({
+      id: "bar-afvalbeheer",
+      name: "BAR-Afvalbeheer",
+      organisationId: "138204213564933497",
+      website: portal("afvalbeheer")
+    }),
+    served: [{ code: "0489", name: "Barendrecht" }, { code: "0597", name: "Ridderkerk" }],
+    // Left out: 4 of 20 sampled Albrandswaard units are two units, one with a letter and an addition and one with
+    // an addition only, whose suffixes are the same once joined, so Kliko cannot tell them apart and answers "not
+    // found" where the portal shows the unit (see VERIFICATION.md, "BAR-Afvalbeheer").
+    excluded: [{
+      municipality: { code: "0613", name: "Albrandswaard" },
+      reason: "4 of 20 sampled units with an addition share their joined letter and addition with another unit " +
+        "under the same number, so Kliko cannot tell which one is meant"
+    }],
+    // Each code as the portal names it, and the bin the three municipalities' Uitvoeringsbesluiten
+    // Afvalstoffenverordening 2026 (Barendrecht gmb-2025-563299, Albrandswaard CVDR752727, Ridderkerk
+    // CVDR752587) assign it in art. 6: GFT and paper each in their own minicontainer; residual waste in a
+    // minicontainer that takes PMD too, since art. 5 sorts PMD out of residual waste afterwards ("PMD + restafval").
+    // The mobile drop-off station is "check with your collector": no rule of the three says where or when it stands.
+    // No put-out rule: Barendrecht and Albrandswaard allow bins out from 20.00 the evening before, Ridderkerk from
+    // 22.00, and one rule per code cannot say both (see VERIFICATION.md, "BAR-Afvalbeheer").
+    codes: {
+      GFT: "GREEN",
+      OPK: "PAPER",
+      PMDREST: "GREY_PACKAGES",
+      MAAS: { unverified: "Mobiel afvalaanbiedstation" }
+    }
+  },
   {
     ...organisation({
       id: "gemeente-assen",

@@ -26,7 +26,7 @@ describe("RMN's Restafval HoogBouw (RESTHB)", () => {
   })
 })
 
-describe("Assen's, Groningen's, BAT's and Breda's portal names", () => {
+describe("Assen's, Groningen's, BAT's, Breda's and BAR-Afvalbeheer's portal names", () => {
   // Each organisation's portal names against the types Kliko shows for its codes (and its accepted unmapped codes,
   // which Kliko shows under the code): every name compares equal to exactly one of them, and each is named once.
   const cases = [
@@ -40,6 +40,11 @@ describe("Assen's, Groningen's, BAT's and Breda's portal names", () => {
         "Plastic verpakkingen, blik en drinkpakken",
         "Restafval"
       ]
+    },
+    {
+      id: "bar-afvalbeheer",
+      unmapped: [],
+      names: ["GFT", "Mobiel afvalaanbiedstation (zie afvalwijzer)", "PMD + restafval", "Papier en karton"]
     },
     { id: "gemeente-assen", unmapped: [], names: ["Groente, Fruit en Tuinafval", "PMD", "Papier en karton", "Restafval"] },
     {
