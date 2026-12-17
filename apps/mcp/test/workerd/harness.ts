@@ -30,6 +30,7 @@ import * as Irado from "@kliko/irado"
 import * as ICalendar from "@kliko/icalendar"
 import * as Omrin from "@kliko/omrin"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
+import * as Montferland from "@kliko/montferland"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -141,6 +142,11 @@ const servingUtrecht: readonly [Burgerportaal.Registry.Entry, ...Array<Burgerpor
 ]
 
 const burgerportaalKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ BURGERPORTAAL_API_KEY: Burgerportaal.Testing.FAKE_API_KEY }))
+const montferlandKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ MONTFERLAND_API_KEY: Montferland.Testing.FAKE_API_KEY }))
+/** Montferland's entry serving the fake's municipality: none is served until a live test proves it. */
+const montferlandServing = Effect.map(Effect.service(Montferland.Montferland), (sdk) => [
+  Montferland.toCollector({ ...Montferland.Registry.entries[0], served: [Municipality.make("1955", "Montferland")], excluded: [] }, sdk)
+])
 
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(fetchLayer))),
@@ -191,6 +197,18 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     "iCalendar (Borsele, Goes)",
     ICalendar.collectors,
     ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  ),
+  platform("Montferland", montferlandServing, Montferland.Montferland.layer.pipe(Layer.provide([fetchLayer, montferlandKey]))),
+  check(
+    "Montferland (no key): switched off, nothing asked",
+    Effect.flatMap(Montferland.collectors, (all) =>
+      Effect.map(
+        Effect.exit(Effect.flatMap(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }), (q) => all[0].findAddresses(q))),
+        (exit) => ({ all, exit })
+      )).pipe(
+        Effect.provide(Montferland.Montferland.layer.pipe(Layer.provide([fetchLayer, noKey])))
+      ),
+    ({ all, exit }) => [all.every((c) => c.coverage.served.length === 0) && Exit.isFailure(exit), `${all.length} collectors withdrawn`]
   )
 ]
 
