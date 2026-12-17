@@ -76,7 +76,7 @@ export const render = (postCode: string, houseNumber: string, home: FakeHome): u
 })
 
 /** The JSON for an address the API does not know. */
-export const notFound: unknown = { errorCode: ADDRESS_NOT_FOUND, errorMessage: "AddressNotFound", address: null, collections: null }
+export const notFound: unknown = { errorCode: ADDRESS_NOT_FOUND, errorMessage: "Ongeldig adres", address: null, collections: null }
 
 const json = (request: HttpClientRequest.HttpClientRequest, status: number, body: unknown) =>
   HttpClientResponse.fromWeb(

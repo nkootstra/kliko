@@ -86,7 +86,7 @@ describe("answers", () => {
   it.effect("only the API's exact 'address not found' code is not found", () =>
     Effect.gen(function*() {
       assert.strictEqual((yield* outcome([{ json: Testing.notFound }])).result, "AddressNotFound")
-      for (const code of [100, 200, 1000, 2001, 2002, 2003, 3000]) {
+      for (const code of [200, 1000, 2000, 2001, 2003, 3000]) {
         const other = yield* outcome([{ json: { errorCode: code, errorMessage: "AddressMandatory", address: null, collections: null } }])
         assert.isTrue(other.result.startsWith("unavailable(lasting): address: unreadable response"), `${code}: ${other.result}`)
       }
@@ -94,10 +94,12 @@ describe("answers", () => {
       assert.isTrue(page.result.startsWith("unavailable(lasting): address: HTTP 404"), page.result)
     }))
 
-  it.effect("a refused key (400 with {}) is a lasting failure, never 'not found'", () =>
+  it.effect("a missing key (400 with {}) or a refused one (errorCode 100) is a lasting failure, never 'not found'", () =>
     Effect.gen(function*() {
-      const { result } = yield* outcome([{ json: {}, status: 400 }])
-      assert.isTrue(result.startsWith("unavailable(lasting): address: HTTP 400"), result)
+      const missing = yield* outcome([{ json: {}, status: 400 }])
+      assert.isTrue(missing.result.startsWith("unavailable(lasting): address: HTTP 400"), missing.result)
+      const refused = yield* outcome([{ json: { errorCode: 100, errorMessage: "Geen toegang" } }])
+      assert.isTrue(refused.result.startsWith("unavailable(lasting): address: unreadable response"), refused.result)
     }))
 
   it.effect("an address with no collections listed is found: its days are judged apart", () =>
@@ -224,6 +226,6 @@ describe("calendar", () => {
     }))
 
   it("names the codes it reads", () => {
-    assert.deepStrictEqual([Wire.OK, Wire.ADDRESS_NOT_FOUND], [0, 2000])
+    assert.deepStrictEqual([Wire.OK, Wire.ADDRESS_NOT_FOUND, Wire.NO_ACCESS], [0, 2002, 100])
   })
 })

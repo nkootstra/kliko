@@ -57,13 +57,14 @@ const raw = [
     excluded: [
       {
         municipality: m("1955", "Montferland"),
-        reason: "Kliko has not proven Montferland's app calendar against the municipality's own afvalwijzer yet (checked 2026-12-17). " +
+        reason: "The Montferland app lists only each home's next few collections (two to four weeks ahead), while the municipality's " +
+          "afvalwijzer publishes the whole of 2027; some homes get no 2027 day from the app (checked 2026-12-17). " +
           "See https://www.montferland.info/afvalwijzer."
       },
       {
         municipality: m("0299", "Zevenaar"),
-        reason: "Zevenaar shares the collector, Reinigingsdienst De Liemers, but Kliko has found no calendar of Zevenaar's own to prove " +
-          "an answer against (checked 2026-12-17). See https://www.zevenaar.nl."
+        reason: "Zevenaar shares the collector, Reinigingsdienst De Liemers, but the Montferland app lists no collections for " +
+          "Zevenaar's homes (checked 2026-12-17). See https://www.zevenaar.nl."
       }
     ],
     attribution: "Calendar from the Gemeente Montferland app (Reinigingsdienst De Liemers), read by Kliko with the municipality's permission. " +

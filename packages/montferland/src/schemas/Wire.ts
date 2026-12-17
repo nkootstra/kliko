@@ -8,7 +8,16 @@
  * with `errorCode` (`0` is OK), `errorMessage`, the `address` it matched and
  * `collections`, the coming collections, each a `collectionDate` ("date only,
  * there is no time") and a `fraction` (`1` rest, `2` GFT, `3` paper, `10` PMD;
- * each a container). The live shapes are recorded in `VERIFICATION.md`.
+ * each a container).
+ *
+ * Observed December 2026, always with status 200 when a key is sent:
+ *
+ * - `0`: the address and its next few collections (three to seven, two to
+ *   four weeks ahead), dates as `2027-01-04T00:00:00`, no past day. The API
+ *   resolves addresses nationwide: outside Montferland the list is empty.
+ * - `2002` ("Ongeldig adres"): an address it does not know, a made-up suffix,
+ *   and every unit with an addition.
+ * - `100` ("Geen toegang"): a wrong key. Without a key: status 400 and `{}`.
  *
  * The reader fails closed: a date that is not a real date, or carries a time
  * other than midnight, fails the whole answer, so a changed format is an
@@ -23,8 +32,11 @@ import * as Schema from "effect/Schema"
 /** `errorCode` for an answer with the address and its collections. */
 export const OK = 0
 
-/** `errorCode` for an address the API does not know. Only this exact code means "not found". */
-export const ADDRESS_NOT_FOUND = 2000
+/** `errorCode` for an address the API does not know ("Ongeldig adres"). Only this exact code means "not found". */
+export const ADDRESS_NOT_FOUND = 2002
+
+/** `errorCode` for a refused key ("Geen toegang"), sent with status 200: a lasting failure, never "not found". */
+export const NO_ACCESS = 100
 
 /** The address the API matched, as it echoes it back. */
 export const RawAddress = Schema.Struct({
@@ -54,6 +66,11 @@ export interface Found extends Schema.Schema.Type<typeof Found> {}
 /** The API's answer for an address it does not know. */
 export const Missing = Schema.Struct({
   errorCode: Schema.Literal(ADDRESS_NOT_FOUND)
+})
+
+/** The API's answer for a key it refuses. */
+export const Refused = Schema.Struct({
+  errorCode: Schema.Literal(NO_ACCESS)
 })
 
 /** One collection: a day and the API's fraction number. */

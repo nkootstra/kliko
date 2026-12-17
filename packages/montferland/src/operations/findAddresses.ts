@@ -2,13 +2,18 @@
  * The address lookup: the calendar endpoint itself. The API takes a postcode,
  * a number and one suffix, and answers with the address it matched (echoed
  * back) and its coming collections, or with its own "address not found" code.
+ * It resolves addresses nationwide (outside Montferland with no collections),
+ * so it says whether an address exists, never which municipality it is in:
+ * routing is PDOK's.
  *
- * The suffix is the letter and the addition written together (`12A`, `12-2`
- * is `2`, `12A-2` is `A2`), the way the API writes them (see
- * `VERIFICATION.md`). The SDK accepts an answer only when the address it
- * echoes is the one asked for: the same postcode, number and suffix, none
- * dropped or added. Anything else (another unit, the bare number) is
- * `AddressNotFound`, never another unit's calendar.
+ * The suffix is the letter and the addition written together (`12A` is `A`,
+ * `12A-2` is `A2`). In December 2026 the API answered a letter alone, upper or
+ * lower case, and every unit with an addition as unknown, written bare or
+ * with a dash (see `VERIFICATION.md`): those units are `AddressNotFound`. The
+ * SDK accepts an answer only when the address it echoes is the one asked for:
+ * the same postcode, number and suffix, none dropped or added. Anything else
+ * (another unit, the bare number) is `AddressNotFound`, never another unit's
+ * calendar.
  */
 import { type Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"

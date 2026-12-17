@@ -10,7 +10,8 @@
  *
  * A response is accepted only as a 200 with the API's JSON whose `errorCode`
  * is `0` (the address and its collections) or the API's own "address not
- * found" code. Anything else (another status, another code, a page that is
+ * found" code (`2002`). A refused key is a 200 too, with `errorCode` `100`: a
+ * lasting failure. Anything else (another status, another code, a page that is
  * not JSON, JSON in another shape) is an upstream error, so a refused key, an
  * outage or a changed API is never read as "not found" or "no pickups".
  * Transient failures are retried by the policy, as a whole: request and body.
@@ -27,7 +28,7 @@ import * as Schema from "effect/Schema"
 import { API_HOST, GARBAGE_PATH, KEY_HEADER, type Options } from "../Config.ts"
 import { isRetryable, type MontferlandError, NotConfigured, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
-import { type Entry, entriesOf, Found, Missing, type RawAddress } from "../schemas/Wire.ts"
+import { type Entry, entriesOf, Found, Missing, type RawAddress, Refused } from "../schemas/Wire.ts"
 
 /** What the API is asked: a postcode, a number and one suffix (letter and addition written together, see `findAddresses`). */
 export interface Key {
@@ -66,13 +67,20 @@ const known = (operation: string, found: Found): Effect.Effect<Answer, UpstreamD
 
 const isFound = Schema.is(Found)
 
-const read = (operation: string, body: unknown): Effect.Effect<Answer, UpstreamDecodeError> =>
+const isRefused = Schema.is(Refused)
+
+const decoded = (operation: string, body: unknown): Effect.Effect<Answer, UpstreamDecodeError> =>
   Schema.decodeUnknownEffect(Body)(body).pipe(
     Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: Upstream.issueOf(error) })),
-    Effect.flatMap((decoded): Effect.Effect<Answer, UpstreamDecodeError> =>
-      isFound(decoded) ? known(operation, decoded) : Effect.succeed(Answer.Unknown())
+    Effect.flatMap((found): Effect.Effect<Answer, UpstreamDecodeError> =>
+      isFound(found) ? known(operation, found) : Effect.succeed(Answer.Unknown())
     )
   )
+
+const read = (operation: string, body: unknown): Effect.Effect<Answer, UpstreamDecodeError> =>
+  isRefused(body)
+    ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the API refused the key (errorCode 100)" }))
+    : decoded(operation, body)
 
 /** The answer of a 200 with the API's JSON; anything else fails. */
 const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> => {
