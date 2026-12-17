@@ -183,7 +183,7 @@ Of the addresses *with* a calendar, 85% are single houses. The 16 houses without
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. Terneuzen is served through Afvalhulp since 14 December 2026 (`packages/mijnafvalhulp`). Borsele and Goes are served from their own calendar files (`packages/icalendar`). |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (all three are served there: Middelburg at the shared host through 2026 and its own from 2027, see below). |
-| Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026). |
+| Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and Kliko serves it through BurgerPortaal from that day (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026; BAT's admission in `packages/burgerportaal/VERIFICATION.md`). |
 | Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
 
