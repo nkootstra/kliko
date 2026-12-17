@@ -78,11 +78,22 @@ const FIRST_LIMIT = 180_000
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but next year's calendar (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
-const strict = (tally: Tally) => {
+export const strict = (tally: Pick<Tally, "failed" | "differentDays" | "unknownTypes" | "elsewhere">) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
+  // One municipality, one collector: an address here that Kliko routes to another collector is a registry fault.
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
 }
+
+describe("strict", () => {
+  const clean = { failed: [], differentDays: [], unknownTypes: [], elsewhere: 0 }
+
+  it("passes a clean sample", () => strict(clean))
+
+  it("fails when an address resolves at another collector", () =>
+    assert.throws(() => strict({ ...clean, elsewhere: 1 }), "no address resolves at another collector"))
+})
 
 /** The earliest and latest of the rounds' `lastPickup` ranges, as one range again. */
 const spanOf = (days: ReadonlyArray<string>): Array<string> =>

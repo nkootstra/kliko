@@ -11,13 +11,14 @@
  *
  * - the calendar page (`/kalender`), which Reinis renders on its server from
  *   its own data: every day it shows from today to the end of its window
- *   (about two and a half months ahead) must be exactly Kliko's, stream for
- *   stream, read with this file's own parser and stream table;
+ *   (to the end of a month, which on 17 December 2026 was the end of December
+ *   2027), cut at the 365 days Kliko was asked for, must be exactly Kliko's,
+ *   stream for stream, read with this file's own parser and stream table;
  * - the calendar route that page reads (`/api/proxy/pickups/calendar`) for
  *   the coming year, read with this file's own parser and stream table and
  *   cut at Reinis's own `publishedThrough`: every published day it lists must
- *   be exactly Kliko's. This is the check on next year: the page reaches only
- *   about ten weeks ahead.
+ *   be exactly Kliko's, and it is the check of where Reinis's calendar ends
+ *   (`publishedThrough`), which the page does not say.
  *
  * A home Kliko cannot find is checked on the site too: the site must not find
  * it either (or must answer with another unit, which Kliko rightly refuses).
@@ -92,7 +93,8 @@ const compact = (value: unknown) => String(value ?? "").replace(/[^A-Za-z0-9]/g,
 /** The calendar page's own days, from the props its calendar is rendered with. */
 const readPage = (html: string) =>
   Effect.gen(function*() {
-    const found = /\\"initial\\":\{\\"days\\":(\[.*?\]),\\"months\\":\{\\"from\\":\\"([\d-]+)\\",\\"to\\":\\"([\d-]+)\\"\}/.exec(html)
+    // The window's ends must be whole days: a change of form (a month, a time) finds no calendar and fails.
+    const found = /\\"initial\\":\{\\"days\\":(\[.*?\]),\\"months\\":\{\\"from\\":\\"(\d{4}-\d{2}-\d{2})\\",\\"to\\":\\"(\d{4}-\d{2}-\d{2})\\"\}/.exec(html)
     if (found === null) return yield* new OracleError({ what: "no calendar on the page" })
     const unavailable = /\\"todayKey\\":\\"[\d-]+\\",\\"unavailable\\":true/.test(html)
     if (unavailable) return yield* new OracleError({ what: "the page says the calendar could not be loaded" })
@@ -406,6 +408,23 @@ describe("live oracle rules", () => {
 })
 
 const served = Arr.map(Registry.registry.served, (s) => ({ collector: Registry.registry.id, municipality: s.municipality }))
+
+describe("readPage", () => {
+  // The page's props as the site escapes them inside its script, with no days: the window's form only.
+  const page = (from: string, to: string) =>
+    `self.__next_f.push([1,"{\\"initial\\":{\\"days\\":[],\\"months\\":{\\"from\\":\\"${from}\\",\\"to\\":\\"${to}\\"}}"])`
+
+  it.effect("reads a window that ends on a whole day", () =>
+    Effect.map(readPage(page("2026-12-01", "2027-12-31")), (read) => assert.strictEqual(read.to, "2027-12-31")))
+
+  it.effect("fails on a window end in another form, never compares against it", () =>
+    Effect.gen(function*() {
+      const month = yield* Effect.flip(readPage(page("2026-12-01", "2027-12")))
+      assert.strictEqual(month.what, "no calendar on the page")
+      const time = yield* Effect.flip(readPage(page("2026-12-01", "2027-12-31T00:00")))
+      assert.strictEqual(time.what, "no calendar on the page")
+    }))
+})
 
 describe("overlapEnd", () => {
   it("stops the page comparison at the earlier of the page's last day and the range's", () => {
