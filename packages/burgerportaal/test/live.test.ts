@@ -44,6 +44,7 @@ import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
+import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 
@@ -227,8 +228,6 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     }
   })
 
-/** Per address: about four API requests and eight to the portal, a second apart at least. */
-const timeoutFor = (samples: number) => 120_000 + samples * 45_000
 /** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 to admit), and a third of that per unit stratum. */
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 const UNIT_SAMPLES = Math.ceil(SAMPLES / 3)
@@ -317,7 +316,9 @@ describe.runIf(LIVE)("live", () => {
     it.effect.each(served)("$collector: $municipality.name", (target) =>
       Effect.gen(function*() {
         const { municipality } = target
-        const tally = yield* sample(target, { code: municipality.code }, SAMPLES)
+        // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
+        const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
+          report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
         report({ code: municipality.code, ...tally })
         counted(target.collector, tally)
         faithful(tally)
@@ -332,12 +333,20 @@ describe.runIf(LIVE)("live", () => {
           const area = { code: municipality.code, filter: stratum.filter }
           // A stratum with fewer addresses than a sample is skipped, never sampled with repeats: the test is marked
           // skipped (never a pass), and its count goes to the report, which the nightly summary lists apart.
-          const holds = yield* LiveSample.available(area)
-          if (LiveSample.tooFew(holds, UNIT_SAMPLES)) {
+          // One deadline over the count and the sample together (`stopped.ts`): a stratum that stops names why.
+          const { holds, tally } = yield* reportIfStopped(
+            Effect.gen(function*() {
+              const holds = yield* LiveSample.available(area)
+              if (LiveSample.tooFew(holds, UNIT_SAMPLES)) return { holds, tally: undefined }
+              return { holds, tally: yield* sample(target, area, UNIT_SAMPLES) }
+            }),
+            sampleLimit(UNIT_SAMPLES),
+            (reason) => report({ code: municipality.code, stratum: stratum.name, tried: 0, failed: [`stopped: ${reason}`] })
+          )
+          if (tally === undefined) {
             report({ code: municipality.code, stratum: stratum.name, skipped: "too few addresses with a postcode", available: holds })
             return yield* Effect.sync(() => ctx.skip(`too few addresses with a postcode (${holds})`))
           }
-          const tally = yield* sample(target, area, UNIT_SAMPLES)
           report({ code: municipality.code, stratum: stratum.name, ...tally })
           counted(target.collector, tally)
           faithful(tally)
