@@ -207,6 +207,22 @@
         "effect": "4.2.1",
       },
     },
+    "packages/montferland": {
+      "name": "@kliko/montferland",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
     "packages/omrin": {
       "name": "@kliko/omrin",
       "version": "0.1.0",
@@ -458,6 +474,8 @@
     "@kliko/mijnafvalhulp": ["@kliko/mijnafvalhulp@workspace:packages/mijnafvalhulp"],
 
     "@kliko/mijnafvalwijzer": ["@kliko/mijnafvalwijzer@workspace:packages/mijnafvalwijzer"],
+
+    "@kliko/montferland": ["@kliko/montferland@workspace:packages/montferland"],
 
     "@kliko/omrin": ["@kliko/omrin@workspace:packages/omrin"],
 
