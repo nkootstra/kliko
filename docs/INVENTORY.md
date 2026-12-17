@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 253 | 13,269,299 |
+| admitted | 252 | 13,244,678 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 74 | 3,748,079 |
+| sdk-not-admitted | 75 | 3,772,700 |
 | unsupported-platform | 7 | 241,596 |
 | unknown | 0 | 0 |
 
@@ -39,6 +39,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (unsupported-platform) |
+| Joined Hilversum on 1 January 2027 (answered as Hilversum, GAD) | 1 | 24,621 | Wijdemeren (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
 
@@ -322,7 +323,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1681 | Borger-Odoorn | 26,210 | sdk-not-admitted |  |  | -> Area Reiniging | MijnAfvalwijzer (no calendar, 3 of 4 homes on 14 Dec) -> Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender | 2027-01-01: Area Reiniging designated | not visible | as Area | as Area | 2026-12-17 (verified) | https://lokaleregelgeving.overheid.nl/CVDR763443/1 |
 | 1690 | De Wolden | 24,724 | sdk-not-admitted |  |  | Area Reiniging (collector H) | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164; Area's disclaimer forbids reuse without written permission | ask Area for permission and a readable source | 2026-12-17 (verified) | https://dewolden.nl/afval/afvalkalender-bekijken/ |
 | 1695 | Noord-Beveland | 8,126 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1696 | Wijdemeren | 24,621 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ | 2027-01-01: joins Hilversum (0402) | 2027 published (checked 17 Dec) | none | drop from GAD's served once PDOK and GAD both give its addresses Hilversum (0402), after 1 January | 2026-12-17 (verified) | https://zoek.officielebekendmakingen.nl/stb-2026-208.html |
+| 1696 | Wijdemeren | 24,621 | sdk-not-admitted |  |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ | 2027-01-01: joins Hilversum (0402) |  | ceased to exist on 1 January 2027 | none: dropped from GAD's served list; its addresses are answered as Hilversum's | 2026-12-17 (verified) | https://zoek.officielebekendmakingen.nl/stb-2026-208.html |
 | 1699 | Noordenveld | 31,923 | admitted | Gemeente Noordenveld (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1700 | Twenterand | 34,241 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1701 | Westerveld | 20,144 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |

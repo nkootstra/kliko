@@ -234,14 +234,15 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     host: "https://inzamelkalender.gad.nl",
     // Admitted 17 December 2026, once GAD published 2027 (VERIFICATION.md, "GAD, admitted 17 December 2026").
     verifiedAt: "2026-12-17",
+    // Wijdemeren (1696), admitted with the others, joined Hilversum on 1 January 2027 (Stb. 2026, 208): PDOK and GAD
+    // place its addresses in Hilversum now (VERIFICATION.md, "Wijdemeren joins Hilversum").
     served: [
       m("0376", "Blaricum"),
       m("0317", "Eemnes"),
       m("1942", "Gooise Meren"),
       m("0402", "Hilversum"),
       m("0406", "Huizen"),
-      m("0417", "Laren"),
-      m("1696", "Wijdemeren")
+      m("0417", "Laren")
     ]
   }),
   own({

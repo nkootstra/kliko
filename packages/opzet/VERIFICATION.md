@@ -428,6 +428,11 @@ The last regular pickups fall between 17 and 31 December 2027.
 
 The homes with no schedule (62 of 420) get Kliko's existing answer that no kerbside pickups are scheduled there. The 14 December recheck found a similar share (23 of 198). All seven move to `served`. With none left out, the "GAD's next calendar" watch is removed, as `.github/live-check.md` prescribed. Its look-back machinery (`watches.ts`, `liveClassify.ts`'s `lookBack`) stays, tested offline, for the next year-turn watch.
 
+
+## Wijdemeren joins Hilversum
+
+Wijdemeren (1696) joined Hilversum (0402) on 1 January 2027 ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html); CBS's 2027 list, 86438NED, has no 1696). It was admitted with the other GAD municipalities above and is no longer in GAD's `served`: PDOK and GAD both place its addresses in Hilversum, which GAD serves, so they are answered as Hilversum's. Left in `served`, the live test would draw no address under 1696 and fail every night.
+
 ## Venray, admitted 15 December 2026
 
 Venray (0984) was left out because the municipality had not published its 2027 calendar. On 14 December 2026 it had, for most addresses but not every one. Random PDOK addresses, picked at run time, asked at Venray's deployment (counts only):
