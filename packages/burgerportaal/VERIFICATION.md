@@ -511,7 +511,7 @@ Why so many in Breda, from the data already in hand (no new traffic): Breda's ar
 - **Put-out time.** Recorded per served municipality, quoted from art. 8 of each Uitvoeringsbesluit, for minicontainers:
   - (b): "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf … uur op de juiste wijze worden aangeboden";
   - (a): "… voor 7.30 uur".
-  Barendrecht's (gmb-2025-563299) gives 20.00 and Ridderkerk's (CVDR752587) gives 22.00. Each is `EveningBefore`, with earliest `20:00` and `22:00`, on the three minicontainer codes (`GFT`, `OPK`, `PMDREST`), never on the drop-off station. No rule holds for the whole organisation. Albrandswaard's art. 8 b gives 20.00 too; it is not quoted into the registry yet, so no rule is shown there.
+  Barendrecht's (gmb-2025-563299) gives 20.00 and Ridderkerk's (CVDR752587) gives 22.00. Each is `EveningBefore`, with earliest `20:00` and `22:00`, on the three minicontainer codes (`GFT`, `OPK`, `PMDREST`), never on the drop-off station. No rule holds for the whole organisation. Albrandswaard's (CVDR752727, version 1, in force since 1 January 2026) has the same text with 20.00, read 17 December 2026, and is recorded the same way. Its art. 8 has no area exception (8 d and e concern shared containers, 8 g bulky waste).
 - **Ridderkerk at HVC.** Ridderkerk stays left out under HVC (Opzet), and its reason now names BAR-Afvalbeheer.
 
 ### Code table
