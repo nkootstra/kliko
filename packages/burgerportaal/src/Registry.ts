@@ -145,8 +145,9 @@ const TILBURG_PUT_OUT = {
   from: "EveningBefore",
   earliest: "20:00",
   instruction:
-    "Inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden, " +
-    "en moeten op de vastgestelde inzameldag om uiterlijk 07.30 uur worden aangeboden."
+    "Art. 8 b: \"Inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden " +
+    "aangeboden.\" Art. 8 a: \"Inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag zoals aangegeven in de " +
+    "afvalkalender en op de website van de gemeente Tilburg om uiterlijk 07.30 uur.\""
 } as const
 
 const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`
