@@ -2,8 +2,8 @@
  * BAR-Afvalbeheer's code table, as a person sees it for a home in Barendrecht,
  * Albrandswaard or Ridderkerk: GFT and paper as bins, residual waste and PMD as
  * one bin, the mobile drop-off station and every other code "check with your
- * collector", Barendrecht's and Ridderkerk's own put-out rules on their three
- * minicontainers (from 20.00 and 22.00; none quoted yet for Albrandswaard), and an
+ * collector", each member's own put-out rule on its three minicontainers
+ * (Barendrecht and Albrandswaard from 20.00, Ridderkerk from 22.00), and an
  * address with no pickup at all unavailable until the live test proves it.
  */
 import { assert, describe, it } from "@effect/vitest"
@@ -36,7 +36,8 @@ const fake: Testing.FakeBurgerportaal = {
   [BAR]: [
     home(1, "0597", Arr.map(["PMDREST", "GFT", "OPK", "MAAS", "KERSTBOOM"], on("2027-01-12"))),
     home(2, "0489", []),
-    home(3, "0489", Arr.map(["PMDREST", "GFT", "OPK", "MAAS"], on("2027-01-12")))
+    home(3, "0489", Arr.map(["PMDREST", "GFT", "OPK", "MAAS"], on("2027-01-12"))),
+    home(4, "0613", Arr.map(["PMDREST", "GFT", "OPK", "MAAS"], on("2027-01-12")))
   ]
 }
 
@@ -59,7 +60,8 @@ describe("BAR-Afvalbeheer", () => {
 
   it.effect.each([
     { where: "Ridderkerk", unit: "0050AA:1::", hour: "22.00", earliest: "22:00" },
-    { where: "Barendrecht", unit: "0050AA:3::", hour: "20.00", earliest: "20:00" }
+    { where: "Barendrecht", unit: "0050AA:3::", hour: "20.00", earliest: "20:00" },
+    { where: "Albrandswaard", unit: "0050AA:4::", hour: "20.00", earliest: "20:00" }
   ])("shows GFT and paper as bins, residual waste with PMD as one, with $where's own rule: from $hour, quoted", ({ unit, hour, earliest }) =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id(unit), ...year })

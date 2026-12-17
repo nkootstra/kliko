@@ -218,7 +218,8 @@ const moerdijkPutOut: PutOut = {
 
 /**
  * BAR's members' Uitvoeringsbesluiten Afvalstoffenverordening 2026, art. 8 under a and b, for minicontainers: from
- * 20.00 the evening before in Barendrecht (gmb-2025-563299), from 22.00 in Ridderkerk (CVDR752587), out before 7.30.
+ * 20.00 the evening before in Barendrecht (gmb-2025-563299) and Albrandswaard (CVDR752727), from 22.00 in Ridderkerk
+ * (CVDR752587), out before 7.30. The three texts are the same apart from the hour.
  */
 const barPutOut = (hour: "20.00" | "22.00"): PutOut => ({
   from: "EveningBefore",
@@ -250,8 +251,9 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // CVDR752587) assign it in art. 6: GFT and paper each in their own minicontainer; residual waste in a
     // minicontainer that takes PMD too, since art. 5 sorts PMD out of residual waste afterwards ("PMD + restafval").
     // The mobile drop-off station is "check with your collector": no rule of the three says where or when it stands.
-    // Each served member's own put-out rule (art. 8, for its three minicontainers): Barendrecht from 20.00 the
-    // evening before, Ridderkerk from 22.00 (see VERIFICATION.md, "BAR-Afvalbeheer"). Never on the drop-off station.
+    // Each served member's own put-out rule (art. 8, for its three minicontainers): Barendrecht and Albrandswaard
+    // from 20.00 the evening before, Ridderkerk from 22.00 (see VERIFICATION.md, "BAR-Afvalbeheer"). Never on the
+    // drop-off station.
     codes: {
       GFT: "GREEN",
       OPK: "PAPER",
@@ -262,6 +264,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       everywhere: {},
       byMunicipality: {
         "0489": { GFT: barPutOut("20.00"), OPK: barPutOut("20.00"), PMDREST: barPutOut("20.00") },
+        "0613": { GFT: barPutOut("20.00"), OPK: barPutOut("20.00"), PMDREST: barPutOut("20.00") },
         "0597": { GFT: barPutOut("22.00"), OPK: barPutOut("22.00"), PMDREST: barPutOut("22.00") }
       }
     }
