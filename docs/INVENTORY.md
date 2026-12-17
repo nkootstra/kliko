@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 256 | 13,459,157 |
+| admitted | 257 | 13,520,527 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 71 | 3,558,221 |
+| sdk-not-admitted | 70 | 3,496,851 |
 | unsupported-platform | 7 | 241,596 |
 | unknown | 0 | 0 |
 
@@ -24,7 +24,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
 | Omrin | 21 | 688,139 | Achtkarspelen (sdk-not-admitted), Ameland (sdk-not-admitted), Harlingen (sdk-not-admitted), Heerenveen (sdk-not-admitted), Leeuwarden (sdk-not-admitted), Ooststellingwerf (sdk-not-admitted), Opsterland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Weststellingwerf (sdk-not-admitted), Elburg (sdk-not-admitted), Ermelo (sdk-not-admitted), Harderwijk (sdk-not-admitted), Oldebroek (sdk-not-admitted), Nunspeet (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Pekela (sdk-not-admitted), Waadhoeke (sdk-not-admitted), Westerwolde (sdk-not-admitted), Het Hogeland (sdk-not-admitted), Eemsdelta (sdk-not-admitted) |
-| MijnAfvalwijzer | 17 | 660,315 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Oss (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted), Midden-Groningen (sdk-not-admitted) |
+| MijnAfvalwijzer | 16 | 598,945 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Oss (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | BurgerPortaal | 11 | 1,240,606 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Barendrecht (sdk-not-admitted), Leiden (sdk-not-admitted), Ridderkerk (sdk-not-admitted), Albrandswaard (sdk-not-admitted), Breda (sdk-not-admitted), Goirle (sdk-not-admitted), Moerdijk (sdk-not-admitted), Altena (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
@@ -374,7 +374,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1948 | Meierijstad | 86,033 | admitted | Gemeente Meierijstad (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1949 | Waadhoeke | 47,075 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
 | 1950 | Westerwolde | 24,978 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
-| 1952 | Midden-Groningen | 61,370 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |  | not yet (0 of 2 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |
+| 1952 | Midden-Groningen | 61,370 | admitted | Gemeente Midden-Groningen (MijnAfvalwijzer) |  | Gemeente Midden-Groningen | MijnAfvalwijzer | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |
 | 1954 | Beekdaelen | 35,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 1955 | Montferland | 37,095 | unsupported-platform |  |  | Reinigingsdienst De Liemers | afvalwijzer.net (login) | https://www.montferland.info/digitale-afvalwijzer |  | not visible | login; app token; no 2027; terms unclear (wave 1) | ask the municipality for an open source | 2026-12-17 (verified) | https://www.montferland.info/digitale-afvalwijzer |
 | 1959 | Altena | 59,180 | sdk-not-admitted |  |  | Afvalservice Breda | BurgerPortaal | https://www.gemeentealtena.nl/afval/afvalkalender |  | not visible | not admitted yet | with Breda | 2026-12-14 (verified) | https://www.gemeentealtena.nl/afval/afvalkalender |

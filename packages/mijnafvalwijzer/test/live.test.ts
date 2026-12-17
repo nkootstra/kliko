@@ -90,6 +90,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "keukenafval|VET-goed", // Meppel: the guide lists what, not how
   "takken|Tuinafval", // Roerdalen: the guide lists what, not how
   "grofvuil|Grofvuil", // Zoeterwoude: brought, or collected after booking
+  "takken|Takkenroute", // Midden-Groningen: on request, for a fee (Uitvoeringsbesluit, article 13)
   "tuinafval|Grof Tuinafval", // Zoeterwoude: collected only after registering
   "reinigencontainers|Bladafval", // Zoeterwoude: collected only after registering
   "papiercont|Papiercontainer", // Leudal: no guide entry
