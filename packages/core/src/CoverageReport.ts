@@ -12,6 +12,7 @@
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Inventory from "./Inventory.ts"
 import type { Exclusion, Municipality } from "./Municipality.ts"
 
 export const START = "<!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->"
@@ -123,6 +124,71 @@ export const servedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
 export const municipalityCount = (entries: ReadonlyArray<Entry>): number =>
   Arr.dedupe(Arr.map(servedRows(Arr.filter(entries, (entry) => entry.paused === undefined)), (row) => row.municipality.code)).length
 
+/** How many municipalities the registries know, by what Kliko does for them today. */
+export interface Breakdown {
+  /** A collector serves it today and its calendar lists every address. */
+  readonly served: number
+  /** Served today, but its calendar lists some addresses only (`unlisted`). */
+  readonly partial: number
+  /** No collector today; one serves it from a recorded date (`starts`): answered for that date on. */
+  readonly fromDate: number
+  /** An announced move to a served collector (`upcoming`): not routed until verified. */
+  readonly announced: number
+  /** Proven, but its platform is paused in code: answered as not covered. */
+  readonly paused: number
+  /** Left out by every platform that knows it (`excluded`): answered as not covered, with the reason. */
+  readonly leftOut: number
+}
+
+/**
+ * Each municipality the registries name, counted once, by the status the inventory gives it
+ * (`Inventory.klikoOf`), with "future-dated" split into a recorded start and an announced move, and a platform
+ * that knows it but serves it nowhere split into paused and left out.
+ */
+export const breakdown = (entries: ReadonlyArray<Entry>): Breakdown => {
+  const named = Arr.dedupeWith(
+    Arr.flatMap(entries, (e): ReadonlyArray<Municipality> => [
+      ...e.served,
+      ...Arr.map(e.excluded, (x) => x.municipality),
+      ...Arr.map(e.upcoming ?? [], (u) => u.municipality)
+    ]),
+    (a: Municipality, b: Municipality) => a.code === b.code
+  )
+  const statuses = Arr.map(named, (m): keyof Breakdown => {
+    const { status } = Inventory.klikoOf(entries, { code: m.code, name: m.name, population: 0 })
+    const servedBy = (paused: boolean) =>
+      Arr.some(entries, (e) => (e.paused !== undefined) === paused && Arr.some(e.served, (s) => s.code === m.code))
+    return status === "future-dated"
+      ? servedBy(false) ? "fromDate" : "announced"
+      : status === "sdk-not-admitted"
+      ? servedBy(true) ? "paused" : "leftOut"
+      : status === "partial"
+      ? "partial"
+      : "served"
+  })
+  const count = (key: keyof Breakdown) => Arr.filter(statuses, (s) => s === key).length
+  return {
+    served: count("served"),
+    partial: count("partial"),
+    fromDate: count("fromDate"),
+    announced: count("announced"),
+    paused: count("paused"),
+    leftOut: count("leftOut")
+  }
+}
+
+/** The breakdown as a Markdown table, each line saying what Kliko answers. */
+const breakdownTable = (b: Breakdown): ReadonlyArray<string> => [
+  "| What Kliko does | Municipalities |",
+  "| --- | ---: |",
+  `| Answers today, for every address | ${b.served} |`,
+  `| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | ${b.partial} |`,
+  `| Answers from a recorded first day, when a new collector starts (before it: no data) | ${b.fromDate} |`,
+  `| Announced move to a collector Kliko serves: not covered until verified | ${b.announced} |`,
+  `| Paused: proven, but answered as not covered for now | ${b.paused} |`,
+  `| Left out, with the reason | ${b.leftOut} |`
+]
+
 /** The section between {@link START} and {@link END}, markers included. */
 export const markdown = (all: ReadonlyArray<Entry>): string => {
   const entries = Arr.filter(all, (entry) => entry.paused === undefined)
@@ -156,6 +222,8 @@ export const markdown = (all: ReadonlyArray<Entry>): string => {
     `Kliko answers for ${municipalityCount(entries)} municipalities through ${serving.length} collectors ` +
     `on ${platforms.length} platforms (${Arr.join(Arr.map(platforms, (p) => `${p}: ${collectorCount(p)}`), ", ")}), ` +
     `last verified on ${Arr.join(verified, ", ")}.`,
+    "",
+    ...breakdownTable(breakdown(all)),
     "",
     "| Municipality | Collector | Platform |",
     "| --- | --- | --- |",

@@ -144,4 +144,39 @@ describe("coverage", () => {
       assert.strictEqual(CoverageReport.servedRows([entry]).length, 0)
       assert.notInclude(CoverageReport.markdown([{ ...entry, upcoming: [] }]), "Coming")
     }))
+
+  it.effect("breaks the registries down by what Kliko does today, each municipality once, the served ones adding up to the stated count", () =>
+    Effect.sync(() => {
+      const b = CoverageReport.breakdown(entries)
+      assert.strictEqual(b.served + b.partial + b.fromDate, CoverageReport.municipalityCount(entries))
+      const named = Arr.dedupe(Arr.flatMap(entries, (e) => [
+        ...Arr.map(e.served, (m) => m.code),
+        ...Arr.map(e.excluded, (x) => x.municipality.code),
+        ...Arr.map(e.upcoming ?? [], (u) => u.municipality.code)
+      ]))
+      assert.strictEqual(b.served + b.partial + b.fromDate + b.announced + b.paused + b.leftOut, named.length)
+    }))
+
+  it.effect("puts each kind of municipality in its own row: every address, some addresses, a dated start, an announced move, paused, left out", () =>
+    Effect.sync(() => {
+      const m = (code: string) => Municipality.make(code, `Testdorp ${code}`)
+      const base = { website: "https://a.example", verifiedAt: "2026-12-12", excluded: [] }
+      const report: ReadonlyArray<CoverageReport.Entry> = [
+        {
+          ...base,
+          platform: "A",
+          name: "Now",
+          served: [m("9991"), m("9992"), m("9993")],
+          unlisted: [{ municipality: m("9992"), listed: "homes with their own bins only" }],
+          starts: [{ municipality: m("9993"), firstDay: "2027-01-01" }],
+          upcoming: [{ municipality: m("9994"), from: "2027-03-01", until: "Elders" }],
+          excluded: [{ municipality: m("9996"), reason: "next year's calendar not published" }, { municipality: m("9991"), reason: "listed and served" }]
+        },
+        { ...base, platform: "P", name: "Paused", served: [m("9995")], paused: { since: "2026-12-16", reason: "owner's pause" } }
+      ]
+      assert.deepStrictEqual(CoverageReport.breakdown(report), { served: 1, partial: 1, fromDate: 1, announced: 1, paused: 1, leftOut: 1 })
+      const markdown = CoverageReport.markdown(report)
+      assert.include(markdown, "| Answers today, for every address | 1 |")
+      assert.include(markdown, "| Answers from a recorded first day, when a new collector starts (before it: no data) | 1 |")
+    }))
 })
