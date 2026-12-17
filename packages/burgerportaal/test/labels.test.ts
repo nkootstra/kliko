@@ -26,15 +26,26 @@ describe("RMN's Restafval HoogBouw (RESTHB)", () => {
   })
 })
 
-describe("Assen's portal names", () => {
-  it("name the types Kliko shows for Assen's codes, each once", () => {
-    const assen = Registry.entries.find((e) => e.id === "gemeente-assen")
-    assert.isDefined(assen)
-    const shown = new Set(Object.keys(assen?.codes ?? {}).map((code) =>
-      assen === undefined ? "" : Option.match(BurgerportaalPickupType.fromCode(assen.codes, code), { onNone: () => "skipped", onSome: PickupType.key })))
-    const labels = ORACLE_LABELS["gemeente-assen"] ?? {}
-    assert.deepStrictEqual(Object.keys(labels).sort(), ["Groente, Fruit en Tuinafval", "PMD", "Papier en karton", "Restafval"])
-    shown.delete("skipped")
-    assert.deepStrictEqual(Object.values(labels).sort(), [...shown].sort())
+describe("Assen's and Groningen's portal names", () => {
+  // Each organisation's portal names against the types Kliko shows for its codes (and its accepted unmapped codes,
+  // which Kliko shows under the code): every name compares equal to exactly one of them, and each is named once.
+  const cases = [
+    { id: "gemeente-assen", unmapped: [], names: ["Groente, Fruit en Tuinafval", "PMD", "Papier en karton", "Restafval"] },
+    {
+      id: "gemeente-groningen",
+      unmapped: ["KCA", "KERSTBOMEN"],
+      names: ["Groente-, fruit- en tuinafval", "Kerstbomen", "Klein chemisch afval", "Papier en karton", "Restafval & Plastic"]
+    }
+  ]
+  it.each(cases)("$id: every portal name is one type Kliko shows, each once", ({ id, unmapped, names }) => {
+    const entry = Registry.entries.find((e) => e.id === id)
+    assert.isDefined(entry)
+    const codes = [...Object.keys(entry?.codes ?? {}), ...unmapped]
+    const shown = codes.map((code) =>
+      entry === undefined ? "" : Option.match(BurgerportaalPickupType.fromCode(entry.codes, code), { onNone: () => "skipped", onSome: PickupType.key }))
+    for (const code of unmapped) assert.include(KNOWN_UNMAPPED, code)
+    const labels = ORACLE_LABELS[id] ?? {}
+    assert.deepStrictEqual(Object.keys(labels).sort(), names)
+    assert.deepStrictEqual(Object.values(labels).sort(), shown.filter((k) => k !== "skipped").sort())
   })
 })
