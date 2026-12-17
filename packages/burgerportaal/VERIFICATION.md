@@ -233,7 +233,7 @@ In this run, 23 of 60 homes had no days in Kliko and none on the portal either. 
 
 ## Gemeente Groningen (`gemeente-groningen`): Groningen 0014
 
-**Draft: the admission run is pending.** While BurgerPortaal is paused (`Registry.paused`), Groningen would be answered as paused, like every other organisation on it.
+**Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below): 6 of 60 homes list days this year only, because Groningen has not published 2027 for every home, and 20 of 60 have no kerbside stream. The code table and put-out rules below stay in the registry, so a later admission can reuse them.
 
 ### Sources
 
@@ -271,6 +271,23 @@ So Kliko shows exactly what Groningen says and nothing more. `test/groningen.tes
 
 ### Admission run
 
-TBD: homes sampled, found at Groningen, CBS code 0014, days equal to the oracle's, with next year's calendar, with this year only, and homes without pickups.
+Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30` and `KLIKO_LIVE_ADMIT=1`, on a local run only, under the oracle as fixed in #120. It **failed** in all four samples, on one rule: no home may have pickups this year but none next year.
 
-**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Groningen stays out and goes to the owner with these counts and the CVDR references. Art. 6.2 and 6.3 above are context only, not proof. Until then `emptyCalendar` stays `Unproven`.
+| Sample | Tried | Next year | This year only | Only `KCA`/`KERSTBOMEN` | Empty on both | Same days as the portal |
+| --- | --- | --- | --- | --- | --- | --- |
+| Random homes | 30 | 14 | 3 | 6 | 7 | 23 |
+| Units with a letter | 10 | 3 | 1 | 4 | 2 | 8 |
+| Units with an addition | 10 | 5 | 1 | 3 | 1 | 9 |
+| Units with a letter and an addition | 10 | 0 | 1 | 7 | 2 | 8 |
+
+- **This year only: 6 of 60 homes.** Each has paper days through December 2026 and no day in 2027.
+- **No kerbside stream: 20 of 60 homes.** These homes have only chemical-waste or Christmas-tree days, both "check with your collector".
+- **Empty on both: 12 of 60 homes.** Neither Kliko nor the portal lists any day for them.
+- **Kliko matched the portal everywhere.**
+  - No home's days differed from the portal's.
+  - No lookup failed, and none was flaky.
+  - No home was missed, found only by the portal, empty in Kliko only, or resolved at another collector.
+- **Unmapped codes:** only `KCA` and `KERSTBOMEN` were dated and left unmapped.
+- **Neighbours refused:** Westerkwartier 4 of 4, Tynaarlo 4 of 4.
+
+**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Groningen stays out and goes to the owner with these counts and the CVDR references. Art. 6.2 and 6.3 above are context only, not proof. In this run 12 of 60 homes were empty on both, far above 1 in 30, so `emptyCalendar` stays `Unproven`; a later admission must settle it too.

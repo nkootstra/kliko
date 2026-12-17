@@ -45,9 +45,11 @@ const year = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.Plain
 const collector = (e: Registry.Entry = entry()) => Effect.map(Effect.service(Burgerportaal), (api) => toCollector(e, api))
 
 describe("Gemeente Groningen", () => {
-  it("serves Groningen alone, from its admission run, with no empty calendar called 'no pickups'", () => {
+  it("leaves Groningen out with its reason, after its failed admission run, with no empty calendar called 'no pickups'", () => {
     const found = Registry.entries.find((e) => e.id === "gemeente-groningen")
-    assert.deepStrictEqual(found?.served, [Municipality.make("0014", "Groningen")])
+    assert.deepStrictEqual(found?.served, [])
+    assert.deepStrictEqual(Arr.map(found?.excluded ?? [], (x) => x.municipality.code), ["0014"])
+    assert.include(found?.excluded[0]?.reason ?? "", "has not published 2027")
     assert.deepStrictEqual(found?.starts, [])
     assert.strictEqual(found?.emptyCalendar, "Unproven")
   })
