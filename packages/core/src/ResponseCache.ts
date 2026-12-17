@@ -45,6 +45,7 @@
  *   keys above, so two addresses (or units) never share.
  */
 import * as Arr from "effect/Array"
+import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Deferred from "effect/Deferred"
@@ -202,6 +203,10 @@ interface Lookup {
 /** Records how `lookup` was answered, for the current call's log line (nothing outside one). */
 const noted = (lookup: Lookup, outcome: CallEvents.Outcome) => CallEvents.record({ ...lookup, outcome })
 
+/** Records how `lookup` was answered and how long it waited on upstream since `start` (Clock milliseconds). */
+const timed = (lookup: Lookup, outcome: CallEvents.Outcome, start: number) =>
+  Effect.flatMap(Clock.currentTimeMillis, (end) => CallEvents.record({ ...lookup, outcome, ms: end - start }))
+
 /**
  * Where the schedule window ends: `windowDays` after the first of this month, cut back to the end of next year
  * (from November, when it would reach the year after next), but never before `horizonDays` from today.
@@ -270,26 +275,27 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     lookup: Lookup
   ): Effect.Effect<A, E> =>
     // A request that took another's in-flight fetch logs it as `shared`; the one that fetched, as `miss`.
-    Effect.catch(Effect.flatMap(fetch, (taken) => Effect.as(noted(lookup, taken.shared ? "shared" : "miss"), taken.value)), (error) =>
-      Effect.gen(function*() {
-        const usable = yield* Option.match(stale, {
-          onNone: () => Effect.succeedNone,
-          onSome: (entry) =>
-            isOutage(error)
-              ? Effect.map(within(entry.fetchedAt, Duration.sum(fresh, settings.staleFor)), (ok) =>
-                ok ? Option.some(entry.value) : Option.none())
-              : Effect.succeedNone
-        })
-        // An answer ("not found", "not listed") is a miss like any other; an unavailable collector is a failure.
-        return yield* Option.match(usable, {
-          onNone: () => Effect.andThen(noted(lookup, failedAs(error)), Effect.fail(error)),
-          onSome: (value) =>
-            Effect.as(
-              Effect.andThen(noted(lookup, "stale"), Effect.logWarning("ResponseCache: collector failed, serving a stale entry")),
-              value
-            )
-        })
-      }))
+    Effect.flatMap(Clock.currentTimeMillis, (start) =>
+      Effect.catch(Effect.flatMap(fetch, (taken) => Effect.as(timed(lookup, taken.shared ? "shared" : "miss", start), taken.value)), (error) =>
+        Effect.gen(function*() {
+          const usable = yield* Option.match(stale, {
+            onNone: () => Effect.succeedNone,
+            onSome: (entry) =>
+              isOutage(error)
+                ? Effect.map(within(entry.fetchedAt, Duration.sum(fresh, settings.staleFor)), (ok) =>
+                  ok ? Option.some(entry.value) : Option.none())
+                : Effect.succeedNone
+          })
+          // An answer ("not found", "not listed") is a miss like any other; an unavailable collector is a failure.
+          return yield* Option.match(usable, {
+            onNone: () => Effect.andThen(timed(lookup, failedAs(error), start), Effect.fail(error)),
+            onSome: (value) =>
+              Effect.as(
+                Effect.andThen(timed(lookup, "stale", start), Effect.logWarning("ResponseCache: collector failed, serving a stale entry")),
+                value
+              )
+          })
+        })))
 
   /**
    * The window this request already holds under `key` if it covers the
@@ -380,8 +386,9 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const to = windowEnd(today, settings)
       const lookup: Lookup = { source: collector.id, kind: "schedule" }
       if (query.from < from || query.to > to) {
-        return yield* Effect.tap(collector.schedules(query), () => noted(lookup, "uncached")).pipe(
-          Effect.tapError((error) => noted(lookup, failedAs(error)))
+        const start = yield* Clock.currentTimeMillis
+        return yield* Effect.tap(collector.schedules(query), () => timed(lookup, "uncached", start)).pipe(
+          Effect.tapError((error) => timed(lookup, failedAs(error), start))
         )
       }
 

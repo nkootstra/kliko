@@ -161,7 +161,29 @@ describe("CallEvents", () => {
       assert.notInclude(text, "0000ZZ")
       assert.notInclude(text, "1000000001", "the fake's address id")
       assert.notInclude(text, "Teststraat")
-      assert.deepStrictEqual(events.map((e) => Object.keys(e).sort()), events.map(() => ["kind", "outcome", "source"]))
+      assert.deepStrictEqual(events.map((e) => Object.keys(e).sort()), events.map(() => ["kind", "ms", "outcome", "source"]))
+    }))
+
+  it.effect("says how long each lookup waited on upstream, retries and all; a store hit asked no one and has no time", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const slow: Collector.WasteCollector = {
+        ...fake,
+        findAddresses: (query) => Effect.delay(fake.findAddresses(query), "1200 millis"),
+        schedules: (query) => Effect.delay(fake.schedules(query), "3 seconds")
+      }
+      const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.gen(function*() {
+          const fiber = yield* Effect.forkChild(effect)
+          // A step at a time, so each sleep is registered before the clock passes it.
+          yield* Effect.repeat(Effect.yieldNow, { times: 50 })
+          yield* Effect.repeat(Effect.andThen(TestClock.adjust("100 millis"), Effect.repeat(Effect.yieldNow, { times: 20 })), { times: 60 })
+          return yield* Fiber.join(fiber)
+        })
+      const [cold, warm] = yield* cached(slow, Effect.all([timed(collected(call)), timed(collected(call))]))
+      assert.deepStrictEqual(cold.events.map((e) => [e.outcome, e.ms]), [["miss", 0], ["miss", 1200], ["miss", 3000]])
+      assert.deepStrictEqual(warm.events.map((e) => [e.outcome, e.ms]), [["hit", undefined], ["hit", undefined], ["hit", undefined]])
     }))
 
   it.effect("changes nothing: the same answers, collector calls and store reads and writes with or without a listener", () =>

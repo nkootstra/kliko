@@ -57,7 +57,7 @@ export const logged = <A, E, R>(
           toolError: isToolError(exit),
           code: codeOf(exit),
           ms: end - start,
-          lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}`),
+          lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}${e.ms === undefined ? "" : ` ${e.ms}ms`}`),
           upstream: { requests: CallEvents.total(attempts), ...attempts }
         }))))
 

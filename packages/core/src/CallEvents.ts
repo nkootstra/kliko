@@ -45,8 +45,12 @@ export type Kind = typeof Kind.Type
 export const Outcome = Schema.Literals(["hit", "miss", "shared", "stale", "fail", "uncached"])
 export type Outcome = typeof Outcome.Type
 
-/** One lookup: `source` is a collector id or a locator name, never an address. */
-export const Event = Schema.Struct({ source: Schema.String, kind: Kind, outcome: Outcome })
+/**
+ * One lookup: `source` is a collector id or a locator name, never an address. `ms` is how long it waited on
+ * upstream (its own fetch, retries included, or another request's it shared), for every outcome but `hit`, which
+ * asked no one.
+ */
+export const Event = Schema.Struct({ source: Schema.String, kind: Kind, outcome: Outcome, ms: Schema.optionalKey(Schema.Number) })
 export type Event = typeof Event.Type
 
 /** How one request to upstream ended. */

@@ -60,7 +60,8 @@ describe("one log line per tool call", () => {
       assert.include(cold, "\"ending\":\"answered\"")
       assert.include(cold, "\"toolError\":false")
       assert.include(cold, "\"ms\":0")
-      assert.include(cold, "\"lookups\":[\"fake-register municipality miss\",\"hvc address miss\",\"hvc schedule miss\"]")
+      // Each lookup that asked upstream says how long it waited (none here: the clock stands still).
+      assert.include(cold, "\"lookups\":[\"fake-register municipality miss 0ms\",\"hvc address miss 0ms\",\"hvc schedule miss 0ms\"]")
       assert.include(warm, "\"lookups\":[\"fake-register municipality hit\",\"hvc address hit\",\"hvc schedule hit\"]")
     }).pipe(Effect.scoped))
 
@@ -88,7 +89,7 @@ describe("one log line per tool call", () => {
       assert.include(line, "\"caller\":\"guest\"")
       assert.include(line, "\"ending\":\"answered\"")
       assert.include(line, "\"toolError\":true")
-      assert.include(line, "\"lookups\":[\"fake-register municipality miss\"]", "the call reached the register: not refused as invalid")
+      assert.include(line, "\"lookups\":[\"fake-register municipality miss 0ms\"]", "the call reached the register: not refused as invalid")
       // Names and attributes, without timestamps (digits that could match by chance).
       const traced = JSON.stringify(spans.map((span) => [span.name, [...span.attributes]]))
       assert.isAbove(spans.length, 0, "the call was traced")
