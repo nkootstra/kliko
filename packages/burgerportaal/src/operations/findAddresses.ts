@@ -4,7 +4,11 @@
  * `""`, `"A"`, `"12"`). The SDK accepts only the row that is exactly the unit
  * asked for: the same postcode and number, and an `addition` equal to the
  * letter and addition typed, together (case, spaces and hyphens ignored:
- * `A-2`, `A2` and `a 2` are one unit). No row, or more than one, is
+ * `A-2`, `A2` and `a 2` are one unit). Where two units read the same that
+ * way, a letter with an addition (`A` and `12`) and an addition alone (`A12`),
+ * BurgerPortaal writes the first with a space between them (`A 12`) and the
+ * second as it is: of several such rows, the one written exactly as the unit
+ * asked for is the unit. No row, or more than one even so, is
  * `AddressNotFound`: never the bare number for a unit, never a unit for the
  * bare number, and never the last row of the list (the owner's condition, see
  * `VERIFICATION.md`).
@@ -62,10 +66,23 @@ export const exactRows = (rows: ReadonlyArray<AddressRow>, key: Key): ReadonlyAr
     normalize(row.addition) === wanted)
 }
 
-/** The one row that is the unit, or none: no row, or several that can't be told apart. */
+/**
+ * How BurgerPortaal writes a unit: a letter and an addition parted by one space (`A 12`), otherwise the letter or the
+ * addition as it is (`A`, `12`, `A12`). Seen for 11,831 of 11,833 units under 255 sampled numbers across six
+ * organisations; the other 2 were not listed, or listed twice (see `VERIFICATION.md`, "How the data API writes a unit").
+ */
+export const writtenForm = (key: Key): string =>
+  key.houseLetter !== "" && key.addition !== "" ? `${key.houseLetter} ${key.addition}` : `${key.houseLetter}${key.addition}`
+
+/**
+ * The one row that is the unit, or none. One row that matches is the unit. Of several, only the one written exactly
+ * as `writtenForm` says (case and surrounding spaces aside) is; none or more than one of those can't be told apart.
+ */
 export const exactRow = (rows: ReadonlyArray<AddressRow>, key: Key): ReadonlyArray<AddressRow> => {
   const found = exactRows(rows, key)
-  return found.length === 1 ? found : []
+  if (found.length <= 1) return found
+  const written = Arr.filter(found, (row) => row.addition.trim().toUpperCase() === writtenForm(key))
+  return written.length === 1 ? written : []
 }
 
 /** An address BurgerPortaal knows, with the municipality it places it in. */
