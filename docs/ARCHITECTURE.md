@@ -8,7 +8,7 @@ This document explains how Kliko is put together and why. Use it to change the d
 graph TD
   core["@kliko/core<br/>model, Calendar, ResponseCache, Upstream"]
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
-  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin · icalendar"]
+  sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin · icalendar<br/>montferland"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
   effect["effect 4.2.1 (patched)"]
   core --> effect
@@ -120,6 +120,7 @@ graph LR
 | The one collector that serves the municipality | The full address, in that provider's own form. No other collector hears of it, except on a dated switch: the next collector hears of it when a question reaches its first day or later. A collector that starts later with no collector before it in Kliko hears of addresses there before its first day. |
 | DeAfvalApp's collectors | The full address, and PDOK (postcode only) to check that a unit exists. |
 | iCalendar's collectors (Borsele, Goes) | The number and letter with the postcode (Goes: and the addition), in the URL of the municipality's own result page and calendar file; PDOK (postcode only) first. Borsele never gets an addition. |
+| Montferland's afvalwijzer collector (none served yet) | The postcode, number, letter and addition in the address form, in a session of its own; the site then holds the address in that session. |
 | Cloudflare KV | Only sealed entries: AES-256-GCM values under HMAC-SHA256 key names. No postcode or address is stored in clear. |
 | Logs and spans | Operation names, error tags and counts. One info line per tool call (`apps/mcp/src/CallLog.ts`): the tool's name (a call to a tool the server lacks never reaches the middleware, so it gets no line; `toolName` still logs any name it does not know as "unknown"), owner or guest, how it ended (answered, a tool error, failed with its JSON-RPC code, interrupted), its milliseconds, each cache lookup as collector, kind and outcome (`CallEvents`), with the milliseconds it waited on upstream for every outcome but a store hit (`hvc schedule miss 812ms`: per platform and step, the evidence for its deadlines; `bun scripts/step-latency.ts` turns tail output or a Workers Logs export into p50, p99 and max per collector and step), and its requests to upstream (`upstream`), counted by how each ended: `ok`, `timeout`, `network`, `http3xx`, `http4xx`, `http5xx`, `unreadable` or `interrupted` (cut off before it ended: a sibling request failed first, or a deadline above it passed), retries included, a shared fetch counted in the call that made it. Never the arguments, the guest's IP, a cache key or an error's message. The HTTP client's own spans are off wherever the URL holds an address (`Upstream.guard`). Ximmio keeps them, because it posts the address in the body and its URLs hold none. PDOK turns them off too, and sends no `traceparent`, though its postcode is a `Redacted` URL parameter. |
 | Afvalinfolijn's collectors | The postcode and house number (with letter and addition) at `api.afvalinfolijn.nl`, in a JSON body; then only GSD's own ids. |
@@ -278,6 +279,7 @@ A watch on a municipality left out until it publishes (Maashorst, Landsmeer, Tex
 
 | Obligation | Where | Fails from |
 |---|---|---|
+| Montferland's 2027 paper (Montferland left out while most homes' paper is listed only through February) | `packages/montferland/test/live.test.ts` | when no sampled home's paper next year stops by February |
 | ROVA moves (Leusden from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
 | De Bilt moves from PreZero (outside Kliko) to ROVA on 2027-01-01 | `packages/rova/src/Registry.ts` `starts` | nothing to do on the day; from 2 January the nightly check fails with "due": drop the `starts` entry and run `bun run coverage` |
 | Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers`, ROVA's `upcoming` | applied by the Calendar on the date. ROVA's live test fails with "due" as soon as `/api/municipalities` lists Arnhem: prove it and add a ROVA `starts` entry from 2027-07-01 (no `previous`), so the days after PreZero's last are ROVA's, not a gap |

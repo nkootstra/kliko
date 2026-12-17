@@ -341,7 +341,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
- * `0190ZZ` in Montferland (the Montferland app, left out: it lists only the next few collections).
+ * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
