@@ -14,6 +14,7 @@ import * as ICalendar from "@kliko/icalendar"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
+import * as Montferland from "@kliko/montferland"
 import * as Omrin from "@kliko/omrin"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -45,6 +46,7 @@ type Sdks =
   | Omrin.Omrin
   | MijnAfvalhulp.MijnAfvalhulp
   | ICalendar.ICalendar
+  | Montferland.Montferland
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -77,7 +79,8 @@ export const enabled = (
       Effect.map(Burgerportaal.collectors, tagged("burgerportaal")),
       Effect.map(Omrin.collectors, tagged("omrin")),
       Effect.map(MijnAfvalhulp.collectors, tagged("mijnafvalhulp")),
-      Effect.map(ICalendar.collectors, tagged("icalendar"))
+      Effect.map(ICalendar.collectors, tagged("icalendar")),
+      Effect.map(Montferland.collectors, tagged("montferland"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -98,8 +101,9 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * it does not list, to tell a real one (not listed) from one that does not
  * exist, and iCalendar for every address, since a municipality's calendar
  * file can't tell a real address from a made-up one either. BurgerPortaal
- * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
- * withdrawn, so its municipalities are answered as not covered.
+ * needs an API key (`BURGERPORTAAL_API_KEY`), and so does Montferland
+ * (`MONTFERLAND_API_KEY`); without one their collectors are withdrawn, so
+ * their municipalities are answered as not covered.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio
@@ -116,7 +120,8 @@ export const sdks: Layer.Layer<
   | Burgerportaal.Burgerportaal
   | Omrin.Omrin
   | MijnAfvalhulp.MijnAfvalhulp
-  | ICalendar.ICalendar,
+  | ICalendar.ICalendar
+  | Montferland.Montferland,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -134,5 +139,6 @@ export const sdks: Layer.Layer<
   Burgerportaal.Burgerportaal.layer,
   Omrin.Omrin.layer,
   MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister())),
-  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()))
+  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  Montferland.Montferland.layer
 )

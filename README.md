@@ -89,7 +89,7 @@ Kliko answers for 274 municipalities through 103 collectors on 15 platforms (Xim
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 32 |
+| Left out, with the reason | 33 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -391,6 +391,7 @@ Left out, though the collector uses the same system:
 | Landsmeer | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. |
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. |
+| Montferland | [Gemeente Montferland](https://www.montferland.info/afvalwijzer) | The Montferland app lists only each home's next few collections (two to four weeks ahead), while the municipality's afvalwijzer publishes the whole of 2027; some homes get no 2027 day from the app (checked 2026-12-17). See https://www.montferland.info/afvalwijzer. |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
 | Oldebroek | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |

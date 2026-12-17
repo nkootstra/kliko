@@ -1,6 +1,7 @@
 /**
  * The nightly live check (`.github/workflows/live.yml`): the step that runs BurgerPortaal's live test must pass it
- * the `BURGERPORTAAL_API_KEY` secret, or every BurgerPortaal collector is withdrawn and the test proves nothing.
+ * the `BURGERPORTAAL_API_KEY` secret, and the step that runs Montferland's the `MONTFERLAND_API_KEY` secret, or
+ * every collector of that platform is withdrawn and the test proves nothing.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
@@ -14,5 +15,11 @@ describe("live.yml", () => {
     const runs = steps.filter((step) => /--project burgerportaal\b/.test(step))
     assert.lengthOf(runs, 1, "one step runs BurgerPortaal's live test")
     assert.match(runs[0] ?? "", /\n {8}env:\n(?: {10}.*\n)*? {10}BURGERPORTAAL_API_KEY: \$\{\{ secrets\.BURGERPORTAAL_API_KEY \}\}\n/)
+  })
+
+  it("passes MONTFERLAND_API_KEY to the step that runs the montferland project", () => {
+    const runs = steps.filter((step) => /--project montferland\b/.test(step))
+    assert.lengthOf(runs, 1, "one step runs Montferland's live test")
+    assert.match(runs[0] ?? "", /\n {8}env:\n(?: {10}.*\n)*? {10}MONTFERLAND_API_KEY: \$\{\{ secrets\.MONTFERLAND_API_KEY \}\}\n/)
   })
 })

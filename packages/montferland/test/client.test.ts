@@ -164,13 +164,13 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per registry entry, with Montferland and Zevenaar left out until proven", () =>
+  it.effect("one per registry entry, with Montferland left out", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["montferland"])
       const [c] = all
       assert.deepStrictEqual(c.coverage.served, [])
-      assert.deepStrictEqual(Arr.map(c.coverage.excluded, (e) => e.municipality.code), ["1955", "0299"])
+      assert.deepStrictEqual(Arr.map(c.coverage.excluded, (e) => e.municipality.code), ["1955"])
       assert.match(c.attribution ?? "", /Montferland/)
     }).pipe(Effect.provide(Montferland.layerTest())))
 

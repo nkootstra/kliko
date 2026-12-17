@@ -33,6 +33,7 @@
         "@kliko/irado": "workspace:*",
         "@kliko/mijnafvalhulp": "workspace:*",
         "@kliko/mijnafvalwijzer": "workspace:*",
+        "@kliko/montferland": "workspace:*",
         "@kliko/omrin": "workspace:*",
         "@kliko/opzet": "workspace:*",
         "@kliko/pdok": "workspace:*",

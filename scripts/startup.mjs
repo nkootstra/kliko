@@ -16,13 +16,13 @@ const RUNS = Number(process.env.RUNS ?? 9)
 const packages = {
   ximmio: "Ximmio", opzet: "Opzet", mijnafvalwijzer: "MijnAfvalwijzer", rova: "Rova", circulus: "Circulus",
   amsterdam: "Amsterdam", rd4: "Rd4", deafvalapp: "DeAfvalApp", afvalinfolijn: "Afvalinfolijn", irado: "Irado",
-  reinis: "Reinis", burgerportaal: "Burgerportaal", omrin: "Omrin", mijnafvalhulp: "MijnAfvalhulp", icalendar: "ICalendar"
+  reinis: "Reinis", burgerportaal: "Burgerportaal", omrin: "Omrin", mijnafvalhulp: "MijnAfvalhulp", icalendar: "ICalendar", montferland: "Montferland"
 }
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 
-// A placeholder key, so BurgerPortaal builds its collectors as production does (none is ever sent).
-const env = { ...process.env, BURGERPORTAAL_API_KEY: "startup-measure-not-a-key" }
+// Placeholder keys, so BurgerPortaal and Montferland build their collectors as production does (none is ever sent).
+const env = { ...process.env, BURGERPORTAAL_API_KEY: "startup-measure-not-a-key", MONTFERLAND_API_KEY: "startup-measure-not-a-key" }
 const child = (code) => Number(execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env }).trim())
 
 const importCode = (pkg) => `

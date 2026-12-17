@@ -14,6 +14,7 @@ import { ICalendarConfig } from "@kliko/icalendar"
 import { IradoConfig } from "@kliko/irado"
 import { MijnAfvalhulpConfig } from "@kliko/mijnafvalhulp"
 import { MijnAfvalwijzerConfig } from "@kliko/mijnafvalwijzer"
+import { MontferlandConfig } from "@kliko/montferland"
 import { OmrinConfig } from "@kliko/omrin"
 import { OpzetConfig } from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -38,6 +39,7 @@ const defaults: ReadonlyArray<readonly [string, Duration.Duration]> = [
   ["irado", IradoConfig.DEFAULT_REQUEST_TIMEOUT],
   ["mijnafvalhulp", MijnAfvalhulpConfig.DEFAULT_REQUEST_TIMEOUT],
   ["mijnafvalwijzer", MijnAfvalwijzerConfig.DEFAULT_REQUEST_TIMEOUT],
+  ["montferland", MontferlandConfig.DEFAULT_REQUEST_TIMEOUT],
   ["omrin", OmrinConfig.DEFAULT_REQUEST_TIMEOUT],
   ["opzet", OpzetConfig.DEFAULT_REQUEST_TIMEOUT],
   ["rd4", Rd4Config.DEFAULT_REQUEST_TIMEOUT],
@@ -75,6 +77,7 @@ const settings = [
   ["IRADO", builder(IradoConfig.layerConfig)],
   ["MIJNAFVALHULP", builder(MijnAfvalhulpConfig.layerConfig)],
   ["MIJNAFVALWIJZER", builder(MijnAfvalwijzerConfig.layerConfig)],
+  ["MONTFERLAND", builder(MontferlandConfig.layerConfig)],
   ["OMRIN", builder(OmrinConfig.layerConfig)],
   ["OPZET", builder(OpzetConfig.layerConfig)],
   ["RD4", builder(Rd4Config.layerConfig)],

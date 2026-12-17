@@ -18,7 +18,7 @@ const [montferland] = Registry.entries
 describe("registry", () => {
   it("lists each municipality once, and each collector id once", () => {
     assert.deepStrictEqual([...served, ...excluded], Arr.dedupe([...served, ...excluded]))
-    assert.deepStrictEqual(Arr.sort([...served, ...excluded], Order.String), ["0299", "1955"])
+    assert.deepStrictEqual(Arr.sort([...served, ...excluded], Order.String), ["1955"])
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
   })
@@ -26,7 +26,7 @@ describe("registry", () => {
   it("is the coverage list, entry for entry", () => {
     assert.deepStrictEqual(
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length + e.excluded.length]),
-      [["Montferland app", "Gemeente Montferland", 2]]
+      [["Montferland app", "Gemeente Montferland", 1]]
     )
   })
 

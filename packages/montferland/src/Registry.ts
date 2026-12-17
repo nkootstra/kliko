@@ -3,6 +3,11 @@
  * API behind Gemeente Montferland's own app (built by I-Pulse), which carries
  * the calendar Reinigingsdienst De Liemers collects by.
  *
+ * Zevenaar shares the collector (Reinigingsdienst De Liemers) but not the app:
+ * the API lists no collections for its homes (4 of 4, 17 December 2026), so
+ * it is not listed here, where its residents would be told the Gemeente
+ * Montferland collects there.
+ *
  * One entry, one host (`Config.API_HOST`). The API takes a postcode, number and
  * suffix and names no municipality, so routing is PDOK's. The entry has its own
  * fraction table (`fractions`, see `schemas/PickupType.ts`) and the
@@ -60,11 +65,6 @@ const raw = [
         reason: "The Montferland app lists only each home's next few collections (two to four weeks ahead), while the municipality's " +
           "afvalwijzer publishes the whole of 2027; some homes get no 2027 day from the app (checked 2026-12-17). " +
           "See https://www.montferland.info/afvalwijzer."
-      },
-      {
-        municipality: m("0299", "Zevenaar"),
-        reason: "Zevenaar shares the collector, Reinigingsdienst De Liemers, but the Montferland app lists no collections for " +
-          "Zevenaar's homes (checked 2026-12-17). See https://www.zevenaar.nl."
       }
     ],
     attribution: "Calendar from the Gemeente Montferland app (Reinigingsdienst De Liemers), read by Kliko with the municipality's permission. " +

@@ -8,8 +8,9 @@
 # log and job summary show only which municipalities passed, counts, and each
 # package's wall time and the run's span (for the 90-minute budget below). The
 # secrets are AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
-# expiry date, never printed), and BURGERPORTAAL_API_KEY, sent only to Google's
-# sign-in hosts for one anonymous BurgerPortaal account per run; KLIKO_LIVE_POSTCODE
+# expiry date, never printed), BURGERPORTAAL_API_KEY, sent only to Google's
+# sign-in hosts for one anonymous BurgerPortaal account per run, and
+# MONTFERLAND_API_KEY, sent only to the Montferland app's API; KLIKO_LIVE_POSTCODE
 # (a personal address) is never set.
 #
 # The homes are drawn from one seed per run (KLIKO_LIVE_SEED, in the summary), so a
@@ -67,6 +68,7 @@ jobs:
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
           AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
           BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
+          MONTFERLAND_API_KEY: ${{ secrets.MONTFERLAND_API_KEY }}
           # Read-only, for the GitHub API in the weekly app-code watch.
           GITHUB_TOKEN: ${{ github.token }}
           WEEKLY_INPUT: ${{ inputs.weekly }}
@@ -74,7 +76,7 @@ jobs:
         # The weekly checks run on Mondays' run, or when asked for.
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
-          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin \
+          bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin --project montferland \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
       - name: Summarise (counts only)
         run: |
