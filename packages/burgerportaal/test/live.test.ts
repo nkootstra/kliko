@@ -41,6 +41,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { admitted, liveRuns } from "./pause.ts"
@@ -103,6 +104,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
         unknownBecause: c.unknownBecause,
         viaUnitList: c.viaUnitList,
         raw: c.days,
+        bareNumber: c.bareNumberDays?.map((d) => `${d.date}|${labels[d.label] ?? d.label}`),
         days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`)
       }))
     const unitList = (portal: { readonly viaUnitList: boolean }, agreed: boolean) => {
@@ -123,9 +125,16 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const listed = yield* Effect.result(calendar.pickups(at, { from, to }))
     const portal = yield* oracle(sampled.input)
     if (!portal.known) {
-      // Which path gave up, and whether the home is a unit: fixed words, never the address.
+      // Which path gave up, and whether the home is a unit; with no unit list, what Kliko tells the unit against
+      // the portal's days for the bare number. Fixed words and counts, never the address.
+      const kliko = listed._tag === "Success" && listed.success.length > 0
+        ? Arr.dedupe(Arr.map(Arr.filter(listed.success, (p) => p.date <= to), (p) => `${p.date}|${PickupType.key(p.type)}`))
+        : undefined
+      const bare = portal.unknownBecause === "no unit list"
+        ? `; ${bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))}`
+        : ""
       return yield* new OracleError({
-        what: `the portal does not know an address Kliko found (${portal.unknownBecause ?? "no reason"}, ${sampled.hasSuffix ? "unit" : "plain"})`
+        what: `the portal does not know an address Kliko found (${portal.unknownBecause ?? "no reason"}, ${sampled.hasSuffix ? "unit" : "plain"}${bare})`
       })
     }
     if (listed._tag === "Failure") {

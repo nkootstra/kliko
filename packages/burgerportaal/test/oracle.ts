@@ -74,6 +74,11 @@ export interface PortalCalendar {
   readonly known: boolean
   /** When it does not: which path gave up. */
   readonly unknownBecause?: UnknownReason
+  /**
+   * With `no unit list`, when the bare number opens a calendar: its days, from `from` on. The live test compares
+   * them with Kliko's days for the unit, counts only, so a run says what Kliko tells a unit the portal can't find.
+   */
+  readonly bareNumberDays?: ReadonlyArray<PortalDay>
   /** Every collection from `from` on, each day and stream once. */
   readonly days: ReadonlyArray<PortalDay>
   /** Whether the unit was taken from the bare number's unit list, its own search having opened no page (RMN's form). */
@@ -254,9 +259,71 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const submitted = retried ? yield* search(false) : first
     if ((submitted.datavalidation ?? []).length > 0) return unknown(retried || !hasUnit ? "validation on the bare number" : "validation on the unit's search")
 
+    /** Steps 4 and 5 from an address's own page: its calendar's days from `from` on. */
+    const readCalendar = (groupsPage: string) =>
+      Effect.gen(function*() {
+        // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
+        // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template
+        // must be the calendar's; none or several is "portal changed", never a guess.
+        const templatesPage = OPERATIONS.group.test(groupsPage)
+          ? yield* Effect.gen(function*() {
+            const groups = ofType("Group").filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
+            const [calendarGroup] = groups
+            if (groups.length !== 1 || calendarGroup === undefined) return yield* new OracleError({ what: "portal changed: no single calendar group" })
+            const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
+            return yield* required(yield* page(templates, ".page.xml"), "templates")
+          })
+          : groupsPage
+        const candidates = ofType("Template").filter((t) => CALENDAR_NAME.test(text(t, "Naam")))
+        // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
+        const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
+        const chosen = exactTemplates.length > 0 ? exactTemplates : candidates
+        const [calendarTemplate] = chosen
+        if (chosen.length !== 1 || calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
+        const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), {
+          Template: { guid: calendarTemplate.guid }
+        })
+        const templatePage = yield* required(yield* page(template, ".page.xml"), "calendar")
+        const [results] = ofType("ResultSet_Templates")
+        if (results === undefined) return yield* new OracleError({ what: "portal changed: no result set" })
+        const calendar = yield* call("calendar", yield* operation(templatePage, OPERATIONS.calendar, "calendar"), {
+          aid: { value: text(results, "aid") }
+        })
+
+        // 5. Each planned collection: its Amsterdam day must be the day its match key names.
+        const returned = new Set((calendar.objects ?? []).map((raw) => raw["guid"]))
+        const days = yield* Effect.forEach(
+          ofType("FractieSet_Planning").filter((o) => returned.has(o.guid)),
+          (planning) => {
+            const at = value(planning, "Van")
+            if (typeof at !== "number") return Effect.fail(new OracleError({ what: "a collection without a day" }))
+            const date = amsterdamDay.format(at)
+            const [year, month, day] = date.split("-").map(Number)
+            if (text(planning, "MatchKey") !== `${day}-${month}-${year}`) {
+              return Effect.fail(new OracleError({ what: "a collection's day and match key disagree" }))
+            }
+            return Effect.succeed({ date, label: text(planning, "FractieOmschrijving") })
+          }
+        )
+        const seen = new Set<string>()
+        const unique = days.filter((d) => {
+          const key = `${d.date}|${d.label}`
+          if (seen.has(key)) return false
+          seen.add(key)
+          return d.date >= from
+        })
+        return unique
+      })
+
     // 3. A number with several units: the portal lists them, the letter and the addition apart.
     const units = yield* page(submitted, "MeerdereAdressen.page.xml")
-    if (retried && units === undefined) return unknown("no unit list")
+    if (retried && units === undefined) {
+      // What the portal shows the bare number instead, so a live run can say whether Kliko's days for the unit
+      // are the bare number's (counts only).
+      const barePage = yield* page(submitted, ".page.xml")
+      const bare = barePage === undefined ? undefined : yield* readCalendar(barePage)
+      return bare === undefined ? unknown("no unit list") : { ...unknown("no unit list"), bareNumberDays: bare }
+    }
     const joined = (letter: string, addition: string) => `${letter}${addition}`.replace(/[\s-]/g, "").toUpperCase()
     const located = units === undefined ? submitted : yield* Effect.gen(function*() {
       const listed = ofType("Adres")
@@ -277,55 +344,6 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const groupsPage = yield* page(located, ".page.xml")
     if (groupsPage === undefined) return unknown(units === undefined ? "no page" : "no page after the unit choice")
 
-    // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
-    // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template
-    // must be the calendar's; none or several is "portal changed", never a guess.
-    const templatesPage = OPERATIONS.group.test(groupsPage)
-      ? yield* Effect.gen(function*() {
-        const groups = ofType("Group").filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
-        const [calendarGroup] = groups
-        if (groups.length !== 1 || calendarGroup === undefined) return yield* new OracleError({ what: "portal changed: no single calendar group" })
-        const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
-        return yield* required(yield* page(templates, ".page.xml"), "templates")
-      })
-      : groupsPage
-    const candidates = ofType("Template").filter((t) => CALENDAR_NAME.test(text(t, "Naam")))
-    // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
-    const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
-    const chosen = exactTemplates.length > 0 ? exactTemplates : candidates
-    const [calendarTemplate] = chosen
-    if (chosen.length !== 1 || calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
-    const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), {
-      Template: { guid: calendarTemplate.guid }
-    })
-    const templatePage = yield* required(yield* page(template, ".page.xml"), "calendar")
-    const [results] = ofType("ResultSet_Templates")
-    if (results === undefined) return yield* new OracleError({ what: "portal changed: no result set" })
-    const calendar = yield* call("calendar", yield* operation(templatePage, OPERATIONS.calendar, "calendar"), {
-      aid: { value: text(results, "aid") }
-    })
-
-    // 5. Each planned collection: its Amsterdam day must be the day its match key names.
-    const returned = new Set((calendar.objects ?? []).map((raw) => raw["guid"]))
-    const days = yield* Effect.forEach(
-      ofType("FractieSet_Planning").filter((o) => returned.has(o.guid)),
-      (planning) => {
-        const at = value(planning, "Van")
-        if (typeof at !== "number") return Effect.fail(new OracleError({ what: "a collection without a day" }))
-        const date = amsterdamDay.format(at)
-        const [year, month, day] = date.split("-").map(Number)
-        if (text(planning, "MatchKey") !== `${day}-${month}-${year}`) {
-          return Effect.fail(new OracleError({ what: "a collection's day and match key disagree" }))
-        }
-        return Effect.succeed({ date, label: text(planning, "FractieOmschrijving") })
-      }
-    )
-    const seen = new Set<string>()
-    const unique = days.filter((d) => {
-      const key = `${d.date}|${d.label}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return d.date >= from
-    })
+    const unique = yield* readCalendar(groupsPage)
     return { known: true, days: unique, viaUnitList: retried } satisfies PortalCalendar
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `portal ${e.reason._tag}` })) }))
