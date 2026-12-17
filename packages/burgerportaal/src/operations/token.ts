@@ -73,8 +73,20 @@ interface Session {
 /** The account, if any, and the last sign-in failure while its cooldown lasts. */
 interface State {
   readonly session: Option.Option<Session>
-  readonly failed: Option.Option<{ readonly error: UpstreamError; readonly until: number }>
+  readonly failed: Option.Option<Failure>
+  /** How many sign-ins have succeeded: tells an interrupted sign-in whether another lookup has signed in since. */
+  readonly signIns: number
 }
+
+/** A sign-in failure and the end of its cooldown (epoch milliseconds). */
+interface Failure {
+  readonly error: UpstreamError
+  readonly until: number
+}
+
+/** The failure whose cooldown lasts longer, while `held` lasts at all: a new cooldown never shortens one already running. */
+const longer = (held: Option.Option<Failure>, next: Failure, now: number): Failure =>
+  Option.match(Option.filter(held, (f) => now < f.until && f.until > next.until), { onNone: () => next, onSome: (f) => f })
 
 /** What one turn of the keeper yields: the token or the failure, and the state after it. */
 type Step = readonly [Exit.Exit<Redacted.Redacted<string>, UpstreamError>, State]
@@ -138,7 +150,7 @@ const decode = <A>(operation: string, schema: Schema.Decoder<A>) =>
 /** Builds the token keeper once per layer (once per isolate in the Worker). */
 export const makeTokens = (client: HttpClient.HttpClient, options: Options, policy: Policy): Effect.Effect<Tokens> =>
   Effect.gen(function*() {
-    const state = yield* SynchronizedRef.make<State>({ session: Option.none(), failed: Option.none() })
+    const state = yield* SynchronizedRef.make<State>({ session: Option.none(), failed: Option.none(), signIns: 0 })
     const headers = { "User-Agent": options.userAgent, Accept: "application/json" }
     const signUpApi = Upstream.guard(client, { host: SIGN_UP_HOST, headers })
     const tokenApi = Upstream.guard(client, { host: TOKEN_HOST, headers })
@@ -200,10 +212,11 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
         Effect.catchTag("UpstreamHttpError", (error) => error.status === 400 ? signUp(key) : Effect.fail(error))
       )
 
-    /** Holds off sign-ins after `error`, from now. */
-    const coolDown = (error: UpstreamError) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        SynchronizedRef.update(state, (held) => ({ ...held, failed: Option.some({ error, until: now + cooldownFor(error) }) })))
+    /** Holds off sign-ins after `error`, from now, unless a longer cooldown already runs, or `unless` holds. */
+    const coolDown = (error: UpstreamError, unless: (held: State) => boolean = () => false) =>
+      SynchronizedRef.updateEffect(state, (held) =>
+        Effect.map(Clock.currentTimeMillis, (now) =>
+          unless(held) ? held : { ...held, failed: Option.some(longer(held.failed, { error, until: now + cooldownFor(error) }, now)) }))
 
     /**
      * Holds off sign-ins after a sign-in that was interrupted, unless another
@@ -211,12 +224,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
      * lets go, so a waiting lookup may sign in before this runs, and its fresh
      * token must not be shut out for the cooldown.
      */
-    const coolDownUnlessRenewed = (began: Option.Option<Session>) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        SynchronizedRef.update(state, (held) =>
-          held.session === began
-            ? { ...held, failed: Option.some({ error: signInTimeout, until: now + cooldownFor(signInTimeout) }) }
-            : held))
+    const coolDownUnlessRenewed = (began: number) => coolDown(signInTimeout, (held) => held.signIns !== began)
 
     const current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError> = Option.match(options.apiKey, {
       onNone: () => Effect.fail(new NotConfigured()),
@@ -224,8 +232,8 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
         Effect.gen(function*() {
           // Whether this lookup began a sign-in: if it is interrupted (its WAIT ran out, or its caller
           // went away) before the result is kept, the cooldown starts all the same.
-          // It holds the account as the sign-in found it, so a later sign-in by another lookup is told apart.
-          const signingIn = yield* Ref.make<Option.Option<Option.Option<Session>>>(Option.none())
+          // It holds the count of sign-ins as this one found it, so a later sign-in by another lookup is told apart.
+          const signingIn = yield* Ref.make<Option.Option<number>>(Option.none())
           return yield* SynchronizedRef.modifyEffect(state, (held) =>
             Effect.gen(function*() {
               const now = yield* Clock.currentTimeMillis
@@ -234,7 +242,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
               if (Option.isSome(cooling)) return step(Exit.fail(cooling.value.error), held)
               const fresh = Option.filter(held.session, (s) => s.expiresAt - now > Duration.toMillis(MARGIN))
               if (Option.isSome(fresh)) return step(Exit.succeed(fresh.value.idToken), held)
-              yield* Ref.set(signingIn, Option.some(held.session))
+              yield* Ref.set(signingIn, Option.some(held.signIns))
               const next = yield* Effect.exit(
                 Option.match(held.session, { onNone: () => signUp(key), onSome: (s) => renew(key, s) }).pipe(
                   Effect.timeoutOrElse({ duration: SIGN_IN_BUDGET, orElse: () => Effect.fail(signInTimeout) })
@@ -242,13 +250,14 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
               )
               yield* Ref.set(signingIn, Option.none())
               return Exit.match(next, {
-                onSuccess: (session) => step(Exit.succeed(session.idToken), { session: Option.some(session), failed: Option.none() }),
+                onSuccess: (session) =>
+                  step(Exit.succeed(session.idToken), { session: Option.some(session), failed: Option.none(), signIns: held.signIns + 1 }),
                 onFailure: (cause) =>
                   step(
                     Exit.failCause(cause),
                     {
-                      session: held.session,
-                      failed: Option.map(Cause.findErrorOption(cause), (error) => ({ error, until: now + cooldownFor(error) }))
+                      ...held,
+                      failed: Option.map(Cause.findErrorOption(cause), (error) => longer(held.failed, { error, until: now + cooldownFor(error) }, now))
                     }
                   )
               })
@@ -269,5 +278,5 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
           Redacted.value(s.idToken) === Redacted.value(token) ? { ...s, expiresAt: 0 } : s)
       }))
 
-    return { current, invalidate, refused: coolDown }
+    return { current, invalidate, refused: (error: UpstreamError) => coolDown(error) }
   })

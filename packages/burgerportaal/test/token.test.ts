@@ -1,0 +1,61 @@
+/**
+ * The token keeper on its own (`src/operations/token.ts`), for orders of events
+ * a lookup cannot set up through the collector: a refused token dropped while
+ * a refresh is running.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
+import * as TestClock from "effect/testing/TestClock"
+import { defaults } from "../src/Config.ts"
+import { makeTokens } from "../src/operations/token.ts"
+import { noRetries } from "../src/Retry.ts"
+import { FAKE_API_KEY } from "../src/Testing.ts"
+
+const DEC_15 = Date.UTC(2026, 11, 15, 9)
+
+/** Google's sign-in hosts: a sign-up answers with a fresh hour-long token; every refresh never answers. */
+const google = Effect.gen(function*() {
+  const asked = yield* Ref.make<ReadonlyArray<string>>([])
+  const client = HttpClient.make((request, url) =>
+    Effect.gen(function*() {
+      const kind = url.pathname.endsWith("accounts:signUp") ? "signUp" : "refresh"
+      const n = (yield* Ref.updateAndGet(asked, (list) => [...list, kind])).length
+      if (kind === "refresh") return yield* Effect.never
+      return HttpClientResponse.fromWeb(request, new Response(`{"idToken":"id-${n}","refreshToken":"refresh-${n}","expiresIn":"3600","localId":"u"}`, {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }))
+    })
+  )
+  const tokens = yield* makeTokens(client, { ...defaults, apiKey: Option.some(Redacted.make(FAKE_API_KEY)) }, noRetries)
+  return { tokens, asked: Ref.get(asked) }
+})
+
+describe("token keeper", () => {
+  it.effect("a lookup interrupted during a refresh starts the cooldown, even when a refused token was dropped meanwhile", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { tokens, asked } = yield* google
+      const old = yield* tokens.current
+      // Within five minutes of expiry: the next lookup refreshes, and the refresh never answers.
+      yield* TestClock.adjust("56 minutes")
+      const refreshing = yield* Effect.forkChild(tokens.current)
+      yield* TestClock.adjust("1 second")
+      // Meanwhile BurgerPortaal refused the old token to another lookup, which drops it (it waits for the refresh).
+      const dropping = yield* Effect.forkChild(tokens.invalidate(old))
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.interrupt(refreshing)
+      yield* Fiber.join(dropping)
+      const next = yield* Effect.forkChild(Effect.exit(tokens.current))
+      yield* TestClock.adjust("31 seconds")
+      assert.isTrue(Exit.isFailure(yield* Fiber.join(next)), "the next lookup fails")
+      assert.deepStrictEqual(yield* asked, ["signUp", "refresh"], "Google is not asked again during the cooldown")
+    }))
+})

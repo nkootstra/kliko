@@ -261,6 +261,27 @@ describe("tokens", () => {
       assert.deepStrictEqual((yield* seen).map((s) => s.kind), ["signUp", "signUp", "address", "address"])
     }))
 
+  it.effect("an interrupted sign-in's cooldown never shortens a longer one another lookup's sign-in started", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      // The first sign-up never answers; the lookup waiting behind it is told to come back in ten minutes.
+      const limited = { json: {}, status: 429, headers: { "retry-after": "600" } }
+      const { layer, seen } = yield* scripted({ signUp: [{ hang: true }, limited] })
+      const later = yield* Effect.gen(function*() {
+        const first = yield* Effect.forkChild(find())
+        yield* TestClock.adjust("1 second")
+        const waiting = yield* Effect.forkChild(describeOutcome(find()))
+        yield* TestClock.adjust("1 second")
+        yield* Fiber.interrupt(first)
+        yield* TestClock.adjust("1 second")
+        yield* Fiber.join(waiting)
+        yield* TestClock.adjust("61 seconds")
+        return yield* describeOutcome(find())
+      }).pipe(Effect.provide(layer))
+      assert.isTrue(later.startsWith("unavailable(transient): signUp: HTTP 429"), later)
+      assert.strictEqual((yield* seen).filter((s) => s.kind === "signUp").length, 2, "Google is not asked before its ten minutes")
+    }))
+
   it.effect("a token refused even after renewal starts the cooldown: no refresh per lookup", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_15)
