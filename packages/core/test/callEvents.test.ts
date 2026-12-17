@@ -316,11 +316,18 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
       const gate = yield* Deferred.make<void>()
       const load = Effect.andThen(Deferred.await(gate), sent([200]))
       const opts = { expired: () => new AddressNotFound({ postCode: "0000ZZ", houseNumber: "2" }) }
-      const leader = yield* Effect.forkChild(counted(shared.run("k", load, opts)))
+      // Each call collects without moving the clock: a minute on (as `counted` moves it) is past InFlight's
+      // deadline, so the waiter would find the leader's entry dropped and fetch on its own.
+      const call = (effect: Effect.Effect<unknown, unknown>) =>
+        Effect.flatMap(Ref.make(CallEvents.noAttempts), (seen) =>
+          Effect.andThen(Effect.exit(CallEvents.collect(effect, (_events, _exit, attempts) => Ref.set(seen, attempts))), Ref.get(seen)))
+      const leader = yield* Effect.forkChild(call(shared.run("k", load, opts)))
       yield* Effect.repeat(Effect.yieldNow, { times: 20 })
-      const waiter = yield* Effect.forkChild(counted(shared.run("k", load, opts)))
+      const waiter = yield* Effect.forkChild(call(shared.run("k", load, opts)))
       yield* Effect.repeat(Effect.yieldNow, { times: 20 })
       yield* Deferred.succeed(gate, undefined)
+      // The waiter looks every 10 ms.
+      yield* TestClock.adjust("10 millis")
       const [mine, theirs] = [yield* Fiber.join(leader), yield* Fiber.join(waiter)]
       assert.deepStrictEqual([mine.ok, theirs.ok], [1, 0])
     }))
