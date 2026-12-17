@@ -27,13 +27,14 @@ describe("RMN's Restafval HoogBouw (RESTHB)", () => {
 })
 
 describe("Assen's portal names", () => {
-  it("each compares equal to the type Kliko shows for Assen's code", () => {
+  it("name the types Kliko shows for Assen's codes, each once", () => {
     const assen = Registry.entries.find((e) => e.id === "gemeente-assen")
     assert.isDefined(assen)
     const shown = new Set(Object.keys(assen?.codes ?? {}).map((code) =>
       assen === undefined ? "" : Option.match(BurgerportaalPickupType.fromCode(assen.codes, code), { onNone: () => "skipped", onSome: PickupType.key })))
     const labels = ORACLE_LABELS["gemeente-assen"] ?? {}
     assert.deepStrictEqual(Object.keys(labels).sort(), ["Groente, Fruit en Tuinafval", "PMD", "Papier en karton", "Restafval"])
-    for (const [name, key] of Object.entries(labels)) assert.isTrue(shown.has(key), name)
+    shown.delete("skipped")
+    assert.deepStrictEqual(Object.values(labels).sort(), [...shown].sort())
   })
 })
