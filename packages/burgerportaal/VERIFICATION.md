@@ -376,13 +376,13 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
 
 ## Gemeente Breda (`gemeente-breda`): Breda 0758, Altena 1959, Moerdijk 1709
 
-**The admission run of 17 December 2026 passed.** Its share of empty calendars is with the owner (see "Empty calendars" below). An address with no pickup at all stays unavailable, never "no pickups".
+**Served since 17 December 2026.** The admission run of 17 December 2026 passed, and the owner accepted its share of empty calendars (see "Empty calendars" below). An address with no pickup at all stays unavailable, never "no pickups".
 
 ### Sources
 
-- **Who collects.** Breda's organisation lists homes in three municipalities. In a survey of 3 random homes per municipality on 17 December 2026, every Breda, Altena and Moerdijk home resolved at `gemeente-breda` with its own municipality's CBS code. Altena's Uitvoeringsbesluit 2026 (CVDR763103) names the Gemeente Breda as its collection service.
+- **Who collects.** Breda's organisation lists homes in three municipalities. In a survey of 3 random homes per municipality on 17 December 2026, every Breda, Altena and Moerdijk home resolved at `gemeente-breda` with its own municipality's CBS code. Altena's Uitvoeringsbesluit 2026 (CVDR763103) names the Gemeente Breda as its collection service. Moerdijk's own afvalkalender page (moerdijk.nl/direct-regelen/afval/afvalkalender, read 17 December 2026) sends residents to the Afvalservice app and "het portaal van Afvalservice Breda".
 - **The bins.**
-  - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging, tins and drink cartons together (g).
+  - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging and drink cartons together (g, "plastic verpakkingsafval en drankenkartons"). It does not name tins; they come from the portal's name ("Plastic verpakkingen, blik en drinkpakken") and Altena's art. 4 g.
   - Altena's Uitvoeringsbesluit 2026, art. 4: a grey bin for residual waste (a), a green bin for GFT (b), a blue-lid bin for paper (e), and see-through bags for plastic and metal packaging and drink cartons (g).
   - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
 - **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ, and the registry records a put-out rule per code, not per municipality, so none is shown.
@@ -394,7 +394,7 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
 | `REST` | Restafval | residual waste (`GREY`) | Breda art. 2 a; Altena art. 4 a (grey bin) |
 | `GFT+E` | Groente, fruit, tuinafval en etensresten | GFT (`GREEN`) | Breda art. 2 b; Altena art. 4 b (green bin) |
 | `OPK` | Papier en karton | paper and cardboard (`PAPER`) | Breda art. 2 c; Altena art. 4 e (blue-lid bin) |
-| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g; Altena art. 4 g (see-through bags) |
+| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g (plastic packaging and drink cartons); Altena art. 4 g (plastic and metal packaging and drink cartons, see-through bags); tins from the portal's name |
 | `KERSTBOMEN` | Kerstbomen | "check with your collector", under the portal's name "Kerstbomen" | the portal's name only: no rule says the trees are collected at the door |
 | any other code | | "check with your collector" | no source names it |
 
@@ -433,6 +433,8 @@ Both rules are tested offline in `test/oracle.test.ts`. Each was broken once (co
 - **Known to the data API only:** 1 Moerdijk unit with a letter. The portal lists no unit to choose for it, and its days are the same as its bare number's (84 days). That is 1 of the collector's 360 homes in this run, within the owner's bound of 1 in 30 per collector per night.
 - Neighbours refused: Etten-Leur, Oosterhout, Gilze en Rijen, Alphen-Chaam, Gorinchem, Drimmelen and Halderberge, 4 of 4 each.
 
-### Empty calendars (for the owner)
+### Empty calendars
 
-In this run 57 of 360 homes had no days in Kliko and none on the portal: Breda 40 of 60 (15 of 30 random homes), Altena 17 of 60 (1 of 30 random homes), Moerdijk 0. The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes are answered as unavailable, never "no pickups". Serving Breda with half its random homes answered as unavailable is the owner's decision, the same question as for RMN, Assen and BAR-Afvalbeheer.
+**The owner's decision (17 December 2026): accepted**, as for RMN, Assen and BAR-Afvalbeheer. In this run 57 of 360 homes had no days in Kliko and none on the portal: Breda 40 of 60 (15 of 30 random homes), Altena 17 of 60 (1 of 30 random homes), Moerdijk 0 of 120. The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
+
+Why so many in Breda, from the data already in hand (no new traffic): Breda's art. 2 a, b and c send homes assigned a shared container (an "inzamelvoorziening") there for residual waste, GFT and paper, and its art. 2 g allows shared containers for packaging; the empty share is highest among units (25 of 30), which are mostly flats. The run does not record a home's building type, so this is a likely reading, not a proven one.

@@ -22,7 +22,7 @@ const entry = (): Registry.Entry => {
 }
 
 const home = (houseNumber: number, municipalityId: string, pickups: ReadonlyArray<Testing.FakePickup>): Testing.FakeUnit => ({
-  postCode: "0050AA",
+  postCode: "0080AA",
   houseNumber,
   addition: "",
   municipalityId,
@@ -56,7 +56,7 @@ describe("Gemeente Breda", () => {
 
   it.effect("shows residual waste, GFT, paper and packaging as bins, with no put-out time", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
+      const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:1::"), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       for (const s of known) {
@@ -67,7 +67,7 @@ describe("Gemeente Breda", () => {
 
   it.effect("shows Christmas trees, and every code no source names, as 'check with your collector'", () =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
+      const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:1::"), ...year })
       const unknown = Arr.filter(got, (s) => PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.sort(Arr.map(unknown, (s) => PickupType.key(s.type)), Order.String), ["Kerstbomen", "LUIERS"])
       for (const s of unknown) {
@@ -78,7 +78,7 @@ describe("Gemeente Breda", () => {
 
   it.effect("an address with no pickup at all is unavailable, never 'no pickups', until the live test proves it", () =>
     Effect.gen(function*() {
-      const exit = yield* Effect.exit((yield* collector()).schedules({ addressId: id("0050AA:2::"), ...year }))
+      const exit = yield* Effect.exit((yield* collector()).schedules({ addressId: id("0080AA:2::"), ...year }))
       assert.isTrue(Exit.isFailure(exit))
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 })

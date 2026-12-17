@@ -38,6 +38,8 @@ interface Portal {
   readonly disagrees?: boolean
   /** Breda's: the calendar's group opens its calendar at once (with two "Afvalkalender" templates shown). */
   readonly groupOpensCalendar?: boolean
+  /** An earlier step (the groups page) also carries a result set, for another calendar with other days. */
+  readonly staleResultSet?: boolean
 }
 
 /** The days per unit (`letter|addition`, `|` for the bare number), each labelled with its unit so a wrong one shows. */
@@ -82,7 +84,13 @@ const fakePortal = (portal: Portal) => {
   const located = () =>
     portal.groups === undefined
       ? templates(portal.templates ?? [])
-      : { ...open("Groups"), objects: Object.keys(portal.groups).map((n, i) => object(`g${i}`, "Group", { Omschrijving: n })) }
+      : {
+        ...open("Groups"),
+        objects: [
+          ...Object.keys(portal.groups).map((n, i) => object(`g${i}`, "Group", { Omschrijving: n })),
+          ...(portal.staleResultSet === true ? [object("rs", "ResultSet_Templates", { aid: "fake-aid-stale" })] : [])
+        ]
+      }
   const answer = (body: Record<string, any>): unknown => {
     if (body["action"] === "get_session_data") return { csrftoken: "fake", ...open("Landing") }
     const id = body["operationId"]
@@ -131,6 +139,9 @@ const fakePortal = (portal: Portal) => {
     if (id === "op-template") return { ...open("Calendar"), objects: [object("r", "ResultSet_Templates", { aid: "fake-aid" })] }
     if (id === "op-calendar") {
       if (body["params"]?.["aid"]?.value === "fake-aid-1") templateIndex = 1
+      if (body["params"]?.["aid"]?.value === "fake-aid-stale") {
+        return { objects: [object("ps-0", "FractieSet_Planning", { Van: Date.UTC(2027, 0, 9, 6), MatchKey: "9-1-2027", FractieOmschrijving: "Stale" })] }
+      }
       return {
         objects: daysOf(chosen).map((d, i) =>
           object(`p${templateIndex}-${i}`, "FractieSet_Planning", {
@@ -226,6 +237,9 @@ describe("portal oracle", () => {
       assert.strictEqual(yield* outcome(breda), "2027-01-04 Restafval |")
       const differ = { ...breda, name: "groupcalendardiffer", disagrees: true }
       assert.strictEqual(yield* outcome(differ), "OracleError: portal changed: 2 result sets list different days")
+      // A result set an earlier step left behind is not this answer's: never read, so it can neither agree nor differ.
+      const stale = { ...breda, name: "groupcalendarstale", staleResultSet: true }
+      assert.strictEqual(yield* outcome(stale), "2027-01-04 Restafval |")
     }))
 
   it.effect("an exact Afvalkalender template wins over another calendar-like name", () =>
