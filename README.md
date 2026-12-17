@@ -381,6 +381,7 @@ Paused (not served): proven against the collector's calendar, but switched off i
 
 | Municipality | Collector | Platform | Why |
 | --- | --- | --- | --- |
+| Assen | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
 | Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
 | Bunnik | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
 | Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |

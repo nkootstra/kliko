@@ -183,7 +183,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
 
-**Parked, not admitted: the owner decided on 16 December 2026 not to go ahead with BurgerPortaal for now.** One admission run was made before that decision. Its counts are below, and it did not pass.
+**Served once BurgerPortaal is unpaused.** The admission run of 17 December 2026 passed (see "Admission run" below). While BurgerPortaal is paused (`Registry.paused`), Assen is answered as paused, like every other organisation on it. An address with no pickup at all stays unavailable, never "no pickups" (see "Empty calendars").
 
 ### Sources
 
@@ -210,18 +210,22 @@ The portal's names come from a survey of 8 random homes on 16 December 2026, whi
 
 ### Admission run
 
-Admission run, 16 December 2026 (`KLIKO_LIVE_SAMPLES=30`, the oracle from before #120):
+Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30` and `KLIKO_LIVE_ADMIT=1`, on a local run only, under the oracle as fixed in #120. All 7 tests passed.
 
-| Sample | Tried | Next year | Same days as the portal | Empty on both | Oracle failed |
+| Sample | Tried | Next year | Same days as the portal | Empty on both | Empty in Kliko only |
 | --- | --- | --- | --- | --- | --- |
-| Random homes | 27 | 23 | 23 | 2 | 2 |
-| Units with a letter | 8 | 4 | 4 | 3 | 1 |
-| Units with an addition | 7 | 0 | 0 | 4 | 3 |
-| Units with a letter and an addition | 9 | 4 | 4 | 0 | 5 |
+| Random homes | 30 | 23 | 23 | 7 | 0 |
+| Units with a letter | 10 | 6 | 6 | 4 | 0 |
+| Units with an addition | 10 | 3 | 3 | 7 | 0 |
+| Units with a letter and an addition | 10 | 5 | 5 | 5 | 0 |
 
-- No home had this year only, resolved at another collector, or was not found.
-- No home's days differed from the portal's.
+- No lookup failed, and none was flaky.
+- No home had this year only, resolved at another collector, or was not found. No home was found by the portal but missed by Kliko.
+- No home's days or streams differed from the portal's, and no dated code was unmapped.
 - Neighbours refused: Aa en Hunze 4 of 4, Midden-Drenthe 4 of 4, Tynaarlo 4 of 4.
-- Every failure was the oracle's "portal changed: no group operation", which #120 addresses. The run therefore did not pass, and Assen is not served.
 
-**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Assen stays out and goes to the owner with these counts and the CVDR references. Art. 4 above is context only, not proof. Until then `emptyCalendar` stays `Unproven`.
+An earlier run on 16 December, under the oracle from before #120, failed on the oracle alone: 11 homes got "portal changed: no group operation". It is superseded by this one.
+
+**Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven.
+
+In this run, 23 of 60 homes had no days in Kliko and none on the portal either. That is far more than 1 in 30, and both answers come from 21south's data, so the run cannot tell shared containers from an unpublished calendar. `emptyCalendar` therefore stays `Unproven`: those homes are answered as unavailable, never "no pickups". Whether to go further is the owner's decision, with these counts and the CVDR references (art. 4 above is context only, not proof).

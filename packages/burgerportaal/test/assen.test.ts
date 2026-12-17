@@ -42,6 +42,13 @@ const year = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.Plain
 const collector = (e: Registry.Entry = entry()) => Effect.map(Effect.service(Burgerportaal), (api) => toCollector(e, api))
 
 describe("Gemeente Assen", () => {
+  it("serves Assen alone, from its admission run, with no empty calendar called 'no pickups'", () => {
+    const found = Registry.entries.find((e) => e.id === "gemeente-assen")
+    assert.deepStrictEqual(found?.served, [Municipality.make("0106", "Assen")])
+    assert.deepStrictEqual(found?.starts, [])
+    assert.strictEqual(found?.emptyCalendar, "Unproven")
+  })
+
   it.effect("shows residual waste, GFT, paper and PMD as bins, put out from 20.00 the evening before, in Assen's own words", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
