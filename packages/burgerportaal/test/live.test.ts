@@ -41,6 +41,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { admitted, liveRuns } from "./pause.ts"
 
@@ -74,43 +75,6 @@ type Outcome =
   | "portalFindsKlikoMisses" // not found by Kliko, but the portal shows a calendar for it
   | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
-
-/** Codes no rule maps, seen and accepted as "check with your collector". */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = [
-  // RMN: shown as "Kerstboom" on its portal; no RMN page describes the code (see VERIFICATION.md, "RMN").
-  "Kerstboom",
-  // Groningen: small chemical waste, handed in at listed addresses (CVDR731221 art. 6.4), and Christmas
-  // trees; no source says either is collected at the door (see VERIFICATION.md, "Gemeente Groningen").
-  "KCA",
-  "KERSTBOMEN"
-]
-
-/**
- * The portal's stream names as Kliko names them, per collector: the oracle's own table, not the
- * SDK's. Each admission adds its organisation's row from the portal's own names.
- */
-const ORACLE_LABELS: Record<string, Record<string, string>> = {
-  // RMN's portal shows its `Grof Groen` code as "Kerstboom" (one day a year); Kliko shows it under that label as
-  // "check with your collector".
-  rmn: { Restafval: "GREY", GFT: "GREEN", "Papier & Karton": "PAPER", PMD: "PACKAGES", Kerstboom: "Kerstboom" },
-  // The portal's Afvalwijzer template for Utrecht (Fractie_V3 names).
-  "gemeente-utrecht": {
-    "Groente-, fruit- etensresten en tuinafval": "GREEN",
-    "Papier en Karton": "PAPER",
-    "Restafval": "GREY",
-    "Kerstbomen": "TREE"
-  },
-  "gemeente-assen": { "Restafval": "GREY", "Groente, Fruit en Tuinafval": "GREEN", "Papier en karton": "PAPER", "PMD": "PACKAGES" },
-  // Groningen's portal names; its residual-and-plastic bin is shown under that name, and chemical waste and
-  // Christmas trees under their codes, as "check with your collector" (see VERIFICATION.md, "Gemeente Groningen").
-  "gemeente-groningen": {
-    "Restafval & Plastic": "Restafval & Plastic",
-    "Groente-, fruit- en tuinafval": "GREEN",
-    "Papier en karton": "PAPER",
-    "Klein chemisch afval": "KCA",
-    "Kerstbomen": "KERSTBOMEN"
-  }
-}
 
 interface Tallies {
   readonly seen: Array<string>
