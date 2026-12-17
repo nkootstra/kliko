@@ -319,6 +319,8 @@ A handover from Afvalstoffendienst (Opzet) on 3 January would need Oisterwijk ad
 - none with a day in 2027.
 So Oisterwijk stays left out at Opzet, and the Calendar starts with both (`apps/mcp/test/bat.test.ts`).
 
+Each start (Oisterwijk at BAT, Houten at RMN) is a reminder in the nightly summary ("BAT (Brabants Afval Team) starts in Oisterwijk on 2027-01-04"), from `test/starts.ts`. It needs no key, and it fails with `due` from the day after the first day, when the `starts` entry should go (`.github/live-check.md`, "dated starts").
+
 ### Code table
 
 | Code | The portal's name | Shown as | Source |
