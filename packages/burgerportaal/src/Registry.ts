@@ -123,12 +123,14 @@ const BAT_VERIFIED = "2026-12-16"
  * have two two-compartment bins, each emptied as one: "Rest/GFTe" (residual waste and GFT) and "Papier/PMD", so
  * neither is one core type and each is a kerbside collection under BAT's own name. "Groenafval" is the extra garden
  * waste container Tilburg gives households that ask for one (Uitvoeringsbesluit 2026, art. 4d). Oisterwijk keeps one
- * bin per stream ("Restafval Oisterwijk", "GFT Oisterwijk", "Papier Oisterwijk", "PMD Oisterwijk").
+ * bin per stream ("Restafval Oisterwijk", "GFT Oisterwijk", "Papier Oisterwijk", "PMD Oisterwijk"). The portal's
+ * "Kerstbomen" has no Tilburg rule saying where the trees go, so it stays "check with your collector".
  */
 const BAT_CODES = {
   "REST-GFTe": { kerbside: "Rest/GFTe" },
   "PAPIER-PMD": { kerbside: "Papier/PMD" },
-  KERSTBO: "TREE",
+  // The portal's "Kerstbomen": no Tilburg rule says the trees are collected at the door, so "check with your collector".
+  KERSTBO: { unverified: "Kerstbomen" },
   "REST-O": "GREY",
   "GFT-O": "GREEN",
   "PAPIER-O": "PAPER",
@@ -143,7 +145,8 @@ const TILBURG_PUT_OUT = {
   from: "EveningBefore",
   earliest: "20:00",
   instruction:
-    "Put the container out from 20.00 the evening before, or by 07.30 on the day at the latest (gemeente Tilburg, Uitvoeringsbesluit 2026, art. 8)."
+    "Inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden, " +
+    "en moeten op de vastgestelde inzameldag om uiterlijk 07.30 uur worden aangeboden."
 } as const
 
 const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${slug}/landing/`

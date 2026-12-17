@@ -78,11 +78,16 @@ describe("BAT's collector", () => {
       const c = yield* collector
       const [home] = yield* c.findAddresses(yield* query({ postCode: "0190ZZ", houseNumber: 1 }))
       const got = yield* c.schedules({ addressId: home.id, ...range("2027-01-01", "2027-01-31") })
-      assert.deepStrictEqual(keys(got), ["Papier/PMD", "Rest/GFTe", "TREE"])
+      assert.deepStrictEqual(keys(got), ["Kerstbomen", "Papier/PMD", "Rest/GFTe"])
+      // The Christmas trees: no Tilburg rule puts them at the door, so "check with your collector", never put out.
+      const trees = got.find((s) => PickupType.key(s.type) === "Kerstbomen")?.type ?? PickupType.Grey
+      assert.isTrue(PickupType.isUnverified(trees))
+      assert.isFalse(PickupType.isKerbside(trees))
       // Each two-compartment bin is one kerbside collection: never only its residual or only its paper half.
-      const bins = Arr.filter(got, (s) => PickupType.key(s.type) !== "TREE")
+      const bins = Arr.filter(got, (s) => PickupType.key(s.type) !== "Kerstbomen")
       assert.isTrue(Arr.every(bins, (s) => PickupType.isKerbside(s.type)))
       assert.isTrue(Arr.every(bins, (s) => s.putOut?.from === "EveningBefore" && s.putOut.earliest === "20:00"))
+      assert.isTrue(Arr.every(bins, (s) => (s.putOut?.instruction ?? "").includes("uiterlijk 07.30 uur")), "art. 8, quoted")
     }).pipe(Effect.provide(layer)))
 
   it.effect("shows Oisterwijk's four bins, with no put-out time (none stated for BAT there yet)", () =>

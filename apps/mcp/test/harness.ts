@@ -248,6 +248,13 @@ export const reinisHomes: ReinisTesting.FakeReinis = {
   bareChooses: { "0060ZZ:4": "A2" }
 }
 
+/** BAT's organisation id, from its registry entry. */
+const batOrganisation = () => {
+  const entry = BurgerportaalRegistry.entries.find((e) => e.id === "bat")
+  if (entry === undefined) throw new Error("no BAT entry in the BurgerPortaal registry")
+  return entry.organisationId
+}
+
 /**
  * The in-memory BurgerPortaal: its default homes, and at RMN's organisation a home at `0070ZZ 1` in Nieuwegein and one
  * at `0071ZZ 1` in Houten (RMN from 1 January 2027; PreZero, outside Kliko, until then), for which BurgerPortaal also
@@ -277,7 +284,7 @@ export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
       ]
     }
   ],
-  [BurgerportaalRegistry.entries.find((e) => e.id === "bat")!.organisationId]: [
+  [batOrganisation()]: [
     { postCode: "0181ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: [{ date: "2027-01-05", fraction: "REST-O" }] },
     { postCode: "0182ZZ", houseNumber: 1, addition: "", municipalityId: "0855", pickups: [{ date: "2027-01-04", fraction: "REST-GFTe" }] }
   ]
