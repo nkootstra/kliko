@@ -282,6 +282,26 @@ describe("Upstream.budgeted", () => {
     }))
 })
 
+describe("Upstream.send's worst success", () => {
+  it.effect("one request can take over two and a half timeouts and still succeed: a hang, Retry-After waits, an answer just in time", () =>
+    Effect.gen(function*() {
+      // 10 s timeout, three retries: the hang ends at 10 s; after a backoff of about 250 ms, two 503s with
+      // Retry-After: 3, 3 s apart; the last retry starts at about 16.25 s, within 10 s of the first failure, and its
+      // answer comes 9.9 s later, at about 26.15 s. Nothing per request bounds a step that makes several: the cache's step deadline does.
+      const attempts = yield* Ref.make(0)
+      const answer = HttpClientResponse.fromWeb(request, new Response("ok", { status: 200 }))
+      const busy = HttpClientResponse.fromWeb(request, new Response("busy", { status: 503, headers: { "retry-after": "3" } }))
+      const attempt = Effect.flatMap(Ref.getAndUpdate(attempts, (n) => n + 1), (n) =>
+        n === 0 ? Effect.never : n < 3 ? Effect.succeed(busy) : Effect.as(Effect.sleep("9900 millis"), answer))
+      const fiber = yield* Upstream.send(attempt, read, options).pipe(Effect.forkChild)
+      yield* TestClock.adjust("26 seconds")
+      assert.isUndefined(fiber.pollUnsafe(), "still on its way at 26 s")
+      yield* TestClock.adjust("300 millis")
+      assert.strictEqual(yield* Fiber.join(fiber), "ok")
+      assert.strictEqual(yield* Ref.get(attempts), 4)
+    }))
+})
+
 describe("Upstream.makePolicy", () => {
   it.effect("waits as long as the SDK's own reading of its failure asks", () =>
     Effect.gen(function*() {
