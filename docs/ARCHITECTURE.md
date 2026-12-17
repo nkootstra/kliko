@@ -340,6 +340,16 @@ The unit and live tests run under Bun; production runs under workerd. Two checks
 
 Not covered by either: request isolation across concurrent requests in one isolate beyond `InFlight`'s cases, and real KV latency or write limits.
 
+## Bundle and startup
+
+Measured on 17 December 2026 (main at c3ec926), so a change can be compared with it:
+
+- **Bundle** (`bun scripts/bundle-size.ts [--minify] [--max-gzip=<bytes>]`): the Worker entry bundled with the rolldown Alchemy uses and workerd's conditions, counting only what loads at startup (deploy-time code Alchemy imports dynamically is left out). Fully minified, which is what Alchemy deploys (its bundles from 11 December were 0.89 MB): 970 KB, 309 KB gzip, 504 modules. Before minification, effect is 2.23 MB of 3.29 MB, `@kliko/core` 117 KB, Alchemy and distilled about 370 KB, and each provider package 28 to 52 KB (Omrin 48 KB, 1.4%). Cloudflare's limits (3 MB gzip on Workers Free, 10 MB on Paid) are far off.
+- **Startup in V8** (`node scripts/startup.mjs` from `apps/mcp`, after `bun run build`; Node runs V8 like workerd, and workerd's clock stands still while code runs, so it cannot time itself). Unbundled, so each module is its own file and these overstate a bundled Worker: effect, its HTTP modules and `@kliko/core` take 210 to 380 ms to evaluate. Every provider imported, its SDK layer built and its collectors listed, after those, takes 140 ms. Each provider alone, added last, takes 7 to 15 ms (Omrin 13 ms). No layer makes a request when it is built.
+- **Cold and warm calls** (in-process over MCP, fake collectors): the first `get_next_pickup` takes 36 to 55 ms (a miss, the Amsterdam zone, first-run code); each later one 4 to 7 ms (sealed cache hits).
+
+So no provider is loaded lazily: the one that serves nothing yet (Omrin) costs about 1.4% of the code and about 13 ms of a cold start whose cost lies in effect and core, and a lazy import would complicate the startup check that no two collectors serve one municipality, which needs every collector's coverage.
+
 ## Exceptions to Effect-native code
 
 - **Worker entrypoint.** `apps/mcp/src/worker.ts` is the Alchemy boundary. The test harness uses `Effect.promise` around the web handler.
