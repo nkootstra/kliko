@@ -49,7 +49,7 @@ describe("Gemeente Groningen", () => {
     const found = Registry.entries.find((e) => e.id === "gemeente-groningen")
     assert.deepStrictEqual(found?.served, [])
     assert.deepStrictEqual(Arr.map(found?.excluded ?? [], (x) => x.municipality.code), ["0014"])
-    assert.include(found?.excluded[0]?.reason ?? "", "has not published 2027")
+    assert.include(found?.excluded[0]?.reason ?? "", "list days in 2026 and none in 2027")
     assert.deepStrictEqual(found?.starts, [])
     assert.strictEqual(found?.emptyCalendar, "Unproven")
   })
