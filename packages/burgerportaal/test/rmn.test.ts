@@ -116,7 +116,7 @@ describe("RMN's collector", () => {
     }).pipe(Effect.provide(layer)))
 })
 
-describe("Houten through the Calendar, as RMN's entry answers once BurgerPortaal is unpaused", () => {
+describe("Houten through the Calendar, as RMN's entry answers it", () => {
   // BurgerPortaal already lists December days for this home; RMN starts on 1 January.
   const houten: Testing.FakeBurgerportaal = {
     [rmn().organisationId]: [{ postCode: "0071ZZ", houseNumber: 1, addition: "", municipalityId: "0321", pickups }]

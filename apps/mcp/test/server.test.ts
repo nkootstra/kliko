@@ -1238,31 +1238,47 @@ describe("MCP server", () => {
         assert.isTrue(past.isError ?? false, "a day before ROVA's first is never answered as no pickups")
       }).pipe(Effect.scoped))
 
-    it.effect("Nieuwegein and Houten while BurgerPortaal is paused: not covered, though BurgerPortaal lists both homes", () =>
+    it.effect("Nieuwegein and Houten on BurgerPortaal: RMN's days, Houten's from 1 January only, an empty calendar never 'no pickups'", () =>
       Effect.gen(function*() {
-        // After Houten's first day with RMN, so only the pause can keep it out.
+        yield* at("2026-12-20T10:00:00Z")
+        const before = yield* connect(yield* serve())
+        const nieuwegein = body(yield* call(before, "get_next_pickup", { postcode: "0070ZZ", house_number: 1 }))
+        assert.strictEqual(nieuwegein.next?.date, "2027-01-04")
+        assert.include(JSON.stringify(nieuwegein), "RMN (Reinigingsbedrijf Midden Nederland) through 21south's BurgerPortaal")
+        // Houten before RMN's first day: never BurgerPortaal's December day, PreZero named for the days before.
+        const houten = body(yield* call(before, "get_upcoming_pickups", { postcode: "0071ZZ", house_number: 1, days: 21 }))
+        assert.deepStrictEqual(houten.pickups?.map((p) => p.date), ["2027-01-05", "2027-01-07"])
+        assert.deepStrictEqual(houten.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-20..2026-12-31"])
+        assert.include(houten.collector_change ?? "", "Until then PreZero collects")
+        // A home BurgerPortaal lists without a day: Kliko cannot read it, never "no pickups".
+        const empty = yield* call(before, "get_next_pickup", { postcode: "0070ZZ", house_number: 2 })
+        assert.isTrue(empty.isError ?? false, "an empty calendar is never an answer")
+        assert.include(text(empty), "Kliko cannot read RMN (Reinigingsbedrijf Midden Nederland)'s calendar for this address.")
+        assert.include(text(empty), "Never say nothing is collected there.")
         yield* at("2027-01-04T10:00:00Z")
-        const client = yield* connect(yield* serve())
-        const nieuwegein = yield* call(client, "get_next_pickup", { postcode: "0070ZZ", house_number: 1 })
-        assert.isTrue(nieuwegein.isError ?? false, "never an answer from a paused platform")
-        assert.include(text(nieuwegein), "Kliko does not cover Nieuwegein")
-        const houten = yield* call(client, "get_upcoming_pickups", { postcode: "0071ZZ", house_number: 1, days: 14 })
-        assert.isTrue(houten.isError ?? false, "never an answer from a paused platform")
-        assert.include(text(houten), "Kliko does not cover Houten")
+        const after = yield* connect(yield* serve())
+        const january = body(yield* call(after, "get_upcoming_pickups", { postcode: "0071ZZ", house_number: 1, days: 14 }))
+        assert.deepStrictEqual(january.pickups?.map((p) => p.date), ["2027-01-05", "2027-01-07", "2027-01-12"])
+        assert.isUndefined(january.not_covered)
       }).pipe(Effect.scoped))
 
-    it.effect("Tilburg and Oisterwijk while BurgerPortaal is paused: not covered, Oisterwijk with Afvalstoffendienst's reason", () =>
+    it.effect("Tilburg and Oisterwijk on BurgerPortaal: BAT's days, Oisterwijk's from 4 January only", () =>
       Effect.gen(function*() {
-        // After Oisterwijk's first day with BAT, so only the pause can keep it out.
-        yield* at("2027-01-04T10:00:00Z")
+        yield* at("2026-12-20T10:00:00Z")
         const client = yield* connect(yield* serve())
-        const tilburg = yield* call(client, "get_next_pickup", { postcode: "0182ZZ", house_number: 1 })
-        assert.isTrue(tilburg.isError ?? false, "never an answer from a paused platform")
-        assert.include(text(tilburg), "Kliko does not cover Tilburg")
-        const oisterwijk = yield* call(client, "get_upcoming_pickups", { postcode: "0181ZZ", house_number: 1, days: 14 })
-        assert.isTrue(oisterwijk.isError ?? false, "never an answer from a paused platform")
-        // Opzet still leaves Oisterwijk out at Afvalstoffendienst, with the move to BAT as its reason.
-        assert.include(text(oisterwijk), "From 4 January 2027 BAT (Brabants Afval Team) collects there")
+        const tilburg = body(yield* call(client, "get_next_pickup", { postcode: "0182ZZ", house_number: 1 }))
+        assert.strictEqual(tilburg.next?.date, "2027-01-04")
+        assert.include(JSON.stringify(tilburg), "BAT (Brabants Afval Team) through 21south's BurgerPortaal")
+        // Before BAT's first day in Oisterwijk: BAT's days from 4 January, the days before a gap naming Afvalstoffendienst.
+        const oisterwijk = body(yield* call(client, "get_upcoming_pickups", { postcode: "0181ZZ", house_number: 1, days: 21 }))
+        assert.deepStrictEqual(oisterwijk.pickups?.map((p) => p.date), ["2027-01-05"])
+        assert.deepStrictEqual(oisterwijk.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-20..2027-01-03"])
+        assert.include(oisterwijk.collector_change ?? "", "Afvalstoffendienst")
+        yield* at("2027-01-04T10:00:00Z")
+        const after = yield* connect(yield* serve())
+        const january = body(yield* call(after, "get_upcoming_pickups", { postcode: "0181ZZ", house_number: 1, days: 14 }))
+        assert.deepStrictEqual(january.pickups?.map((p) => p.date), ["2027-01-05"])
+        assert.isUndefined(january.not_covered)
       }).pipe(Effect.scoped))
 
     it.effect("Middelburg: the shared host's days through 31 December, Middelburg's own host's from 1 January", () =>

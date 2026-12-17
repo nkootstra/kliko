@@ -258,8 +258,8 @@ const batOrganisation = () => {
 /**
  * The in-memory BurgerPortaal: its default homes, and at RMN's organisation a home at `0070ZZ 1` in Nieuwegein and one
  * at `0071ZZ 1` in Houten (RMN from 1 January 2027; PreZero, outside Kliko, until then), for which BurgerPortaal also
- * lists a December 2026 day that is never shown; and at BAT's, a home at `0181ZZ 1` in Oisterwijk (BAT from 4 January
- * 2027) and one at `0182ZZ 1` in Tilburg.
+ * lists a December 2026 day that is never shown, and at `0070ZZ 2` a Nieuwegein home it lists without any day; and at
+ * BAT's, a home at `0181ZZ 1` in Oisterwijk (BAT from 4 January 2027) and one at `0182ZZ 1` in Tilburg.
  */
 export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
   ...BurgerportaalTesting.defaultBurgerportaal,
@@ -271,6 +271,8 @@ export const burgerportaalHomes: BurgerportaalTesting.FakeBurgerportaal = {
       municipalityId: "0356",
       pickups: [{ date: "2027-01-04", fraction: "REST" }, { date: "2027-01-11", fraction: "GFT" }]
     },
+    // A home BurgerPortaal lists without a single day (a flat with shared containers, most likely).
+    { postCode: "0070ZZ", houseNumber: 2, addition: "", municipalityId: "0356", pickups: [] },
     {
       postCode: "0071ZZ",
       houseNumber: 1,

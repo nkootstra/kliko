@@ -30,15 +30,16 @@ The owner's conditions, and where the code keeps each:
 - **Oisterwijk moves to BAT on 4 January 2027**: a dated start (BAT `starts` on 4 January; until then Afvalstoffendienst is named with Oisterwijk's afvalkalender page, and no day from either is shown), added with BAT's admission. A handover from Afvalstoffendienst on Opzet would need Oisterwijk admitted there first, and its last days could not be (`packages/opzet/VERIFICATION.md`). Either way no BAT day before 4 January is shown.
 - **Admission: 30 random homes per municipality against an independent oracle**, never the same API.
 
-## Paused (the owner's decision, 16 December 2026)
+## Paused, then turned on (the owner's decisions, 16 and 17 December 2026)
 
-The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. The code is merged but switched off in code, not by a missing secret: `Registry.paused` holds the pause.
+On 16 December 2026 the owner raised a concern about access to BurgerPortaal's API and paused it in code (`Registry.paused`): no collector, nothing asked, the live test skipped (a local admission lifted that skip with `KLIKO_LIVE_ADMIT=1`), and the README listed its municipalities as "paused (not served)". On 17 December the owner resumed it: the pause, the admission override and its guards are gone from the code, and `collectors` serves exactly what passed admission:
 
-- **Answers.** While paused, `collectors` yields no collector, with or without `BURGERPORTAAL_API_KEY`. Every municipality below is answered as not covered, and nothing is asked of BurgerPortaal or of Google's sign-in hosts. `client.test.ts` checks this with a key set: 0 collectors, 0 requests.
-- **Nightly check.** The live test skips as a whole, even with `KLIKO_LIVE=1`; it cannot fail on a missing key. The project stays in `live.yml`. The `BURGERPORTAAL_API_KEY` secret is set (16 December 2026), but nothing uses it while paused.
-- **Admissions while paused.** A local run with `KLIKO_LIVE_ADMIT=1` lifts the live test's skip, so a municipality can be proven before unpausing. Only the live test reads it; `collectors` in `src` stay paused, and no workflow sets it (`test/pause.test.ts` checks both).
-- **README.** The coverage list shows RMN's municipalities as "paused (not served)", not counted in the totals.
-- **Turning it on** is a change that sets `paused` to `null`, after every item under "RMN: before unpausing" below.
+- **RMN**: Baarn, Bunnik, IJsselstein, Nieuwegein, Soest and Zeist, and Houten from 1 January 2027 (see "RMN").
+- **Gemeente Assen**: Assen (see "Gemeente Assen").
+- **BAT**: Tilburg, and Oisterwijk from 4 January 2027 (see "BAT").
+- Every other organisation serves nothing. Utrecht and Groningen stay left out, each with its reason.
+
+`client.test.ts` checks that `collectors` serves exactly these, and that every organisation answers an address with no pickup at all as "unavailable", never "no pickups". The live test now runs on every nightly check with `KLIKO_LIVE=1` and the `BURGERPORTAAL_API_KEY` secret.
 
 ## The organisations
 
@@ -65,7 +66,7 @@ Per organisation, in its own change, with the shared PDOK sampler and paced requ
 
 ## RMN (`rmn`)
 
-**Status: proven on 16–17 December 2026 except two unit strata (IJsselstein's units with an addition, Houten's units with a letter), paused** (see "Paused" above): the six members, and Houten from 1 January 2027, are in `served` but answered as not covered until BurgerPortaal is unpaused. See "Before unpausing" below.
+**Status: served since 17 December 2026**, proven on 16–17 December 2026 except two unit strata (IJsselstein's units with an addition, Houten's units with a letter), which the owner accepted unproven (see "Turning it on" below): the six members now, and Houten from 1 January 2027.
 
 ### Municipalities
 
@@ -93,7 +94,7 @@ RMN's portal names the streams "Restafval", "GFT", "Papier & Karton", "PMD" and 
 
 ### Live admission
 
-Run on 16–17 December 2026 under `locks/burgerportaal`, locally with `KLIKO_LIVE=1 KLIKO_LIVE_ADMIT=1` (production stays paused), with `KLIKO_LIVE_SAMPLES=30`, the shared oracle as of #120 (`test/oracle.ts`, which reads RMN's portal at `p/rmn` without the SDK; it takes a unit refused in RMN's form from the bare number's unit list), #123's sampler and, for the last run, #136's (only addresses with a postcode; a stratum with fewer than its sample is skipped). Counts only. It replaces the 15–16 December admission, which ran under this change's own earlier oracle.
+Run on 16–17 December 2026 under `locks/burgerportaal`, locally with `KLIKO_LIVE=1 KLIKO_LIVE_ADMIT=1` (production was paused then), with `KLIKO_LIVE_SAMPLES=30`, the shared oracle as of #120 (`test/oracle.ts`, which reads RMN's portal at `p/rmn` without the SDK; it takes a unit refused in RMN's form from the bare number's unit list), #123's sampler and, for the last run, #136's (only addresses with a postcode; a stratum with fewer than its sample is skipped). Counts only. It replaces the 15–16 December admission, which ran under this change's own earlier oracle.
 
 Five runs:
 
@@ -141,14 +142,13 @@ A home counted under "same days" was compared day by day and stream by stream, f
 - **Codes.** The only unmapped codes seen were `Grof Groen` (the portal's "Kerstboom", as expected) and `RESTHB` (above).
 - **No days on either side.** Kliko and the portal agree on these, and Kliko answers them "unavailable" (`emptyCalendar: "Unproven"`), never "no pickups" and never "not found": 33 of 240 random homes (14%), and 82 of 200 units (41%): 73 in the 16 strata from run 2 (160 units) and 9 in the 4 from run 3 (40 units). Run 2 as a whole had 73 of 180 (Houten's letters and additions had none; an earlier report of 76 was a miscount). All 10 units with a letter and an addition in Bunnik and in IJsselstein. The owner decides whether that share is accepted (see below).
 
-### Before unpausing
+### Turning it on (the owner's decisions, 17 December 2026)
 
-Every item must be done, in a reviewed change, before `Registry.paused` is cleared:
-
-- [x] **A fresh admission.** Done on 16–17 December 2026 (above). Run vitest directly (`bunx vitest run packages/burgerportaal/test/live.test.ts`), never `bun run test`: Turborepo's strict environment mode passes only the variables `turbo.json` lists, and `KLIKO_LIVE_ADMIT` is not one, so through turbo the live block stays skipped (`test/pause.ts`, `liveRuns`). A unit stratum with fewer PDOK addresses with a postcode than its sample is skipped by the live test itself (`LiveSample.tooFew`): marked skipped, never passed, its count reported (the nightly summary lists it under "Skipped, not proven"). An admission records each skipped stratum here as not proven, with that count: IJsselstein's additions (6).
-- [ ] **Houten's units with a letter.** A passing run of that stratum, or a decision on the unit Kliko finds that the portal does not know (run 4, above). IJsselstein's units with an addition stay not proven: too few addresses with a postcode to sample.
-- [ ] **Empty calendars, the owner's decision.** The share of homes and units with no days at all, which Kliko answers "unavailable": 33 of 240 random homes (14%) and 82 of 200 units (41%: 73 from run 2's strata, 9 from run 3's). The owner accepts that share, or RMN states a rule that lets them be "no pickups at the door" (`emptyCalendar: "NoKerbside"`).
-- [ ] **Utrecht.** The owner decides on Utrecht (see below): admit it with its two open points accepted, or keep it left out.
+- [x] **A fresh admission.** Done on 16–17 December 2026 (above), run locally while BurgerPortaal was paused (`KLIKO_LIVE_ADMIT=1`, since removed). A unit stratum with fewer PDOK addresses with a postcode than its sample is skipped by the live test itself (`LiveSample.tooFew`): marked skipped, never passed, its count reported (the nightly summary lists it under "Skipped, not proven").
+- [x] **Two strata not proven, accepted by the owner.** Houten's units with a letter (run 4 failed on 1 unit the portal does not know; run 5, a fresh draw, passed 10 of 10) and IJsselstein's units with an addition (skipped: 6 addresses with a postcode). The owner accepted both unproven.
+- [x] **Units the data API knows and the portal does not, accepted by the owner.** Three single cases: Tilburg (1 in 90), IJsselstein (1 random home, 16 December) and Houten (run 4). Kliko answers such a unit from BurgerPortaal's data API, as 21south's own apps do; the portal's address form cannot reach it.
+- [x] **Empty calendars, accepted by the owner.** 33 of 240 random homes (14%) and 82 of 200 units (41%) have no day at all. Kliko answers them "unavailable", which since #137/#138 reads "Kliko cannot read this calendar", with the issues link, and never "no pickups" (`emptyCalendar: "Unproven"`).
+- [ ] **Utrecht.** Left out, the owner's decision pending (see below).
 
 ## Gemeente Utrecht (0344): excluded, two owner decisions open
 
@@ -185,7 +185,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
 
-**Served once BurgerPortaal is unpaused.** The admission run of 17 December 2026 passed (see "Admission run" below). While BurgerPortaal is paused (`Registry.paused`), Assen is answered as paused, like every other organisation on it. An address with no pickup at all stays unavailable, never "no pickups" (see "Empty calendars").
+**Served since 17 December 2026.** The admission run of 17 December 2026 passed (see "Admission run" below). An address with no pickup at all stays unavailable, never "no pickups" (see "Empty calendars").
 
 ### Sources
 
@@ -296,7 +296,7 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
 
 ## BAT (`bat`): Tilburg 0855, and Oisterwijk 0824 from 4 January 2027
 
-**Served once BurgerPortaal is unpaused.** The one Tilburg home the oracle did not find was accepted by the owner on 17 December 2026 (see "Tilburg: one home the oracle did not find" below). While BurgerPortaal is paused (`Registry.paused`), Tilburg is answered as paused. Oisterwijk is answered as not covered, with Opzet's reason for leaving it out at Afvalstoffendienst, which names the move to BAT. An address with no pickup at all stays unavailable, never "no pickups".
+**Served since 17 December 2026.** The one Tilburg home the oracle did not find was accepted by the owner on 17 December 2026 (see "Tilburg: one home the oracle did not find" below). Before 4 January 2027 Oisterwijk's days are a gap naming Afvalstoffendienst, which Opzet still leaves it out at, with the move to BAT as its reason. An address with no pickup at all stays unavailable, never "no pickups".
 
 ### Sources
 

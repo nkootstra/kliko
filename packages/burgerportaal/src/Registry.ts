@@ -79,25 +79,6 @@ export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 export const Registry = Schema.NonEmptyArray(Entry)
 export type Registry = typeof Registry.Type
 
-/**
- * BurgerPortaal is switched off in code: while `paused` holds a pause, `collectors` yields no collector at all,
- * whether or not an API key is set, so every municipality here is answered as not covered and nothing is asked
- * of BurgerPortaal. Turning it on is a change that sets this to `null`, after the checklist in VERIFICATION.md
- * ("Before unpausing") is done.
- */
-export const Pause = Schema.Struct({
-  /** The day the owner paused it. */
-  since: PlainDate.PlainDate,
-  /** Why, in the owner's terms. */
-  reason: Schema.NonEmptyString
-})
-export interface Pause extends Schema.Schema.Type<typeof Pause> {}
-
-export const paused: Pause | null = Schema.decodeSync(Schema.NullOr(Pause))({
-  since: "2026-12-16",
-  reason: "The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now."
-})
-
 /** The day the organisation ids were checked against the live API. */
 export const CHECKED = "2026-12-15"
 
