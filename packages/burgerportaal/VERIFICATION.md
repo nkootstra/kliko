@@ -65,7 +65,7 @@ Per organisation, in its own change, with the shared PDOK sampler and paced requ
 
 ## RMN (`rmn`)
 
-**Status: proven on 16–17 December 2026 (IJsselstein's units with an addition not proven), paused** (see "Paused" above): the six members, and Houten from 1 January 2027, are in `served` but answered as not covered until BurgerPortaal is unpaused. See "Before unpausing" below.
+**Status: proven on 16–17 December 2026 except two unit strata (IJsselstein's units with an addition, Houten's units with a letter), paused** (see "Paused" above): the six members, and Houten from 1 January 2027, are in `served` but answered as not covered until BurgerPortaal is unpaused. See "Before unpausing" below.
 
 ### Municipalities
 
@@ -95,11 +95,12 @@ RMN's portal names the streams "Restafval", "GFT", "Papier & Karton", "PMD" and 
 
 Run on 16–17 December 2026 under `locks/burgerportaal`, locally with `KLIKO_LIVE=1 KLIKO_LIVE_ADMIT=1` (production stays paused), with `KLIKO_LIVE_SAMPLES=30`, the shared oracle as of #120 (`test/oracle.ts`, which reads RMN's portal at `p/rmn` without the SDK; it takes a unit refused in RMN's form from the bare number's unit list), #123's sampler and, for the last run, #136's (only addresses with a postcode; a stratum with fewer than its sample is skipped). Counts only. It replaces the 15–16 December admission, which ran under this change's own earlier oracle.
 
-Three runs:
+Four runs:
 
 1. **16 December, 30 random homes per municipality.** All seven samples were drawn and compared. IJsselstein failed 1 home (below). The run was then cut off by a timeout on the command, before any unit stratum or neighbour.
 2. **17 December, the 21 unit strata (10 units each), the 4 neighbours, and IJsselstein's 30 random homes again.** 21 passed and 5 failed: 3 strata ran short of draws (`SampleShort`, PDOK rows without a postcode, fixed by #136) and 2 Houten strata each had 1 home differ (the `RESTHB` stream, below).
 3. **17 December, the 5 strata that failed.** Baarn's two passed; IJsselstein's additions were skipped (6 addresses with a postcode); Houten's additions passed; Houten's letters had the same 1 home differ by `RESTHB`'s name alone.
+4. **17 December, Houten's units with a letter again**, with `RESTHB` compared under the portal's name. It failed: 1 of 10 units, which Kliko found, the portal did not know (`no unit list`: RMN's form refused the unit, and its bare number listed no units). The other 9 showed the portal's days (7 next year, 2 the tree day only; all 9 through the bare number's unit list). The `RESTHB` home was not drawn this time.
 
 A home counted under "same days" was compared day by day and stream by stream, from today on (for Houten, from 1 January 2027). A home with no days on either side is counted apart.
 
@@ -126,7 +127,7 @@ A home counted under "same days" was compared day by day and stream by stream, f
 | Nieuwegein (0356) | 1 / 2 / 7 / 3 | 0 / 8 / 2 / 8 | 0 / 10 / 0 / 10 |
 | Soest (0342) | 7 / 0 / 3 / 7 | 2 / 1 / 7 / 3 | 2 / 2 / 6 / 4 |
 | Zeist (0355) | 10 / 0 / 0 / 10 | 8 / 1 / 1 / 9 | 1 / 0 / 9 / 1 |
-| Houten (0321) | 6 / 4 / 0 / 9, 1 differs by `RESTHB`'s name (run 3) | 6 / 4 / 0 / 10 (run 3) | 9 / 1 / 0 / 10 |
+| Houten (0321) | **not proven**: run 3 6 / 4 / 0 / 9, 1 differs by `RESTHB`'s name; run 4 7 / 2 / 0 / 9, 1 unit the portal does not know | 6 / 4 / 0 / 10 (run 3) | 9 / 1 / 0 / 10 |
 
 - **Not found.** No sampled address was "not found" in Kliko (0 of 440: 240 random homes, 200 units), none was answered by another organisation, and none the portal knows was missed by Kliko.
 - **Next year.** No home had days this year but none in 2027 (`thisYearOnly` 0 everywhere). 27 of 30 random Houten homes already have RMN's 2027 days, and the other 3 the yearly tree day only.
@@ -134,6 +135,7 @@ A home counted under "same days" was compared day by day and stream by stream, f
 - **Neighbours.** RMN's API refused all 4 sampled homes in each of Utrecht (0344), De Bilt (0310), Amersfoort (0307) and Lopik (0331).
 - **IJsselstein's additions: skipped, not proven.** PDOK lists 472 such addresses in IJsselstein, 6 of them with a postcode. Kliko looks every address up by postcode, so the stratum cannot be sampled at 10; it is not proven.
 - **`RESTHB`: Houten's "Restafval HoogBouw".** In 1 Houten unit with a letter (runs 2 and 3) and 1 with an addition (run 2 only), BurgerPortaal dates a code `RESTHB` that no rule maps; the portal names the same 52 days of 52 "Restafval HoogBouw" (the live test's pairing, stream names and counts only). It is high-rise residual waste, and Houten's Afvalstoffenverordening 2024 has households with underground collection put their biowaste in with it (https://zoek.officielebekendmakingen.nl/gmb-2024-127288.pdf): a container or a combined stream, not a grey bin. It stays unmapped, "check with your collector", and the live test accepts it (`KNOWN_UNMAPPED`) and compares it under the portal's name (`ORACLE_LABELS`, `test/labels.ts`). The days are the same; only the name differed.
+- **Houten's units with a letter: not proven.** Run 4 failed on 1 unit Kliko found that the portal does not know (`no unit list`). Kliko answers it from BurgerPortaal's data API, which lists that unit under its number; the portal, asked for the bare number, lists no units. Whether that unit is a real home RMN collects for, and so whether Kliko's answer is right, is open.
 - **IJsselstein, 1 home unexplained.** On 16 December 1 random IJsselstein home failed twice as "the portal does not know an address Kliko found". The run kept no more than that. The oracle now says which path gave up and whether the home is a unit; IJsselstein's second 30 random homes, with that in place, had no such home. It did not recur, and why it happened is not known.
 - **Codes.** The only unmapped codes seen were `Grof Groen` (the portal's "Kerstboom", as expected) and `RESTHB` (above).
 - **No days on either side.** Kliko and the portal agree on these, and Kliko answers them "unavailable" (`emptyCalendar: "Unproven"`), never "no pickups" and never "not found": 33 of 240 random homes (14%), and 82 of 200 units (41%): 73 in the 16 strata from run 2 (160 units) and 9 in the 4 from run 3 (40 units). Run 2 as a whole had 73 of 180 (Houten's letters and additions had none; an earlier report of 76 was a miscount). All 10 units with a letter and an addition in Bunnik and in IJsselstein. The owner decides whether that share is accepted (see below).
@@ -143,6 +145,7 @@ A home counted under "same days" was compared day by day and stream by stream, f
 Every item must be done, in a reviewed change, before `Registry.paused` is cleared:
 
 - [x] **A fresh admission.** Done on 16–17 December 2026 (above). Run vitest directly (`bunx vitest run packages/burgerportaal/test/live.test.ts`), never `bun run test`: Turborepo's strict environment mode passes only the variables `turbo.json` lists, and `KLIKO_LIVE_ADMIT` is not one, so through turbo the live block stays skipped (`test/pause.ts`, `liveRuns`). A unit stratum with fewer PDOK addresses with a postcode than its sample is skipped by the live test itself (`LiveSample.tooFew`): marked skipped, never passed, its count reported (the nightly summary lists it under "Skipped, not proven"). An admission records each skipped stratum here as not proven, with that count: IJsselstein's additions (6).
+- [ ] **Houten's units with a letter.** A passing run of that stratum, or a decision on the unit Kliko finds that the portal does not know (run 4, above). IJsselstein's units with an addition stay not proven: too few addresses with a postcode to sample.
 - [ ] **Empty calendars, the owner's decision.** The share of homes and units with no days at all, which Kliko answers "unavailable": 33 of 240 random homes (14%) and 82 of 200 units (41%: 73 from run 2's strata, 9 from run 3's). The owner accepts that share, or RMN states a rule that lets them be "no pickups at the door" (`emptyCalendar: "NoKerbside"`).
 - [ ] **Utrecht.** The owner decides on Utrecht (see below): admit it with its two open points accepted, or keep it left out.
 
