@@ -186,6 +186,21 @@ const altenaPutOut: PutOut = {
 }
 
 /**
+ * Moerdijk's Nadere regels afvalstoffen (CVDR657851, version 3, in force since 18 September 2025), art. 6.1 under b and
+ * a: not before 21.00 the evening before, out by 07.00 on the day. It governs every `inzamelmiddel` (the
+ * Afvalstoffenverordening's art. 1: a bag or a (mini)container, among others), for every home, with no area exception.
+ */
+const moerdijkPutOut: PutOut = {
+  from: "EveningBefore",
+  instruction:
+    "Art. 6.1 b: \"Op bij sub a van dit artikel bedoelde percelen mogen de daarvoor aangewezen inzamelmiddelen niet " +
+    "worden aangeboden vóór 21.00 uur de avond voor de vastgestelde inzameldag\". Art. 6.1 a: \"Inzamelmiddelen " +
+    "moeten worden aangeboden op de voor het betreffende perceel vastgestelde inzameldag zoals aangegeven in de " +
+    "afvalwijzer uiterlijk om 07.00 uur.\"",
+  earliest: "21:00"
+}
+
+/**
  * BAR's members' Uitvoeringsbesluiten Afvalstoffenverordening 2026, art. 8 under a and b, for minicontainers: from
  * 20.00 the evening before in Barendrecht (gmb-2025-563299), from 22.00 in Ridderkerk (CVDR752587), out before 7.30.
  */
@@ -298,8 +313,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 the same, with plastic and metal packaging
     // and drink cartons in see-through bags (g). Tins come from the portal's name and Altena's art. 4 g. Christmas trees are "check with your collector": no rule says they are collected at the
     // door. Put-out rules: Altena's own (art. 6.1, every bin and bag). None for Breda: its 21.00 (art. 5 a) does not
-    // hold in the city centre (art. 5 d), and Kliko cannot tell a city-centre address. None for Moerdijk: no rule
-    // found (see VERIFICATION.md, "Gemeente Breda").
+    // hold in the city centre (art. 5 d), and Kliko cannot tell a city-centre address. Moerdijk's own (art. 6.1,
+    // every bin and bag) (see VERIFICATION.md, "Gemeente Breda").
     codes: {
       REST: "GREY",
       "GFT+E": "GREEN",
@@ -310,7 +325,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     putOut: {
       everywhere: {},
       byMunicipality: {
-        "1959": { REST: altenaPutOut, "GFT+E": altenaPutOut, OPK: altenaPutOut, PBD: altenaPutOut }
+        "1959": { REST: altenaPutOut, "GFT+E": altenaPutOut, OPK: altenaPutOut, PBD: altenaPutOut },
+        "1709": { REST: moerdijkPutOut, "GFT+E": moerdijkPutOut, OPK: moerdijkPutOut, PBD: moerdijkPutOut }
       }
     }
   },
