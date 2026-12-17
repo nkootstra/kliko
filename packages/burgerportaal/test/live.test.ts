@@ -28,10 +28,10 @@
  *   KLIKO_LIVE_SAMPLES=30 …                       # homes per municipality (units: a third of that per stratum)
  *   KLIKO_LIVE_REPORT=/tmp/burgerportaal.jsonl …  # counts per municipality, one JSON line each
  */
-import { assert, describe, layer } from "@effect/vitest"
+import { assert, describe, it, layer } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -43,6 +43,7 @@ import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, nightWithi
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
+import { startReminders } from "./starts.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 
@@ -389,4 +390,16 @@ describe.runIf(LIVE)("live", () => {
         assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
       }), 30_000)
   })
+})
+
+// Outside the stack: a reminder needs neither the key nor an account, so it is listed even when nothing is served.
+describe.runIf(LIVE)("live: dated starts", () => {
+  it.live("dated starts: due once the first day has passed", () =>
+    Effect.gen(function*() {
+      const reminders = startReminders(Registry.entries, yield* PlainDate.today())
+      // One line per start in the summary: its organisation, municipality and day, due from the day after it.
+      Arr.forEach(reminders, (r) => PublicationWatch.remind({ watch: r.watch, code: r.code, due: r.due }))
+      const due = Arr.map(Arr.filter(reminders, (r) => r.due), (r) => r.watch)
+      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+    }))
 })
