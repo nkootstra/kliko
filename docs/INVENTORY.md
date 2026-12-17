@@ -80,7 +80,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0160 | Hardenberg | 64,056 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0163 | Hellendoorn | 36,319 | admitted | Gemeente Hellendoorn (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0164 | Hengelo (O.) | 84,286 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
-| 0166 | Kampen | 57,178 | admitted | Gemeente Kampen (MijnAfvalwijzer); ROVA (ROVA), left out |  |  |  |  |  |  |  |  |  |  |
+| 0166 | Kampen | 57,178 | admitted | Gemeente Kampen (MijnAfvalwijzer); ROVA (ROVA), left out |  |  | not read: kampen.nl answered 403; Kliko serves it through MijnAfvalwijzer |  |  |  |  |  | 2026-12-17 (hypothesis) |  |
 | 0168 | Losser | 23,496 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0171 | Noordoostpolder | 52,728 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0173 | Oldenzaal | 31,917 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
@@ -131,7 +131,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0299 | Zevenaar | 46,029 | unsupported-platform |  |  | Reinigingsdienst De Liemers | afvalwijzer.net (login), as Montferland (H) | https://www.zevenaar.nl |  | unknown | site answers 403 to Kliko's reader | read the official page by hand | 2026-12-17 (hypothesis) | https://organisaties.overheid.nl/24966015/Gemeenschappelijke_regeling_Reinigingsdienst_De_Liemers/ |
 | 0301 | Zutphen | 49,377 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0302 | Nunspeet | 29,819 | sdk-not-admitted |  |  | Omrin (calendar V; collector H) | Omrin | https://www.nunspeet.nl/id/afvalkalender-bekijken |  | unknown | not in the Omrin registry | add to the Omrin registry as excluded, then admit with its live test | 2026-12-17 (verified) | https://www.nunspeet.nl/id/afvalkalender-bekijken |
-| 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
+| 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |
 | 0307 | Amersfoort | 164,064 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0308 | Baarn | 25,524 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
@@ -156,7 +156,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0361 | Alkmaar | 113,184 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0362 | Amstelveen | 96,054 | admitted | Gemeente Amstelveen (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0363 | Amsterdam | 951,810 | admitted | Gemeente Amsterdam (Amsterdam open data) |  |  |  |  |  |  |  |  |  |  |
-| 0373 | Bergen (NH.) | 29,691 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  |  |  |  |  |  |  |  |  |
+| 0373 | Bergen (NH.) | 29,691 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  | Opzet (Mijn Afvalzaken app); no GSD portal linked | https://www.bergen-nh.nl/aanvragen-en-regelen/afval/afvalkalender-rolcontainers |  |  |  |  | 2026-12-17 (verified) | https://www.bergen-nh.nl/aanvragen-en-regelen/afval/afvalkalender-rolcontainers |
 | 0375 | Beverwijk | 42,992 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0376 | Blaricum | 12,956 | sdk-not-admitted | GAD (Opzet), left out | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | not yet in the API (12 Dec) | 2027 not published in the API | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.gad.nl/ |
 | 0377 | Bloemendaal | 23,698 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
@@ -173,7 +173,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0402 | Hilversum | 94,420 | sdk-not-admitted | GAD (Opzet), left out | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | not yet in the API (12 Dec) | 2027 not published in the API | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.gad.nl/ |
 | 0405 | Hoorn | 76,543 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0406 | Huizen | 41,573 | sdk-not-admitted | GAD (Opzet), left out | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | not yet in the API (12 Dec) | 2027 not published in the API | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.gad.nl/ |
-| 0415 | Landsmeer | 11,688 | sdk-not-admitted | Gemeente Landsmeer (Afvalinfolijn), left out | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. | Remondis | Afvalinfolijn | https://publieksbalie.landsmeer.nl/producten/afvalkalender |  | not yet (14 Dec) | 2027 not published | the nightly check fails with "due" once it appears | 2026-12-14 (verified) | https://publieksbalie.landsmeer.nl/producten/afvalkalender |
+| 0415 | Landsmeer | 11,688 | sdk-not-admitted | Gemeente Landsmeer (Afvalinfolijn), left out | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. | Remondis | Afvalinfolijn (landsmeer.afvalinfolijn.nl, GSD), the current calendar | https://publieksbalie.landsmeer.nl/producten/afvalkalender |  | not yet (14 Dec) | 2027 not published | the nightly check fails with "due" once it appears | 2026-12-17 (verified) | https://publieksbalie.landsmeer.nl/producten/afvalkalender |
 | 0417 | Laren (NH.) | 11,571 | sdk-not-admitted | GAD (Opzet), left out | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | not yet in the API (12 Dec) | 2027 not published in the API | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.gad.nl/ |
 | 0420 | Medemblik | 46,392 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0431 | Oostzaan | 9,752 | admitted | Gemeente Oostzaan (Ximmio) |  |  |  |  |  |  |  |  |  |  |
@@ -181,14 +181,14 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0437 | Ouder-Amstel | 15,104 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0439 | Purmerend | 96,556 | admitted | Gemeente Purmerend (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0441 | Schagen | 48,868 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | Gemeente Texel | unknown (texel.nl names no app or vendor; a GSD sign-in page at texel.afvalinfolijn.nl is a lead only, not linked from texel.nl) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ | 2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app | 2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December | platform of the personal calendar unknown until 21 December | after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch "Texel on GSD's platform" turns due if it is GSD's | 2026-12-17 (hypothesis) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ |
+| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | Gemeente Texel | unknown: from 21 December the personal calendar is on texel.nl's own calendar page; texel.nl links no GSD portal (texel.afvalinfolijn.nl is a lead only) | https://www.texel.nl/afvalkalender-en-ophaalroute/ | 2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app | 2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December | platform of the personal calendar unknown until 21 December | after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch "Texel on GSD's platform" turns due if it is GSD's | 2026-12-17 (hypothesis) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ https://www.texel.nl/afvalkalender-en-ophaalroute/ |
 | 0450 | Uitgeest | 13,471 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0451 | Uithoorn | 32,494 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0453 | Velsen | 70,466 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0473 | Zandvoort | 17,248 | admitted | Spaarnelanden (Opzet); Meerlanden (Ximmio), left out |  |  |  |  |  |  |  |  |  |  |
 | 0479 | Zaanstad | 166,204 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0482 | Alblasserdam | 20,239 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0484 | Alphen aan den Rijn | 117,884 | admitted | Gemeente Alphen aan den Rijn (Opzet) |  |  |  |  |  |  |  |  |  |  |
+| 0484 | Alphen aan den Rijn | 117,884 | admitted | Gemeente Alphen aan den Rijn (Opzet) |  |  | Opzet (afvalkalender.alphenaandenrijn.nl); no GSD portal linked | https://www.alphenaandenrijn.nl/Afval/Afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.alphenaandenrijn.nl/Afval/Afvalkalender |
 | 0489 | Barendrecht | 48,999 | sdk-not-admitted |  |  | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | not visible | not admitted yet | admission (wave 6 stream 3) | 2026-12-14 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
 | 0498 | Drechterland | 20,519 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0502 | Capelle aan den IJssel | 69,873 | sdk-not-admitted | Irado (Irado), left out | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. | Irado | Irado | https://www.irado.nl/afvalkalender |  | unknown | no pickups for any sampled address | ask Irado why Capelle has no calendar | 2026-12-14 (verified) | https://www.irado.nl/afvalkalender |
@@ -246,16 +246,16 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0755 | Boekel | 11,893 | admitted | Gemeente Boekel (DeAfvalApp) |  |  |  |  |  |  |  |  |  |  |
 | 0757 | Boxtel | 34,431 | sdk-not-admitted |  |  | Van Kaathoven | MijnAfvalwijzer | https://www.boxtel.nl/afval/afvalwijzer |  | not yet (0 of 3 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-14 (verified) | https://www.boxtel.nl/afval/afvalwijzer |
 | 0758 | Breda | 191,094 | sdk-not-admitted |  |  | Afvalservice Breda | BurgerPortaal | https://www.breda.nl/mijn-afvalkalender |  | not visible | not admitted yet | admission after BAR (wave 6 stream 3) | 2026-12-14 (verified) | https://www.breda.nl/mijn-afvalkalender |
-| 0762 | Deurne | 33,633 | admitted | Blink (Ximmio) |  |  |  |  |  |  |  |  |  |  |
+| 0762 | Deurne | 33,633 | admitted | Blink (Ximmio) |  |  | Ximmio (Blink's calendar module); no GSD portal linked | https://www.deurne.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.deurne.nl/afvalkalender |
 | 0765 | Pekela | 12,561 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
 | 0766 | Dongen | 27,614 | admitted | Gemeente Dongen (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
-| 0770 | Eersel | 20,654 | admitted | Gemeente Eersel (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
+| 0770 | Eersel | 20,654 | admitted | Gemeente Eersel (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.eersel.nl/afvalwijzer-afval-plastic-metaal-blik-en-drinkkartons-samen-pmd |  |  |  |  | 2026-12-17 (verified) | https://www.eersel.nl/afvalwijzer-afval-plastic-metaal-blik-en-drinkkartons-samen-pmd |
 | 0772 | Eindhoven | 250,827 | admitted | Cure (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
-| 0777 | Etten-Leur | 46,316 | admitted | Afval3xBeter (Opzet) |  |  |  |  |  |  |  |  |  |  |
+| 0777 | Etten-Leur | 46,316 | admitted | Afval3xBeter (Opzet) |  |  | Opzet (Afval3xBeter app and site); no GSD portal linked | https://www.etten-leur.nl/product/afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.etten-leur.nl/product/afval/ |
 | 0779 | Geertruidenberg | 21,959 | admitted | Gemeente Geertruidenberg (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0784 | Gilze en Rijen | 28,158 | admitted | Gemeente Gilze en Rijen (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0785 | Goirle | 25,118 | sdk-not-admitted |  |  | BAT | BurgerPortaal | https://www.goirle.nl/afval-ophalen |  | not visible | not in the BAT entry | survey with the BAT entry | 2026-12-14 (verified) | https://www.goirle.nl/afval-ophalen |
-| 0794 | Helmond | 96,964 | admitted | Blink (DeAfvalApp); Blink (Ximmio), left out |  |  |  |  |  |  |  |  |  |  |
+| 0794 | Helmond | 96,964 | admitted | Blink (DeAfvalApp); Blink (Ximmio), left out |  |  | DeAfvalApp (Blink); no GSD portal linked | https://www.helmond.nl/afval |  |  |  |  | 2026-12-17 (verified) | https://www.helmond.nl/afval |
 | 0796 | 's-Hertogenbosch | 163,002 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0797 | Heusden | 46,734 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0798 | Hilvarenbeek | 16,326 | admitted | Gemeente Hilvarenbeek (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
@@ -283,9 +283,9 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0882 | Landgraaf | 36,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0888 | Beek (L.) | 16,089 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0889 | Beesel | 13,540 | sdk-not-admitted |  |  | RD Maasland | MijnAfvalwijzer | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |  | not checked | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-14 (verified) | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |
-| 0893 | Bergen (L.) | 13,047 | admitted | Gemeente Bergen (L) (Afvalinfolijn) |  |  |  |  |  |  |  |  |  |  |
+| 0893 | Bergen (L.) | 13,047 | admitted | Gemeente Bergen (L) (Afvalinfolijn) |  |  | Afvalinfolijn (bergen.afvalinfolijn.nl, GSD), the current calendar | https://www.bergen.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergen.nl/afvalkalender |
 | 0899 | Brunssum | 27,546 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
-| 0907 | Gennep | 18,010 | future-dated | Dar (Opzet), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
+| 0907 | Gennep | 18,010 | future-dated | Dar (Opzet), from 2027-01-01 |  | Remondis -> Dar (2027-01-01) | Afvalinfolijn (gennep.afvalinfolijn.nl, GSD) for Remondis's 2026 calendar; Dar's Opzet calendar from 2027 | https://www.gennep.nl/afvalkalender | 2027-01-01: Dar collects every stream (gennep.nl, dar.nl) |  |  |  | 2026-12-17 (verified) | https://www.gennep.nl/afvalkalender https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling https://www.dar.nl/nieuws/hi-gennep-wij-zijn-dar/ |
 | 0917 | Heerlen | 87,706 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0928 | Kerkrade | 45,521 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0935 | Maastricht | 126,675 | admitted | Gemeente Maastricht (Rd4) |  |  |  |  |  |  |  |  |  |  |
@@ -328,7 +328,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1700 | Twenterand | 34,241 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1701 | Westerveld | 20,144 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1705 | Lingewaard | 48,131 | admitted | Gemeente Lingewaard (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1706 | Cranendonck | 21,475 | admitted | Gemeente Cranendonck (Opzet) |  |  |  |  |  |  |  |  |  |  |
+| 1706 | Cranendonck | 21,475 | admitted | Gemeente Cranendonck (Opzet) |  |  | Opzet (afvalkalender.cranendonck.nl) for the calendar; Afvalinfolijn (cranendonck.afvalinfolijn.nl, GSD) only for requests and reports to Remondis | https://www.cranendonck.nl/afval |  |  |  |  | 2026-12-17 (verified) | https://www.cranendonck.nl/afval |
 | 1708 | Steenwijkerland | 46,050 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1709 | Moerdijk | 38,672 | sdk-not-admitted |  |  | Afvalservice Breda | BurgerPortaal | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |  | not visible | not admitted yet | with Breda | 2026-12-14 (verified) | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |
 | 1711 | Echt-Susteren | 32,506 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
@@ -336,11 +336,11 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1719 | Drimmelen | 28,646 | unsupported-platform |  |  | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | not visible | PERMISSION_REQUIRED: app-only API (wave 1; draft PR #59) | wait for 2027 and permission | 2026-12-17 (verified) | https://drimmelen.nl/afval/afvalkalender |
 | 1721 | Bernheze | 33,375 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1723 | Alphen-Chaam | 10,547 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.alphen-chaam.nl/ophaaldagenafval |  | not checked | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-14 (verified) | https://www.alphen-chaam.nl/ophaaldagenafval |
-| 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
+| 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.bergeijk.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergeijk.nl/afvalkalender |
 | 1728 | Bladel | 21,184 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.bladel.nl/afvalwijzer |  | not yet (0 of 4 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-14 (verified) | https://www.bladel.nl/afvalwijzer |
 | 1729 | Gulpen-Wittem | 13,880 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 1730 | Tynaarlo | 35,142 | sdk-not-admitted |  |  | Remondis | MijnAfvalwijzer | https://www.tynaarlo.nl/afval/afvalinzameling |  | not yet (0 of 4 homes on 14 Dec) | not in the MijnAfvalwijzer registry; next year not seen yet | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.tynaarlo.nl/afval/afvalinzameling |
-| 1731 | Midden-Drenthe | 34,581 | admitted | Gemeente Midden-Drenthe (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
+| 1731 | Midden-Drenthe | 34,581 | admitted | Gemeente Midden-Drenthe (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.middendrenthe.nl/afval/ophaaldagen-afval |  |  |  |  | 2026-12-17 (verified) | https://www.middendrenthe.nl/afval/ophaaldagen-afval |
 | 1734 | Overbetuwe | 49,268 | admitted | Dar (Opzet); PreZero (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 1735 | Hof van Twente | 35,772 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 1740 | Neder-Betuwe | 25,913 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
@@ -349,7 +349,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1773 | Olst-Wijhe | 19,087 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1774 | Dinkelland | 26,999 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1783 | Westland | 120,906 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1842 | Midden-Delfland | 19,745 | admitted | Avalex (Ximmio) |  |  |  |  |  |  |  |  |  |  |
+| 1842 | Midden-Delfland | 19,745 | admitted | Avalex (Ximmio) |  |  | Avalex's calendar (Ximmio); no GSD portal linked | https://www.middendelfland.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.middendelfland.nl/afvalkalender |
 | 1859 | Berkelland | 44,023 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 1876 | Bronckhorst | 36,052 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 1883 | Sittard-Geleen | 92,111 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
