@@ -1,9 +1,10 @@
 /**
- * Gemeente Groningen's code table as a person sees it for a home: no code is
- * mapped until a source names it, so the two codes seen so far (`KCA`,
- * `KERSTBOMEN`) are "check with your collector" with no put-out time, and an
- * address with no pickup at all is unavailable until the live test proves
- * what it means.
+ * Gemeente Groningen's code table as a person sees it for a home: its
+ * residual-and-plastic bin under the collector's own name, GFT and paper as
+ * its regulation names them, all three put out from 21.00 the evening before; `KCA` and `KERSTBOMEN`, which no source says are collected
+ * at the door, as "check with your collector" with no put-out time; and an
+ * address with no pickup at all unavailable until the live test proves what
+ * it means.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Municipality, PickupType, PlainDate } from "@kliko/core"
@@ -34,6 +35,7 @@ const on = (date: string) => (fraction: string): Testing.FakePickup => ({ date, 
 const fake: Testing.FakeBurgerportaal = {
   [GRONINGEN]: [
     home(1, Arr.map(["KCA", "KERSTBOMEN"], on("2027-01-12"))),
+    home(3, Arr.map(["RESTAFVAL", "GFT", "PAPIER", "KCA"], on("2027-01-13"))),
     home(2, [])
   ]
 }
@@ -43,6 +45,32 @@ const year = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.Plain
 const collector = (e: Registry.Entry = entry()) => Effect.map(Effect.service(Burgerportaal), (api) => toCollector(e, api))
 
 describe("Gemeente Groningen", () => {
+  it("serves Groningen alone, from its admission run, with no empty calendar called 'no pickups'", () => {
+    const found = Registry.entries.find((e) => e.id === "gemeente-groningen")
+    assert.deepStrictEqual(found?.served, [Municipality.make("0014", "Groningen")])
+    assert.deepStrictEqual(found?.starts, [])
+    assert.strictEqual(found?.emptyCalendar, "Unproven")
+  })
+
+  it.effect("shows its residual-and-plastic bin under Groningen's own name, GFT and paper as bins, put out from 21.00 the evening before", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector()).schedules({ addressId: id("0051AA:3::"), ...year })
+      const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
+      assert.deepStrictEqual(Arr.sort(Arr.map(known, (s) => PickupType.key(s.type)), Order.String), ["GREEN", "PAPER", "Restafval & Plastic"])
+      // Never plain residual waste, and never residual waste with all packaging: Groningen names plastic only.
+      const rest = Arr.findFirst(known, (s) => PickupType.key(s.type) === "Restafval & Plastic")
+      assert.isTrue(rest._tag === "Some" && PickupType.PickupType.guards.OtherKerbside(rest.value.type))
+      for (const s of known) {
+        assert.isTrue(PickupType.isKerbside(s.type))
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          instruction:
+            "De inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag voor 07.00 uur (dit geldt niet voor huisvuilzakken die in ondergrondse containers worden gedeponeerd) en mogen vanaf 21.00 uur voorafgaande aan de inzameldag aan de weg worden gezet.",
+          earliest: "21:00"
+        })
+      }
+    }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
+
   it.effect("shows the chemical-waste and Christmas-tree days as 'check with your collector', never a bin to put out", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0051AA:1::"), ...year })

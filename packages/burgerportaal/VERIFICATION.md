@@ -233,11 +233,11 @@ In this run, 23 of 60 homes had no days in Kliko and none on the portal either. 
 
 ## Gemeente Groningen (`gemeente-groningen`): Groningen 0014
 
-**Parked, not admitted: the owner decided on 16 December 2026 not to go ahead with BurgerPortaal for now.** No admission run was made. In a survey of 8 random homes, the codes dated were `KCA` (6 homes), `KERSTBOMEN` (6), `PAPIER` (4), `GFT` (2) and `RESTAFVAL` (1). 2 of the 8 homes were empty. The oracle did not then find Groningen's calendar group, "Containerlocaties, afvalkalender, afvalwijzer" (fixed in #120), so no home was compared. The portal also lists a group "Gft op afroep, grote elektrische apparaten, grof snoeiafval, grofvuil".
+**Draft: the admission run is pending.** While BurgerPortaal is paused (`Registry.paused`), Groningen would be answered as paused, like every other organisation on it.
 
 ### Sources
 
-- **gemeente.groningen.nl refused Kliko.** It answered 403 to Kliko's automated fetches, so it is not a source. Kliko did not work around the refusal: no browser, no other user agent.
+- **gemeente.groningen.nl refused Kliko.** It answered 403 to automated reads. On 15 December 2026 it was then read once through a browser, and that was stopped. Nothing read that way is used here or anywhere in Kliko. The sources below are CVDR and the portal only.
 - **Groningen's Uitvoeringsbesluit Afvalstoffenverordening 2025** (CVDR731221 on lokaleregelgeving.overheid.nl):
   - art. 6.2: the collection means:
     - residual waste and GFT: a household's own bin at a ground-level home, otherwise a shared container;
@@ -250,13 +250,24 @@ In this run, 23 of 60 homes had no days in Kliko and none on the portal either. 
 
 ### Code table
 
-| Code | Shown as | Source |
-| --- | --- | --- |
-| `KCA` | "check with your collector" | art. 6.4 says it is handed in at listed addresses, not collected at the door; how and when is not stated |
-| `KERSTBOMEN` | "check with your collector" | art. 5 says only that Christmas trees are not GFT |
-| any other code | "check with your collector" until art. 6.2 names its stream | |
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `RESTAFVAL` | Restafval & Plastic | under the portal's own name, "Restafval & Plastic", collected at the door | art. 6.2 a (residual waste), and the portal's name (plastic) |
+| `GFT` | Groente-, fruit- en tuinafval | GFT (`GREEN`) | art. 6.2 b |
+| `PAPIER` | Papier en karton | paper and cardboard (`PAPER`) | art. 6.2 c |
+| `KCA` | Klein chemisch afval | "check with your collector" | art. 6.4 says it is handed in at listed addresses; nothing says a truck comes |
+| `KERSTBOMEN` | Kerstbomen | "check with your collector" | art. 5 says only that Christmas trees are not GFT; the name alone does not say they are collected at the door |
+| any other code | | "check with your collector" | |
 
-Every dated code seen in the run: TBD (counts per code). A code that clearly names art. 6.2's residual waste, GFT or paper would be mapped to `GREY`, `GREEN` or `PAPER`, and put out from 21.00 the evening before (`EveningBefore`, earliest `21:00`, quoting art. 9.2).
+**Why `RESTAFVAL` is shown under Groningen's own name (team-lead's decision, 17 December 2026).** The portal calls the stream "Restafval & Plastic": one bin for residual waste and plastic. Two other mappings were rejected:
+- `GREY` (residual waste) would drop the plastic that the collector itself states.
+- `GREY_PACKAGES` (residual waste and packaging together) would claim all packaging, so a resident could put cans or drink cartons in on Kliko's word.
+
+So Kliko shows exactly what Groningen says and nothing more. `test/groningen.test.ts` pins this: mapping the code to `GREY` or `GREY_PACKAGES` fails the test, and so does dropping its put-out rule.
+
+**Put-out time** for `RESTAFVAL`, `GFT` and `PAPIER`: from 21.00 the evening before (`EveningBefore`, earliest `21:00`), quoting art. 9.2. The rule also sets a deadline of 07.00 on the day; that lives only in the quoted text.
+
+**The portal's names** come from a survey of 8 random homes on 17 December 2026, under #120's oracle. Each dated code paired one-to-one with a portal name on its days. 5 homes had days and 3 were empty on both. Codes per home: `KCA` 5, `KERSTBOMEN` 5, `PAPIER` 5, `GFT` 3, `RESTAFVAL` 3. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. An earlier survey of 8 homes on 16 December could not compare any home, because the oracle then missed Groningen's calendar group ("Containerlocaties, afvalkalender, afvalwijzer"); #120 fixed that.
 
 ### Admission run
 
