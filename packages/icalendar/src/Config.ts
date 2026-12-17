@@ -3,7 +3,8 @@
  * is fixed in the registry (see `Registry.ts`); only the user agent and the
  * timeout can change.
  */
-import * as Config from "effect/Config"
+import { Upstream } from "@kliko/core"
+import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -36,14 +37,14 @@ export const layer = (options: Partial<Options> = {}): Layer.Layer<ICalendarConf
 /**
  * Reads `ICALENDAR_USER_AGENT` and `ICALENDAR_REQUEST_TIMEOUT` from the current
  * `ConfigProvider`, each falling back to its default. A value that is set but
- * malformed fails the layer with a `ConfigError`. No credential is needed: the
+ * malformed, or a timeout outside 1 to 60 seconds (`Upstream.RequestTimeout`),
+ * fails the layer with a `ConfigError`. No credential is needed: the
  * municipality's own calendar page asks only for a postcode and house number.
  */
 export const layerConfig: Layer.Layer<ICalendarConfig, Config.ConfigError> = Layer.effect(
   ICalendarConfig,
   Effect.gen(function*() {
-    const userAgent = yield* Config.NonEmptyString("ICALENDAR_USER_AGENT").pipe(Config.withDefault(DEFAULT_USER_AGENT))
-    const requestTimeout = yield* Config.Duration("ICALENDAR_REQUEST_TIMEOUT").pipe(Config.withDefault(DEFAULT_REQUEST_TIMEOUT))
+    const { userAgent, requestTimeout } = yield* Upstream.clientConfig("ICALENDAR", defaults)
     return ICalendarConfig.of({ userAgent, requestTimeout })
   })
 )
