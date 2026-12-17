@@ -172,6 +172,31 @@ const assenPutOut: PutOut = {
   earliest: "20:00"
 }
 
+/**
+ * Altena's Uitvoeringsbesluit Afvalstoffenverordening 2026 (CVDR763103), art. 6.1 under a and b: from 20.00 the evening
+ * before, out before 07.30 on the day. It governs every `inzamelmiddel` (art. 1 b: a minicontainer or a PBD bag).
+ */
+const altenaPutOut: PutOut = {
+  from: "EveningBefore",
+  instruction:
+    "Art. 6.1 b: \"inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur op " +
+    "de juiste wijze worden aangeboden\". Art. 6.1 a: \"inzamelmiddelen moeten worden aangeboden op de voor het " +
+    "betreffende perceel vastgestelde inzameldag zoals aangegeven in de afvalkalender/afval-app vóór 7.30 uur.\"",
+  earliest: "20:00"
+}
+
+/**
+ * BAR's members' Uitvoeringsbesluiten Afvalstoffenverordening 2026, art. 8 under a and b, for minicontainers: from
+ * 20.00 the evening before in Barendrecht (gmb-2025-563299), from 22.00 in Ridderkerk (CVDR752587), out before 7.30.
+ */
+const barPutOut = (hour: "20.00" | "22.00"): PutOut => ({
+  from: "EveningBefore",
+  instruction: `Art. 8 b: "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf ${hour} ` +
+    "uur op de juiste wijze worden aangeboden\". Art. 8 a: \"minicontainers moeten op de vastgestelde inzameldag voor " +
+    "7.30 uur worden aangeboden\".",
+  earliest: hour.replace(".", ":")
+})
+
 /** Groningen's Uitvoeringsbesluit 2025 (CVDR731221), art. 9.2: from 21.00 the evening before, out before 07.00 on the day. */
 const groningenPutOut: PutOut = {
   from: "EveningBefore",
@@ -201,13 +226,20 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // CVDR752587) assign it in art. 6: GFT and paper each in their own minicontainer; residual waste in a
     // minicontainer that takes PMD too, since art. 5 sorts PMD out of residual waste afterwards ("PMD + restafval").
     // The mobile drop-off station is "check with your collector": no rule of the three says where or when it stands.
-    // No put-out rule: Barendrecht and Albrandswaard allow bins out from 20.00 the evening before, Ridderkerk from
-    // 22.00, and one rule per code cannot say both (see VERIFICATION.md, "BAR-Afvalbeheer").
+    // Each served member's own put-out rule (art. 8, for its three minicontainers): Barendrecht from 20.00 the
+    // evening before, Ridderkerk from 22.00 (see VERIFICATION.md, "BAR-Afvalbeheer"). Never on the drop-off station.
     codes: {
       GFT: "GREEN",
       OPK: "PAPER",
       PMDREST: "GREY_PACKAGES",
       MAAS: { unverified: "Mobiel afvalaanbiedstation" }
+    },
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "0489": { GFT: barPutOut("20.00"), OPK: barPutOut("20.00"), PMDREST: barPutOut("20.00") },
+        "0597": { GFT: barPutOut("22.00"), OPK: barPutOut("22.00"), PMDREST: barPutOut("22.00") }
+      }
     }
   },
   {
@@ -265,14 +297,21 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // assign it in art. 2: residual waste (a), GFT (b), paper and cardboard (c), plastic packaging and drink cartons
     // together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 the same, with plastic and metal packaging
     // and drink cartons in see-through bags (g). Tins come from the portal's name and Altena's art. 4 g. Christmas trees are "check with your collector": no rule says they are collected at the
-    // door. No put-out rule: Breda allows bins out from 21.00 the evening before, Altena from 20.00 (see
-    // VERIFICATION.md, "Gemeente Breda").
+    // door. Put-out rules: Altena's own (art. 6.1, every bin and bag). None for Breda: its 21.00 (art. 5 a) does not
+    // hold in the city centre (art. 5 d), and Kliko cannot tell a city-centre address. None for Moerdijk: no rule
+    // found (see VERIFICATION.md, "Gemeente Breda").
     codes: {
       REST: "GREY",
       "GFT+E": "GREEN",
       OPK: "PAPER",
       PBD: "PACKAGES",
       KERSTBOMEN: { unverified: "Kerstbomen" }
+    },
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "1959": { REST: altenaPutOut, "GFT+E": altenaPutOut, OPK: altenaPutOut, PBD: altenaPutOut }
+      }
     }
   },
   {
