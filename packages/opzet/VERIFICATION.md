@@ -180,7 +180,7 @@ The nightly check of 17 December (run 49966442542, issue #130) failed Beverwijk 
 | Municipality | CBS | Deployment | Why |
 | --- | --- | --- | --- |
 | Texel | 0448 | hvc | No address has a calendar. |
-| Ridderkerk | 0597 | hvc | No address has a calendar at HVC. BAR Afvalbeheer collects there, not HVC (the municipality's afval page, https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/, read 14 December 2026, links https://www.bar-afvalbeheer.nl/afvalkalender); Kliko does not read BAR Afvalbeheer's calendar. BAR Afvalbeheer's site answered Kliko's user agent with 403, so its calendar platform was not checked. |
+| Ridderkerk | 0597 | hvc | No address has a calendar at HVC. BAR Afvalbeheer collects there, not HVC (the municipality's afval page, https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/, read 14 December 2026, links https://www.bar-afvalbeheer.nl/afvalkalender). BAR Afvalbeheer's site answered Kliko's user agent with 403. Since 17 December 2026 Kliko serves Ridderkerk through BAR-Afvalbeheer's BurgerPortaal calendar (see `packages/burgerportaal/VERIFICATION.md`, "BAR-Afvalbeheer"); it stays left out here. |
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
 | Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (seen 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |

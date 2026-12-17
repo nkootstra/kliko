@@ -68,7 +68,7 @@ describe("toSchedules", () => {
     Effect.sync(() => {
       const entry = testEntry({ codes: { GFT: "GREEN", PAPIER: "PAPER", KERST: "TREE", KCA: "SKIP" } })
       const entries = Arr.map(list, (e) => ({ date: day(e.offset), fraction: e.fraction }))
-      const schedules = toSchedules(entry, entries)
+      const schedules = toSchedules(entry, "0000", entries)
       const got = Arr.flatMap(schedules, (s) => Arr.map(s.dates, (d) => `${d} ${PickupType.key(s.type)}`))
       const want = Arr.dedupe(Arr.flatMap(entries, (e) =>
         Option.match(BurgerportaalPickupType.fromCode(entry.codes, e.fraction), {
@@ -78,4 +78,22 @@ describe("toSchedules", () => {
       assert.deepStrictEqual(Arr.sort(got, byString), Arr.sort(want, byString))
       for (const s of schedules) assert.deepStrictEqual(s.dates, Arr.sort(Arr.dedupe(s.dates), PlainDate.Order))
     }))
+
+  const own = { from: "EveningBefore", instruction: "De eigen regel van de gemeente.", earliest: "20:00" } as const
+  const shared = { from: "SameDay", instruction: "De regel van de hele organisatie." } as const
+  const member = Schema.Literals(["0001", "0002", "0003"])
+  it.effect.prop(
+    "a municipality's own put-out rule wins, the organisation's applies only as `everywhere`, another member's never",
+    { code: member, withShared: Schema.Boolean },
+    ({ code, withShared }) =>
+      Effect.sync(() => {
+        const entry = testEntry({
+          codes: { GFT: "GREEN" },
+          putOut: { everywhere: withShared ? { GFT: shared } : {}, byMunicipality: { "0001": { GFT: own } } }
+        })
+        const [schedule] = toSchedules(entry, code, [{ date: day(1), fraction: "GFT" }])
+        const want = code === "0001" ? own : withShared ? shared : undefined
+        assert.deepStrictEqual(schedule?.putOut, want)
+      })
+  )
 })

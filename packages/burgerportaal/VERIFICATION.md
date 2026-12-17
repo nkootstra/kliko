@@ -47,10 +47,10 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 
 | Organisation (registry id) | Municipalities (CBS) | `0000ZZ 1` | One random home: municipality | Pickups listed (of which 2027) | Codes seen |
 | --- | --- | --- | --- | --- | --- |
-| BAR-Afvalbeheer (`bar-afvalbeheer`) | Barendrecht 0489, Albrandswaard 0613, Ridderkerk 0597 | `[]` | 0489 = PDOK's | 80 (77) | `MAAS` |
+| BAR-Afvalbeheer (`bar-afvalbeheer`) | Barendrecht 0489, Ridderkerk 0597; Albrandswaard 0613 left out | `[]` | 0489 = PDOK's | 80 (77) | `MAAS` |
 | Gemeente Assen (`gemeente-assen`) | Assen 0106 | `[]` | 0106 | 56 (51) | `PAPIER`, `PMD` |
 | BAT (`bat`) | Tilburg 0855; Oisterwijk 0824 from 4 January 2027 | `[]` | 0855; 0824 | Tilburg: 56 (53); a Tilburg flat: 1 (1); Oisterwijk: 78 (78, January to December 2027 only) | `REST-GFTe`, `PAPIER-PMD`, `KERSTBO`; Oisterwijk `REST-O`, `GFT-O`, `PAPIER-O`, `PMD-O` |
-| Gemeente Breda (`gemeente-breda`) | Breda 0758 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
+| Gemeente Breda (`gemeente-breda`) | Breda 0758, Altena 1959, Moerdijk 1709 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
 | Gemeente Groningen (`gemeente-groningen`) | Groningen 0014 | `[]` | 0014 | a flat: 12 (12) | `KCA`, `KERSTBOMEN` |
 | RMN (`rmn`) | Baarn 0308, Bunnik 0312, IJsselstein 0353, Nieuwegein 0356, Soest 0342, Zeist 0355 | `[]` | 0356 | a home: 69 (66); a flat: none (204) | `REST`, `GFT`, `PAPIER`, `Grof Groen` |
 | Gemeente Utrecht (`gemeente-utrecht`) | Utrecht 0344 | `[]` | 0344 | 55 (52) | `GFT`, `KERST` |
@@ -58,7 +58,22 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 - **What the answers look like.** The address lookup lists every unit under a number (1 to 22 rows in the sample), the letter or addition in one field: `""`, a letter (`A`), or a number (`1`, `12`). The calendars listed 475 pickups. The 272 whose time was printed were all at `T00:00:00.000Z`, and all 420 whose date was compared with their `year`, `month` and `day` agreed. Each calendar ran to December 2027 (Oisterwijk's from January 2027). The first listed day is today or later: in 6 more Utrecht homes the first day was today in 1 and later in 5, and in 26 homes compared with 21south's own portal the API listed none of the 7 earlier December days the portal still shows.
 - **Flats.** A flat with shared containers had only seasonal entries (a Christmas-tree day, a chemical-waste drop-off) or none at all (204). Groningen's `KCA` is a drop-off point at a shopping centre at set times, not a pickup at the door.
 - RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
-- **Left out at other platforms.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Ridderkerk moves here with its organisation's admission. Oisterwijk stays left out at Opzet, with that reason, and BAT answers for it from 4 January 2027 (see "BAT").
+- **Left out at other platforms.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Since 17 December 2026 BAR-Afvalbeheer answers for Ridderkerk here (see "BAR-Afvalbeheer"). Oisterwijk stays left out at Opzet, with that reason, and BAT answers for it from 4 January 2027 (see "BAT").
+
+
+## How the data API writes a unit
+
+The address lookup gives a unit's letter and addition in one field. Kliko compares it with the letter and addition asked for, joined, with case, spaces and hyphens ignored. Two different units can read the same that way: a letter with an addition, and an addition alone made of the same characters. In Albrandswaard's admission run, 4 units the portal shows were "not found" for that reason (see "BAR-Afvalbeheer").
+
+**The evidence (17 December 2026).** An opt-in pass of the live test (`KLIKO_LIVE_SHAPES=1`; seed 941629687; one lookup every 3 seconds) took 5 random numbers per municipality from each of the three unit groups. For every unit PDOK lists under those numbers it counted the data API's rows written exactly one way: a letter and an addition parted by one space, anything else as it is. Shapes are notation, never values: `L` is any letter, `D` any digit, so the two forms are `L DD` and `LDD`. Counts only:
+- 255 numbers and 11,833 units, at BAR-Afvalbeheer, Gemeente Assen, BAT, Gemeente Groningen, RMN (with Houten) and Gemeente Utrecht.
+- 11,831 units were written that way in exactly one row: 5,249 with a letter and an addition, 5,772 with an addition alone, 630 with a letter alone, 180 bare numbers.
+- No unit matched only once spaces and hyphens were removed.
+- The other 2, both at RMN: 1 unit with an addition that the data API does not list, and 1 bare number listed in two rows. Neither is another way of writing a unit; both stay "not found".
+- Breda's organisation was not in this pass.
+- The first attempt asked about 30 numbers in 35 seconds and the data API answered 429 (too many requests). It was stopped and rerun at one lookup every 3 seconds, with no 429. Since then the whole live test pauses 3 seconds after every address, neighbour and diagnostic lookup (`PACE` in `test/live.test.ts`).
+
+**The rule (team-lead's decision, 17 December 2026: stricter matching inside the owner's exact-unit condition).** One row that matches the unit is the unit, as before. Of several, only the one written exactly as above (case and surrounding spaces aside) is the unit; none or several of those is "not found", never the first, the last or the bare number. `test/client.test.ts` gives a letter with an addition and an addition alone that read the same each its own row and calendar, and keeps two rows written the same way "not found"; breaking the preference, or taking the first of several, fails them.
 
 ## Admission
 
@@ -307,7 +322,7 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
   - under f: a two-compartment bin for paper and PMD;
   - under d: on request, an extra container for garden waste.
   Each two-compartment bin is emptied as one.
-- **Put-out time.** Tilburg's Uitvoeringsbesluit 2026, art. 8, quoted for both bins: "inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden" (b), and by "uiterlijk 07.30 uur" on the day (a). Kliko found no rule for BAT in Oisterwijk, so none is shown there.
+- **Put-out time.** Tilburg's Uitvoeringsbesluit 2026, art. 8, quoted for both bins: "inzamelmiddelen mogen de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden" (b), and by "uiterlijk 07.30 uur" on the day (a). The rule is recorded for Tilburg (0855) only. Kliko found no rule for BAT in Oisterwijk, so none is shown there, even for a home BurgerPortaal lists under Tilburg's codes (`test/bat.test.ts`).
 
 ### Dated start: Oisterwijk
 
@@ -373,3 +388,139 @@ It is not proven to be a fault in the oracle rather than in Kliko or BurgerPorta
 ### For the owner: flats with only Christmas-tree days
 
 In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, had only "Kerstbomen" days on the portal and in Kliko. These are flats whose residual waste, GFT, paper and PMD go to shared containers (Tilburg's Uitvoeringsbesluit 2026, art. 4 a, c and f). Kliko answers them with those days alone, shown as "check with your collector", and no note says the other streams go to shared containers. That is faithful to the portal. A note like Rotterdam's `partial_calendar` would say more, and is left to the owner.
+
+## Gemeente Breda (`gemeente-breda`): Breda 0758, Altena 1959, Moerdijk 1709
+
+**Served since 17 December 2026.** The admission run of 17 December 2026 passed, and the owner accepted its share of empty calendars (see "Empty calendars" below). An address with no pickup at all stays unavailable, never "no pickups".
+
+### Sources
+
+- **Who collects.** Breda's organisation lists homes in three municipalities. In a survey of 3 random homes per municipality on 17 December 2026, every Breda, Altena and Moerdijk home resolved at `gemeente-breda` with its own municipality's CBS code. Altena's Uitvoeringsbesluit 2026 (CVDR763103) names the Gemeente Breda as its collection service. Moerdijk's own afvalkalender page (moerdijk.nl/direct-regelen/afval/afvalkalender, read 17 December 2026) sends residents to the Afvalservice app and "het portaal van Afvalservice Breda".
+- **The bins.**
+  - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging and drink cartons together (g, "plastic verpakkingsafval en drankenkartons"). It does not name tins; they come from the portal's name ("Plastic verpakkingen, blik en drinkpakken") and Altena's art. 4 g.
+  - Altena's Uitvoeringsbesluit 2026, art. 4: a grey bin for residual waste (a), a green bin for GFT (b), a blue-lid bin for paper (e), and see-through bags for plastic and metal packaging and drink cartons (g).
+  - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
+- **Put-out time.** Recorded per municipality, read 17 December 2026:
+  - **Altena:** Uitvoeringsbesluit Afvalstoffenverordening gemeente Altena 2026 (CVDR763103), in force since 1 January 2026, art. 6.1, quoted:
+    - (b): "inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden";
+    - (a): "… vóór 7.30 uur".
+    It covers every `inzamelmiddel`, a minicontainer or a PBD bag (art. 1 b), so it applies to `REST`, `GFT+E`, `OPK` and `PBD`. It is recorded as `EveningBefore`, earliest `20:00`, and never applies to the trees.
+  - **Breda: none.** Its Nadere regels afvalstoffen Breda 2016 (CVDR398257, version 4, in force since 1 January 2023) allow bins out "vanaf 21.00 uur op de avond voor de inzameldag" (art. 5 a). But art. 5 d says: "Voor het BAB-gebied geldt dat de inzameltijden worden vermeld op het inzamelschema van de inzameldienst". The BAB-gebied is the city centre, on the map in Bijlage I. Kliko cannot tell a city-centre address from another, and even `EveningBefore` would be a claim about those homes, so no rule is shown in Breda.
+  - **Moerdijk: none.** Kliko found no rule.
+
+### Code table
+
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `REST` | Restafval | residual waste (`GREY`) | Breda art. 2 a; Altena art. 4 a (grey bin) |
+| `GFT+E` | Groente, fruit, tuinafval en etensresten | GFT (`GREEN`) | Breda art. 2 b; Altena art. 4 b (green bin) |
+| `OPK` | Papier en karton | paper and cardboard (`PAPER`) | Breda art. 2 c; Altena art. 4 e (blue-lid bin) |
+| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g (plastic packaging and drink cartons); Altena art. 4 g (plastic and metal packaging and drink cartons, see-through bags); tins from the portal's name |
+| `KERSTBOMEN` | Kerstbomen | "check with your collector", under the portal's name "Kerstbomen" | the portal's name only: no rule says the trees are collected at the door |
+| any other code | | "check with your collector" | no source names it |
+
+The portal's names come from the survey of 17 December 2026, which paired each dated code with one portal name. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. Dated codes seen in the admission run: the five above. None was unmapped.
+
+### The oracle at Breda's portal
+
+Breda's portal differs from the others in two ways, and the oracle handles both by reading every candidate and requiring that they agree, never by picking one (team-lead's decision, 17 December 2026):
+- Breda's and Moerdijk's groups list **two calendar templates with the same name** ("Afvalkalender", and "Gemeente Moerdijk Afvalkalender"). The oracle reads both. If their days differ it fails with "portal changed".
+- Breda's group can open its calendar at once, with **two result sets**. The oracle reads each one. If their days differ it fails with "portal changed".
+
+Both rules are tested offline in `test/oracle.test.ts`. Each was broken once (comparison skipped, first template only, any names taken as one, direct opening removed), and each break failed its test. In the admission run, no two readings disagreed.
+
+### Admission run
+
+17 December 2026, seed 985145528. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30`, on a local run only. All 22 tests passed.
+
+| Sample | Tried | Next year | Christmas trees only | Empty on both | Same days as the portal |
+| --- | --- | --- | --- | --- | --- |
+| Breda, random homes | 30 | 15 | 0 | 15 | 15 |
+| Breda, units with a letter | 10 | 4 | 0 | 6 | 4 |
+| Breda, units with an addition | 10 | 1 | 0 | 9 | 1 |
+| Breda, units with a letter and an addition | 10 | 0 | 0 | 10 | 0 |
+| Altena, random homes | 30 | 29 | 0 | 1 | 29 |
+| Altena, units with a letter | 10 | 7 | 0 | 3 | 7 |
+| Altena, units with an addition | 10 | 6 | 0 | 4 | 6 |
+| Altena, units with a letter and an addition | 10 | 1 | 0 | 9 | 1 |
+| Moerdijk, random homes | 30 | 27 | 3 | 0 | 30 |
+| Moerdijk, units with a letter | 10 | 5 | 4 | 0 | 9 |
+| Moerdijk, units with an addition | 10 | 3 | 6 | 0 | 10 |
+| Moerdijk, units with a letter and an addition | 10 | 1 | 9 | 0 | 10 |
+
+- No lookup failed. One Moerdijk lookup timed out once and succeeded on retry (flaky, counted).
+- No home had this year only, resolved at another collector, or was not found. No home was found by the portal but missed by Kliko. No home had days in Kliko but none on the portal, or the reverse.
+- No home's days or streams differed from the portal's, and no dated code was unmapped.
+- **Known to the data API only:** 1 Moerdijk unit with a letter. The portal lists no unit to choose for it, and its days are the same as its bare number's (84 days). That is 1 of the collector's 360 homes in this run, within the owner's bound of 1 in 30 per collector per night.
+- Neighbours refused: Etten-Leur, Oosterhout, Gilze en Rijen, Alphen-Chaam, Gorinchem, Drimmelen and Halderberge, 4 of 4 each.
+
+### Empty calendars
+
+**The owner's decision (17 December 2026): accepted**, as for RMN, Assen and BAR-Afvalbeheer. In this run 57 of 360 homes had no days in Kliko and none on the portal: Breda 40 of 60 (15 of 30 random homes), Altena 17 of 60 (1 of 30 random homes), Moerdijk 0 of 120. The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
+
+Why so many in Breda, from the data already in hand (no new traffic): Breda's art. 2 a, b and c send homes assigned a shared container (an "inzamelvoorziening") there for residual waste, GFT and paper, and its art. 2 g allows shared containers for packaging; the empty share is highest among units (25 of 30), which are mostly flats. The run does not record a home's building type, so this is a likely reading, not a proven one.
+
+## BAR-Afvalbeheer (`bar-afvalbeheer`): Barendrecht 0489, Ridderkerk 0597; Albrandswaard 0613 left out
+
+**Barendrecht and Ridderkerk served since 17 December 2026.** Their admission run of 17 December 2026 passed, and the owner accepted their share of empty calendars (see "Empty calendars" below). Albrandswaard is left out (see "Albrandswaard: two units with the same joined suffix").
+
+### Sources
+
+- **Who collects.** The Uitvoeringsbesluiten Afvalstoffenverordening 2026 of Barendrecht (gmb-2025-563299), Albrandswaard (CVDR752727) and Ridderkerk (CVDR752587) each name NV BAR-Afvalbeheer as the collection service (art. 2). In Ridderkerk, HVC runs the Milieustraat only. Kliko found no change of collector for 2027 in any of the three, so there is no handover. bar-afvalbeheer.nl answered 403 to automated reads, so it is not read.
+- **The bins.** Art. 6 of each: GFT and paper each in their own minicontainer, and residual waste in a minicontainer that takes PMD too. Art. 5 sorts PMD out of residual waste afterwards, so the portal's "PMD + restafval" is one bin.
+- **Put-out time.** Recorded per served municipality, quoted from art. 8 of each Uitvoeringsbesluit, for minicontainers:
+  - (b): "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf … uur op de juiste wijze worden aangeboden";
+  - (a): "… voor 7.30 uur".
+  Barendrecht's (gmb-2025-563299) gives 20.00 and Ridderkerk's (CVDR752587) gives 22.00. Each is `EveningBefore`, with earliest `20:00` and `22:00`, on the three minicontainer codes (`GFT`, `OPK`, `PMDREST`), never on the drop-off station. No rule holds for the whole organisation. Albrandswaard's art. 8 b gives 20.00 too; it is not recorded while Albrandswaard is left out.
+- **Ridderkerk at HVC.** Ridderkerk stays left out under HVC (Opzet), and its reason now names BAR-Afvalbeheer.
+
+### Code table
+
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `GFT` | GFT | GFT (`GREEN`) | art. 6 |
+| `OPK` | Papier en karton | paper and cardboard (`PAPER`) | art. 6 |
+| `PMDREST` | PMD + restafval | residual waste with packaging (`GREY_PACKAGES`) | art. 5 and 6 |
+| `MAAS` | Mobiel afvalaanbiedstation (zie afvalwijzer) | "check with your collector", as "Mobiel afvalaanbiedstation" | no rule says where or when it stands |
+| any other code | | "check with your collector" | no source names it |
+
+The portal's names come from a survey on 17 December 2026 that paired each dated code with one name. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. No dated code in the admission run was unmapped.
+
+### Admission run
+
+17 December 2026, seed 941629687. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLES=30`, on a local run only. The run was stopped by machine load after five tests, and its remaining groups were run on the same seed.
+
+| Sample | Tried | Next year | Only "check with your collector" days | Empty on both | Same days as the portal (homes with days) | Portal finds, Kliko misses |
+| --- | --- | --- | --- | --- | --- | --- |
+| Barendrecht, random homes | 30 | 28 | 2 | 0 | 30 | 0 |
+| Barendrecht, units with a letter | 10 | 5 | 5 | 0 | 10 | 0 |
+| Barendrecht, units with an addition | 10 | 0 | 10 | 0 | 10 | 0 |
+| Barendrecht, units with a letter and an addition | 10 | 0 | 8 | 2 | 8 | 0 |
+| Ridderkerk, random homes | 30 | 15 | 9 | 5 | 24 | 0 |
+| Ridderkerk, units with a letter | 10 | 3 | 1 | 6 | 4 | 0 |
+| Ridderkerk, units with an addition | 10 | 0 | 0 | 10 | 0 | 0 |
+| Ridderkerk, units with a letter and an addition | 10 | 0 | 0 | 10 | 0 | 0 |
+| Albrandswaard, random homes | 30 | 24 | 0 | 6 | 24 | 0 |
+| Albrandswaard, units with a letter | 10 | 1 | 0 | 9 | 1 | 0 |
+| Albrandswaard, units with an addition | 10 | 0 | 0 | 7 | 0 | 3 |
+| Albrandswaard, units with a letter and an addition | 10 | 0 | 0 | 9 | 0 | 1 |
+
+- No home had this year only or resolved at another collector, and no home's days differed from the portal's. The only stream left as "check with your collector" was the mobile drop-off station.
+- **Earlier runs.** A first run that day, whose seed was not kept, had 1 Albrandswaard random home the portal found and Kliko missed. A rerun of Albrandswaard's random homes on seed 51681362 gave 30 tried, 23 next year, 7 empty on both, and 0 missed.
+- **Known to the data API only:** 1 Ridderkerk home, unavailable in Kliko, with a bare number with no days. That is 1 of the 180 homes tried for the collector in this run, within the owner's bound of 1 in 30 per collector per night.
+- Neighbours refused: Rotterdam, Zwijndrecht, Hoeksche Waard and Hendrik-Ido-Ambacht, 4 of 4 each.
+
+### Albrandswaard: two units with the same joined suffix
+
+The 4 Albrandswaard units the portal found and Kliko did not (3 with an addition, 1 with a letter and an addition) are in one building. A count-only diagnostic (`test/rows.ts`: counts, field names and character shapes, never a value; seed 941629687) gave the same for each. The shapes below are notation, not values: `L` stands for any letter, `D` for any digit, and a space for a space.
+- PDOK lists 42 units under the number. Two of them join to the same suffix: one has a letter and an addition (letter `L`, addition `DD`), the other an addition only (`LDD`).
+- The data API lists 41 rows under the number, under one postcode. It writes these two units differently: the letter-and-addition unit as `L DD` (with a space), the addition-only unit as `LDD`. The two rows have different coordinates and different address ids.
+- Kliko compares the data API's field with the letter and addition joined and with spaces and hyphens removed, so both rows match either unit. Two matching rows are "not found", by design. The portal reaches the unit through the bare number's list, and shows it with no days.
+
+Answering a unit the portal shows with "not found" is a wrong answer (team-lead's decision, 17 December 2026), so Albrandswaard is left out: 4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units with an addition). Telling the two kinds of unit apart by how the data API writes them is a separate change to the SDK (see "How the data API writes a unit"); Albrandswaard's admission follows it in its own change.
+
+**Pacing.** The opt-in shapes pass (`KLIKO_LIVE_SHAPES=1`) first asked about 30 numbers in 35 seconds, and the data API answered 429 (too many requests). It was stopped. Every diagnostic lookup now waits 3 seconds, the floor under 21south's conditions, and any further 429 stops the pass at once, before a retry.
+
+### Empty calendars
+
+**The owner's decision (17 December 2026): accepted**, as for RMN and Assen. Barendrecht had 2 of 60 homes empty on both sides (0 of 30 random homes, 2 of 10 units with a letter and an addition), and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.

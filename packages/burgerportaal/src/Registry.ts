@@ -69,8 +69,16 @@ export const Entry = Schema.Struct({
   attribution: Schema.NonEmptyString,
   /** What each of this organisation's stream codes means. */
   codes: Schema.Record(Schema.String, Rule),
-  /** The collector's own put-out rule per stream code. */
-  putOut: Schema.Record(Schema.String, PutOut),
+  /**
+   * The collector's own put-out rules per stream code: `byMunicipality` for one member (its CBS code), from that
+   * municipality's own source; `everywhere` for every member, only where a source says the rule is the organisation's
+   * own and holds in every member. A municipality's own rule wins; a member with neither shows none. Never one
+   * member's rule for another (Tilburg's 20.00 for Goirle, say).
+   */
+  putOut: Schema.Struct({
+    everywhere: Schema.Record(Schema.String, PutOut),
+    byMunicipality: Schema.Record(Schema.String, Schema.Record(Schema.String, PutOut))
+  }),
   /** What an address with no pickup at all means (see the module comment). */
   emptyCalendar: Schema.Literals(["NoKerbside", "Unproven"])
 })
@@ -136,6 +144,9 @@ const portal = (slug: string) => `https://21burgerportaal.mendixcloud.com/p/${sl
 const attribution = (name: string) =>
   `Calendar from ${name} through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either.`
 
+/** No put-out rule anywhere: no source states one. */
+const NO_PUT_OUT = { everywhere: {}, byMunicipality: {} }
+
 const organisation = (
   fields:
     & Pick<Entry, "id" | "name" | "organisationId" | "website">
@@ -149,7 +160,7 @@ const organisation = (
   starts: [],
   attribution: attribution(fields.name),
   codes: fields.codes ?? {},
-  putOut: fields.putOut ?? {},
+  putOut: fields.putOut ?? NO_PUT_OUT,
   emptyCalendar: "Unproven" as const
 })
 
@@ -161,6 +172,31 @@ const assenPutOut: PutOut = {
   earliest: "20:00"
 }
 
+/**
+ * Altena's Uitvoeringsbesluit Afvalstoffenverordening 2026 (CVDR763103), art. 6.1 under a and b: from 20.00 the evening
+ * before, out before 07.30 on the day. It governs every `inzamelmiddel` (art. 1 b: a minicontainer or a PBD bag).
+ */
+const altenaPutOut: PutOut = {
+  from: "EveningBefore",
+  instruction:
+    "Art. 6.1 b: \"inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur op " +
+    "de juiste wijze worden aangeboden\". Art. 6.1 a: \"inzamelmiddelen moeten worden aangeboden op de voor het " +
+    "betreffende perceel vastgestelde inzameldag zoals aangegeven in de afvalkalender/afval-app vóór 7.30 uur.\"",
+  earliest: "20:00"
+}
+
+/**
+ * BAR's members' Uitvoeringsbesluiten Afvalstoffenverordening 2026, art. 8 under a and b, for minicontainers: from
+ * 20.00 the evening before in Barendrecht (gmb-2025-563299), from 22.00 in Ridderkerk (CVDR752587), out before 7.30.
+ */
+const barPutOut = (hour: "20.00" | "22.00"): PutOut => ({
+  from: "EveningBefore",
+  instruction: `Art. 8 b: "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf ${hour} ` +
+    "uur op de juiste wijze worden aangeboden\". Art. 8 a: \"minicontainers moeten op de vastgestelde inzameldag voor " +
+    "7.30 uur worden aangeboden\".",
+  earliest: hour.replace(".", ":")
+})
+
 /** Groningen's Uitvoeringsbesluit 2025 (CVDR731221), art. 9.2: from 21.00 the evening before, out before 07.00 on the day. */
 const groningenPutOut: PutOut = {
   from: "EveningBefore",
@@ -170,12 +206,42 @@ const groningenPutOut: PutOut = {
 }
 
 export const entries: Registry = Schema.decodeSync(Registry)([
-  organisation({
-    id: "bar-afvalbeheer",
-    name: "BAR-Afvalbeheer",
-    organisationId: "138204213564933497",
-    website: portal("afvalbeheer")
-  }),
+  {
+    ...organisation({
+      id: "bar-afvalbeheer",
+      name: "BAR-Afvalbeheer",
+      organisationId: "138204213564933497",
+      website: portal("afvalbeheer")
+    }),
+    served: [{ code: "0489", name: "Barendrecht" }, { code: "0597", name: "Ridderkerk" }],
+    // Left out: 4 sampled Albrandswaard units the portal shows are not matched exactly by the data API's rows, so
+    // Kliko answers "not found" for them (see VERIFICATION.md, "BAR-Afvalbeheer").
+    excluded: [{
+      municipality: { code: "0613", name: "Albrandswaard" },
+      reason: "4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units " +
+        "with an addition)"
+    }],
+    // Each code as the portal names it, and the bin the three municipalities' Uitvoeringsbesluiten
+    // Afvalstoffenverordening 2026 (Barendrecht gmb-2025-563299, Albrandswaard CVDR752727, Ridderkerk
+    // CVDR752587) assign it in art. 6: GFT and paper each in their own minicontainer; residual waste in a
+    // minicontainer that takes PMD too, since art. 5 sorts PMD out of residual waste afterwards ("PMD + restafval").
+    // The mobile drop-off station is "check with your collector": no rule of the three says where or when it stands.
+    // Each served member's own put-out rule (art. 8, for its three minicontainers): Barendrecht from 20.00 the
+    // evening before, Ridderkerk from 22.00 (see VERIFICATION.md, "BAR-Afvalbeheer"). Never on the drop-off station.
+    codes: {
+      GFT: "GREEN",
+      OPK: "PAPER",
+      PMDREST: "GREY_PACKAGES",
+      MAAS: { unverified: "Mobiel afvalaanbiedstation" }
+    },
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "0489": { GFT: barPutOut("20.00"), OPK: barPutOut("20.00"), PMDREST: barPutOut("20.00") },
+        "0597": { GFT: barPutOut("22.00"), OPK: barPutOut("22.00"), PMDREST: barPutOut("22.00") }
+      }
+    }
+  },
   {
     ...organisation({
       id: "gemeente-assen",
@@ -190,7 +256,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // (b), paper in the blue bin (e, which takes PMD too), PMD in the orange-lid bin or PMD bags (f, g).
     // Any other code is "check with your collector" (see VERIFICATION.md).
     codes: { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" },
-    putOut: { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut }
+    putOut: { everywhere: {}, byMunicipality: { "0106": { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut } } }
   },
   // BAT: Tilburg, and Oisterwijk from 4 January 2027 (see VERIFICATION.md, "BAT").
   {
@@ -215,15 +281,39 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     }],
     attribution: attribution("BAT (Brabants Afval Team)"),
     codes: BAT_CODES,
-    putOut: { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
+    // Tilburg's own rule, for Tilburg only: Oisterwijk states none for BAT yet.
+    putOut: { everywhere: {}, byMunicipality: { "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT } } },
     emptyCalendar: "Unproven" as const
   },
-  organisation({
-    id: "gemeente-breda",
-    name: "Gemeente Breda",
-    organisationId: "452048812597352613",
-    website: portal("breda")
-  }),
+  {
+    ...organisation({
+      id: "gemeente-breda",
+      name: "Gemeente Breda",
+      organisationId: "452048812597352613",
+      website: portal("breda")
+    }),
+    served: [{ code: "0758", name: "Breda" }, { code: "1959", name: "Altena" }, { code: "1709", name: "Moerdijk" }],
+    // Each code as the portal names it, and the bin Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257)
+    // assign it in art. 2: residual waste (a), GFT (b), paper and cardboard (c), plastic packaging and drink cartons
+    // together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 the same, with plastic and metal packaging
+    // and drink cartons in see-through bags (g). Tins come from the portal's name and Altena's art. 4 g. Christmas trees are "check with your collector": no rule says they are collected at the
+    // door. Put-out rules: Altena's own (art. 6.1, every bin and bag). None for Breda: its 21.00 (art. 5 a) does not
+    // hold in the city centre (art. 5 d), and Kliko cannot tell a city-centre address. None for Moerdijk: no rule
+    // found (see VERIFICATION.md, "Gemeente Breda").
+    codes: {
+      REST: "GREY",
+      "GFT+E": "GREEN",
+      OPK: "PAPER",
+      PBD: "PACKAGES",
+      KERSTBOMEN: { unverified: "Kerstbomen" }
+    },
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "1959": { REST: altenaPutOut, "GFT+E": altenaPutOut, OPK: altenaPutOut, PBD: altenaPutOut }
+      }
+    }
+  },
   {
     ...organisation({
       id: "gemeente-groningen",
@@ -246,7 +336,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // have no source that they are collected at the door: "check with your collector" (see
     // VERIFICATION.md).
     codes: { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" },
-    putOut: { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut }
+    putOut: { everywhere: {}, byMunicipality: { "0014": { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut } } }
   },
   // RMN: its six member municipalities, and Houten from 1 January 2027 (see VERIFICATION.md, "RMN").
   {
@@ -279,7 +369,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // (`Grof Groen`, which RMN's portal calls "Kerstboom") is "check with your collector": no RMN page describes it.
     codes: RMN_CODES,
     // RMN states no time to put a bin out (only for pruning wood and bulky waste, both by appointment).
-    putOut: {},
+    putOut: NO_PUT_OUT,
     emptyCalendar: "Unproven" as const
   },
   organisation({

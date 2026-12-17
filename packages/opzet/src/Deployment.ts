@@ -173,7 +173,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       {
         municipality: m("0597", "Ridderkerk"),
         reason:
-          `BAR Afvalbeheer collects household waste in Ridderkerk, not HVC, and Kliko does not read BAR Afvalbeheer's calendar (checked 2026-12-14). ${
+          `BAR-Afvalbeheer collects household waste in Ridderkerk, not HVC, and Kliko serves it through BurgerPortaal (checked 2026-12-17). ${
             noCalendars("HVC")
           } See https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/ and https://www.bar-afvalbeheer.nl/afvalkalender.`
       }

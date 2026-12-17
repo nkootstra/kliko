@@ -46,13 +46,18 @@ const oisterwijk = [
   { date: "2027-01-03", fraction: "PMD-O" },
   { date: "2027-01-04", fraction: "GFT-O" }
 ]
-/** Homes at BAT's organisation: Tilburg (0190ZZ), Oisterwijk (0191ZZ), a Tilburg flat (0192ZZ 3), and one BurgerPortaal places in Heusden. */
+/**
+ * Homes at BAT's organisation: Tilburg (0190ZZ), Oisterwijk (0191ZZ), a Tilburg flat (0192ZZ 3), one BurgerPortaal
+ * places in Heusden, and an Oisterwijk home listed under Tilburg's codes (0194ZZ).
+ */
 const fake: Testing.FakeBurgerportaal = {
   [bat().organisationId]: [
     { postCode: "0190ZZ", houseNumber: 1, addition: "", municipalityId: "0855", pickups: tilburg },
     { postCode: "0191ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: oisterwijk },
     { postCode: "0192ZZ", houseNumber: 3, addition: "", municipalityId: "0855", pickups: [] },
-    { postCode: "0193ZZ", houseNumber: 1, addition: "", municipalityId: "0797", pickups: tilburg }
+    { postCode: "0193ZZ", houseNumber: 1, addition: "", municipalityId: "0797", pickups: tilburg },
+    // An Oisterwijk home under Tilburg's codes: Tilburg's rule is Tilburg's own, never shown here.
+    { postCode: "0194ZZ", houseNumber: 1, addition: "", municipalityId: "0824", pickups: tilburg }
   ]
 }
 const layer = Burgerportaal.layerTest(fake)
@@ -97,6 +102,15 @@ describe("BAT's collector", () => {
       const got = yield* c.schedules({ addressId: home.id, ...range("2027-01-04", "2027-01-31") })
       assert.deepStrictEqual(keys(got), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined))
+    }).pipe(Effect.provide(layer)))
+
+  it.effect("never shows Tilburg's put-out rule in another member, even under Tilburg's codes", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      const [home] = yield* c.findAddresses(yield* query({ postCode: "0194ZZ", houseNumber: 1 }))
+      const got = yield* c.schedules({ addressId: home.id, ...range("2027-01-04", "2027-01-31") })
+      assert.deepStrictEqual(keys(got), ["Kerstbomen", "Papier/PMD", "Rest/GFTe"])
+      assert.isTrue(Arr.every(got, (s) => s.putOut === undefined), "Tilburg's art. 8 is Tilburg's own")
     }).pipe(Effect.provide(layer)))
 
   it.effect("a flat with no pickup at all is unavailable, never 'no pickups'", () =>

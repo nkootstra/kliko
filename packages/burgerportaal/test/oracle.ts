@@ -135,7 +135,10 @@ const OPERATIONS = {
 /** One operation id on a page; a page that no longer has it is "portal changed". */
 const operation = (page: string, pattern: RegExp, what: string) => {
   const id = pattern.exec(page)?.[1]
-  return id === undefined ? Effect.fail(new OracleError({ what: `portal changed: no ${what} operation` })) : Effect.succeed(id)
+  if (id !== undefined) return Effect.succeed(id)
+  // The parameter names the page's operations take (public page configuration, never address data).
+  const offered = Array.from(page.matchAll(/"operationId":"[^"]+","parameters":\[\{"name":"([^"]+)"/g), (m) => m[1]).join(" / ")
+  return Effect.fail(new OracleError({ what: `portal changed: no ${what} operation (the page offers ${offered === "" ? "none" : offered})` }))
 }
 
 const amsterdamDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" })
@@ -259,60 +262,103 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const submitted = retried ? yield* search(false) : first
     if ((submitted.datavalidation ?? []).length > 0) return unknown(retried || !hasUnit ? "validation on the bare number" : "validation on the unit's search")
 
+    /** Several readings of one calendar (templates or result sets of one name): they must list the same days. */
+    const agreed = (readings: ReadonlyArray<ReadonlyArray<PortalDay>>, what: string) => {
+      const [first, ...rest] = readings
+      if (first === undefined) return Effect.fail(new OracleError({ what: "portal changed: no Afvalkalender" }))
+      const keyOf = (days: ReadonlyArray<PortalDay>) => days.map((d) => `${d.date}|${d.label}`).sort().join("\n")
+      return rest.some((days) => keyOf(days) !== keyOf(first))
+        ? Effect.fail(new OracleError({ what: `portal changed: ${readings.length} ${what} list different days` }))
+        : Effect.succeed(first)
+    }
+
     /** Steps 4 and 5 from an address's own page: its calendar's days from `from` on. */
     const readCalendar = (groupsPage: string) =>
       Effect.gen(function*() {
         // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
         // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template
         // must be the calendar's; none or several is "portal changed", never a guess.
-        const templatesPage = OPERATIONS.group.test(groupsPage)
+        const step = OPERATIONS.group.test(groupsPage)
           ? yield* Effect.gen(function*() {
             const groups = ofType("Group").filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
             const [calendarGroup] = groups
             if (groups.length !== 1 || calendarGroup === undefined) return yield* new OracleError({ what: "portal changed: no single calendar group" })
             const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
-            return yield* required(yield* page(templates, ".page.xml"), "templates")
+            return { page: yield* required(yield* page(templates, ".page.xml"), "templates"), answer: templates }
           })
-          : groupsPage
+          : { page: groupsPage, answer: undefined }
+        const templatesPage = step.page
+
+        /** The days the calendar page shows for one result set (`aid`). */
+        const readSet = (calendarPage: string, results: MxObject) =>
+          Effect.gen(function*() {
+            const calendar = yield* call("calendar", yield* operation(calendarPage, OPERATIONS.calendar, "calendar"), {
+              aid: { value: text(results, "aid") }
+            })
+
+            // 5. Each planned collection: its Amsterdam day must be the day its match key names.
+            const returned = new Set((calendar.objects ?? []).map((raw) => raw["guid"]))
+            const days = yield* Effect.forEach(
+              ofType("FractieSet_Planning").filter((o) => returned.has(o.guid)),
+              (planning) => {
+                const at = value(planning, "Van")
+                if (typeof at !== "number") return Effect.fail(new OracleError({ what: "a collection without a day" }))
+                const date = amsterdamDay.format(at)
+                const [year, month, day] = date.split("-").map(Number)
+                if (text(planning, "MatchKey") !== `${day}-${month}-${year}`) {
+                  return Effect.fail(new OracleError({ what: "a collection's day and match key disagree" }))
+                }
+                return Effect.succeed({ date, label: text(planning, "FractieOmschrijving") })
+              }
+            )
+            const seen = new Set<string>()
+            return days.filter((d) => {
+              const key = `${d.date}|${d.label}`
+              if (seen.has(key)) return false
+              seen.add(key)
+              return d.date >= from
+            })
+          })
+
+        /**
+         * The calendar on a calendar page, from the result sets `answer` returned (never another step's). Breda's
+         * group returns one per "Afvalkalender" template: each is read, and they must list the same days.
+         */
+        const readDays = (calendarPage: string, answer: XasAnswer) =>
+          Effect.gen(function*() {
+            const answered = new Set((answer.objects ?? []).map((raw) => raw["guid"]))
+            const sets = ofType("ResultSet_Templates").filter((o) => answered.has(o.guid))
+            if (sets.length === 0) {
+              // The object types the step returned (the portal's own type names, never address data).
+              const types = Array.from(new Set((answer.objects ?? []).flatMap((raw) => typeof raw["objectType"] === "string" ? [raw["objectType"].replace("Burger_Applicatie.", "")] : []))).join(" / ")
+              return yield* new OracleError({ what: `portal changed: no result set (types ${types === "" ? "none" : types})` })
+            }
+            return yield* agreed(yield* Effect.forEach(sets, (set) => readSet(calendarPage, set)), "result sets")
+          })
+
+        // Breda's and Moerdijk's portals: the calendar's group opens its calendar at once, with no template to choose.
+        if (step.answer !== undefined && !OPERATIONS.template.test(templatesPage) && OPERATIONS.calendar.test(templatesPage)) {
+          return yield* readDays(templatesPage, step.answer)
+        }
         const candidates = ofType("Template").filter((t) => CALENDAR_NAME.test(text(t, "Naam")))
         // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
         const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
         const chosen = exactTemplates.length > 0 ? exactTemplates : candidates
-        const [calendarTemplate] = chosen
-        if (chosen.length !== 1 || calendarTemplate === undefined) return yield* new OracleError({ what: "portal changed: no Afvalkalender" })
-        const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), {
-          Template: { guid: calendarTemplate.guid }
-        })
-        const templatePage = yield* required(yield* page(template, ".page.xml"), "calendar")
-        const [results] = ofType("ResultSet_Templates")
-        if (results === undefined) return yield* new OracleError({ what: "portal changed: no result set" })
-        const calendar = yield* call("calendar", yield* operation(templatePage, OPERATIONS.calendar, "calendar"), {
-          aid: { value: text(results, "aid") }
-        })
-
-        // 5. Each planned collection: its Amsterdam day must be the day its match key names.
-        const returned = new Set((calendar.objects ?? []).map((raw) => raw["guid"]))
-        const days = yield* Effect.forEach(
-          ofType("FractieSet_Planning").filter((o) => returned.has(o.guid)),
-          (planning) => {
-            const at = value(planning, "Van")
-            if (typeof at !== "number") return Effect.fail(new OracleError({ what: "a collection without a day" }))
-            const date = amsterdamDay.format(at)
-            const [year, month, day] = date.split("-").map(Number)
-            if (text(planning, "MatchKey") !== `${day}-${month}-${year}`) {
-              return Effect.fail(new OracleError({ what: "a collection's day and match key disagree" }))
-            }
-            return Effect.succeed({ date, label: text(planning, "FractieOmschrijving") })
-          }
-        )
-        const seen = new Set<string>()
-        const unique = days.filter((d) => {
-          const key = `${d.date}|${d.label}`
-          if (seen.has(key)) return false
-          seen.add(key)
-          return d.date >= from
-        })
-        return unique
+        // Several templates under one and the same name (Breda's two "Afvalkalender", Moerdijk's two "Gemeente
+        // Moerdijk Afvalkalender"): each is read, and they must list the same days, or the portal changed. Several
+        // different calendar-like names stay a loud failure, never one picked.
+        const sameName = new Set(chosen.map((t) => text(t, "Naam").trim().toLowerCase())).size === 1
+        if (chosen.length === 0 || !sameName) {
+          // The portal's own template names (public labels, never address data), so a new layout can be read.
+          const names = ofType("Template").map((t) => text(t, "Naam").trim())
+          return yield* new OracleError({ what: `portal changed: no Afvalkalender (${chosen.length} of templates ${names.join(" / ")})` })
+        }
+        const readTemplate = (guid: string) =>
+          Effect.gen(function*() {
+            const template = yield* call("template", yield* operation(templatesPage, OPERATIONS.template, "template"), { Template: { guid } })
+            return yield* readDays(yield* required(yield* page(template, ".page.xml"), "calendar"), template)
+          })
+        return yield* agreed(yield* Effect.forEach(chosen, (t) => readTemplate(t.guid)), "calendar templates of one name")
       })
 
     // 3. A number with several units: the portal lists them, the letter and the addition apart.

@@ -76,9 +76,17 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Burge
  * The organisation's pickups as a collector's schedules: each code mapped
  * under the entry's own table (a skipped code dropped), grouped by type with
  * every day once in date order, the collector's put-out rule attached where
- * the registry records one. Pure, so the rules are tested without HTTP.
+ * the registry records one for this municipality (`municipalityCode`, the CBS
+ * code BurgerPortaal places the address in), or for every member. Pure, so the
+ * rules are tested without HTTP.
  */
-export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
+export const toSchedules = (
+  entry: RegistryEntry,
+  municipalityCode: string,
+  list: ReadonlyArray<Entry>
+): ReadonlyArray<PickupSchedule> => {
+  const own = Option.getOrElse(Record.get(entry.putOut.byMunicipality, municipalityCode), () => ({}))
+  const ruleFor = (code: string) => Option.orElse(Record.get(own, code), () => Record.get(entry.putOut.everywhere, code))
   const typed = Arr.flatMap(list, (e) =>
     Option.match(BurgerportaalPickupType.fromCode(entry.codes, e.fraction), {
       onNone: () => [],
@@ -89,7 +97,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
     Arr.map(Record.values(byType), (group): PickupSchedule => {
       const first = Arr.headNonEmpty(group)
       const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.code), {
+      return Option.match(ruleFor(first.code), {
         onNone: () => ({ type: first.type, dates }),
         onSome: (putOut) => ({ type: first.type, dates, putOut })
       })
@@ -160,7 +168,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
               new CollectorUnavailable({ collector: entry.name, transient: false, detail: "calendar: no days are listed for this address" })
             )
           }
-          return Effect.succeed(toSchedules(entry, listed.entries))
+          return Effect.succeed(toSchedules(entry, listed.municipalityCode, listed.entries))
         }),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
