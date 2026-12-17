@@ -112,7 +112,7 @@ describe("BAT's collector", () => {
     }).pipe(Effect.provide(layer)))
 })
 
-describe("Oisterwijk through the Calendar, as BAT's entry answers once BurgerPortaal is unpaused", () => {
+describe("Oisterwijk through the Calendar, as BAT's entry answers it", () => {
   const stack = Layer.unwrap(Effect.map(
     CoreTesting.makeLocator({ "0191ZZ": [Municipality.make("0824", "Oisterwijk")] }),
     (locator) =>

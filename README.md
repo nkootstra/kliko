@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 240 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for more than 250 Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Thirteen platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, [Reinis](https://reinis.nl) its own for Voorne aan Zee, Afvalhulp carries Terneuzen, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele publishes its own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **Fourteen platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, [Reinis](https://reinis.nl) its own for Voorne aan Zee, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries RMN's municipalities, Assen and Tilburg, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele publishes its own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -80,7 +80,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16.
+Kliko answers for 253 municipalities through 94 collectors on 14 platforms (Ximmio: 12, Opzet: 29, MijnAfvalwijzer: 33, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | Municipality | Collector | Platform |
 | --- | --- | --- |
@@ -98,7 +98,9 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Amsterdam | [Gemeente Amsterdam](https://www.amsterdam.nl/afval/afvalwijzer/) | Amsterdam open data |
 | Apeldoorn | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
+| Assen | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal |
 | Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Beek | [RWM](https://rwm.nl) | Opzet |
 | Beekdaelen | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Berg en Dal | [Dar](https://afvalkalender.dar.nl) | Opzet |
@@ -119,6 +121,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Bronckhorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brunssum | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Bunnik | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Buren | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -186,7 +189,9 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal |
 | Hulst | [ZRD](https://zrd.nl) | Opzet |
+| IJsselstein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Kaag en Braassem | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Kampen | [Gemeente Kampen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Kapelle | [ZRD](https://zrd.nl) | Opzet |
@@ -222,6 +227,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Mook en Middelaar | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Neder-Betuwe | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Nederweert | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Nieuwegein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Nieuwkoop | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Nijmegen | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Noardeast-Fryslân | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
@@ -231,6 +237,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Noordwijk | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Nuenen, Gerwen en Nederwetten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Oirschot | [Gemeente Oirschot](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Oisterwijk | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) (from 2027-01-04; Afvalstoffendienst until then) | BurgerPortaal |
 | Oldambt | [Gemeente Oldambt](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Olst-Wijhe | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
@@ -267,6 +274,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Sliedrecht | [Gemeente Sliedrecht](https://afvalkalender.sliedrecht.nl) | Opzet |
 | Sluis | [ZRD](https://zrd.nl) | Opzet |
 | Smallingerland | [Gemeente Smallingerland](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Soest | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
@@ -280,6 +288,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
 | Tholen | [ZRD](https://zrd.nl) | Opzet |
 | Tiel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Tilburg | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
 | Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Twenterand | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -322,6 +331,7 @@ Kliko answers for 243 municipalities through 91 collectors on 13 platforms (Ximm
 | Zaltbommel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
@@ -359,7 +369,6 @@ Left out, though the collector uses the same system:
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
-| Oisterwijk | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender. |
 | Oldebroek | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Opsterland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
@@ -377,21 +386,6 @@ Left out, though the collector uses the same system:
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after 31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
 | Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
-
-Paused (not served): proven against the collector's calendar, but switched off in Kliko for now, so answered as not covered:
-
-| Municipality | Collector | Platform | Why |
-| --- | --- | --- | --- |
-| Assen | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Bunnik | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| IJsselstein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Nieuwegein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Oisterwijk | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) (from 2027-01-04; Afvalstoffendienst until then) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Soest | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Tilburg | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
-| Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal | paused since 2026-12-16: The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now. |
 
 Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:
 
@@ -566,7 +560,7 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`, `reinis`, `burgerportaal`, `icalendar`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
 | `KLIKO_COALESCE_LOADS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_COALESCE_LOADS --body off`). Concurrent misses for the same address share one in-flight upstream fetch in each isolate (hits are not shared) (see "Concurrency" in `docs/ARCHITECTURE.md`). `off` (or `false`, `no`, `0`) switches that off, so each request asks on its own. Unset or blank: on. Any other value fails the deploy. Takes effect on the next deploy. |
 | `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
-| `BURGERPORTAAL_API_KEY` | no | Worker | The Firebase Web API key 21south's own BurgerPortaal apps use to sign in anonymously; Kliko uses it with the owner's permission, under conditions (see [`packages/burgerportaal/VERIFICATION.md`](packages/burgerportaal/VERIFICATION.md)). Sent only to Google's sign-in hosts, as `X-Goog-Api-Key`; never committed or logged. Unset: BurgerPortaal's municipalities are answered as not covered ("paused for now") and nothing is asked of it. BurgerPortaal is also paused in code (`Registry.paused`, the owner's decision): while paused, the key is not used at all. |
+| `BURGERPORTAAL_API_KEY` | no | Worker | The Firebase Web API key 21south's own BurgerPortaal apps use to sign in anonymously; Kliko uses it with the owner's permission, under conditions (see [`packages/burgerportaal/VERIFICATION.md`](packages/burgerportaal/VERIFICATION.md)). Sent only to Google's sign-in hosts, as `X-Goog-Api-Key`; never committed or logged. Unset: BurgerPortaal's municipalities are answered as not covered ("paused for now") and nothing is asked of it. |
 
 ## Local development
 
@@ -718,7 +712,7 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The form's flight rows, the chosen address, the JSON calendar, read strictly
 │   ├── VERIFICATION.md            #   How each municipality was proven, and the owner's decision on robots.txt
 │   └── README.md                  #   SDK docs, terms, how the live site behaves
-├── packages/burgerportaal/        # @kliko/burgerportaal: Effect SDK for 21south's BurgerPortaal data API (paused: no municipality served)
+├── packages/burgerportaal/        # @kliko/burgerportaal: Effect SDK for 21south's BurgerPortaal data API
 │   ├── src/Registry.ts            #   One entry per organisation: its id, stream codes and what an empty calendar means
 │   ├── src/operations/token.ts    #   One anonymous sign-in per isolate, renewed with its refresh token
 │   ├── src/schemas/Wire.ts        #   The API's JSON, read strictly (each day checked against itself)
@@ -823,7 +817,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **Thirteen platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis and Afvalhulp, and Borsele's own calendar files, are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (GAD, Maashorst and others; see [Coverage](#coverage)).
+- **Fourteen platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, Afvalhulp and BurgerPortaal, and Borsele's own calendar files, are wired up, and only municipalities that passed the check. Some are left out until their collector publishes its 2027 calendar (GAD, Maashorst and others; see [Coverage](#coverage)).
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses.

@@ -97,10 +97,9 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * register, asked by postcode alone; so does Afvalhulp, only for an address
  * it does not list, to tell a real one (not listed) from one that does not
  * exist, and iCalendar for every address, since a municipality's calendar
- * file can't tell a real address from a made-up one either. BurgerPortaal is paused in code
- * (`Registry.paused` in `@kliko/burgerportaal`): it yields no collector, key or
- * not. Unpaused, it needs an API key (`BURGERPORTAAL_API_KEY`); without one its
- * collectors are withdrawn, so its municipalities are answered as not covered.
+ * file can't tell a real address from a made-up one either. BurgerPortaal
+ * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
+ * withdrawn, so its municipalities are answered as not covered.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio

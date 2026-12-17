@@ -1,7 +1,6 @@
 /**
- * Oisterwijk once BurgerPortaal is unpaused: Opzet still leaves it out at
- * Afvalstoffendienst (the reason Kliko gives while BurgerPortaal is paused),
- * and BAT serves it from 4 January 2027. The Calendar must start with both,
+ * Oisterwijk: Opzet still leaves it out at Afvalstoffendienst, with the move
+ * to BAT as its reason, and BAT serves it from 4 January 2027. The Calendar must start with both,
  * and route Oisterwijk to BAT, before its first day and after.
  */
 import { assert, describe, it } from "@effect/vitest"
@@ -18,9 +17,9 @@ import { burgerportaalHomes } from "./harness.ts"
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 const oisterwijk = { postCode: "0181ZZ", houseNumber: 1 }
 
-/** Every Opzet collector and every BurgerPortaal organisation, as the Worker lists them once BurgerPortaal is unpaused. */
+/** Every Opzet collector and every BurgerPortaal organisation, as the Worker lists them. */
 const collectors = Effect.map(
-  Effect.all([Opzet.collectors, Burgerportaal.collectorsOf(Burgerportaal.Registry.entries)]),
+  Effect.all([Opzet.collectors, Burgerportaal.collectors]),
   ([opzet, burgerportaal]) => Arr.appendAll(opzet, burgerportaal)
 )
 
@@ -35,7 +34,7 @@ const stack = Layer.unwrap(Effect.map(
     )
 ))
 
-describe("Oisterwijk with BurgerPortaal unpaused", () => {
+describe("Oisterwijk at Opzet and BurgerPortaal", () => {
   it("is left out at Afvalstoffendienst (Opzet) and started at BAT on 4 January 2027", () => {
     const afvalstoffendienst = Opzet.Deployment.deployments.find((d) => d.id === "afvalstoffendienst")
     assert.isTrue(afvalstoffendienst?.excluded.some((e) => e.municipality.code === "0824"))

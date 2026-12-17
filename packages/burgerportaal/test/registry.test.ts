@@ -3,7 +3,6 @@
  * claimed as proven before a live test, and every code table well formed.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { Registry } from "../src/index.ts"
 
@@ -32,13 +31,6 @@ describe("registry", () => {
       const kept = entry.id === "gemeente-utrecht" || entry.id === "gemeente-groningen"
       if (entry.served.length === 0 && !kept) assert.deepStrictEqual(entry.codes, {}, entry.id)
     }
-  })
-
-  it("is paused by the owner: turning BurgerPortaal on takes a change that clears Registry.paused", () => {
-    assert.deepStrictEqual(Registry.paused, {
-      since: PlainDate.PlainDate.make("2026-12-16"),
-      reason: "The owner raised a concern about access to BurgerPortaal's API and decided not to go ahead for now."
-    })
   })
 
   it("leaves Utrecht out with its reason, the owner's decision pending, and keeps its code table", () => {

@@ -468,7 +468,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     excluded: [{
       municipality: m("0824", "Oisterwijk"),
       reason:
-        "Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and the 2027 calendar is in the AfvalThuis app, which Kliko does not read (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender."
+        "Afvalstoffendienst collects in Oisterwijk until 3 January 2027. From 4 January 2027 BAT (Brabants Afval Team) collects there, and Kliko serves it through BurgerPortaal from that day (checked 2026-12-14). See https://www.oisterwijk.nl/afval/afvalkalender."
     }]
   }),
   own({

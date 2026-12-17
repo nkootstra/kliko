@@ -1,12 +1,7 @@
 /**
  * Contract test against the real API: the proof behind the registry, and the
  * canary for upstream drift. Skipped unless `KLIKO_LIVE=1`; needs
- * `BURGERPORTAAL_API_KEY`. Skipped as a whole, live or not, while BurgerPortaal
- * is paused (`Registry.paused`): nothing is asked of it then, and a missing key
- * cannot fail the nightly run. An admission proves a municipality before it is
- * unpaused: `KLIKO_LIVE_ADMIT=1`, set by hand on a local run only, lifts that
- * skip for this file. It never reaches `collectors` in `src`, which stay paused,
- * and the nightly workflow never sets it (`pause.test.ts` checks both).
+ * `BURGERPORTAAL_API_KEY`.
  *
  * Generic over the registry: for every municipality an entry serves or starts
  * in, it picks random addresses from PDOK at run time, and more among units
@@ -15,7 +10,10 @@
  * calendar is compared with what 21south's own public portal shows for it
  * (`./oracle.ts`, sharing no code with the SDK), from the collector's first
  * day there. A unit Kliko cannot find is checked on the portal too: the portal
- * must not find it either. An admission adds its organisation's row to
+ * must not find it either. A unit only the data API lists (the portal lists
+ * no unit to choose) is counted as `apiOnly`, at most 1 in 30 of each
+ * collector's homes per night, summed over its tests, the
+ * owner's acceptance of 17 December 2026 (`./apiOnly.ts`). An admission adds its organisation's row to
  * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and to
  * `NEIGHBOURS` (required: at least one municipality it does not collect for,
  * whose addresses must be not found or placed elsewhere); nothing else here.
@@ -30,7 +28,7 @@
  *   KLIKO_LIVE_SAMPLES=30 …                       # homes per municipality (units: a third of that per stratum)
  *   KLIKO_LIVE_REPORT=/tmp/burgerportaal.jsonl …  # counts per municipality, one JSON line each
  */
-import { assert, describe, it, layer } from "@effect/vitest"
+import { assert, describe, layer } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
@@ -41,20 +39,19 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
-import { admitted, liveRuns } from "./pause.ts"
 
-/** The owner's pause, when BurgerPortaal is switched off in code (see `Registry.paused`). */
-const PAUSED = Registry.paused !== null
+const LIVE = process.env["KLIKO_LIVE"] === "1"
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
 
 /**
  * The full stack, built once for the whole file: PDOK routes, the BurgerPortaal collectors answer. It is the
- * registry as admitted (`collectorsOf`), the collectors it serves once unpaused; it is never built while paused.
+ * registry as admitted (`collectorsOf`), the collectors Kliko serves.
  */
 const stack = Calendar.layer(collectorsOf(Registry.entries)).pipe(
   Layer.provide(ResponseCache.layerNone),
@@ -74,6 +71,7 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition; the portal does not find it either
   | "missedSuffix" // not found, with a letter or addition; the portal does not find it either
   | "portalFindsKlikoMisses" // not found by Kliko, but the portal shows a calendar for it
+  | "apiOnly" // found and answered by Kliko; the portal lists no unit to choose (accepted by the owner, at most 1 in 30)
   | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
@@ -86,6 +84,8 @@ interface Tallies {
   readonly unitList: Array<boolean>
   /** For each unmapped code: the portal's streams on its days, with counts ("RESTHB≈Restafval (52/52 days)"). */
   readonly pairs: Array<string>
+  /** For each `apiOnly` home: what Kliko tells it against the portal's days for the bare number (fixed words and counts). */
+  readonly apiOnly: Array<string>
 }
 
 const EMPTY = "calendar: no days are listed for this address"
@@ -130,9 +130,19 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       const kliko = listed._tag === "Success" && listed.success.length > 0
         ? Arr.dedupe(Arr.map(Arr.filter(listed.success, (p) => p.date <= to), (p) => `${p.date}|${PickupType.key(p.type)}`))
         : undefined
-      const bare = portal.unknownBecause === "no unit list"
-        ? `; ${bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))}`
-        : ""
+      const verdict = bareVerdict(kliko, portal.bareNumber?.filter((d) => d.slice(0, 10) <= to))
+      // A unit only the data API knows, which Kliko answers (its days, or "cannot read" when it lists none): the
+      // owner's acceptance of 17 December 2026, counted apart and bounded per run (`faithful`).
+      const answer: KlikoAnswer = listed._tag === "Success"
+        ? (listed.success.length > 0 ? "days" : "noDays")
+        : listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY
+        ? "noDays"
+        : "error"
+      if (countsAsApiOnly(portal.unknownBecause, answer)) {
+        tallies.apiOnly.push(verdict)
+        return "apiOnly" satisfies Outcome
+      }
+      const bare = isApiOnly(portal.unknownBecause) ? `; ${verdict}` : ""
       return yield* new OracleError({
         what: `the portal does not know an address Kliko found (${portal.unknownBecause ?? "no reason"}, ${sampled.hasSuffix ? "unit" : "plain"}${bare})`
       })
@@ -185,7 +195,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
@@ -202,6 +212,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       portalFindsKlikoMisses: count(outcomes, "portalFindsKlikoMisses"),
+      apiOnly: count(outcomes, "apiOnly"),
+      apiOnlyVerdicts: tallies.apiOnly,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
@@ -225,11 +237,16 @@ const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "bu
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
+/** Every sample's counts tonight, before it is judged, so a collector's `apiOnly` is summed over all its tests. */
+const night: Array<Run> = []
+const counted = (collector: string, tally: Tally) => night.push({ collector, tried: tally.tried, apiOnly: tally.apiOnly })
+
 /** What every stratum must show: nothing failed, the portal's days exactly, nothing the portal finds and Kliko misses. */
 const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the portal shows")
   assert.strictEqual(tally.portalFindsKlikoMisses, 0, "no address the portal finds is 'not found' in Kliko")
+  // Units only the data API knows are judged per collector over the whole night (the last tests below), not here.
   assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home with no days in Kliko has none on the portal either")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
@@ -285,13 +302,7 @@ const neighbours = Arr.flatMap(
   (collector) => Arr.map(NEIGHBOURS[collector] ?? [], (n) => ({ collector, ...n }))
 )
 
-describe.runIf(PAUSED && !admitted(process.env))("while BurgerPortaal is paused", () => {
-  it("skips the whole live block, live or not, unless a local admission sets KLIKO_LIVE_ADMIT=1: nothing is asked of BurgerPortaal, and no key is needed", () => {
-    assert.isNotNull(Registry.paused, "the owner's pause is recorded in Registry.paused")
-  })
-})
-
-describe.runIf(liveRuns(process.env, PAUSED))("live", () => {
+describe.runIf(LIVE)("live", () => {
   layer(stack, { excludeTestServices: true })((it) => {
     it.effect.skipIf(served.length === 0)("has an API key: without one every collector is withdrawn and nothing here can be proven", () =>
       Effect.gen(function*() {
@@ -307,6 +318,7 @@ describe.runIf(liveRuns(process.env, PAUSED))("live", () => {
         const { municipality } = target
         const tally = yield* sample(target, { code: municipality.code }, SAMPLES)
         report({ code: municipality.code, ...tally })
+        counted(target.collector, tally)
         faithful(tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
@@ -326,10 +338,18 @@ describe.runIf(liveRuns(process.env, PAUSED))("live", () => {
           }
           const tally = yield* sample(target, area, UNIT_SAMPLES)
           report({ code: municipality.code, stratum: stratum.name, ...tally })
+          counted(target.collector, tally)
           faithful(tally)
         }),
       timeoutFor(UNIT_SAMPLES)
     )
+
+    // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
+    // homes tonight, summed over its tests above (they run first, in order).
+    it.each(Arr.dedupe(Arr.map(served, (s) => s.collector)))("%s: at most 1 in 30 of its homes tonight known to the data API only", (collector) => {
+      const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
+      assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
+    })
 
     it.effect.each(neighbours)("$collector: $name is not its own", ({ collector: id, code }) =>
       Effect.gen(function*() {
