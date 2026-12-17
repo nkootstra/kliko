@@ -25,6 +25,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
@@ -98,50 +99,102 @@ describe("strict", () => {
 const spanOf = (days: ReadonlyArray<string>): Array<string> =>
   days.length > 0 ? [Arr.reduce(days, "9999", (a, b) => b < a ? b : a), Arr.reduce(days, "", (a, b) => b > a ? b : a)] : []
 
+/**
+ * Each deployment runs on its own host, so the hosts are asked side by side: one block per host,
+ * the blocks concurrent with each other (at most `maxConcurrency` at a time, Vitest's default 5), the
+ * municipalities within a block one after another, exactly as before. No host is asked more at once
+ * than when the whole file ran in sequence; the night's span shrinks to about its longest host (HVC).
+ */
+export const hostBlocks = <D extends { readonly host: string; readonly id: string }, M>(
+  cases: ReadonlyArray<readonly [D, M]>
+): ReadonlyArray<{ readonly name: string; readonly cases: ReadonlyArray<readonly [D, M]> }> =>
+  Arr.sort(
+    Arr.map(Object.values(Arr.groupBy(cases, ([deployment]) => deployment.host)), (group) => ({
+      name: Arr.join(Arr.dedupe(Arr.map(group, ([deployment]) => deployment.id)), ", "),
+      cases: group
+    })),
+    // The largest first, so the longest host starts at once.
+    Order.mapInput(Order.Number, (block: { readonly cases: ReadonlyArray<unknown> }) => -block.cases.length)
+  )
+
+describe("hostBlocks", () => {
+  const d = (id: string, host: string) => ({ id, host })
+  const a = d("a", "https://a.test")
+  const b = d("b", "https://b.test")
+  const c = d("c", "https://c.test")
+  const cases = [[a, 1], [b, 1], [a, 2], [c, 1], [b, 2], [a, 3]] as const
+
+  it("keeps every case once, one block per host, each host's cases in their order", () => {
+    const blocks = hostBlocks(cases)
+    assert.deepStrictEqual(Arr.map(blocks, (block) => block.name), ["a", "b", "c"])
+    assert.deepStrictEqual(Arr.map(blocks, (block) => Arr.map(block.cases, ([deployment, n]) => `${deployment.host}#${n}`)), [
+      ["https://a.test#1", "https://a.test#2", "https://a.test#3"],
+      ["https://b.test#1", "https://b.test#2"],
+      ["https://c.test#1"]
+    ])
+  })
+
+  it("never puts one host in two blocks, whatever the deployments' ids", () => {
+    const twin = d("twin", "https://a.test")
+    const blocks = hostBlocks([[a, 1], [twin, 2], [b, 1]])
+    assert.deepStrictEqual(Arr.map(blocks, (block) => block.name), ["a, twin", "b"])
+  })
+
+  it("covers every served municipality of the registry exactly once", () => {
+    const served = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.served, (m) => [deployment, m] as const))
+    const blocks = hostBlocks(served)
+    assert.strictEqual(Arr.reduce(blocks, 0, (n, block) => n + block.cases.length), served.length)
+    assert.strictEqual(Arr.dedupe(Arr.map(blocks, (block) => block.cases[0]?.[0].host)).length, blocks.length)
+  })
+})
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.served, (m) => [deployment, m] as const))
 
-  it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
-    Effect.gen(function*() {
-      const samples = yield* LiveSample.samplesWanted
-      // A deployment that starts here later, after another deployment, is asked alone until its first day.
-      const today = yield* PlainDate.today()
-      // Past its last day here the municipality is routed elsewhere: due, not sampled.
-      const window = windowOf(deployment, municipality)
-      const over = handedOver(window, today)
-      // A dated handover is a reminder in the summary: not yet until its last day has passed, then due.
-      if (Option.isSome(window.lastDay)) {
-        PublicationWatch.remind({
-          watch: `${deployment.id} hands ${municipality.name} over after ${window.lastDay.value}`,
-          code: municipality.code,
-          due: Option.isSome(over)
-        })
-      }
-      if (Option.isSome(over)) {
-        return assert.fail(
-          `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
-            "in Deployment.ts and run bun run coverage (see .github/live-check.md)"
-        )
-      }
-      const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
-      // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
-      const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today)))))
-      const tally = yield* ask(sample(deployment, municipality, samples)).pipe(Effect.timeout(FIRST_LIMIT))
-      // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
-      LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
-      strict(tally)
-      const tolerates = Arr.contains(TOLERATES_ONE_IN_30, deployment.id)
-      const first = judge({ asked: samples, ...tally }, "first", tolerates)
-      if (first !== "recheck") return assert.strictEqual(first, "pass", judgementMessage(first, tolerates))
-      const rounds = yield* ask(LiveSample.recheckSample((n) => sample(deployment, municipality, n))).pipe(Effect.timeout(RECHECK_LIMIT))
-      // Combining rounds joins their `lastPickup` ranges; it is one range again here.
-      const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
-      LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, recheck: true, ...recheck })
-      strict(recheck)
-      const verdict = judge({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck", tolerates)
-      assert.strictEqual(verdict, "pass", judgementMessage(verdict, tolerates))
-    }).pipe(Effect.provide(sdk)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
+  Arr.map(hostBlocks(cases), (block) =>
+    describe(block.name, { concurrent: true }, () => {
+      it.live.each(block.cases)("%s: %s", ([deployment, municipality]) =>
+        Effect.gen(function*() {
+          const samples = yield* LiveSample.samplesWanted
+          // A deployment that starts here later, after another deployment, is asked alone until its first day.
+          const today = yield* PlainDate.today()
+          // Past its last day here the municipality is routed elsewhere: due, not sampled.
+          const window = windowOf(deployment, municipality)
+          const over = handedOver(window, today)
+          // A dated handover is a reminder in the summary: not yet until its last day has passed, then due.
+          if (Option.isSome(window.lastDay)) {
+            PublicationWatch.remind({
+              watch: `${deployment.id} hands ${municipality.name} over after ${window.lastDay.value}`,
+              code: municipality.code,
+              due: Option.isSome(over)
+            })
+          }
+          if (Option.isSome(over)) {
+            return assert.fail(
+              `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
+                "in Deployment.ts and run bun run coverage (see .github/live-check.md)"
+            )
+          }
+          const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
+          // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
+          const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+            effect.pipe(Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today)))))
+          const tally = yield* ask(sample(deployment, municipality, samples)).pipe(Effect.timeout(FIRST_LIMIT))
+          // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
+          LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
+          strict(tally)
+          const tolerates = Arr.contains(TOLERATES_ONE_IN_30, deployment.id)
+          const first = judge({ asked: samples, ...tally }, "first", tolerates)
+          if (first !== "recheck") return assert.strictEqual(first, "pass", judgementMessage(first, tolerates))
+          const rounds = yield* ask(LiveSample.recheckSample((n) => sample(deployment, municipality, n))).pipe(Effect.timeout(RECHECK_LIMIT))
+          // Combining rounds joins their `lastPickup` ranges; it is one range again here.
+          const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
+          LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, recheck: true, ...recheck })
+          strict(recheck)
+          const verdict = judge({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck", tolerates)
+          assert.strictEqual(verdict, "pass", judgementMessage(verdict, tolerates))
+        }).pipe(Effect.provide(sdk)), { timeout: FIRST_LIMIT + RECHECK_LIMIT + 10_000, concurrent: false })
+    }))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
