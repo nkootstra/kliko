@@ -159,12 +159,12 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       organisationId: "138204213565303512",
       website: portal("assen")
     }),
-    verifiedAt: "2026-12-16",
+    verifiedAt: "2026-12-17",
     served: [{ code: "0106", name: "Assen" }],
     // Each code as the portal names it, and the bin Assen's Uitvoeringsbesluit Afvalstoffenverordening
     // 2022 (CVDR671880) assigns it in art. 4: residual waste in the grey bin (a), GFT in the green bin
-    // (b), paper in the blue bin (e), PMD in the orange-lid bin or PMD bags (f, g). Any other code is
-    // "check with your collector" (see VERIFICATION.md; assen.nl refused Kliko's reads).
+    // (b), paper in the blue bin (e, which takes PMD too), PMD in the orange-lid bin or PMD bags (f, g).
+    // Any other code is "check with your collector" (see VERIFICATION.md).
     codes: { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" },
     putOut: { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut }
   },

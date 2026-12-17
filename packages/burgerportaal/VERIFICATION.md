@@ -187,7 +187,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 ### Sources
 
-- **assen.nl refused Kliko.** It answered 403 to Kliko's automated fetches, so it is not a source. Kliko did not work around the refusal: no browser, no other user agent.
+- **assen.nl refused Kliko.** It answered 403 to automated reads. On 15 December 2026 it was then read once through a browser, and that was stopped. Nothing read that way is used here or anywhere in Kliko. The sources below are CVDR and the portal only.
 - **Assen's Uitvoeringsbesluit Afvalstoffenverordening 2022** (CVDR671880 on lokaleregelgeving.overheid.nl, in force since 1 February 2022 and still current on 15 December 2026):
   - art. 4: the collection means, including e (blue bin for paper and PMD), f (orange-lid bin for PMD) and g (PMD bags);
   - art. 6: how often each stream is collected;
@@ -200,8 +200,8 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 | --- | --- | --- | --- |
 | `REST` | Restafval | residual waste (`GREY`) | art. 4 under a (grey bin) |
 | `GFT` | Groente, Fruit en Tuinafval | GFT (`GREEN`) | art. 4 under b (green bin) |
-| `PAPIER` | Papier en karton | paper and cardboard (`PAPER`) | art. 4 under e (blue bin) |
-| `PMD` | PMD | packaging (`PACKAGES`) | art. 4 under f and g (orange-lid bin, PMD bags) |
+| `PAPIER` | Papier en karton | paper and cardboard (`PAPER`) | art. 4 under e (blue bin, for paper and PMD) |
+| `PMD` | PMD | packaging (`PACKAGES`) | art. 4 under e (blue bin, for paper and PMD), f (orange-lid bin) and g (PMD bags) |
 | any other code | | "check with your collector" | no source names it |
 
 The portal's names come from a survey of 8 random homes on 16 December 2026, which paired each dated code with the portal's name one-to-one. Those names are the oracle's own table (`ORACLE_LABELS`), not the SDK's. Dated codes seen in the admission run: `REST`, `GFT`, `PAPIER`, `PMD`. None was unmapped.
