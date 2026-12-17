@@ -40,7 +40,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (unsupported-platform) |
-| Opzet (HVC, no calendar) | 1 | 14,033 | Texel (sdk-not-admitted) |
+| Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
 
 ### Every municipality
@@ -181,7 +181,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0437 | Ouder-Amstel | 15,104 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0439 | Purmerend | 96,556 | admitted | Gemeente Purmerend (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0441 | Schagen | 48,868 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | unknown | unknown (HVC lists the addresses without a calendar) | https://www.texel.nl |  | unknown | HVC's API has no calendar for Texel | find the official calendar (wave 6 stream 5) | 2026-12-14 (hypothesis) | packages/opzet/src/Deployment.ts |
+| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | Gemeente Texel | unknown (texel.nl names no app or vendor; a GSD sign-in page at texel.afvalinfolijn.nl is a lead only, not linked from texel.nl) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ | 2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app | 2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December | platform of the personal calendar unknown until 21 December | after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch "Texel on GSD's platform" turns due if it is GSD's | 2026-12-17 (hypothesis) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ |
 | 0450 | Uitgeest | 13,471 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0451 | Uithoorn | 32,494 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0453 | Velsen | 70,466 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
