@@ -244,14 +244,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       organisationId: "138204213564933497",
       website: portal("afvalbeheer")
     }),
-    served: [{ code: "0489", name: "Barendrecht" }, { code: "0597", name: "Ridderkerk" }],
-    // Left out: 4 sampled Albrandswaard units the portal shows are not matched exactly by the data API's rows, so
-    // Kliko answers "not found" for them (see VERIFICATION.md, "BAR-Afvalbeheer").
-    excluded: [{
-      municipality: { code: "0613", name: "Albrandswaard" },
-      reason: "4 units the portal shows are not matched exactly by the data API's rows (4 of 20 sampled units " +
-        "with an addition)"
-    }],
+    served: [{ code: "0489", name: "Barendrecht" }, { code: "0613", name: "Albrandswaard" }, { code: "0597", name: "Ridderkerk" }],
     // Each code as the portal names it, and the bin the three municipalities' Uitvoeringsbesluiten
     // Afvalstoffenverordening 2026 (Barendrecht gmb-2025-563299, Albrandswaard CVDR752727, Ridderkerk
     // CVDR752587) assign it in art. 6: GFT and paper each in their own minicontainer; residual waste in a
