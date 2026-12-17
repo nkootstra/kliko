@@ -3,7 +3,7 @@
  * and never repeats a value: not the unit, not the street, not an id.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { describeRows, shapeOf } from "./rows.ts"
+import { convention, describeRows, shapeOf, spacedForm } from "./rows.ts"
 
 const unit = { postCode: "0000ZZ", houseNumber: 7, houseLetter: "", addition: "12" }
 const row = (fields: Record<string, unknown>) => ({
@@ -45,5 +45,28 @@ describe("rows diagnostic", () => {
     for (const text of [missing, elsewhere, padded, twoForms]) {
       for (const secret of ["id-secret", "Teststraat", "Testdorp", "0000ZZ", "0613", "12"]) assert.notInclude(text, secret)
     }
+  })
+})
+
+describe("the spaced-form convention, counted", () => {
+  const register = [
+    { houseNumber: "7", houseLetter: "A", addition: "12" },
+    { houseNumber: "7", houseLetter: "", addition: "A12" },
+    { houseNumber: "7", houseLetter: "B", addition: "" },
+    { houseNumber: "7", houseLetter: "", addition: "" },
+    { houseNumber: "7", houseLetter: "C", addition: "1" },
+    { houseNumber: "8", houseLetter: "A", addition: "12" }
+  ]
+
+  it("counts each unit under the number by kind: exactly once, only once normalised, or absent", () => {
+    const rows = [row({ addition: "A 12" }), row({ addition: "A12" }), row({ addition: "b" }), row({ addition: "" }), row({ addition: "C1" })]
+    assert.deepStrictEqual(convention(rows, "7", register), {
+      "letter and addition: exact 1": 1,
+      "addition: exact 1": 1,
+      "letter: exact 1": 1,
+      "bare: exact 1": 1,
+      "letter and addition: normalised only (1)": 1
+    })
+    assert.strictEqual(spacedForm({ houseNumber: "7", houseLetter: "A", addition: "12" }), "A 12")
   })
 })

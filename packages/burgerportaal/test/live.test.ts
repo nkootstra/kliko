@@ -406,6 +406,31 @@ describe.runIf(LIVE)("live", () => {
         report({ stratum: "missed units", rows: seen })
       }), 120_000)
 
+    // Opt-in (`KLIKO_LIVE_SHAPES=1`): whether each organisation's data API writes a letter and an addition with a
+    // space between them, and nothing else, counted over every register unit under sampled numbers (`rows.ts`). The
+    // evidence for telling Albrandswaard's colliding units apart; counts only, never a unit.
+    it.effect.skipIf(process.env["KLIKO_LIVE_SHAPES"] !== "1")("the data API's way of writing units, per organisation, as counts", () =>
+      Effect.gen(function*() {
+        const count = yield* Rows.makeConvention.pipe(Effect.provide(Layer.mergeAll(configLayer, Pdok.layerRegister().pipe(Layer.provide(http)))))
+        const areas = Arr.flatMap(Registry.entries, (entry) =>
+          Arr.flatMap([...entry.served, ...Arr.map(entry.excluded, (x) => x.municipality), ...Arr.map(entry.starts, (x) => x.municipality)], (m: { readonly code: string }) =>
+            Arr.map(STRATA, (stratum) => ({ entry, code: m.code, stratum }))))
+        // `KLIKO_LIVE_SHAPES_CODES` (comma-separated CBS codes) narrows the pass; one lookup every 3 seconds.
+        const only = (process.env["KLIKO_LIVE_SHAPES_CODES"] ?? "").split(",").filter((c) => c !== "")
+        yield* Effect.forEach(Arr.filter(areas, (a) => only.length === 0 || only.includes(a.code)), ({ entry, code, stratum }) =>
+          Effect.gen(function*() {
+            const sums = yield* Effect.forEach(Arr.makeBy(5, (i) => i), () =>
+              LiveSample.someAddress({ code, filter: stratum.filter }).pipe(
+                Effect.flatMap((sampled) => count(entry.organisationId, sampled.input)),
+                Effect.tap(() => Effect.sleep("3 seconds")),
+                Effect.catchTag("SampleFailed", (): Effect.Effect<Record<string, number>> => Effect.succeed({ "sample failed": 1 }))
+              ))
+            const total = Arr.reduce(sums, {} as Record<string, number>, (acc, one) =>
+              Object.fromEntries([...new Set([...Object.keys(acc), ...Object.keys(one)])].map((k) => [k, (acc[k] ?? 0) + (one[k] ?? 0)])))
+            report({ stratum: `shapes: ${stratum.name}`, collector: entry.id, code, numbers: sums.length, units: total })
+          }), { discard: true })
+      }), 7_200_000)
+
     // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
     // homes tonight, summed over its tests above (they run first, in order).
     it.each(Arr.dedupe(Arr.map(served, (s) => s.collector)))("%s: at most 1 in 30 of its homes tonight known to the data API only", (collector) => {

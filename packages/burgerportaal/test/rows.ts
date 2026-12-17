@@ -93,7 +93,8 @@ export const make = Effect.gen(function*() {
       const response = yield* inner.execute(request)
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
-      yield* Ref.set(last, text === "" ? [] : JSON.parse(text))
+      // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
+      yield* Ref.set(last, response.status === 200 && text !== "" ? JSON.parse(text) : [])
       return HttpClientResponse.fromWeb(request, new Response(text, { status: response.status, headers: response.headers }))
     })
   )
@@ -110,5 +111,67 @@ export const make = Effect.gen(function*() {
       const raw = yield* Ref.get(last)
       const rows = Array.isArray(raw) ? raw.filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null) : []
       return `${listed._tag === "Success" ? "" : "the register failed; "}${describeRows(rows, unit, units)}`
+    })
+})
+
+/** A register unit's kind: what PDOK fills in besides the number. */
+const kindOf = (r: Registered): string =>
+  r.houseLetter !== "" && r.addition !== "" ? "letter and addition" : r.houseLetter !== "" ? "letter" : r.addition !== "" ? "addition" : "bare"
+
+/** How the data API would write a unit if a space parted a letter from an addition, and nothing else. */
+export const spacedForm = (r: Registered): string =>
+  r.houseLetter !== "" && r.addition !== "" ? `${r.houseLetter} ${r.addition}` : `${r.houseLetter}${r.addition}`
+
+/**
+ * Whether the data API writes every unit under a number the one way `spacedForm` says, counted per kind of unit:
+ * per register unit, how many rows carry exactly that form (case aside), and how many match only once normalised.
+ * Counts only, keyed by kind and outcome, e.g. `letter and addition: exact 1`.
+ */
+export const convention = (
+  rows: ReadonlyArray<Record<string, unknown>>,
+  houseNumber: string,
+  register: ReadonlyArray<Registered>
+): Record<string, number> => {
+  const additions = rows.flatMap((row) =>
+    String(row["housenumber"]) === houseNumber && typeof row["addition"] === "string" ? [row["addition"]] : []
+  )
+  return register.filter((r) => r.houseNumber === houseNumber).reduce<Record<string, number>>((counts, r) => {
+    const exact = additions.filter((a) => a.trim().toUpperCase() === spacedForm(r).toUpperCase()).length
+    const loose = additions.filter((a) => normalize(a) === normalize(`${r.houseLetter}${r.addition}`)).length
+    const outcome = exact === 1 ? "exact 1" : exact > 1 ? "exact several" : loose > 0 ? `normalised only (${loose})` : "absent"
+    const key = `${kindOf(r)}: ${outcome}`
+    return { ...counts, [key]: (counts[key] ?? 0) + 1 }
+  }, {})
+}
+
+/** The rows and the register's units under one number, as `convention` counts them. Needs `make`'s requester. */
+export const makeConvention = Effect.gen(function*() {
+  const inner = yield* HttpClient.HttpClient
+  const options = yield* BurgerportaalConfig
+  const policy = yield* Retry.Retry
+  const register = yield* AddressRegister.AddressRegister
+  const last = yield* Ref.make<unknown>(undefined)
+  const teeing = HttpClient.make((request) =>
+    Effect.gen(function*() {
+      const response = yield* inner.execute(request)
+      if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
+      const text = yield* response.text
+      // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
+      yield* Ref.set(last, response.status === 200 && text !== "" ? JSON.parse(text) : [])
+      return HttpClientResponse.fromWeb(request, new Response(text, { status: response.status, headers: response.headers }))
+    })
+  )
+  const tokens = yield* makeTokens(teeing, options, policy)
+  const request = makeRequester(teeing, options, policy, tokens)
+  return (organisation: string, unit: Unit) =>
+    Effect.gen(function*() {
+      yield* Ref.set(last, undefined)
+      const listed = yield* Effect.result(Effect.flatMap(Schema.decodeUnknownEffect(PostCode)(unit.postCode), register.addresses))
+      if (listed._tag === "Failure") return { "register failed": 1 }
+      const result = yield* Effect.result(request.units(organisation, unit.postCode, String(unit.houseNumber)))
+      if (result._tag === "Failure") return { [`lookup failed: ${result.failure._tag}`]: 1 }
+      const raw = yield* Ref.get(last)
+      const rows = Array.isArray(raw) ? raw.filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null) : []
+      return convention(rows, String(unit.houseNumber), listed.success)
     })
 })
