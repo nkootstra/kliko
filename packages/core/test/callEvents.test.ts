@@ -361,34 +361,59 @@ describe("CallEvents: how long each lookup waited on upstream", () => {
     }
     return { fake, slow }
   })
-  /** Lets forked fibers run until they block. */
-  const settle = Effect.repeat(Effect.yieldNow, { times: 50 })
   /**
-   * Moves the clock `millis` on, then lets the woken fibers run until they block again. A lookup that starts in that
-   * wake reads the clock and registers its sleep at the same instant, so its time is exact.
+   * Waits, in real time, until `ready` holds: checked every millisecond, given up after 3 s with `what` (the test then
+   * fails, never hangs). Synchronises on the event itself, never on a count of scheduler turns, so a slow runner or
+   * slow crypto only makes it wait longer.
    */
-  const jump = (millis: number) => Effect.andThen(TestClock.adjust(Duration.millis(millis)), settle)
+  const until = (ready: (clock: TestClock.TestClock) => boolean, what: string) =>
+    TestClock.testClockWith((clock) => {
+      const look: Effect.Effect<void> = Effect.suspend(() => ready(clock) ? Effect.void : Effect.andThen(Effect.sleep("1 millis"), look))
+      return clock.withLive(
+        Effect.timeoutOrElse(look, { duration: "3 seconds", orElse: () => Effect.die(new Error(`waited 3 s for ${what}`)) })
+      )
+    })
+  /** Whether a sleep ends exactly `wait` ms from the clock's now: a fiber's wait of that length has begun. */
+  const sleeping = (wait: number) => (clock: TestClock.TestClock) => {
+    const { timestamp, sleeps } = clock.stateUnsafe()
+    return sleeps.some(([at]) => at === timestamp + wait)
+  }
   /**
-   * Runs `effect` with the clock moved by each of `waits` in turn: the waits its lookups make, one after another, so
-   * each jump lands exactly where a sleep ends. A handful of moves, however busy the machine; a call that is not done
-   * after them fails at once instead of hanging.
+   * Once a wait of `wait` ms has begun (or `fiber` is done, which needs no more time), moves the clock exactly to its
+   * end: the lookup that began it read the clock at the same instant, so its time is exact.
    */
+  const jump = <A, E>(fiber: Fiber.Fiber<A, E>, wait: number) =>
+    Effect.gen(function*() {
+      yield* until((clock) => fiber.pollUnsafe() !== undefined || sleeping(wait)(clock), `a ${wait} ms wait to begin`)
+      if (fiber.pollUnsafe() === undefined) yield* TestClock.adjust(Duration.millis(wait))
+    })
+  /** Runs `effect` with the clock moved by each of `waits` in turn, each once it has begun: the waits its lookups make. */
   const timed = <A, E, R>(effect: Effect.Effect<A, E, R>, waits: ReadonlyArray<number>) =>
     Effect.gen(function*() {
       const fiber = yield* Effect.forkChild(effect)
-      yield* settle
-      yield* Effect.forEach(waits, jump, { discard: true })
-      assert.isDefined(fiber.pollUnsafe(), `done after ${waits.join(" + ")} ms`)
+      yield* Effect.forEach(waits, (wait) => jump(fiber, wait), { discard: true })
+      yield* until(() => fiber.pollUnsafe() !== undefined, `the call to end after ${waits.join(" + ")} ms`)
+      yield* written
       return yield* Fiber.join(fiber)
     })
   /** The waits of a cold call: the address (1.2 s), then the window (3 s). */
   const COLD = [1200, 3000]
+  /** Cache writes handed off and not yet landed. */
+  let pending = 0
+  /** Hands a write off, as the Worker's `waitUntil` does, counting it until it lands. */
+  const defer = (write: Effect.Effect<void>) =>
+    Effect.suspend(() => {
+      pending += 1
+      return Effect.asVoid(Effect.forkDetach(Effect.ensuring(write, Effect.sync(() => { pending -= 1 }))))
+    })
+  /** Waits until every handed-off write has landed, so the next call finds what this one stored. */
+  const written = until(() => pending === 0, "the cache writes to land")
   /** `cached`, with writes deferred as the Worker defers them (`waitUntil`): they are not in a lookup's time there. */
   const cached = <A, E>(collector: Collector.WasteCollector, body: Effect.Effect<A, E, Calendar.Calendar>) =>
     body.pipe(
       Effect.provide(
         Calendar.layerOf(collector).pipe(
-          Layer.provide(ResponseCache.layer({ secret, defer: (write) => Effect.asVoid(Effect.forkDetach(write)) })),
+          Layer.provide(ResponseCache.layer({ secret, defer })),
           Layer.provide(Testing.layerLocator()),
           Layer.provide(KVS.layerMemory)
         )
@@ -411,13 +436,20 @@ describe("CallEvents: how long each lookup waited on upstream", () => {
         slow,
         Effect.gen(function*() {
           const leader = yield* Effect.forkChild(collected(call))
-          yield* settle
-          // The leader's address answers at 1.2 s and its window starts then; two seconds in, it has 2.2 s to go.
-          yield* jump(1200)
-          yield* jump(800)
-          // The waiter looks every 10 ms: one more look after the leader's 2.2 s.
-          const waiter = yield* timed(collected(call), [2200, 10])
-          return [yield* Fiber.join(leader), waiter] as const
+          // The leader's address answers at 1.2 s and its window (3 s) starts then; two seconds in, it has 2.2 s to go.
+          yield* jump(leader, 1200)
+          yield* until(sleeping(3000), "the leader's window to begin")
+          // The leader's address is stored before the waiter asks, so the waiter's address is a hit.
+          yield* written
+          yield* TestClock.adjust("800 millis")
+          // The waiter has joined once it looks for the first time (every 10 ms); then the leader's 2.2 s pass, and
+          // one more look if the waiter has not seen the answer yet.
+          const waiter = yield* Effect.forkChild(collected(call))
+          yield* until(sleeping(10), "the waiter's first look")
+          yield* jump(waiter, 2200)
+          yield* jump(waiter, 10)
+          yield* until(() => waiter.pollUnsafe() !== undefined, "the waiter to end")
+          return [yield* Fiber.join(leader), yield* Fiber.join(waiter)] as const
         })
       )
       assert.deepStrictEqual(msOf(leader.events), ["fake-register:municipality:miss:0", "fake:address:miss:1200", "fake:schedule:miss:3000"])
