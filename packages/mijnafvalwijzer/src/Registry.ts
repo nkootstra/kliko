@@ -123,7 +123,7 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     types: {},
     sources: ["https://www.cure-afvalbeheer.nl", HOST]
   }),
-  notYetPublished({ id: "aaenhunze", code: "1680", name: "Aa en Hunze" }),
+  municipality({ id: "aaenhunze", code: "1680", name: "Aa en Hunze", verifiedAt: "2026-12-17" }),
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),

@@ -57,9 +57,8 @@ A BAG check of 3 such addresses (Barneveld 2, Aa en Hunze 1) found ordinary home
 
 | Municipality | CBS | Finding |
 | --- | --- | --- |
-| Barneveld | 0203 | 6 of 58 sampled homes with a calendar lack 2027 (about 1 in 10) |
-| Aa en Hunze | 1680 | 2 of 54 lack 2027 (about 1 in 27) |
-| Leiderdorp | 0547 | Reverified 12 December 2026: 1 of 19 in a run of 30, then 4 of 39 in a run of 60 sampled homes with a calendar lack 2027 (about 1 in 10) |
+| Barneveld | 0203 | 6 of 58 sampled homes with a calendar lack 2027 (about 1 in 10). Rechecked 17 December 2026: 2 of 26 |
+| Leiderdorp | 0547 | Reverified 12 December 2026: 1 of 19 in a run of 30, then 4 of 39 in a run of 60 sampled homes with a calendar lack 2027 (about 1 in 10). Rechecked 17 December 2026: 1 of 21 |
 
 ## Rotterdam (0599): homes with their own bins only
 
@@ -157,6 +156,27 @@ What the 7 pages without a calendar show:
 **Decision: no change to the reader.** There is no positive marker for an intentional empty calendar: the page simply lacks the calendar. Telling a markup change from a container home would rest on the absence of other markers, and all 7 empty pages came from one collector (Cure), so nothing shows how the other municipalities' empty pages look. The nightly live check stays the guard: its independent oracle reads the month sections, and a markup change that removed year sections everywhere would turn every sampled home into "no schedule".
 
 **A possible consistency check, not adopted:** fail the page when it has no year sections but does have the calendar scaffolding (`id="month-sections"` or `id="jaaroverzicht"`). In this sample those markers were present on 20 of 20 calendar pages checked, absent from 4 of 4 empty pages checked and from the `/error` page, and always within the cap. It would catch a renamed year-section anchor, not a removed calendar block. It needs empty pages from collectors other than Cure before it is relied on.
+
+## Admitted 17 December 2026: Aa en Hunze (1680)
+
+It was left out on 12 and 15 December, when 2 of 54 and then 2 of 56 sampled homes with a calendar lacked 2027 (about 1 in 27, over the rule). On 17 December, three fresh runs of 30 addresses each found no such home: two candidate surveys (`KLIKO_LIVE_CODES=1680`), then the served live test with the entry admitted, filtered to Aa en Hunze, with `KLIKO_LIVE_SAMPLES=30`. All three passed:
+
+| | Survey 1 | Survey 2 | Served test | Total |
+| --- | --- | --- | --- | --- |
+| Addresses tried | 30 (8 with a letter or addition) | 30 (3) | 30 (8) | 90 |
+| Regular pickups after January 2027 | 23 | 26 | 22 | 71 |
+| Pickups in 2026 but none in 2027 | 0 | 0 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 1 | 0 | 0 | 1 |
+| Not found, no letter or addition | 0 | 1 | 1 | 2 |
+| Not found, with a letter or addition | 6 | 3 | 7 | 16 |
+| Resolved at another collector | 0 | 0 | 0 | 0 |
+| Failed (unreadable page, outage) | 0 | 0 | 0 | 0 |
+| Dated types no rule covers | 0 | 0 | 0 | 0 |
+| Homes showing exactly the page's days (separate parser) | 24 of 24 | 26 of 26 | 22 of 22 | 72 of 72 |
+
+The same day, Barneveld (0203) and Leiderdorp (0547) stay left out. In a 30-address survey each:
+- Barneveld: 2 of 26 homes with a calendar lacked 2027.
+- Leiderdorp: 1 of 21 lacked it, and 7 had no regular pickups.
 
 ## Admitted 14 December 2026: Gilze en Rijen (0784)
 
