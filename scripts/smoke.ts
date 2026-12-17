@@ -9,14 +9,11 @@
  * Paced under the guest rate limit (30 calls a minute), so a run takes about
  * two minutes per sample per platform set. Prints counts, collector names and
  * error kinds only. Exits non-zero when a
- * tool answers with something other than a result or a known refusal.
+ * tool answers with something other than a result, a known refusal or an
+ * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home).
  */
 
-const url = process.argv[2]
-if (url === undefined) {
-  console.error("usage: bun scripts/smoke.ts <mcp url> [samples per platform]")
-  process.exit(2)
-}
+const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
 
 /** One municipality per platform, each served on that platform. */
@@ -85,7 +82,7 @@ const mask = (text: string) => text.replace(/\b\d{4}\s?[A-Za-z]{2}\b/g, "#### ##
 
 /** A tool call over MCP's HTTP transport: the result, or the refusal's text with the postcode and digits masked. */
 const call = async (name: string, args: Record<string, unknown>): Promise<{ error?: string; result?: any }> => {
-  await Bun.sleep(Math.max(0, last + PACE_MS - Date.now()))
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, last + PACE_MS - Date.now())))
   last = Date.now()
   const response = await fetch(url, {
     method: "POST",
@@ -115,40 +112,84 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
 /** Refusals a random address may legitimately get: not a home, or no calendar there. */
 const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
 
-const counts = new Map<string, number>()
-const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
-let unexpected = 0
+/** The tools asked after a lookup succeeds, in order; the three pickup tools come first. */
+const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_to_put_out"] as const
 
-for (const [code, platform] of PLATFORMS) {
-  for (let i = 0; i < samples; i++) {
+/**
+ * Lasting answers the owner accepted for some homes of a platform: counted apart, never as a failure, when
+ * all three pickup tools give it. Not proof the platform works: one more random home of that platform is
+ * asked, and the same answer there too counts as unexpected (`acceptedTwice`), so a regression that gives
+ * it for every home still fails the run.
+ *
+ * - BurgerPortaal: an address with no pickup at all (204), mostly flats, is "cannot read" until the
+ *   registry's `emptyCalendar` says `NoKerbside` was proven (the owner's acceptance; see its README).
+ */
+export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; readonly label: string }>> = {
+  BurgerPortaal: { pattern: /^Kliko cannot read .+'s calendar$/, label: "cannot read (an empty calendar, accepted by the owner)" }
+}
+
+/** The accepted answer's label when all three pickup tools gave this platform's accepted answer; otherwise undefined. */
+export const acceptedAnswer = (platform: string, errors: ReadonlyArray<string | undefined>): string | undefined => {
+  const accepted = ACCEPTED[platform]
+  if (accepted === undefined || errors.length !== PICKUP_TOOLS.length) return undefined
+  return errors.every((e) => e !== undefined && accepted.pattern.test(e)) ? accepted.label : undefined
+}
+
+if (import.meta.main) {
+  if (url === "") {
+    console.error("usage: bun scripts/smoke.ts <mcp url> [samples per platform]")
+    process.exit(2)
+  }
+  const counts = new Map<string, number>()
+  const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
+  let unexpected = 0
+
+  /** One random home of a platform through every tool; returns the accepted answer's label when it got one. */
+  const askHome = async (code: string, platform: string): Promise<string | undefined> => {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
     if (lookup.error !== undefined) {
       const expected = EXPECTED.some((p) => p.test(lookup.error!))
       if (!expected) unexpected++
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
-      continue
+      return undefined
     }
     count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
     if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
-    for (const [tool, extra] of [
-      ["get_upcoming_pickups", { days: 60 }],
-      ["get_pickup_calendar", { months: 2 }],
-      ["get_bins_to_put_out", {}],
-      // The same lookup again: answered from the sealed KV cache this time.
-      ["lookup_address", {}]
-    ] as const) {
-      const answer = await call(tool, { ...address, ...extra })
-      if (answer.error !== undefined) unexpected++
-      count(`${platform}: ${tool} ${answer.error === undefined ? "ok" : `FAILED: ${answer.error}`}`)
+    const extras = { get_upcoming_pickups: { days: 60 }, get_pickup_calendar: { months: 2 }, get_bins_to_put_out: {} }
+    const errors: Array<string | undefined> = []
+    for (const tool of PICKUP_TOOLS) errors.push((await call(tool, { ...address, ...extras[tool] })).error)
+    const accepted = acceptedAnswer(platform, errors)
+    if (accepted !== undefined) count(`${platform}: pickup tools ${accepted}`)
+    else {
+      PICKUP_TOOLS.forEach((tool, i) => {
+        if (errors[i] !== undefined) unexpected++
+        count(`${platform}: ${tool} ${errors[i] === undefined ? "ok" : `FAILED: ${errors[i]}`}`)
+      })
+    }
+    // The same lookup again: answered from the sealed KV cache this time.
+    const again = await call("lookup_address", address)
+    if (again.error !== undefined) unexpected++
+    count(`${platform}: lookup_address ${again.error === undefined ? "ok" : `FAILED: ${again.error}`}`)
+    return accepted
+  }
+
+  for (const [code, platform] of PLATFORMS) {
+    for (let i = 0; i < samples; i++) {
+      if ((await askHome(code, platform)) === undefined) continue
+      // An accepted answer: one more random home, which must not give it too.
+      if ((await askHome(code, platform)) !== undefined) {
+        unexpected++
+        count(`${platform}: FAILED: the accepted answer twice in a row (acceptedTwice)`)
+      }
     }
   }
+
+  const refused = await call("lookup_address", { house_number: 1, house_letter: "A" })
+  count(`a number without a postcode: ${refused.error ?? "ANSWERED"}`)
+  if (refused.error === undefined) unexpected++
+
+  for (const [key, n] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) console.log(`${String(n).padStart(3)}  ${key}`)
+  console.log(unexpected === 0 ? "\nsmoke test passed" : `\n${unexpected} unexpected answers`)
+  process.exit(unexpected === 0 ? 0 : 1)
 }
-
-const refused = await call("lookup_address", { house_number: 1, house_letter: "A" })
-count(`a number without a postcode: ${refused.error ?? "ANSWERED"}`)
-if (refused.error === undefined) unexpected++
-
-for (const [key, n] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) console.log(`${String(n).padStart(3)}  ${key}`)
-console.log(unexpected === 0 ? "\nsmoke test passed" : `\n${unexpected} unexpected answers`)
-process.exit(unexpected === 0 ? 0 : 1)
