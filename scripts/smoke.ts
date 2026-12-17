@@ -123,9 +123,14 @@ const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_t
  *
  * - BurgerPortaal: an address with no pickup at all (204), mostly flats, is "cannot read" until the
  *   registry's `emptyCalendar` says `NoKerbside` was proven (the owner's acceptance; see its README).
+ * - Reinis: a home Reinis has no published day for, without saying it has no rounds (`noData`, 4 of 29
+ *   random homes at admission; see its VERIFICATION.md), is "not answering right now". The same words as an
+ *   outage, so the exact text is pinned and the second home tells the two apart. Smoke triage only (the
+ *   team lead's decision of 17 December 2026), not a tolerance of the live test.
  */
 export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; readonly label: string }>> = {
-  BurgerPortaal: { pattern: /^Kliko cannot read .+'s calendar$/, label: "cannot read (an empty calendar, accepted by the owner)" }
+  BurgerPortaal: { pattern: /^Kliko cannot read .+'s calendar$/, label: "cannot read (an empty calendar, accepted by the owner)" },
+  Reinis: { pattern: /^Reinis's calendar service is not answering right now\.$/, label: "not answering (no collection data for the home, noData)" }
 }
 
 /** The accepted answer's label when all three pickup tools gave this platform's accepted answer; otherwise undefined. */
