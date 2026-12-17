@@ -145,6 +145,14 @@ const assenPutOut: PutOut = {
   earliest: "20:00"
 }
 
+/** Groningen's Uitvoeringsbesluit 2025 (CVDR731221), art. 9.2: from 21.00 the evening before, out before 07.00 on the day. */
+const groningenPutOut: PutOut = {
+  from: "EveningBefore",
+  instruction:
+    "De inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag voor 07.00 uur (dit geldt niet voor huisvuilzakken die in ondergrondse containers worden gedeponeerd) en mogen vanaf 21.00 uur voorafgaande aan de inzameldag aan de weg worden gezet.",
+  earliest: "21:00"
+}
+
 export const entries: Registry = Schema.decodeSync(Registry)([
   organisation({
     id: "bar-afvalbeheer",
@@ -181,12 +189,24 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     organisationId: "452048812597352613",
     website: portal("breda")
   }),
-  organisation({
-    id: "gemeente-groningen",
-    name: "Gemeente Groningen",
-    organisationId: "452048812597326549",
-    website: portal("groningen")
-  }),
+  {
+    ...organisation({
+      id: "gemeente-groningen",
+      name: "Gemeente Groningen",
+      organisationId: "452048812597326549",
+      website: portal("groningen")
+    }),
+    served: [{ code: "0014", name: "Groningen" }],
+    // Each code as the portal names it, and the stream Groningen's Uitvoeringsbesluit
+    // Afvalstoffenverordening 2025 (CVDR731221) assigns a household's own bin in art. 6.2: GFT (b),
+    // paper (c). `RESTAFVAL` is shown under the portal's own name, "Restafval & Plastic": its bin takes
+    // residual waste (a) and plastic, and nothing says it takes cans or drink cartons, so it is neither
+    // plain residual waste nor residual waste with all packaging. `KCA` (handed in at listed addresses, art. 6.4) and `KERSTBOMEN`
+    // have no source that they are collected at the door: "check with your collector" (see
+    // VERIFICATION.md).
+    codes: { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" },
+    putOut: { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut }
+  },
   // RMN: its six member municipalities, and Houten from 1 January 2027 (see VERIFICATION.md, "RMN").
   {
     id: "rmn",

@@ -77,7 +77,11 @@ type Outcome =
 /** Codes no rule maps, seen and accepted as "check with your collector". */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   // RMN: shown as "Kerstboom" on its portal; no RMN page describes the code (see VERIFICATION.md, "RMN").
-  "Kerstboom"
+  "Kerstboom",
+  // Groningen: small chemical waste, handed in at listed addresses (CVDR731221 art. 6.4), and Christmas
+  // trees; no source says either is collected at the door (see VERIFICATION.md, "Gemeente Groningen").
+  "KCA",
+  "KERSTBOMEN"
 ]
 
 /**
@@ -95,7 +99,16 @@ const ORACLE_LABELS: Record<string, Record<string, string>> = {
     "Restafval": "GREY",
     "Kerstbomen": "TREE"
   },
-  "gemeente-assen": { "Restafval": "GREY", "Groente, Fruit en Tuinafval": "GREEN", "Papier en karton": "PAPER", "PMD": "PACKAGES" }
+  "gemeente-assen": { "Restafval": "GREY", "Groente, Fruit en Tuinafval": "GREEN", "Papier en karton": "PAPER", "PMD": "PACKAGES" },
+  // Groningen's portal names; its residual-and-plastic bin is shown under that name, and chemical waste and
+  // Christmas trees under their codes, as "check with your collector" (see VERIFICATION.md, "Gemeente Groningen").
+  "gemeente-groningen": {
+    "Restafval & Plastic": "Restafval & Plastic",
+    "Groente-, fruit- en tuinafval": "GREEN",
+    "Papier en karton": "PAPER",
+    "Klein chemisch afval": "KCA",
+    "Kerstbomen": "KERSTBOMEN"
+  }
 }
 
 interface Tallies {

@@ -208,7 +208,7 @@ describe("collectors", () => {
       assert.deepStrictEqual(yield* seen, [])
     }))
 
-  it.effect("once unpaused, are one per organisation, each with a source line, none but RMN and Assen serving a municipality until its live test proves it", () =>
+  it.effect("once unpaused, are one per organisation, each with a source line, none but RMN, Assen and Groningen serving a municipality until its live test proves it", () =>
     Effect.gen(function*() {
       const list = yield* collectorsUnless(null, Registry.entries)
       assert.deepStrictEqual(Arr.map(list, (c) => c.id), [
@@ -221,7 +221,7 @@ describe("collectors", () => {
         "gemeente-utrecht"
       ])
       for (const c of list) assert.include(c.attribution, "through 21south's BurgerPortaal")
-      assert.isTrue(Arr.every(list, (c) => c.id === "rmn" || c.id === "gemeente-assen" || c.coverage.served.length === 0))
+      assert.isTrue(Arr.every(list, (c) => c.id === "rmn" || c.id === "gemeente-assen" || c.id === "gemeente-groningen" || c.coverage.served.length === 0))
       assert.isTrue(Arr.every(Registry.entries, (e) => e.emptyCalendar === "Unproven"))
     }).pipe(Effect.provide(Burgerportaal.layerTest())))
 
