@@ -11,21 +11,7 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
 import { Inventory } from "../packages/core/src/index.ts"
-import { Coverage as MawCoverage } from "../packages/mijnafvalwijzer/src/index.ts"
-import { Coverage as OpzetCoverage } from "../packages/opzet/src/index.ts"
-import { Coverage as AmsterdamCoverage } from "../packages/amsterdam/src/index.ts"
-import { Coverage as CirculusCoverage } from "../packages/circulus/src/index.ts"
-import { Coverage as Rd4Coverage } from "../packages/rd4/src/index.ts"
-import { Coverage as DeAfvalAppCoverage } from "../packages/deafvalapp/src/index.ts"
-import { Coverage as AfvalinfolijnCoverage } from "../packages/afvalinfolijn/src/index.ts"
-import { Coverage as IradoCoverage } from "../packages/irado/src/index.ts"
-import { Coverage as ICalendarCoverage } from "../packages/icalendar/src/index.ts"
-import { Coverage as ReinisCoverage } from "../packages/reinis/src/index.ts"
-import { Coverage as BurgerportaalCoverage } from "../packages/burgerportaal/src/index.ts"
-import { Coverage as OmrinCoverage } from "../packages/omrin/src/index.ts"
-import { Coverage as MijnAfvalhulpCoverage } from "../packages/mijnafvalhulp/src/index.ts"
-import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
-import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
+import { entries } from "./registries.ts"
 
 const PAGE = "docs/INVENTORY.md"
 const DATA = "docs/inventory/municipalities.json"
@@ -34,23 +20,7 @@ const program = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const file = yield* Schema.decodeUnknownEffect(Inventory.FileFromJson)(yield* fs.readFileString(DATA))
   const page = yield* fs.readFileString(PAGE)
-  const next = Inventory.replaceIn(page, [
-    ...XimmioCoverage.entries,
-    ...OpzetCoverage.entries,
-    ...MawCoverage.entries,
-    ...RovaCoverage.entries,
-    ...CirculusCoverage.entries,
-    ...AmsterdamCoverage.entries,
-    ...Rd4Coverage.entries,
-    ...DeAfvalAppCoverage.entries,
-    ...AfvalinfolijnCoverage.entries,
-    ...IradoCoverage.entries,
-    ...ReinisCoverage.entries,
-    ...BurgerportaalCoverage.entries,
-    ...OmrinCoverage.entries,
-    ...MijnAfvalhulpCoverage.entries,
-    ...ICalendarCoverage.entries
-  ], file)
+  const next = Inventory.replaceIn(page, entries, file)
   if (next === page) return yield* Console.log(`${PAGE} is up to date`)
   yield* fs.writeFileString(PAGE, next)
   yield* Console.log(`${PAGE} rewritten`)
