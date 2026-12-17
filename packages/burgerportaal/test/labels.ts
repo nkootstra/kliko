@@ -83,6 +83,9 @@ export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     "Restafval Oisterwijk": "GREY",
     "GFT Oisterwijk": "GREEN",
     "Papier Oisterwijk": "PAPER",
-    "PMD Oisterwijk": "PACKAGES"
+    "PMD Oisterwijk": "PACKAGES",
+    // Goirle's own streams: residual waste and GFT each in its own bin.
+    Restafval: "GREY",
+    GFTe: "GREEN"
   }
 }

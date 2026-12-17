@@ -247,7 +247,7 @@ describe("collectors", () => {
       const ADMITTED: Record<string, { readonly served: ReadonlyArray<string>; readonly starts: ReadonlyArray<string> }> = {
         rmn: { served: ["0308", "0312", "0353", "0356", "0342", "0355", "0321"], starts: ["0321"] },
         "gemeente-assen": { served: ["0106"], starts: [] },
-        bat: { served: ["0855", "0824"], starts: ["0824"] },
+        bat: { served: ["0855", "0824", "0785"], starts: ["0824"] },
         "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] },
         "bar-afvalbeheer": { served: ["0489", "0597"], starts: [] }
       }
@@ -301,7 +301,7 @@ describe("collectors", () => {
         )
         assert.deepStrictEqual(
           Arr.flatMap(list, (c) => c.id === "bat" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),
-          [`0855:${NOT_CONFIGURED}`, `0824:${NOT_CONFIGURED}`]
+          [`0855:${NOT_CONFIGURED}`, `0824:${NOT_CONFIGURED}`, `0785:${NOT_CONFIGURED}`]
         )
         assert.deepStrictEqual(
           Arr.flatMap(list, (c) => c.id === "gemeente-breda" ? Arr.map(c.coverage.excluded, (x) => `${x.municipality.code}:${x.reason}`) : []),

@@ -123,7 +123,18 @@ const BAT_CODES = {
   "REST-O": "GREY",
   "GFT-O": "GREEN",
   "PAPIER-O": "PAPER",
-  "PMD-O": "PACKAGES"
+  "PMD-O": "PACKAGES",
+  REST: "GREY",
+  GFTe: "GREEN"
+} as const
+
+/**
+ * Goirle's put-out rule (goirle.nl, "Afval ophalen"): out the evening before, by 07.30 on the day. It names no hour
+ * for the evening, so no `earliest`.
+ */
+const GOIRLE_PUT_OUT = {
+  from: "EveningBefore",
+  instruction: "Zet uw container vóór 7.30 uur aan de weg. U mag de container de avond vóór de ophaaldag buiten zetten."
 } as const
 
 /**
@@ -269,7 +280,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     served: [
       { code: "0855", name: "Tilburg" },
       // From its first day only (`starts` below).
-      { code: "0824", name: "Oisterwijk" }
+      { code: "0824", name: "Oisterwijk" },
+      { code: "0785", name: "Goirle" }
     ],
     excluded: [],
     starts: [{
@@ -281,8 +293,14 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     }],
     attribution: attribution("BAT (Brabants Afval Team)"),
     codes: BAT_CODES,
-    // Tilburg's own rule, for Tilburg only: Oisterwijk states none for BAT yet.
-    putOut: { everywhere: {}, byMunicipality: { "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT } } },
+    // Each member's own rule: Tilburg's and Goirle's. Oisterwijk states none for BAT yet.
+    putOut: {
+      everywhere: {},
+      byMunicipality: {
+        "0855": { "REST-GFTe": TILBURG_PUT_OUT, "PAPIER-PMD": TILBURG_PUT_OUT },
+        "0785": { REST: GOIRLE_PUT_OUT, GFTe: GOIRLE_PUT_OUT, "PAPIER-PMD": GOIRLE_PUT_OUT }
+      }
+    },
     emptyCalendar: "Unproven" as const
   },
   {

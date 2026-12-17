@@ -49,7 +49,7 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 | --- | --- | --- | --- | --- | --- |
 | BAR-Afvalbeheer (`bar-afvalbeheer`) | Barendrecht 0489, Ridderkerk 0597; Albrandswaard 0613 left out | `[]` | 0489 = PDOK's | 80 (77) | `MAAS` |
 | Gemeente Assen (`gemeente-assen`) | Assen 0106 | `[]` | 0106 | 56 (51) | `PAPIER`, `PMD` |
-| BAT (`bat`) | Tilburg 0855; Oisterwijk 0824 from 4 January 2027 | `[]` | 0855; 0824 | Tilburg: 56 (53); a Tilburg flat: 1 (1); Oisterwijk: 78 (78, January to December 2027 only) | `REST-GFTe`, `PAPIER-PMD`, `KERSTBO`; Oisterwijk `REST-O`, `GFT-O`, `PAPIER-O`, `PMD-O` |
+| BAT (`bat`) | Tilburg 0855, Goirle 0785; Oisterwijk 0824 from 4 January 2027 | `[]` | 0855; 0824 | Tilburg: 56 (53); a Tilburg flat: 1 (1); Oisterwijk: 78 (78, January to December 2027 only) | `REST-GFTe`, `PAPIER-PMD`, `KERSTBO`; Oisterwijk `REST-O`, `GFT-O`, `PAPIER-O`, `PMD-O` |
 | Gemeente Breda (`gemeente-breda`) | Breda 0758, Altena 1959, Moerdijk 1709 | `[]` | 0758 | 68 (65) | `GFT+E`, `OPK`, `PBD` |
 | Gemeente Groningen (`gemeente-groningen`) | Groningen 0014 | `[]` | 0014 | a flat: 12 (12) | `KCA`, `KERSTBOMEN` |
 | RMN (`rmn`) | Baarn 0308, Bunnik 0312, IJsselstein 0353, Nieuwegein 0356, Soest 0342, Zeist 0355 | `[]` | 0356 | a home: 69 (66); a flat: none (204) | `REST`, `GFT`, `PAPIER`, `Grof Groen` |
@@ -57,7 +57,7 @@ The organisation ids are the ones 21south's apps and portal use, as published in
 
 - **What the answers look like.** The address lookup lists every unit under a number (1 to 22 rows in the sample), the letter or addition in one field: `""`, a letter (`A`), or a number (`1`, `12`). The calendars listed 475 pickups. The 272 whose time was printed were all at `T00:00:00.000Z`, and all 420 whose date was compared with their `year`, `month` and `day` agreed. Each calendar ran to December 2027 (Oisterwijk's from January 2027). The first listed day is today or later: in 6 more Utrecht homes the first day was today in 1 and later in 5, and in 26 homes compared with 21south's own portal the API listed none of the 7 earlier December days the portal still shows.
 - **Flats.** A flat with shared containers had only seasonal entries (a Christmas-tree day, a chemical-waste drop-off) or none at all (204). Groningen's `KCA` is a drop-off point at a shopping centre at set times, not a pickup at the door.
-- RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
+- RMN's members are the six on rmn.nl's own "Over ons" page. BAT's area beyond Tilburg, Goirle and Oisterwijk is not yet checked. CBS codes are checked against PDOK in each admission.
 - **Left out at other platforms.** Ridderkerk is listed as left out under HVC (Opzet), because BAR-Afvalbeheer collects there; Oisterwijk as left out under Afvalstoffendienst (Opzet) from 4 January 2027. Since 17 December 2026 BAR-Afvalbeheer answers for Ridderkerk here (see "BAR-Afvalbeheer"). Oisterwijk stays left out at Opzet, with that reason, and BAT answers for it from 4 January 2027 (see "BAT").
 
 
@@ -309,7 +309,7 @@ Admission run, 17 December 2026. `test/live.test.ts` ran with `KLIKO_LIVE_SAMPLE
 
 **Empty calendars (team-lead's rule).** A home is "no kerbside pickups" only where BurgerPortaal's own portal shows it with no kerbside streams. That is the collector's own answer, compared by the oracle. A home where the portal errors or gives nothing is not proven. If more than 1 in 30 homes are not proven, Groningen stays out and goes to the owner with these counts and the CVDR references. Art. 6.2 and 6.3 above are context only, not proof. In this run 12 of 60 homes were empty on both, far above 1 in 30, so `emptyCalendar` stays `Unproven`; a later admission must settle it too.
 
-## BAT (`bat`): Tilburg 0855, and Oisterwijk 0824 from 4 January 2027
+## BAT (`bat`): Tilburg 0855, Goirle 0785, and Oisterwijk 0824 from 4 January 2027
 
 **Served since 17 December 2026.** The one Tilburg home the oracle did not find was accepted by the owner on 17 December 2026 (see "Tilburg: one home the oracle did not find" below). Before 4 January 2027 Oisterwijk's days are a gap naming Afvalstoffendienst, which Opzet still leaves it out at, with the move to BAT as its reason. An address with no pickup at all stays unavailable, never "no pickups".
 
@@ -388,6 +388,43 @@ It is not proven to be a fault in the oracle rather than in Kliko or BurgerPorta
 ### For the owner: flats with only Christmas-tree days
 
 In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, had only "Kerstbomen" days on the portal and in Kliko. These are flats whose residual waste, GFT, paper and PMD go to shared containers (Tilburg's Uitvoeringsbesluit 2026, art. 4 a, c and f). Kliko answers them with those days alone, shown as "check with your collector", and no note says the other streams go to shared containers. That is faithful to the portal. A note like Rotterdam's `partial_calendar` would say more, and is left to the owner.
+
+### Goirle (0785)
+
+**Sources**, read 17 December 2026:
+- **Who collects.** goirle.nl, "Afval ophalen": "Het Brabants Afval Team (BAT) haalt uw restafval, GFT-afval, papier en PMD op". It points to AfvalThuis for the days, the same app and portal as Tilburg.
+- **The bins.** Goirle's Uitvoeringsbesluit Afvalstoffenverordening 2025 (CVDR737615), art. 5.1 under a. Low-rise homes have:
+  - a green bin for GFT (i);
+  - a grey 140-litre bin for residual waste (ii);
+  - a grey two-compartment bin (duobak) for paper and PMD (iii).
+  Residents of a high-rise block get access to shared containers instead (iv).
+- **Put-out time.** The same goirle.nl page: "Zet uw container vóór 7.30 uur aan de weg. U mag de container de avond vóór de ophaaldag buiten zetten." It is recorded for Goirle (0785) only, as `EveningBefore` with no `earliest`, because the page names no hour for the evening. Tilburg's 20.00 is never shown in Goirle (`test/bat.test.ts`).
+
+**Codes.** Goirle's homes list Tilburg's `PAPIER-PMD` (the duobak), Goirle's own `REST` (the portal's "Restafval") and `GFTe` ("GFTe"), and `KERSTBO`. The organisation's table gains two codes:
+
+| Code | The portal's name | Shown as | Source |
+| --- | --- | --- | --- |
+| `REST` | Restafval | residual waste (`GREY`) | art. 5.1 a ii |
+| `GFTe` | GFTe | GFT (`GREEN`) | art. 5.1 a i |
+
+`PAPIER-PMD` stays one kerbside collection, "Papier/PMD", as in Tilburg (art. 5.1 a iii). `KERSTBO` stays "check with your collector".
+
+**Admission run.** 17 December 2026, local, with `KLIKO_LIVE_SAMPLES=30` and `KLIKO_LIVE_ADMIT=1`, under `locks/burgerportaal` at the 3-second pace. Seed 238359862; 14 of 14 tests passed.
+
+| Sample | Tried | Next year | Christmas trees only | Empty in Kliko and on the portal | Same days as the portal |
+| --- | --- | --- | --- | --- | --- |
+| Random homes | 30 | 25 | 5 | 0 | 30 |
+| Units with a letter | 10 | 5 | 4 | 1 | 9 |
+| Units with an addition | 10 | 4 | 6 | 0 | 10 |
+| Units with a letter and an addition | 10 | 0 | 9 | 1 | 9 |
+
+- No home had this year only or resolved at another collector.
+- No home was found by the portal but missed by Kliko, or known only to the data API.
+- Every dated code was mapped (`KERSTBO` as "check with your collector").
+- 22 of the units were taken by the oracle from the bare number's unit list (a unit refused in the portal's form); all 22 showed the same days.
+- Neighbours refused: Hilvarenbeek 4 of 4, Alphen-Chaam 4 of 4.
+
+**Empty units, with the owner.** 2 of 60 sampled Goirle homes and units list nothing in Kliko or on the portal. Kliko answers them as unavailable, never "no pickups". The share is put to the owner, together with Albrandswaard's.
 
 ## Gemeente Breda (`gemeente-breda`): Breda 0758, Altena 1959, Moerdijk 1709
 
