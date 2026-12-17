@@ -216,7 +216,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0603 | Rijswijk (ZH.) | 63,011 | admitted | Avalex (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0606 | Schiedam | 82,040 | admitted | Irado (Irado) |  |  |  |  |  |  |  |  |  |  |
 | 0610 | Sliedrecht | 26,559 | admitted | Gemeente Sliedrecht (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0613 | Albrandswaard | 26,603 | admitted | BAR-Afvalbeheer (BurgerPortaal) |  | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | 2027 published (checked 17 Dec); 6 of 30 sampled homes empty on both sides | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
+| 0613 | Albrandswaard | 26,603 | admitted | BAR-Afvalbeheer (BurgerPortaal) |  | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | 2027 published (checked 17 Dec); 35 of 60 sampled homes and units empty on both sides, accepted by the owner (17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
 | 0622 | Vlaardingen | 77,536 | admitted | Irado (Irado) |  |  |  |  |  |  |  |  |  |  |
 | 0626 | Voorschoten | 26,001 | admitted | Gemeente Voorschoten (Opzet); Avalex (Ximmio), left out |  |  |  |  |  |  |  |  |  |  |
 | 0627 | Waddinxveen | 36,192 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |

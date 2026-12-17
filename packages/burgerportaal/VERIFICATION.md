@@ -502,7 +502,7 @@ Why so many in Breda, from the data already in hand (no new traffic): Breda's ar
 
 ## BAR-Afvalbeheer (`bar-afvalbeheer`): Barendrecht 0489, Albrandswaard 0613, Ridderkerk 0597
 
-**Barendrecht and Ridderkerk served since 17 December 2026.** Their admission run of 17 December 2026 passed, and the owner accepted their share of empty calendars (see "Empty calendars" below). Albrandswaard passed its own run on 17 December 2026, under the SDK's rule for units written two ways (see "Albrandswaard: two units with the same joined suffix"); its share of empty calendars is with the owner.
+**Barendrecht and Ridderkerk served since 17 December 2026.** Their admission run of 17 December 2026 passed, and the owner accepted their share of empty calendars (see "Empty calendars" below). Albrandswaard passed its own run on 17 December 2026, under the SDK's rule for units written two ways (see "Albrandswaard: two units with the same joined suffix"); the owner accepted its share of empty calendars on 17 December 2026 (see "Empty calendars" below).
 
 ### Sources
 
@@ -576,4 +576,4 @@ The units Kliko had missed are now found, and are empty on both sides, as the po
 
 **The owner's decision (17 December 2026): accepted**, as for RMN and Assen. Barendrecht had 2 of 60 homes empty on both sides (0 of 30 random homes, 2 of 10 units with a letter and an addition), and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
-**Albrandswaard: with the owner.** In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). It is answered the same way until the owner decides.
+**Albrandswaard: the owner's decision (17 December 2026): accepted**, the same way. In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
