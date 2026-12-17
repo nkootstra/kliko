@@ -331,10 +331,11 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
     const known = Arr.every(years, (y) => y.known)
     if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
     const titled = Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today)
-    if (!known || titled.length === 0) return { known, days: titled }
+    if (!known || titled.length === 0) return { known, days: titled, notes: Option.none<Record<string, ReadonlyArray<string>>>() }
     const notes = oracleNotesOf(yield* oraclePage(input))
     return {
       known,
+      notes: Option.some(notes),
       days: Arr.dedupe(Arr.map(titled, (d) => {
         const title = d.slice(11)
         return `${d.slice(0, 10)}|${oracleKey(title, notes[title] ?? [])}`
@@ -346,6 +347,27 @@ interface Tallies {
   readonly seen: Array<string>
   readonly fidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
+  readonly noScheduleWhy: Array<NoScheduleWhy>
+}
+
+/**
+ * Why a home Kliko finds has no bin at the door, from the streams on Omrin's
+ * own result page (the oracle's reading): a bin stream whose note sends
+ * residents to a shared container, a bin stream listed with no day, or no bin
+ * stream at all. Counts only.
+ */
+type NoScheduleWhy = "binAtSharedContainer" | "binListedUndated" | "noBinStream"
+
+/** The page's bin streams, by the oracle's own table (Christmas trees are a round, not a bin). */
+const BIN_TITLES = Arr.filter(Object.keys(ORACLE_KEYS), (title) => title !== "Kerstbomen")
+
+export const noScheduleWhy = (notes: Record<string, ReadonlyArray<string>>): NoScheduleWhy => {
+  const bins = Arr.filter(Object.keys(notes), (title) => BIN_TITLES.includes(title))
+  return Arr.some(bins, (title) => oracleKey(title, notes[title] ?? []) === title)
+    ? "binAtSharedContainer"
+    : bins.length > 0
+    ? "binListedUndated"
+    : "noBinStream"
 }
 
 const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
@@ -383,11 +405,18 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     const pdf = yield* pdfDays(sampled.input, today)
     // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
     if (!pdf.known) return (sampled.hasSuffix ? "oracleUnavailable" : "pdfRefusesFound") satisfies Outcome
+    const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
+    // Read before any tally, so a failed page read retried leaves no count behind.
+    const why = regular.length > 0
+      ? Option.none<NoScheduleWhy>()
+      : Option.some(noScheduleWhy(Option.isSome(pdf.notes) ? pdf.notes.value : oracleNotesOf(yield* oraclePage(sampled.input))))
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    if (Option.isSome(why)) {
+      tallies.noScheduleWhy.push(why.value)
+      return "noSchedule" satisfies Outcome
+    }
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
@@ -422,7 +451,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], empty: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -445,6 +474,9 @@ const sample = (area: LiveSample.Area, samples: number) =>
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       noSchedule: count(outcomes, "noSchedule"),
+      noScheduleAtSharedContainer: Arr.filter(tallies.noScheduleWhy, (w) => w === "binAtSharedContainer").length,
+      noScheduleBinUndated: Arr.filter(tallies.noScheduleWhy, (w) => w === "binListedUndated").length,
+      noScheduleNoBinStream: Arr.filter(tallies.noScheduleWhy, (w) => w === "noBinStream").length,
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -544,6 +576,15 @@ describe("the oracle's own reading of streams (offline)", () => {
   const truck = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
   const booked = "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
   const shared = "Restafval kan in de dichtstbijzijnde verzamelvoorziening."
+
+  it("says why a home has no bin at the door, from its page's streams", () => {
+    const putOut = "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
+    assert.strictEqual(noScheduleWhy({ "Restafval": [shared], "Grofvuil": [] }), "binAtSharedContainer")
+    assert.strictEqual(noScheduleWhy({ "Sortibak": [putOut], "Restafval": [shared] }), "binAtSharedContainer")
+    assert.strictEqual(noScheduleWhy({ "Sortibak": [putOut], "Grofvuil": [] }), "binListedUndated")
+    assert.strictEqual(noScheduleWhy({ "Kerstbomen": [], "Grofvuil": [], "Chemisch afval": [booked] }), "noBinStream")
+    assert.strictEqual(noScheduleWhy({}), "noBinStream")
+  })
 
   it("names a stream by its name where the name settles it", () => {
     assert.strictEqual(oracleKey("Restafvalcontainers", [Testing.NOTES["Restafvalcontainers"] ?? ""]), "GREY")
