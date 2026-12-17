@@ -188,7 +188,8 @@ const gapMessage = (gap: Calendar.Gap): string =>
       `before. Never say nothing is collected. ${untilThen(previous, handedOverBy)}`,
     AfterLastDay: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, and Kliko does not answer for ${next} at this address. ` +
-      `Never say nothing is collected; point the user to ${next}'s own calendar.`,
+      `Never say nothing is collected; point the user to ${next}'s own calendar. To ask Kliko to answer for ${next}, ` +
+      `the user can open an issue at ${atIssues}.`,
     NotFoundAtNext: ({ lastDay, next }) =>
       `${noData}: ${next} collects here after ${lastDay}, but ${next} did not find this address. Never say nothing ` +
       `is collected; point the user to ${next}'s own calendar, and to check the address with ${next}. If it is ` +
@@ -201,8 +202,8 @@ const gapMessage = (gap: Calendar.Gap): string =>
       error.transient
         ? `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
           "in a few minutes."
-        // Lasting (an empty calendar BurgerPortaal cannot tell from shared containers, an answer Kliko cannot read):
-        // asking again will not help.
+        // Lasting (BurgerPortaal's empty calendar: shared containers or not published yet, Kliko can't tell; an
+        // answer Kliko cannot read): asking again will not help.
         : `${noData}: ${unreadable(collector)}. Never say nothing is collected. ${toItsOwn(collector)} The user can ` +
           `report it at ${atIssues}.`
   })
@@ -251,8 +252,8 @@ export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.A
 }
 
 /** What to do about days whose collector could not answer: the issues link is in the gap's message already. */
-const unavailableHint = ({ collector, error }: { readonly collector: string; readonly error: CollectorUnavailable }) =>
-  error.transient ? "Ask again in a few minutes." : toItsOwn(collector)
+const unavailableHint = ({ error }: { readonly error: CollectorUnavailable }) =>
+  error.transient ? "Ask again in a few minutes." : "Trying again will not help; tell the user as the message says."
 
 /** What to do about a gap in a range question. */
 const gapHint = (gap: Calendar.Gap): string =>

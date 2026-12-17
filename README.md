@@ -813,7 +813,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 **A tool says the calendar service is not answering.** The collector (or PDOK) is down or slow, and nothing usable is cached for that address. Try again later.
 
-**A tool says Kliko cannot read a collector's calendar for an address.** This is not an outage, and trying again will not help: the collector's answer for that home is one Kliko cannot read, or cannot tell from "no pickups" (BurgerPortaal lists no day for homes on shared containers). Use the collector's own calendar, and [open an issue](https://github.com/nkootstra/kliko/issues) naming the municipality (never the address).
+**A tool says Kliko cannot read a collector's calendar for an address.** This is not an outage, and trying again will not help: the collector's answer for that home is one Kliko cannot read, or one it cannot tell from "no pickups". Use the collector's own calendar, and [open an issue](https://github.com/nkootstra/kliko/issues) naming the municipality (never the address).
 
 **A tool says Kliko does not cover a municipality.** It isn't in [Coverage](#coverage). If the collector uses Ximmio or Opzet and you can prove the municipality works, add it to that registry.
 
