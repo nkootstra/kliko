@@ -356,7 +356,10 @@
   {
    "code": "0166",
    "name": "Kampen",
-   "population": 57178
+   "population": 57178,
+   "platform": "not read: kampen.nl answered 403; Kliko serves it through MijnAfvalwijzer",
+   "evidence": "hypothesis",
+   "checked": "2026-12-17"
   },
   {
    "code": "0168",
@@ -753,7 +756,12 @@
   {
    "code": "0303",
    "name": "Dronten",
-   "population": 46072
+   "population": 46072,
+   "platform": "MijnAfvalwijzer; no GSD portal linked",
+   "calendar": "https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/"
   },
   {
    "code": "0307",
@@ -957,7 +965,12 @@
   {
    "code": "0373",
    "name": "Bergen (NH.)",
-   "population": 29691
+   "population": 29691,
+   "platform": "Opzet (Mijn Afvalzaken app); no GSD portal linked",
+   "calendar": "https://www.bergen-nh.nl/aanvragen-en-regelen/afval/afvalkalender-rolcontainers",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.bergen-nh.nl/aanvragen-en-regelen/afval/afvalkalender-rolcontainers"
   },
   {
    "code": "0375",
@@ -1089,13 +1102,13 @@
    "population": 11688,
    "cluster": "Afvalinfolijn",
    "collector": "Remondis",
-   "platform": "Afvalinfolijn",
+   "platform": "Afvalinfolijn (landsmeer.afvalinfolijn.nl, GSD), the current calendar",
    "calendar": "https://publieksbalie.landsmeer.nl/producten/afvalkalender",
    "publication": "not yet (14 Dec)",
    "blocker": "2027 not published",
    "nextAction": "the nightly check fails with \"due\" once it appears",
    "evidence": "verified",
-   "checked": "2026-12-14",
+   "checked": "2026-12-17",
    "source": "https://publieksbalie.landsmeer.nl/producten/afvalkalender",
    "klikoPlatform": "Afvalinfolijn"
   },
@@ -1151,14 +1164,14 @@
    "population": 14033,
    "cluster": "Texel (own collection, platform unknown)",
    "collector": "Gemeente Texel",
-   "platform": "unknown (texel.nl names no app or vendor; a GSD sign-in page at texel.afvalinfolijn.nl is a lead only, not linked from texel.nl)",
-   "calendar": "https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/",
+   "platform": "unknown: from 21 December the personal calendar is on texel.nl's own calendar page; texel.nl links no GSD portal (texel.afvalinfolijn.nl is a lead only)",
+   "calendar": "https://www.texel.nl/afvalkalender-en-ophaalroute/",
    "publication": "2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December",
    "blocker": "platform of the personal calendar unknown until 21 December",
    "nextAction": "after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch \"Texel on GSD's platform\" turns due if it is GSD's",
    "evidence": "hypothesis",
    "checked": "2026-12-17",
-   "source": "https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/",
+   "source": "https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ https://www.texel.nl/afvalkalender-en-ophaalroute/",
    "klikoPlatform": "Opzet",
    "transition": "2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app"
   },
@@ -1195,7 +1208,12 @@
   {
    "code": "0484",
    "name": "Alphen aan den Rijn",
-   "population": 117884
+   "population": 117884,
+   "platform": "Opzet (afvalkalender.alphenaandenrijn.nl); no GSD portal linked",
+   "calendar": "https://www.alphenaandenrijn.nl/Afval/Afvalkalender",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.alphenaandenrijn.nl/Afval/Afvalkalender"
   },
   {
    "code": "0489",
@@ -1638,7 +1656,12 @@
   {
    "code": "0762",
    "name": "Deurne",
-   "population": 33633
+   "population": 33633,
+   "platform": "Ximmio (Blink's calendar module); no GSD portal linked",
+   "calendar": "https://www.deurne.nl/afvalkalender",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.deurne.nl/afvalkalender"
   },
   {
    "code": "0765",
@@ -1664,7 +1687,12 @@
   {
    "code": "0770",
    "name": "Eersel",
-   "population": 20654
+   "population": 20654,
+   "platform": "MijnAfvalwijzer; no GSD portal linked",
+   "calendar": "https://www.eersel.nl/afvalwijzer-afval-plastic-metaal-blik-en-drinkkartons-samen-pmd",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.eersel.nl/afvalwijzer-afval-plastic-metaal-blik-en-drinkkartons-samen-pmd"
   },
   {
    "code": "0772",
@@ -1674,7 +1702,12 @@
   {
    "code": "0777",
    "name": "Etten-Leur",
-   "population": 46316
+   "population": 46316,
+   "platform": "Opzet (Afval3xBeter app and site); no GSD portal linked",
+   "calendar": "https://www.etten-leur.nl/product/afval/",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.etten-leur.nl/product/afval/"
   },
   {
    "code": "0779",
@@ -1705,7 +1738,12 @@
   {
    "code": "0794",
    "name": "Helmond",
-   "population": 96964
+   "population": 96964,
+   "platform": "DeAfvalApp (Blink); no GSD portal linked",
+   "calendar": "https://www.helmond.nl/afval",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.helmond.nl/afval"
   },
   {
    "code": "0796",
@@ -1889,7 +1927,12 @@
   {
    "code": "0893",
    "name": "Bergen (L.)",
-   "population": 13047
+   "population": 13047,
+   "platform": "Afvalinfolijn (bergen.afvalinfolijn.nl, GSD), the current calendar",
+   "calendar": "https://www.bergen.nl/afvalkalender",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.bergen.nl/afvalkalender"
   },
   {
    "code": "0899",
@@ -1899,7 +1942,14 @@
   {
    "code": "0907",
    "name": "Gennep",
-   "population": 18010
+   "population": 18010,
+   "collector": "Remondis -> Dar (2027-01-01)",
+   "platform": "Afvalinfolijn (gennep.afvalinfolijn.nl, GSD) for Remondis's 2026 calendar; Dar's Opzet calendar from 2027",
+   "calendar": "https://www.gennep.nl/afvalkalender",
+   "transition": "2027-01-01: Dar collects every stream (gennep.nl, dar.nl)",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.gennep.nl/afvalkalender https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling https://www.dar.nl/nieuws/hi-gennep-wij-zijn-dar/"
   },
   {
    "code": "0917",
@@ -2214,7 +2264,12 @@
   {
    "code": "1706",
    "name": "Cranendonck",
-   "population": 21475
+   "population": 21475,
+   "platform": "Opzet (afvalkalender.cranendonck.nl) for the calendar; Afvalinfolijn (cranendonck.afvalinfolijn.nl, GSD) only for requests and reports to Remondis",
+   "calendar": "https://www.cranendonck.nl/afval",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.cranendonck.nl/afval"
   },
   {
    "code": "1708",
@@ -2286,7 +2341,12 @@
   {
    "code": "1724",
    "name": "Bergeijk",
-   "population": 19614
+   "population": 19614,
+   "platform": "MijnAfvalwijzer; no GSD portal linked",
+   "calendar": "https://www.bergeijk.nl/afvalkalender",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.bergeijk.nl/afvalkalender"
   },
   {
    "code": "1728",
@@ -2328,7 +2388,12 @@
   {
    "code": "1731",
    "name": "Midden-Drenthe",
-   "population": 34581
+   "population": 34581,
+   "platform": "MijnAfvalwijzer; no GSD portal linked",
+   "calendar": "https://www.middendrenthe.nl/afval/ophaaldagen-afval",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.middendrenthe.nl/afval/ophaaldagen-afval"
   },
   {
    "code": "1734",
@@ -2373,7 +2438,12 @@
   {
    "code": "1842",
    "name": "Midden-Delfland",
-   "population": 19745
+   "population": 19745,
+   "platform": "Avalex's calendar (Ximmio); no GSD portal linked",
+   "calendar": "https://www.middendelfland.nl/afvalkalender",
+   "evidence": "verified",
+   "checked": "2026-12-17",
+   "source": "https://www.middendelfland.nl/afvalkalender"
   },
   {
    "code": "1859",
