@@ -25,7 +25,6 @@ jobs:
       KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
       AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
       BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
-      MONTFERLAND_API_KEY: ${{ secrets.MONTFERLAND_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

@@ -21,8 +21,8 @@ const packages = {
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 
-// Placeholder keys, so BurgerPortaal and Montferland build their collectors as production does (none is ever sent).
-const env = { ...process.env, BURGERPORTAAL_API_KEY: "startup-measure-not-a-key", MONTFERLAND_API_KEY: "startup-measure-not-a-key" }
+// A placeholder key, so BurgerPortaal builds its collectors as production does (none is ever sent).
+const env = { ...process.env, BURGERPORTAAL_API_KEY: "startup-measure-not-a-key" }
 const child = (code) => Number(execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env }).trim())
 
 const importCode = (pkg) => `

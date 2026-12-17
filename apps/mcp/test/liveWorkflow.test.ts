@@ -1,7 +1,8 @@
 /**
  * The nightly live check (`.github/workflows/live.yml`): the step that runs BurgerPortaal's live test must pass it
- * the `BURGERPORTAAL_API_KEY` secret, and the step that runs Montferland's the `MONTFERLAND_API_KEY` secret, or
- * every collector of that platform is withdrawn and the test proves nothing.
+ * the `BURGERPORTAAL_API_KEY` secret, or
+ * every collector of that platform is withdrawn and the test proves nothing; and the step that runs Montferland's the
+ * `MONTFERLAND_API_KEY` secret, or its second oracle (the Montferland app's next few collections) cannot be asked.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"

@@ -101,9 +101,8 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * it does not list, to tell a real one (not listed) from one that does not
  * exist, and iCalendar for every address, since a municipality's calendar
  * file can't tell a real address from a made-up one either. BurgerPortaal
- * needs an API key (`BURGERPORTAAL_API_KEY`), and so does Montferland
- * (`MONTFERLAND_API_KEY`); without one their collectors are withdrawn, so
- * their municipalities are answered as not covered.
+ * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
+ * withdrawn, so its municipalities are answered as not covered.
  */
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio
