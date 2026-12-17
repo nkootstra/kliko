@@ -41,6 +41,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
+import { pairUnknown } from "./pairing.ts"
 import { admitted, liveRuns } from "./pause.ts"
 
 /** The owner's pause, when BurgerPortaal is switched off in code (see `Registry.paused`). */
@@ -118,6 +119,8 @@ interface Tallies {
   readonly ending: Array<string>
   /** For each home the oracle found through the bare number's unit list: whether Kliko agreed with the portal. */
   readonly unitList: Array<boolean>
+  /** For each unmapped code: the portal's streams on its days, with counts ("RESTHB≈Restafval (52/52 days)"). */
+  readonly pairs: Array<string>
 }
 
 const EMPTY = "calendar: no days are listed for this address"
@@ -135,6 +138,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
         known: c.known,
         unknownBecause: c.unknownBecause,
         viaUnitList: c.viaUnitList,
+        raw: c.days,
         days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`)
       }))
     const unitList = (portal: { readonly viaUnitList: boolean }, agreed: boolean) => {
@@ -175,7 +179,12 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const fidelity = CoreTesting.compareDays(Arr.filter(portal.days, (d) => d.slice(0, 10) <= to), shown)
     tallies.fidelity.push(fidelity)
     unitList(portal, fidelity === "same")
-    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    const unmapped = Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type))
+    tallies.seen.push(...Arr.map(unmapped, (p) => PickupType.key(p.type)))
+    tallies.pairs.push(...pairUnknown(
+      Arr.map(unmapped, (p) => ({ date: p.date, name: PickupType.key(p.type) })),
+      Arr.map(portal.raw, (d) => ({ date: d.date, name: d.label }))
+    ))
     if (pickups.length === 0) return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
     if (regular.length === 0) return "seasonalOnly" satisfies Outcome
@@ -203,7 +212,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
@@ -223,6 +232,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
+      unknownPairs: Arr.dedupe(tallies.pairs),
       sameDaysAsPortal: Arr.filter(tallies.fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
       /** Homes the oracle found through the bare number's unit list, and of those, the ones where Kliko agreed (no days on both counts). */
