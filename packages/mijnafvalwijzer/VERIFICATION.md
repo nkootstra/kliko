@@ -188,7 +188,7 @@ Each was surveyed with 30 addresses (`KLIKO_LIVE_CODES`):
 | Oegstgeest | 0579 | 0 of 25 have 2027 |
 | Lansingerland | 1621 | 0 of 28 have 2027 |
 | Veendam | 0047 | 0 of 21 have 2027 |
-| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027 |
+| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027. Rerun with the same seed: the 2 pages have a heading that names only the house number and postcode, with no street or town, a form the page Schema refuses. Read with a parser that accepted it (local, not shipped), both had no bins at all, which is not proof that the address has none, so the SDK keeps such a page unavailable (decision of 17 December 2026). The same run found 5 sampled addresses not found (2 plain, 3 with a suffix) and failed the 1-in-30 rule (22 homes with 2027, 1 this year only) |
 | Doetinchem | 0222 | 1 of 25 lacks 2027, and its GFT label ("Groente, Fruit, Tuinafval en Etensresten") has no rule yet |
 
 ## Admitted 17 December 2026: Midden-Groningen (1952)
