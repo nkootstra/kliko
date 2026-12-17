@@ -28,6 +28,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
+import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import * as Watches from "./watches.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
@@ -76,12 +77,11 @@ type Tally = Effect.Success<ReturnType<typeof sample>>
 const FIRST_LIMIT = 180_000
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
-/** Every rule but next year's calendar: these fail at once, on the first sample and on a recheck. */
+/** Every rule but next year's calendar (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
 const strict = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the deployment publishes")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated stream is mapped or known")
-  assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this deployment with next year's pickups")
 }
 
 /** The earliest and latest of the rounds' `lastPickup` ranges, as one range again. */
@@ -121,18 +121,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
       LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
       strict(tally)
-      if (!Arr.contains(TOLERATES_ONE_IN_30, deployment.id)) {
-        return assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
-      }
-      const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
-      if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
+      const tolerates = Arr.contains(TOLERATES_ONE_IN_30, deployment.id)
+      const first = judge({ asked: samples, ...tally }, "first", tolerates)
+      if (first !== "recheck") return assert.strictEqual(first, "pass", judgementMessage(first, tolerates))
       const rounds = yield* ask(LiveSample.recheckSample((n) => sample(deployment, municipality, n))).pipe(Effect.timeout(RECHECK_LIMIT))
       // Combining rounds joins their `lastPickup` ranges; it is one range again here.
       const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
       LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, recheck: true, ...recheck })
       strict(recheck)
-      const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
-      assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
+      const verdict = judge({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck", tolerates)
+      assert.strictEqual(verdict, "pass", judgementMessage(verdict, tolerates))
     }).pipe(Effect.provide(sdk)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 

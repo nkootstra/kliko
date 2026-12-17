@@ -162,6 +162,11 @@ Addresses without regular pickups were looked up in BAG, the national building r
 
 Of the addresses *with* a calendar, 85% are single houses. The 16 houses without one cluster in a few neighbourhoods (Beverwijk's Broekpolder, Alkmaar's historic centre, IJmuiden-Noord) rather than spreading over a municipality, which fits areas served by underground containers. The collectors' own web calendars use the same API, so they show the same. Kliko describes an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)". No municipality is left out for this. Ouder-Amstel was, until its gaps in Duivendrecht were shown to be flats, which the municipality says have no kerbside bin (see "Ouder-Amstel, admitted 15 December 2026").
 
+
+### A nightly sample of only such homes (17 December 2026)
+
+The nightly check of 17 December (run 49966442542, issue #130) failed Beverwijk with 6 of 6 sampled addresses without a calendar, so `nextYear` was 0. The run was not seeded, so those homes cannot be drawn again. Its five earlier nights had 1, 4, 4, 3 (of 5) and 4 of 6 such homes, and the next night 3 of 6. A local run of 30 (seed 20261217) had 16 without a calendar and 14 with 2027 pickups, none with 2026 only, and 30 of 30 the same days as HVC's own API, read without the SDK. Over those 71 draws, 41 had no calendar (58%); at that rate six of six happens about one night in thirty, so the failure was the sample, not HVC. Other HVC municipalities come close (Zaanstad 0479: 5 of 6 on the next night). The live test now treats a nightly sample with no home to judge as one that cannot judge: it earns one recheck, the same fresh draw the 1-in-30 deployments use, judged by the deployment's usual rule, and fails as `noHomes` if the recheck finds no home with a calendar either (`test/judge.ts`). No tolerance changed.
+
 ## Deployment status
 
 | Status | Deployments |
