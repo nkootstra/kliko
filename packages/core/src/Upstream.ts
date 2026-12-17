@@ -452,14 +452,16 @@ export const send = <A, E extends { readonly _tag: string }, R, R2>(
 /**
  * How one attempt ended, for the call's count ({@link CallEvents.attempt}).
  * A failure of the SDK's own (an answer it reads as "not found", say) came
- * from an answer: `ok`. An attempt cut off before it ended counts as
- * `interrupted` (in `send`, not here).
+ * from an answer: `ok`. An HTTP status below 300 the SDK did not expect (a
+ * 206 where it wants a whole answer, say) is an answer it could not read:
+ * `unreadable`. An attempt cut off before it ended counts as `interrupted`
+ * (in `send`, not here).
  */
 export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
   error instanceof TransportError
     ? error.reason
     : error instanceof UpstreamHttpError
-    ? error.status >= 500 ? "http5xx" : error.status >= 400 ? "http4xx" : "http3xx"
+    ? error.status >= 500 ? "http5xx" : error.status >= 400 ? "http4xx" : error.status >= 300 ? "http3xx" : "unreadable"
     : error instanceof UpstreamDecodeError
     ? "unreadable"
     : "ok"

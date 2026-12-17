@@ -267,7 +267,10 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
   const request = HttpClientRequest.get("https://upstream.test/calendar")
   type Reply = number | "hang" | "network" | "garbled"
   /** `Upstream.send` over scripted replies, one per attempt (the last repeats). */
-  const sent = (replies: ReadonlyArray<Reply>) =>
+  const sent = (
+    replies: ReadonlyArray<Reply>,
+    policy: Schedule.Schedule<unknown, unknown> = Upstream.budgeted(Schedule.recurs(3), Duration.seconds(10))
+  ) =>
     Effect.flatMap(Ref.make(0), (n) =>
       Upstream.send(
         Effect.flatMap(Ref.getAndUpdate(n, (i) => i + 1), (i) => {
@@ -287,7 +290,7 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
         {
           operation: "calendar",
           timeout: Duration.seconds(10),
-          policy: Upstream.budgeted(Schedule.recurs(3), Duration.seconds(10)),
+          policy,
           retryable: (error) => !(error instanceof AddressNotFound) && Upstream.isRetryable(error),
           log: "test request failed"
         }
@@ -307,6 +310,8 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
       assert.deepStrictEqual(yield* counted(sent(["hang", 503, "network", 200])), { ...CallEvents.noAttempts, timeout: 1, http5xx: 1, network: 1, ok: 1 })
       assert.deepStrictEqual(yield* counted(sent([400])), { ...CallEvents.noAttempts, http4xx: 1 })
       assert.deepStrictEqual(yield* counted(sent([302])), { ...CallEvents.noAttempts, http3xx: 1 })
+      // A status below 300 the SDK did not expect (a partial answer, say) is an answer it could not read.
+      assert.deepStrictEqual(yield* counted(sent([206])), { ...CallEvents.noAttempts, unreadable: 1 })
       assert.deepStrictEqual(yield* counted(sent(["garbled"])), { ...CallEvents.noAttempts, unreadable: 1 })
       // An answer the SDK reads as "not found" is an answer.
       assert.deepStrictEqual(yield* counted(sent([404])), { ...CallEvents.noAttempts, ok: 1 })
@@ -330,6 +335,17 @@ describe("CallEvents.attempt: a call's requests to upstream, by how each ended",
       const attempts = yield* counted(both)
       assert.deepStrictEqual(attempts, { ...CallEvents.noAttempts, http4xx: 1, interrupted: 1 })
       assert.strictEqual(CallEvents.total(attempts), 2)
+    }))
+
+  it.effect("a call cut off while it waits to retry counts the attempts it made, and no interrupted one: none was under way", () =>
+    Effect.gen(function*() {
+      const seen = yield* Ref.make(CallEvents.noAttempts)
+      // A 503, then a five-second wait before the retry; the call is cut off a second into the wait.
+      const waiting = sent([503, 200], Schedule.spaced("5 seconds"))
+      const fiber = yield* Effect.forkChild(Effect.exit(CallEvents.collect(Effect.timeout(waiting, "1 second"), (_events, _exit, attempts) => Ref.set(seen, attempts))))
+      yield* TestClock.adjust("1 minute")
+      yield* Fiber.join(fiber)
+      assert.deepStrictEqual(yield* Ref.get(seen), { ...CallEvents.noAttempts, http5xx: 1 })
     }))
 
   it.effect("a fetch another call shares counts in the call that made it, once", () =>
