@@ -9,6 +9,8 @@
  * Writes Markdown to stdout and exits 1 when any live test failed or none ran.
  */
 import { existsSync, readFileSync } from "node:fs"
+import * as Option from "effect/Option"
+import { LiveSample } from "../packages/pdok/testing/index.ts"
 
 interface Assertion {
   readonly fullName: string
@@ -67,7 +69,7 @@ const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").repl
 export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: ]/.test(assertion.failureMessages?.[0] ?? "")
 
 /** The summary's Markdown, and whether the run passed: some live test ran and none failed. */
-export const summarise = (results: Results, reports: ReadonlyArray<Record<string, unknown>>): { readonly markdown: string; readonly passed: boolean } => {
+export const summarise = (results: Results, reports: ReadonlyArray<Record<string, unknown>>, seed?: number, samples = 4): { readonly markdown: string; readonly passed: boolean } => {
   const tests = (results.testResults ?? [])
     .filter((file) => file.name.endsWith("live.test.ts"))
     .flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
@@ -80,6 +82,12 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
   out.push(`# Live check: ${failed.length === 0 && ran.length > 0 ? "passed" : "FAILED"}`, "")
   const dueCount = failed.filter(isDue).length
   out.push(`${ran.length - failed.length} of ${ran.length} live tests passed${dueCount > 0 ? `; ${dueCount} of the ${failed.length} failing are due` : ""}. Counts only; no address is ever printed.`, "")
+  // The run's seed, and nothing else about its homes: with it a failing home can be drawn again (see
+  // `.github/live-check.md`). Plain lines, no bullets: the issue's comparison (changeKey) never sees it, so a
+  // seed that changes every night is no change.
+  if (seed !== undefined) {
+    out.push("## Run seed", "", `Seed: ${seed}`, "", `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``, "")
+  }
   if (failed.length > 0) {
     // Due first: a reminder to act on. The lines are the same as before the split, so the issue's comparison
     // (changeKey) reads them the same; the group headings only sort them.
@@ -212,7 +220,8 @@ if (import.meta.main && process.argv[2] === "--changed") {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}
   const lines = existsSync(reportPath) ? readFileSync(reportPath, "utf8").split("\n").filter((l) => l.trim() !== "") : []
-  const summary = summarise(results, lines.map((l) => JSON.parse(l) as Record<string, unknown>))
+  const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
+  const summary = summarise(results, lines.map((l) => JSON.parse(l) as Record<string, unknown>), seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4))
   console.log(summary.markdown)
   process.exit(summary.passed ? 0 : 1)
 }

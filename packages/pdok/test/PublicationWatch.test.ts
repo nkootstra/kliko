@@ -14,6 +14,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { PublicationWatch } from "../testing/index.ts"
 
+// The shared sampler's draws: a fixed seed, so no test prints a random one.
+process.env["KLIKO_LIVE_SEED"] ??= "1"
+
 /** A PDOK holding one address, Teststraat 1 in Testdorp, or none. */
 const pdok = (total: number) =>
   HttpClient.make((request, url) => {

@@ -25,7 +25,6 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
@@ -245,7 +244,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
  */
 const spread = (code: string, samples: number) =>
   Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
-    Effect.flatMap(Random.nextIntBetween(0, 256, { halfOpen: true }), (bucket) =>
+    Effect.flatMap(LiveSample.draws.nextInt(`${c}|id bucket`, 0, 256), (bucket) =>
       LiveSample.randomAddress({ code: c, filter: `id:adr-${bucket.toString(16).padStart(2, "0")}*` })).pipe(
         Effect.flatMap(Option.match({
           onNone: () => Effect.fail(new LiveSample.SampleFailed({ reason: "NoAddress" })),
