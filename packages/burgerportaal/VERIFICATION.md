@@ -383,7 +383,7 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
 - **Who collects.** Breda's organisation lists homes in three municipalities. In a survey of 3 random homes per municipality on 17 December 2026, every Breda, Altena and Moerdijk home resolved at `gemeente-breda` with its own municipality's CBS code. Altena's Uitvoeringsbesluit 2026 (CVDR763103) names the Gemeente Breda as its collection service.
 - **The bins.**
   - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging, tins and drink cartons together (g).
-  - Altena's Uitvoeringsbesluit 2026, art. 4: the same grey, green and blue-lid minicontainers.
+  - Altena's Uitvoeringsbesluit 2026, art. 4: a grey bin for residual waste (a), a green bin for GFT (b), a blue-lid bin for paper (e), and see-through bags for plastic and metal packaging and drink cartons (g).
   - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
 - **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ, and the registry records a put-out rule per code, not per municipality, so none is shown.
 
@@ -391,10 +391,10 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
 
 | Code | The portal's name | Shown as | Source |
 | --- | --- | --- | --- |
-| `REST` | Restafval | residual waste (`GREY`) | Breda art. 2 a; Altena art. 4 |
-| `GFT+E` | Groente, fruit, tuinafval en etensresten | GFT (`GREEN`) | Breda art. 2 b; Altena art. 4 |
-| `OPK` | Papier en karton | paper and cardboard (`PAPER`) | Breda art. 2 c; Altena art. 4 |
-| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g; Altena art. 4 |
+| `REST` | Restafval | residual waste (`GREY`) | Breda art. 2 a; Altena art. 4 a (grey bin) |
+| `GFT+E` | Groente, fruit, tuinafval en etensresten | GFT (`GREEN`) | Breda art. 2 b; Altena art. 4 b (green bin) |
+| `OPK` | Papier en karton | paper and cardboard (`PAPER`) | Breda art. 2 c; Altena art. 4 e (blue-lid bin) |
+| `PBD` | Plastic verpakkingen, blik en drinkpakken | packaging (`PACKAGES`) | Breda art. 2 g; Altena art. 4 g (see-through bags) |
 | `KERSTBOMEN` | Kerstbomen | "check with your collector", under the portal's name "Kerstbomen" | the portal's name only: no rule says the trees are collected at the door |
 | any other code | | "check with your collector" | no source names it |
 
@@ -430,7 +430,7 @@ Both rules are tested offline in `test/oracle.test.ts`. Each was broken once (co
 - No lookup failed. One Moerdijk lookup timed out once and succeeded on retry (flaky, counted).
 - No home had this year only, resolved at another collector, or was not found. No home was found by the portal but missed by Kliko. No home had days in Kliko but none on the portal, or the reverse.
 - No home's days or streams differed from the portal's, and no dated code was unmapped.
-- **Known to the data API only:** 1 Moerdijk unit with a letter. The portal lists no unit to choose for it, and its days are the same as its bare number's (84 days). That is 1 of 120 homes, within the owner's bound of 1 in 30 per collector per night.
+- **Known to the data API only:** 1 Moerdijk unit with a letter. The portal lists no unit to choose for it, and its days are the same as its bare number's (84 days). That is 1 of the collector's 360 homes in this run, within the owner's bound of 1 in 30 per collector per night.
 - Neighbours refused: Etten-Leur, Oosterhout, Gilze en Rijen, Alphen-Chaam, Gorinchem, Drimmelen and Halderberge, 4 of 4 each.
 
 ### Empty calendars (for the owner)

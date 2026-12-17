@@ -228,8 +228,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     served: [{ code: "0758", name: "Breda" }, { code: "1959", name: "Altena" }, { code: "1709", name: "Moerdijk" }],
     // Each code as the portal names it, and the bin Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257)
     // assign it in art. 2: residual waste (a), GFT (b), paper and cardboard (c), plastic packaging, tins and drink
-    // cartons together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 names the same grey, green and
-    // blue-lid minicontainers. Christmas trees are "check with your collector": no rule says they are collected at the
+    // cartons together (g); Altena's Uitvoeringsbesluit 2026 (CVDR763103) art. 4 the same streams, with packaging in
+    // see-through bags (g). Christmas trees are "check with your collector": no rule says they are collected at the
     // door. No put-out rule: Breda allows bins out from 21.00 the evening before, Altena from 20.00 (see
     // VERIFICATION.md, "Gemeente Breda").
     codes: {
