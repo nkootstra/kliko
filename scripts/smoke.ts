@@ -108,6 +108,15 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
 /** Refusals a random address may legitimately get: not a home, or no calendar there. */
 const EXPECTED = [/^No address found/, /^Kliko does not cover/]
 
+/**
+ * Refusals expected on one platform only: Drimmelen is listed as left out at Straatbeeld until its next year is
+ * published, so it is refused as "Kliko does not answer for …" (with or without the collector named; the text is
+ * cut at " for "). Anywhere else that refusal is a failure.
+ */
+const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
+  Straatbeeld: [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
+}
+
 const counts = new Map<string, number>()
 const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
 let unexpected = 0
@@ -117,7 +126,7 @@ for (const [code, platform] of PLATFORMS) {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
     if (lookup.error !== undefined) {
-      const expected = EXPECTED.some((p) => p.test(lookup.error!))
+      const expected = [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(lookup.error!))
       if (!expected) unexpected++
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
       continue
