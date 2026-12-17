@@ -1179,6 +1179,7 @@ describe("MCP server", () => {
           assert.include(text(down), "Kliko cannot read New Collector's calendar for this address.", tool)
           assert.include(text(down), "Until then Vorige collects: point the user to its calendar at https://vorige.example.", tool)
           assert.include(text(down), "Trying again will not help.", tool)
+          assert.include(text(down), "Never say nothing is collected there.", tool)
           assert.include(text(down), ISSUES, tool)
           assert.notInclude(text(down), "few minutes", tool)
           assert.notInclude(text(down), "cannot reach", tool)
