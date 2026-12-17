@@ -760,6 +760,25 @@ describe("ResponseCache across concurrent requests", () => {
    */
   const setup = (options: { readonly coalesce?: boolean } = {}) => Effect.gen(function*() {
     const latch = yield* Deferred.make<void>()
+    /**
+     * With coalescing off, each step (postcode, address, window) is also held until every request has reached it:
+     * by then each has read the store for that step and missed, so none can find another's write instead of asking.
+     */
+    const everyone = yield* Ref.make(Number.POSITIVE_INFINITY)
+    const step = () =>
+      Effect.gen(function*() {
+        const arrived = yield* Ref.make(0)
+        const open = yield* Deferred.make<void>()
+        const enter = Effect.gen(function*() {
+          if (options.coalesce !== false) return
+          const n = yield* Ref.updateAndGet(arrived, (k) => k + 1)
+          if (n >= (yield* Ref.get(everyone))) yield* Deferred.succeed(open, undefined)
+          yield* Deferred.await(open)
+        })
+        return { enter, arrived: Ref.get(arrived) }
+      })
+    const postcodeStep = yield* step()
+    const [atPostcode, atAddress, atWindow] = [postcodeStep.enter, (yield* step()).enter, (yield* step()).enter]
     const writes = yield* Ref.make(0)
     const reads = yield* Ref.make(0)
     const inner = yield* Effect.map(Layer.build(KVS.layerMemory), (context) => Context.get(context, KVS.KeyValueStore))
@@ -771,13 +790,13 @@ describe("ResponseCache across concurrent requests", () => {
     const fake = yield* Testing.makeFake()
     const held: Collector.WasteCollector = {
       ...fake,
-      findAddresses: (query) => Effect.andThen(Deferred.await(latch), fake.findAddresses(query)),
-      schedules: (query) => Effect.andThen(Deferred.await(latch), fake.schedules(query))
+      findAddresses: (query) => Effect.andThen(Effect.andThen(atAddress, Deferred.await(latch)), fake.findAddresses(query)),
+      schedules: (query) => Effect.andThen(Effect.andThen(atWindow, Deferred.await(latch)), fake.schedules(query))
     }
     const register = yield* Testing.makeLocator()
     const locator: Locator.Interface = {
       name: register.name,
-      municipalities: (postCode) => Effect.andThen(Deferred.await(latch), register.municipalities(postCode))
+      municipalities: (postCode) => Effect.andThen(Effect.andThen(atPostcode, Deferred.await(latch)), register.municipalities(postCode))
     }
     const calendar = yield* Layer.build(
       Calendar.layerOf(held).pipe(
@@ -788,6 +807,14 @@ describe("ResponseCache across concurrent requests", () => {
     )
     /** A real event-loop turn: WebCrypto (the cache's HMAC) settles on the host's loop, not on TestClock. */
     const turn = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    const polling = TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe().sleeps.length > 0))
+    const untilAllAsk = (n: number): Effect.Effect<void> =>
+      Effect.gen(function*() {
+        if ((yield* postcodeStep.arrived) >= n) return
+        if (yield* polling) return yield* Effect.die(new Error("with coalescing off, a request waited on another's fetch"))
+        yield* turn
+        return yield* untilAllAsk(n)
+      })
     const untilRead = (n: number): Effect.Effect<void> =>
       Effect.flatMap(Ref.get(reads), (count) => count >= n ? Effect.void : Effect.andThen(turn, Effect.suspend(() => untilRead(n))))
     /**
@@ -796,9 +823,13 @@ describe("ResponseCache across concurrent requests", () => {
      */
     const together = <A, E>(questions: ReadonlyArray<Effect.Effect<A, E, Calendar.Calendar>>) =>
       Effect.gen(function*() {
+        yield* Ref.set(everyone, questions.length)
         const fibers = yield* Effect.forEach(questions, (q) => Effect.forkChild(Effect.provide(ResponseCache.perRequest(q), calendar)))
         yield* untilRead(questions.length)
         yield* Effect.repeat(turn, { times: 20 })
+        // Coalescing off: every request asks the register itself. One that waits on another's fetch instead (it
+        // polls on TestClock) fails the test at once, rather than leaving the others held at the step forever.
+        if (options.coalesce === false) yield* untilAllAsk(questions.length)
         yield* Deferred.succeed(latch, undefined)
         return yield* Effect.raceFirst(
           Effect.forEach(fibers, Fiber.join),
