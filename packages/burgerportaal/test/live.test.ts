@@ -45,6 +45,8 @@ import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
+import * as Rows from "./rows.ts"
+import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 
@@ -88,9 +90,14 @@ interface Tallies {
   readonly pairs: Array<string>
   /** For each `apiOnly` home: what Kliko tells it against the portal's days for the bare number (fixed words and counts). */
   readonly apiOnly: Array<string>
+  /** For each `portalFindsKlikoMisses` home: Kliko's error, whether it is a unit, and how the portal found it (fixed words). */
+  readonly misses: Array<string>
 }
 
 const EMPTY = "calendar: no days are listed for this address"
+
+/** Units the portal shows and Kliko calls "not found", held in memory for the rows diagnostic below, never written. */
+const missedUnits: Array<{ readonly collector: string; readonly unit: Rows.Unit }> = []
 
 const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies) =>
   Effect.gen(function*() {
@@ -118,7 +125,19 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
       // Kliko says "not found": the portal must not show a calendar either.
       const portal = yield* oracle(sampled.input)
-      if (portal.known) return "portalFindsKlikoMisses" satisfies Outcome
+      if (portal.known) {
+        // Whether Kliko knows the bare number there: tells "BurgerPortaal lists other units" from "it lists none".
+        const bare = sampled.hasSuffix
+          ? yield* Effect.result(calendar.resolve({ ...sampled.input, houseLetter: "", addition: "" })).pipe(
+            Effect.map((r) => r._tag === "Success" ? "Kliko finds the bare number" : `the bare number is ${r.failure._tag} too`)
+          )
+          : "plain"
+        if (sampled.hasSuffix) missedUnits.push({ collector: collectorId, unit: sampled.input })
+        tallies.misses.push(
+          `${error._tag}, ${sampled.hasSuffix ? "a unit" : "a plain number"}, ${portal.viaUnitList ? "the portal through the bare number's unit list" : "the portal directly"}, ${bare}, the portal lists ${portal.raw.length === 0 ? "no days" : "days"}`
+        )
+        return "portalFindsKlikoMisses" satisfies Outcome
+      }
       return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
     }
     const at = resolved.success
@@ -197,7 +216,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(target, s, tallies)).pipe(Effect.tap(() => Effect.sleep("2 seconds"))))
@@ -214,6 +233,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       portalFindsKlikoMisses: count(outcomes, "portalFindsKlikoMisses"),
+      portalFindsKlikoMissesHow: tallies.misses,
       apiOnly: count(outcomes, "apiOnly"),
       apiOnlyVerdicts: tallies.apiOnly,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
@@ -305,6 +325,14 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
     { code: "0512", name: "Gorinchem" },
     { code: "1719", name: "Drimmelen" },
     { code: "1655", name: "Halderberge" }
+  ],
+  // Around Barendrecht, Albrandswaard and Ridderkerk: Rotterdam (MijnAfvalwijzer), Zwijndrecht (HVC), Hoeksche Waard
+  // and Hendrik-Ido-Ambacht.
+  "bar-afvalbeheer": [
+    { code: "0599", name: "Rotterdam" },
+    { code: "0642", name: "Zwijndrecht" },
+    { code: "1963", name: "Hoeksche Waard" },
+    { code: "0531", name: "Hendrik-Ido-Ambacht" }
   ]
 }
 /** Each serving organisation's neighbours, once per organisation however many municipalities it serves. */
@@ -364,6 +392,47 @@ describe.runIf(LIVE)("live", () => {
         }),
       timeoutFor(UNIT_SAMPLES)
     )
+
+    // Each unit the portal shows but Kliko calls "not found": what the data API lists under its number, in counts,
+    // field names and shapes only (`rows.ts`), so a reading Kliko could make exactly can be told from a missing unit.
+    it.effect("the data API's rows for each unit the portal shows and Kliko misses, as counts and shapes", () =>
+      Effect.gen(function*() {
+        if (missedUnits.length === 0) return
+        const ask = yield* Rows.make.pipe(Effect.provide(Layer.mergeAll(configLayer, Pdok.layerRegister().pipe(Layer.provide(http)))))
+        const seen = yield* Effect.forEach(missedUnits, ({ collector, unit }) => {
+          const entry = Registry.entries.find((e) => e.id === collector)
+          // One lookup every 3 seconds at most: the floor under 21south's conditions (a faster pass met a 429).
+          return entry === undefined
+            ? Effect.succeed(`${collector}: no entry`)
+            : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep("3 seconds")))
+        })
+        report({ stratum: "missed units", rows: seen })
+      }), 120_000)
+
+    // Opt-in (`KLIKO_LIVE_SHAPES=1`): whether each organisation's data API writes a letter and an addition with a
+    // space between them, and nothing else, counted over every register unit under sampled numbers (`rows.ts`). The
+    // evidence for telling Albrandswaard's colliding units apart; counts only, never a unit.
+    it.effect.skipIf(process.env["KLIKO_LIVE_SHAPES"] !== "1")("the data API's way of writing units, per organisation, as counts", () =>
+      Effect.gen(function*() {
+        const count = yield* Rows.makeConvention.pipe(Effect.provide(Layer.mergeAll(configLayer, Pdok.layerRegister().pipe(Layer.provide(http)))))
+        const areas = Arr.flatMap(Registry.entries, (entry) =>
+          Arr.flatMap([...entry.served, ...Arr.map(entry.excluded, (x) => x.municipality), ...Arr.map(entry.starts, (x) => x.municipality)], (m: { readonly code: string }) =>
+            Arr.map(STRATA, (stratum) => ({ entry, code: m.code, stratum }))))
+        // `KLIKO_LIVE_SHAPES_CODES` (comma-separated CBS codes) narrows the pass; one lookup every 3 seconds.
+        const only = (process.env["KLIKO_LIVE_SHAPES_CODES"] ?? "").split(",").filter((c) => c !== "")
+        yield* Effect.forEach(Arr.filter(areas, (a) => only.length === 0 || only.includes(a.code)), ({ entry, code, stratum }) =>
+          Effect.gen(function*() {
+            const sums = yield* Effect.forEach(Arr.makeBy(5, (i) => i), () =>
+              LiveSample.someAddress({ code, filter: stratum.filter }).pipe(
+                Effect.flatMap((sampled) => count(entry.organisationId, sampled.input)),
+                Effect.tap(() => Effect.sleep("3 seconds")),
+                Effect.catchTag("SampleFailed", (): Effect.Effect<Record<string, number>> => Effect.succeed({ "sample failed": 1 }))
+              ))
+            const total = Arr.reduce(sums, {} as Record<string, number>, (acc, one) =>
+              Object.fromEntries([...new Set([...Object.keys(acc), ...Object.keys(one)])].map((k) => [k, (acc[k] ?? 0) + (one[k] ?? 0)])))
+            report({ stratum: `shapes: ${stratum.name}`, collector: entry.id, code, numbers: sums.length, units: total })
+          }), { discard: true })
+      }), 7_200_000)
 
     // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
     // homes tonight, summed over its tests above (they run first, in order).
