@@ -80,11 +80,11 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 261 municipalities through 96 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 34, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 263 municipalities through 98 collectors on 14 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 36, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 3, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 254 |
+| Answers today, for every address | 256 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
@@ -295,6 +295,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Soest | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Stadskanaal | [Gemeente Stadskanaal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Stede Broec | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Steenbergen | [Saver](https://saver.nl) | Opzet |
@@ -351,6 +352,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Zoetermeer | [Gemeente Zoetermeer](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
