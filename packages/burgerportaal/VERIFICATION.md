@@ -233,7 +233,7 @@ In this run, 23 of 60 homes had no days in Kliko and none on the portal either. 
 
 ## Gemeente Groningen (`gemeente-groningen`): Groningen 0014
 
-**Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below): 6 of 60 homes list days this year only, because Groningen has not published 2027 for every home, and 20 of 60 have no kerbside stream. The code table and put-out rules below stay in the registry, so a later admission can reuse them.
+**Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below): 6 of 60 homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days. The code table and put-out rules below stay in the registry, so a later admission can reuse them.
 
 ### Sources
 

@@ -200,8 +200,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // table and put-out rules stay, for a later admission.
     excluded: [{
       municipality: { code: "0014", name: "Groningen" },
-      reason: "6 of 60 sampled homes list days this year only: Groningen has not published 2027 for every home; " +
-        "and 20 of 60 have no kerbside stream, only chemical-waste or Christmas-tree days"
+      reason: "6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or " +
+        "Christmas-tree days"
     }],
     // Each code as the portal names it, and the stream Groningen's Uitvoeringsbesluit
     // Afvalstoffenverordening 2025 (CVDR731221) assigns a household's own bin in art. 6.2: GFT (b),
