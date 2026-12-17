@@ -75,6 +75,17 @@ describe("requests", () => {
       ])
     }))
 
+  it.effect("an id from before the SDK took additions (three parts, kept in the cache for up to 30 days) still answers, as the same address", () =>
+    Effect.gen(function*() {
+      const legacy = yield* outcome([site], Retry.noRetries, "0000ZZ:1:")
+      const current = yield* outcome([site], Retry.noRetries, "0000ZZ:1::")
+      assert.isTrue(legacy.result.startsWith("days: "), legacy.result)
+      assert.strictEqual(legacy.result, current.result)
+      assert.deepStrictEqual(legacy.seen, current.seen)
+      const lettered = yield* outcome([site], Retry.noRetries, "0000ZZ:2:A")
+      assert.include(lettered.seen[0]?.url ?? "", "/0000ZZ/2A")
+    }))
+
   it.effect("write the letter after the number, as the site's own links do", () =>
     Effect.gen(function*() {
       const { seen } = yield* outcome([site], Retry.noRetries, "0000ZZ:2:A:")
@@ -94,7 +105,7 @@ describe("requests", () => {
 
   it.effect("refuse an address id the SDK did not build, without asking", () =>
     Effect.gen(function*() {
-      for (const id of ["0000ZZ:1", "0000ZZ:1:", "0000ZZ:4:A:2:1", "0000ZZ:1:a:", "0000ZZ:1::a", "../0000ZZ:1::"]) {
+      for (const id of ["0000ZZ:1", "0000ZZ:1:a", "0000ZZ:1:AB", "0000ZZ:4:A:2:1", "0000ZZ:1:a:", "0000ZZ:1::a", "../0000ZZ:1::"]) {
         const { layer, seen } = yield* scripted([site])
         const exit = yield* Effect.exit(schedules(id).pipe(Effect.provide(layer)))
         assert.isTrue(exit._tag === "Failure", id)

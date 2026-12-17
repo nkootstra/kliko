@@ -78,7 +78,7 @@ Observed in December 2026, with random addresses and counts only:
 3. The municipality's result page must know the unit.
 4. A redirect from the page means "not found". Any other non-200 answer, or a 200 page that links no calendar file for the address, means the collector is unavailable, never "not found".
 
-An address id is `postcode:number:letter:addition`. It holds the address, so it is never logged.
+An address id is `postcode:number:letter:addition`. The three-part `postcode:number:letter` the SDK built before it took additions is still read, as the same address with no addition, so answers cached under it keep working. It holds the address, so it is never logged.
 
 ## Calendar
 
