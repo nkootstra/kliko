@@ -100,10 +100,11 @@ const spanOf = (days: ReadonlyArray<string>): Array<string> =>
   days.length > 0 ? [Arr.reduce(days, "9999", (a, b) => b < a ? b : a), Arr.reduce(days, "", (a, b) => b > a ? b : a)] : []
 
 /**
- * Each deployment runs on its own host, so the hosts are asked side by side: one block per host,
- * the blocks concurrent with each other (at most `maxConcurrency` at a time, Vitest's default 5), the
- * municipalities within a block one after another, exactly as before. No host is asked more at once
- * than when the whole file ran in sequence; the night's span shrinks to about its longest host (HVC).
+ * One block per hostname, the municipalities within a block one after another, exactly as before; the
+ * blocks run side by side, at most two at a time (`maxConcurrency: 2` in this package's
+ * `vitest.config.ts`). The hostnames are not separate servers: on 17 December 2026 Opzet's 30 hostnames
+ * resolved to 8 addresses, 14 of them to one. So a shared server sees at most two lookups at once,
+ * never more; the night's span shrinks to about half the file's sequential time, or its longest host (HVC).
  */
 export const hostBlocks = <D extends { readonly host: string; readonly id: string }, M>(
   cases: ReadonlyArray<readonly [D, M]>

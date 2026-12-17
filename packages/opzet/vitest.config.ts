@@ -13,6 +13,10 @@ export default defineProject({
   },
   test: {
     name: "opzet",
-    include: ["test/**/*.test.ts"]
+    include: ["test/**/*.test.ts"],
+    // The live test's host blocks run side by side (`hostBlocks`): at most two at a time, because
+    // Opzet's hostnames share servers (30 resolved to 8 addresses on 17 December 2026). A shared
+    // server sees at most two lookups at once.
+    maxConcurrency: 2
   }
 })
