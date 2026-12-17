@@ -33,6 +33,7 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
@@ -44,6 +45,7 @@ import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
+import { reportIfStopped } from "./stopped.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 
@@ -229,6 +231,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
 
 /** Per address: about four API requests and eight to the portal, a second apart at least. */
 const timeoutFor = (samples: number) => 120_000 + samples * 45_000
+/** A sample's own limit, 15 seconds inside its test's timeout, so a sample that runs out of time still writes its line. */
+const sampleLimit = (samples: number) => Duration.millis(timeoutFor(samples) - 15_000)
 /** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 to admit), and a third of that per unit stratum. */
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 const UNIT_SAMPLES = Math.ceil(SAMPLES / 3)
@@ -317,7 +321,9 @@ describe.runIf(LIVE)("live", () => {
     it.effect.each(served)("$collector: $municipality.name", (target) =>
       Effect.gen(function*() {
         const { municipality } = target
-        const tally = yield* sample(target, { code: municipality.code }, SAMPLES)
+        // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
+        const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
+          report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
         report({ code: municipality.code, ...tally })
         counted(target.collector, tally)
         faithful(tally)
@@ -332,12 +338,13 @@ describe.runIf(LIVE)("live", () => {
           const area = { code: municipality.code, filter: stratum.filter }
           // A stratum with fewer addresses than a sample is skipped, never sampled with repeats: the test is marked
           // skipped (never a pass), and its count goes to the report, which the nightly summary lists apart.
-          const holds = yield* LiveSample.available(area)
+          const stopped = (reason: string) => report({ code: municipality.code, stratum: stratum.name, tried: 0, failed: [`stopped: ${reason}`] })
+          const holds = yield* reportIfStopped(LiveSample.available(area), sampleLimit(UNIT_SAMPLES), stopped)
           if (LiveSample.tooFew(holds, UNIT_SAMPLES)) {
             report({ code: municipality.code, stratum: stratum.name, skipped: "too few addresses with a postcode", available: holds })
             return yield* Effect.sync(() => ctx.skip(`too few addresses with a postcode (${holds})`))
           }
-          const tally = yield* sample(target, area, UNIT_SAMPLES)
+          const tally = yield* reportIfStopped(sample(target, area, UNIT_SAMPLES), sampleLimit(UNIT_SAMPLES), stopped)
           report({ code: municipality.code, stratum: stratum.name, ...tally })
           counted(target.collector, tally)
           faithful(tally)
