@@ -2,8 +2,8 @@
  * BAR-Afvalbeheer's code table, as a person sees it for a home in Barendrecht,
  * Ridderkerk (Albrandswaard is left out): GFT and paper as bins, residual waste and PMD as
  * one bin, the mobile drop-off station and every other code "check with your
- * collector", no put-out time (the three municipalities' rules differ), and an
- * address with no pickup at all unavailable until the live test proves it.
+ * collector", each member's own put-out rule on its three minicontainers
+ * (Barendrecht from 20.00, Ridderkerk from 22.00), and an address with no pickup at all unavailable until the live test proves it.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Municipality, PickupType, PlainDate } from "@kliko/core"
@@ -34,7 +34,8 @@ const on = (date: string) => (fraction: string): Testing.FakePickup => ({ date, 
 const fake: Testing.FakeBurgerportaal = {
   [BAR]: [
     home(1, "0597", Arr.map(["PMDREST", "GFT", "OPK", "MAAS", "KERSTBOOM"], on("2027-01-12"))),
-    home(2, "0489", [])
+    home(2, "0489", []),
+    home(3, "0489", Arr.map(["PMDREST", "GFT", "OPK", "MAAS"], on("2027-01-12")))
   ]
 }
 
@@ -47,7 +48,7 @@ describe("BAR-Afvalbeheer", () => {
     assert.deepStrictEqual(entry().served, [Municipality.make("0489", "Barendrecht"), Municipality.make("0597", "Ridderkerk")])
     assert.deepStrictEqual(entry().starts, [])
     assert.strictEqual(entry().emptyCalendar, "Unproven")
-    assert.deepStrictEqual(entry().putOut, { everywhere: {}, byMunicipality: {} })
+    assert.deepStrictEqual(entry().putOut.everywhere, {}, "the members' rules differ: none is the organisation's")
   })
 
   it("leaves Albrandswaard out, with a reason that names why", () => {
@@ -55,14 +56,20 @@ describe("BAR-Afvalbeheer", () => {
     assert.include(entry().excluded[0]?.reason ?? "", "not matched exactly")
   })
 
-  it.effect("shows GFT and paper as bins, and residual waste with PMD as one bin, with no put-out time", () =>
+  it.effect.each([
+    { where: "Ridderkerk", unit: "0050AA:1::", hour: "22.00", earliest: "22:00" },
+    { where: "Barendrecht", unit: "0050AA:3::", hour: "20.00", earliest: "20:00" }
+  ])("shows GFT and paper as bins, residual waste with PMD as one, with $where's own rule: from $hour, quoted", ({ unit, hour, earliest }) =>
     Effect.gen(function*() {
-      const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
+      const got = yield* (yield* collector()).schedules({ addressId: id(unit), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY_PACKAGES", "PAPER"])
       for (const s of known) {
         assert.isTrue(PickupType.isKerbside(s.type))
-        assert.isUndefined(s.putOut)
+        assert.strictEqual(s.putOut?.from, "EveningBefore")
+        assert.strictEqual(s.putOut?.earliest, earliest)
+        assert.include(s.putOut?.instruction ?? "", `vanaf ${hour} uur`)
+        assert.include(s.putOut?.instruction ?? "", "voor 7.30 uur")
       }
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 

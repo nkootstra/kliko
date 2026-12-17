@@ -400,7 +400,13 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
   - Breda's Nadere regels afvalstoffen Breda 2016 (CVDR398257), art. 2: residual waste (a), GFT (b), paper and cardboard (c), and plastic packaging and drink cartons together (g, "plastic verpakkingsafval en drankenkartons"). It does not name tins; they come from the portal's name ("Plastic verpakkingen, blik en drinkpakken") and Altena's art. 4 g.
   - Altena's Uitvoeringsbesluit 2026, art. 4: a grey bin for residual waste (a), a green bin for GFT (b), a blue-lid bin for paper (e), and see-through bags for plastic and metal packaging and drink cartons (g).
   - Moerdijk's waste ordinance (CVDR655874) names no bins. Moerdijk's codes are the ones the other two name, and its homes show the same streams on the portal.
-- **Put-out time.** Breda allows bins out from 21.00 the evening before (CVDR398257, art. 5a). Altena allows them from 20.00, by 07.30 (CVDR763103). Kliko found no rule for Moerdijk. The rules differ. They were not recorded while the registry held one rule per code for a whole organisation; it now holds them per municipality, but none is quoted into it yet, so none is shown.
+- **Put-out time.** Recorded per municipality, read 17 December 2026:
+  - **Altena:** Uitvoeringsbesluit Afvalstoffenverordening gemeente Altena 2026 (CVDR763103), in force since 1 January 2026, art. 6.1, quoted:
+    - (b): "inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur op de juiste wijze worden aangeboden";
+    - (a): "… vóór 7.30 uur".
+    It covers every `inzamelmiddel`, a minicontainer or a PBD bag (art. 1 b), so it applies to `REST`, `GFT+E`, `OPK` and `PBD`. It is recorded as `EveningBefore`, earliest `20:00`, and never applies to the trees.
+  - **Breda: none.** Its Nadere regels afvalstoffen Breda 2016 (CVDR398257, version 4, in force since 1 January 2023) allow bins out "vanaf 21.00 uur op de avond voor de inzameldag" (art. 5 a). But art. 5 d says: "Voor het BAB-gebied geldt dat de inzameltijden worden vermeld op het inzamelschema van de inzameldienst". The BAB-gebied is the city centre, on the map in Bijlage I. Kliko cannot tell a city-centre address from another, and even `EveningBefore` would be a claim about those homes, so no rule is shown in Breda.
+  - **Moerdijk: none.** Kliko found no rule.
 
 ### Code table
 
@@ -462,7 +468,10 @@ Why so many in Breda, from the data already in hand (no new traffic): Breda's ar
 
 - **Who collects.** The Uitvoeringsbesluiten Afvalstoffenverordening 2026 of Barendrecht (gmb-2025-563299), Albrandswaard (CVDR752727) and Ridderkerk (CVDR752587) each name NV BAR-Afvalbeheer as the collection service (art. 2). In Ridderkerk, HVC runs the Milieustraat only. Kliko found no change of collector for 2027 in any of the three, so there is no handover. bar-afvalbeheer.nl answered 403 to automated reads, so it is not read.
 - **The bins.** Art. 6 of each: GFT and paper each in their own minicontainer, and residual waste in a minicontainer that takes PMD too. Art. 5 sorts PMD out of residual waste afterwards, so the portal's "PMD + restafval" is one bin.
-- **Put-out time.** Art. 8b: Barendrecht and Albrandswaard allow bins out from 20.00 the evening before, Ridderkerk from 22.00. They were not recorded while the registry held one rule per code for a whole organisation; it now holds them per municipality, but none is quoted into it yet, so none is shown.
+- **Put-out time.** Recorded per served municipality, quoted from art. 8 of each Uitvoeringsbesluit, for minicontainers:
+  - (b): "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf … uur op de juiste wijze worden aangeboden";
+  - (a): "… voor 7.30 uur".
+  Barendrecht's (gmb-2025-563299) gives 20.00 and Ridderkerk's (CVDR752587) gives 22.00. Each is `EveningBefore`, with earliest `20:00` and `22:00`, on the three minicontainer codes (`GFT`, `OPK`, `PMDREST`), never on the drop-off station. No rule holds for the whole organisation. Albrandswaard's art. 8 b gives 20.00 too; it is not recorded while Albrandswaard is left out.
 - **Ridderkerk at HVC.** Ridderkerk stays left out under HVC (Opzet), and its reason now names BAR-Afvalbeheer.
 
 ### Code table

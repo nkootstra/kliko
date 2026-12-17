@@ -1,8 +1,9 @@
 /**
  * Gemeente Breda's code table, as a person sees it for a home in Breda, Altena
  * or Moerdijk: residual waste, GFT, paper and packaging as bins, Christmas
- * trees and every other code "check with your collector", no put-out time (the
- * municipalities' rules differ), and an address with no pickup at all
+ * trees and every other code "check with your collector", Altena's own put-out
+ * rule on its bins and bags, none in Breda (its city centre has its own times)
+ * or Moerdijk (no rule found), and an address with no pickup at all
  * unavailable until the live test proves it.
  */
 import { assert, describe, it } from "@effect/vitest"
@@ -34,7 +35,9 @@ const on = (date: string) => (fraction: string): Testing.FakePickup => ({ date, 
 const fake: Testing.FakeBurgerportaal = {
   [BREDA]: [
     home(1, "1709", Arr.map(["REST", "GFT+E", "OPK", "PBD", "KERSTBOMEN", "LUIERS"], on("2027-01-12"))),
-    home(2, "0758", [])
+    home(2, "0758", []),
+    home(3, "1959", Arr.map(["REST", "GFT+E", "OPK", "PBD", "KERSTBOMEN"], on("2027-01-12"))),
+    home(4, "0758", Arr.map(["REST", "GFT+E", "OPK", "PBD"], on("2027-01-12")))
   ]
 }
 
@@ -51,10 +54,11 @@ describe("Gemeente Breda", () => {
     ])
     assert.deepStrictEqual(entry().starts, [])
     assert.strictEqual(entry().emptyCalendar, "Unproven")
-    assert.deepStrictEqual(entry().putOut, { everywhere: {}, byMunicipality: {} })
+    assert.deepStrictEqual(entry().putOut.everywhere, {})
+    assert.deepStrictEqual(Object.keys(entry().putOut.byMunicipality), ["1959"], "Altena's only: never Breda's or Moerdijk's")
   })
 
-  it.effect("shows residual waste, GFT, paper and packaging as bins, with no put-out time", () =>
+  it.effect("shows residual waste, GFT, paper and packaging as bins, with no put-out time in Moerdijk", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:1::"), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
@@ -63,6 +67,29 @@ describe("Gemeente Breda", () => {
         assert.isTrue(PickupType.isKerbside(s.type))
         assert.isUndefined(s.putOut)
       }
+    }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
+
+  it.effect("shows no put-out time in Breda: its 21.00 does not hold in the city centre, which Kliko cannot tell apart", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:4::"), ...year })
+      assert.deepStrictEqual(Arr.map(got, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
+      assert.isTrue(Arr.every(got, (s) => s.putOut === undefined))
+    }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
+
+  it.effect("shows Altena's own rule on its bins and bags: from 20.00 the evening before, before 7.30, quoted", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:3::"), ...year })
+      const bins = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
+      assert.deepStrictEqual(Arr.map(bins, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
+      for (const s of bins) {
+        assert.strictEqual(s.putOut?.from, "EveningBefore")
+        assert.strictEqual(s.putOut?.earliest, "20:00")
+        assert.include(s.putOut?.instruction ?? "", "vanaf 20.00 uur")
+        assert.include(s.putOut?.instruction ?? "", "vóór 7.30 uur")
+      }
+      const trees = Arr.filter(got, (s) => PickupType.isUnverified(s.type))
+      assert.deepStrictEqual(Arr.map(trees, (s) => PickupType.key(s.type)), ["Kerstbomen"])
+      assert.isUndefined(trees[0]?.putOut, "never on the trees")
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 
   it.effect("shows Christmas trees, and every code no source names, as 'check with your collector'", () =>
