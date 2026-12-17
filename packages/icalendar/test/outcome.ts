@@ -6,8 +6,8 @@
  * redirects for exactly the year Kliko failed on: the live test asks the SDK alone once per year
  * (`(kliko by year: 2026 HTTP 302, 2027 read)`), and every year that failed there must be a year whose
  * file the site now redirects (`files: 2026 HTTP 302, …`). A year that failed in another way, or a
- * redirect for some other year only, is a failure. Counting it apart is pending the owner's decision
- * (see VERIFICATION.md), and bounded by `withinOneIn`.
+ * redirect for some other year only, is a failure. Counting it apart is the owner's decision of
+ * 17 December 2026 (see VERIFICATION.md), and bounded by `withinOneIn`.
  */
 const UPSTREAM_302 = /^failed:calendar: HTTP 302 \(kliko by year: ([^)]*)\); site now: page 200, files: (.*)$/
 

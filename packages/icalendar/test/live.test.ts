@@ -416,10 +416,10 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-/** Plain addresses a site may not know, 1 in this many, by collector: pending the owner's decision. Absent: none. */
+/** Plain addresses a site may not know, 1 in this many, by collector: the owner's decision of 17 December 2026. Absent: none. */
 const PLAIN_NOT_FOUND: Record<string, number> = { goes: 20 }
 
-/** Homes whose linked year redirects at the site as well, 1 in this many at most: pending the owner's decision. */
+/** Homes whose linked year redirects at the site as well, 1 in this many at most: the owner's decision of 17 December 2026. */
 const UPSTREAM_302_RATE = 30
 
 const strict = (collector: string, tally: Tally) => {
@@ -427,12 +427,12 @@ const strict = (collector: string, tally: Tally) => {
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the municipality's printable calendar shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   // A plain address unknown to the site: never at Borsele; at Goes at most 1 in PLAIN_NOT_FOUND[collector], the
-  // observed rate, pending the owner's decision (see VERIFICATION.md). Each such "not found" was checked against the site's own page.
+  // observed rate, the owner's decision of 17 December 2026 (see VERIFICATION.md). Each such "not found" was checked against the site's own page.
   const plain = tally.tried - tally.withSuffix
   const plainRate = PLAIN_NOT_FOUND[collector]
   if (plainRate === undefined) assert.strictEqual(tally.missedPlain, 0, "every plain address resolves")
   else assert.isTrue(withinOneIn(tally.missedPlain, plain, plainRate), `at most 1 in ${plainRate} plain addresses is unknown to the site (${tally.missedPlain} of ${plain})`)
-  // A year whose file the site's own link redirects too, pending the owner's decision: at most 1 in UPSTREAM_302_RATE homes.
+  // A year whose file the site's own link redirects too, the owner's decision of 17 December 2026: at most 1 in UPSTREAM_302_RATE homes.
   assert.isTrue(withinOneIn(tally.upstream302, tally.tried, UPSTREAM_302_RATE), `at most 1 in ${UPSTREAM_302_RATE} homes gets a redirect for a linked year (${tally.upstream302} of ${tally.tried})`)
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every name the files list is mapped or known")
