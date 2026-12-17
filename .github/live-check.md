@@ -16,6 +16,16 @@ The summary's "Failed" section lists the tests whose message starts with "due" f
 
 "Time per package" is the run's only time measure, and the one to read for the job's 90-minute limit (`timeout-minutes` in `live.yml`): its "Run span" line is the run's own length (from the first live test file's start to the last one's end), the number to compare with the 90 minutes, and the table below it is each package's wall time in minutes, slowest first. Vitest runs as many test files at a time as the runner has CPUs, less one (its default), so the run lasts at least the slowest package and at least its share of their total (a third on three workers); a slow package also delays the ones queued behind it. A span near the limit, or a run that stops without a summary, means the budget is running out: find the slow packages here, then their tests' pacing, sample size and rechecks.
 
+## Drawing a failing home again
+
+Every night's homes come from one seed, printed in the issue under "Run seed" (the seed only, never an address). Each package's live test draws its homes from the seed, the area (municipality, town or district) and the draw's place in that area, so a rerun with the same seed asks about the same homes, without anything recorded:
+
+```bash
+KLIKO_LIVE=1 KLIKO_LIVE_SEED=<seed> bunx vitest run --project <pkg> test/live.test.ts
+```
+
+Set the same `KLIKO_LIVE_SAMPLES` as the night (6). Without `KLIKO_LIVE_SEED` a run draws its own seed and prints it to stderr. The seed is a positive integer up to 4294967295; anything else fails at once. It holds for a few days: PDOK's register shifts as addresses are added and removed, so the same offset can name another home later, and a rerun after a week may not meet the home that failed. A failed or empty draw is drawn again from the same sequence, so a night with a flaky PDOK answer can differ from a clean rerun after that point. Read the counts as always, and never write a home you meet this way into an issue, a PR or a fixture.
+
 Run the failing package's live test locally, with `KLIKO_LIVE_REPORT` set to read the counts:
 
 ```bash

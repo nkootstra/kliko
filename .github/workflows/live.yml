@@ -12,6 +12,9 @@
 # sign-in hosts for one anonymous BurgerPortaal account per run; KLIKO_LIVE_POSTCODE
 # (a personal address) is never set.
 #
+# The homes are drawn from one seed per run (KLIKO_LIVE_SEED, in the summary), so a
+# failing home can be sampled again without recording any address.
+#
 # Six homes per municipality. Where at most 1 in 30 homes may lack next year's
 # calendar (MijnAfvalwijzer, DeAfvalApp, Opzet's RWM, iCalendar), a sample that breaks it is rechecked in
 # the same test at 30 fresh homes and judged on those; its counts get a "(recheck)" row.
@@ -50,6 +53,11 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Draw the run's seed
+        # One seed for every package's live test: the homes they sample come from it, so a failing
+        # home can be drawn again locally with the seed alone. The seed is not an address; the
+        # summary prints it. 32 bits, never 0.
+        run: echo "KLIKO_LIVE_SEED=$(( (RANDOM * 32768 + RANDOM) % 4294967295 + 1 ))" >> "$GITHUB_ENV"
       - name: Run the live tests (output discarded)
         env:
           KLIKO_LIVE: "1"

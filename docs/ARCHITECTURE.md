@@ -322,7 +322,7 @@ Everything else stays in each live test: the oracle, the outcomes and tallies, t
 
 One rule is shared from `@kliko/core`'s `Testing`, because a dated switch changes it the same way everywhere: `reach(today, windowAt(calendar.collectors, at))`, the day a home's last regular pickup must come after to count as "next year". It is the end of January next year in December and two weeks out otherwise; at least two weeks past a collector's first day; and never later than two weeks before its last day, since Kliko shows nothing past it (the window to find a pickup in never shrinks under two weeks).
 
-The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief.
+The nightly workflow publishes pass or fail per municipality. On failure it opens an issue, with `.github/live-check.md` as the brief. The live tests' homes are seeded: the workflow draws one `KLIKO_LIVE_SEED` per run, `LiveSample` (`@kliko/pdok/testing`) turns it, an area's key and a per-area draw index into each PDOK offset (a pure hash, so another area, its order or concurrency never moves a draw), and the summary prints the seed so a failing home can be sampled again without recording an address. The seed is left out of the issue's change comparison.
 
 ## Runtime verification
 

@@ -10,6 +10,10 @@
  * fails with the upstream error's tag alone (`SampleFailed`), because a
  * decode error can quote PDOK's response, which holds addresses. Each test
  * reduces what it learns about an address to counts before it reports.
+ *
+ * Seeded: every draw comes from a run seed (`KLIKO_LIVE_SEED`, else one drawn at
+ * random for the process), the area and the draw's index in that area, so a run's
+ * homes are reproducible from the seed alone, without recording any address.
  */
 import { appendFileSync } from "node:fs"
 import * as Arr from "effect/Array"
@@ -21,6 +25,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Random from "effect/Random"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { BASE_URL } from "../src/Pdok.ts"
 
@@ -81,6 +86,95 @@ const addressSearch = (area: Area, rows: number, start: number) =>
     })
   )
 
+/** `KLIKO_LIVE_SEED` was set to something that is not a positive integer up to `MAX_SEED`: nothing of the value is echoed. */
+export class BadSeed extends Schema.TaggedError<BadSeed>()("BadSeed", {}) {
+  override get message(): string {
+    return `KLIKO_LIVE_SEED must be a positive integer up to ${MAX_SEED}`
+  }
+}
+
+/** The largest run seed: 32 bits, so it is short enough to read out and type. */
+export const MAX_SEED = 4_294_967_295
+
+/** A run seed from text: a positive decimal integer up to `MAX_SEED`, otherwise none. */
+export const parseSeed = (raw: string): Option.Option<number> => {
+  const seed = /^[0-9]{1,10}$/.test(raw) ? Number(raw) : 0
+  return seed >= 1 && seed <= MAX_SEED ? Option.some(seed) : Option.none()
+}
+
+/**
+ * The run's seed: `KLIKO_LIVE_SEED` when set (a bad value fails with `BadSeed`, which names no value), otherwise one
+ * drawn at random. Left alone, a seed is drawn once per process and printed to stderr (the seed only), so a local
+ * run can be repeated; the nightly workflow draws one for the whole run and passes it in.
+ */
+export const runSeed: Effect.Effect<number, BadSeed> = Config.String("KLIKO_LIVE_SEED").pipe(
+  Config.option,
+  Effect.orElseSucceed(() => Option.none<string>()),
+  Effect.flatMap(Option.match({
+    onSome: (raw) => Option.match(parseSeed(raw), { onNone: () => Effect.fail(new BadSeed()), onSome: Effect.succeed }),
+    onNone: () => Effect.map(Random.nextIntBetween(1, MAX_SEED), (seed) => seed)
+  }))
+)
+
+/** cyrb53: a 53-bit string hash, well mixed, with no dependency. */
+const hash53 = (text: string): number => {
+  const [h1, h2] = Arr.reduce(Arr.makeBy(text.length, (i) => text.charCodeAt(i)), [0xdeadbeef, 0x41c6ce57] as readonly [number, number], ([a, b], c): readonly [number, number] =>
+    [Math.imul(a ^ c, 2654435761), Math.imul(b ^ c, 1597334677)])
+  const x = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  const y = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return 4294967296 * (2097151 & y) + (x >>> 0)
+}
+
+/** The draw at `index` of `key`'s sequence under `seed`, in [0, 1): a pure function of the three, never of timing or other keys. */
+export const unitInterval = (seed: number, key: string, index: number): number =>
+  hash53(`${seed}\u0000${key}\u0000${index}`) / 9007199254740992
+
+/**
+ * The draws of one run: for each key (an area, or a test's own named choice) a sequence of integers fixed by the
+ * run seed and the key alone. Each call takes the key's next index, so retries and later calls continue the same
+ * sequence; keys never influence each other, however they are scheduled. Draws within one key should be sequential:
+ * two concurrent calls on one key get indexes in arrival order.
+ */
+export interface Draws {
+  /** An integer in [min, max): the key's next draw. */
+  readonly nextInt: (key: string, min: number, max: number) => Effect.Effect<number>
+}
+
+/** A fresh set of sequences under `seed`, all at index 0. */
+export const makeDraws = (seed: number): Effect.Effect<Draws> =>
+  Effect.map(Ref.make<Readonly<Record<string, number>>>({}), (indexes) => ({
+    nextInt: (key, min, max) =>
+      Ref.modify(indexes, (all) => {
+        const index = all[key] ?? 0
+        return [min + Math.floor(unitInterval(seed, key, index) * Math.max(0, max - min)), { ...all, [key]: index + 1 }]
+      })
+  }))
+
+/** The process's draws, under `runSeed`: made at first use, so a bad seed fails the first draw, clearly. */
+const shared: Effect.Effect<Draws, BadSeed> = Effect.runSync(
+  Effect.cached(Effect.flatMap(runSeed, (seed) =>
+    Effect.andThen(
+      // A seed nobody set: printed once (the seed only), so the run can be repeated with KLIKO_LIVE_SEED.
+      Config.String("KLIKO_LIVE_SEED").pipe(
+        Config.option,
+        Effect.orElseSucceed(() => Option.none<string>()),
+        Effect.flatMap(Option.match({
+          onSome: () => Effect.void,
+          onNone: () => Effect.sync(() => console.error(`KLIKO_LIVE_SEED=${seed} (drawn at random for this run)`))
+        }))
+      ),
+      makeDraws(seed)
+    )))
+)
+
+/** The draws every live test uses unless a test passes its own. */
+export const draws: Draws = {
+  nextInt: (key, min, max) => Effect.flatMap(shared, (d) => d.nextInt(key, min, max)).pipe(Effect.orDie)
+}
+
+/** An area's key in the draws: its municipality and filter, so another area never moves it. */
+export const areaKey = (area: Area): string => `${area.code}|${area.filter ?? ""}`
+
 /** PDOK pages stop at 10,000: a draw picks among the first 10,000 matches. */
 export const MAX_START = 10_000
 
@@ -107,13 +201,13 @@ export const tooFew = (holds: number, samples: number): boolean => holds < sampl
 
 /**
  * One random address in the area, from PDOK: two requests, the count and then
- * one row at a random offset. None when the area has no addresses (one request)
+ * one row at a seeded offset (the area's next draw, see `Draws`). None when the area has no addresses (one request)
  * or the row lacks a postcode or number.
  */
-export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(area: Area) {
+export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(area: Area, source: Draws = draws) {
   const total = yield* available(area)
   if (total === 0) return Option.none<Sampled>()
-  const start = yield* Random.nextIntBetween(0, Math.min(total, MAX_START), { halfOpen: true })
+  const start = yield* source.nextInt(areaKey(area), 0, Math.min(total, MAX_START))
   const [doc] = (yield* readDocs(addressSearch(area, 1, start))).response.docs
   if (doc?.postcode === undefined || doc.huisnummer === undefined) return Option.none<Sampled>()
   return Option.some<Sampled>({
@@ -159,7 +253,7 @@ interface Drawing {
  * requests, so at most about `4 × samples` requests); if that still leaves fewer than `samples`, it fails with
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  */
-export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number) {
+export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
   const draw = (so: Drawing): Effect.Effect<ReadonlyArray<Sampled>, SampleShort, HttpClient.HttpClient> =>
     so.got.length >= samples
@@ -168,7 +262,7 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
       // After a failed draw (a PDOK blip, a 429) the next one waits, so failures cannot spend the budget at once;
       // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
-      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, randomAddress(area)).pipe(
+      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, randomAddress(area, source)).pipe(
         Effect.map(Option.match({
           onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
           onSome: (sampled): Drawing => ({ ...so, got: [...so.got, sampled], lastFailed: false })
@@ -180,8 +274,8 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
 })
 
 /** One address in the area, drawn again up to three times when a draw fails or comes back empty. */
-export const someAddress = (area: Area): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>
-  randomAddress(area).pipe(
+export const someAddress = (area: Area, source: Draws = draws): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>
+  randomAddress(area, source).pipe(
     Effect.flatMap(Option.match({
       onNone: () => Effect.fail(new SampleFailed({ reason: "NoAddress" })),
       onSome: Effect.succeed

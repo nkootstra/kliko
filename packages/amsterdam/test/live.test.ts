@@ -41,7 +41,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import * as Random from "effect/Random"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
@@ -113,10 +112,12 @@ const fromTable = (filter: Record<string, string>) =>
     const total = (yield* read({ _pageSize: "1", _count: "true" })).page.totalElements ?? 0
     if (total === 0) return Option.none<LiveSample.Sampled>()
     const size = Math.min(1000, Math.ceil(total / 100))
-    const page = yield* Random.nextIntBetween(1, Math.min(100, Math.ceil(total / size)) + 1)
+    // Each filter has its own sequence of draws, so strata never move one another's homes.
+    const key = `amsterdam|${Object.entries(filter).map(([k, v]) => `${k}=${v}`).join("&")}`
+    const page = yield* LiveSample.draws.nextInt(`${key}|page`, 1, Math.min(100, Math.ceil(total / size)) + 1)
     const rows = (yield* read({ _pageSize: String(size), page: String(page) }))._embedded.afvalwijzer
     if (rows.length === 0) return Option.none<LiveSample.Sampled>()
-    const row = rows[yield* Random.nextIntBetween(0, rows.length)]
+    const row = rows[yield* LiveSample.draws.nextInt(`${key}|row`, 0, rows.length)]
     return row === undefined ? Option.none<LiveSample.Sampled>() : toSampled(row)
   })
 

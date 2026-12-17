@@ -258,3 +258,22 @@ describe("live summary: skipped areas", () => {
     assert.notInclude(summarise(run, reports.slice(0, 1)).markdown, "## Skipped")
   })
 })
+
+describe("live summary: the run seed", () => {
+  const withSeed = (seed: number) => summarise(results("failed"), [], seed).markdown
+
+  it("prints the seed and how to rerun a package with it, and nothing else about the homes", () => {
+    const markdown = withSeed(123456)
+    assert.include(markdown, "Seed: 123456")
+    assert.include(markdown, "KLIKO_LIVE=1 KLIKO_LIVE_SEED=123456 bunx vitest run --project <pkg> test/live.test.ts")
+  })
+
+  it("prints no seed section when there is none", () => {
+    assert.notInclude(summarise(results("failed"), []).markdown, "Run seed")
+  })
+
+  it("a seed that changes every night is no change for the issue", () => {
+    assert.isFalse(failuresChanged(withSeed(111), withSeed(222)))
+    assert.isFalse(failuresChanged(summarise(results("failed"), []).markdown, withSeed(222)))
+  })
+})

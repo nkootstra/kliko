@@ -404,3 +404,92 @@ describe("verdictMessage", () => {
     assert.notInclude(LiveSample.verdictMessage("fail"), "tooFew")
   })
 })
+
+describe("LiveSample: seeded draws", () => {
+  /** The offsets (`start`) a series of draws in these areas asked PDOK for, in the order the draws ran. */
+  const offsets = (seed: number, areas: ReadonlyArray<LiveSample.Area>, concurrency: 1 | "unbounded" = 1) =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* pdok(50_000, () => plain)
+      const draws = yield* LiveSample.makeDraws(seed)
+      yield* Effect.forEach(
+        areas,
+        (area) => Effect.forEach(Arr.range(1, 5), () => LiveSample.randomAddress(area, draws)),
+        { concurrency }
+      ).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const urls = yield* seen
+      return Arr.filter(urls, (url) => url.searchParams.get("rows") === "1").map((url) => ({
+        area: url.searchParams.getAll("fq")[1] ?? "",
+        start: Number(url.searchParams.get("start"))
+      }))
+    })
+  const of = (rows: ReadonlyArray<{ readonly area: string; readonly start: number }>, code: string) =>
+    rows.filter((row) => row.area === `gemeentecode:${code}`).map((row) => row.start)
+
+  const A: LiveSample.Area = { code: "9991" }
+  const B: LiveSample.Area = { code: "9992" }
+
+  it.effect("the same seed and area give the same offsets", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* offsets(42, [A]), yield* offsets(42, [A]))
+    }))
+
+  it.effect("another seed gives other offsets", () =>
+    Effect.gen(function*() {
+      const [one, two] = [yield* offsets(1, [A]), yield* offsets(2, [A])]
+      assert.notDeepEqual(one, two)
+    }))
+
+  it.effect("an area's draws do not change when another is added, reordered or run at the same time", () =>
+    Effect.gen(function*() {
+      const alone = of(yield* offsets(7, [A]), "9991")
+      assert.strictEqual(alone.length, 5)
+      assert.deepStrictEqual(of(yield* offsets(7, [B, A]), "9991"), alone, "another area first")
+      assert.deepStrictEqual(of(yield* offsets(7, [A, B]), "9991"), alone, "another area after")
+      assert.deepStrictEqual(of(yield* offsets(7, [A, B], "unbounded"), "9991"), alone, "areas run concurrently")
+      assert.deepStrictEqual(of(yield* offsets(7, [B]), "9992"), of(yield* offsets(7, [A, B]), "9992"), "and the other way round")
+    }))
+
+  it.effect("draws within an area differ, and continue one sequence across calls (retries consume it too)", () =>
+    Effect.gen(function*() {
+      const all = of(yield* offsets(9, [A]), "9991")
+      assert.isTrue(new Set(all).size > 1)
+      const { client } = yield* pdok(50_000, () => plain)
+      const draws = yield* LiveSample.makeDraws(9)
+      yield* Effect.forEach(Arr.range(1, 2), () => LiveSample.randomAddress(A, draws)).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const next = yield* draws.nextInt(LiveSample.areaKey(A), 0, LiveSample.MAX_START)
+      assert.strictEqual(next, all[2], "a third draw continues after two")
+    }))
+
+  it.effect("a draw stays inside its range", () =>
+    Effect.gen(function*() {
+      const draws = yield* LiveSample.makeDraws(3)
+      const values = yield* Effect.forEach(Arr.range(1, 200), () => draws.nextInt("k", 5, 9))
+      assert.isTrue(Arr.every(values, (v) => v >= 5 && v < 9))
+      assert.deepStrictEqual(new Set(values), new Set([5, 6, 7, 8]))
+    }))
+})
+
+describe("LiveSample.parseSeed and runSeed", () => {
+  it("takes a positive integer up to 4294967295 and nothing else", () => {
+    assert.deepStrictEqual(LiveSample.parseSeed("1"), Option.some(1))
+    assert.deepStrictEqual(LiveSample.parseSeed("4294967295"), Option.some(4_294_967_295))
+    for (const bad of ["", "0", "-5", "4294967296", "1.5", "abc", "12 ", "0x10", "99999999999"]) {
+      assert.isTrue(Option.isNone(LiveSample.parseSeed(bad)), `refuses ${JSON.stringify(bad)}`)
+    }
+  })
+
+  it.effect("KLIKO_LIVE_SEED is read; a bad one fails without echoing it", () =>
+    Effect.gen(function*() {
+      const provide = (value: string) => ConfigProvider.fromUnknown({ KLIKO_LIVE_SEED: value })
+      assert.strictEqual(yield* LiveSample.runSeed.pipe(Effect.provideService(ConfigProvider.ConfigProvider, provide("77"))), 77)
+      const exit = yield* Effect.exit(LiveSample.runSeed.pipe(Effect.provideService(ConfigProvider.ConfigProvider, provide("secret-ish"))))
+      assert.isTrue(Exit.isFailure(exit))
+      assert.notInclude(Cause.pretty((exit as Exit.Failure<number, unknown>).cause), "secret-ish")
+    }))
+
+  it.effect("unset: a seed is drawn at random, within range", () =>
+    Effect.gen(function*() {
+      const seed = yield* LiveSample.runSeed.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({})))
+      assert.isTrue(Number.isInteger(seed) && seed >= 1 && seed <= LiveSample.MAX_SEED)
+    }))
+})
