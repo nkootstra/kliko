@@ -2,8 +2,8 @@
  * Gemeente Breda's code table, as a person sees it for a home in Breda, Altena
  * or Moerdijk: residual waste, GFT, paper and packaging as bins, Christmas
  * trees and every other code "check with your collector", Altena's own put-out
- * rule on its bins and bags, none in Breda (its city centre has its own times)
- * or Moerdijk (no rule found), and an address with no pickup at all
+ * rule on its bins and bags, Moerdijk's own on its bins and bags, none in Breda
+ * (its city centre has its own times), and an address with no pickup at all
  * unavailable until the live test proves it.
  */
 import { assert, describe, it } from "@effect/vitest"
@@ -55,17 +55,25 @@ describe("Gemeente Breda", () => {
     assert.deepStrictEqual(entry().starts, [])
     assert.strictEqual(entry().emptyCalendar, "Unproven")
     assert.deepStrictEqual(entry().putOut.everywhere, {})
-    assert.deepStrictEqual(Object.keys(entry().putOut.byMunicipality), ["1959"], "Altena's only: never Breda's or Moerdijk's")
+    assert.deepStrictEqual(Object.keys(entry().putOut.byMunicipality), ["1709", "1959"], "Moerdijk's and Altena's: never Breda's")
   })
 
-  it.effect("shows residual waste, GFT, paper and packaging as bins, with no put-out time in Moerdijk", () =>
+  it.effect("shows residual waste, GFT, paper and packaging as bins, with Moerdijk's own rule, art. 6.1 word for word", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0080AA:1::"), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       for (const s of known) {
         assert.isTrue(PickupType.isKerbside(s.type))
-        assert.isUndefined(s.putOut)
+        // An edited quote fails.
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          instruction: "Art. 6.1 b: \"Op bij sub a van dit artikel bedoelde percelen mogen de daarvoor aangewezen " +
+            "inzamelmiddelen niet worden aangeboden vóór 21.00 uur de avond voor de vastgestelde inzameldag\". " +
+            "Art. 6.1 a: \"Inzamelmiddelen moeten worden aangeboden op de voor het betreffende perceel vastgestelde " +
+            "inzameldag zoals aangegeven in de afvalwijzer uiterlijk om 07.00 uur.\"",
+          earliest: "21:00"
+        })
       }
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 

@@ -406,7 +406,10 @@ In the admission run, 3 of 30 random Tilburg homes, and 23 of 30 Tilburg units, 
     - (a): "… vóór 7.30 uur".
     It covers every `inzamelmiddel`, a minicontainer or a PBD bag (art. 1 b), so it applies to `REST`, `GFT+E`, `OPK` and `PBD`. It is recorded as `EveningBefore`, earliest `20:00`, and never applies to the trees.
   - **Breda: none.** Its Nadere regels afvalstoffen Breda 2016 (CVDR398257, version 4, in force since 1 January 2023) allow bins out "vanaf 21.00 uur op de avond voor de inzameldag" (art. 5 a). But art. 5 d says: "Voor het BAB-gebied geldt dat de inzameltijden worden vermeld op het inzamelschema van de inzameldienst". The BAB-gebied is the city centre, on the map in Bijlage I. Kliko cannot tell a city-centre address from another, and even `EveningBefore` would be a claim about those homes, so no rule is shown in Breda.
-  - **Moerdijk: none.** Kliko found no rule.
+  - **Moerdijk:** Nadere regels afvalstoffen gemeente Moerdijk (CVDR657851, version 3, in force since 18 September 2025), art. 6.1, quoted:
+    - (b): "Op bij sub a van dit artikel bedoelde percelen mogen de daarvoor aangewezen inzamelmiddelen niet worden aangeboden vóór 21.00 uur de avond voor de vastgestelde inzameldag";
+    - (a): "Inzamelmiddelen moeten worden aangeboden op de voor het betreffende perceel vastgestelde inzameldag zoals aangegeven in de afvalwijzer uiterlijk om 07.00 uur."
+    The rule holds for every home, with no area exception; art. 6.1 e frees only residents who use shared containers. An `inzamelmiddel` is a bag or a (mini)container, among others (Afvalstoffenverordening gemeente Moerdijk, CVDR655874, art. 1). So the rule applies to `REST`, `GFT+E`, `OPK` and `PBD`. It is recorded as `EveningBefore`, earliest `21:00`, and never applies to the trees. The 2025 policy rules on central collection points (CVDR743988) set where bins go, not when.
 
 ### Code table
 
