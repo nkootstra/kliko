@@ -196,7 +196,13 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       organisationId: "452048812597326549",
       website: portal("groningen")
     }),
-    served: [{ code: "0014", name: "Groningen" }],
+    // Left out: its admission run of 17 December 2026 failed (see VERIFICATION.md, "Gemeente Groningen"). The code
+    // table and put-out rules stay, for a later admission.
+    excluded: [{
+      municipality: { code: "0014", name: "Groningen" },
+      reason: "6 of 60 sampled homes list days this year only: Groningen has not published 2027 for every home; " +
+        "and 20 of 60 have no kerbside stream, only chemical-waste or Christmas-tree days"
+    }],
     // Each code as the portal names it, and the stream Groningen's Uitvoeringsbesluit
     // Afvalstoffenverordening 2025 (CVDR731221) assigns a household's own bin in art. 6.2: GFT (b),
     // paper (c). `RESTAFVAL` is shown under the portal's own name, "Restafval & Plastic": its bin takes

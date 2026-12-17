@@ -15,12 +15,11 @@ describe("registry", () => {
     assert.strictEqual(Arr.dedupe(organisations).length, organisations.length)
   })
 
-  it("serves nothing before its live test (only RMN, Assen and Groningen have passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
+  it("serves nothing before its live test (only RMN and Assen have passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
     for (const entry of Registry.entries) {
       assert.strictEqual(entry.emptyCalendar, "Unproven", entry.id)
       if (entry.id === "rmn") continue // see rmn.test.ts
       if (entry.id === "gemeente-assen") continue // see assen.test.ts
-      if (entry.id === "gemeente-groningen") continue // see groningen.test.ts
       assert.deepStrictEqual(entry.served, [], entry.id)
       assert.deepStrictEqual(entry.starts, [], entry.id)
     }
@@ -28,8 +27,9 @@ describe("registry", () => {
 
   it("maps a code only for an organisation that serves a municipality", () => {
     for (const entry of Registry.entries) {
-      // Utrecht's codes come from its admission run, kept while it is left out (see VERIFICATION.md).
-      if (entry.served.length === 0 && entry.id !== "gemeente-utrecht") assert.deepStrictEqual(entry.codes, {}, entry.id)
+      // Utrecht's and Groningen's codes come from their admission runs, kept while they are left out (see VERIFICATION.md).
+      const kept = entry.id === "gemeente-utrecht" || entry.id === "gemeente-groningen"
+      if (entry.served.length === 0 && !kept) assert.deepStrictEqual(entry.codes, {}, entry.id)
     }
   })
 
