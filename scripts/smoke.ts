@@ -17,7 +17,7 @@ const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
 
 /** One municipality per platform, each served on that platform. */
-const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
+export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0141", "Ximmio"],
   ["0518", "Opzet"],
   ["0772", "MijnAfvalwijzer"],
@@ -33,7 +33,8 @@ const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["1992", "Reinis"],
   ["0715", "Afvalhulp"],
   ["0654", "iCalendar"],
-  ["0356", "BurgerPortaal"]
+  // Moerdijk: no empty calendar among 120 homes at admission, so two "cannot read" in a row is a real signal.
+  ["1709", "BurgerPortaal"]
 ]
 
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
@@ -140,6 +141,28 @@ export const acceptedAnswer = (platform: string, errors: ReadonlyArray<string | 
   return errors.every((e) => e !== undefined && accepted.pattern.test(e)) ? accepted.label : undefined
 }
 
+/** How one home went: its lookup refused (not a home), answered (with or without failures, counted), or the accepted answer. */
+export type HomeOutcome = { readonly refused: true } | { readonly refused: false; readonly accepted: string | undefined }
+
+/** At most this many draws to find a home whose lookup succeeds, when confirming an accepted answer. */
+export const CONFIRM_DRAWS = 3
+
+/**
+ * One sample of a platform: one home, and when it gave the platform's accepted answer, one more home that
+ * reaches the pickup tools (up to {@link CONFIRM_DRAWS} draws past refused lookups). Returns the failure
+ * to count, or undefined: the accepted answer again, or no home in three draws, is a failure.
+ */
+export const sampleOnce = async (askHome: () => Promise<HomeOutcome>): Promise<string | undefined> => {
+  const first = await askHome()
+  if (first.refused || first.accepted === undefined) return undefined
+  for (let draw = 0; draw < CONFIRM_DRAWS; draw++) {
+    const next = await askHome()
+    if (next.refused) continue
+    return next.accepted === undefined ? undefined : "the accepted answer twice in a row (acceptedTwice)"
+  }
+  return `no home to confirm the accepted answer at in ${CONFIRM_DRAWS} draws (confirmUnreached)`
+}
+
 if (import.meta.main) {
   if (url === "") {
     console.error("usage: bun scripts/smoke.ts <mcp url> [samples per platform]")
@@ -150,14 +173,15 @@ if (import.meta.main) {
   let unexpected = 0
 
   /** One random home of a platform through every tool; returns the accepted answer's label when it got one. */
-  const askHome = async (code: string, platform: string): Promise<string | undefined> => {
+  const askHome = async (code: string, platform: string): Promise<HomeOutcome> => {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
     if (lookup.error !== undefined) {
       const expected = EXPECTED.some((p) => p.test(lookup.error!))
       if (!expected) unexpected++
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
-      return undefined
+      // A failed lookup is already counted as unexpected; either way the home never reached the pickup tools.
+      return { refused: true }
     }
     count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
     if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
@@ -176,16 +200,15 @@ if (import.meta.main) {
     const again = await call("lookup_address", address)
     if (again.error !== undefined) unexpected++
     count(`${platform}: lookup_address ${again.error === undefined ? "ok" : `FAILED: ${again.error}`}`)
-    return accepted
+    return { refused: false, accepted }
   }
 
   for (const [code, platform] of PLATFORMS) {
     for (let i = 0; i < samples; i++) {
-      if ((await askHome(code, platform)) === undefined) continue
-      // An accepted answer: one more random home, which must not give it too.
-      if ((await askHome(code, platform)) !== undefined) {
+      const failure = await sampleOnce(() => askHome(code, platform))
+      if (failure !== undefined) {
         unexpected++
-        count(`${platform}: FAILED: the accepted answer twice in a row (acceptedTwice)`)
+        count(`${platform}: FAILED: ${failure}`)
       }
     }
   }
