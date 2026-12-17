@@ -30,7 +30,6 @@ import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from ".
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
-import * as Watches from "./watches.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
 
 const http = FetchHttpClient.layer
@@ -225,37 +224,6 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("l
       LiveSample.report({ deployment: deployment.id, code, candidate: true, ...tally })
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
   }, 180_000)
-})
-
-/** The year GAD has not published in its API (0 of 175 sampled homes with a calendar on 14 December 2026). */
-const GAD_MISSING_YEAR = 2027
-/** Homes asked per GAD municipality each night: enough to see a published year, small enough for GAD's host. */
-const GAD_WATCH_HOMES = 6
-
-describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: GAD's next calendar", () => {
-  const gad = Arr.findFirst(Deployment.deployments, (d) => d.id === "gad")
-  const cases = Option.match(gad, { onNone: () => [], onSome: (d) => Arr.map(d.excluded, (e) => [d, e.municipality] as const) })
-
-  it("GAD is still registered with its excluded municipalities", () => assert.isAbove(cases.length, 0))
-
-  // Asked at GAD alone, like a candidate: a regular pickup after January of the missing year means GAD has published it.
-  it.live.each(cases)("%s: %s not due until GAD lists its next calendar", ([deployment, municipality]) => {
-    const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
-    return Effect.gen(function*() {
-      // A home with no pickups left is judged by GAD's calendar for the year before the missing one.
-      const tally = yield* sample(candidate, municipality, GAD_WATCH_HOMES, Option.some(GAD_MISSING_YEAR - 1))
-      LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${GAD_MISSING_YEAR} watch`, ...tally })
-      // See Watches.gadCounts: a home with no pickups left is judged only when GAD had regular days for it last year.
-      const counts = Watches.gadCounts(tally)
-      const verdict = PublicationWatch.verdict(counts)
-      PublicationWatch.report({ watch: `GAD ${GAD_MISSING_YEAR}`, code: municipality.code, counts, verdict })
-      assert.strictEqual(
-        verdict,
-        "notYet",
-        PublicationWatch.message(verdict, counts, `GAD now lists ${GAD_MISSING_YEAR} for ${municipality.name}. Prove it and serve it (see .github/live-check.md)`)
-      )
-    }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
-  }, 120_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

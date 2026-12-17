@@ -171,8 +171,7 @@ The nightly check of 17 December (run 49966442542, issue #130) failed Beverwijk 
 
 | Status | Deployments |
 | --- | --- |
-| Verified active, serving | 29 (96 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, waalre, zrd |
-| Active, 2027 not yet published (registered, serving nothing) | 1: gad (7 municipalities) |
+| Verified active, serving | 30 (103 municipalities): afvaldriexbeter, afvalstoffendienst, alphenaandenrijn, best, cranendonck, cyclus, dar, defryskemarren, denhaag, gad, geertruidenberg, hvc, lingewaard, middelburg, middelburgvlissingen, mijnafvalzaken, offalkalinder, peelenmaas, prezero, purmerend, rwm, saver, schouwenduiveland, sliedrecht, spaarnelanden, sudwestfryslan, venray, voorschoten, waalre, zrd |
 | Migrated away from Opzet | Reinis's former host answers 404 HTML. Reinis is not on Ximmio any more either. |
 | Gone | Berkelland's former Opzet host refuses connections. Berkelland stays with Twente Milieu (Ximmio). |
 
@@ -183,7 +182,6 @@ The nightly check of 17 December (run 49966442542, issue #130) failed Beverwijk 
 | Texel | 0448 | hvc | No address has a calendar. |
 | Ridderkerk | 0597 | hvc | No address has a calendar at HVC. BAR Afvalbeheer collects there, not HVC (the municipality's afval page, https://www.ridderkerk.nl/direct-regelen/wonen-leefomgeving-verbouwen/leefomgeving/afval/, read 14 December 2026, links https://www.bar-afvalbeheer.nl/afvalkalender); Kliko does not read BAR Afvalbeheer's calendar. BAR Afvalbeheer's site answered Kliko's user agent with 403, so its calendar platform was not checked. |
 | Oudewater | 0589 | cyclus | Calendar ends in 2026; served by Woerden (Ximmio) from 2027. |
-| Blaricum, Eemnes, Gooise Meren, Hilversum, Huizen, Laren, Wijdemeren | 0376, 0317, 1942, 0402, 0406, 0417, 1696 | gad | 2027 not published: 0 of 175 sampled homes with a calendar have a pickup after 31 December 2026 (rechecked 14 December 2026, see below). |
 | Wijk bij Duurstede | 0352 | prezero | No 2027 at PreZero. ACV collects from 1 January 2027 and publishes its calendar in its app and on acv-groep.nl (seen 2026-12-15), but Kliko can't read ACV's Ximmio tenant (see `packages/ximmio/VERIFICATION.md`). |
 | Overbetuwe | 1734 | prezero | No calendars; Dar collects there. |
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. Terneuzen is served through Afvalhulp since 14 December 2026 (`packages/mijnafvalhulp`). Borsele and Goes are served from their own calendar files (`packages/icalendar`). |
@@ -209,7 +207,7 @@ PreZero said in March 2024 that it would stop collecting household waste for mun
 | 0352 | Wijk bij Duurstede | false | 28 of 28 | 25 with 2026 only, 3 none | PreZero until 31 December 2026, then ACV ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1), [ACV](https://acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op)) | excluded: no 2027 at PreZero, nor on MijnAfvalwijzer (29 of 29 sampled homes 2026 only) |
 | 1734 | Overbetuwe | true | 12 of 12 | 0 | Dar since 2026 | served by Dar; excluded at PreZero |
 | 0907 | Gennep | true | 1 of 12 | 0 | Dar from 2027 ([Gennep](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling)) | served by Dar from 1 January 2027 |
-| 0317 | Eemnes | true | 0 of 11 | 0 | GAD since 1 July 2026 | excluded at GAD (no 2027) |
+| 0317 | Eemnes | true | 0 of 11 | 0 | GAD since 1 July 2026 | served by GAD (admitted 17 December 2026) |
 | 0226 | Duiven | true | 0 of 12 | 0 | Circulus since 2025 | not covered |
 | 0275 | Rheden | true | 0 of 12 | 0 | Circulus since 2026 | not covered |
 | 0889 | Beesel | true | 0 of 12 | 0 | RDM since March 2025 | not covered |
@@ -398,6 +396,37 @@ Every run: 0 not found, 0 failed, 0 flaky, no unmapped stream, and 198 of 198 ho
 - **Stream types and put-out text.** No new dated stream. GAD's page says to put a bin out by 7.30, or from 20.00 the evening before, and take it in by 22.00; Kliko does not show put-out times for Opzet.
 
 The nightly live check watches for it ("GAD's next calendar" in `test/live.test.ts`): six homes per municipality, asked at GAD alone, and it fails with "due" once a home lists a regular pickup after January 2027. It never passes on nothing: it also fails when a lookup fails, when a home's days differ from GAD's own API, or when no sampled home has a calendar (forced once on Laren, it failed). Its first run (15 December 2026): 41 homes, none past 31 December 2026. Set to 2026 once, it failed on Laren as it should. When it fires, re-run the survey above at 30 per municipality, then the live test at `KLIKO_LIVE_SAMPLES=30` with the municipalities that pass moved to `served` (see `.github/live-check.md`).
+
+## GAD, admitted 17 December 2026
+
+The nightly live check of 17 December (run 50025181478) failed with "due" for all seven GAD municipalities: 3 to 6 of 6 homes per municipality listed a regular pickup after January 2027. GAD's own page now offers a "PDF2027" and the 2027 holiday moves ("Vrijdag 1 januari 2027 (Nieuwjaarsdag) wordt zaterdag 2 januari 2027", https://www.gad.nl/praktische-informatie/inzamelkalender/, read 17 December 2026).
+
+Two runs of 30 random PDOK addresses per municipality, the same day:
+- the survey at GAD alone (`KLIKO_LIVE_CANDIDATES=gad:0376,0317,1942,0402,0406,0417,1696`);
+- then the served live test with all seven in GAD's `served`.
+
+Both used `KLIKO_LIVE_SAMPLES=30` and recorded counts only. The table gives homes with a regular pickup after January 2027 and homes with no schedule, per run:
+
+| Municipality | CBS | Survey: 2027 / none | Served test: 2027 / none | 2026 only | Same days as GAD's API |
+| --- | --- | --- | --- | --- | --- |
+| Blaricum | 0376 | 27 / 3 | 25 / 5 | 0 | 60 of 60 |
+| Eemnes | 0317 | 26 / 4 | 27 / 3 | 0 | 60 of 60 |
+| Gooise Meren | 1942 | 23 / 7 | 27 / 3 | 0 | 60 of 60 |
+| Hilversum | 0402 | 24 / 6 | 22 / 8 | 0 | 60 of 60 |
+| Huizen | 0406 | 27 / 3 | 27 / 3 | 0 | 60 of 60 |
+| Laren | 0417 | 29 / 1 | 27 / 3 | 0 | 60 of 60 |
+| Wijdemeren | 1696 | 25 / 5 | 22 / 8 | 0 | 60 of 60 |
+
+Every run:
+- 420 addresses;
+- 358 homes with 2027, and 0 with 2026 pickups but none in 2027;
+- 0 not found, 0 resolved at another collector, 0 failed, 0 flaky;
+- no unmapped stream, and no stream dated past the bar under a new icon (`unknownAhead` 0);
+- 420 of 420 homes showed exactly the days GAD's API publishes.
+
+The last regular pickups fall between 17 and 31 December 2027.
+
+The homes with no schedule (62 of 420) get Kliko's existing answer that no kerbside pickups are scheduled there. The 14 December recheck found a similar share (23 of 198). All seven move to `served`. With none left out, the "GAD's next calendar" watch is removed, as `.github/live-check.md` prescribed. Its look-back machinery (`watches.ts`, `liveClassify.ts`'s `lookBack`) stays, tested offline, for the next year-turn watch.
 
 ## Venray, admitted 15 December 2026
 

@@ -232,8 +232,9 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "gad",
     name: "GAD",
     host: "https://inzamelkalender.gad.nl",
-    served: [],
-    excluded: [
+    // Admitted 17 December 2026, once GAD published 2027 (VERIFICATION.md, "GAD, admitted 17 December 2026").
+    verifiedAt: "2026-12-17",
+    served: [
       m("0376", "Blaricum"),
       m("0317", "Eemnes"),
       m("1942", "Gooise Meren"),
@@ -241,13 +242,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("0406", "Huizen"),
       m("0417", "Laren"),
       m("1696", "Wijdemeren")
-    ].map((municipality) => ({
-      municipality,
-      // Rechecked on its own: 30 random addresses per municipality, none with a pickup after 31 December 2026
-      // (see VERIFICATION.md, "GAD, rechecked 14 December 2026").
-      reason: "GAD has not published its 2027 calendar in its API yet: no sampled address has a pickup after " +
-        "31 December 2026 (checked 2026-12-14). See https://inzamelkalender.gad.nl."
-    }))
+    ]
   }),
   own({
     id: "denhaag",
