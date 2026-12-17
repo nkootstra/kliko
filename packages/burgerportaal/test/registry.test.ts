@@ -15,10 +15,11 @@ describe("registry", () => {
     assert.strictEqual(Arr.dedupe(organisations).length, organisations.length)
   })
 
-  it("serves nothing before its live test (only RMN has passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
+  it("serves nothing before its live test (only RMN and Assen have passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
     for (const entry of Registry.entries) {
       assert.strictEqual(entry.emptyCalendar, "Unproven", entry.id)
       if (entry.id === "rmn") continue // see rmn.test.ts
+      if (entry.id === "gemeente-assen") continue // see assen.test.ts
       assert.deepStrictEqual(entry.served, [], entry.id)
       assert.deepStrictEqual(entry.starts, [], entry.id)
     }
