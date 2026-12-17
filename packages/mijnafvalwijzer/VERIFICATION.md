@@ -188,9 +188,32 @@ Each was surveyed with 30 addresses (`KLIKO_LIVE_CODES`):
 | Oegstgeest | 0579 | 0 of 25 have 2027 |
 | Lansingerland | 1621 | 0 of 28 have 2027 |
 | Veendam | 0047 | 0 of 21 have 2027 |
-| Midden-Groningen | 1952 | 23 have 2027, but four dated streams no rule covers (`plastic`, `papier`, `grofvuil`, `takken`). They need rules decided from the municipality's own texts first |
-| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027 |
+| Tynaarlo | 1730 | 2 unreadable pages (fails at once), and 1 of 23 homes lacks 2027. Rerun with the same seed: the 2 pages have a heading that names only the house number and postcode, with no street or town, a form the page Schema refuses. Read with a parser that accepted it (local, not shipped), both had no bins at all, which is not proof that the address has none, so the SDK keeps such a page unavailable (decision of 17 December 2026). The same run found 5 sampled addresses not found (2 plain, 3 with a suffix) and failed the 1-in-30 rule (22 homes with 2027, 1 this year only) |
 | Doetinchem | 0222 | 1 of 25 lacks 2027, and its GFT label ("Groente, Fruit, Tuinafval en Etensresten") has no rule yet |
+
+## Admitted 17 December 2026: Midden-Groningen (1952)
+
+The candidate survey of 17 December 2026 (30 addresses, `KLIKO_LIVE_CODES`) found 23 of 23 homes with a calendar showing 2027, but four dated streams no shared rule covers: `plastic|Plastic`, `papier|Oud papier`, `grofvuil|Grofvuil` and `takken|Takkenroute`. The municipality's own texts decide them:
+
+- The Uitvoeringsbesluit Afvalstoffenverordening Midden-Groningen 2020 (https://lokaleregelgeving.overheid.nl/CVDR733436, in force from 1 January 2025), article 6: PMD in the municipality's PMD bags at every home at least every two weeks, and old paper in a minicontainer at every home at least every six weeks. Its waste pages (midden-groningen.nl, "Ophaaldagen afval in de Afvalwijzer" and "Afval scheiden", read 17 December 2026) say the same and send residents to MijnAfvalwijzer for the days. So `plastic|Plastic` is `PACKAGES` and `papier|Oud papier` is `PAPER`, as the entry's own rules (never shared: the same labels elsewhere stay unverified).
+- Article 13 and the pages "Takkenroute" and "Grofvuilroute": both rounds are on request only, booked and paid in advance. They stay "check with your collector" (`grofvuil|Grofvuil` already was; `takken|Takkenroute` is added to the live test's known unmapped pairs).
+
+With those rules the served live test was run once, filtered to Midden-Groningen, with `KLIKO_LIVE_SAMPLES=30`. It passed:
+
+| | Count |
+| --- | --- |
+| Addresses tried | 30 (2 with a letter or addition) |
+| Regular pickups after January 2027 | 28 |
+| Pickups in 2026 but none in 2027 | 0 |
+| No regular pickups (no kerbside collection) | 0 |
+| Not found, no letter or addition | 2 |
+| Not found, with a letter or addition | 0 |
+| Resolved at another collector | 0 |
+| Failed (unreadable page, outage) | 0 |
+| Dated types no rule covers | 0 (only `grofvuil` and `takken`, known) |
+| Homes showing exactly the page's days (separate parser) | 28 of 28 |
+
+The municipality collects household waste itself (article 3), so the entry is "Gemeente Midden-Groningen".
 
 ## Admitted 17 December 2026: Aa en Hunze (1680)
 
@@ -257,7 +280,7 @@ With the 12 December runs (one home without 2027 in the first 30 there, none of 
 | --- | --- |
 | Groningen (0014), Breda (0758), Tilburg (0855), Steenbergen (0851) | No sampled address is known to the site (8, 8, 7 and 8 tried) |
 | Wijk bij Duurstede (0352) | 7 of 7 homes with a calendar have no 2027 yet |
-| Veendam, Doetinchem, De Bilt, Houten, Leusden, Lopik, Utrecht, Leiden, Oegstgeest, Best, Boxtel, Oosterhout, Oss, Sint-Michielsgestel, Roermond, Utrechtse Heuvelrug, Borger-Odoorn, Bladel, Tynaarlo, Midden-Groningen, Altena | No 2027 calendar yet (earlier survey, 8 addresses each) |
+| Veendam, Doetinchem, De Bilt, Houten, Leusden, Lopik, Utrecht, Leiden, Oegstgeest, Best, Boxtel, Oosterhout, Oss, Sint-Michielsgestel, Roermond, Utrechtse Heuvelrug, Borger-Odoorn, Bladel, Tynaarlo, Altena | No 2027 calendar yet (earlier survey, 8 addresses each) |
 | Ermelo, Goirle, De Wolden, Moerdijk, Voorne aan Zee | No sampled address worked (earlier survey) |
 | Elburg, Harderwijk, Oldebroek, Nunspeet | Addresses resolve but show no calendar (earlier survey) |
 | Geertruidenberg, De Ronde Venen, Stichtse Vecht, Waterland | Already served through Opzet; one municipality, one collector |

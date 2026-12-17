@@ -43,6 +43,20 @@ describe("fromEntry", () => {
     assert.strictEqual(key("gkbp", "Grof en klein brandbaar"), "Grof en klein brandbaar")
   })
 
+  it("reads Midden-Groningen's PMD bag and paper bin from its own rules, and leaves its rounds on request unverified", () => {
+    const middenGroningen = Registry.entries.find((entry) => entry.id === "middengroningen")
+    assert.isDefined(middenGroningen, "Midden-Groningen is a registry entry")
+    const own = middenGroningen?.types ?? {}
+    assert.strictEqual(key("plastic", "Plastic", own), "PACKAGES")
+    assert.strictEqual(key("papier", "Oud papier", own), "PAPER")
+    // Only Midden-Groningen's own rules say so: elsewhere these labels stay unverified.
+    assert.strictEqual(key("plastic", "Plastic"), "Plastic")
+    assert.strictEqual(key("papier", "Oud papier"), "Oud papier")
+    // Collected only on request, for a fee: never a bin.
+    assert.strictEqual(key("takken", "Takkenroute", own), "Takkenroute")
+    assert.strictEqual(key("grofvuil", "Grofvuil", own), "Grofvuil")
+  })
+
   it("leaves Meierijstad's new rounds unverified: never a bin, never left out", () => {
     const meierijstad = Registry.entries.find((entry) => entry.id === "meierijstad")
     assert.isDefined(meierijstad, "Meierijstad is a registry entry")
