@@ -1,0 +1,83 @@
+/**
+ * The production smoke test (`scripts/smoke.ts`) counts an answer the owner accepted for some homes apart,
+ * never as a failure, only when all three pickup tools give it, and only for the platform it was accepted for.
+ * The smoke asks the pickup tools only after a lookup succeeded, so a failed lookup is never accepted here.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { acceptedAnswer, CONFIRM_DRAWS, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
+
+const cannotRead = "Kliko cannot read Testcollector's calendar"
+
+describe("smoke: answers accepted for some homes", () => {
+  it("BurgerPortaal's lasting \"cannot read\" on all three pickup tools is accepted", () => {
+    assert.isDefined(acceptedAnswer("BurgerPortaal", [cannotRead, cannotRead, cannotRead]))
+  })
+
+  it("is not accepted when any pickup tool answered otherwise", () => {
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", [cannotRead, undefined, cannotRead]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", [cannotRead, cannotRead, "Testcollector's calendar service is not answering right now."]))
+  })
+
+  it("is not accepted for another platform, nor for a temporary outage", () => {
+    assert.isUndefined(acceptedAnswer("Opzet", [cannotRead, cannotRead, cannotRead]))
+    const outage = "Testcollector's calendar service is not answering right now."
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", [outage, outage, outage]))
+  })
+
+  it("Reinis's exact \"not answering right now\" on all three pickup tools is accepted", () => {
+    const noData = "Reinis's calendar service is not answering right now."
+    assert.isDefined(acceptedAnswer("Reinis", [noData, noData, noData]))
+  })
+
+  it("Reinis's is not accepted on fewer than three tools, with other words, or for another platform", () => {
+    const noData = "Reinis's calendar service is not answering right now."
+    assert.isUndefined(acceptedAnswer("Reinis", [noData, undefined, noData]))
+    assert.isUndefined(acceptedAnswer("Reinis", [noData, noData]))
+    assert.isUndefined(acceptedAnswer("Reinis", [cannotRead, cannotRead, cannotRead]))
+    const other = "Irado's calendar service is not answering right now."
+    assert.isUndefined(acceptedAnswer("Reinis", [other, other, other]))
+    assert.isUndefined(acceptedAnswer("Irado", [other, other, other]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", [noData, noData, noData]))
+  })
+})
+
+describe("smoke: an accepted answer is confirmed at one more home", () => {
+  const accepted = { refused: false, accepted: "cannot read" } as const
+  const answered = { refused: false, accepted: undefined } as const
+  const refused = { refused: true } as const
+  /** A scripted platform: each ask takes the next outcome; returns the failure and how many homes were asked. */
+  const run = async (outcomes: ReadonlyArray<HomeOutcome>) => {
+    let asked = 0
+    const failure = await sampleOnce(async () => outcomes[asked++] ?? answered)
+    return { failure, asked }
+  }
+
+  it("asks no second home when the first answered or was refused", async () => {
+    assert.deepStrictEqual(await run([answered]), { failure: undefined, asked: 1 })
+    assert.deepStrictEqual(await run([refused]), { failure: undefined, asked: 1 })
+  })
+
+  it("passes when the second home answers", async () => {
+    assert.deepStrictEqual(await run([accepted, answered]), { failure: undefined, asked: 2 })
+  })
+
+  it("fails when the second home gives the accepted answer too", async () => {
+    const { failure, asked } = await run([accepted, accepted])
+    assert.include(failure ?? "", "acceptedTwice")
+    assert.strictEqual(asked, 2)
+  })
+
+  it("draws again past refused lookups, at most three times, so the confirmation reaches the pickup tools", async () => {
+    assert.deepStrictEqual(await run([accepted, refused, refused, answered]), { failure: undefined, asked: 4 })
+    assert.include((await run([accepted, refused, accepted])).failure ?? "", "acceptedTwice")
+    const unreached = await run([accepted, refused, refused, refused, answered])
+    assert.include(unreached.failure ?? "", "confirmUnreached")
+    assert.strictEqual(unreached.asked, 1 + CONFIRM_DRAWS)
+  })
+})
+
+describe("smoke: BurgerPortaal's municipality", () => {
+  it("is Moerdijk (1709), where no home of 120 had an empty calendar at admission", () => {
+    assert.deepStrictEqual(PLATFORMS.filter(([, platform]) => platform === "BurgerPortaal"), [["1709", "BurgerPortaal"]])
+  })
+})
