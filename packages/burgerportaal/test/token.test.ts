@@ -15,6 +15,7 @@ import * as Ref from "effect/Ref"
 import * as TestClock from "effect/testing/TestClock"
 import { defaults } from "../src/Config.ts"
 import { makeTokens } from "../src/operations/token.ts"
+import { UpstreamHttpError } from "../src/errors.ts"
 import { noRetries } from "../src/Retry.ts"
 import { FAKE_API_KEY } from "../src/Testing.ts"
 
@@ -57,5 +58,22 @@ describe("token keeper", () => {
       yield* TestClock.adjust("31 seconds")
       assert.isTrue(Exit.isFailure(yield* Fiber.join(next)), "the next lookup fails")
       assert.deepStrictEqual(yield* asked, ["signUp", "refresh"], "Google is not asked again during the cooldown")
+    }))
+
+  it.effect("a longer cooldown replaces a shorter one that is running", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { tokens, asked } = yield* google
+      yield* tokens.current
+      // BurgerPortaal refused the renewed token: a one-minute cooldown runs.
+      yield* tokens.refused(new UpstreamHttpError({ operation: "address", status: 401, retryAfterSeconds: null }))
+      // Then a refusal that says to come back in ten minutes.
+      yield* tokens.refused(new UpstreamHttpError({ operation: "address", status: 429, retryAfterSeconds: 600 }))
+      yield* TestClock.adjust("61 seconds")
+      const at61 = yield* Effect.exit(tokens.current)
+      assert.isTrue(Exit.isFailure(at61), "still cooling down at 61 seconds")
+      yield* TestClock.adjust("540 seconds")
+      assert.isTrue(Exit.isSuccess(yield* Effect.exit(tokens.current)), "over after ten minutes")
+      assert.deepStrictEqual(yield* asked, ["signUp"])
     }))
 })

@@ -257,6 +257,8 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
                     Exit.failCause(cause),
                     {
                       ...held,
+                      // `longer` changes nothing here today: a sign-in runs only when no cooldown does (checked above,
+                      // under the same lock). Kept so this write follows the rule every other cooldown write follows.
                       failed: Option.map(Cause.findErrorOption(cause), (error) => longer(held.failed, { error, until: now + cooldownFor(error) }, now))
                     }
                   )
