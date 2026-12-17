@@ -66,11 +66,19 @@ describe("BAR-Afvalbeheer", () => {
       assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY_PACKAGES", "PAPER"])
       for (const s of known) {
         assert.isTrue(PickupType.isKerbside(s.type))
-        assert.strictEqual(s.putOut?.from, "EveningBefore")
-        assert.strictEqual(s.putOut?.earliest, earliest)
-        assert.include(s.putOut?.instruction ?? "", `vanaf ${hour} uur`)
-        assert.include(s.putOut?.instruction ?? "", "voor 7.30 uur")
+        // Art. 8 b and a, word for word: an edited quote fails.
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          instruction: "Art. 8 b: \"minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf " +
+            `${hour} uur op de juiste wijze worden aangeboden". Art. 8 a: "minicontainers moeten op de vastgestelde ` +
+            "inzameldag voor 7.30 uur worden aangeboden\".",
+          earliest
+        })
       }
+      // The mobile drop-off station is no minicontainer: never a put-out rule.
+      const station = got.find((s) => PickupType.key(s.type) === "Mobiel afvalaanbiedstation")
+      assert.isDefined(station)
+      assert.isUndefined(station?.putOut)
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 
   it.effect("shows the mobile drop-off station, and every code no source names, as 'check with your collector'", () =>

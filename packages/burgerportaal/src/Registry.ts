@@ -193,7 +193,7 @@ const barPutOut = (hour: "20.00" | "22.00"): PutOut => ({
   from: "EveningBefore",
   instruction: `Art. 8 b: "minicontainers mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf ${hour} ` +
     "uur op de juiste wijze worden aangeboden\". Art. 8 a: \"minicontainers moeten op de vastgestelde inzameldag voor " +
-    "7.30 uur worden aangeboden.\"",
+    "7.30 uur worden aangeboden\".",
   earliest: hour.replace(".", ":")
 })
 

@@ -82,10 +82,15 @@ describe("Gemeente Breda", () => {
       const bins = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.map(bins, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
       for (const s of bins) {
-        assert.strictEqual(s.putOut?.from, "EveningBefore")
-        assert.strictEqual(s.putOut?.earliest, "20:00")
-        assert.include(s.putOut?.instruction ?? "", "vanaf 20.00 uur")
-        assert.include(s.putOut?.instruction ?? "", "vóór 7.30 uur")
+        // Art. 6.1 b and a, word for word: an edited quote fails.
+        assert.deepStrictEqual(s.putOut, {
+          from: "EveningBefore",
+          instruction: "Art. 6.1 b: \"inzamelmiddelen mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag " +
+            "vanaf 20.00 uur op de juiste wijze worden aangeboden\". Art. 6.1 a: \"inzamelmiddelen moeten worden " +
+            "aangeboden op de voor het betreffende perceel vastgestelde inzameldag zoals aangegeven in de " +
+            "afvalkalender/afval-app vóór 7.30 uur.\"",
+          earliest: "20:00"
+        })
       }
       const trees = Arr.filter(got, (s) => PickupType.isUnverified(s.type))
       assert.deepStrictEqual(Arr.map(trees, (s) => PickupType.key(s.type)), ["Kerstbomen"])
