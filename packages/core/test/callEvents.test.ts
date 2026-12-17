@@ -366,12 +366,12 @@ describe("CallEvents: how long each lookup waited on upstream", () => {
   /** Moves the clock `n` steps of 100 ms, letting every fiber run after each, so each sleep fires at its own time. */
   const step = (n: number) =>
     Effect.repeat(Effect.andThen(TestClock.adjust("100 millis"), Effect.repeat(Effect.yieldNow, { times: 20 })), { times: n - 1 })
-  /** Runs `effect` to its end while the clock moves a minute. */
+  /** Runs `effect` to its end while the clock moves 5 seconds (the slowest path here takes 4.2). */
   const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function*() {
       const fiber = yield* Effect.forkChild(effect)
       yield* settle
-      yield* step(600)
+      yield* step(50)
       return yield* Fiber.join(fiber)
     })
   const msOf = (events: ReadonlyArray<CallEvents.Event>) => events.map((e) => `${e.source}:${e.kind}:${e.outcome}:${e.ms ?? "-"}`)
@@ -396,7 +396,7 @@ describe("CallEvents: how long each lookup waited on upstream", () => {
           yield* step(20)
           const waiter = yield* Effect.forkChild(collected(call))
           yield* settle
-          yield* step(600)
+          yield* step(50)
           return [yield* Fiber.join(leader), yield* Fiber.join(waiter)] as const
         })
       )
