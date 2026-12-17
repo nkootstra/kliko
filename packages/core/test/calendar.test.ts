@@ -570,6 +570,24 @@ describe("Calendar switches", () => {
       }
     }))
 
+  it.effect("a collector that starts later and fails for good at the lookup: not covered yet, never a short outage", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T22:00:00Z")
+      const fake = yield* fresh("2027-01-04")
+      const lasting: Collector.WasteCollector = {
+        ...fake,
+        findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "unreadable" }))
+      }
+      const calendar = yield* calendarOver(lasting)
+      const error = yield* Effect.flip(calendar.resolve(home_))
+      assert.strictEqual(error._tag, "NotCovered")
+      if (error._tag === "NotCovered") {
+        assert.deepStrictEqual(error.starts, { firstDay: d("2027-01-04") })
+        assert.strictEqual(error.reason, "Kliko cannot read New Collector's calendar for this address")
+        assert.isFalse(error.transient)
+      }
+    }))
+
   it.effect("a collector with a first day and none before it answers from that day, and reports the days before", () =>
     Effect.gen(function*() {
       yield* at("2026-12-31T22:00:00Z")

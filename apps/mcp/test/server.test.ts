@@ -1151,6 +1151,41 @@ describe("MCP server", () => {
         assert.strictEqual(back.address?.collector, "Vorige")
       }).pipe(Effect.scoped))
 
+    it.effect("none to collector: a collector that starts later and fails for good at the lookup is never retried", () =>
+      Effect.gen(function*() {
+        const fake = yield* Testing.makeFake({
+          id: "new",
+          name: "New Collector",
+          entries: newEntries,
+          coverage: {
+            served: [muni],
+            excluded: [],
+            starts: [{ municipality: muni, firstDay: d("2027-01-01"), previous: { collector: "Vorige", website: "https://vorige.example" } }]
+          }
+        })
+        const calendar = over({
+          ...fake,
+          findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "unreadable" }))
+        })
+        yield* at("2026-12-30T10:00:00Z")
+        const client = yield* connect(yield* serve({ calendar }))
+        for (const [tool, args] of [
+          ["lookup_address", address],
+          ["get_upcoming_pickups", { ...address, days: 7 }],
+          ["get_next_pickup", address]
+        ] as const) {
+          const down = yield* call(client, tool, args)
+          assert.isTrue(down.isError ?? false, tool)
+          assert.include(text(down), "Kliko cannot read New Collector's calendar for this address.", tool)
+          assert.include(text(down), "Until then Vorige collects: point the user to its calendar at https://vorige.example.", tool)
+          assert.include(text(down), "Trying again will not help.", tool)
+          assert.include(text(down), ISSUES, tool)
+          assert.notInclude(text(down), "few minutes", tool)
+          assert.notInclude(text(down), "cannot reach", tool)
+          assert.notInclude(text(down), "unreadable", "the detail is for logs, not the model")
+        }
+      }).pipe(Effect.scoped))
+
     it.effect("Gennep: Dar's days from 1 January, Remondis named for the days before", () =>
       Effect.gen(function*() {
         const gennep = { postcode: "0015ZZ", house_number: 1 }
@@ -1437,9 +1472,12 @@ describe("MCP server", () => {
             "so no pickups after 2026-12-31 are shown: point the user to Nieuw for those."
         )
         assert.deepStrictEqual(upcoming.not_covered?.map((g) => `${g.from}..${g.to}`), ["2027-01-01..2027-01-14"])
+        // The next collector is outside Kliko: the user can ask for it on the issues page.
+        assert.include(upcoming.not_covered?.[0]?.message ?? "", `To ask Kliko to answer for Nieuw, the user can open an issue at ${ISSUES}`)
         const later = yield* call(before, "get_pickups_on_date", { ...address, date: "2027-01-04" })
         assert.isTrue(later.isError ?? false)
         assert.include(text(later), "Nieuw collects here after 2026-12-31")
+        assert.include(text(later), ISSUES)
         yield* at("2026-12-31T23:30:00Z")
         const after = yield* connect(yield* serve({ calendar }))
         const lookup = yield* call(after, "lookup_address", address)

@@ -59,6 +59,8 @@ describe("a postcode with more addresses than Kliko reads", () => {
         const text = JSON.stringify(result.content)
         assert.include(text, "lists more addresses under this postcode than Kliko reads", tool)
         assert.include(text, "Trying again will not help", tool)
+        assert.include(text, "https://github.com/nkootstra/kliko/issues", tool)
+        assert.include(text, "never the postcode or house number", tool)
         for (const wrong of ["not found", "few minutes", "does not understand", "not answering"]) {
           assert.notInclude(text.toLowerCase(), wrong, `${tool}: ${wrong}`)
         }

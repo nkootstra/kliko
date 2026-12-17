@@ -15,7 +15,7 @@ const explainOn = toToolFailure([
 const explain = (error: Parameters<typeof explainOn>[0]) => explainOn(error, TODAY)
 const askFor = (municipality: string) =>
   ` To ask Kliko to answer for ${municipality}, the user can open an issue at ${ISSUES_URL} (issues are public: name ` +
-  "the municipality, never the address)."
+  "the municipality, never the postcode or house number)."
 
 describe("toToolFailure", () => {
   it.effect("names the collector that is down, and says to try again", () =>
@@ -48,7 +48,7 @@ describe("toToolFailure", () => {
       assert.deepStrictEqual(failure, {
         error: "Kliko cannot read Elsewhere Afval's calendar for this address.",
         hint: "Trying again will not help; point the user to Elsewhere Afval's own calendar. Never say nothing is collected " +
-          `there. The user can report it at ${ISSUES_URL} (issues are public: name the municipality, never the address).`
+          `there. The user can report it at ${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`
       })
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
@@ -63,6 +63,7 @@ describe("toToolFailure", () => {
       )
       assert.include(failure.error, "lists more addresses under this postcode than Kliko reads")
       assert.include(failure.hint ?? "", "Trying again will not help")
+      assert.include(failure.hint ?? "", ISSUES_URL)
       assert.notInclude(failure.error, "does not understand")
     }))
 
@@ -153,7 +154,7 @@ describe("toToolFailure", () => {
       }
       for (const [name, answer] of Object.entries(answers)) {
         assert.include(answer.hint ?? "", ISSUES_URL, name)
-        assert.include(answer.hint ?? "", "never the address", name)
+        assert.include(answer.hint ?? "", "never the postcode or house number", name)
         assert.notInclude(JSON.stringify(answer), "few minutes", name)
       }
       assert.include(answers.notFound.hint ?? "", "Check the postcode and house number.")
@@ -247,7 +248,7 @@ describe("gapFields", () => {
         message,
         "Kliko has no data for these days: Kliko cannot read Nieuw's calendar for this address. Never say nothing is " +
           "collected. Trying again will not help; point the user to Nieuw's own calendar. The user can report it at " +
-          `${ISSUES_URL} (issues are public: name the municipality, never the address).`
+          `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`
       )
       assert.notInclude(message, "few minutes")
       assert.notInclude(message, "no days are listed", "the detail is for logs")
