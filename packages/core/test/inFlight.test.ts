@@ -27,6 +27,13 @@ const gated = <A>(value: Effect.Effect<A, CollectorUnavailable>) =>
     return { load, starts: Ref.get(starts), open: Deferred.succeed(latch, undefined) }
   })
 
+/**
+ * A 30-second deadline, with waiters looking once a second: the deadline is its own timer, so the outcome is the
+ * same as at the default 10 ms, but moving the clock 30 seconds wakes a waiter 30 times instead of 3,000 (each a
+ * real turn of the scheduler, slow on a busy machine).
+ */
+const deadline30 = { deadline: Duration.seconds(30), pollEvery: Duration.seconds(1) }
+
 /** Lets every forked caller run until it blocks (on the latch, or a waiter's timer). */
 const settle = Effect.repeat(Effect.yieldNow, { times: 50 })
 
@@ -118,12 +125,12 @@ describe("InFlight", () => {
 
   it.effect("a load that never settles: a waiter gives up at its deadline with its transient error, drops the entry, never loads again", () =>
     Effect.gen(function*() {
-      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)
       const stuck = yield* gated(Effect.succeed(0))
       yield* callers(1, shared.run("k", stuck.load, opts))
       const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(5), opts))
       yield* TestClock.adjust("29 seconds")
-      assert.isTrue((yield* Fiber.await(waiter!).pipe(Effect.timeoutOption("0 millis")))._tag === "None")
+      assert.isUndefined(waiter!.pollUnsafe())
       yield* TestClock.adjust("1 second")
       assert.deepStrictEqual(yield* Fiber.await(waiter!), Exit.fail(late))
       assert.strictEqual(yield* stuck.starts, 1)
@@ -251,7 +258,7 @@ describe("InFlight laws", () => {
 
   it.effect("after a waiter expires, the next caller leads a fresh load, and the stale load settling late never drops it", () =>
     Effect.gen(function*() {
-      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)
       const stuck = yield* gated(Effect.succeed(0))
       yield* callers(1, shared.run("k", stuck.load, opts))
       const [waiter] = yield* callers(1, shared.run("k", Effect.succeed(5), opts))
@@ -265,28 +272,28 @@ describe("InFlight laws", () => {
       assert.strictEqual(yield* shared.size, 1)
       const [joiner] = yield* callers(1, shared.run("k", Effect.succeed(-1), opts))
       yield* fresh.open
-      yield* TestClock.adjust("10 millis")
+      yield* TestClock.adjust("1 second")
       assert.deepStrictEqual(yield* Effect.forEach([next!, joiner!], Fiber.join), [8, 8])
       assert.strictEqual(yield* shared.size, 0)
     }))
 
   it.effect("a caller one millisecond before the deadline joins the live load: one fetch, the leader's value for both", () =>
     Effect.gen(function*() {
-      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)
       const gate = yield* gated(Effect.succeed(6))
       const [leader] = yield* callers(1, shared.run("k", gate.load, opts))
       yield* TestClock.adjust("29999 millis")
       const [joiner] = yield* callers(1, shared.run("k", Effect.succeed(-1), opts))
       assert.strictEqual(yield* shared.size, 1)
       yield* gate.open
-      yield* TestClock.adjust("10 millis")
+      yield* TestClock.adjust("1 second")
       assert.deepStrictEqual(yield* Effect.forEach([leader!, joiner!], Fiber.join), [6, 6])
       assert.strictEqual(yield* gate.starts, 1)
     }))
 
   it.effect("entries cannot pile up: loads that never settle, under keys nobody asks again, are dropped after the deadline", () =>
     Effect.gen(function*() {
-      const shared = yield* InFlight.make<number, CollectorUnavailable>({ deadline: Duration.seconds(30) })
+      const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)
       const stuck = yield* gated(Effect.succeed(0))
       yield* Effect.forEach(Array.from({ length: 50 }, (_, i) => `k${i}`), (key) => callers(1, shared.run(key, stuck.load, opts)))
       assert.strictEqual(yield* shared.size, 50)
