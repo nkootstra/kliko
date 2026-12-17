@@ -36,6 +36,10 @@ jobs:
       - run: bun run test
       # The SDKs inside workerd, the runtime Cloudflare deploys to, against local fixtures (no network).
       - run: bun run test:workerd
+      # The Worker's startup code, minified and gzipped, under a budget: about 309 KB today (December 2026),
+      # so 400 KB leaves room to grow and fails a change that adds a large dependency. See "Bundle and startup"
+      # in docs/ARCHITECTURE.md.
+      - run: bun scripts/bundle-size.ts --minify --max-gzip=400000
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
