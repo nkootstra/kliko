@@ -117,7 +117,7 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     out.push("## Skipped, not proven", "", ...skipped.map((r) =>
       `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${scrub(String(r["skipped"]))}${typeof r["available"] === "number" ? ` (${r["available"]} available)` : ""}`), "")
   }
-  // Homes only the data API knows (BurgerPortaal's `apiOnly`): accepted by the owner, at most 1 in 30 per run,
+  // Homes only the data API knows (BurgerPortaal's `apiOnly`): accepted by the owner, at most 1 in 30 of a collector's homes per night,
   // so they pass; listed with their counts and fixed verdicts so a rise is seen.
   const apiOnly = reports.filter((r) => typeof r["apiOnly"] === "number" && r["apiOnly"] > 0)
   if (apiOnly.length > 0) {

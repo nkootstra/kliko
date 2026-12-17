@@ -11,7 +11,8 @@
  * (`./oracle.ts`, sharing no code with the SDK), from the collector's first
  * day there. A unit Kliko cannot find is checked on the portal too: the portal
  * must not find it either. A unit only the data API lists (the portal lists
- * no unit to choose) is counted as `apiOnly`, at most 1 in 30 per run, the
+ * no unit to choose) is counted as `apiOnly`, at most 1 in 30 of each
+ * collector's homes per night, summed over its tests, the
  * owner's acceptance of 17 December 2026 (`./apiOnly.ts`). An admission adds its organisation's row to
  * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and to
  * `NEIGHBOURS` (required: at least one municipality it does not collect for,
@@ -38,7 +39,7 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
-import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, withinOneIn } from "./apiOnly.ts"
+import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
@@ -236,16 +237,16 @@ const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "bu
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
+/** Every sample's counts tonight, before it is judged, so a collector's `apiOnly` is summed over all its tests. */
+const night: Array<Run> = []
+const counted = (collector: string, tally: Tally) => night.push({ collector, tried: tally.tried, apiOnly: tally.apiOnly })
+
 /** What every stratum must show: nothing failed, the portal's days exactly, nothing the portal finds and Kliko misses. */
 const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the portal shows")
   assert.strictEqual(tally.portalFindsKlikoMisses, 0, "no address the portal finds is 'not found' in Kliko")
-  // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 homes per run.
-  assert.isTrue(
-    withinOneIn(tally.apiOnly, tally.tried, API_ONLY_RATE),
-    `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${tally.apiOnly} of ${tally.tried})`
-  )
+  // Units only the data API knows are judged per collector over the whole night (the last tests below), not here.
   assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home with no days in Kliko has none on the portal either")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
@@ -317,6 +318,7 @@ describe.runIf(LIVE)("live", () => {
         const { municipality } = target
         const tally = yield* sample(target, { code: municipality.code }, SAMPLES)
         report({ code: municipality.code, ...tally })
+        counted(target.collector, tally)
         faithful(tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
@@ -336,10 +338,18 @@ describe.runIf(LIVE)("live", () => {
           }
           const tally = yield* sample(target, area, UNIT_SAMPLES)
           report({ code: municipality.code, stratum: stratum.name, ...tally })
+          counted(target.collector, tally)
           faithful(tally)
         }),
       timeoutFor(UNIT_SAMPLES)
     )
+
+    // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
+    // homes tonight, summed over its tests above (they run first, in order).
+    it.each(Arr.dedupe(Arr.map(served, (s) => s.collector)))("%s: at most 1 in 30 of its homes tonight known to the data API only", (collector) => {
+      const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
+      assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
+    })
 
     it.effect.each(neighbours)("$collector: $name is not its own", ({ collector: id, code }) =>
       Effect.gen(function*() {
