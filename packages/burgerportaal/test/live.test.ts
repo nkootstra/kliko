@@ -196,7 +196,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
-      unknownPairs: Arr.dedupe(tallies.pairs),
+      unmappedOnPortal: Arr.dedupe(tallies.pairs),
       sameDaysAsPortal: Arr.filter(tallies.fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
       /** Homes the oracle found through the bare number's unit list, and of those, the ones where Kliko agreed (no days on both counts). */
