@@ -124,7 +124,7 @@ const attemptOutcome = (f: Failure): CallEvents.AttemptOutcome =>
   : f.detail === "network" ? "network"
   : f.detail.startsWith("HTTP 5") ? "http5xx"
   : f.detail.startsWith("HTTP 4") ? "http4xx"
-  : f.detail.startsWith("HTTP ") ? "http3xx"
+  : f.detail.startsWith("HTTP 3") ? "http3xx"
   : "unreadable"
 
 /** One request (a search and the reading of its answer), counted for the current call; one cut off is `interrupted`. */

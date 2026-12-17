@@ -346,6 +346,25 @@ describe("PDOK's requests in a call's count (CallEvents.attempt)", () => {
       assert.deepStrictEqual(yield* call, { ...CallEvents.noAttempts, ok: 1 })
     }))
 
+  it.effect("a redirect (never followed) is counted as http3xx, a 2xx PDOK could not read as unreadable", () =>
+    Effect.gen(function*() {
+      const { locator } = yield* locatorAnswering((attempt) => attempt === 1 ? { status: 302, body: "" } : { status: 206, body: "" })
+      const seen = yield* Ref.make(CallEvents.noAttempts)
+      const fiber = yield* Effect.forkChild(
+        CallEvents.collect(Effect.exit(locator.municipalities(postCode)), (_events, _exit, attempts) => Ref.set(seen, attempts))
+      )
+      yield* TestClock.adjust("10 seconds")
+      yield* Fiber.join(fiber)
+      assert.deepStrictEqual(yield* Ref.get(seen), { ...CallEvents.noAttempts, http3xx: 1 })
+      const again = yield* Ref.make(CallEvents.noAttempts)
+      const next = yield* Effect.forkChild(
+        CallEvents.collect(Effect.exit(locator.municipalities(postCode)), (_events, _exit, attempts) => Ref.set(again, attempts))
+      )
+      yield* TestClock.adjust("10 seconds")
+      yield* Fiber.join(next)
+      assert.deepStrictEqual(yield* Ref.get(again), { ...CallEvents.noAttempts, unreadable: 1 })
+    }))
+
   it.effect("counts every page of a listing, three at once, a retried page twice: a 503, then its answer", () =>
     Effect.gen(function*() {
       const asked: Record<string, number> = {}
