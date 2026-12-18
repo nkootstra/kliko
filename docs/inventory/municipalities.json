@@ -1551,11 +1551,9 @@
    "collector": "ZRD",
    "platform": "Opzet (zrd.nl)",
    "calendar": "https://www.veere.nl/afvalkalender",
-   "publication": "partly (12 Dec)",
-   "blocker": "2027 for some addresses only",
-   "nextAction": "recheck (wave 6 stream 5)",
+   "publication": "2027 for every sampled home (18 Dec)",
    "evidence": "verified",
-   "checked": "2026-12-14",
+   "checked": "2026-12-18",
    "source": "https://www.veere.nl/afvalkalender",
    "klikoPlatform": "Opzet"
   },

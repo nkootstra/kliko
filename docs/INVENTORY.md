@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 266 | 14,177,888 |
+| admitted | 267 | 14,201,335 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 61 | 2,853,243 |
+| sdk-not-admitted | 60 | 2,829,796 |
 | unsupported-platform | 6 | 204,501 |
 | unknown | 0 | 0 |
 
@@ -32,13 +32,13 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | 83,124 | Zevenaar (unsupported-platform), Montferland (sdk-not-admitted) |
 | Kliko Groep Container Manager | 2 | 77,160 | Maassluis (unsupported-platform), Oude IJsselstreek (unsupported-platform) |
-| Opzet, next year partly published | 2 | 45,576 | Veere (sdk-not-admitted), Zundert (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
 | Irado | 1 | 69,873 | Capelle aan den IJssel (sdk-not-admitted) |
 | DeAfvalApp | 1 | 60,227 | Maashorst (sdk-not-admitted) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (unsupported-platform) |
+| Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
 
@@ -234,7 +234,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0703 | Reimerswaal | 23,419 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0715 | Terneuzen | 56,060 | partial | Gemeente Terneuzen (Afvalhulp), addresses in Afvalhulp's own address list |  |  |  |  |  |  |  |  |  |  |
 | 0716 | Tholen | 27,117 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.veere.nl/afvalkalender |
+| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | 2027 for every sampled home (18 Dec) |  |  | 2026-12-18 (verified) | https://www.veere.nl/afvalkalender |
 | 0718 | Vlissingen | 45,984 | admitted | Gemeenten Middelburg en Vlissingen (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 0736 | De Ronde Venen | 45,460 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0737 | Tytsjerksteradiel | 32,891 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
@@ -277,7 +277,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0866 | Waalre | 18,028 | admitted | Gemeente Waalre (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0867 | Waalwijk | 51,946 | admitted | Gemeente Waalwijk (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0873 | Woensdrecht | 22,208 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0879 | Zundert | 23,447 | sdk-not-admitted | Saver (Opzet), left out | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. | Saver | Opzet (saver.nl) | https://www.zundert.nl/afval-en-milieustraat |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.zundert.nl/afval-en-milieustraat |
+| 0879 | Zundert | 23,447 | admitted | Saver (Opzet) |  | Saver | Opzet (saver.nl) | https://www.zundert.nl/afval-en-milieustraat |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.zundert.nl/afval-en-milieustraat |
 | 0880 | Wormerland | 16,343 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0882 | Landgraaf | 36,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0888 | Beek (L.) | 16,089 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
