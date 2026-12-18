@@ -654,14 +654,25 @@ Counts only:
   - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
   - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the dots from week 22, cut at 31 August.
 
-### The data changed between 17 and 18 December 2026; recheck on 21 December
+### The data disagreed between runs on 17 and 18 December 2026; recheck on 21 December
 
-Two runs of the 30 random homes on 18 December 2026, under `locks/burgerportaal` with a 5-second pause (set in the working copy only) and Nijkerk in `served` locally, had 0 HTTP 429s:
+Three runs of the 30 random homes, each drawing its homes from its own seed (`KLIKO_LIVE_SEED`, printed by the run), so each compared **different homes**. Each ran under `locks/burgerportaal` with Nijkerk in `served` in the working copy only:
 
-- **07:36.** 30 of 30 homes resolved with 2027 days. 16 were exactly equal to the oracle (summer GFT cut at 31 August). 14 differed only by an extra GFT day in week 35.
-- **07:41, with the weekday named in each difference.** 20 were exactly equal. 7 differed only by an extra GFT day in week 35: 5 on Wednesday 1 September, 2 on Thursday 2 September. 3 homes had no days at all, where both earlier runs had none.
+| Run | Seed | Pause | HTTP 429 | Equal to the oracle | GFT in week 35 differs | No days |
+| --- | --- | --- | --- | --- | --- | --- |
+| 17 December, 21:44 (the admission run above, oracle without the 31 August cut) | 1631543377 | 3 s | 6 | 21 of 24 compared | 3 lack it | 0 |
+| 18 December, 07:36 (cut at 31 August) | 2939560511 | 5 s | 0 | 16 of 30 | 14 have an extra | 0 |
+| 18 December, 07:41 (cut at 31 August, weekday named) | 289451149 | 5 s | 0 | 20 of 27 compared | 7 have an extra: 5 Wednesday, 2 Thursday | 3 |
 
-So the data API now lists GFT on 1 and 2 September for at least some homes, as the PDF's dots show. This contradicts the reading of the 17 December run (that the API ends weekly GFT on 31 August), on which the owner's decision above rests. These runs cannot tell whether the API changed overnight or that reading was wrong. Nor did they show whether Friday homes have 3 September: the weekday was named only for homes that differed.
+The 3 homes without days at 07:41 came in a run of different homes, where neither earlier run had an empty home. That shows a disagreement between samples, not a change.
 
-Team-lead's decision (18 December 2026): BurgerPortaal's Nijkerk 2027 data is changing (week 35 and empty homes), so neither the oracle nor the acceptance changes on it. The live test now reports, for every compared home, its verdict and its weekday as counts (`byWeekday`, e.g. "same Fri"). The 30 random homes are rechecked on Monday 21 December 2026, at a quiet hour. Empty plain homes stay a failure, and their count is reported.
-- In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.
+**What the counts show, and what they do not.**
+
+- On 17 December the oracle expected GFT on every day of week 35, as the dots show. Over all 48 compared homes, 29 matched and 19 lacked a GFT day there. About 3 in 5 homes are collected Wednesday to Friday, so roughly 10 of the 29 matching homes had GFT on 1–3 September then too.
+- On 18 December homes with GFT on 1 and 2 September appeared again.
+- So the data API may list the September GFT day for some routes and not for others, rather than having changed overnight.
+- The 31 August cut in the owner's decision above therefore rested on an uncertain reading of the 17 December run. Which homes lack the day, and whether Friday homes have 3 September, is not known: before these changes a weekday was named only for homes that differed.
+
+**Team-lead's decision (18 December 2026).** Nijkerk is not admitted until BurgerPortaal's 2027 data is consistent between runs, and neither the oracle nor the acceptance changes on these counts.
+
+The live report now gives every compared home's verdict and weekday as counts (`byWeekday`, e.g. "same Fri"). The 30 random homes are rechecked on Monday 21 December 2026, at a quiet hour, with a fixed seed that is recorded here. Empty plain homes stay a failure, and their count is reported.

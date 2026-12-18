@@ -48,7 +48,7 @@ describe("Gemeente Nijkerk", () => {
     assert.deepStrictEqual(found.served, [])
     assert.deepStrictEqual(found.starts, [])
     assert.deepStrictEqual(Arr.map(found.excluded, (x) => x.municipality), [Municipality.make("0267", "Nijkerk")])
-    assert.include(found.excluded[0]?.reason ?? "", "changed between 17 and 18 December 2026")
+    assert.include(found.excluded[0]?.reason ?? "", "disagreed between runs on 17 and 18 December 2026")
     assert.strictEqual(found.emptyCalendar, "Unproven")
   })
 
