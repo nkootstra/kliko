@@ -281,7 +281,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (listed._tag === "Failure") {
       const error = listed.failure
       // Our own fixed wording (Client.toUnavailable): no day is published for the address.
-      if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith("no day is published for this address yet")) return yield* Effect.fail(error)
+      if (error._tag !== "CollectorUnavailable" || error.reason !== "notPublished") return yield* Effect.fail(error)
       const site = yield* siteDays(sampled.input, monthsBetween(today, end))
       if (site !== null && Arr.some(site, (d) => d.slice(0, 10) >= today)) tallies.noDaysSiteHas.push("yes")
       return "noDays" satisfies Outcome
@@ -377,7 +377,7 @@ const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
             error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
               ? "missed"
               // Our own fixed wording (Client.toUnavailable): a known address with no day is not judged.
-              : error._tag === "CollectorUnavailable" && error.detail.endsWith("no day is published for this address yet")
+              : error._tag === "CollectorUnavailable" && error.reason === "notPublished"
               ? "none"
               : error._tag === "CollectorUnavailable"
               ? `failed:${error.detail}`

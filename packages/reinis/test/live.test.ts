@@ -307,7 +307,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       // Reinis has no published day for this address and does not say it has no rounds: Kliko must
       // say Reinis's calendar can't be read, never "no pickups", and the page must not show days either.
       if (site.page.days.length > 0) return yield* new OracleError({ what: "the page shows days the route does not" })
-      const unavailable = asked._tag === "Failure" && asked.failure._tag === "CollectorUnavailable" && asked.failure.detail === "calendar: no collection data"
+      const unavailable = asked._tag === "Failure" && asked.failure._tag === "CollectorUnavailable" && asked.failure.reason === "noDays"
       return unavailable ? "noData" satisfies Outcome : yield* new OracleError({ what: "Kliko answered for an address without data" })
     }
     if (asked._tag === "Failure") return yield* Effect.fail(asked.failure)
