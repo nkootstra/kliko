@@ -4,7 +4,7 @@ import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, Hous
 import { Pdok } from "@kliko/pdok"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { collectorChange, gapFields, ISSUES_URL, partialOf, toToolFailure } from "../src/Handlers.ts"
+import { collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -23,7 +23,8 @@ describe("toToolFailure", () => {
       const failure = explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: true, reason: "upstreamError", detail: "fetchAddress: HTTP 503 for 0000ZZ" }))
       assert.deepStrictEqual(failure, {
         error: "Elsewhere Afval's calendar service is not answering right now.",
-        hint: "Try again in a few minutes."
+        hint: "Try again in a few minutes.",
+        reason: "upstreamError"
       })
     }))
 
@@ -48,7 +49,8 @@ describe("toToolFailure", () => {
       assert.deepStrictEqual(failure, {
         error: "Kliko cannot read Elsewhere Afval's calendar for this address.",
         hint: "Trying again will not help; point the user to Elsewhere Afval's own calendar. Never say nothing is collected " +
-          `there. The user can report it at ${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`
+          `there. The user can report it at ${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`,
+        reason: "noDays"
       })
       const register = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "unreadable", detail: "unreadable" }))
       assert.notInclude(register.hint ?? "", "few minutes")
@@ -325,5 +327,92 @@ describe("collectorChange", () => {
       )
       const plain = collectorChange(at(Calendar.UpcomingHandover.Ends({ lastDay, to: "Nieuwe Kalender" })))
       assert.include(plain.collector_change ?? "", "From 2027-01-01 Nieuwe Kalender collects at this address.")
+    }))
+})
+
+/**
+ * `reason` is added to what the model reads, nothing else: every key before it, and their text, stay byte for byte
+ * what they were (pinned from the output before `reason` existed), and `reason` comes last.
+ */
+describe("reason, added to tool errors and unavailable gaps", () => {
+  const day = PlainDate.PlainDate.make("2027-01-04")
+  const days = { from: day, to: day }
+  const issues = `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number)`
+  const withoutReason = (json: string, reason: string): string => {
+    const tail = `,"reason":"${reason}"}`
+    assert.isTrue(json.endsWith(tail), json)
+    return `${json.slice(0, -tail.length)}}`
+  }
+
+  it.effect("a tool error keeps its error and hint byte for byte, with reason last", () =>
+    Effect.sync(() => {
+      const cases = [
+        [
+          new CollectorUnavailable({ collector: "Elsewhere Afval", transient: true, reason: "rateLimited", detail: "HTTP 429" }),
+          "rateLimited",
+          `{"error":"Elsewhere Afval's calendar service is not answering right now.","hint":"Try again in a few minutes."}`
+        ],
+        [
+          new CollectorUnavailable({ collector: "Elsewhere Afval", transient: false, reason: "unreadable", detail: "x" }),
+          "unreadable",
+          `{"error":"Kliko cannot read Elsewhere Afval's calendar for this address.","hint":"Trying again will not help; point the user to Elsewhere Afval's own calendar. Never say nothing is collected there. The user can report it at ${issues}."}`
+        ],
+        [
+          new LocatorUnavailable({ locator: "PDOK", transient: true, reason: "timeout", detail: "timeout" }),
+          "timeout",
+          `{"error":"The Dutch address register (PDOK) is not answering right now.","hint":"Try again in a few minutes."}`
+        ],
+        [
+          new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "tooManyAddresses", detail: Pdok.TOO_MANY }),
+          "tooManyAddresses",
+          `{"error":"Kliko cannot check this address: the Dutch address register (PDOK) lists more addresses under this postcode than Kliko reads.","hint":"Trying again will not help; point the user to the collector's own calendar. The user can report it at ${issues}."}`
+        ]
+      ] as const
+      for (const [error, reason, before] of cases) {
+        assert.strictEqual(withoutReason(JSON.stringify(explain(error)), reason), before)
+      }
+    }))
+
+  it.effect("an answer, not a failure, has no reason", () =>
+    Effect.sync(() => {
+      assert.notProperty(explain(new InvalidParameters({ message: "bad" })), "reason")
+      assert.notProperty(explain(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "1" })), "reason")
+    }))
+
+  it.effect("an unavailable gap keeps from, to and message byte for byte, with reason last; other gaps have none", () =>
+    Effect.sync(() => {
+      const fields = gapFields([
+        Calendar.Gap.NotFoundAtNext({ days, lastDay: PlainDate.PlainDate.make("2027-01-03"), next: "Nieuw" }),
+        Calendar.Gap.Unavailable({ days, collector: "Nieuw", error: new CollectorUnavailable({ collector: "Nieuw", transient: true, reason: "network", detail: "network" }) })
+      ])
+      assert.strictEqual(
+        withoutReason(JSON.stringify(fields.unavailable?.[0]), "network"),
+        `{"from":"2027-01-04","to":"2027-01-04","message":"Kliko has no data for these days right now: Nieuw's calendar could not be reached. Never say nothing is collected; ask again in a few minutes."}`
+      )
+      assert.notProperty(fields.not_covered?.[0], "reason")
+    }))
+
+  it.effect("a question with no answered day carries the reason its collectors share, and none when they differ", () =>
+    Effect.sync(() => {
+      const second = PlainDate.PlainDate.make("2027-01-05")
+      const down = (reason: "noDays" | "network", on: PlainDate.PlainDate) =>
+        Calendar.Gap.Unavailable({
+          days: { from: on, to: on },
+          collector: "Nieuw",
+          error: new CollectorUnavailable({ collector: "Nieuw", transient: reason === "network", reason, detail: reason })
+        })
+      const answer = (gaps: ReadonlyArray<Calendar.Gap>): Calendar.Answer => ({
+        range: { from: day, to: second },
+        pickups: [],
+        gaps,
+        knownUntil: Option.none(),
+        unresolved: [],
+        nextPartial: Option.none()
+      })
+      const same = Option.getOrThrow(nothingToSay(answer([down("noDays", day), down("noDays", second)])))
+      assert.strictEqual(same.reason, "noDays")
+      const mixed = Option.getOrThrow(nothingToSay(answer([down("noDays", day), down("network", second)])))
+      assert.notProperty(mixed, "reason")
+      assert.deepStrictEqual(Object.keys(same), ["error", "hint", "reason"])
     }))
 })

@@ -460,6 +460,12 @@ Example result of `get_next_pickup` with `{ "postcode": "0000ZZ", "house_number"
 
 Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, a municipality Kliko doesn't cover (with the reason and where to look instead), or a collector or PDOK that is not answering right now. When Kliko cannot answer for a home for a reason other than a short outage (an address the collector does not know or does not list, a municipality it does not cover, a calendar it cannot read for that home), the message also points to [the issues page](https://github.com/nkootstra/kliko/issues) to report it or ask for coverage, naming the municipality, never the postcode or house number.
 
+An error is `{ "error", "hint" }`. When a collector or PDOK could not answer, it also carries `reason`, what kind of failure it was, for programs that read the output (the assistant should say what `error` says). The same `reason` is on each entry of `unavailable`, the days of a range answer whose collector could not answer. The values: `timeout`, `network`, `rateLimited` (HTTP 429), `upstreamError` (5xx), `refused` (any other refusal), `unreadable` (an answer Kliko cannot read), `noDays` (a known address with no day, which Kliko cannot tell from "no pickups"), `notPublished`, `tooManyAddresses` (Kliko's postcode limit), `switchedOff`, `outOfArea` (the collector places the address in a municipality it does not serve) and `waitedTooLong`. An error built from several days the collectors could not answer for carries `reason` only when they all failed the same way.
+
+```json
+{ "error": "Twente Milieu's calendar service is not answering right now.", "hint": "Try again in a few minutes.", "reason": "upstreamError" }
+```
+
 ## Connecting a client
 
 The public server is `https://kliko.kootstra.io/mcp`. A self-hosted copy is at `https://<your-host>/mcp`, or the `*.workers.dev` URL that the deploy prints. The examples below use the public server.
