@@ -117,6 +117,13 @@ export const remind = (line: { readonly watch: string; readonly code: string; re
 }
 
 /**
+ * A dated switch (a start or a handover) whose day has passed: reported as "switched", never due and never
+ * failing. The entry stays in the registry for good, so a past day before the switch stays a gap.
+ */
+export const switched = (line: { readonly watch: string; readonly code: string }): void =>
+  LiveSample.report({ watch: line.watch, code: line.code, verdict: "switched" })
+
+/**
  * A reminder that cannot be judged (a key whose expiry cannot be read, a secret
  * missing where it must be set): reported as "could not judge", like a watch.
  */

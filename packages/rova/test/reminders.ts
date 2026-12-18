@@ -7,5 +7,5 @@ import type { PlainDate } from "@kliko/core"
 /** A move to ROVA: due from its date on, or earlier once ROVA lists the municipality (`listedNow`). */
 export const moveDue = (from: string, today: PlainDate.PlainDate, listedNow: boolean): boolean => listedNow || today >= from
 
-/** A dated start: due from the day after its first day, when the switch has happened (as `Testing.startsDue`). */
-export const startDue = (firstDay: string, today: PlainDate.PlainDate): boolean => firstDay < today
+/** A dated start: passed from the day after its first day (as `Testing.startsPassed`). Kept, never due. */
+export const startPassed = (firstDay: string, today: PlainDate.PlainDate): boolean => firstDay < today

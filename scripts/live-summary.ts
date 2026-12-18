@@ -145,6 +145,7 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     group("due", "Due: act on it")
     group("unjudged", "Could not judge: look at the watch")
     group("notYet", "Not yet")
+    group("switched", "Switched: kept in the registry, so days before the switch stay gaps")
   }
   if (reports.filter((r) => typeof r["tried"] === "number").length > 0) {
     out.push("## Counts per municipality", "")

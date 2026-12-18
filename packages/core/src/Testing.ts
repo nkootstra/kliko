@@ -290,13 +290,15 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
   })
 
 /**
- * For the nightly "due" check: the starts whose first day has passed (from the
- * day after it, so the switch day itself never races the run), as
- * "<municipality> (<firstDay>)". Once a collector has started, its `starts`
- * entry (and the previous collector's handover with its served municipality)
- * should come out, so the coverage list stops saying "from <day>".
+ * For the nightly summary: the starts whose first day has passed (from the day
+ * after it, so the switch day itself never races the run), as
+ * "<municipality> (<firstDay>)". They are reported as switched, never due: a
+ * `starts` entry (and the previous collector's handover) stays after its date,
+ * because it is what keeps a past day before the switch a gap. Without it, a
+ * question about such a day would be answered by the new collector, as "no
+ * pickups" when it lists nothing then, or with days it never collected.
  */
-export const startsDue = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
+export const startsPassed = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
   Arr.flatMap(collectors, (c) =>
     Arr.map(
       Arr.filter(c.coverage.starts ?? [], (start) => start.firstDay < today),

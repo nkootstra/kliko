@@ -18,7 +18,8 @@ describe("live summary: publication watches", () => {
     { watch: "Testdorp paper", code: "9998", verdict: "due", asked: 4, published: 2, notYet: 2, unjudged: 0, failed: [] },
     { watch: "Testdorp 2027", code: "9997", verdict: "unjudged", asked: 4, published: 0, notYet: 0, unjudged: 2, failed: ["ProbeFailed", "ProbeFailed"] },
     { watch: "Testdorp moves to Testcollector", code: "9996", verdict: "due" },
-    { watch: "Dated starts past their first day", code: "", verdict: "notYet" }
+    { watch: "Dated starts past their first day", code: "", verdict: "notYet" },
+    { watch: "Testcollector starts in Testdorp on 2027-01-01", code: "9995", verdict: "switched" }
   ]
 
   it("groups watches as due, could not judge and not yet, with counts", () => {
@@ -32,6 +33,14 @@ describe("live summary: publication watches", () => {
     assert.include(watches, "- Testdorp 2027, CBS 9997 (0 of 4 homes judged, 2 failed)")
     assert.include(watches, "- Testdorp 2027, CBS 9999 (3 of 4 homes judged)")
     assert.include(watches, "- Dated starts past their first day\n", "a reminder over many municipalities names no code")
+  })
+
+  it("lists a switch whose day has passed last, as kept, never under due", () => {
+    const watches = section(summarise(results("passed"), reports).markdown)
+    const switched = watches.indexOf("### Switched: kept in the registry, so days before the switch stay gaps")
+    assert.isAbove(switched, watches.indexOf("### Not yet"))
+    assert.include(watches.slice(switched), "- Testcollector starts in Testdorp on 2027-01-01, CBS 9995")
+    assert.notInclude(watches.slice(0, switched), "Testcollector starts in Testdorp")
   })
 
   it("keeps watch lines out of the municipality table, and prints no failure tag", () => {
