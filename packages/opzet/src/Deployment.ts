@@ -450,6 +450,13 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       "kliko gft rest": "KERBSIDE",
       "zak rest rest": "GREY"
     },
+    // Noord-Beveland's "PMD+" is its residual bin with PMD in it, under the shared PMD icon `pet pak blik`: "In sommige
+    // gemeenten wordt het PMD afval niet apart gescheiden en wordt dit samen met het restafval weggegooid (PMD+). …
+    // Bied restafval op de juiste dag aan en zet de container voor 07:30 uur buiten" (its own text, checked
+    // 2026-12-18). Only Noord-Beveland lists a stream titled "PMD+" (24 random homes across ZRD's six); Hulst's and
+    // Sluis's "PMD" under the same icon stays packaging. The whole title, so "Buitengebied PMD+ en GFT+E" or a future
+    // "PMD+ en GFT+E" keeps its icon's rule.
+    titles: [{ equals: "PMD+", rule: "GREY_PACKAGES", overIcons: true }],
     excluded: [
       { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
       { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
