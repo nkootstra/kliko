@@ -596,10 +596,10 @@
    "platform": "BurgerPortaal: the app \"Afval in Nijkerk\" that Nijkerk's page links is 21south's BurgerPortaal app (Android package nl.qubz21.burgerportaal.nijkerk.prod); the page links no web portal; organisation id from two public Home Assistant integrations (the owner's approval, 17 Dec)",
    "calendar": "https://www.nijkerk.eu/afvalkalender",
    "publication": "2027 published (checked 17 Dec): one printed calendar for the whole municipality; the data API lists 2027 days for 48 of the 51 sampled homes it answered",
-   "blocker": "admission run failed (17 Dec): 19 of 48 compared homes lack the printed calendar's GFT day in week 35; 9 of 60 lookups refused with HTTP 429; 3 of 10 units with an addition have no days",
-   "nextAction": "the owner's decision on week 35, then a new run at a 5-second pace",
+   "blocker": "BurgerPortaal's Nijkerk 2027 data disagreed between runs on 17 and 18 Dec (GFT in week 35; 3 of 30 random homes with no days in one run, none in two others); not admitted until it is consistent",
+   "nextAction": "recheck 30 random homes on 21 Dec 2026 (quiet hour, 5-second pace, fixed and recorded seed), counts per weekday; then the full admission run",
    "evidence": "verified",
-   "checked": "2026-12-17",
+   "checked": "2026-12-18",
    "source": "https://www.nijkerk.eu/afvalkalender https://lokaleregelgeving.overheid.nl/CVDR336045",
    "klikoPlatform": "BurgerPortaal"
   },

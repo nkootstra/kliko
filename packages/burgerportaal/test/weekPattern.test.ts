@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import { dayOf, emptyAllowed, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
+import { dayOf, emptyAllowed, homeWeekday, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
 
 const tuesday = expectedDays(NIJKERK_2027, 2)
 const monday = expectedDays(NIJKERK_2027, 1)
@@ -62,23 +62,23 @@ describe("week pattern", () => {
   })
 
   it("names every difference: a missing day, an extra day, a second weekday, a missing stream, no days", () => {
-    assert.strictEqual(judge(NIJKERK_2027, Arr.filter(tuesday, (d) => d !== "2027-06-01|GREEN"), ALL), "differs:1 missing, 0 extra (missing GREEN wk22; )")
-    assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-02-02|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk5; )")
+    assert.strictEqual(judge(NIJKERK_2027, Arr.filter(tuesday, (d) => d !== "2027-06-01|GREEN"), ALL), "differs:1 missing, 0 extra (missing GREEN wk22 Tue; )")
+    assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-02-02|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk5 Tue; )")
     // A holiday's own day where the replacement belongs: missing and extra.
     assert.strictEqual(
       judge(NIJKERK_2027, [...Arr.filter(tuesday, (d) => d !== "2027-04-24|PACKAGES"), "2027-04-27|PACKAGES"], ALL),
-      "differs:1 missing, 1 extra (missing PACKAGES wk16; extra PACKAGES wk17; )"
+      "differs:1 missing, 1 extra (missing PACKAGES wk16 Sat; extra PACKAGES wk17 Tue; )"
     )
     assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-06-02|GREEN"], ALL), "no single weekday (2 weekdays)")
     assert.strictEqual(judge(NIJKERK_2027, Arr.filter(tuesday, (d) => !d.endsWith("|GREEN")), ALL), "no days at all for GREEN")
     assert.strictEqual(judge(NIJKERK_2027, ["2026-12-29|GREEN"], ALL), "no days in 2027")
     assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-01-18|GREY"], ALL), "no single weekday (2 weekdays)")
     // A chemical-waste day off the printed six.
-    assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-02-15|MOBILE_DROP_OFF"], ALL), "differs:0 missing, 1 extra (extra MOBILE_DROP_OFF wk7; )")
+    assert.strictEqual(judge(NIJKERK_2027, [...tuesday, "2027-02-15|MOBILE_DROP_OFF"], ALL), "differs:0 missing, 1 extra (extra MOBILE_DROP_OFF wk7 Mon; )")
     // 2 January's stream is compared too.
     assert.strictEqual(
       judge(NIJKERK_2027, [...Arr.filter(friday, (d) => d !== "2027-01-02|GREEN"), "2027-01-02|GREY"], ALL),
-      "differs:1 missing, 1 extra (missing GREEN wk53; extra GREY wk53; )"
+      "differs:1 missing, 1 extra (missing GREEN wk53 Sat; extra GREY wk53 Sat; )"
     )
   })
 
@@ -86,7 +86,7 @@ describe("week pattern", () => {
     const july = { from: "2027-07-01", to: "2028-08-04" }
     const later = Arr.filter(tuesday, (d) => d >= "2027-07-01")
     assert.strictEqual(judge(NIJKERK_2027, later, july), "same")
-    assert.strictEqual(judge(NIJKERK_2027, Arr.filter(later, (d) => d !== "2027-07-06|GREEN"), july), "differs:1 missing, 0 extra (missing GREEN wk27; )")
+    assert.strictEqual(judge(NIJKERK_2027, Arr.filter(later, (d) => d !== "2027-07-06|GREEN"), july), "differs:1 missing, 0 extra (missing GREEN wk27 Tue; )")
     // In week 52 only residual waste is due: no PMD or GFT is "absent".
     assert.strictEqual(judge(NIJKERK_2027, ["2027-12-28|GREY"], { from: "2027-12-27", to: "2029-02-01" }), "same")
     // On 29 December a Friday home still has the 31st: a home with no days differs, whatever its weekday might be.
@@ -131,7 +131,7 @@ describe("week pattern", () => {
     assert.include(monday, "2027-05-31|GREEN")
     // A Wednesday home with only week 35's PMD there is the same; with GFT too, the GFT is extra.
     assert.strictEqual(judge(NIJKERK_2027, wednesday, ALL), "same")
-    assert.strictEqual(judge(NIJKERK_2027, [...wednesday, "2027-09-01|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk35; )")
+    assert.strictEqual(judge(NIJKERK_2027, [...wednesday, "2027-09-01|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk35 Wed; )")
   })
 
   it("accepts homes with no days only among units with an addition, at the owner's share rounded up, and nowhere else", () => {
@@ -140,5 +140,13 @@ describe("week pattern", () => {
     assert.strictEqual(emptyAllowed(NIJKERK_2027, "random homes", 30), 0)
     assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with a letter and an addition", 10), 0)
     assert.strictEqual(emptyAllowed(undefined, "units with an addition", 10), 0)
+  })
+
+  it("names a home's weekday for the report's counts: one weekday, none, or several", () => {
+    assert.strictEqual(homeWeekday(NIJKERK_2027, friday, ALL), "Fri")
+    // Monday's holiday Saturday (27 March) and the chemical-waste Mondays do not count as weekdays of their own.
+    assert.strictEqual(homeWeekday(NIJKERK_2027, tuesday, ALL), "Tue")
+    assert.strictEqual(homeWeekday(NIJKERK_2027, ["2026-12-29|GREEN"], ALL), "none")
+    assert.strictEqual(homeWeekday(NIJKERK_2027, [...tuesday, "2027-06-02|GREEN"], ALL), "several")
   })
 })
