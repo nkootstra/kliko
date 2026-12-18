@@ -1,6 +1,6 @@
 # @kliko/burgerportaal
 
-An Effect-native SDK for 21south's BurgerPortaal data API, the calendars behind the BurgerPortaal apps and portal (BAR-Afvalbeheer, Gemeente Assen, BAT, Gemeente Breda, Gemeente Groningen, RMN, Gemeente Utrecht), and the `WasteCollector`s on it, one per organisation, for `@kliko/core`.
+An Effect-native SDK for 21south's BurgerPortaal data API, the calendars behind the BurgerPortaal apps and portal (BAR-Afvalbeheer, Gemeente Assen, BAT, Gemeente Breda, Gemeente Groningen, Gemeente Nijkerk, RMN, Gemeente Utrecht), and the `WasteCollector`s on it, one per organisation, for `@kliko/core`.
 
 No organisation serves a municipality yet: each is admitted in its own change once the live test proves it (see `VERIFICATION.md`).
 

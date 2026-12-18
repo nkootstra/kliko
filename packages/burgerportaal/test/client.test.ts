@@ -238,6 +238,7 @@ describe("collectors", () => {
         "bat",
         "gemeente-breda",
         "gemeente-groningen",
+        "gemeente-nijkerk",
         "rmn",
         "gemeente-utrecht"
       ])
@@ -255,8 +256,8 @@ describe("collectors", () => {
         assert.deepStrictEqual(Arr.map(c.coverage.served, (m) => m.code), admitted.served, c.id)
         assert.deepStrictEqual(Arr.map(c.coverage.starts ?? [], (x) => x.municipality.code), admitted.starts, c.id)
       }
-      // Utrecht and Groningen stay left out, each with its reason.
-      for (const id of ["gemeente-utrecht", "gemeente-groningen"]) {
+      // Utrecht, Groningen and Nijkerk stay left out, each with its reason.
+      for (const id of ["gemeente-utrecht", "gemeente-groningen", "gemeente-nijkerk"]) {
         assert.isAbove(list.find((c) => c.id === id)?.coverage.excluded.length ?? 0, 0, id)
       }
       // And every one answers an address with no pickup at all as unavailable, never "no pickups".
