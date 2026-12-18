@@ -9,12 +9,14 @@ import {
   above,
   ADDITION,
   ALPHA,
+  ASSERT_CELL_FROM,
   binomial,
   BOTH,
   checksOf,
   convolve,
   EMPTY_ACCEPTED,
   emptyAllowed,
+  isRecorded,
   LETTER,
   MARGIN_PER_30,
   NIGHT_FALSE_RED,
@@ -97,13 +99,12 @@ describe("empty-share bound", () => {
   })
 
   it("allows the fewest empty homes exceeded with a chance of at most ALPHA, per cell", () => {
-    // Albrandswaard's random homes: 7 of 30 recorded, so a share of 1/3 with the margin.
-    const albrandswaard = binomial(6, 7 / 30 + 0.1)
-    const k = allowed("bar-afvalbeheer", "0613", RANDOM, 6)
+    // Albrandswaard's random homes: 6 of 30 in the run the owner accepted, so a share of 0.3 with the margin.
+    const albrandswaard = binomial(30, 6 / 30 + 0.1)
+    const k = allowed("bar-afvalbeheer", "0613", RANDOM, 30)
     assert.isAtMost(above(albrandswaard, k), ALPHA)
     assert.isAbove(above(albrandswaard, k - 1), ALPHA)
-    assert.strictEqual(k, 6)
-    assert.strictEqual(allowed("bar-afvalbeheer", "0613", RANDOM, 30), 20)
+    assert.strictEqual(k, 19)
     // Goirle's random homes: none recorded, so the margin alone.
     assert.strictEqual(allowed("bat", "0785", RANDOM, 6), 4)
     assert.strictEqual(allowed("bat", "0785", RANDOM, 30), 10)
@@ -111,6 +112,26 @@ describe("empty-share bound", () => {
     assert.strictEqual(allowed("bar-afvalbeheer", "0597", ADDITION, 10), 10)
     // Nijkerk's placeholder: 3 of 10 units with an addition.
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", ADDITION, 2), 2)
+  })
+
+  it("asserts a cell's own bound from 30 homes only: an admission run or a recheck", () => {
+    assert.strictEqual(ASSERT_CELL_FROM, 30)
+  })
+
+  it("fails the night's sum when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty, at the nightly sample", () => {
+    for (const collector of ["rmn", "bat", "gemeente-breda", "bar-afvalbeheer"]) {
+      const rows = Object.keys(EMPTY_ACCEPTED[collector] ?? {}).map((municipality) => ({ municipality, tried: NIGHTLY.random }))
+      const tried = rows.length * NIGHTLY.random
+      assert.isBelow(nightAllowed(EMPTY_ACCEPTED, collector, RANDOM, rows), tried, collector)
+    }
+  })
+
+  it("is blind for Assen at the nightly sample: one municipality allows all of its 6 random homes and 2 units empty", () => {
+    const assen = (stratum: string, tried: number) => nightAllowed(EMPTY_ACCEPTED, "gemeente-assen", stratum, [{ municipality: "0106", tried }])
+    assert.strictEqual(assen(RANDOM, NIGHTLY.random), NIGHTLY.random)
+    assert.strictEqual(assen(LETTER, NIGHTLY.unit), NIGHTLY.unit)
+    // At an admission's sample it is not: 30 random homes empty fail.
+    assert.isBelow(assen(RANDOM, 30), 30)
   })
 
   it("sums a collector's stratum over its municipalities tonight", () => {
@@ -129,6 +150,9 @@ describe("empty-share bound", () => {
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", RANDOM, 30), 0)
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", BOTH, 10), 0)
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", LETTER, 10), 0)
+    assert.isFalse(isRecorded(EMPTY_ACCEPTED, "rmn", "0353", ADDITION))
+    assert.isFalse(isRecorded(EMPTY_ACCEPTED, "gemeente-utrecht", "0344", RANDOM))
+    assert.isTrue(isRecorded(EMPTY_ACCEPTED, "bat", "0785", RANDOM))
   })
 
   it("records a share for every municipality each organisation serves, in every stratum its admission ran", () => {

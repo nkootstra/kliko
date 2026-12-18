@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { EMPTY_ACCEPTED, emptyAllowed, nightAllowed, RANDOM } from "./emptyShare.ts"
+import { ASSERT_CELL_FROM, EMPTY_ACCEPTED, emptyAllowed, isRecorded, nightAllowed, RANDOM } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
@@ -366,13 +366,20 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
 }
 
+/** A cell's own bound, for its counts line: reported at every sample size, asserted from 30 homes (`withinEmpty`). */
+const emptyAllowedHere = (target: Target, stratum: string, tally: Tally) =>
+  emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
+
 /**
  * Homes with no days at all (on both sides, or against a printed calendar), in one municipality and stratum: within a
  * binomial bound at the share the owner accepted in its admission, with its margin (`emptyShare.ts`); none where no
- * share is recorded. The collector's sum over the night is judged once more below.
+ * share is recorded, at any size. A recorded share is asserted from 30 homes (an admission run or a recheck); a
+ * smaller sample is reported only, in its counts line, and the collector's sum over the night is judged below.
  */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
-  const allowed = emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
+  const recorded = isRecorded(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)
+  if (recorded && tally.tried < ASSERT_CELL_FROM) return
+  const allowed = emptyAllowedHere(target, stratum, tally)
   const empty = tally.emptyOnBoth + tally.emptyUnreadable
   assert.isAtMost(empty, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`)
 }
@@ -475,7 +482,7 @@ describe.runIf(LIVE)("live", () => {
         // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
         const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
           report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
-        report({ code: municipality.code, ...tally })
+        report({ code: municipality.code, ...tally, noScheduleAllowed: emptyAllowedHere(target, RANDOM, tally) })
         counted(target, RANDOM, tally)
         faithful(tally)
         withinEmpty(target, RANDOM, tally)
@@ -505,7 +512,7 @@ describe.runIf(LIVE)("live", () => {
             report({ code: municipality.code, stratum: stratum.name, skipped: "too few addresses with a postcode", available: holds })
             return yield* Effect.sync(() => ctx.skip(`too few addresses with a postcode (${holds})`))
           }
-          report({ code: municipality.code, stratum: stratum.name, ...tally })
+          report({ code: municipality.code, stratum: stratum.name, ...tally, noScheduleAllowed: emptyAllowedHere(target, stratum.name, tally) })
           counted(target, stratum.name, tally)
           faithful(tally)
           withinEmpty(target, stratum.name, tally)

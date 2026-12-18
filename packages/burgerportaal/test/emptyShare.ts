@@ -7,11 +7,15 @@
  * printed calendar). `emptyInKlikoOnly` (the portal has days, Kliko none) stays a failure everywhere, as before.
  *
  * Two checks, both binomial at the share the owner accepted plus a stated margin (`upper`):
- * - per cell (one municipality and stratum, `emptyAllowed`): at most the fewest empty homes whose chance of being
- *   exceeded is at most `ALPHA`;
- * - per collector and stratum, over the night (`nightAllowed`): the empty homes summed over its municipalities, against
- *   the sum of their binomials (Poisson-binomial) at the same `ALPHA`. This is the one that sees a collector-wide outage.
- * `ALPHA` is the night's 1% shared over every check the table makes, so a healthy night goes red less than 1 in 100.
+ * - per collector and stratum, over the night (`nightAllowed`), asserted on every run: the empty homes summed over its
+ *   municipalities, against the sum of their binomials (Poisson-binomial). At the nightly sample (6 random homes, 2
+ *   units) it fails when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty; Assen, one municipality,
+ *   passes even then, and a doubled share is not seen;
+ * - per cell (one municipality and stratum, `emptyAllowed`), asserted only from `ASSERT_CELL_FROM` homes (admission
+ *   runs and rechecks): at 6 homes or 2 units it allows nearly all of them, so a night only reports it. A cell the
+ *   table does not record allows none at any size.
+ * Each check may go red on a healthy night with a chance of at most `ALPHA`: the night's 1% shared over every check the
+ * table makes.
  *
  * Every collector, municipality or stratum not listed here allows none.
  */
@@ -70,12 +74,12 @@ export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Rea
     "1959": { [RANDOM]: share(1, 30), [LETTER]: share(3, 10), [ADDITION]: share(4, 10), [BOTH]: share(9, 10) },
     "1709": { [RANDOM]: share(0, 30), [LETTER]: share(0, 10), [ADDITION]: share(0, 10), [BOTH]: share(0, 10) }
   },
-  // "BAR-Afvalbeheer", "Admission run": Barendrecht, Ridderkerk; Albrandswaard's random homes from its accepted rerun
-  // (seed 51681362, 7 of 30), its units from the run under the SDK's rule for units written two ways.
+  // "BAR-Afvalbeheer", "Admission run": Barendrecht, Ridderkerk; Albrandswaard from the run the owner accepted, under
+  // the SDK's rule for units written two ways (seed 941629687), not the earlier rerun.
   "bar-afvalbeheer": {
     "0489": { [RANDOM]: share(0, 30), [LETTER]: share(0, 10), [ADDITION]: share(0, 10), [BOTH]: share(2, 10) },
     "0597": { [RANDOM]: share(5, 30), [LETTER]: share(6, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) },
-    "0613": { [RANDOM]: share(7, 30), [LETTER]: share(9, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) }
+    "0613": { [RANDOM]: share(6, 30), [LETTER]: share(9, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) }
   },
   // Nijkerk, not yet admitted: the owner accepted units with an addition with no days (18 December 2026), at the
   // first run's share until its admission run records its own. "Gemeente Nijkerk".
@@ -114,6 +118,9 @@ export const alphaOf = (table: Table): number => {
 
 export const ALPHA = alphaOf(EMPTY_ACCEPTED)
 
+/** A cell's own bound is asserted from 30 homes (admission runs and rechecks); below that, it is reported only. */
+export const ASSERT_CELL_FROM = 30
+
 /** The binomial's probabilities of 0 … n empty homes of n, each empty with chance p. */
 export const binomial = (n: number, p: number): ReadonlyArray<number> => {
   const choose = (k: number) => Array.from({ length: k }, (_, i) => (n - i) / (i + 1)).reduce((a, b) => a * b, 1)
@@ -136,6 +143,10 @@ export const fewestWithin = (dist: ReadonlyArray<number>, alpha: number): number
 
 const recordedOf = (table: Table, collector: string, municipality: string, stratum: string): Share | undefined =>
   table[collector]?.[municipality]?.[stratum as Stratum]
+
+/** Whether the table records a share for this municipality and stratum: where it does not, none is allowed at any size. */
+export const isRecorded = (table: Table, collector: string, municipality: string, stratum: string): boolean =>
+  recordedOf(table, collector, municipality, stratum) !== undefined
 
 /** One municipality's chance distribution of empty homes among `tried`: none where nothing is recorded. */
 const cellDistribution = (table: Table, collector: string, municipality: string, stratum: string, tried: number) => {
