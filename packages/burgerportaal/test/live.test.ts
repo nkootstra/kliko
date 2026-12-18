@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { endedPattern, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
+import { emptyAllowed, endedPattern, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -80,6 +80,7 @@ type Outcome =
   | "seasonalOnly" // resolved; only Christmas-tree days, the same as the portal's
   | "emptyOnBoth" // resolved; no days at all, and none on the portal either (answered "unavailable" until proven)
   | "emptyInKlikoOnly" // resolved; no days in Kliko, but the portal lists some
+  | "emptyUnreadable" // resolved; no days at all, against a printed calendar (answered "unavailable"; bounded per stratum)
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition; the portal does not find it either
   | "missedSuffix" // not found, with a letter or addition; the portal does not find it either
@@ -242,8 +243,9 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     const listed = yield* Effect.result(calendar.pickups(at, window))
     if (listed._tag === "Failure") {
       const error = listed.failure
-      // The printed calendar gives every home its days: none in Kliko is a difference, never "empty on both".
-      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyInKlikoOnly" satisfies Outcome
+      // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
+      // bounded at the share the owner accepted (`emptyAllowed`), none where no share was accepted.
+      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyUnreadable" satisfies Outcome
       return yield* Effect.fail(error)
     }
     const pickups = listed.success
@@ -285,6 +287,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       seasonalOnly: count(outcomes, "seasonalOnly"),
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),
+      emptyUnreadable: count(outcomes, "emptyUnreadable"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -340,6 +343,12 @@ const faithful = (tally: Tally) => {
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
   // An unmapped code is "check with your collector": a new one must be looked at, not passed quietly.
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
+}
+
+/** Homes with no days against a printed calendar: at most the share the owner accepted for this stratum, else none. */
+const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
+  const allowed = emptyAllowed(WEEK_PATTERNS[target.collector], stratum, tally.tried)
+  assert.isAtMost(tally.emptyUnreadable, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum})`)
 }
 
 /** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */
@@ -443,6 +452,7 @@ describe.runIf(LIVE)("live", () => {
         report({ code: municipality.code, ...tally })
         counted(target.collector, tally)
         faithful(tally)
+        withinEmpty(target, "random homes", tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
 
@@ -472,6 +482,7 @@ describe.runIf(LIVE)("live", () => {
           report({ code: municipality.code, stratum: stratum.name, ...tally })
           counted(target.collector, tally)
           faithful(tally)
+          withinEmpty(target, stratum.name, tally)
         }),
       timeoutFor(UNIT_SAMPLES)
     )
