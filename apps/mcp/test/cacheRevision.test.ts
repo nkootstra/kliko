@@ -3,7 +3,9 @@
  * `Collector.cacheVersion`), so answers stored under an older reading of the upstream are never read again.
  * A change to the sources that read the upstream must be a decision: either the same upstream answer can now
  * give another address or schedule (bump `cacheRevision` in the SDK's `src/Client.ts`), or it cannot (record the
- * new hash alone). `cacheRevisions.json` holds both per SDK; this test fails until it matches.
+ * new hash alone). `cacheRevisions.json` holds both per SDK; this test fails until it matches. A change to
+ * errors only (`CollectorUnavailable` and its reason, `AddressNotFound`, retries, timeouts) never needs a bump:
+ * errors are never stored.
  *
  * Not hashed: what never reaches a stored answer (`Config.ts`, `Retry.ts`, `errors.ts`, `index.ts`,
  * `Coverage.ts`, `Testing.ts`), the registry file, whose data the cache version holds itself, and the
@@ -80,7 +82,8 @@ describe("cache revisions", () => {
         ? `cacheRevision of ${sdk} is now ${now.revision}: ${record(now)}.`
         : `packages/${sdk}/src changed. If the same upstream answer can now give another address or schedule (a ` +
           `code table, a date rule, an address id format), bump cacheRevision in packages/${sdk}/src/Client.ts to ` +
-          `${now.revision + 1} and ${record({ ...now, revision: now.revision + 1 })}; otherwise ${record(now)}.`
+          `${now.revision + 1} and ${record({ ...now, revision: now.revision + 1 })}; otherwise (errors only, which are ` +
+          `never stored, never need a bump) ${record(now)}.`
     )
   })
 })
