@@ -81,16 +81,16 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 280 municipalities through 104 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 39, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19.
+Kliko answers for 285 municipalities through 104 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 39, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 273 |
+| Answers today, for every address | 278 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 29 |
+| Left out, with the reason | 24 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -101,6 +101,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Aa en Hunze | [Gemeente Aa en Hunze](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Aalten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Achtkarspelen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Alblasserdam | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Albrandswaard | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
 | Alkmaar | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -196,6 +197,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Heerde | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Heerenveen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Heerlen | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
@@ -274,6 +276,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Olst-Wijhe | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Ommen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Oosterhout | [Gemeente Oosterhout](https://afvalinzicht.nl) | Afvalinfolijn |
+| Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
 | Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Oss | [Gemeente Oss](https://www.oss.nl/inwoners/afval-1/afvalinzameling_oss.htm) | MijnAfvalwijzer |
@@ -343,6 +346,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
 | Voorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Vught | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Waadhoeke | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | Opzet |
 | Waalwijk | [Gemeente Waalwijk](https://www.waalwijk.nl/afvalwijzer) | MijnAfvalwijzer |
 | Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
@@ -355,6 +359,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Westervoort | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Westerwolde | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Westland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Weststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Wijchen | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | Opzet |
@@ -382,7 +387,6 @@ Left out, though the collector uses the same system:
 
 | Municipality | Collector | Why |
 | --- | --- | --- |
-| Achtkarspelen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ameland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |
@@ -391,7 +395,6 @@ Left out, though the collector uses the same system:
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |
 | Harderwijk | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Heerenveen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Het Hogeland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Landsmeer | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. |
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
@@ -400,7 +403,6 @@ Left out, though the collector uses the same system:
 | Nijkerk | [Gemeente Nijkerk](https://www.nijkerk.eu/afvalkalender) | BurgerPortaal's Nijkerk 2027 data disagreed between runs on 17 and 18 December 2026 (GFT in week 35; 3 of 30 random homes with no days in one run, none in two others); not admitted until it is consistent; rechecked from 21 December 2026 |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
 | Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA's address API has refused Oost Gelre's addresses since 18 December 2026 ("adres_niet_in_werkgebied", not in its service area: 6 of 6 sampled homes that morning, 3 of 3 and 2 of 2 later that day), while ROVA still lists the municipality. Kliko leaves it out until ROVA answers for it again: check ROVA's calendar at https://www.rova.nl/inzamelkalender or ask the municipality. |
-| Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Opsterland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Schiermonnikoog | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Terschelling | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
@@ -408,8 +410,6 @@ Left out, though the collector uses the same system:
 | Tytsjerksteradiel | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Utrecht | [Gemeente Utrecht](https://21burgerportaal.mendixcloud.com/p/utrecht/landing/) | 3 of 56 sampled homes list days this year only, above the 1 in 30 allowed, and empty calendars would be answered "unavailable"; the owner's decision is pending |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
-| Waadhoeke | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Weststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
 
 Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:

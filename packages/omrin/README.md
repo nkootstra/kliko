@@ -18,13 +18,13 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 
 One collector, Omrin (`omrin`), for every municipality in `src/Registry.ts`. Omrin names no municipality on its calendar and answers every address alike.
 
-**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland"): Harlingen (0072) and Leeuwarden (0080) in Friesland; Pekela (0765), Westerwolde (1950) and Eemsdelta (1979) in Groningen; Ermelo (0233), Oldebroek (0269) and Nunspeet (0302) in Gelderland.
+**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland"): Achtkarspelen (0059), Harlingen (0072), Heerenveen (0074), Leeuwarden (0080), Ooststellingwerf (0085), Weststellingwerf (0098) and Waadhoeke (1949) in Friesland; Pekela (0765), Westerwolde (1950) and Eemsdelta (1979) in Groningen; Ermelo (0233), Oldebroek (0269) and Nunspeet (0302) in Gelderland.
 
 **Not served yet.** The other municipalities where Omrin collects are listed under `excluded` until the live check proves each, so Kliko says Omrin collects there and that it cannot read the calendar yet:
 
 | Province | Municipalities (CBS code) |
 | --- | --- |
-| Friesland | Achtkarspelen (0059), Ameland (0060), Heerenveen (0074), Ooststellingwerf (0085), Opsterland (0086), Schiermonnikoog (0088), Terschelling (0093), Weststellingwerf (0098), Tytsjerksteradiel (0737), Waadhoeke (1949) |
+| Friesland | Ameland (0060), Opsterland (0086), Schiermonnikoog (0088), Terschelling (0093), Tytsjerksteradiel (0737) |
 | Groningen | Het Hogeland (1966) |
 | Gelderland | Elburg (0230), Harderwijk (0243) |
 

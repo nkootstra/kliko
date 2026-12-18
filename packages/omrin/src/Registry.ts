@@ -48,29 +48,29 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   verifiedAt: VERIFIED,
   // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland").
   served: [
+    m("0059", "Achtkarspelen"),
     m("0072", "Harlingen"),
+    m("0074", "Heerenveen"),
     m("0080", "Leeuwarden"),
+    m("0085", "Ooststellingwerf"),
+    m("0098", "Weststellingwerf"),
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
     m("0302", "Nunspeet"),
     m("0765", "Pekela"),
+    m("1949", "Waadhoeke"),
     m("1950", "Westerwolde"),
     m("1979", "Eemsdelta")
   ],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
-    unproven("0059", "Achtkarspelen"),
     unproven("0060", "Ameland"),
-    unproven("0074", "Heerenveen"),
-    unproven("0085", "Ooststellingwerf"),
     unproven("0086", "Opsterland"),
     unproven("0088", "Schiermonnikoog"),
     unproven("0093", "Terschelling"),
-    unproven("0098", "Weststellingwerf"),
     unproven("0230", "Elburg"),
     unproven("0243", "Harderwijk"),
     unproven("0737", "Tytsjerksteradiel"),
-    unproven("1949", "Waadhoeke"),
     unproven("1966", "Het Hogeland")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
