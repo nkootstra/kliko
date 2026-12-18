@@ -188,16 +188,27 @@ export interface AreaCounts {
   readonly noSchedule: number
   readonly missed: number
   readonly thisYearOnly: number
+  /** Homes whose lookup failed: not judged, so every share is over `tried - failed`. */
+  readonly failed: number
   /** Homes with days next year (`nextYear`, or Amsterdam's `dated`); absent when the area's test does not count them. */
   readonly next?: number
 }
+
+/**
+ * The bar the live tests hold "next year" to: from 1 December a pickup after January next year,
+ * the rest of the year one more than two weeks out (`today.slice(5) >= "12-01"` in each live test).
+ * This-year-only and next-year counts are compared only between nights under the same bar.
+ */
+export type Bar = "december" | "twoWeeks"
+export const barOn = (isoDay: string): Bar => (isoDay.slice(5, 10) >= "12-01" ? "december" : "twoWeeks")
 
 /**
  * One night's counts, scrubbed: what the summary prints, and what the workflow keeps as the
  * `live-counts` artifact for the next nights to compare with. `version` changes with the shape.
  */
 export interface NightCounts {
-  readonly version: 1
+  readonly version: 2
+  readonly bar: Bar
   readonly areas: ReadonlyArray<AreaCounts>
   /** Unmapped labels and left-out reasons, each with its entry. */
   readonly labels: ReadonlyArray<string>
@@ -222,8 +233,9 @@ const kindsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> =>
       .map((o) => `${entryOf(r, scrub)}: ${failureKind(o)}`)
 
 /** Tonight's counts, scrubbed, for the baseline. Rechecks and lines that are not a sample are left out, as in the signals. */
-export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub): NightCounts => ({
-  version: 1,
+export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub, bar: Bar): NightCounts => ({
+  version: 2,
+  bar,
   areas: reports
     .filter((r) => typeof r["tried"] === "number" && r["recheck"] !== true && !notASample(r))
     .map((r): AreaCounts => {
@@ -234,6 +246,7 @@ export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub): Night
         noSchedule: num(r, "noSchedule"),
         missed: num(r, "missed") + num(r, "missedPlain") + num(r, "missedSuffix"),
         thisYearOnly: num(r, "thisYearOnly"),
+        failed: list(r, "failed").length,
         ...(next === undefined ? {} : { next })
       }
     }),
@@ -248,8 +261,8 @@ export const readNight = (value: unknown): NightCounts | undefined => {
   const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string")
   const areas = Array.isArray(v["areas"]) && v["areas"].every((a) =>
     a !== null && typeof a === "object" && typeof (a as Record<string, unknown>)["area"] === "string" &&
-    ["tried", "noSchedule", "missed", "thisYearOnly"].every((k) => typeof (a as Record<string, unknown>)[k] === "number"))
-  return v["version"] === 1 && areas && strings(v["labels"]) && strings(v["kinds"]) ? (value as NightCounts) : undefined
+    ["tried", "noSchedule", "missed", "thisYearOnly", "failed"].every((k) => typeof (a as Record<string, unknown>)[k] === "number"))
+  return v["version"] === 2 && (v["bar"] === "december" || v["bar"] === "twoWeeks") && areas && strings(v["labels"]) && strings(v["kinds"]) ? (value as NightCounts) : undefined
 }
 
 /** Fewest baseline nights before "new" means anything, and fewest homes an area needs in them before its share does. */
@@ -280,44 +293,54 @@ const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts
   const newLabels = tonight.labels.filter((l) => !seenLabels.has(l)).map((l): Signal => ({ class: "contract change", line: `new: ${l} (not seen on the last ${nights.length} nights)` }))
   const newKinds = tonight.kinds.filter((k) => !seenKinds.has(k)).map((k): Signal => ({ class: classOfKind(k.slice(k.indexOf(": ") + 2)), line: `new: ${k} (not seen on the last ${nights.length} nights)` }))
   const shifts = tonight.areas.flatMap((a): ReadonlyArray<Signal> => {
-    const past = nights.flatMap((n) => n.areas.filter((b) => b.area === a.area))
-    const tried = past.reduce((s, b) => s + b.tried, 0)
-    if (tried < MIN_HOMES) return []
-    const sum = (f: (b: AreaCounts) => number, of: ReadonlyArray<AreaCounts> = past) => of.reduce((s, b) => s + f(b), 0)
-    // Fewer with next year: the homes without it, against the past homes without it, on the nights that counted it.
-    const counted = past.filter((b) => b.next !== undefined)
-    const measures: ReadonlyArray<{ what: string; cls: SignalClass; x: number; base: number; baseTried: number }> = [
-      { what: "no schedule", cls: "contract change", x: a.noSchedule, base: sum((b) => b.noSchedule), baseTried: tried },
-      { what: "not found", cls: "contract change", x: a.missed, base: sum((b) => b.missed), baseTried: tried },
-      { what: "this year only", cls: "publication", x: a.thisYearOnly, base: sum((b) => b.thisYearOnly), baseTried: tried },
-      ...(a.next === undefined || sum((b) => b.tried, counted) < MIN_HOMES ? [] : [{
+    // Shares are over judged homes: a home whose lookup failed says nothing about the calendar, so an
+    // outage (every home failing) is a failure line, never a fall in homes with next year.
+    const judged = a.tried - a.failed
+    if (judged <= 0) return []
+    const past = nights.flatMap((n) => n.areas.filter((b) => b.area === a.area).map((b) => ({ ...b, bar: n.bar })))
+    const judgedOf = (b: AreaCounts) => b.tried - b.failed
+    const sum = (f: (b: AreaCounts) => number, of: ReadonlyArray<AreaCounts>) => of.reduce((s, b) => s + f(b), 0)
+    // This year only and next year depend on the bar: compared only with nights under tonight's.
+    const sameBar = past.filter((b) => b.bar === tonight.bar)
+    const counted = sameBar.filter((b) => b.next !== undefined)
+    type Measure = { what: string; cls: SignalClass; x: number; base: number; baseJudged: number }
+    const measures: ReadonlyArray<Measure> = ([
+      { what: "no schedule", cls: "contract change", x: a.noSchedule, base: sum((b) => b.noSchedule, past), baseJudged: sum(judgedOf, past) },
+      { what: "not found", cls: "contract change", x: a.missed, base: sum((b) => b.missed, past), baseJudged: sum(judgedOf, past) },
+      { what: "this year only", cls: "publication", x: a.thisYearOnly, base: sum((b) => b.thisYearOnly, sameBar), baseJudged: sum(judgedOf, sameBar) },
+      ...(a.next === undefined ? [] : [{
         what: "without days next year",
         cls: "publication" as const,
-        x: a.tried - a.next,
-        base: sum((b) => b.tried - (b.next ?? 0), counted),
-        baseTried: sum((b) => b.tried, counted)
+        x: judged - a.next,
+        base: sum((b) => judgedOf(b) - (b.next ?? 0), counted),
+        baseJudged: sum(judgedOf, counted)
       }])
-    ]
+    ] satisfies ReadonlyArray<Measure>).filter((m) => m.baseJudged >= MIN_HOMES)
     // One line per area: the measures that are improbable tonight, the area's verdict the worst of them.
     const fired = measures.flatMap((m) => {
-      const verdict = verdictOf(m.x, a.tried, m.base, m.baseTried)
+      const verdict = verdictOf(m.x, judged, m.base, m.baseJudged)
       return verdict === undefined ? [] : [{ ...m, verdict }]
     })
     const [first] = fired
     if (first === undefined) return []
     const verdict = fired.some((m) => m.verdict === "changed") ? "changed" : "unusual"
-    const what = fired.map((m) => `${m.what} for ${m.x} of ${a.tried} homes (${m.base} of ${m.baseTried} before)`).join("; ")
+    const what = fired.map((m) => `${m.what} for ${m.x} of ${judged} judged homes (${m.base} of ${m.baseJudged} before)`).join("; ")
     return [{ class: first.cls, line: `${verdict}: ${a.area}: ${what}, against the last ${nights.length} nights` }]
   })
   return [...newLabels, ...newKinds, ...shifts]
 }
 
 /** Every signal tonight's reports show, failures first; with baseline nights, also what is new or unusual. */
-export const contractSignals = (reports: ReadonlyArray<Report>, scrub: Scrub, nights: ReadonlyArray<NightCounts> = []): ReadonlyArray<Signal> => [
+export const contractSignals = (
+  reports: ReadonlyArray<Report>,
+  scrub: Scrub,
+  nights: ReadonlyArray<NightCounts> = [],
+  bar: Bar = "twoWeeks"
+): ReadonlyArray<Signal> => [
   ...failureSignals(reports, scrub),
   ...nearTotalSignals(reports, scrub),
   ...leftOutSignals(reports, scrub),
-  ...baselineSignals(nightCounts(reports, scrub), nights)
+  ...baselineSignals(nightCounts(reports, scrub, bar), nights)
 ]
 
 /** The summary section: one line per signal, led by its likely class; nothing when there is none. */

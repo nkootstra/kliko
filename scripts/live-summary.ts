@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import * as Option from "effect/Option"
 import { LiveSample } from "../packages/pdok/testing/index.ts"
-import { contractSignals, type NightCounts, nightCounts, readNight, signalsSection } from "./live-signals.ts"
+import { type Bar, barOn, contractSignals, type NightCounts, nightCounts, readNight, signalsSection } from "./live-signals.ts"
 
 interface Assertion {
   readonly fullName: string
@@ -81,7 +81,8 @@ export const summarise = (
   reports: ReadonlyArray<Record<string, unknown>>,
   seed?: number,
   samples = 4,
-  nights: ReadonlyArray<NightCounts> = []
+  nights: ReadonlyArray<NightCounts> = [],
+  bar: Bar = barOn(today())
 ): { readonly markdown: string; readonly passed: boolean } => {
   const tests = (results.testResults ?? [])
     .filter((file) => file.name.endsWith("live.test.ts"))
@@ -155,7 +156,7 @@ export const summarise = (
     group("notYet", "Not yet")
   }
   // What kind of upstream change tonight's counts point at (scripts/live-signals.ts); not part of the issue's change key.
-  out.push(...signalsSection(contractSignals(reports, scrub, nights), nights.length))
+  out.push(...signalsSection(contractSignals(reports, scrub, nights, bar), nights.length))
   if (reports.filter((r) => typeof r["tried"] === "number").length > 0) {
     out.push("## Counts per municipality", "")
     out.push("| Entry | CBS | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Failures |")
@@ -249,6 +250,9 @@ export const failuresChanged = (before: string, after: string): boolean => {
   return changeKey(before, withWatches, withGroups) !== changeKey(after, withWatches, withGroups)
 }
 
+/** Today in Europe/Amsterdam, as the live tests take it (`YYYY-MM-DD`). */
+export const today = (): string => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(new Date())
+
 /** Every readable `NightCounts` file under `dir` (one folder per night), or none. */
 export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> => {
   if (dir === undefined || dir === "" || !existsSync(dir)) return []
@@ -279,7 +283,7 @@ if (import.meta.main && process.argv[2] === "--changed") {
   const summary = summarise(results, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
   // Tonight's counts, scrubbed, for the next nights' baseline: only what the summary prints.
   const countsPath = process.env["KLIKO_LIVE_COUNTS"]
-  if (countsPath !== undefined && countsPath !== "") writeFileSync(countsPath, `${JSON.stringify(nightCounts(reports, scrub))}\n`)
+  if (countsPath !== undefined && countsPath !== "") writeFileSync(countsPath, `${JSON.stringify(nightCounts(reports, scrub, barOn(today())))}\n`)
   console.log(summary.markdown)
   process.exit(summary.passed ? 0 : 1)
 }
