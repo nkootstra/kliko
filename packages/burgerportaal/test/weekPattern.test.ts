@@ -36,7 +36,7 @@ describe("week pattern", () => {
 
   it("a Tuesday home: 52 weeks, 10 summer GFT weeks, the trees in week 2, six chemical-waste days; 27 April moves to the 24th", () => {
     assert.strictEqual(tuesday.length, 52 + 10 + 1 + 6)
-    // A Friday home: week 35's summer GFT would be 3 September, after the legend's August.
+    // A Friday home: week 35's summer GFT would be 3 September, after the cut at 31 August.
     assert.strictEqual(friday.length, 52 + 9 + 1 + 6 + 1)
     assert.include(tuesday, "2027-04-24|PACKAGES")
     assert.notInclude(tuesday, "2027-04-27|PACKAGES")
@@ -98,6 +98,12 @@ describe("week pattern", () => {
     const lastWeek = { from: "2027-12-28", to: "2029-01-31" }
     assert.strictEqual(judge(NIJKERK_2027, ["2028-01-03|GREEN", "2028-01-10|GREY", "2028-01-17|MOBILE_DROP_OFF"], lastWeek), "same")
     assert.strictEqual(judge(NIJKERK_2027, ["2028-01-07|GREEN", "2028-01-14|GREY"], lastWeek), "no days in 2027")
+    // From 29 December a Tuesday home (28 December passed) has nothing left: its weekday comes from its weekday days,
+    // never a Saturday or a fixed-day stream.
+    assert.strictEqual(
+      judge(NIJKERK_2027, ["2028-01-04|GREEN", "2028-01-17|MOBILE_DROP_OFF", "2028-01-08|GREY"], { from: "2027-12-29", to: "2029-02-01" }),
+      "same"
+    )
     // A home whose next year's days fall on two weekdays is never assumed to be the one whose days have passed.
     assert.strictEqual(judge(NIJKERK_2027, ["2028-01-03|GREEN", "2028-01-14|GREY"], lastWeek), "no days in 2027")
     assert.strictEqual(judge(NIJKERK_2027, [], lastWeek), "no days in 2027")
@@ -116,7 +122,7 @@ describe("week pattern", () => {
     )
   })
 
-  it("ends weekly summer GFT on 31 August, as the legend says (the owner's decision, 18 December 2026), not on the dotted 1 to 3 September", () => {
+  it("runs weekly summer GFT from the dotted 31 May and cuts it at the legend's 31 August, not the dotted 1 to 3 September (the owner's decision, 18 December 2026)", () => {
     const wednesday = expectedDays(NIJKERK_2027, 3)
     assert.notInclude(wednesday, "2027-09-01|GREEN")
     assert.include(wednesday, "2027-09-01|PACKAGES")

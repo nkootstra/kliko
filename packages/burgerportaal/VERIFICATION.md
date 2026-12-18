@@ -613,7 +613,12 @@ Nijkerk publishes no calendar per address that Kliko could compare with: only th
 
 `test/weekPattern.ts` holds all of it, transcribed by hand from "Afvalkalender 2027", downloaded and read on 17 December 2026. Week 53 of 2026 holds Friday 1 January 2027, which moves to Saturday 2 January. Its stream (GFT) comes from "Afvalkalender 2026", the PDF the same page links, read the same day.
 
-**Week 35: the legend, not the dots (the owner's decision, 18 December 2026).** The PDF dots every day from Monday 30 August to Friday 3 September as weekly GFT. Its legend reads: "Het gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald". The owner decided the legend wins, so weekly summer GFT ends on 31 August. Wednesday 1 to Friday 3 September are dotted in the PDF but excluded by the legend, and the oracle expects no GFT on them. The data API agrees: in the first run, every difference was that missing September GFT day.
+**Summer GFT: the dots from week 22, cut by the legend at 31 August (the owner's decision, 18 December 2026, reading a).** The PDF dots every day from Monday 31 May to Friday 3 September as weekly GFT. Its legend reads: "Het gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald". The two disagree at both ends, and the owner chose:
+
+- **The start follows the dots.** Weekly GFT begins in week 22, so Monday 31 May 2027 is in, although it is in May.
+- **The end follows the legend.** Weekly GFT ends on Tuesday 31 August, so Wednesday 1 to Friday 3 September are out, although they are dotted.
+
+The limit: on these two boundaries the oracle agrees with the data API by the owner's choice. In the first run every Monday home had 31 May, and every difference was a missing 1–3 September GFT day. So the oracle is not independent there, only everywhere else.
 
 **Units with an addition that have no days (the owner's decision, 18 December 2026): accepted**, as for Albrandswaard and Goirle. BurgerPortaal lists no day for them. With `emptyCalendar: "Unproven"`, Kliko answers them "unavailable" (it cannot read this calendar right now), never "no pickups". The live test counts them apart (`emptyUnreadable`) and bounds them in that stratum only (`emptyAccepted` in `test/weekPattern.ts`): at most 3 in 10 sampled units with an addition, rounded up. That is the first run's share, and the admission run is to confirm it. Any other home with no days fails. Every home that has days must still match the printed calendar exactly.
 
@@ -647,5 +652,5 @@ Counts only:
 - **Compared with the printed calendar: 48 homes.** 29 were exactly equal, every stream and day, including the holiday Saturdays, the trees and the chemical-waste Mondays. The other 19 differ in one way only: the GFT day of week 35 is missing.
   - The printed calendar dots every day from Monday 30 August to Friday 3 September as weekly GFT, while its legend says "in de maanden juni, juli en augustus".
   - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
-  - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the legend's August.
+  - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the dots from week 22, cut at 31 August.
 - In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.

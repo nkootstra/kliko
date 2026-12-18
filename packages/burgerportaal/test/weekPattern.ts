@@ -118,9 +118,10 @@ export const NIJKERK_2027: WeekPattern = {
   },
   extra: [
     // The green dot: on every weekday of these weeks, from Monday 31 May to Friday 3 September. The legend says "Het
-    // gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald": the owner's
-    // decision of 18 December 2026 is that the legend wins, so weekly GFT ends on Tuesday 31 August, and Wednesday 1 to
-    // Friday 3 September, dotted in the PDF, are left out.
+    // gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald". The owner's
+    // decision of 18 December 2026 (reading a): the printed dots from week 22, so Monday 31 May is in, cut by the
+    // legend at 31 August, so Wednesday 1 to Friday 3 September are out. On these two boundaries the oracle agrees with
+    // the data API by the owner's choice, so it is not independent there.
     { weeks: [22, 23, 25, 26, 28, 29, 31, 32, 34, 35], stream: "Inzameling gft-afval", through: "2027-08-31" },
     // The hatching: week 2, Monday 11 to Friday 15 January.
     { weeks: [2], stream: "Ophaaldag kerstbomen" }
