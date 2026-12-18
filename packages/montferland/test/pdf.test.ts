@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import { deflateSync } from "node:zlib"
 import { Pdf, Testing } from "../src/index.ts"
 
 const [home] = Testing.defaultHomes
@@ -97,6 +98,24 @@ describe("Pdf.read", () => {
     Effect.gen(function*() {
       const text = latin1(pdf2027).replace(/(5 0 obj\r<< \/Length )(\d+)/, (_, p: string, n: string) => `${p}${Number(n) - 1}`)
       assert.strictEqual(yield* issue(bytesOf(text)), "a stream does not end where its length says")
+    }))
+
+  it.effect("a font map that inflates past the cap (a decompression bomb) fails the read", () =>
+    Effect.gen(function*() {
+      // 10 MB of zeros deflates to about 10 KB: the read must stop at the cap, not inflate it all.
+      const bomb = latin1(new Uint8Array(deflateSync(new Uint8Array(10 * 1024 * 1024))))
+      assert.isBelow(bomb.length, Pdf.MAX_INFLATED_BYTES)
+      const text = latin1(pdf2027)
+      const match = /6 0 obj\r<< \/Length (\d+) \/Filter \/FlateDecode >>\rstream\r\n/.exec(text)
+      if (match === null) return assert.fail("no font map stream")
+      const start = match.index + match[0].length
+      const swapped = text.slice(0, match.index) + `6 0 obj\r<< /Length ${bomb.length} /Filter /FlateDecode >>\rstream\r\n` + bomb + text.slice(start + Number(match[1]))
+      assert.strictEqual(yield* issue(bytesOf(swapped)), "a compressed stream inflates past the cap")
+    }))
+
+  it.effect("a footnote inside the month grid fails the read: no text is left unread", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* issue(tamper((c) => c.replace("/F0 8 Tf\nBT\n140 132 Td", "/F0 8 Tf\nBT\n140 700 Td"))), "a footnote is inside the month grid")
     }))
 
   it.effect("a font map that does not inflate fails the read", () =>

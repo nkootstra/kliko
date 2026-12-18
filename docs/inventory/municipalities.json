@@ -723,7 +723,7 @@
    "population": 46029,
    "cluster": "afvalwijzer.net (Reinigingsdienst De Liemers)",
    "collector": "Reinigingsdienst De Liemers",
-   "platform": "unknown: montferland.afvalwijzer.net knows Zevenaar addresses but lists no day for them (2026 and 2027)",
+   "platform": "unknown: known on montferland.afvalwijzer.net, but 0 days for every checked home (2026 and 2027)",
    "calendar": "https://www.zevenaar.nl",
    "publication": "unknown",
    "blocker": "no readable source: zevenaar.nl answers 403; Montferland's public afvalwijzer has no Zevenaar calendar",
@@ -2643,13 +2643,13 @@
    "cluster": "afvalwijzer.net (Reinigingsdienst De Liemers)",
    "collector": "Reinigingsdienst De Liemers",
    "platform": "montferland.afvalwijzer.net (GSD ICT-Services, public, no login; Kliko's @kliko/montferland, left out)",
-   "calendar": "https://www.montferland.info/digitale-afvalwijzer",
+   "calendar": "https://montferland.afvalwijzer.net",
    "publication": "partly: 2027 on montferland.afvalwijzer.net, but most homes' paper only through February",
-   "blocker": "2027 paper listed only through February for most sampled homes, while 2026 has paper every month",
-   "nextAction": "serve once the nightly check says 2027 paper is published past February",
+   "blocker": "paper overview incomplete until late January 2027 (the municipality's notice): 2027 paper only through February for 28 of 49 sampled homes",
+   "nextAction": "recheck from 1 February 2027; serve once the nightly check says 2027 paper is published past February",
    "evidence": "verified",
    "checked": "2026-12-17",
-   "source": "https://www.montferland.info/afvalwijzer"
+   "source": "https://www.montferland.info/afval"
   },
   {
    "code": "1959",

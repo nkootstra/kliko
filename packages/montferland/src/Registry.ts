@@ -56,15 +56,16 @@ const raw = [
   {
     id: "montferland",
     name: "Gemeente Montferland",
-    website: "https://www.montferland.info/afvalwijzer",
+    website: "https://montferland.afvalwijzer.net",
     verifiedAt: VERIFIED,
     served: [],
     excluded: [
       {
         municipality: m("1955", "Montferland"),
         reason: "Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper " +
-          "every month (checked 2026-12-17). Kliko serves a municipality once next year is published in full. " +
-          "See https://www.montferland.info/afvalwijzer."
+          "every month (checked 2026-12-17). The municipality says the year's paper overview is not complete for every address yet " +
+          "and expects it complete in the last week of January 2027. Kliko serves a municipality once next year is published in full, " +
+          "and checks again from 1 February 2027. See https://montferland.afvalwijzer.net."
       }
     ],
     attribution: "Calendar from the Gemeente Montferland's afvalwijzer (Reinigingsdienst De Liemers), read by Kliko with the municipality's " +
@@ -77,7 +78,7 @@ const raw = [
     },
     putOut: {},
     sources: [
-      "https://www.montferland.info/afvalwijzer",
+      "https://www.montferland.info/afval",
       "https://montferland.afvalwijzer.net/introductie.aspx"
     ]
   }

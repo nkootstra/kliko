@@ -12,7 +12,7 @@ The owner states that this permission also covers the municipality's digital afv
 
 | Question | Finding |
 | --- | --- |
-| Who runs it? | The Gemeente Montferland's digital afvalwijzer, linked from [montferland.info/afvalwijzer](https://www.montferland.info/afvalwijzer), built by GSD ICT-Services (the PDF's creator). Reinigingsdienst De Liemers collects the waste. |
+| Who runs it? | The Gemeente Montferland's digital afvalwijzer, linked from the municipality's site (`montferland.info/afvalwijzer` redirects to an `http://` host whose certificate had expired; Kliko uses only `https://montferland.afvalwijzer.net` and follows no redirect), built by GSD ICT-Services (the PDF's creator). Reinigingsdienst De Liemers collects the waste. |
 | Is it public? | Yes: an address is all it asks for. No login, account or key. |
 | What does Kliko call? | The address form, the calendar page, a year tab's postback and that year's printable PDF, as a resident's browser does, in one session per lookup. |
 | Rate limit? | None published or signalled. `robots.txt` answers 404. Live tests wait two seconds before every request. |
@@ -40,7 +40,7 @@ Before the live run, the PDF and the month views listed the same days for every 
 
 ## Montferland (1955): excluded
 
-AGENTS.md admits a municipality only when every sampled home shows next year's days. For most homes the afvalwijzer lists 2027's paper only on two Saturdays in January and February, while 2026 has paper every month: next year is not published in full.
+AGENTS.md admits a municipality only when every sampled home shows next year's days. For most homes the afvalwijzer lists 2027's paper only on two Saturdays in January and February, while 2026 has paper every month: next year is not published in full. The municipality says so itself, in an undated notice on [montferland.info/afval](https://www.montferland.info/afval): "Het volledige jaaroverzicht van papierinzameling is nog niet voor alle adressen in onze gemeente compleet. We verwachten de jaaroverzichten in de laatste week van januari compleet te hebben." A home without its 2027 paper is a publication gap, never "no paper pickups", so no home is admitted until it is published. Recheck: from 1 February 2027, and the nightly watch fails with "due" as soon as no sampled home's paper stops by February.
 
 Live test, the collector promoted to served through the full stack (PDOK locator, Kliko's collector), every home compared with both oracles:
 

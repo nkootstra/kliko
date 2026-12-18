@@ -95,12 +95,28 @@ const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
   return out
 }
 
-/** A Flate stream, inflated. */
+/**
+ * The most a compressed stream may inflate to. The glyph map it holds is about
+ * 2 KB; anything past this cap (a decompression bomb) fails the read, and the
+ * inflating stops there.
+ */
+export const MAX_INFLATED_BYTES = 64 * 1024
+
+/** A Flate stream, inflated, never past {@link MAX_INFLATED_BYTES}. */
 const inflate = (bytes: Uint8Array): Effect.Effect<Uint8Array, UpstreamDecodeError> =>
   Stream.fromReadableStream({
     evaluate: () => new Blob([bytes.slice()]).stream().pipeThrough(new DecompressionStream("deflate")),
     onError: () => new UpstreamDecodeError({ operation: "pdf", issue: "a compressed stream does not inflate" })
-  }).pipe(Stream.runCollect, Effect.map((chunks) => concat(Arr.fromIterable(chunks))))
+  }).pipe(
+    Stream.runFoldEffect(
+      (): { readonly size: number; readonly chunks: ReadonlyArray<Uint8Array> } => ({ size: 0, chunks: [] }),
+      (acc, chunk: Uint8Array) =>
+        acc.size + chunk.length > MAX_INFLATED_BYTES
+          ? Effect.fail(new UpstreamDecodeError({ operation: "pdf", issue: "a compressed stream inflates past the cap" }))
+          : Effect.succeed({ size: acc.size + chunk.length, chunks: [...acc.chunks, chunk] })
+    ),
+    Effect.map((acc) => concat(acc.chunks))
+  )
 
 const latin1 = new TextDecoder("windows-1252")
 
@@ -277,6 +293,9 @@ const calendarOf = (items: ReadonlyArray<Item>): Effect.Effect<Printed, Upstream
       )
     })
     if (!Arr.every(days, Option.isSome)) return yield* fail("a row is not a day, a stream and its weekday")
+    // The footnotes (size 8) are the page's fixed notes: they must sit below the whole grid, so no calendar text hides among them.
+    const lowest = Arr.reduce([...cells, ...headingItems], Number.POSITIVE_INFINITY, (low, i) => Math.min(low, i.y))
+    if (Arr.some(items, (i) => i.size === 8 && i.y >= lowest)) return yield* fail("a footnote is inside the month grid")
     return { year, address: { line: line.text.replace(/\s+/g, " ").trim(), place: place.text.replace(/\s+/g, " ").trim() }, days: Arr.getSomes(days) }
   })
 
