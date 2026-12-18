@@ -256,6 +256,25 @@ export const judge = (
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
+/**
+ * The home's collection weekday as `judge` reads it, for the report's counts per weekday: "Mon" to "Sun", "none" with
+ * no weekly day in the window, "several" with more than one. A weekday names no address.
+ */
+export const homeWeekday = (
+  pattern: WeekPattern,
+  shown: ReadonlyArray<string>,
+  window: { readonly from: string; readonly to: string }
+): string => {
+  const replacements = Arr.map(pattern.holidays, (h) => h.replacement)
+  const fixedStreams = Arr.map(pattern.fixed, (f) => `|${pattern.labels[f.stream]}`)
+  const weekly = Arr.filter(shown, (d) =>
+    d.startsWith(`${pattern.year}-`) && d.slice(0, 10) >= window.from && d.slice(0, 10) <= window.to &&
+    !replacements.includes(d.slice(0, 10)) && !Arr.some(fixedStreams, (s) => d.endsWith(s)))
+  const days = Arr.dedupe(Arr.map(weekly, (d) => weekday(d.slice(0, 10))))
+  const [only] = days
+  return days.length === 0 ? "none" : days.length > 1 || only === undefined ? "several" : WEEKDAYS[only - 1] ?? "several"
+}
+
 /** Which ISO weeks, weekdays and streams differ, never the days: "missing GREEN wk35 Wed; ". A weekday names no address. */
 const weeksOf = (what: string, days: ReadonlyArray<string>): string =>
   Arr.join(Arr.map(days, (d) => {

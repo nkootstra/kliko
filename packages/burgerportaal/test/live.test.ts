@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { emptyAllowed, endedPattern, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
+import { emptyAllowed, endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -100,6 +100,8 @@ interface Tallies {
   readonly pairs: Array<string>
   /** For each `apiOnly` home: what Kliko tells it against the portal's days for the bare number (fixed words and counts). */
   readonly apiOnly: Array<string>
+  /** For each home compared with a printed calendar: "same" or "differs", and its weekday ("same Fri"). */
+  readonly weekdays: Array<string>
   /** For each `portalFindsKlikoMisses` home: Kliko's error, whether it is a unit, and how the portal found it (fixed words). */
   readonly misses: Array<string>
 }
@@ -249,7 +251,10 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
       return yield* Effect.fail(error)
     }
     const pickups = listed.success
-    tallies.fidelity.push(judge(pattern, Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`)), window))
+    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    const verdict = judge(pattern, shown, window)
+    tallies.fidelity.push(verdict)
+    tallies.weekdays.push(`${verdict === "same" ? "same" : "differs"} ${homeWeekday(pattern, shown, window)}`)
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
     if (regular.length === 0) return "seasonalOnly" satisfies Outcome
@@ -271,7 +276,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
@@ -303,7 +308,9 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
       /** Homes the oracle found through the bare number's unit list, and of those, the ones where Kliko agreed (no days on both counts). */
       unitFallback: tallies.unitList.length,
-      unitFallbackSame: Arr.filter(tallies.unitList, (agreed) => agreed).length
+      unitFallbackSame: Arr.filter(tallies.unitList, (agreed) => agreed).length,
+      /** Against a printed calendar: homes per verdict and weekday ("same Fri": 4), counts only. */
+      byWeekday: Arr.reduce(tallies.weekdays, {} as Record<string, number>, (acc, k) => ({ ...acc, [k]: (acc[k] ?? 0) + 1 }))
     }
   })
 

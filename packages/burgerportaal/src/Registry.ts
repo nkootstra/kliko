@@ -389,8 +389,8 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       website: "https://www.nijkerk.eu/afvalkalender",
       excluded: [{
         municipality: { code: "0267", name: "Nijkerk" },
-        reason: "19 of 48 compared homes lack the printed calendar's GFT day in week 35 (1 to 3 September 2027); 9 of 60 " +
-          "lookups were refused with HTTP 429; 3 of 10 units with an addition have no days"
+        reason: "BurgerPortaal's Nijkerk calendar for 2027 changed between 17 and 18 December 2026 (GFT in week 35, homes " +
+          "newly without days), so it is not admitted on it; rechecked from 21 December 2026"
       }]
     }),
     verifiedAt: NIJKERK_VERIFIED,

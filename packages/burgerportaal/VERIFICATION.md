@@ -653,4 +653,15 @@ Counts only:
   - The printed calendar dots every day from Monday 30 August to Friday 3 September as weekly GFT, while its legend says "in de maanden juni, juli en augustus".
   - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
   - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the dots from week 22, cut at 31 August.
+
+### The data changed between 17 and 18 December 2026; recheck on 21 December
+
+Two runs of the 30 random homes on 18 December 2026, under `locks/burgerportaal` with a 5-second pause (set in the working copy only) and Nijkerk in `served` locally, had 0 HTTP 429s:
+
+- **07:36.** 30 of 30 homes resolved with 2027 days. 16 were exactly equal to the oracle (summer GFT cut at 31 August). 14 differed only by an extra GFT day in week 35.
+- **07:41, with the weekday named in each difference.** 20 were exactly equal. 7 differed only by an extra GFT day in week 35: 5 on Wednesday 1 September, 2 on Thursday 2 September. 3 homes had no days at all, where both earlier runs had none.
+
+So the data API now lists GFT on 1 and 2 September for at least some homes, as the PDF's dots show. This contradicts the reading of the 17 December run (that the API ends weekly GFT on 31 August), on which the owner's decision above rests. These runs cannot tell whether the API changed overnight or that reading was wrong. Nor did they show whether Friday homes have 3 September: the weekday was named only for homes that differed.
+
+Team-lead's decision (18 December 2026): BurgerPortaal's Nijkerk 2027 data is changing (week 35 and empty homes), so neither the oracle nor the acceptance changes on it. The live test now reports, for every compared home, its verdict and its weekday as counts (`byWeekday`, e.g. "same Fri"). The 30 random homes are rechecked on Monday 21 December 2026, at a quiet hour. Empty plain homes stay a failure, and their count is reported.
 - In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.

@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import { dayOf, emptyAllowed, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
+import { dayOf, emptyAllowed, homeWeekday, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
 
 const tuesday = expectedDays(NIJKERK_2027, 2)
 const monday = expectedDays(NIJKERK_2027, 1)
@@ -140,5 +140,13 @@ describe("week pattern", () => {
     assert.strictEqual(emptyAllowed(NIJKERK_2027, "random homes", 30), 0)
     assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with a letter and an addition", 10), 0)
     assert.strictEqual(emptyAllowed(undefined, "units with an addition", 10), 0)
+  })
+
+  it("names a home's weekday for the report's counts: one weekday, none, or several", () => {
+    assert.strictEqual(homeWeekday(NIJKERK_2027, friday, ALL), "Fri")
+    // Monday's holiday Saturday (27 March) and the chemical-waste Mondays do not count as weekdays of their own.
+    assert.strictEqual(homeWeekday(NIJKERK_2027, tuesday, ALL), "Tue")
+    assert.strictEqual(homeWeekday(NIJKERK_2027, ["2026-12-29|GREEN"], ALL), "none")
+    assert.strictEqual(homeWeekday(NIJKERK_2027, [...tuesday, "2027-06-02|GREEN"], ALL), "several")
   })
 })
