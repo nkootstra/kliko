@@ -56,11 +56,7 @@ export const make = <const Name extends string>(
       toKey(Record.fromEntries(Arr.map(names, (name, i) => [name, matched[i * 2]]))))
   return {
     encode: (k) => AddressId.make(Arr.map(names, (name) => k[name]).join(":")),
-    decode: (id) =>
-      Option.match(read(id), {
-        onNone: () => Effect.fail(new InvalidParameters({ message: invalid })),
-        onSome: Effect.succeed
-      }),
+    decode: (id) => Effect.fromOption(read(id), () => new InvalidParameters({ message: invalid })),
     read
   }
 }
