@@ -89,7 +89,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Day>): Rea
  */
 export const toUnavailable = (collector: string, error: MontferlandError | NotPublished): CollectorUnavailable =>
   Match.valueTags(error, {
-    NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, detail: `${e.operation}: no day is published for this address yet` }),
+    NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, reason: "notPublished", detail: `${e.operation}: no day is published for this address yet` }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e)

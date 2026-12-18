@@ -117,7 +117,7 @@ export const NOT_CONFIGURED = "Kliko has paused answers from this collector for 
  */
 export const toUnavailable = (collector: string, error: BurgerportaalError): CollectorUnavailable =>
   Match.valueTags(error, {
-    NotConfigured: () => new CollectorUnavailable({ collector, transient: false, detail: "switched off: no API key" }),
+    NotConfigured: () => new CollectorUnavailable({ collector, transient: false, reason: "switchedOff", detail: "switched off: no API key" }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e)
@@ -137,7 +137,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   const unavailable = (e: UpstreamError | NotConfigured) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable, NotConfigured: unavailable }
   const elsewhere = (operation: string) =>
-    new CollectorUnavailable({ collector: entry.name, transient: false, detail: `${operation}: the address is in a municipality this collector does not serve` })
+    new CollectorUnavailable({ collector: entry.name, transient: false, reason: "outOfArea", detail: `${operation}: the address is in a municipality this collector does not serve` })
   const ours = (code: string) => Arr.contains(codesOf(entry), code)
   return {
     id: entry.id,
@@ -165,7 +165,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
           if (nothing && entry.emptyCalendar === "Unproven") {
             // Shared containers or a calendar not published yet: Kliko can't tell, so never "no pickups".
             return Effect.fail(
-              new CollectorUnavailable({ collector: entry.name, transient: false, detail: "calendar: no days are listed for this address" })
+              new CollectorUnavailable({ collector: entry.name, transient: false, reason: "noDays", detail: "calendar: no days are listed for this address" })
             )
           }
           return Effect.succeed(toSchedules(entry, listed.municipalityCode, listed.entries))

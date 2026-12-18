@@ -81,16 +81,16 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 273 municipalities through 103 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 274 municipalities through 103 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 266 |
+| Answers today, for every address | 267 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 34 |
+| Left out, with the reason | 33 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -366,6 +366,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Zoetermeer | [Gemeente Zoetermeer](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Zundert | [Saver](https://saver.nl) | Opzet |
 | Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Zwartewaterland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Zwijndrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -408,7 +409,6 @@ Left out, though the collector uses the same system:
 | Westerwolde | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Weststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
-| Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
 
 Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:
 

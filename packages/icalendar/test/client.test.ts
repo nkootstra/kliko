@@ -96,6 +96,7 @@ describe("findAddresses", () => {
       const c = yield* borsele.pipe(Effect.provide(layer))
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
       assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", true])
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "network", "the register's reason passes through")
     }))
 })
 
