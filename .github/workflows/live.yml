@@ -13,6 +13,11 @@
 # MONTFERLAND_API_KEY, sent only to the Montferland app's API; KLIKO_LIVE_POSTCODE
 # (a personal address) is never set.
 #
+# Each run keeps its scrubbed counts (the same as its public summary, no address) as
+# the `live-counts` artifact for 30 days; the next runs compare with the last 7
+# (scripts/live-signals.ts). A missing or expired artifact means no baseline, never
+# a failure.
+#
 # The homes are drawn from one seed per run (KLIKO_LIVE_SEED, in the summary), so a
 # failing home can be sampled again without recording any address.
 #
@@ -38,6 +43,7 @@ on:
 permissions:
   contents: read
   issues: write # to open, update and close the "live-check" issue
+  actions: read # to download the last nights' counts (the live-counts artifacts) for the baseline
 
 concurrency:
   group: live-check
@@ -78,11 +84,33 @@ jobs:
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
           bunx vitest run --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin --project montferland \
             --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
+      - name: Fetch the last nights' counts (baseline)
+        # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
+        # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/baseline"
+          for id in $(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId'); do
+            gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
+          done
       - name: Summarise (counts only)
+        env:
+          KLIKO_LIVE_BASELINE: ${{ runner.temp }}/baseline
+          KLIKO_LIVE_COUNTS: ${{ runner.temp }}/live-counts.json
         run: |
           bun scripts/live-summary.ts "$RUNNER_TEMP/live-results.json" "$RUNNER_TEMP/live-report.jsonl" > "$RUNNER_TEMP/summary.md" && status=0 || status=$?
           cat "$RUNNER_TEMP/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Keep tonight's counts for the next nights' baseline
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-counts
+          path: ${{ runner.temp }}/live-counts.json
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Open, update or close the live-check issue
         if: always()
         env:
