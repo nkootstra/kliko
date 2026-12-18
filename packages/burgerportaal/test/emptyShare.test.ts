@@ -4,6 +4,7 @@
  * is recorded.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
 import { Registry } from "../src/index.ts"
 import {
   above,
@@ -11,6 +12,7 @@ import {
   ALPHA,
   binomial,
   BOTH,
+  cellVerdict,
   cellWithin,
   checksOf,
   convolve,
@@ -162,6 +164,36 @@ describe("empty-share bound", () => {
     assert.isTrue(cellWithin(EMPTY_ACCEPTED, "rmn", "0353", ADDITION, 2, 2))
     // Nothing recorded allows none, at any size.
     assert.isFalse(cellWithin(EMPTY_ACCEPTED, "rmn", "0344", RANDOM, 6, 1))
+  })
+
+  it("allows exactly 5 of 6 at Baarn, Zeist and Altena, and 4 of 6 at the other six", () => {
+    const five = ["rmn 0308", "rmn 0355", "gemeente-breda 1959"]
+    for (const cell of NIGHTLY_TEETH) {
+      const [collector = "", municipality = ""] = cell.split(" ")
+      const most = five.includes(cell) ? 5 : 4
+      assert.strictEqual(allowed(collector, municipality, RANDOM, 6), most, cell)
+      assert.isUndefined(cellVerdict(EMPTY_ACCEPTED, collector, municipality, RANDOM, { tried: 6, empty: most }), `${cell}: ${most} of 6`)
+      assert.strictEqual(
+        cellVerdict(EMPTY_ACCEPTED, collector, municipality, RANDOM, { tried: 6, empty: most + 1 }),
+        `at most ${most} of 6 homes here have no days (${RANDOM}): ${most + 1}`,
+        `${cell}: ${most + 1} of 6`
+      )
+    }
+  })
+
+  it("decides the live test's cell check at 6 homes: the verdict is the whole decision, and withinEmpty only asserts it", () => {
+    // Moerdijk tonight, every random home empty: a failure at the nightly sample, not reported only.
+    assert.isDefined(cellVerdict(EMPTY_ACCEPTED, "gemeente-breda", "1709", RANDOM, { tried: 6, empty: 6 }))
+    assert.isUndefined(cellVerdict(EMPTY_ACCEPTED, "rmn", "0353", ADDITION, { tried: 2, empty: 2 }), "unproven: reported only")
+    // The live block can't run offline: pin its wiring, so a gate on the sample size cannot come back unseen.
+    const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+    const body = /const withinEmpty = \(target: Target, stratum: string, tally: Tally\) => \{\n([\s\S]*?)\n\}/.exec(source)?.[1] ?? ""
+    assert.deepStrictEqual(body.split("\n").map((line) => line.trim()), [
+      "const verdict = cellVerdict(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, { tried: tally.tried, empty: tally.emptyOnBoth + tally.emptyUnreadable })",
+      "assert.isUndefined(verdict, verdict)"
+    ])
+    assert.include(source, "        withinEmpty(target, RANDOM, tally)\n", "the random homes' test calls it unconditionally")
+    assert.include(source, "          withinEmpty(target, stratum.name, tally)\n", "each stratum's test calls it unconditionally")
   })
 
   it("keeps a healthy night under 7.4 in 10,000 with every cell asserted, at every share plus its margin", () => {

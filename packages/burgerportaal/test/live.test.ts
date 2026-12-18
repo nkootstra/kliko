@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { cellWithin, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
+import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
@@ -385,14 +385,8 @@ const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number
  * night is judged below too. A stratum the owner accepted unproven is reported only, at any size.
  */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
-  const { collector, municipality } = target
-  if (isUnproven(EMPTY_ACCEPTED, collector, municipality.code, stratum)) return
-  const allowed = emptyAllowed(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried)
-  const empty = tally.emptyOnBoth + tally.emptyUnreadable
-  assert.isTrue(
-    cellWithin(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried, empty),
-    `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`
-  )
+  const verdict = cellVerdict(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, { tried: tally.tried, empty: tally.emptyOnBoth + tally.emptyUnreadable })
+  assert.isUndefined(verdict, verdict)
 }
 
 /** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */

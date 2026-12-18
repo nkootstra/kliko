@@ -240,3 +240,18 @@ export const cellWithin = (
   empty: number,
   alpha: number = ALPHA
 ): boolean => isUnproven(table, collector, municipality, stratum) || empty <= emptyAllowed(table, collector, municipality, stratum, tried, alpha)
+
+/**
+ * The live test's whole decision for one municipality's sample in one stratum (`withinEmpty` only asserts it): none when
+ * it is within its cell's bound (`cellWithin`), at any sample size, otherwise the failure message, counts only.
+ */
+export const cellVerdict = (
+  table: Table,
+  collector: string,
+  municipality: string,
+  stratum: string,
+  tally: { readonly tried: number; readonly empty: number }
+): string | undefined =>
+  cellWithin(table, collector, municipality, stratum, tally.tried, tally.empty)
+    ? undefined
+    : `at most ${emptyAllowed(table, collector, municipality, stratum, tally.tried)} of ${tally.tried} homes here have no days (${stratum}): ${tally.empty}`
