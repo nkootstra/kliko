@@ -55,7 +55,11 @@ describe("failure kinds from a typed reason (`failed:<reason>: <detail>`)", () =
     ["failed:constructor: x", "other", "look at it"],
     ["failed:toString: x", "other", "look at it"],
     ["failed:refused: calendar: Amsterdam refused the API key (HTTP 401); check AMSTERDAM_API_KEY", "API key", "look at it"],
-    ["failed:calendar: Amsterdam wants an API key (HTTP 401); set AMSTERDAM_API_KEY", "API key", "look at it"]
+    ["failed:calendar: Amsterdam wants an API key (HTTP 401); set AMSTERDAM_API_KEY", "API key", "look at it"],
+    ["failed:refused: calendar: API key refused", "API key", "look at it"],
+    ["failed:calendar: API key refused", "API key", "look at it"],
+    ["failed:refused: calendar: API key required", "API key", "look at it"],
+    ["failed:calendar: API key required", "API key", "look at it"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)
     assert.strictEqual(classOfKind(kind), cls)

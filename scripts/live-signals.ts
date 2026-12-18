@@ -97,8 +97,8 @@ export const reasonClass = (reason: string, status: string | undefined, table: R
   return Object.hasOwn(table, reason) ? (table[reason] ?? "look at it") : "look at it"
 }
 
-/** Amsterdam refused or wants its API key: renewing the key, not a contract change. */
-const API_KEY = /Amsterdam (refused the|wants an) API key/
+/** Amsterdam refused or wants its API key (`ApiKeyRefused`'s message, or the detail `Client.ts` gives it): renewing the key, not a contract change. */
+const API_KEY = /Amsterdam (refused the|wants an) API key|\bAPI key (refused|required)\b/
 
 /** A failure outcome's kind: a typed reason, a fixed word, an HTTP status or a known error tag, never the outcome's text. */
 export const failureKind = (outcome: string): string => {
