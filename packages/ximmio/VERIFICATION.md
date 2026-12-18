@@ -18,7 +18,7 @@ Addresses without any schedule, now or next year, are counted separately. They a
 - **No address belongs to two tenants** (2026-12-11): all 342 Dutch municipalities, a few random addresses each, asked of every live tenant directly (not through the `Calendar`, which only asks the serving tenant), three passes. No address matched two tenants. This is the evidence that municipality routing is safe.
 - **The full stack** (2026-12-12): `test/live.test.ts` with `KLIKO_LIVE_SAMPLES=8` asks PDOK and the SDK, through the `Calendar`, about 8 random addresses per municipality, sent exactly as Kliko sends them. An earlier run found that 7 tenants send coordinates as text, which the SDK could not read; the SDK now decodes only the fields it uses, and a regression test covers that.
 
-The live test passes a municipality when at least one address has pickups next calendar year, no address has pickups this year but none next year, and no lookup fails. All 43 passed. That `Calendar` never asks a tenant about a left-out municipality is proven by the unit tests; the live run checks that left-out municipalities answer "not covered".
+The live test passes a municipality when at least one address has pickups next calendar year (since 18 December 2026 a nightly sample with none is rechecked first; see "Next year's pickups: rechecked before failing"), no address has pickups this year but none next year, and no lookup fails. All 43 passed. That `Calendar` never asks a tenant about a left-out municipality is proven by the unit tests; the live run checks that left-out municipalities answer "not covered".
 
 Totals: 328 addresses tried, 264 with 2027 pickups, **0 with pickups this year but none in 2027**, 34 without any schedule, 14 not found (no letter or addition), 16 not found or ambiguous (with a letter or addition). A few PDOK lookups failed and are not counted, which is why some rows tried fewer than 8.
 
@@ -183,6 +183,14 @@ Results:
 | Zaltbommel | 0297 | 30 | 26 | 2 | 0 | 1 | 1 | 0 |
 
 In the first admission run of 16 December, on the sampler from before #123, Zaltbommel had 5 plain misses of 28. On #123's sampler it had 2 plain misses of 30, and the separate check found 2 plain misses there: 1 that Ximmio has nothing for, and 1 number that Ximmio holds only as other units.
+
+## Next year's pickups: rechecked before failing (owner's decision, 18 December 2026)
+
+The scheduled live run 50268129770 (seed 489372504, 6 samples) failed Haarlemmermeer: 6 tried, 0 with next year's pickups, 5 without a schedule, 1 not found. A repro at that seed drew the same homes and gave the same counts, and so did a second look at those homes later. Meanwhile 18 of 20 fresh Haarlemmermeer homes resolved: 12 had bins with pickups through December 2027, and 6 had only the Christmas-tree round, which the test does not count as a bin. Meerlanden had not moved Haarlemmermeer, and its 2027 calendar was published. In the 12 December rerun only 16 of 30 Haarlemmermeer homes had bins, so a sample of six can hold none.
+
+The owner decided that "random addresses here resolve at this tenant with next year's pickups" gets one recheck. If no home in a nightly sample (fewer than 30 asked for) has next year's pickups, the same test draws a fresh sample of 30 homes with a calendar (`LiveSample.recheckSample`, at most 90 addresses) and judges that sample alone. It fails only if no home there has next year's pickups either. A recheck is never rechecked, and a proof run (30 or more asked for) gets none.
+
+Every other rule still fails at once, on the first sample and on the recheck: a failed lookup, days that differ from Ximmio's own answer, an unmapped type, and a home with pickups this year but none next year. `test/judge.ts` holds the judgement. `test/judge.test.ts` pins three things: the recheck happens, a recheck where no home has bins cannot pass, and the live test is wired through it.
 
 
 ## Empty calendars can be outages: cached five minutes (owner's decision, 18 December 2026)

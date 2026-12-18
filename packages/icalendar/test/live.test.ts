@@ -42,7 +42,8 @@ import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
-import { isUpstream302, withinOneIn } from "./outcome.ts"
+import { isUpstream302, unknownProblems, withinOneIn } from "./outcome.ts"
+import { FORMS, formKnows } from "./siteForm.ts"
 
 const http = FetchHttpClient.layer
 const sdk = ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -63,6 +64,8 @@ type Outcome =
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
+  | "notListedPlain" // NotListed (Borsele: a real address its calendar does not list), no letter or addition; its own form agrees
+  | "notListedSuffix" // the same, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
@@ -232,18 +235,16 @@ const publishedDays = (site: OracleSite, input: Address.AddressInput, from: stri
     return { days: named.days, until: named.until, sharedPicture: named.sharedPicture, datesList: page.datesList }
   })
 
-/** Whether the site's own result page knows the exact unit (letter and addition as the site writes them); false when the site takes no additions and the unit has one. */
+/**
+ * Whether the site's own address form knows the exact unit, typed as a resident would (`siteForm.ts`): never the
+ * page path the SDK builds, so a unit both spell wrong cannot pass as "not found". Borsele's form is asked about
+ * additions too (it refuses them).
+ */
 const siteKnows = (collectorId: string, input: Address.AddressInput) =>
   Effect.gen(function*() {
-    const site = SITES[collectorId]
-    if (site === undefined) return yield* new OracleError({ reason: "no oracle site for this collector" })
-    const addition = (input.addition ?? "").toUpperCase()
-    if (addition !== "" && site.addition === null) return false
-    const plain = `${input.houseNumber}${(input.houseLetter ?? "").toUpperCase()}`
-    const house = addition === "" || site.addition === null ? plain : site.addition(plain, addition)
-    const { status } = yield* fetchBytes(site, site.page(input.postCode.replace(/\s/g, "").toUpperCase(), house))
-    if (status !== 200 && status !== 302) return yield* new OracleError({ reason: `page HTTP ${status}` })
-    return status === 200
+    const form = FORMS[collectorId]
+    if (form === undefined) return yield* new OracleError({ reason: "no address form for this collector" })
+    return yield* formKnows(form, input).pipe(Effect.mapError((e) => new OracleError({ reason: e.reason })))
   })
 
 /** The site's path and house for an address, as the oracle writes them. */
@@ -347,10 +348,19 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
       if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
       if (error._tag === "OracleError") return Effect.succeed(`failed:${error.reason.startsWith("kliko ") ? error.reason.slice(6) : `oracle ${error.reason}`}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
+      // NotListed (Borsele, the owner's decision of 18 December 2026): a real address its calendar does not list.
+      // Its own address form must not know the exact unit either, as for "not found".
+      if (error._tag === "NotListed") {
+        const notListed: Outcome = sampled.hasSuffix ? "notListedSuffix" : "notListedPlain"
+        return siteKnows(collectorId, sampled.input).pipe(
+          Effect.map((known): Outcome => (known ? "failed:NotListed, but the site's own form knows the unit" : notListed)),
+          Effect.catch((e) => Effect.succeed(`failed:oracle ${e.reason}` satisfies Outcome))
+        )
+      }
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return Effect.succeed(`failed:${error._tag}` satisfies Outcome)
-      // "Not found" must agree with the site: its own result page for the exact unit must not know it either.
+      // "Not found" must agree with the site: its own address form must not know the exact unit either.
       return siteKnows(collectorId, sampled.input).pipe(
-        Effect.map((known): Outcome => (known ? "failed:not found, but the site's page knows the unit" : missed)),
+        Effect.map((known): Outcome => (known ? "failed:not found, but the site's own form knows the unit" : missed)),
         Effect.catch((e) => Effect.succeed(`failed:oracle ${e.reason}` satisfies Outcome))
       )
     })
@@ -394,6 +404,8 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
+      notListedPlain: count(outcomes, "notListedPlain"),
+      notListedSuffix: count(outcomes, "notListedSuffix"),
       // Kliko got a redirect for a linked year's file, twice, and the site's own link for that same year redirects as well (`outcome.ts`).
       upstream302: Arr.filter(outcomes, isUpstream302).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
@@ -416,8 +428,11 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-/** Plain addresses a site may not know, 1 in this many, by collector: the owner's decision of 17 December 2026. Absent: none. */
+/** Plain addresses a site may not know, 1 in this many, by collector without `unlisted`: the owner's decision of 17 December 2026. Absent: none. */
 const PLAIN_NOT_FOUND: Record<string, number> = { goes: 20 }
+
+/** Plain addresses Borsele's calendar may not list, 1 in this many: the owner's decision of 18 December 2026. */
+const NOT_LISTED_RATE = 30
 
 /** Homes whose linked year redirects at the site as well, 1 in this many at most: the owner's decision of 17 December 2026. */
 const UPSTREAM_302_RATE = 30
@@ -426,12 +441,17 @@ const strict = (collector: string, tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the municipality's printable calendar shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-  // A plain address unknown to the site: never at Borsele; at Goes at most 1 in PLAIN_NOT_FOUND[collector], the
-  // observed rate, the owner's decision of 17 December 2026 (see VERIFICATION.md). Each such "not found" was checked against the site's own page.
-  const plain = tally.tried - tally.withSuffix
-  const plainRate = PLAIN_NOT_FOUND[collector]
-  if (plainRate === undefined) assert.strictEqual(tally.missedPlain, 0, "every plain address resolves")
-  else assert.isTrue(withinOneIn(tally.missedPlain, plain, plainRate), `at most 1 in ${plainRate} plain addresses is unknown to the site (${tally.missedPlain} of ${plain})`)
+  // Addresses the site does not know (`outcome.ts`, offline-tested): Borsele's are NotListed (the owner's decision of
+  // 18 December 2026), Goes's "not found" (17 December 2026); each was confirmed with the site's own form.
+  assert.deepStrictEqual(
+    unknownProblems({ plain: tally.tried - tally.withSuffix, ...tally }, {
+      unlisted: Arr.isReadonlyArrayNonEmpty(entryOf(collector).unlisted),
+      notListedRate: NOT_LISTED_RATE,
+      plainRate: PLAIN_NOT_FOUND[collector]
+    }),
+    [],
+    `addresses the site does not know (${tally.missedPlain} plain not found, ${tally.notListedPlain} plain not listed, of ${tally.tried - tally.withSuffix} plain)`
+  )
   // A year whose file the site's own link redirects too, the owner's decision of 17 December 2026: at most 1 in UPSTREAM_302_RATE homes.
   assert.isTrue(withinOneIn(tally.upstream302, tally.tried, UPSTREAM_302_RATE), `at most 1 in ${UPSTREAM_302_RATE} homes gets a redirect for a linked year (${tally.upstream302} of ${tally.tried})`)
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")

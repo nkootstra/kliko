@@ -117,6 +117,24 @@ export const overlapEnd = (pageTo: string, askedTo: string): string => pageTo < 
  * a range runs past it, and not on every such range), the earliest the later years read say; without
  * any, 31 December of today's year.
  */
+/**
+ * What a far probe says about where Reinis's calendar ends, as Kliko reads it: the coming year's end
+ * when it states one (Kliko then never reads the far year, so a silent far year changes nothing), else
+ * the far year's, else a later year's (`laterSays`); `silent` only when the far year has days and no
+ * answer states an end, which is when Kliko falls back to this year's days.
+ */
+export const farVerdict = (
+  coming: string | undefined,
+  far: { readonly publishedThrough: string | undefined; readonly days: number; readonly further: ReadonlyArray<string | undefined> }
+): "says" | "laterSays" | "silent" =>
+  coming !== undefined || far.publishedThrough !== undefined
+    ? "says"
+    : Arr.some(far.further, (d) => d !== undefined)
+    ? "laterSays"
+    : far.days === 0
+    ? "says"
+    : "silent"
+
 /** The years after the far one the oracle reads while each answer is silent, as many as the SDK (its own count, not the SDK's). */
 const FURTHER = 2
 
@@ -231,7 +249,8 @@ const siteDays = (input: LiveSample.Sampled["input"], probeFar = false) =>
     const far = probeFar || (comingRaw.publishedThrough === undefined && comingRaw.days.length > 0 && !comingRaw.noRounds)
       ? yield* Effect.gen(function*() {
         const answer = yield* askRoute(366, 731, "far")
-        const further = answer.publishedThrough === undefined && comingRaw.publishedThrough === undefined && answer.days > 0 ? yield* askFurther(1) : []
+        // As the SDK: the years after the far one only while the coming year and the far year are both silent.
+        const further = answer.publishedThrough === undefined && comingRaw.publishedThrough === undefined ? yield* askFurther(1) : []
         return Option.some({ ...answer, further })
       })
       : Option.none()
@@ -278,7 +297,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (!site.found) return yield* new OracleError({ what: "the site does not find an address Kliko found" })
     Option.map(site.far, (far) => {
       const later = Arr.filter(far.further, (d): d is string => d !== undefined)
-      tallies.far.push(far.publishedThrough !== undefined || far.days === 0 ? "says" : later.length > 0 ? "laterSays" : "silent")
+      tallies.far.push(farVerdict(site.publishedThrough, far))
       if (far.publishedThrough !== undefined) tallies.publishedThrough.push(far.publishedThrough)
       tallies.publishedThrough.push(...later)
     })
@@ -423,6 +442,15 @@ describe("live oracle rules", () => {
     assertNotDue("2026-12-15", undefined)
     assertNotDue("2026-12-15", "2027-12-31")
     assert.throws(() => assertNotDue("2027-12-15", "2027-12-31"), /due: Reinis has published its calendar only through 2027-12-31/)
+  })
+
+  it("a probe for a home whose coming year states an end says, even when the far year is silent", () => {
+    // From about June 2027 coming years state ends; the run's one probe may then hit a silent far year.
+    assert.strictEqual(farVerdict("2028-06-05", { publishedThrough: undefined, days: 40, further: [] }), "says")
+    assert.strictEqual(farVerdict(undefined, { publishedThrough: "2028-06-05", days: 40, further: [] }), "says")
+    assert.strictEqual(farVerdict(undefined, { publishedThrough: undefined, days: 40, further: [undefined, "2028-06-05"] }), "laterSays")
+    assert.strictEqual(farVerdict(undefined, { publishedThrough: undefined, days: 40, further: [undefined, undefined] }), "silent")
+    assert.strictEqual(farVerdict(undefined, { publishedThrough: undefined, days: 0, further: [undefined, undefined] }), "says")
   })
 
   it("fails only when every year read has days but no publishedThrough, or the probe was never made", () => {

@@ -12,8 +12,8 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 267 | 14,201,230 |
-| partial | 2 | 732,622 |
+| admitted | 266 | 14,177,888 |
+| partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
 | sdk-not-admitted | 61 | 2,853,243 |
 | unsupported-platform | 6 | 204,501 |
@@ -133,7 +133,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |
 | 0307 | Amersfoort | 164,064 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0308 | Baarn | 25,524 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
-| 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
+| 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), announced from 2027-01-01 | until then PreZero; not routed until verified |  |  |  |  |  |  |  |  |  |
 | 0312 | Bunnik | 16,355 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0313 | Bunschoten | 23,048 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0317 | Eemnes | 10,133 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
@@ -225,7 +225,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0637 | Zoetermeer | 131,520 | admitted | Gemeente Zoetermeer (MijnAfvalwijzer) |  | Gemeente Zoetermeer | MijnAfvalwijzer (zoetermeer.nl/afvalkalender redirects there; the GSD tenant is not linked and resolves no address) | https://www.zoetermeer.nl/afvalkalender |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.zoetermeer.nl/afvalkalender |
 | 0638 | Zoeterwoude | 10,325 | admitted | Gemeente Zoeterwoude (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0642 | Zwijndrecht | 44,873 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0654 | Borsele | 23,342 | admitted | Gemeente Borsele (iCalendar) |  |  |  |  |  |  |  |  |  |  |
+| 0654 | Borsele | 23,342 | partial | Gemeente Borsele (iCalendar), addresses on Borsele's own calendar site |  |  |  |  |  |  |  |  |  |  |
 | 0664 | Goes | 40,700 | admitted | Gemeente Goes (iCalendar) |  |  |  |  |  |  |  |  |  |  |
 | 0668 | West Maas en Waal | 21,159 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0677 | Hulst | 27,334 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |

@@ -36,8 +36,18 @@ export type IconRule = typeof IconRule.Type
  * that gives each local club its own icon but names their streams the same
  * way ("Oud papier huis aan huis inzameling <club>"). Icons win.
  */
-export const TitleRule = Schema.Struct({ startsWith: Schema.NonEmptyString, rule: IconRule })
-export interface TitleRule extends Schema.Schema.Type<typeof TitleRule> {}
+export const PrefixRule = Schema.Struct({ startsWith: Schema.NonEmptyString, rule: IconRule })
+
+/**
+ * A rule by a stream's whole title (case and outer spaces ignored) that wins
+ * over every icon: for a stream whose shared icon means something else there
+ * (ZRD's "PMD+", residual waste with PMD in it, under the PMD icon). Exact, so
+ * a longer title that starts the same ("PMD+ en GFT+E") keeps its icon's rule.
+ */
+export const OverIconsRule = Schema.Struct({ equals: Schema.NonEmptyString, rule: IconRule, overIcons: Schema.Literal(true) })
+
+export const TitleRule = Schema.Union([PrefixRule, OverIconsRule])
+export type TitleRule = typeof TitleRule.Type
 
 /** Icon slug to its rule. */
 export const IconMapping = Schema.Record(Schema.String, IconRule)
@@ -134,8 +144,9 @@ const isKnownKey = Schema.is(PickupType.KnownPickupTypeKey)
 const nameOf = (stream: Wire.Stream, icon: string): string => stream.title.trim() || icon || `stream ${stream.id}`
 
 /**
- * The type of a stream: its deployment's rule, then the shared one, else
- * `Unknown` with its title. `None` for a stream that is not a collection.
+ * The type of a stream: its deployment's whole-title `overIcons` rule, its icon
+ * rule, the shared icon rule, its other title rules, else `Unknown` with its
+ * title. `None` for a stream that is not a collection.
  */
 export const fromStream = (
   stream: Wire.Stream,
@@ -144,11 +155,12 @@ export const fromStream = (
 ): Option.Option<PickupType.PickupType> => {
   const icon = (stream.icon ?? "").trim().toLowerCase()
   const title = stream.title.trim().toLowerCase()
-  return Record.get(icons, icon).pipe(
+  const overIcons = Arr.findFirst(titles, (t) => "equals" in t && title === t.equals.trim().toLowerCase())
+  const byPrefix = Arr.findFirst(titles, (t) => "startsWith" in t && title.startsWith(t.startsWith.toLowerCase()))
+  return Option.map(overIcons, (t) => t.rule).pipe(
+    Option.orElse(() => Record.get(icons, icon)),
     Option.orElse(() => Record.get(sharedIcons, icon)),
-    Option.orElse(() =>
-      Option.map(Arr.findFirst(titles, (t) => title.startsWith(t.startsWith.toLowerCase())), (t) => t.rule)
-    ),
+    Option.orElse(() => Option.map(byPrefix, (t) => t.rule)),
     Option.match({
       onNone: () => Option.some(PickupType.PickupType.cases.Unknown.make({ text: nameOf(stream, icon) })),
       onSome: (rule) =>

@@ -58,8 +58,13 @@ export const span = (results: Results): number | undefined => {
   return toMinutes(end - start)
 }
 
-/** Anything that could be part of an address goes: digits and postcode-like runs. */
-const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
+/**
+ * Anything that could be part of an address goes: digits and postcode-like runs. An HTTP status in the fixed wording
+ * every SDK builds (`Upstream.toUnavailable`: "<operation>: HTTP 429") stays: it is no part of an address, and
+ * without it a rate limit (429), a block (403) and an outage (503) read alike in the public log.
+ */
+export const scrub = (text: string) =>
+  text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/(HTTP [1-5]\d\d)(?!\d)|\d+/g, (_, status: string | undefined) => status ?? "#")
 
 /**
  * A failure that is a person's task rather than a fault: the test's first failed assertion starts with "due"

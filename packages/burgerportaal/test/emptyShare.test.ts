@@ -4,14 +4,16 @@
  * is recorded.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
 import { Registry } from "../src/index.ts"
 import {
   above,
   ADDITION,
   ALPHA,
-  ASSERT_CELL_FROM,
   binomial,
   BOTH,
+  cellVerdict,
+  cellWithin,
   checksOf,
   convolve,
   EMPTY_ACCEPTED,
@@ -22,10 +24,12 @@ import {
   MARGIN_PER_30,
   NIGHT_FALSE_RED,
   nightAllowed,
+  NIGHTLY_TEETH,
   RANDOM,
   type Row,
   type Share,
   type Table,
+  unitSamples,
   UNPROVEN
 } from "./emptyShare.ts"
 
@@ -33,7 +37,7 @@ const allowed = (collector: string, code: string, stratum: string, tried: number
   emptyAllowed(EMPTY_ACCEPTED, collector, code, stratum, tried)
 
 /** The nightly check's sample: `KLIKO_LIVE_SAMPLES=6` random homes, and a third of that (2) per unit stratum. */
-const NIGHTLY = { random: 6, unit: 2 }
+const NIGHTLY = { random: 6, unit: unitSamples(6) }
 const triedOf = (stratum: string) => (stratum === RANDOM ? NIGHTLY.random : NIGHTLY.unit)
 const shareOf = (recorded: Share) => recorded.empty / recorded.of
 
@@ -51,9 +55,9 @@ const sampled = Registry.entries.flatMap((entry) =>
  * every municipality and stratum the nightly samples (the registry, not the table): from each check it asserts, its
  * own chance of exceeding what it allows, summed (a bound that holds whatever the checks share) and as if independent.
  * A cell accepted unproven is never asserted or summed; a sampled cell neither recorded nor accepted unproven is
- * returned as unaccounted. `assertEveryCell` judges every cell at any size, as the bound before this one did.
+ * returned as unaccounted. Every cell is asserted, at every size (the owner's decision of 18 December 2026).
  */
-const falseRed = (table: Table, cellAllowed: CellAllowed, groupAllowed?: GroupAllowed, assertEveryCell = false) => {
+const falseRed = (table: Table, cellAllowed: CellAllowed, groupAllowed?: GroupAllowed) => {
   const unaccounted = sampled.filter(({ collector, municipality, stratum }) =>
     !isRecorded(table, collector, municipality, stratum) && !isUnproven(table, collector, municipality, stratum))
   const cells = sampled.flatMap(({ collector, municipality, stratum }) => {
@@ -61,7 +65,6 @@ const falseRed = (table: Table, cellAllowed: CellAllowed, groupAllowed?: GroupAl
     return recorded === undefined || recorded === UNPROVEN ? [] : [{ collector, municipality, stratum, share: shareOf(recorded) }]
   })
   const perCell = cells
-    .filter(({ stratum }) => assertEveryCell || triedOf(stratum) >= ASSERT_CELL_FROM)
     .map(({ collector, municipality, stratum, share }) =>
       above(binomial(triedOf(stratum), share), cellAllowed(collector, municipality, stratum, triedOf(stratum))))
   const groups = cells.filter((c, i) => cells.findIndex((d) => d.collector === c.collector && d.stratum === c.stratum) === i)
@@ -114,7 +117,7 @@ describe("empty-share bound", () => {
   })
 
   it("the guard sees what the per-30 bound did: a healthy night red most of the time", () => {
-    const { independent } = falseRed(EMPTY_ACCEPTED, perThirty, undefined, true)
+    const { independent } = falseRed(EMPTY_ACCEPTED, perThirty)
     assert.isAbove(independent, 0.8, `the per-30 bound's false reds: ${independent}`)
   })
 
@@ -134,8 +137,83 @@ describe("empty-share bound", () => {
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", ADDITION, 2), 2)
   })
 
-  it("asserts a cell's own bound from 30 homes only: an admission run or a recheck", () => {
-    assert.strictEqual(ASSERT_CELL_FROM, 30)
+  it("samples the live test's unit strata at a third of KLIKO_LIVE_SAMPLES: 2 nightly, 10 to admit", () => {
+    assert.strictEqual(unitSamples(6), 2)
+    assert.strictEqual(unitSamples(30), 10)
+  })
+
+  it("asserts every cell at every size: nightly, the nine low-share municipalities' random homes have teeth", () => {
+    const teeth = Object.entries(EMPTY_ACCEPTED).flatMap(([collector, municipalities]) =>
+      Object.keys(municipalities).flatMap((municipality) =>
+        STRATA.filter((stratum) => isRecorded(EMPTY_ACCEPTED, collector, municipality, stratum))
+          .filter((stratum) => allowed(collector, municipality, stratum, triedOf(stratum)) < triedOf(stratum))
+          .map((stratum) => `${collector} ${municipality} ${stratum}`)))
+    assert.deepStrictEqual(teeth, NIGHTLY_TEETH.map((cell) => `${cell} ${RANDOM}`))
+  })
+
+  it("fails a night with every random home empty in one of the nine, and passes it one fewer where 5 are allowed", () => {
+    for (const cell of NIGHTLY_TEETH) {
+      const [collector = "", municipality = ""] = cell.split(" ")
+      assert.isFalse(cellWithin(EMPTY_ACCEPTED, collector, municipality, RANDOM, 6, 6), `${cell}: 6 of 6 empty`)
+      assert.isTrue(cellWithin(EMPTY_ACCEPTED, collector, municipality, RANDOM, 6, 4), `${cell}: 4 of 6 empty is allowed`)
+    }
+    // Moerdijk: 0 of 120 empty at admission, 4 of 6 allowed tonight.
+    assert.isFalse(cellWithin(EMPTY_ACCEPTED, "gemeente-breda", "1709", RANDOM, 6, 5))
+    // Outside the nine, a cell has no teeth tonight; a cell accepted unproven is never judged.
+    assert.isTrue(cellWithin(EMPTY_ACCEPTED, "gemeente-breda", "0758", RANDOM, 6, 6))
+    assert.isTrue(cellWithin(EMPTY_ACCEPTED, "rmn", "0353", ADDITION, 2, 2))
+    // Nothing recorded allows none, at any size.
+    assert.isFalse(cellWithin(EMPTY_ACCEPTED, "rmn", "0344", RANDOM, 6, 1))
+  })
+
+  it("allows exactly 5 of 6 at Baarn, Zeist and Altena, and 4 of 6 at the other six", () => {
+    const five = ["rmn 0308", "rmn 0355", "gemeente-breda 1959"]
+    for (const cell of NIGHTLY_TEETH) {
+      const [collector = "", municipality = ""] = cell.split(" ")
+      const most = five.includes(cell) ? 5 : 4
+      assert.strictEqual(allowed(collector, municipality, RANDOM, 6), most, cell)
+      assert.isUndefined(cellVerdict(EMPTY_ACCEPTED, collector, municipality, RANDOM, { tried: 6, empty: most }), `${cell}: ${most} of 6`)
+      assert.strictEqual(
+        cellVerdict(EMPTY_ACCEPTED, collector, municipality, RANDOM, { tried: 6, empty: most + 1 }),
+        `at most ${most} of 6 homes here have no days (${RANDOM}): ${most + 1}`,
+        `${cell}: ${most + 1} of 6`
+      )
+    }
+  })
+
+  it("decides the live test's cell check at 6 homes: the verdict is the whole decision, and withinEmpty only asserts it", () => {
+    // Moerdijk tonight, every random home empty: a failure at the nightly sample, not reported only.
+    assert.isDefined(cellVerdict(EMPTY_ACCEPTED, "gemeente-breda", "1709", RANDOM, { tried: 6, empty: 6 }))
+    assert.isUndefined(cellVerdict(EMPTY_ACCEPTED, "rmn", "0353", ADDITION, { tried: 2, empty: 2 }), "unproven: reported only")
+    // The live block can't run offline: pin its wiring, so a gate on the sample size cannot come back unseen.
+    const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+    const body = /const withinEmpty = \(target: Target, stratum: string, tally: Tally\) => \{\n([\s\S]*?)\n\}/.exec(source)?.[1] ?? ""
+    assert.deepStrictEqual(body.split("\n").map((line) => line.trim()), [
+      "const verdict = cellVerdict(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, { tried: tally.tried, empty: tally.emptyOnBoth + tally.emptyUnreadable })",
+      "assert.isUndefined(verdict, verdict)"
+    ])
+    assert.include(source, "        withinEmpty(target, RANDOM, tally)\n", "the random homes' test calls it unconditionally")
+    assert.include(source, "          withinEmpty(target, stratum.name, tally)\n", "each stratum's test calls it unconditionally")
+  })
+
+  it("keeps a healthy night under 7.4 in 10,000 with every cell asserted, at every share plus its margin", () => {
+    const atUpper = falseRed(
+      Object.fromEntries(Object.entries(EMPTY_ACCEPTED).map(([c, ms]) => [c, Object.fromEntries(Object.entries(ms).map(([m, st]) => [m, Object.fromEntries(Object.entries(st).map(([k, r]) => [k, r === UNPROVEN || r === undefined ? r : { empty: Math.min(r.of, r.empty + (MARGIN_PER_30 / 30) * r.of), of: r.of }]))]))])),
+      (c, m, s, n) => emptyAllowed(EMPTY_ACCEPTED, c, m, s, n),
+      (c, s, rows) => nightAllowed(EMPTY_ACCEPTED, c, s, rows)
+    )
+    assert.isBelow(atUpper.independent, 7.5e-4)
+    assert.isBelow(atUpper.sum, NIGHT_FALSE_RED)
+  })
+
+  it("does not see one municipality with every home empty at the nightly sample, at any collector, others at none", () => {
+    for (const [collector, municipalities] of Object.entries(EMPTY_ACCEPTED)) {
+      const codes = Object.keys(municipalities).filter((m) => isRecorded(EMPTY_ACCEPTED, collector, m, RANDOM))
+      const rows = codes.map((municipality) => ({ municipality, tried: NIGHTLY.random }))
+      if (rows.length === 0) continue
+      // The documented blind spot: one municipality's 6 random homes, all empty, with every other at none.
+      assert.isAtLeast(nightAllowed(EMPTY_ACCEPTED, collector, RANDOM, rows), NIGHTLY.random, collector)
+    }
   })
 
   it("fails the night's sum when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty, at the nightly sample", () => {
