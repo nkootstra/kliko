@@ -619,7 +619,7 @@ For every sampled home, the test requires all of the following:
 - the chemical-waste days exactly;
 - no other day.
 
-Days are compared within the days Kliko was asked for. A home with no days in the year fails while any weekday still has a printed day left. From 1 January 2028 the live test fails as "due" before asking anything, until the next printed calendar is transcribed.
+Days are compared within the days Kliko was asked for. A home with no days left in the year gets its weekday from its days in the next year (Monday to Friday, fixed-day streams aside). It passes only when that is exactly one weekday with no printed day left. Otherwise it fails. From 1 January 2028 the live test fails as "due" before asking anything, until the next printed calendar is transcribed.
 
 **Its limit:** the printed calendar names no address. The home's weekday comes from Kliko's own days, so the oracle cannot check that the weekday is the right one.
 

@@ -196,15 +196,20 @@ export const judge = (
   if (window.from > `${pattern.year}-12-31`) return `the printed calendar for ${pattern.year} has ended: transcribe the next one`
   const within = (d: string) => d.startsWith(`${pattern.year}-`) && d.slice(0, 10) >= window.from && d.slice(0, 10) <= window.to
   const inYear = Arr.filter(shown, within)
+  const fixedStreams = Arr.map(pattern.fixed, (f) => `|${pattern.labels[f.stream]}`)
   if (inYear.length === 0) {
-    // Nothing to compare only when no weekday has a printed day left in the window; while any has, a home with none
-    // differs (its weekday is unknown, so it is never assumed to be one whose days have passed).
-    const left = Arr.some([1, 2, 3, 4, 5], (day) => Arr.some(expectedDays(pattern, day), within))
-    return left ? `no days in ${pattern.year}` : "same"
+    // In the year's last days a home may have nothing left: its weekday then comes from its days outside the year,
+    // weekdays only (replacement days are Saturdays) and not a fixed-day stream. Nothing to compare only when that
+    // gives exactly one weekday and it has no printed day left; anything else is a home with no days.
+    const outside = Arr.filter(shown, (d) =>
+      !d.startsWith(`${pattern.year}-`) && weekday(d.slice(0, 10)) <= 5 && !Arr.some(fixedStreams, (s) => d.endsWith(s)))
+    const days = Arr.dedupe(Arr.map(outside, (d) => weekday(d.slice(0, 10))))
+    const [only] = days
+    const over = days.length === 1 && only !== undefined && !Arr.some(expectedDays(pattern, only), within)
+    return over ? "same" : `no days in ${pattern.year}`
   }
   const replacements = Arr.map(pattern.holidays, (h) => h.replacement)
   // The weekday comes from the weekly streams' days: not a moved day, not a fixed-day stream.
-  const fixedStreams = Arr.map(pattern.fixed, (f) => `|${pattern.labels[f.stream]}`)
   const weekly = Arr.filter(inYear, (d) => !replacements.includes(d.slice(0, 10)) && !Arr.some(fixedStreams, (s) => d.endsWith(s)))
   const weekdays = Arr.dedupe(Arr.map(weekly, (d) => weekday(d.slice(0, 10))))
   if (weekdays.length !== 1) return `no single weekday (${weekdays.length} weekdays)`

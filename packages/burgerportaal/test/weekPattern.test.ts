@@ -92,8 +92,14 @@ describe("week pattern", () => {
     assert.include(friday, "2027-12-31|GREY")
     assert.strictEqual(judge(NIJKERK_2027, [], { from: "2027-12-29", to: "2029-02-01" }), "no days in 2027")
     assert.strictEqual(judge(NIJKERK_2027, [], { from: "2027-12-20", to: "2029-01-24" }), "no days in 2027")
-    // A window that holds none of the year's printed days has nothing to compare.
-    assert.strictEqual(judge(NIJKERK_2027, [], { from: "2026-06-01", to: "2026-12-31" }), "same")
+    // From 28 December a home's weekday comes from its next year's days: a Monday home (27 December passed) has
+    // nothing left to compare; a Friday home (31 December ahead) with no days differs.
+    const lastWeek = { from: "2027-12-28", to: "2029-01-31" }
+    assert.strictEqual(judge(NIJKERK_2027, ["2028-01-03|GREEN", "2028-01-10|GREY", "2028-01-17|MOBILE_DROP_OFF"], lastWeek), "same")
+    assert.strictEqual(judge(NIJKERK_2027, ["2028-01-07|GREEN", "2028-01-14|GREY"], lastWeek), "no days in 2027")
+    // A home whose next year's days fall on two weekdays is never assumed to be the one whose days have passed.
+    assert.strictEqual(judge(NIJKERK_2027, ["2028-01-03|GREEN", "2028-01-14|GREY"], lastWeek), "no days in 2027")
+    assert.strictEqual(judge(NIJKERK_2027, [], lastWeek), "no days in 2027")
   })
 
   it("is due, a calendar to transcribe, from the day after the printed calendar's year", () => {
