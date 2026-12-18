@@ -116,6 +116,12 @@ describe("stream names and notes", () => {
     assert.strictEqual(type("Grofvuil aanmelden"), "Unknown")
   })
 
+  it("a GFT bin emptied only on request is never the GFT round: no home is told to put it out", () => {
+    assert.strictEqual(type("Biobak op afroep"), "Unknown")
+    assert.strictEqual(type("Biobak op afroep", "Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg."), "Unknown")
+    assert.strictEqual(type("Biobak"), "Green")
+  })
+
   it("chemical waste is a drop-off only when the note names the truck", () => {
     assert.strictEqual(type("Chemisch afval", AUTO), "MobileDropOff")
     assert.strictEqual(type("Klein chemisch afval", "Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."), "MobileDropOff")
