@@ -1886,11 +1886,9 @@
    "collector": "Saver",
    "platform": "Opzet (saver.nl)",
    "calendar": "https://www.zundert.nl/afval-en-milieustraat",
-   "publication": "partly (12 Dec)",
-   "blocker": "2027 for some addresses only",
-   "nextAction": "recheck (wave 6 stream 5)",
+   "publication": "2027 for every sampled home (18 Dec)",
    "evidence": "verified",
-   "checked": "2026-12-14",
+   "checked": "2026-12-18",
    "source": "https://www.zundert.nl/afval-en-milieustraat",
    "klikoPlatform": "Opzet"
   },
