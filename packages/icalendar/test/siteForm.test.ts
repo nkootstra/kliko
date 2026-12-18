@@ -11,7 +11,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Page, Registry } from "../src/index.ts"
-import { FORMS, formKnows, NOT_FOUND_TEXT } from "./siteForm.ts"
+import { controlProblems, formAnswer, FORMS, formKnows, NOT_FOUND_TEXT, samePage } from "./siteForm.ts"
 
 interface Asked {
   readonly method: string
@@ -96,5 +96,38 @@ describe("the not-found confirmation asks the site's own form, never the SDK's p
     Effect.gen(function*() {
       const { asked } = yield* ask("borsele", { postCode: "0040ZZ", houseNumber: 7 }, [{ status: 200, text: NOT_FOUND_TEXT }])
       assert.strictEqual(new URLSearchParams(asked[0]?.body ?? "").get("house_number"), "7")
+    }))
+})
+
+describe("the run's control: the form must know one home Kliko found", () => {
+  it("passes when it does, or when no home was found to ask; fails when it does not, or the form fails", () => {
+    assert.deepStrictEqual(controlProblems("known"), [])
+    assert.deepStrictEqual(controlProblems("none found"), [])
+    assert.deepStrictEqual(controlProblems("unknown"), ["the site's own form does not know a home Kliko found (unknown)"])
+    assert.strictEqual(controlProblems("error: form HTTP 503").length, 1)
+  })
+})
+
+describe("a unit Kliko found: the form must send the resident to the page the oracle reads", () => {
+  const page = (path: string) => ({ unknown: false, page: new URL(path, "https://afvalkalender.goes.nl") }) as const
+
+  it("is the same page only for exactly the oracle's path", () => {
+    assert.isTrue(samePage(page("/0040ZZ-12A-3.html"), "/0040ZZ-12A-3.html"))
+    // Another unit, or the bare number's page, is not the same page.
+    assert.isFalse(samePage(page("/0040ZZ-12A.html"), "/0040ZZ-12A-3.html"))
+    assert.isFalse(samePage(page("/0040ZZ-12A-4.html"), "/0040ZZ-12A-3.html"))
+    assert.isFalse(samePage({ unknown: true }, "/0040ZZ-12A-3.html"))
+  })
+
+  it.effect("reads the form's redirect without following it", () =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make(0)
+      const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
+        Effect.as(Ref.update(asked, (n) => n + 1), HttpClientResponse.fromWeb(request, new Response("", { status: 302, headers: { location: "/0040ZZ-12A-3.html" } }))))
+      const goes = FORMS["goes"]
+      if (goes === undefined) return assert.fail("no Goes form")
+      const answer = yield* formAnswer(goes, unit).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      assert.isTrue(samePage(answer, "/0040ZZ-12A-3.html"))
+      assert.strictEqual(yield* Ref.get(asked), 1)
     }))
 })
