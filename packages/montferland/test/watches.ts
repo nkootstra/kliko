@@ -31,19 +31,25 @@ export interface Sampled {
   readonly failed: ReadonlyArray<string>
 }
 
+/** The fewest full homes the 30-home recheck needs before it may say "due": two in three. */
+export const RECHECK_MIN_FULL = 20
+
 /**
- * The sample as a publication watch's counts: every short home is "not yet";
- * the full homes count as published only when no home is short (a sample
- * with any short home is not yet, however many are full).
+ * The sample as a publication watch's counts: every short home is "not yet".
+ * The full homes count as published only when no home is short, no lookup
+ * failed, and there are at least `minFull` of them; otherwise they are not
+ * judged, so the verdict is "not yet" (a short home) or "could not judge"
+ * (failures, too few full homes), never "due".
  */
-export const reach = (tally: Sampled): PublicationWatch.Counts => {
+export const reach = (tally: Sampled, minFull = 1): PublicationWatch.Counts => {
   const short = Arr.filter(tally.paper, (p) => p === "short").length
   const full = Arr.filter(tally.paper, (p) => p === "full").length
+  const published = short === 0 && tally.failed.length === 0 && full >= minFull
   return {
     asked: tally.paper.length + tally.failed.length,
-    published: short === 0 ? full : 0,
+    published: published ? full : 0,
     notYet: short,
-    unjudged: Arr.filter(tally.paper, (p) => p === "none").length + (short === 0 ? 0 : full),
+    unjudged: Arr.filter(tally.paper, (p) => p === "none").length + (published ? 0 : full),
     failed: tally.failed
   }
 }
