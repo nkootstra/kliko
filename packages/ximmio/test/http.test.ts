@@ -462,18 +462,19 @@ describe("the WasteCollector adapter", () => {
     }).pipe(Effect.provide(Ximmio.layerTest())))
 
   it.effect.each([
-    [{ text: "busy", status: 503 }, true, "fetchAddress: HTTP 503"],
-    [{ transportError: true }, true, "fetchAddress: network"],
-    [{ json: error405, status: 405 }, false, "fetchAddress: HTTP 405"],
-    [{ json: error164 }, false, "fetchAddress: rejected (code 164, the company code is unknown)"],
-    [{ text: "<html>maintenance</html>" }, false, "fetchAddress: unreadable response"]
-  ] as const)("reports %o as CollectorUnavailable (transient: %s)", ([reply, transient, detail]) =>
+    [{ text: "busy", status: 503 }, true, "fetchAddress: HTTP 503", "upstreamError"],
+    [{ transportError: true }, true, "fetchAddress: network", "network"],
+    [{ json: error405, status: 405 }, false, "fetchAddress: HTTP 405", "refused"],
+    [{ json: error164 }, false, "fetchAddress: rejected (code 164, the company code is unknown)", "refused"],
+    [{ text: "<html>maintenance</html>" }, false, "fetchAddress: unreadable response", "unreadable"]
+  ] as const)("reports %o as CollectorUnavailable (transient: %s)", ([reply, transient, detail, reason]) =>
     Effect.gen(function*() {
       const error = yield* viaCollector([reply])
       assert.strictEqual(error._tag, "CollectorUnavailable")
       if (error._tag === "CollectorUnavailable") {
         assert.strictEqual(error.collector, "Twente Milieu")
         assert.strictEqual(error.transient, transient)
+        assert.strictEqual(error.reason, reason)
         assert.isTrue(error.detail.startsWith(detail), error.detail)
         assert.notInclude(error.detail, "0000ZZ", "never echoes the address")
         assert.notInclude(error.detail, "maintenance", "never echoes the payload")

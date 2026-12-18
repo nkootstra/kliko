@@ -150,6 +150,7 @@ describe("schedules", () => {
       const exit = yield* Effect.exit(c.schedules({ addressId: home.id, ...range("2026-12-01", "2027-12-31") }))
       assert.isTrue(Exit.isFailure(exit))
       assert.include(JSON.stringify(exit), "calendar: no collection data")
+      assert.include(JSON.stringify(exit), "\"reason\":\"noDays\"")
       // Not even for one quiet day: only a whole year tells the two apart.
       const day = yield* Effect.exit(c.schedules({ addressId: home.id, ...range("2026-12-15", "2026-12-15") }))
       assert.include(JSON.stringify(day), "calendar: no collection data")

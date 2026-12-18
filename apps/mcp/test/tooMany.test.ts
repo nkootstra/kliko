@@ -29,7 +29,7 @@ const deafvalappWith = (register: AddressRegister.Interface) =>
 const listing: AddressRegister.Interface = { name: "PDOK", addresses: () => Effect.succeed(Testing.testAddresses) }
 const tooMany: AddressRegister.Interface = {
   name: "PDOK",
-  addresses: () => Effect.fail(new LocatorUnavailable({ locator: "PDOK", transient: false, detail: Pdok.TOO_MANY }))
+  addresses: () => Effect.fail(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "tooManyAddresses", detail: Pdok.TOO_MANY }))
 }
 
 const blink = { postcode: "0012ZZ", house_number: 1 }
