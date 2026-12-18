@@ -699,10 +699,47 @@ describe("ResponseCache within one request", () => {
           const waited = yield* Effect.forkChild(Effect.timeoutOption(Fiber.await(second), "10 minutes"))
           // Past InFlight's own deadline (30 s), so a question waiting on a shared fetch has had its answer or error.
           yield* Effect.replicateEffect(TestClock.adjust("1 minute"), 10)
-          return Option.isNone(yield* Fiber.join(waited)) ? Option.some(turns) : Option.none()
+          if (Option.isSome(yield* Fiber.join(waited))) return Option.none()
+          // The store and WebCrypto take real time, which the test clock does not move: give a question still
+          // reading two real seconds before calling it stuck. One stuck on an interrupted sibling never finishes.
+          const late = yield* TestClock.withLive(Effect.timeoutOption(Fiber.await(second), "2 seconds"))
+          return Option.isNone(late) ? Option.some(turns) : Option.none()
         })).pipe(Effect.provide(calendar)))
       assert.deepStrictEqual(Arr.getSomes(stuckAt), [])
-    }).pipe(Effect.scoped), 60_000)
+    }).pipe(Effect.scoped), 120_000)
+
+  it.effect("a question waiting on a sibling's read can itself be interrupted", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const latch = yield* Deferred.make<void>()
+      const blocked: Collector.WasteCollector = {
+        ...fake,
+        schedules: (query) => Effect.andThen(Deferred.await(latch), fake.schedules(query))
+      }
+      const calendar = yield* Layer.build(
+        Calendar.layerOf(blocked).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Testing.layerLocator()),
+          Layer.provide(KVS.layerMemory)
+        )
+      )
+      const { home } = yield* Effect.provide(ask, calendar)
+      const interrupted = yield* ResponseCache.perRequest(Effect.gen(function*() {
+        const cal = yield* Calendar.Calendar
+        // The first question reads the window and waits on the collector; the second waits on the first's read.
+        const first = yield* Effect.forkChild(cal.upcoming(home, { days: 14 }))
+        yield* TestClock.withLive(Effect.sleep("50 millis"))
+        const second = yield* Effect.forkChild(cal.upcoming(home, { days: 14 }))
+        yield* TestClock.withLive(Effect.sleep("50 millis"))
+        const stop = yield* Effect.forkChild(Fiber.interrupt(second))
+        const done = yield* TestClock.withLive(Effect.timeoutOption(Fiber.await(stop), "2 seconds"))
+        yield* Deferred.succeed(latch, undefined)
+        yield* Fiber.interrupt(first)
+        return Option.isSome(done)
+      })).pipe(Effect.provide(calendar))
+      assert.isTrue(interrupted, "the waiting question ended when interrupted, before the sibling's read settled")
+    }).pipe(Effect.scoped))
 
   /**
    * One cached Calendar, built once like the Worker's, over an in-memory store that counts its reads and
