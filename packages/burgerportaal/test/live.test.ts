@@ -48,7 +48,8 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { emptyAllowed, endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
+import { ASSERT_CELL_FROM, EMPTY_ACCEPTED, emptyAllowed, isRecorded, isUnproven, nightAllowed, RANDOM } from "./emptyShare.ts"
+import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -246,7 +247,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     if (listed._tag === "Failure") {
       const error = listed.failure
       // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
-      // bounded at the share the owner accepted (`emptyAllowed`), none where no share was accepted.
+      // bounded with the other empty homes at the share the owner accepted (`emptyShare.ts`).
       if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyUnreadable" satisfies Outcome
       return yield* Effect.fail(error)
     }
@@ -293,6 +294,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),
       emptyUnreadable: count(outcomes, "emptyUnreadable"),
+      /** The homes with no days at all, for the nightly summary's "No schedule" column (the bound in `emptyShare.ts`). */
+      noSchedule: count(outcomes, "emptyOnBoth") + count(outcomes, "emptyUnreadable"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -337,7 +340,20 @@ type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** Every sample's counts tonight, before it is judged, so a collector's `apiOnly` is summed over all its tests. */
 const night: Array<Run> = []
-const counted = (collector: string, tally: Tally) => night.push({ collector, tried: tally.tried, apiOnly: tally.apiOnly })
+/** Every sample's homes with no days tonight, per collector, municipality and stratum, summed below (`nightAllowed`). */
+const nightEmpty: Array<{ readonly collector: string; readonly stratum: string; readonly municipality: string; readonly tried: number; readonly empty: number }> = []
+const counted = (target: Target, stratum: string, tally: Tally) => {
+  night.push({ collector: target.collector, tried: tally.tried, apiOnly: tally.apiOnly })
+  // A stratum the owner accepted unproven is reported only: never in its collector's sum.
+  if (isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)) return
+  nightEmpty.push({
+    collector: target.collector,
+    stratum,
+    municipality: target.municipality.code,
+    tried: tally.tried,
+    empty: tally.emptyOnBoth + tally.emptyUnreadable
+  })
+}
 
 /** What every stratum must show: nothing failed, the portal's days exactly, nothing the portal finds and Kliko misses. */
 const faithful = (tally: Tally) => {
@@ -352,10 +368,30 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
 }
 
-/** Homes with no days against a printed calendar: at most the share the owner accepted for this stratum, else none. */
+/**
+ * A cell's own bound, for its counts line: reported at every sample size, asserted from 30 homes (`withinEmpty`);
+ * "unproven" where the owner accepted the stratum unproven.
+ */
+const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number | "unproven" =>
+  isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)
+    ? "unproven"
+    : emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
+
+/**
+ * Homes with no days at all (on both sides, or against a printed calendar), in one municipality and stratum: within a
+ * binomial bound at the share the owner accepted in its admission, with its margin (`emptyShare.ts`); none where no
+ * share is recorded, at any size. A recorded share is asserted from 30 homes (an admission run or a recheck); a
+ * smaller sample is reported only, in its counts line, and the collector's sum over the night is judged below. A
+ * stratum the owner accepted unproven is reported only, at any size.
+ */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
-  const allowed = emptyAllowed(WEEK_PATTERNS[target.collector], stratum, tally.tried)
-  assert.isAtMost(tally.emptyUnreadable, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum})`)
+  const { collector, municipality } = target
+  if (isUnproven(EMPTY_ACCEPTED, collector, municipality.code, stratum)) return
+  const recorded = isRecorded(EMPTY_ACCEPTED, collector, municipality.code, stratum)
+  if (recorded && tally.tried < ASSERT_CELL_FROM) return
+  const allowed = emptyAllowed(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried)
+  const empty = tally.emptyOnBoth + tally.emptyUnreadable
+  assert.isAtMost(empty, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`)
 }
 
 /** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */
@@ -456,10 +492,10 @@ describe.runIf(LIVE)("live", () => {
         // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
         const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
           report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
-        report({ code: municipality.code, ...tally })
-        counted(target.collector, tally)
+        report({ code: municipality.code, ...tally, noScheduleAllowed: emptyAllowedHere(target, RANDOM, tally) })
+        counted(target, RANDOM, tally)
         faithful(tally)
-        withinEmpty(target, "random homes", tally)
+        withinEmpty(target, RANDOM, tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
 
@@ -486,8 +522,8 @@ describe.runIf(LIVE)("live", () => {
             report({ code: municipality.code, stratum: stratum.name, skipped: "too few addresses with a postcode", available: holds })
             return yield* Effect.sync(() => ctx.skip(`too few addresses with a postcode (${holds})`))
           }
-          report({ code: municipality.code, stratum: stratum.name, ...tally })
-          counted(target.collector, tally)
+          report({ code: municipality.code, stratum: stratum.name, ...tally, noScheduleAllowed: emptyAllowedHere(target, stratum.name, tally) })
+          counted(target, stratum.name, tally)
           faithful(tally)
           withinEmpty(target, stratum.name, tally)
         }),
@@ -541,6 +577,20 @@ describe.runIf(LIVE)("live", () => {
       const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
       assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
     })
+
+    // Homes with no days, per collector and stratum over the night: summed over its municipalities' samples above
+    // (they run first, in order), against the sum of their binomials (`emptyShare.ts`). This sees a collector-wide outage.
+    it.each(Arr.flatMap(Arr.dedupe(Arr.map(served, (s) => s.collector)), (collector) =>
+      Arr.map([RANDOM, ...Arr.map(STRATA, (s) => s.name)], (stratum) => ({ collector, stratum }))))(
+      "$collector: $stratum tonight, homes with no days within the bound",
+      ({ collector, stratum }) => {
+        const rows = nightEmpty.filter((r) => r.collector === collector && r.stratum === stratum)
+        const allowed = nightAllowed(EMPTY_ACCEPTED, collector, stratum, rows)
+        const empty = rows.reduce((sum, r) => sum + r.empty, 0)
+        const tried = rows.reduce((sum, r) => sum + r.tried, 0)
+        assert.isAtMost(empty, allowed, `at most ${allowed} of ${tried} homes tonight have no days (${stratum}): ${empty}`)
+      }
+    )
 
     it.effect.each(neighbours)("$collector: $name is not its own", ({ collector: id, code }) =>
       Effect.gen(function*() {
