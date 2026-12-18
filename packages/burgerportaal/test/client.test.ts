@@ -285,6 +285,8 @@ describe("collectors", () => {
         // The raw collector, asked anyway, fails as switched off, without a request.
         const result = yield* failure(toCollector(entry, api).findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
         assert.include(result, "switched off: no API key")
+        assert.include(result, `"transient":false`)
+        assert.include(result, `"reason":"switchedOff"`)
         // And `collectorsOf` withdraws every one, a serving one included.
         const served = yield* collectorsOf([entry])
         assert.deepStrictEqual(Arr.map(served, (c) => c.coverage.served), [[]])

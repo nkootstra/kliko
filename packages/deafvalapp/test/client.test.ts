@@ -123,7 +123,7 @@ describe("findAddresses", () => {
   it.effect("a register outage is unavailable, never 'not found'", () =>
     Effect.gen(function*() {
       const register = yield* CoreTesting.makeRegister()
-      yield* register.setDown(true)
+      yield* register.setDown(true, "rateLimited")
       const layer = DeAfvalApp.layerWith({}).pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient, Testing.fakeHttpClient())),
         Layer.provide(Layer.succeed(AddressRegister.AddressRegister, register))
@@ -133,7 +133,7 @@ describe("findAddresses", () => {
       )
       assert.strictEqual(error._tag, "CollectorUnavailable")
       assert.isTrue(error._tag === "CollectorUnavailable" && error.transient)
-      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "network", "the register's reason passes through")
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "rateLimited", "the register's reason passes through")
     }))
 })
 

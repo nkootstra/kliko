@@ -3,6 +3,7 @@
  * errors internally and maps them onto these at its boundary, so consumers
  * (the MCP server, the cache) handle one closed set whatever the provider.
  */
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { PendingStart } from "./Municipality.ts"
 
@@ -115,6 +116,16 @@ export const FailureReason = Schema.Literals([
   "waitedTooLong"
 ])
 export type FailureReason = typeof FailureReason.Type
+
+/**
+ * Whether a failure of this kind is transient, as {@link FailureReason} documents it: always (an outage, a rate limit,
+ * a shared lookup that ran late) or never; none for `noDays`, which the SDK decides (BurgerPortaal's empty calendar is
+ * lasting, Reinis's missing data is not). Every `CollectorUnavailable` and `LocatorUnavailable` agrees with it.
+ */
+export const transientOf = (reason: FailureReason): Option.Option<boolean> =>
+  reason === "noDays"
+    ? Option.none()
+    : Option.some(reason === "timeout" || reason === "network" || reason === "rateLimited" || reason === "upstreamError" || reason === "waitedTooLong")
 
 /**
  * A collector could not answer. `transient` says whether asking again later
