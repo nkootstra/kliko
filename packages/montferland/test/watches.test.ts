@@ -8,10 +8,17 @@ import { PublicationWatch } from "@kliko/pdok/testing"
 import * as Watches from "./watches.ts"
 
 describe("Montferland watch", () => {
-  it("judges a home by how far its paper runs next year", () => {
-    assert.strictEqual(Watches.judge(2027, ["2026-12-19", "2027-01-23", "2027-02-27"]), "short")
-    assert.strictEqual(Watches.judge(2027, ["2027-01-23", "2027-03-27"]), "full")
-    assert.strictEqual(Watches.judge(2027, ["2026-12-19"]), "none")
+  it("judges a home by how far its paper runs in 2027", () => {
+    assert.strictEqual(Watches.judge(["2026-12-19", "2027-01-23", "2027-02-27"]), "short")
+    assert.strictEqual(Watches.judge(["2027-01-23", "2027-03-27"]), "full")
+    assert.strictEqual(Watches.judge(["2026-12-19"]), "none")
+  })
+
+  it("judges 2027's paper whatever the date: after the year turns too, never 'next year'", () => {
+    assert.strictEqual(Watches.PAPER_YEAR, 2027)
+    // A home whose 2028 paper is listed is not judged by it: only 2027 decides.
+    assert.strictEqual(Watches.judge(["2028-01-20", "2028-06-15"]), "none")
+    assert.strictEqual(Watches.judge(["2027-01-23", "2027-02-27", "2028-06-15"]), "short")
   })
 
   it("is not yet while one home is short, due once none is, and could not judge on nothing", () => {

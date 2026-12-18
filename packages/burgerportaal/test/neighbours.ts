@@ -22,12 +22,15 @@ export const NOT_SERVED = "the address is in a municipality this collector does 
 
 /**
  * One neighbour lookup's verdict, from the error alone (a success is "found", never printed):
- * "refused" when the address is not found or not served here, otherwise the error's tag.
+ * "refused" when the address is not found or not served here, otherwise the error's tag, with a
+ * `CollectorUnavailable`'s detail (fixed words from `Upstream`: the operation and "timeout", "network",
+ * "HTTP <status>" or "unreadable response", never a body or an address).
  */
 export const neighbourVerdict = (error: unknown): string => {
   if (typeof error !== "object" || error === null || !("_tag" in error)) return "error"
   const tag = String(error._tag)
   if (tag === "AddressNotFound") return "refused"
-  if (tag === "CollectorUnavailable" && "detail" in error && String(error.detail).includes(NOT_SERVED)) return "refused"
-  return tag
+  const detail = "detail" in error ? String(error.detail) : undefined
+  if (tag === "CollectorUnavailable" && detail?.includes(NOT_SERVED)) return "refused"
+  return tag === "CollectorUnavailable" && detail !== undefined ? `${tag} (${detail})` : tag
 }

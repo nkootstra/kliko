@@ -470,6 +470,94 @@ describe("LiveSample: seeded draws", () => {
     }))
 })
 
+describe("LiveSample.namespaced: two tests on one area, scheduled side by side", () => {
+  /**
+   * Two consumers of one area, each taking three draws, one draw at a time with `pause` between them: the order they
+   * reach the shared draws in follows the pauses (TestClock), as two tests in concurrently scheduled blocks would.
+   */
+  const run = (seed: number, keyed: (source: LiveSample.Draws, who: string) => LiveSample.Draws, pauses: readonly [number, number]) =>
+    Effect.gen(function*() {
+      const shared = yield* LiveSample.makeDraws(seed)
+      const consumer = (who: string, pause: number) =>
+        Effect.forEach(Arr.range(1, 3), () =>
+          Effect.andThen(Effect.sleep(Duration.millis(pause)), keyed(shared, who).nextInt(LiveSample.areaKey({ code: "9999" }), 0, 1_000_000)))
+      const fibers = yield* Effect.all([Effect.forkChild(consumer("one", pauses[0])), Effect.forkChild(consumer("two", pauses[1]))])
+      yield* TestClock.adjust(Duration.seconds(10))
+      return yield* Effect.all(fibers.map(Fiber.join))
+    })
+
+  it.effect("each namespaced consumer draws the same sequence whichever reaches the draws first", () =>
+    Effect.gen(function*() {
+      const own = (source: LiveSample.Draws, who: string) => LiveSample.namespaced(source, who)
+      const oneFirst = yield* run(11, own, [1, 5])
+      const twoFirst = yield* run(11, own, [5, 1])
+      const interleaved = yield* run(11, own, [2, 3])
+      assert.deepStrictEqual(twoFirst, oneFirst)
+      assert.deepStrictEqual(interleaved, oneFirst)
+      assert.notDeepEqual(oneFirst[0], oneFirst[1], "the two consumers draw different homes")
+    }))
+
+  it.effect("on one plain key the order decides who draws what (why Middelburg's two tests get their own keys)", () =>
+    Effect.gen(function*() {
+      const plain = (source: LiveSample.Draws) => source
+      assert.notDeepEqual(yield* run(11, plain, [5, 1]), yield* run(11, plain, [1, 5]))
+    }))
+
+  it.effect("a namespace leaves the plain key's sequence alone", () =>
+    Effect.gen(function*() {
+      const draws = yield* LiveSample.makeDraws(5)
+      const key = LiveSample.areaKey({ code: "9999" })
+      yield* LiveSample.namespaced(draws, "other").nextInt(key, 0, 1_000_000)
+      assert.strictEqual(yield* draws.drawn(key), 0)
+      assert.strictEqual(yield* LiveSample.namespaced(draws, "other").drawn(key), 1)
+      const fresh = yield* LiveSample.makeDraws(5)
+      assert.strictEqual(yield* draws.nextInt(key, 0, 1_000_000), yield* fresh.nextInt(key, 0, 1_000_000))
+    }))
+})
+
+describe("LiveSample.randomAddresses: the draws line", () => {
+  const linesOf = (effect: Effect.Effect<unknown, unknown, HttpClient.HttpClient>, client: HttpClient.HttpClient) =>
+    Effect.gen(function*() {
+      const dir = mkdtempSync(join(tmpdir(), "kliko-live-"))
+      const file = join(dir, "report.jsonl")
+      const before = process.env["KLIKO_LIVE_REPORT"]
+      process.env["KLIKO_LIVE_REPORT"] = file
+      yield* Effect.exit(effect.pipe(Effect.provideService(HttpClient.HttpClient, client))).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          if (before === undefined) delete process.env["KLIKO_LIVE_REPORT"]
+          else process.env["KLIKO_LIVE_REPORT"] = before
+        }))
+      )
+      const text = readFileSync(file, "utf8")
+      rmSync(dir, { recursive: true })
+      return text.trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>)
+    })
+
+  it.effect("reports PDOK's count and the key's draws so far, cumulative over calls, and no address", () =>
+    Effect.gen(function*() {
+      const { client } = yield* pdok(25, () => plain)
+      const draws = yield* LiveSample.makeDraws(1)
+      const area: LiveSample.Area = { code: "9999", filter: `woonplaatsnaam:"Testdorp"` }
+      const lines = yield* linesOf(
+        Effect.andThen(LiveSample.randomAddresses(area, 3, draws), LiveSample.randomAddresses(area, 2, LiveSample.namespaced(draws, "dep"))),
+        client
+      )
+      assert.deepStrictEqual(lines, [
+        { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 25, drawn: 3 },
+        { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, namespace: "dep", holds: 25, drawn: 2 }
+      ])
+      assert.notInclude(JSON.stringify(lines), "0000ZZ")
+    }))
+
+  it.effect("counts empty draws too, and reports a short sample before it fails", () =>
+    Effect.gen(function*() {
+      const { client } = yield* pdok(25, () => undefined)
+      const draws = yield* LiveSample.makeDraws(1)
+      const lines = yield* linesOf(LiveSample.randomAddresses({ code: "9999" }, 2, draws), client)
+      assert.deepStrictEqual(lines, [{ draws: "9999", holds: 25, drawn: 4 }])
+    }))
+})
+
 describe("LiveSample.parseSeed and runSeed", () => {
   it("takes a positive integer up to 4294967295 and nothing else", () => {
     assert.deepStrictEqual(LiveSample.parseSeed("1"), Option.some(1))
