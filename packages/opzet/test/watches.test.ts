@@ -17,7 +17,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
-import { collectorsFor, Opzet, Testing } from "../src/index.ts"
+import { collectorsFor, Deployment, Opzet, Testing } from "../src/index.ts"
 import { firstServed, hvc } from "./helpers.ts"
 import { classify } from "./liveClassify.ts"
 import { windowOf } from "./liveStart.ts"
@@ -156,4 +156,43 @@ describe("the GAD watch's classify across the turn of the year, over the fake", 
       const r = yield* classifiedAt("2027-01-02T11:00:00Z", gadLike([...friday2026, ...next], streams))
       assert.strictEqual(r.outcome, "unknownAhead")
     }))
+})
+
+describe("partly published municipalities", () => {
+  const partly = (t: Partial<Watches.GadTally>) => PublicationWatch.verdict(Watches.partlyCounts(tally(t)))
+
+  it("is not yet while any home waits, however many have next year", () => {
+    assert.strictEqual(partly({ nextYear: 5, thisYearOnly: 1 }), "notYet")
+    assert.strictEqual(partly({ nextYear: 3, noSchedule: 2, thisYearOnly: 1 }), "notYet")
+  })
+
+  it("after the year turns, a home with no pickups left after last year's days still waits", () => {
+    assert.strictEqual(partly({ nextYear: 5, noScheduleLastYear: 1 }), "notYet")
+    assert.strictEqual(partly({ noScheduleLastYear: 6 }), "notYet")
+  })
+
+  it("is due only when every judged home has next year", () => {
+    assert.strictEqual(partly({ nextYear: 4, noSchedule: 2 }), "due")
+    assert.strictEqual(partly({ nextYear: 3, unknownAhead: 1, missedSuffix: 2 }), "due")
+  })
+
+  it("a failed lookup or differing days are never due, even when every other home has next year", () => {
+    assert.strictEqual(partly({ nextYear: 5, failed: ["failed:CollectorUnavailable"] }), "unjudged")
+    assert.strictEqual(partly({ nextYear: 6, differentDays: ["different"] }), "unjudged")
+  })
+
+  it("homes with nothing to judge are never due nor not yet", () => {
+    assert.strictEqual(partly({ noSchedule: 4, missedPlain: 1, elsewhere: 1 }), "unjudged")
+    assert.strictEqual(partly({ tried: 0 }), "unjudged")
+  })
+
+  it("watches only municipalities its deployment still leaves out as partly published, for 2027", () => {
+    Arr.forEach(Watches.PARTLY_PUBLISHED, (w) => {
+      const deployment = Arr.findFirst(Deployment.deployments, (d) => d.id === w.deployment)
+      const excluded = Option.flatMap(deployment, (d) => Arr.findFirst(d.excluded, (e) => e.municipality.code === w.code))
+      assert.isTrue(Option.exists(excluded, (e) => e.reason.includes(`published the ${w.year} `) && e.reason.includes("for only some addresses")), `${w.code} at ${w.deployment}`)
+      assert.isFalse(Arr.some(Deployment.deployments, (d) => Arr.some(d.served, (m) => m.code === w.code)), `${w.code} is served nowhere`)
+    })
+    assert.deepStrictEqual(Arr.map(Watches.PARTLY_PUBLISHED, (w) => w.code), ["0717"])
+  })
 })

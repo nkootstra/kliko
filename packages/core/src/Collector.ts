@@ -13,6 +13,7 @@
  * have been checked against the live provider.
  */
 import * as Arr from "effect/Array"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
@@ -143,6 +144,13 @@ export interface WasteCollector {
    */
   readonly attribution?: string
   /**
+   * How long the `ResponseCache` believes a schedule answer with no pickup at all (no dated and no unresolved
+   * schedule), when that must be shorter than its usual freshness: for a collector whose empty answer can also be
+   * an outage that looks like a success. Such an answer is then never served stale during an outage either.
+   * Absent: an empty answer is cached like any other.
+   */
+  readonly emptyScheduleFresh?: Duration.Duration
+  /**
    * Every address the query can mean: the building and, when the query omits
    * them, its units. Never an empty success: no match is `AddressNotFound`,
    * or `NotListed` for a real address in a municipality of `coverage.unlisted`
@@ -176,7 +184,7 @@ export const pendingOf = (start: Start): PendingStart =>
  * asked anyway (a bug), it refuses rather than answer.
  */
 export const withdraw = (collector: WasteCollector, reason: string): WasteCollector => {
-  const refused = new CollectorUnavailable({ collector: collector.name, transient: false, detail: "switched off in Kliko's configuration" })
+  const refused = new CollectorUnavailable({ collector: collector.name, transient: false, reason: "switchedOff", detail: "switched off in Kliko's configuration" })
   return {
     id: collector.id,
     name: collector.name,
@@ -253,6 +261,7 @@ export const confirmUnlisted = (options: {
           new CollectorUnavailable({
             collector: options.collector,
             transient: down.transient,
+            reason: down.reason,
             detail: `address register: ${down.detail}`
           })),
         Effect.flatMap((listed) => missedOrUnlisted(missed, listed))

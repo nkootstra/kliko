@@ -114,6 +114,67 @@ describe("requests", () => {
     }))
 })
 
+describe("the result page, kept for a moment", () => {
+  /** A lookup, then the calendar for what it found, in one layer (one isolate): the paths sent, past the site's prefix. */
+  const lookupThenCalendar = (replies: ReadonlyArray<Reply>, between: Effect.Effect<void> = Effect.void) =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted(replies)
+      const outcomes = yield* Effect.gen(function*() {
+        const c = yield* collector
+        const [found] = yield* Effect.flatMap(Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: 1 })), c.findAddresses)
+        yield* between
+        const days = yield* Effect.exit(c.schedules({
+          addressId: found.id,
+          from: PlainDate.PlainDate.make("2026-12-14"),
+          to: PlainDate.PlainDate.make("2027-12-31")
+        }))
+        return days._tag
+      }).pipe(Effect.provide(layer))
+      return { outcome: outcomes, paths: (yield* seen).map((s) => s.url.replace(/^.*\/afvalkalender\//, "")) }
+    })
+
+  it.effect("a lookup's page is the calendar's: a cold question asks for it once", () =>
+    Effect.gen(function*() {
+      const { outcome, paths } = yield* lookupThenCalendar([site])
+      assert.strictEqual(outcome, "Success")
+      assert.deepStrictEqual(paths, ["0000ZZ/1", "2026/0000ZZ-1.ics", "2027/0000ZZ-1.ics"])
+    }))
+
+  it.effect("after 30 seconds the calendar asks for the page again", () =>
+    Effect.gen(function*() {
+      const { paths } = yield* lookupThenCalendar([site], TestClock.adjust("31 seconds"))
+      assert.deepStrictEqual(paths, ["0000ZZ/1", "0000ZZ/1", "2026/0000ZZ-1.ics", "2027/0000ZZ-1.ics"])
+    }))
+
+  it.effect("a lookup always asks: a page kept from an earlier lookup is never its answer", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([site])
+      yield* Effect.gen(function*() {
+        const c = yield* collector
+        const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: 1 }))
+        yield* c.findAddresses(query)
+        yield* c.findAddresses(query)
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual((yield* seen).map((s) => s.url.replace(/^.*\/afvalkalender\//, "")), ["0000ZZ/1", "0000ZZ/1"])
+    }))
+
+  it.effect("a failure is never kept: the next calendar asks the site again", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted([{ text: "", status: 503 }, site])
+      const outcomes = yield* Effect.gen(function*() {
+        const ask = schedules("0000ZZ:1::")
+        return [(yield* Effect.exit(ask))._tag, (yield* Effect.exit(ask))._tag]
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(outcomes, ["Failure", "Success"])
+      assert.deepStrictEqual((yield* seen).map((s) => s.url.replace(/^.*\/afvalkalender\//, "")), [
+        "0000ZZ/1",
+        "0000ZZ/1",
+        "2026/0000ZZ-1.ics",
+        "2027/0000ZZ-1.ics"
+      ])
+    }))
+})
+
 describe("the result page", () => {
   it.effect("a 200 that links the address's files is a known address; the site's redirect is an unknown one", () =>
     Effect.gen(function*() {
