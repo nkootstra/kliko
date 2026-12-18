@@ -53,6 +53,23 @@ describe("live summary: publication watches", () => {
   })
 })
 
+describe("live summary: draws per area", () => {
+  it("lists each area's PDOK count and draws, the last line per area standing, and keeps them out of the counts table", () => {
+    const { markdown } = summarise(results("passed"), [
+      { draws: "9999", holds: 120, drawn: 6 },
+      { draws: "9999", holds: 120, drawn: 96 },
+      { draws: "9999", filter: "huisnummertoevoeging:[* TO *]", holds: 40, drawn: 6 },
+      { draws: "9998", namespace: "testdeployment", holds: 300, drawn: 7 }
+    ])
+    const section = markdown.split("<summary>Draws per area")[1] ?? ""
+    assert.include(section, "| 9999 |  |  | 120 | 96 |")
+    assert.notInclude(section, "| 120 | 6 |", "a recheck's later line replaces the first")
+    assert.include(section, "| 9999 | huisnummertoevoeging:[* TO *] |  | 40 | 6 |")
+    assert.include(section, "| 9998 |  | testdeployment | 300 | 7 |")
+    assert.notInclude(markdown, "## Counts per municipality", "no draws line has `tried`")
+  })
+})
+
 describe("live summary: whether the run passed", () => {
   it("a run where no live test ran is not a pass", () => {
     const none = summarise({ testResults: [] }, [])
