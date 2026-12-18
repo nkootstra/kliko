@@ -612,9 +612,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Nissewaard's calendar 
       report({ code: NISSEWAARD.code, stratum: `${year} watch`, ...first })
       // About 1 home in 3 waited on 18 December 2026: four without one is luck often enough that a clean four is
       // judged again at 30 fresh homes, on those alone.
-      const { recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.counts, nissewaardSample)
+      const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.homeCounts, nissewaardSample)
       if (recheck) report({ code: NISSEWAARD.code, stratum: `${year} watch`, recheck: true, ...tally })
-      const counts = Watches.counts(tally)
       const verdict = PublicationWatch.verdict(counts)
       PublicationWatch.report({ watch: `Reinis ${year} for every Nissewaard home`, code: NISSEWAARD.code, counts, verdict })
       assert.strictEqual(
@@ -624,7 +623,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Nissewaard's calendar 
           verdict,
           counts,
           `no sampled Nissewaard home${recheck ? " in a recheck of fresh homes" : ""} still waits for ${year} at Reinis. ` +
-            "Survey it at 30 under the full rule (Nissewaard served locally) before serving it (see .github/live-check.md)"
+            "Survey it at 30 under the full rule (Nissewaard served locally) before serving it (see .github/live-check.md)",
+          recheck ? LiveSample.RECHECK_HOMES : 1
         )
       )
     }).pipe(Effect.provide(nissewaardStack)), timeoutFor(NISSEWAARD_HOMES) + LiveSample.recheckLimit(10_000))

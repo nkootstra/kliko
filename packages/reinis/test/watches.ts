@@ -62,14 +62,16 @@ export const tally = (homes: ReadonlyArray<Home>): Tally => {
 }
 
 /**
- * The watch's counts: due only when every judged home is published (`PublicationWatch.everyHome`). A home with no
- * rounds, no data, not found, or answered only on a second try judges nothing; a failed lookup keeps it from "due".
+ * Each home's judgement, before `everyHome` (what `PublicationWatch.recheckIfDue` counts toward its 30). A home with
+ * no rounds, no data, not found, or answered only on a second try judges nothing.
  */
-export const counts = (t: Tally): PublicationWatch.Counts =>
-  PublicationWatch.everyHome({
-    asked: t.tried,
-    published: t.nextYear,
-    notYet: t.thisYearOnly,
-    unjudged: t.noRounds + t.noData + t.notFound + t.flaky.length,
-    failed: t.failed
-  })
+export const homeCounts = (t: Tally): PublicationWatch.Counts => ({
+  asked: t.tried,
+  published: t.nextYear,
+  notYet: t.thisYearOnly,
+  unjudged: t.noRounds + t.noData + t.notFound + t.flaky.length,
+  failed: t.failed
+})
+
+/** The watch's counts: due only when every judged home is published and nothing failed (`PublicationWatch.everyHome`). */
+export const counts = (t: Tally): PublicationWatch.Counts => PublicationWatch.everyHome(homeCounts(t))
