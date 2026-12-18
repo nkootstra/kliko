@@ -133,7 +133,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |
 | 0307 | Amersfoort | 164,064 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0308 | Baarn | 25,524 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
-| 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
+| 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), announced from 2027-01-01 | until then PreZero; not routed until verified |  |  |  |  |  |  |  |  |  |
 | 0312 | Bunnik | 16,355 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0313 | Bunschoten | 23,048 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0317 | Eemnes | 10,133 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
