@@ -234,7 +234,7 @@ describe("CallEvents", () => {
       const fake = yield* Testing.makeFake()
       const refusing: Collector.WasteCollector = {
         ...fake,
-        schedules: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "rejected" }))
+        schedules: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, reason: "refused", detail: "rejected" }))
       }
       const { events } = yield* cached(refusing, collected(call))
       assert.deepStrictEqual(outcomes(events).slice(1), ["fake:address:miss", "fake:schedule:fail"])

@@ -81,7 +81,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
     // NO_DATA is the SDK's own fixed wording, never response content.
     UpstreamDecodeError: (e) =>
       e.issue === NO_DATA
-        ? new CollectorUnavailable({ collector, transient: true, detail: `${e.operation}: no collection data` })
+        ? new CollectorUnavailable({ collector, transient: true, reason: "noDays", detail: `${e.operation}: no collection data` })
         : Upstream.toUnavailable(collector, e)
   })
 

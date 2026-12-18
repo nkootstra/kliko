@@ -520,7 +520,7 @@ describe("Calendar switches", () => {
       const after = yield* fresh()
       const failing: Collector.WasteCollector = {
         ...after,
-        schedules: () => Effect.fail(new CollectorUnavailable({ collector: "New Collector", transient: true, detail: "test" }))
+        schedules: () => Effect.fail(new CollectorUnavailable({ collector: "New Collector", transient: true, reason: "network", detail: "test" }))
       }
       const calendar = yield* calendarOver(failing, yield* old())
       const house = yield* calendar.resolve(home_)
@@ -576,7 +576,7 @@ describe("Calendar switches", () => {
       const fake = yield* fresh("2027-01-04")
       const lasting: Collector.WasteCollector = {
         ...fake,
-        findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "unreadable" }))
+        findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, reason: "unreadable", detail: "unreadable" }))
       }
       const calendar = yield* calendarOver(lasting)
       const error = yield* Effect.flip(calendar.resolve(home_))
