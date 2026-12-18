@@ -40,6 +40,10 @@ interface Portal {
   readonly groupOpensCalendar?: boolean
   /** An earlier step (the groups page) also carries a result set, for another calendar with other days. */
   readonly staleResultSet?: boolean
+  /** Albrandswaard's page after a unit choice: this group is listed twice, under one name, each its own object. */
+  readonly listedTwice?: string
+  /** The second listing's calendar lists other days. */
+  readonly twiceDisagrees?: boolean
 }
 
 /** The days per unit (`letter|addition`, `|` for the bare number), each labelled with its unit so a wrong one shows. */
@@ -72,6 +76,7 @@ const fakePortal = (portal: Portal) => {
   let shown: ReadonlyArray<string> = []
   let template = ""
   let templateIndex = 0
+  let groupIndex = 0
   const open = (page: string) => ({ instructions: [{ type: "open_form", args: { FormPath: path(page) } }] })
   const templates = (names: ReadonlyArray<string>) => {
     shown = names
@@ -88,6 +93,7 @@ const fakePortal = (portal: Portal) => {
         ...open("Groups"),
         objects: [
           ...Object.keys(portal.groups).map((n, i) => object(`g${i}`, "Group", { Omschrijving: n })),
+          ...(portal.listedTwice === undefined ? [] : [object(`g${Object.keys(portal.groups).length}`, "Group", { Omschrijving: portal.listedTwice })]),
           ...(portal.staleResultSet === true ? [object("rs", "ResultSet_Templates", { aid: "fake-aid-stale" })] : [])
         ]
       }
@@ -129,7 +135,10 @@ const fakePortal = (portal: Portal) => {
           ]
         }
       }
-      return templates(Object.values(portal.groups ?? {})[index] ?? [])
+      groupIndex = index
+      const names = Object.keys(portal.groups ?? {})
+      const name = index < names.length ? names[index] : portal.listedTwice
+      return templates(portal.groups?.[name ?? ""] ?? [])
     }
     if (id === "op-template") {
       templateIndex = Number(String(body["params"]?.["Template"]?.guid ?? "").slice(1))
@@ -147,7 +156,11 @@ const fakePortal = (portal: Portal) => {
           object(`p${templateIndex}-${i}`, "FractieSet_Planning", {
             Van: d.day,
             MatchKey: d.key,
-            FractieOmschrijving: portal.disagrees === true && templateIndex > 0 ? `${d.label} (another template)` : d.label
+            FractieOmschrijving: portal.disagrees === true && templateIndex > 0
+              ? `${d.label} (another template)`
+              : portal.twiceDisagrees === true && groupIndex >= Object.keys(portal.groups ?? {}).length
+              ? `${d.label} (another group)`
+              : d.label
           })
         )
       }
@@ -210,13 +223,35 @@ describe("portal oracle", () => {
       )
       // Only the calendar's group leads to its template: any other group is a loud failure, never another page's days.
       const wrong = { name: "wronggroup", units: [], groups: { "Minicontainer": ["Aanvragen"], "Gft op afroep": ["Afvalgids"] } }
-      assert.strictEqual(yield* outcome(wrong), "OracleError: portal changed: no single calendar group")
+      assert.strictEqual(
+        yield* outcome(wrong),
+        "OracleError: portal changed: no single calendar group (0 of 2 groups, 0 in the opening answer; the address's page)"
+      )
+    }))
+
+  it.effect("one calendar group listed twice under one name (Albrandswaard after a unit choice): both read, the same days", () =>
+    Effect.gen(function*() {
+      const albrandswaard = {
+        name: "twice",
+        units: [{ letter: "A", addition: "" }, { letter: "B", addition: "" }],
+        groups: { "Minicontainer": ["Aanvragen"], "- Containerlocaties\n- Afvalwijzer\n- Afvalkalender": ["Afvalwijzer", "Afvalkalender"] },
+        listedTwice: "- Containerlocaties\n- Afvalwijzer\n- Afvalkalender"
+      }
+      assert.strictEqual(yield* outcome(albrandswaard, { letter: "B", addition: "" }), "2027-01-04 Restafval B|")
+      // Listed twice, with different days: a loud failure, never one of them picked.
+      assert.strictEqual(
+        yield* outcome({ ...albrandswaard, name: "twicedisagree", twiceDisagrees: true }, { letter: "B", addition: "" }),
+        "OracleError: portal changed: 2 calendar groups of one name list different days"
+      )
     }))
 
   it.effect("two calendar groups, or two calendar templates, fail loudly, never one picked", () =>
     Effect.gen(function*() {
       const groups = { name: "twogroups", units: [], groups: { "Afvalkalender": ["Afvalkalender"], "Kalender/ Afvalgids": ["Afvalkalender"] } }
-      assert.strictEqual(yield* outcome(groups), "OracleError: portal changed: no single calendar group")
+      assert.strictEqual(
+        yield* outcome(groups),
+        "OracleError: portal changed: no single calendar group (2 of 2 groups Afvalkalender / Kalender/ Afvalgids, 2 in the opening answer; the address's page)"
+      )
       const templates = { name: "twotemplates", units: [], templates: ["Kalender 2026", "Kalender 2027"] }
       assert.strictEqual(yield* outcome(templates), "OracleError: portal changed: no Afvalkalender (2 of templates Kalender 2026 / Kalender 2027)")
     }))

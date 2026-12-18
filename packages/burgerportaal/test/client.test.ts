@@ -184,6 +184,7 @@ describe("schedules", () => {
       const result = yield* failure(unproven.schedules({ addressId: id("0000ZZ:3::"), ...range("2026-12-01", "2027-12-31") }))
       assert.include(result, "no days are listed for this address")
       assert.include(result, "\"transient\":false")
+      assert.include(result, "\"reason\":\"noDays\"")
       const proven = yield* collector(testEntry({ emptyCalendar: "NoKerbside" }))
       assert.deepStrictEqual(yield* proven.schedules({ addressId: id("0000ZZ:3::"), ...range("2026-12-01", "2027-12-31") }), [])
     }).pipe(Effect.provide(Burgerportaal.layerTest())))

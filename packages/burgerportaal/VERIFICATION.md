@@ -516,6 +516,15 @@ Both rules are tested offline in `test/oracle.test.ts`. Each was broken once (co
 
 Why so many in Breda, from the data already in hand (no new traffic): Breda's art. 2 a, b and c send homes assigned a shared container (an "inzamelvoorziening") there for residual waste, GFT and paper, and its art. 2 g allows shared containers for packaging; the empty share is highest among units (25 of 30), which are mostly flats. The run does not record a home's building type, so this is a likely reading, not a proven one.
 
+### Nightly: Alphen-Chaam's neighbour timeout (18 December 2026)
+
+"gemeente-breda: Alphen-Chaam is not its own" failed on two nights running (seeds 630943320 and 489372504): 3 of 4 neighbour addresses refused, the 4th `CollectorUnavailable` (a timeout). Class: temporary upstream slowness (insufficient evidence of a defect).
+
+- **Timings at seed 489372504, the same home each time.** In the whole-file repro it was refused after 9,096 ms, under the SDK's 10 seconds per attempt. In a probe of both Alphen-Chaam neighbour tests in file order (so the draws equal the nightly's), it timed out after 20,267 ms (two attempts). BAT's 4 Alphen-Chaam lookups took 272 to 1,814 ms. Every other neighbour lookup in the repro (22 municipalities, 4 each) took at most 1,988 ms.
+- **BurgerPortaal never claimed the address.** Kliko answers a lookup over the timeout as unavailable, never "found" or "not found", as designed.
+- **No user is affected.** PDOK routes Alphen-Chaam addresses to their own collector, never to Breda's organisation.
+- **The test stays a loud failure** (team-lead's decision, 18 December 2026). Treating a timeout as unjudged would be a new tolerance. If it recurs on several nights, it is revisited with evidence. The neighbour row now records each lookup's time (`ms`) and a failure's fixed detail.
+
 ## BAR-Afvalbeheer (`bar-afvalbeheer`): Barendrecht 0489, Albrandswaard 0613, Ridderkerk 0597
 
 **Barendrecht and Ridderkerk served since 17 December 2026.** Their admission run of 17 December 2026 passed, and the owner accepted their share of empty calendars (see "Empty calendars" below). Albrandswaard passed its own run on 17 December 2026, under the SDK's rule for units written two ways (see "Albrandswaard: two units with the same joined suffix"); the owner accepted its share of empty calendars on 17 December 2026 (see "Empty calendars" below).
@@ -565,6 +574,10 @@ The portal's names come from a survey on 17 December 2026 that paired each dated
 - **Earlier runs.** A first run that day, whose seed was not kept, had 1 Albrandswaard random home the portal found and Kliko missed. A rerun of Albrandswaard's random homes on seed 51681362 gave 30 tried, 23 next year, 7 empty on both, and 0 missed.
 - **Known to the data API only:** 1 Ridderkerk home, unavailable in Kliko, with a bare number with no days. That is 1 of the 180 homes tried for the collector in this run, within the owner's bound of 1 in 30 per collector per night.
 - Neighbours refused: Rotterdam, Zwijndrecht, Hoeksche Waard and Hendrik-Ido-Ambacht, 4 of 4 each.
+
+### Nightly: Albrandswaard's calendar group listed twice (18 December 2026)
+
+Scheduled run 50268129770 (seed 489372504) failed Albrandswaard's units with a letter with `failed:oracle portal changed: no single calendar group` (2 tried, 1 next year). The whole-file repro at that seed gave the same. On the portal's page after a unit choice, 2 of 8 groups are named as a calendar, both under one name and both in the answer that opened the page. Class: oracle defect. The oracle now reads each listing of one name and requires the same days, as it already did for templates of one name; different names, or listings that disagree, still fail. After the fix, the same stratum at the same seed had 2 tried, 2 next year and 2 the same as the portal. Kliko's answers were never wrong.
 
 ### Albrandswaard: two units with the same joined suffix
 

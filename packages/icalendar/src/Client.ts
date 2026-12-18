@@ -105,7 +105,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
-    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, detail: `address register: ${e.detail}` })
+    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, reason: e.reason, detail: `address register: ${e.detail}` })
   })
 
 /**
@@ -135,7 +135,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
     })
   const source = entry.source
   if (source === null) {
-    const refused = new CollectorUnavailable({ collector: entry.name, transient: false, detail: "Kliko does not answer for this municipality" })
+    const refused = new CollectorUnavailable({ collector: entry.name, transient: false, reason: "switchedOff", detail: "Kliko does not answer for this municipality" })
     return { ...base, findAddresses: () => Effect.fail(refused), schedules: () => Effect.fail(refused) }
   }
   return {
