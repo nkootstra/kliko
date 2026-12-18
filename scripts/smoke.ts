@@ -12,6 +12,7 @@
  * tool answers with something other than a result, a known refusal or an
  * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home).
  */
+import { EMPTY_ACCEPTED, type Table, UNPROVEN } from "../packages/burgerportaal/test/emptyShare.ts"
 
 const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
@@ -38,7 +39,7 @@ export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]>
   ["0715", "Afvalhulp"],
   ["0654", "iCalendar"],
   ["0080", "Omrin"],
-  // Moerdijk: no empty calendar among 120 homes at admission, so two "cannot read" in a row is a real signal.
+  // Moerdijk: no empty calendar among 120 homes at admission, so its "cannot read" is never accepted (`ACCEPTED`).
   ["1709", "BurgerPortaal"],
   ["1955", "Montferland afvalwijzer"]
 ]
@@ -138,21 +139,40 @@ const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_t
  * it for every home still fails the run.
  *
  * - BurgerPortaal: an address with no pickup at all (204), mostly flats, is "cannot read" until the
- *   registry's `emptyCalendar` says `NoKerbside` was proven (the owner's acceptance; see its README).
+ *   registry's `emptyCalendar` says `NoKerbside` was proven (the owner's acceptance; see its README). Only in a
+ *   municipality whose admission had such homes (`EMPTY_ACCEPTED` in its live test's `emptyShare.ts`): the same
+ *   words answer every lasting fault there (an unreadable answer, a municipality the collector does not serve), so
+ *   where the admission recorded none, as at Moerdijk (0 of 120), "cannot read" is a failure at once.
  * - Reinis: a home Reinis has no published day for, without saying it has no rounds (`noData`, 4 of 29
  *   random homes at admission; see its VERIFICATION.md), is "not answering right now". The same words as an
  *   outage, so the exact text is pinned and the second home tells the two apart. Smoke triage only (the
  *   team lead's decision of 17 December 2026), not a tolerance of the live test.
  */
-export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; readonly label: string }>> = {
-  BurgerPortaal: { pattern: /^Kliko cannot read .+'s calendar$/, label: "cannot read (an empty calendar, accepted by the owner)" },
+export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; readonly label: string; readonly where?: (code: string) => boolean }>> = {
+  BurgerPortaal: {
+    pattern: /^Kliko cannot read .+'s calendar$/,
+    label: "cannot read (an empty calendar, accepted by the owner)",
+    where: (code) => admittedWithEmpty(code)
+  },
   Reinis: { pattern: /^Reinis's calendar service is not answering right now\.$/, label: "not answering (no collection data for the home, noData)" }
 }
 
-/** The accepted answer's label when all three pickup tools gave this platform's accepted answer; otherwise undefined. */
-export const acceptedAnswer = (platform: string, errors: ReadonlyArray<string | undefined>): string | undefined => {
+/**
+ * Whether a BurgerPortaal municipality's admission recorded homes with no days in any stratum, or the owner accepted a
+ * stratum there unproven: only there is an empty calendar an answer the owner accepted.
+ */
+export const admittedWithEmpty = (code: string, table: Table = EMPTY_ACCEPTED): boolean =>
+  Object.values(table).some((municipalities) =>
+    Object.values(municipalities[code] ?? {}).some((share) => share === UNPROVEN || (share !== undefined && share.empty > 0)))
+
+/**
+ * The accepted answer's label when all three pickup tools gave this platform's accepted answer, in a municipality it
+ * is accepted in (`where`); otherwise undefined.
+ */
+export const acceptedAnswer = (platform: string, code: string, errors: ReadonlyArray<string | undefined>): string | undefined => {
   const accepted = ACCEPTED[platform]
   if (accepted === undefined || errors.length !== PICKUP_TOOLS.length) return undefined
+  if (accepted.where !== undefined && !accepted.where(code)) return undefined
   return errors.every((e) => e !== undefined && accepted.pattern.test(e)) ? accepted.label : undefined
 }
 
@@ -203,7 +223,7 @@ if (import.meta.main) {
     const extras = { get_upcoming_pickups: { days: 60 }, get_pickup_calendar: { months: 2 }, get_bins_to_put_out: {} }
     const errors: Array<string | undefined> = []
     for (const tool of PICKUP_TOOLS) errors.push((await call(tool, { ...address, ...extras[tool] })).error)
-    const accepted = acceptedAnswer(platform, errors)
+    const accepted = acceptedAnswer(platform, code, errors)
     if (accepted !== undefined) count(`${platform}: pickup tools ${accepted}`)
     else {
       PICKUP_TOOLS.forEach((tool, i) => {
