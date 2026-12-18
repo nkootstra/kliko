@@ -13,6 +13,7 @@
  * have been checked against the live provider.
  */
 import * as Arr from "effect/Array"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
@@ -142,6 +143,13 @@ export interface WasteCollector {
    * collector (e.g. a CC BY source line). Absent for collectors that need none.
    */
   readonly attribution?: string
+  /**
+   * How long the `ResponseCache` believes a schedule answer with no pickup at all (no dated and no unresolved
+   * schedule), when that must be shorter than its usual freshness: for a collector whose empty answer can also be
+   * an outage that looks like a success. Such an answer is then never served stale during an outage either.
+   * Absent: an empty answer is cached like any other.
+   */
+  readonly emptyScheduleFresh?: Duration.Duration
   /**
    * Every address the query can mean: the building and, when the query omits
    * them, its units. Never an empty success: no match is `AddressNotFound`,

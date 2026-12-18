@@ -7,6 +7,7 @@ import { type Address, type Collector, CollectorUnavailable, type PickupSchedule
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
@@ -96,6 +97,16 @@ const withPutOut = (tenant: Tenant) => (schedule: PickupSchedule): PickupSchedul
     })
   )
 
+/**
+ * How long Kliko believes a Ximmio calendar with no pickup at all (the owner's decision, 18 December 2026).
+ * Ximmio answers "no kerbside collection" (flats on shared containers) and, during an outage, homes that do
+ * have bins with the same success-shaped empty list: on 18 December 2026, for about four minutes (11:51 to
+ * 11:55), every Meerlanden home sampled came back empty. Five minutes is of the order of that window, so a
+ * wrong "no pickups" outlives an outage by at most five minutes, while a flat's real empty answer costs one
+ * request per address per five minutes asked. An empty answer is never served stale either (`ResponseCache`).
+ */
+export const EMPTY_SCHEDULE_FRESH = Duration.minutes(5)
+
 /** One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry. */
 export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
@@ -110,6 +121,7 @@ export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteColl
     name: tenant.name,
     coverage: { served: tenant.served, excluded: tenant.excluded },
     ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
+    emptyScheduleFresh: EMPTY_SCHEDULE_FRESH,
     findAddresses: (query) => api.fetchAddress(query).pipe(Effect.catchTags(upstream)),
     schedules: (query) =>
       api.getCalendar(query).pipe(

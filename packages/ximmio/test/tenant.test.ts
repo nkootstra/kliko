@@ -6,13 +6,14 @@ import { assert, describe, it } from "@effect/vitest"
 import { Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import { TestClock } from "effect/testing"
-import { collectors, Tenant, Testing, Ximmio } from "../src/index.ts"
+import { collectors, EMPTY_SCHEDULE_FRESH, Tenant, Testing, Ximmio } from "../src/index.ts"
 
 const byId = (id: string) => {
   const found = Tenant.tenants.find((t) => t.id === id)
@@ -126,4 +127,17 @@ describe("the tenant registry", () => {
       assert.throws(() => Tenant.decodeTenant({ ...avri, putOut: { GRAY: rule } }))
       assert.throws(() => Tenant.decodeTenant({ ...avri, putOut: { GREY: rule, Grey: rule } }))
     }))
+})
+
+describe("an empty Ximmio calendar in the cache", () => {
+  // The owner's decision of 18 December 2026: Ximmio's empty answer can be an outage (see VERIFICATION.md).
+  it.effect("every Ximmio collector has the cache believe an empty calendar for five minutes only", () =>
+    Effect.gen(function*() {
+      assert.isTrue(Duration.equals(EMPTY_SCHEDULE_FRESH, Duration.minutes(5)))
+      const all = yield* collectors
+      assert.strictEqual(all.length, Tenant.tenants.length)
+      for (const collector of all) {
+        assert.isTrue(collector.emptyScheduleFresh !== undefined && Duration.equals(collector.emptyScheduleFresh, EMPTY_SCHEDULE_FRESH), collector.id)
+      }
+    }).pipe(Effect.provide(Ximmio.layerTest())))
 })
