@@ -110,6 +110,8 @@ export type Reading = Data.TaggedEnum<{
     readonly putOut: PutOut
     /** Bulky waste is not collected on Christmas Day, Boxing Day and New Year's Day. */
     readonly skipsHolidays: boolean
+    /** Days a dated notice on the row says there is no collection (see `DATED_NOTICES`). */
+    readonly skips: ReadonlyArray<PlainDate.PlainDate>
   }
   /**
    * `reason` is a fixed label, never upstream text. `type` is the kerbside
@@ -145,6 +147,51 @@ const NO_PICKUP: Readonly<Record<string, NoPickupReason>> = {
 
 /** Notices seen in the table that change nothing about the days. Any other notice is unresolved. */
 const INFORMATIONAL_NOTICES: ReadonlyArray<string> = ["gebruik 1 rolcontainer voor restafval."]
+
+/**
+ * Dated notices seen in the table (`afvalwijzerAfvalkalenderMelding` with
+ * `afvalwijzerAfvalkalenderVan`/`Tot` set), by their exact text (lower-cased,
+ * spaces folded), with the days they name as month-day. Such a row is read as
+ * its usual schedule without those days, and only when each named day falls
+ * exactly once in the row's own [Van, Tot] window: no year is assumed, and a
+ * named day outside the window is never skipped. Any other dated notice is
+ * unresolved.
+ *
+ * December 2026: every residual-waste bag route (`ZAKKENRT`, `ZAKKENRT24`,
+ * `ZAKWITROOD`; 53,085 home rows) carries "Op 25 en 26 december en 1 januari
+ * halen we geen afvalzakken op." from 2026-12-16 to 2027-01-01.
+ */
+const DATED_NOTICES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "op 25 en 26 december en 1 januari halen we geen afvalzakken op.": ["12-25", "12-26", "01-01"]
+}
+
+/** A notice's window day, written `2026-12-16T00:00:00`; anything else is `None`. */
+const windowDay = (text: string | null): Option.Option<PlainDate.PlainDate> => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T00:00:00$/.exec(clean(text) ?? "")
+  if (match === null) return Option.none()
+  const [, year, month, day] = match
+  return year === undefined || month === undefined || day === undefined
+    ? Option.none()
+    : PlainDate.fromParts({ year: Number(year), month: Number(month), day: Number(day) })
+}
+
+/**
+ * The days a row's dated notice says there is no collection, or `None` when
+ * the notice is not one Kliko reads (see `DATED_NOTICES`).
+ */
+export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate.PlainDate>> => {
+  const named = DATED_NOTICES[(clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()]
+  if (named === undefined) return Option.none()
+  return Option.flatMap(
+    Option.all([windowDay(row.afvalwijzerAfvalkalenderVan), windowDay(row.afvalwijzerAfvalkalenderTot)]),
+    ([from, to]) => {
+      if (from > to || PlainDate.daysBetween(from, to) > 366) return Option.none()
+      const window = Arr.makeBy(PlainDate.daysBetween(from, to) + 1, (i) => PlainDate.addDays(from, i))
+      const skips = Arr.filter(window, (date) => named.includes(date.slice(5)))
+      return skips.length === named.length ? Option.some(skips) : Option.none()
+    }
+  )
+}
 
 /** The days of the week a row lists, or `None` if any is not a weekday. */
 export const readDays = (text: string | null): Option.Option<Arr.NonEmptyReadonlyArray<Weekday>> => {
@@ -293,11 +340,11 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
   const kerbside = KERBSIDE[`${fraction}|${route}`]
   if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type", type: undefined })
-  if (clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null) {
-    return Reading.Unresolved({ fraction, reason: "dated notice", type: kerbside.type })
-  }
+  const dated = clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null
+  const skips = dated ? noticeSkips(row) : Option.some<ReadonlyArray<PlainDate.PlainDate>>([])
+  if (Option.isNone(skips)) return Reading.Unresolved({ fraction, reason: "dated notice", type: kerbside.type })
   const notice = clean(row.afvalwijzerAfvalkalenderMelding)
-  if (notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
+  if (!dated && notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
     return Reading.Unresolved({ fraction, reason: "notice", type: kerbside.type })
   }
   return Option.match(readDays(row.afvalwijzerOphaaldagen2), {
@@ -316,7 +363,8 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
                 type: kerbside.type,
                 recurrence,
                 putOut: { from: f, instruction: instructionOf(row) },
-                skipsHolidays: kerbside.skipsHolidays
+                skipsHolidays: kerbside.skipsHolidays,
+                skips: skips.value
               })
           })
         }
@@ -409,12 +457,18 @@ export const isHoliday = (date: PlainDate.PlainDate): boolean => ["12-25", "12-2
 
 /** The days in `[from, to]` (inclusive, at most a few hundred) a dated reading collects on. */
 export const datesOf = (
-  reading: { readonly recurrence: Recurrence; readonly skipsHolidays: boolean },
+  reading: {
+    readonly recurrence: Recurrence
+    readonly skipsHolidays: boolean
+    readonly skips?: ReadonlyArray<PlainDate.PlainDate>
+  },
   range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate },
   parity: ParitySettings
 ): ReadonlyArray<PlainDate.PlainDate> => {
   const count = PlainDate.daysBetween(range.from, range.to) + 1
   const days = Arr.makeBy(Math.max(count, 0), (i) => PlainDate.addDays(range.from, i))
   const collects = collectsOn(reading.recurrence, parity)
-  return Arr.filter(days, (date) => collects(date) && !(reading.skipsHolidays && isHoliday(date)))
+  const skips = reading.skips ?? []
+  return Arr.filter(days, (date) =>
+    collects(date) && !(reading.skipsHolidays && isHoliday(date)) && !Arr.contains(skips, date))
 }
