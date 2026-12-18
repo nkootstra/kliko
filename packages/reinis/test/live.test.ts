@@ -41,6 +41,7 @@ import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Cookies from "effect/http/Cookies"
 import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -113,10 +114,15 @@ export const overlapEnd = (pageTo: string, askedTo: string): string => pageTo < 
 
 /**
  * Where the oracle stops: the coming year's `publishedThrough`; without it (Reinis sends it only when
- * a range runs past it), the far year's; without that either, 31 December of today's year.
+ * a range runs past it, and not on every such range), the earliest the later years read say; without
+ * any, 31 December of today's year.
  */
-const endOf = (today: string, coming: string | undefined, far: string | undefined): string =>
-  coming ?? far ?? `${today.slice(0, 4)}-12-31`
+/** The years after the far one the oracle reads while each answer is silent, as many as the SDK (its own count, not the SDK's). */
+const FURTHER = 2
+
+const endOf = (today: string, coming: string | undefined, ...later: ReadonlyArray<string | undefined>): string =>
+  coming ?? Arr.reduce(later, undefined as string | undefined, (min, d) => (d !== undefined && (min === undefined || d < min) ? d : min)) ??
+    `${today.slice(0, 4)}-12-31`
 
 /** The calendar route's own days for a range: every pickup under its day, cut at `publishedThrough`, or at `end` without it. */
 const readRoute = (body: unknown, end?: string) =>
@@ -145,7 +151,12 @@ type Site =
     /** Where Reinis says its published calendar ends, when the coming year runs past it. */
     readonly publishedThrough: string | undefined
     /** Only when asked: the route's answer for the year after the coming one, which must say where the calendar ends. */
-    readonly far: Option.Option<{ readonly publishedThrough: string | undefined; readonly days: number }>
+    readonly far: Option.Option<{
+      readonly publishedThrough: string | undefined
+      readonly days: number
+      /** Read only while the far year and every one before was silent: the years after it, at most {@link FURTHER}. */
+      readonly further: ReadonlyArray<string | undefined>
+    }>
   }
 
 /**
@@ -196,19 +207,36 @@ const siteDays = (input: LiveSample.Sampled["input"], probeFar = false) =>
     const comingRaw = yield* readRoute(comingBody)
     // The year after the coming one, which runs past any calendar Reinis has published: whenever the
     // coming year does not say where the calendar ends, and once per run in any case.
-    const far = probeFar || (comingRaw.publishedThrough === undefined && comingRaw.days.length > 0 && !comingRaw.noRounds)
-      ? yield* Effect.gen(function*() {
+    const askRoute = (from: number, to: number, what: string) =>
+      Effect.gen(function*() {
         yield* Effect.sleep("1 second")
         const response = yield* client.get(`${SITE}/api/proxy/pickups/calendar`, {
-          urlParams: { addressId, from: PlainDate.addDays(today, 366), to: PlainDate.addDays(today, 731) },
+          urlParams: { addressId, from: PlainDate.addDays(today, from), to: PlainDate.addDays(today, to) },
           headers: { Accept: "application/json" }
         })
-        if (response.status !== 200) return yield* new OracleError({ what: `far route HTTP ${response.status}` })
+        if (response.status !== 200) return yield* new OracleError({ what: `${what} route HTTP ${response.status}` })
         const body = (yield* response.json) as { data?: { days?: ReadonlyArray<unknown>; publishedThrough?: string } }
-        return Option.some({ publishedThrough: body.data?.publishedThrough, days: body.data?.days?.length ?? 0 })
+        return { publishedThrough: body.data?.publishedThrough, days: body.data?.days?.length ?? 0 }
+      })
+    // The years after the far one, one at a time, while none says where the calendar ends (as the SDK reads them).
+    const askFurther = (index: number): Effect.Effect<ReadonlyArray<string | undefined>, OracleError | HttpClientError.HttpClientError> =>
+      index > FURTHER
+        ? Effect.succeed([])
+        : Effect.flatMap(askRoute(366 * index + 366, 366 * index + 731, "further"), (answer) =>
+          answer.publishedThrough !== undefined
+            ? Effect.succeed([answer.publishedThrough])
+            : Effect.map(askFurther(index + 1), (rest) => [undefined, ...rest]))
+    // The year after the coming one, which runs past any calendar Reinis has published: whenever the
+    // coming year does not say where the calendar ends, and once per run in any case.
+    const far = probeFar || (comingRaw.publishedThrough === undefined && comingRaw.days.length > 0 && !comingRaw.noRounds)
+      ? yield* Effect.gen(function*() {
+        const answer = yield* askRoute(366, 731, "far")
+        const further = answer.publishedThrough === undefined && comingRaw.publishedThrough === undefined && answer.days > 0 ? yield* askFurther(1) : []
+        return Option.some({ ...answer, further })
       })
       : Option.none()
-    const route = yield* readRoute(comingBody, endOf(today, comingRaw.publishedThrough, Option.getOrUndefined(far)?.publishedThrough))
+    const farRead = Option.getOrUndefined(far)
+    const route = yield* readRoute(comingBody, endOf(today, comingRaw.publishedThrough, farRead?.publishedThrough, ...(farRead?.further ?? [])))
     return { found: true, page, route: route.days, noRounds: route.noRounds, publishedThrough: route.publishedThrough, far } satisfies Site
   }).pipe(Effect.catchTags({
     HttpClientError: (e) => Effect.fail(new OracleError({ what: `site ${e.reason._tag}` }))
@@ -220,8 +248,11 @@ interface Tallies {
   readonly routeFidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   readonly publishedThrough: Array<string>
-  /** The far probe's answers (at most one per run): whether each said where the calendar ends. */
-  readonly far: Array<"says" | "silent">
+  /**
+   * The far probe's answers: whether the far year said where the calendar ends, a later year did
+   * (the far year silent), or none did.
+   */
+  readonly far: Array<"says" | "laterSays" | "silent">
 }
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
@@ -246,8 +277,10 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const site = yield* siteDays(sampled.input, tallies.far.length === 0 && Arr.isReadonlyArrayNonEmpty(asked._tag === "Success" ? asked.success : []))
     if (!site.found) return yield* new OracleError({ what: "the site does not find an address Kliko found" })
     Option.map(site.far, (far) => {
-      tallies.far.push(far.publishedThrough === undefined && far.days > 0 ? "silent" : "says")
+      const later = Arr.filter(far.further, (d): d is string => d !== undefined)
+      tallies.far.push(far.publishedThrough !== undefined || far.days === 0 ? "says" : later.length > 0 ? "laterSays" : "silent")
       if (far.publishedThrough !== undefined) tallies.publishedThrough.push(far.publishedThrough)
+      tallies.publishedThrough.push(...later)
     })
     if (site.publishedThrough !== undefined) tallies.publishedThrough.push(site.publishedThrough)
     if (site.route.length === 0 && !site.noRounds) {
@@ -291,7 +324,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Three requests from Kliko and four from the oracle per address (three of them a second apart). */
+/** Three requests from Kliko and four from the oracle per address (three of them a second apart); two more each, a second apart in the oracle, for a home whose far year is silent. */
 const PACE = "4 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
@@ -323,7 +356,10 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       sameDaysAsRoute: Arr.filter(tallies.routeFidelity, (f) => f === "same").length,
       differentFromRoute: Arr.filter(tallies.routeFidelity, (f) => f !== "same"),
       farProbes: tallies.far.length,
-      farSilent: Arr.filter(tallies.far, (f) => f === "silent").length,
+      // The far year silent, a later one saying where the calendar ends (counted; Kliko reads on as well).
+      farSilent: Arr.filter(tallies.far, (f) => f !== "says").length,
+      // Every year read silent: Kliko would show only this year's days.
+      farAllSilent: Arr.filter(tallies.far, (f) => f === "silent").length,
       // A date, not an address: the earliest end of Reinis's published calendar the sample saw.
       earliestPublishedThrough: tallies.publishedThrough.reduce<string | undefined>((min, d) => (min === undefined || d < min ? d : min), undefined)
     }
@@ -358,13 +394,15 @@ const faithful = (tally: Tally) => {
 const DUE_DAYS = 30
 
 /**
- * Fails when the far probe (the year after the coming one, past anything Reinis has published) came
- * back with days but without `publishedThrough`: Reinis no longer says where its calendar ends, and
- * Kliko would fall back to the last December for every home.
+ * Fails when the far probe (the year after the coming one, past anything Reinis has published) and the
+ * {@link FURTHER} years after it all came back with days but without `publishedThrough`: Reinis no
+ * longer says where its calendar ends, and Kliko would fall back to the last December for that home.
+ * A silent far year alone is counted (`farSilent`), not failed: Reinis leaves the field out of some
+ * ranges that run past it (18 December 2026), and Kliko reads the later years too.
  */
-const assertSaysWhereItEnds = (tally: { readonly farProbes: number; readonly farSilent: number }) => {
+const assertSaysWhereItEnds = (tally: { readonly farProbes: number; readonly farAllSilent: number }) => {
   assert.isAbove(tally.farProbes, 0, "the run asked Reinis once where its published calendar ends")
-  assert.strictEqual(tally.farSilent, 0, "due: Reinis no longer says where its published calendar ends (publishedThrough); see .github/live-check.md")
+  assert.strictEqual(tally.farAllSilent, 0, "due: Reinis no longer says where its published calendar ends (publishedThrough); see .github/live-check.md")
 }
 
 /** Fails with "due" when Reinis's published calendar ends within {@link DUE_DAYS} days. */
@@ -387,10 +425,10 @@ describe("live oracle rules", () => {
     assert.throws(() => assertNotDue("2027-12-15", "2027-12-31"), /due: Reinis has published its calendar only through 2027-12-31/)
   })
 
-  it("fails when the far probe has days but no publishedThrough, or was never made", () => {
-    assertSaysWhereItEnds({ farProbes: 1, farSilent: 0 })
-    assert.throws(() => assertSaysWhereItEnds({ farProbes: 1, farSilent: 1 }), /due: Reinis no longer says where its published calendar ends/)
-    assert.throws(() => assertSaysWhereItEnds({ farProbes: 0, farSilent: 0 }), /asked Reinis once/)
+  it("fails only when every year read has days but no publishedThrough, or the probe was never made", () => {
+    assertSaysWhereItEnds({ farProbes: 1, farAllSilent: 0 })
+    assert.throws(() => assertSaysWhereItEnds({ farProbes: 1, farAllSilent: 1 }), /due: Reinis no longer says where its published calendar ends/)
+    assert.throws(() => assertSaysWhereItEnds({ farProbes: 0, farAllSilent: 0 }), /asked Reinis once/)
   })
 
   it.effect("stops at the coming year's end, else the far year's, else this year's, never at no end", () =>
@@ -398,6 +436,9 @@ describe("live oracle rules", () => {
       assert.strictEqual(endOf("2026-12-15", "2027-01-09", "2028-06-07"), "2027-01-09")
       assert.strictEqual(endOf("2026-12-15", undefined, "2028-06-07"), "2028-06-07")
       assert.strictEqual(endOf("2026-12-15", undefined, undefined), "2026-12-31")
+      // The far year silent, a later one stated: its end (18 December 2026, 3 of 12 Voorne aan Zee homes).
+      assert.strictEqual(endOf("2026-12-15", undefined, undefined, undefined, "2028-06-07"), "2028-06-07")
+      assert.strictEqual(endOf("2026-12-15", undefined, undefined, undefined, undefined), "2026-12-31")
       const day = (date: string) => ({ date, pickups: [{ date, streamId: "gft" }] })
       const days = [day("2026-12-21"), day("2027-12-06"), day("2028-01-03")]
       const silent = yield* readRoute({ ok: true, data: { days } }, endOf("2026-12-15", undefined, undefined))
