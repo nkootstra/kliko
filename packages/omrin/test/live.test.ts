@@ -142,15 +142,24 @@ const oracleText = (html: string): string =>
     .replace(/&quot;/g, "\"").replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
     .split(/\s+/).filter((word) => word !== "").join(" ")
 
+/** A day in a stream's own tables, as the oracle reads one: a cell that starts with a number. */
+const ORACLE_DAY_CELL = /<td>\s*(?:<span>\s*)?\d/
+
 /**
  * Every note per stream title on Omrin's result page, read without the SDK:
  * the text after each `data-toggle-title>` up to the next tag is the title, and
- * the first tooltip before the next title is its note.
+ * the first tooltip before the next title is its note. With `datedOnly`, only
+ * the notes of stream blocks that list a day: a page can list one title twice
+ * in a year (Elburg: "Oud papier en karton" dated with its own note, and again
+ * with no day and a note sending residents to a shared container), and the
+ * undated block's note says nothing about the dated days. A title whose
+ * blocks list no day is then absent.
  */
-export const oracleNotesOf = (html: string): Record<string, ReadonlyArray<string>> => {
+export const oracleNotesOf = (html: string, datedOnly = false): Record<string, ReadonlyArray<string>> => {
   const notes: Record<string, Array<string>> = {}
   const parts = html.split("data-toggle-title>").slice(1)
   parts.forEach((part) => {
+    if (datedOnly && !ORACLE_DAY_CELL.test(part)) return
     const title = oracleText(part.slice(0, part.indexOf("<")))
     const start = part.indexOf("role='tooltip'>")
     const end = part.indexOf("<div data-popper-arrow", start)
@@ -324,7 +333,8 @@ const oraclePage = (input: LiveSample.Sampled["input"]) =>
  * The oracle: every day Omrin's PDFs list for the address from today, for this
  * year and the next, as `date|key`. A year Omrin has not dated adds no day,
  * here as in Kliko. Each stream is named by {@link oracleKey}, from the notes
- * on Omrin's own result page for the address ({@link oraclePage}).
+ * of the dated blocks of its title on Omrin's own result page for the address
+ * ({@link oraclePage}).
  */
 const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
   Effect.gen(function*() {
@@ -334,13 +344,16 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
     if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
     const titled = Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today)
     if (!known || titled.length === 0) return { known, days: titled, notes: Option.none<Record<string, ReadonlyArray<string>>>() }
-    const notes = oracleNotesOf(yield* oraclePage(input))
+    const page = yield* oraclePage(input)
+    const notes = oracleNotesOf(page)
+    // A PDF day is named from the notes of the page's dated blocks of its title, never from an undated block's.
+    const dated = oracleNotesOf(page, true)
     return {
       known,
       notes: Option.some(notes),
       days: Arr.dedupe(Arr.map(titled, (d) => {
         const title = d.slice(11)
-        return `${d.slice(0, 10)}|${oracleKey(title, notes[title] ?? [])}`
+        return `${d.slice(0, 10)}|${oracleKey(title, dated[title] ?? notes[title] ?? [])}`
       }))
     }
   })
@@ -626,5 +639,23 @@ describe("the oracle's own reading of streams (offline)", () => {
     assert.deepStrictEqual(six["Biobak extra route"], ["Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg."])
     assert.strictEqual(oracleKey("Oud papier en karton", six["Oud papier en karton"] ?? []), "Oud papier en karton")
     assert.strictEqual(oracleKey("Restafvalcontainers", six["Restafvalcontainers"] ?? []), "GREY")
+  })
+
+  it("names a title listed twice in a year from its dated block's note, never from the undated one's", () => {
+    const putOut = "Zet het papier op de aangegeven datum voor 7.30 uur aan de weg."
+    const atContainer = "Papier en karton kan in de dichtstbijzijnde verzamelvoorziening."
+    const block = (note: string, cell: string) =>
+      `<div class="toggle__item" data-toggle-item><h3 class="toggle__title" data-toggle-title> Oud papier en karton ` +
+      `<div class='tooltip-container' role='tooltip'>${note}<div data-popper-arrow></div></div></h3>` +
+      `<table class="table table--calendar-mobile"><tbody><tr><td>${cell}</td></tr></tbody></table></div>`
+    const page = block(putOut, "\n 5\n") + block(atContainer, "\n")
+    // Every note still counts for why a home has no bin; only the dated block's names the days.
+    assert.deepStrictEqual(oracleNotesOf(page)["Oud papier en karton"], [putOut, atContainer])
+    assert.deepStrictEqual(oracleNotesOf(page, true)["Oud papier en karton"], [putOut])
+    assert.strictEqual(oracleKey("Oud papier en karton", oracleNotesOf(page, true)["Oud papier en karton"] ?? []), "PAPER")
+    // The desktop table's cells hold a span: a day there counts too.
+    assert.deepStrictEqual(oracleNotesOf(block(atContainer, "<span>12</span>"), true)["Oud papier en karton"], [atContainer])
+    // A title with no dated block is absent.
+    assert.strictEqual(oracleNotesOf(block(atContainer, ""), true)["Oud papier en karton"], undefined)
   })
 })
