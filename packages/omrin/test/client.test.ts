@@ -60,6 +60,24 @@ describe("findAddresses", () => {
         Effect.flatMap(query({ postCode: "0000ZZ", ...input }), (q) => Effect.flip(c.findAddresses(q))))
       assert.deepStrictEqual(Arr.map(errors, (e) => e._tag), Arr.map(unknown, () => "AddressNotFound"))
     }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("an address the lookup knows but Omrin's calendar answers with its unknown-address page is not found", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      const missing = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 9 })))
+      assert.strictEqual(missing._tag, "AddressNotFound")
+      // Found before, asked again: the calendar can't be read, never "no pickups".
+      const later = yield* Effect.flip(c.schedules({ addressId: id("0000ZZ:9::"), ...range("2026-12-28", "2027-01-20") }))
+      assert.strictEqual(later._tag, "CollectorUnavailable")
+    }).pipe(Effect.provide(Omrin.layerTest())))
+
+  it.effect("a known address whose years list streams but no day is found, and its days are not published, never not found", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      const [address] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 8 }))
+      assert.strictEqual(address.id, "0000ZZ:8::")
+      assert.deepStrictEqual(yield* c.schedules({ addressId: address.id, ...range("2026-12-28", "2027-01-20") }), [])
+    }).pipe(Effect.provide(Omrin.layerTest())))
 })
 
 describe("schedules", () => {

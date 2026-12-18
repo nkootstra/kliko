@@ -116,6 +116,20 @@ Checked December 2026 on every twice-listed address on the `ZAKWITROOD` and `ZAK
 
 Amsterdam collects household waste on Christmas and New Year's Day; bulky waste is not collected then (vrijetijdamsterdam.nl, 22 December 2025). Kliko skips 25 and 26 December and 1 January for bulky waste only. Nothing found for Easter, Ascension or Whit Monday.
 
+**18 December 2026: a dated notice for bags.** The scheduled live check of 18 December (seed 489372504) failed four strata (bags, centre bags, bin or bag, paper bundles) on "every reason for leaving a schedule out is known": `dated notice`, reproduced locally at the same seed. The table now carries, on every residual-waste row of the bag routes among homes with days (rule fields only, counts):
+
+| Route | Rows with the notice | Rows without |
+| --- | --- | --- |
+| `ZAKKENRT` | 49,810 | 0 |
+| `ZAKKENRT24` | 809 | 0 |
+| `ZAKWITROOD` | 2,466 | 0 |
+
+One notice text ("Op 25 en 26 december en 1 januari halen we geen afvalzakken op.", once with a trailing space), one window (`afvalwijzerAfvalkalenderVan` 2026-12-16, `…Tot` 2027-01-01), on the `Rest` fraction only. The night's earlier run (03:18, seed 926732292) passed, so the notice landed in the table between the two. Until it was read, Kliko left these homes' residual-waste schedule out, never with wrong days. Amsterdam's own app shows the notice as an alert and keeps the days (`waste_guide_serializers.py`, `alert`).
+
+Kliko now reads exactly that text: the usual schedule without each named day that falls in the row's own window (25 and 26 December 2026, 1 January 2027), and only when every named day falls in it once. No other year is assumed: 25 December 2027 is collected unless the table says otherwise then. Any other dated notice still leaves the schedule out. The live test's oracle reads the notice separately, parsing the named days from the sentence itself.
+
+Open for the owner: the "Holidays" line above (household waste is collected on these days, bags have no holiday rule) is contradicted for bags this year by Amsterdam's own table; whether bags skip these days every year is not decided. If Amsterdam clears the notice on 1 January, that Friday shows as a collection again on the Tuesday-Friday routes until the table says otherwise.
+
 ## The API key
 
 Amsterdam's table answers without a key; the key (`AMSTERDAM_API_KEY`) is set in CI and the Worker and expires on 12 December 2027. The nightly check reads only its `exp` claim, never prints it, and fails with "due" from 30 days before. It fails with "could not judge" when the secret is empty in CI or its `exp` cannot be read: restore or replace the secret, no code change.

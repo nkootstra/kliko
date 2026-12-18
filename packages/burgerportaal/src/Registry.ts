@@ -52,6 +52,7 @@ export const Entry = Schema.Struct({
     "bat",
     "gemeente-breda",
     "gemeente-groningen",
+    "gemeente-nijkerk",
     "rmn",
     "gemeente-utrecht"
   ]),
@@ -237,6 +238,9 @@ const groningenPutOut: PutOut = {
   earliest: "21:00"
 }
 
+/** The day Nijkerk's admission run compared it with its printed calendar for 2027. */
+const NIJKERK_VERIFIED = "2026-12-17"
+
 export const entries: Registry = Schema.decodeSync(Registry)([
   {
     ...organisation({
@@ -372,6 +376,35 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // VERIFICATION.md).
     codes: { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" },
     putOut: { everywhere: {}, byMunicipality: { "0014": { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut } } }
+  },
+  // Nijkerk: its organisation id from two public Home Assistant integrations, compared with Nijkerk's printed calendar
+  // for 2027. Left out: its admission run of 17 December 2026 failed (see VERIFICATION.md, "Gemeente Nijkerk"). The code
+  // table stays, for a later admission.
+  {
+    ...organisation({
+      id: "gemeente-nijkerk",
+      name: "Gemeente Nijkerk",
+      organisationId: "138204213565304094",
+      // Nijkerk's own calendar page: it links the municipality's app and its printed calendar, not the portal.
+      website: "https://www.nijkerk.eu/afvalkalender",
+      excluded: [{
+        municipality: { code: "0267", name: "Nijkerk" },
+        reason: "BurgerPortaal's Nijkerk 2027 data disagreed between runs on 17 and 18 December 2026 (GFT in week 35; 3 of " +
+          "30 random homes with no days in one run, none in two others); not admitted until it is consistent; rechecked " +
+          "from 21 December 2026"
+      }]
+    }),
+    verifiedAt: NIJKERK_VERIFIED,
+    // Each code, and the stream Nijkerk's Afvalstoffenbesluit 2014 (CVDR336045, version 4) assigns it: residual waste
+    // in a grey minicontainer or Nijkerk's bags (art. 4.2 a), GFT in a minicontainer (art. 4.1), PMD in a PMD container
+    // or PMD bag (art. 3 e, 4.3: plastic packaging, drink cartons and tins), chemical waste handed over at the
+    // chemokar or the Milieustraat, never at the kerb (art. 6.2 g). Christmas trees: Nijkerk's printed calendar for
+    // 2027, "Ophaaldag kerstbomen … op de vaste inzameldag".
+    codes: { REST: "GREY", GFT: "GREEN", PMD: "PACKAGES", KST: "TREE", KCA: "MOBILE_DROP_OFF" },
+    // No put-out rule. The Afvalstoffenbesluit's art. 7 a and b allow bins from 20.00 the evening before, but not bags
+    // ("anders dan huisvuilzakken"), and residual waste and PMD may go out in bags (art. 4.2 a, 4.3); a GFT bin may stand
+    // in a shared enclosure (art. 5.3 b). No one rule holds for every address (see VERIFICATION.md, "Gemeente Nijkerk").
+    putOut: NO_PUT_OUT
   },
   // RMN: its six member municipalities, and Houten from 1 January 2027 (see VERIFICATION.md, "RMN").
   {

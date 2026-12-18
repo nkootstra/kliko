@@ -38,6 +38,8 @@ export interface FakeHome {
   readonly moved?: ReadonlyArray<string>
   /** Notes (tooltips, as HTML) per stream name, over {@link NOTES}; an empty note means no tooltip. */
   readonly notes?: Readonly<Record<string, string>>
+  /** Known to the lookup, but the form gives Omrin's "unknown address" page (seen in Eemsdelta and Heerenveen). */
+  readonly calendarUnknown?: boolean
 }
 
 /** Omrin's notes per stream, in its own wording and HTML (December 2026). A stream not listed has no tooltip. */
@@ -100,7 +102,8 @@ const undated2027: FakeHome["years"] = {
  * (4), a flat with shared containers only (5), and a home whose notes test
  * the rules (6): a grey container at the door, two GFT rounds with their own
  * put-out sentences, and a dated stream whose note sends residents to a
- * shared container.
+ * shared container, a home whose years list streams but no day yet (8),
+ * and an address the lookup knows but Omrin's calendar does not (9).
  */
 export const defaultHomes: ReadonlyArray<FakeHome> = [
   home(1, { moved: ["2027-01-04"] }),
@@ -135,7 +138,9 @@ export const defaultHomes: ReadonlyArray<FakeHome> = [
       }
     },
     notes: { "Oud papier en karton": "Papier en karton kan in de dichtstbijzijnde verzamelvoorziening." }
-  })
+  }),
+  home(8, { years: { "2026": { "Sortibak": [], "Biobak": [] }, "2027": { "Sortibak": [], "Biobak": [] } } }),
+  home(9, { calendarUnknown: true })
 ]
 
 /** The letter and addition as Omrin writes them: `A`, `2`, or `A   1`. */
@@ -260,7 +265,7 @@ export const resultPage = (homes: ReadonlyArray<FakeHome>, sent: Option.Option<S
   const home = Option.flatMap(sent, (s) =>
     Arr.findFirst(homes, (h) =>
       `${h.postCode.slice(0, 4)} ${h.postCode.slice(4)}` === `${s.zipCode.slice(0, 4)} ${s.zipCode.slice(4).trim()}` &&
-      String(h.houseNumber) === s.houseNumber && omrinSuffix(h) === s.addition))
+      String(h.houseNumber) === s.houseNumber && omrinSuffix(h) === s.addition && h.calendarUnknown !== true))
   const tabs = Option.match(home, {
     onNone: () => "",
     onSome: (h) =>

@@ -37,7 +37,7 @@ On 16 December 2026 the owner raised a concern about access to BurgerPortaal's A
 - **RMN**: Baarn, Bunnik, IJsselstein, Nieuwegein, Soest and Zeist, and Houten from 1 January 2027 (see "RMN").
 - **Gemeente Assen**: Assen (see "Gemeente Assen").
 - **BAT**: Tilburg, and Oisterwijk from 4 January 2027 (see "BAT").
-- Every other organisation serves nothing. Utrecht and Groningen stay left out, each with its reason.
+- Every other organisation serves nothing. Utrecht and Groningen stay left out, each with its reason, and Nijkerk too (see "Gemeente Nijkerk").
 
 `client.test.ts` checks that `collectors` serves exactly these, and that every organisation answers an address with no pickup at all as "unavailable", never "no pickups". The live test now runs on every nightly check with `KLIKO_LIVE=1` and the `BURGERPORTAAL_API_KEY` secret.
 
@@ -78,6 +78,22 @@ The address lookup gives a unit's letter and addition in one field. Kliko compar
 ## Admission
 
 Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
+
+## Homes with no days: the live test's bound
+
+Every accepted share of homes with no days at all is bounded in the live test (`test/emptyShare.ts`), on every run, the nightly check included. The bound covers homes with no days in Kliko or on the portal (`emptyOnBoth`), and homes with none against a printed calendar (`emptyUnreadable`). The owner accepted these shares in the admissions recorded below: RMN, Assen, BAT (Goirle), Breda, BAR-Afvalbeheer (Albrandswaard included), and Nijkerk's placeholder.
+
+- **The table.** The share is kept per collector, municipality and stratum, from the run the owner accepted, as each admission recorded it. A municipality whose run had none is listed with 0. A stratum a run skipped allows none, unless the owner accepted it unproven: IJsselstein's units with an addition (skipped, 6 addresses with a postcode) are listed as accepted unproven, reported in their counts line and never asserted or summed. Albrandswaard's are from the run the owner accepted (seed 941629687), not the earlier rerun.
+- **Per collector and stratum, over the night: asserted on every run.** The empty homes are summed over the collector's municipalities. The sum is tested against the sum of their binomials, each at the recorded share plus a margin of 3 homes in 30 (never above 1). It fails when the sum is above the fewest homes whose chance of being exceeded is at most α. Each row counts with the homes it tried.
+- **Per cell (one municipality and stratum): asserted from 30 homes only.** The same binomial bound for the cell alone. Only an admission run's random homes reach 30 (`KLIKO_LIVE_SAMPLES=30`); the live test has no recheck. A unit stratum samples a third of that (2 nightly, 10 in an admission run), so unit cells are reported in the counts line (`noScheduleAllowed`) and never asserted, at the nightly or the admission sample. Random cells are reported only at the nightly sample.
+- **α.** The night's 1 in 100 is spread over every check the table makes: 68 cells and 21 collector-stratum sums, so 0.01 / 89. An offline test (`test/emptyShare.test.ts`) takes every municipality and stratum the nightly samples, from the registry (served and starting municipalities), not from the table. It fails if one is neither recorded nor accepted unproven. It then computes a healthy night's chance of going red at the nightly sample (6 random homes, 2 units), with every share as recorded, over the checks a night asserts, and asserts it is under 1 in 100; it is about 3 in a billion. The per-30 bound of this change's first version, never merged, went red on 86% of healthy nights by the same computation.
+- **What the nightly check can detect, at 6 random homes and 2 units.** Every random home empty fails the summed check for RMN, BAT, Breda and BAR-Afvalbeheer (tested offline). Short of that, a rise in empty homes is seen only when it is large: the uniform share at which RMN's random homes fail 9 nights in 10 is 59%; BAT's is 62%, Breda's and BAR-Afvalbeheer's 77%.
+- **What it cannot detect.** One municipality whose every home has no days, at any collector: its 6 random homes stay within its collector's sum even when every other municipality has none (RMN allows 20 of 42, BAT 8 of 18, Breda and BAR-Afvalbeheer 11 of 18; tested offline). A doubled share, at any collector. Assen serves one municipality, so it passes even with every home empty (6 of 6 random homes, 2 of 2 units allowed; tested offline). IJsselstein's units with an addition are never judged, accepted unproven. Units are never judged per municipality, and their sums allow every unit at Breda and BAR-Afvalbeheer and nearly every one at RMN and BAT. An admission run judges each municipality's random homes alone; nothing judges a municipality's units alone.
+- **Anything not in the table allows none, at any sample size.** That covers another collector, another municipality or another stratum, unless the owner accepted it unproven.
+- **Unchanged.** A home with no days in Kliko but days on the portal (`emptyInKlikoOnly`) fails everywhere, as before.
+- **The nightly summary.** Its "No schedule" column shows these homes per municipality and stratum, the ones Kliko answers "unavailable". Homes with Christmas-tree days only are not included.
+
+The rows of the three nightly runs before this change (17 and 18 December 2026) did not report empty homes. Homes without next year's days there include those with Christmas-tree days only, so those rows cannot show whether the bound would have held. The first nightly run with the column will show it.
 
 ## RMN (`rmn`)
 
@@ -577,3 +593,103 @@ The units Kliko had missed are now found, and are empty on both sides, as the po
 **The owner's decision (17 December 2026): accepted**, as for RMN and Assen. Barendrecht had 2 of 60 homes empty on both sides (0 of 30 random homes, 2 of 10 units with a letter and an addition), and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
 **Albrandswaard: the owner's decision (17 December 2026): accepted**, the same way. In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
+
+## Gemeente Nijkerk (`gemeente-nijkerk`): Nijkerk 0267, left out
+
+**Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below). The code table stays in the registry, and so does the oracle in the live test, for a later admission.
+
+### Sources
+
+- **The organisation id, `138204213565304094`.** No official Nijkerk page publishes it. It comes from two public Home Assistant integrations, and Kliko did not derive it from the portal or the app:
+  - pippyn's Home-Assistant-Sensor-Afvalbeheer, `custom_components/afvalbeheer/const.py`, `BURGERPORTAAL_COLLECTOR_IDS['nijkerk']`: `'nijkerk':          '138204213565304094',`
+  - xirixiz's homeassistant-afvalwijzer, `custom_components/afvalwijzer/const/const.py`: `"nijkerk": "138204213565304094",`
+  - The owner approved admitting Nijkerk on this provenance on 17 December 2026. The live run confirms it: every sampled home resolved under this id with Nijkerk's CBS code, and every neighbour was refused.
+- **Nijkerk's page** (`www.nijkerk.eu/afvalkalender`, read on 17 December 2026). It links the app "Afval in Nijkerk" (`nl.qubz21.burgerportaal.nijkerk.prod`, 21south's BurgerPortaal app) and one printed calendar for the whole municipality per year (PDFs "Afvalkalender 2026" and "Afvalkalender 2027"). It links no web portal and no calendar per address.
+- **Afvalstoffenbesluit 2014** (CVDR336045, version 4, in force since 9 October 2026), under the Afvalstoffenverordening (CVDR2803, version 4, whose art. 20 leaves days and times to the college). Remondis Nederland B.V. is the inzameldienst (art. 2.1).
+
+### Code table
+
+The data API dates five codes for Nijkerk homes: `REST`, `GFT`, `PMD`, `KST` and `KCA`. Each is mapped, from the Afvalstoffenbesluit unless noted:
+
+- `REST` is `GREY`: residual waste goes in a grey minicontainer or in Nijkerk's own bags (art. 4.2 a).
+- `GFT` is `GREEN`: GFT goes in a minicontainer (art. 4.1).
+- `PMD` is `PACKAGES`: plastic packaging, drink cartons and tins (art. 3 e), in a PMD container or a PMD bag (art. 4.3).
+- `KST` is `TREE`: Nijkerk's printed calendar has "Ophaaldag kerstbomen … op de vaste inzameldag".
+- `KCA` is `MOBILE_DROP_OFF`: chemical waste "mag … niet aan de openbare weg worden aangeboden, maar moet persoonlijk worden overhandigd bij de chemokar of bij de milieustraat" (art. 6.2 g).
+
+### Put-out time: none
+
+There is no put-out rule for any stream, GFT included. This is team-lead's decision of 17 December 2026.
+
+Art. 7 a says bins must be out before 7.30 on the day (June to August: 6.30). Art. 7 b allows "inzamelmiddelen anders dan huisvuilzakken" from 20.00 the evening before. But residual waste and PMD may go out in bags (art. 4.2 a, 4.3), which the evening-before rule leaves out. A GFT bin may stand in a shared enclosure on public ground (art. 5.3 b). So no one rule holds for every address. Breda has none for the same reason. The printed calendar's own wording is not used.
+
+### The oracle: Nijkerk's printed calendar (the owner's decision, 17 December 2026)
+
+Nijkerk publishes no calendar per address that Kliko could compare with: only the app, and one printed calendar for the whole municipality. **The owner's decision (17 December 2026):** the oracle is that printed calendar's week pattern. Each ISO week has one stream on every home's fixed weekday ("vaste inzameldag"). The calendar also has a table of holidays and their Saturday replacements, weekly GFT in the dotted summer weeks, the Christmas trees in week 2, and the chemical-waste truck's six Mondays, the same for every home.
+
+`test/weekPattern.ts` holds all of it, transcribed by hand from "Afvalkalender 2027", downloaded and read on 17 December 2026. Week 53 of 2026 holds Friday 1 January 2027, which moves to Saturday 2 January. Its stream (GFT) comes from "Afvalkalender 2026", the PDF the same page links, read the same day.
+
+**Summer GFT: the dots from week 22, cut by the legend at 31 August (the owner's decision, 18 December 2026, reading a).** The PDF dots every day from Monday 31 May to Friday 3 September as weekly GFT. Its legend reads: "Het gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald". The two disagree at both ends, and the owner chose:
+
+- **The start follows the dots.** Weekly GFT begins in week 22, so Monday 31 May 2027 is in, although it is in May.
+- **The end follows the legend.** Weekly GFT ends on Tuesday 31 August, so Wednesday 1 to Friday 3 September are out, although they are dotted.
+
+The limit: on these two boundaries the oracle agrees with the data API by the owner's choice. In the first run every Monday home had 31 May, and every difference was a missing 1–3 September GFT day. So the oracle is not independent there, only everywhere else.
+
+**Units with an addition that have no days (the owner's decision, 18 December 2026): accepted**, as for Albrandswaard and Goirle. BurgerPortaal lists no day for them. With `emptyCalendar: "Unproven"`, Kliko answers them "unavailable" (it cannot read this calendar right now), never "no pickups". The live test counts them apart (`emptyUnreadable`) and bounds them in that stratum only (`test/emptyShare.ts`, see "Homes with no days: the live test's bound"). The share is the first run's 3 in 10 plus the margin, and the admission run is to record its own. Any other home with no days fails. Every home that has days must still match the printed calendar exactly.
+
+For every sampled home, the test requires all of the following:
+- its days on one weekday (more than one fails, and the oracle never picks one);
+- every printed week's stream on that weekday, or on its listed replacement Saturday;
+- the chemical-waste days exactly;
+- no other day.
+
+Days are compared within the days Kliko was asked for. A home with no days left in the year gets its weekday from its days in the next year (Monday to Friday, fixed-day streams aside). It passes only when that is exactly one weekday with no printed day left. Otherwise it fails. From 1 January 2028 the live test fails as "due" before asking anything, until the next printed calendar is transcribed.
+
+**Its limit:** the printed calendar names no address. The home's weekday comes from Kliko's own days, so the oracle cannot check that the weekday is the right one.
+
+### Admission run
+
+Run on 17 December 2026 under `locks/burgerportaal`, locally only, at 21:44. How it was made, so the next run can repeat it:
+
+- **Nijkerk in `served`, in the local working copy only.** The entry had `served: [{ code: "0267", name: "Nijkerk" }]` and no `excluded`, the code table above and no put-out rule. The live test only samples served municipalities.
+- **The environment.** `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_REPORT=<a scratch file>`, with `BURGERPORTAAL_API_KEY` loaded from a local `.env` in the same shell. `KLIKO_LIVE_ADMIT=1` was set too, but it has done nothing since it was removed on 17 December.
+- **The command.** `bunx vitest run packages/burgerportaal/test/live.test.ts -t 'gemeente-nijkerk'`. That gives 30 random homes and 10 units in each of the three unit strata, 60 in all, plus the four neighbours.
+- **The pause.** `PACE` was 3 seconds. The next run sets it to 5 seconds in the working copy only, never committed, and runs at a quiet hour away from the 02:00 nightly check.
+- **The surveys before it.** Two earlier surveys of 4 homes each read the codes.
+
+Counts only:
+
+- **Refused with HTTP 429: 9 of 60 homes, each twice** (6 random homes, 2 units with a letter, 1 with a letter and an addition). The run stopped there and was not repeated. The next run is to pause 5 seconds, at a quiet hour.
+- **Placed elsewhere or not found: 0.** Every home resolved under Nijkerk's id with CBS code 0267.
+- **Neighbours: 16 of 16 refused** (Putten, Barneveld, Amersfoort and Bunschoten, 4 each).
+- **Unmapped codes: none.**
+- **No days in Kliko: 3 of 10 units with an addition.** The printed calendar gives every home days, so these fail.
+- **Compared with the printed calendar: 48 homes.** 29 were exactly equal, every stream and day, including the holiday Saturdays, the trees and the chemical-waste Mondays. The other 19 differ in one way only: the GFT day of week 35 is missing.
+  - The printed calendar dots every day from Monday 30 August to Friday 3 September as weekly GFT, while its legend says "in de maanden juni, juli en augustus".
+  - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
+  - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the dots from week 22, cut at 31 August.
+- In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.
+
+### The data disagreed between runs on 17 and 18 December 2026; recheck on 21 December
+
+Three runs of the 30 random homes, each drawing its homes from its own seed (`KLIKO_LIVE_SEED`, printed by the run), so each compared **different homes**. Each ran under `locks/burgerportaal` with Nijkerk in `served` in the working copy only:
+
+| Run | Seed | Pause | HTTP 429 | Equal to the oracle | GFT in week 35 differs | No days |
+| --- | --- | --- | --- | --- | --- | --- |
+| 17 December, 21:44 (the admission run above, oracle without the 31 August cut) | 1631543377 | 3 s | 6 | 21 of 24 compared | 3 lack it | 0 |
+| 18 December, 07:36 (cut at 31 August) | 2939560511 | 5 s | 0 | 16 of 30 | 14 have an extra | 0 |
+| 18 December, 07:41 (cut at 31 August, weekday named) | 289451149 | 5 s | 0 | 20 of 27 compared | 7 have an extra: 5 Wednesday, 2 Thursday | 3 |
+
+The 3 homes without days at 07:41 came in a run of different homes, where neither earlier run had an empty home. That shows a disagreement between samples, not a change.
+
+**What the counts show, and what they do not.**
+
+- On 17 December the oracle expected GFT on every day of week 35, as the dots show. Over all 48 compared homes, 29 matched and 19 lacked a GFT day there. About 3 in 5 homes are collected Wednesday to Friday, so roughly 10 of the 29 matching homes had GFT on 1–3 September then too.
+- On 18 December homes with GFT on 1 and 2 September appeared again.
+- So the data API may list the September GFT day for some routes and not for others, rather than having changed overnight.
+- The 31 August cut in the owner's decision above therefore rested on an uncertain reading of the 17 December run. Which homes lack the day, and whether Friday homes have 3 September, is not known: before these changes a weekday was named only for homes that differed.
+
+**Team-lead's decision (18 December 2026).** Nijkerk is not admitted until BurgerPortaal's 2027 data is consistent between runs, and neither the oracle nor the acceptance changes on these counts.
+
+The live report now gives every compared home's verdict and weekday as counts (`byWeekday`, e.g. "same Fri"). The 30 random homes are rechecked on Monday 21 December 2026, at a quiet hour, with a fixed seed that is recorded here. Empty plain homes stay a failure, and their count is reported.

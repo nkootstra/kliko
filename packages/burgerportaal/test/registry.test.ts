@@ -29,8 +29,8 @@ describe("registry", () => {
 
   it("maps a code only for an organisation that serves a municipality", () => {
     for (const entry of Registry.entries) {
-      // Utrecht's and Groningen's codes come from their admission runs, kept while they are left out (see VERIFICATION.md).
-      const kept = entry.id === "gemeente-utrecht" || entry.id === "gemeente-groningen"
+      // Utrecht's, Groningen's and Nijkerk's codes come from their admission runs, kept while they are left out (see VERIFICATION.md).
+      const kept = entry.id === "gemeente-utrecht" || entry.id === "gemeente-groningen" || entry.id === "gemeente-nijkerk"
       if (entry.served.length === 0 && !kept) assert.deepStrictEqual(entry.codes, {}, entry.id)
     }
   })
@@ -43,8 +43,12 @@ describe("registry", () => {
     assert.deepStrictEqual(utrecht?.codes, { GFT: "GREEN", PK: "PAPER", RST: "GREY", KERST: "TREE" })
   })
 
-  it("points every organisation at its own page on 21south's portal", () => {
+  it("points every organisation at its own page on 21south's portal, and Nijkerk, which links no portal, at its own calendar page", () => {
     for (const entry of Registry.entries) {
+      if (entry.id === "gemeente-nijkerk") {
+        assert.strictEqual(entry.website, "https://www.nijkerk.eu/afvalkalender")
+        continue
+      }
       assert.match(entry.website, /^https:\/\/21burgerportaal\.mendixcloud\.com\/p\/[a-z]+\/landing\/$/, entry.id)
     }
   })

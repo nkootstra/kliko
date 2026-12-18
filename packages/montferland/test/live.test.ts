@@ -350,9 +350,53 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     }
   })
 
+/**
+ * The paper watch's recheck: each fresh home's paper next year, through the full stack (PDOK, Kliko's
+ * collector) and nothing else. No oracle is asked, so 30 homes take about nine requests each, not
+ * forty-five: the month views and the app are the nightly sample's job, not the recheck's. Counts only.
+ */
+const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const nextYear = PlainDate.toParts(today).year + 1
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const judged = yield* Effect.forEach(sampled, (s) =>
+      Effect.gen(function*() {
+        const at = yield* calendar.resolve(s.input)
+        if (at.collector.id !== collectorId) return "failed:elsewhere"
+        const pickups = yield* calendar.pickups(at, { from: PlainDate.firstOfYear(nextYear), to: PlainDate.lastOfYear(nextYear) })
+        return Watches.judge(nextYear, Arr.map(Arr.filter(pickups, (p) => PickupType.key(p.type) === "PAPER"), (p) => p.date))
+      }).pipe(
+        Effect.catch((error): Effect.Effect<string> =>
+          Effect.succeed(
+            error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
+              ? "missed"
+              // Our own fixed wording (Client.toUnavailable): a known address with no day is not judged.
+              : error._tag === "CollectorUnavailable" && error.detail.endsWith("no day is published for this address yet")
+              ? "none"
+              : error._tag === "CollectorUnavailable"
+              ? `failed:${error.detail}`
+              : `failed:${error._tag}`
+          ))
+      ))
+    const paper = Arr.filter(judged, (j): j is Watches.Paper => j === "full" || j === "short" || j === "none")
+    return {
+      tried: judged.length,
+      missed: Arr.filter(judged, (j) => j === "missed").length,
+      paper,
+      failed: Arr.filter(judged, (j) => j.startsWith("failed:")),
+      paperFull: Arr.filter(paper, (p) => p === "full").length,
+      paperShort: Arr.filter(paper, (p) => p === "short").length,
+      paperNone: Arr.filter(paper, (p) => p === "none").length
+    }
+  })
+
 /** About 45 requests per home at two seconds apart, and room for one retry. */
 const timeoutFor = (samples: number) => 300_000 + samples * 200_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+/** The paper-only recheck: 30 homes at about nine paced requests (20 s) each, PDOK's draws, and room for slow PDFs. */
+const RECHECK_LIMIT = 30 * 40_000
 
 /** Counts only: one JSON line per municipality and stratum, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "montferland", ...line })
@@ -405,15 +449,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
         const watch = `${municipality.name} paper next year`
         const first = Watches.reach({ paper: tally.paper, failed: tally.failed })
         // A small nightly sample can miss the homes still short: "due" only when 30 fresh homes say so too.
+        // The recheck reads paper only, through the SDK (the oracles already ran on the nightly sample).
         const recheck = PublicationWatch.verdict(first) === "due" && tally.tried < LiveSample.RECHECK_HOMES
-          ? yield* Effect.map(sample(collector, { code: municipality.code }, LiveSample.RECHECK_HOMES), (more) => {
-            report({ code: municipality.code, pending, recheck: true, ...more, appDiffersCount: more.appDiffers.length, paper: undefined })
-            faithful(more, pending)
+          ? yield* Effect.map(paperOnly(collector, { code: municipality.code }, LiveSample.RECHECK_HOMES), (more) => {
+            report({ code: municipality.code, pending, recheck: true, ...more, paper: undefined })
             return Option.some(more)
           })
           : Option.none()
         const judged = Option.getOrElse(recheck, () => tally)
-        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }) : first
+        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }, Watches.RECHECK_MIN_FULL) : first
         const verdict = PublicationWatch.verdict(watched)
         PublicationWatch.report({ watch, code: municipality.code, counts: watched, verdict })
         assert.strictEqual(
@@ -423,7 +467,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
             verdict,
             watched,
             `no sampled home's paper stops by February next year (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
-              `${judged.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
+              `${tally.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
               `${BEFORE_SERVING} Then prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`
           )
         )
@@ -434,7 +478,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
         assert.strictEqual(tally.paperShort, 0, "no address's paper stops by February next year")
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + timeoutFor(30))
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
 })
 
 /** Units with a letter or addition: the site takes some, by its own address list. */
