@@ -10,13 +10,14 @@
  * - per collector and stratum, over the night (`nightAllowed`), asserted on every run: the empty homes summed over its
  *   municipalities, against the sum of their binomials (Poisson-binomial). At the nightly sample (6 random homes, 2
  *   units) it fails when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty. It does not see one
- *   municipality whose every home is empty, at any collector, even with all its other municipalities at none; Assen,
- *   one municipality, passes even with every home empty, and a doubled share is not seen;
- * - per cell (one municipality and stratum, `emptyAllowed`), asserted only from `ASSERT_CELL_FROM` homes. Only an
- *   admission run's random homes reach that (`KLIKO_LIVE_SAMPLES=30`); the live test has no recheck. A unit stratum
- *   samples a third of `KLIKO_LIVE_SAMPLES` (2 nightly, 10 in an admission run), so unit cells are reported only, at
- *   both sizes, never asserted. A cell the table does not record allows none at any size; a cell the owner accepted
- *   unproven (`UNPROVEN`) is reported only.
+ *   municipality whose every home is empty, even with all its other municipalities at none; Assen, one municipality,
+ *   passes even with every home empty, and a doubled share is not seen;
+ * - per cell (one municipality and stratum, `cellWithin`), asserted on every run, at every sample size (the owner's
+ *   decision of 18 December 2026). At the nightly sample it has teeth only where it allows fewer than the 6 random
+ *   homes sampled: the nine municipalities whose admission recorded at most 3 of 30 random homes empty (4 or 5 of 6
+ *   allowed; `NIGHTLY_TEETH`), so one of them with every random home empty fails the night. Every other cell allows all
+ *   6 random homes or both units nightly. A cell the table does not record allows none at any size; a cell the owner
+ *   accepted unproven (`UNPROVEN`) is reported only.
  * Each check may go red on a healthy night with a chance of at most `ALPHA`: the night's 1% shared over every check the
  * table makes.
  *
@@ -131,8 +132,12 @@ export const alphaOf = (table: Table): number => {
 
 export const ALPHA = alphaOf(EMPTY_ACCEPTED)
 
-/** A cell's own bound is asserted from 30 homes (an admission run's random homes); below that, it is reported only. */
-export const ASSERT_CELL_FROM = 30
+/**
+ * The cells whose own bound has teeth at the nightly sample (6 random homes): each allows 4 or 5 of them empty, so a
+ * night with every random home empty there fails. Every unit cell allows both its units, and every other random cell
+ * all 6.
+ */
+export const NIGHTLY_TEETH: ReadonlyArray<string> = ["rmn 0308", "rmn 0355", "rmn 0321", "bat 0855", "bat 0824", "bat 0785", "gemeente-breda 1709", "gemeente-breda 1959", "bar-afvalbeheer 0489"]
 
 /** The binomial's probabilities of 0 … n empty homes of n, each empty with chance p. */
 export const binomial = (n: number, p: number): ReadonlyArray<number> => {
@@ -218,3 +223,17 @@ export const nightAllowed = (
     ),
     alpha
   )
+
+/**
+ * Whether one municipality's sample in one stratum is within its cell's own bound, at any sample size: at most
+ * `emptyAllowed` homes with no days. A cell the owner accepted unproven always is (reported only).
+ */
+export const cellWithin = (
+  table: Table,
+  collector: string,
+  municipality: string,
+  stratum: string,
+  tried: number,
+  empty: number,
+  alpha: number = ALPHA
+): boolean => isUnproven(table, collector, municipality, stratum) || empty <= emptyAllowed(table, collector, municipality, stratum, tried, alpha)

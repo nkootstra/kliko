@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { ASSERT_CELL_FROM, EMPTY_ACCEPTED, emptyAllowed, isRecorded, isUnproven, nightAllowed, RANDOM } from "./emptyShare.ts"
+import { cellWithin, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
@@ -369,7 +369,7 @@ const faithful = (tally: Tally) => {
 }
 
 /**
- * A cell's own bound, for its counts line: reported at every sample size, asserted from 30 homes (`withinEmpty`);
+ * A cell's own bound, for its counts line, as `withinEmpty` asserts it;
  * "unproven" where the owner accepted the stratum unproven.
  */
 const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number | "unproven" =>
@@ -380,18 +380,20 @@ const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number
 /**
  * Homes with no days at all (on both sides, or against a printed calendar), in one municipality and stratum: within a
  * binomial bound at the share the owner accepted in its admission, with its margin (`emptyShare.ts`); none where no
- * share is recorded, at any size. A recorded share is asserted from 30 homes (an admission run or a recheck); a
- * smaller sample is reported only, in its counts line, and the collector's sum over the night is judged below. A
+ * share is recorded, at any size. Asserted at every sample size (the owner's decision of 18 December 2026); at the
+ * nightly sample only nine municipalities' random homes have teeth (`NIGHTLY_TEETH`), and the collector's sum over the
+ * night is judged below too. A
  * stratum the owner accepted unproven is reported only, at any size.
  */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
   const { collector, municipality } = target
   if (isUnproven(EMPTY_ACCEPTED, collector, municipality.code, stratum)) return
-  const recorded = isRecorded(EMPTY_ACCEPTED, collector, municipality.code, stratum)
-  if (recorded && tally.tried < ASSERT_CELL_FROM) return
   const allowed = emptyAllowed(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried)
   const empty = tally.emptyOnBoth + tally.emptyUnreadable
-  assert.isAtMost(empty, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`)
+  assert.isTrue(
+    cellWithin(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried, empty),
+    `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`
+  )
 }
 
 /** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */
