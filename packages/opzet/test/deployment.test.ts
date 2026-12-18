@@ -180,6 +180,10 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("zrd", "kliko gft plastic", "PMD+ en GFT+E"), "out:PMD+ en GFT+E")
       assert.strictEqual(key("geertruidenberg", "geertruidenberg-repairshop", "Repair Café"), "SKIP")
       assert.strictEqual(key("geertruidenberg", "Geertruidenberg-Rest", "Restafval"), "out:GREY")
+      // Sliedrecht dates residual waste only for the minicontainers on business parks and in the rural area.
+      assert.strictEqual(key("sliedrecht", "container-ondergronds-rest", "Restafval"), "out:GREY")
+      // Elsewhere the same icon stays unmapped: Alphen aan den Rijn's text covers both a container and a bin.
+      assert.strictEqual(key("alphenaandenrijn", "container-ondergronds-rest", "Restafval"), "Restafval")
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_x", "Oud papier huis aan huis inzameling X"), "out:PAPER")
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_y", "Oud papier brengcontainer Y"), "MOBILE_DROP_OFF")
     }))

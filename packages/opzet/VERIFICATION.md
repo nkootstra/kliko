@@ -528,3 +528,26 @@ No other Opzet host lists `zak rest rest` (two random homes per host, 30 hosts).
 
 Noord-Beveland's residual bin is listed as "PMD+" under the icon `pet pak blik`, which the shared table maps to packaging, so Kliko showed it as a PMD bin. Its own text: "In sommige gemeenten wordt het PMD afval niet apart gescheiden en wordt dit samen met het restafval weggegooid (PMD+). … Bied restafval op de juiste dag aan en zet de container voor 07:30 uur buiten". It is now `GREY_PACKAGES` (residual waste with packaging in it), through a ZRD rule on the whole title "PMD+", marked `overIcons` (a longer title that starts the same keeps its icon's rule). Counts only, 4 random homes per ZRD municipality (24): a stream titled exactly "PMD+" in Noord-Beveland's 4 and in none of the other 20, which list "PMD" under the same icon (still packaging). Noord-Beveland lists no "Restafval" stream (6 more homes surveyed the same day).
 
+## Sliedrecht's residual stream, 18 December 2026
+
+Sliedrecht failed the nightly check of 18 December 2026 (seed 489372504) on "every dated stream is mapped or known", with `sliedrecht:Restafval` in 1 of 6 homes; the seeded rerun at seed 926732292 passed (no home drew it). Sliedrecht now lists a stream "Restafval" under the icon `container-ondergronds-rest`, beside the older "Restafval: graag zo min mogelijk" under the same icon. Its own text: "Restafval wordt uitsluitend opgehaald middels ondergrondse containers, bij huishoudens op de bedrijventerreinen en in het buitengebied wordt het restafval ingezameld met minicontainers."
+
+Where it is dated (counts only; random PDOK homes per CBS neighbourhood, the neighbourhood named, never an address):
+
+| Neighbourhoods | Homes resolved | "Restafval" dated | Calendar, "Restafval" undated | No calendar |
+| --- | --- | --- | --- | --- |
+| Bedrijventerrein Nijverwaard | 6 | 1 | 1 | 4 |
+| Bedrijventerrein Noordoost-Kwadrant | 5 | 0 | 0 | 5 |
+| Bedrijventerrein Kerkerak | 4 | 0 | 4 | 0 |
+| Bedrijventerrein Stationspark | 6 | 0 | 2 | 4 |
+| Het Buitengebied | 2 | 1 | 0 | 1 |
+| The rest of Sliedrecht | 11 | 0 | 7 | 4 |
+
+Both dated homes were in a neighbourhood the text names for minicontainers, with a day every two weeks (11 and 12 days published in 2027). None of 25 other homes (11 above, 14 in a survey across Sliedrecht the same day) had it dated. Not every home in a named area has it: on Bedrijventerrein Kerkerak 4 of 4 homes had a calendar with the stream undated. The owner decided on 18 December 2026 to map it as at Geertruidenberg if it is dated only at minicontainer homes: it is `GREY` for Sliedrecht. The sample is small (2 dated homes). The nightly check compares only the days each home is shown with Sliedrecht's own, not the type they are shown as: it cannot tell whether a dated "Restafval" is a minicontainer.
+
+The older stream "Restafval: graag zo min mogelijk", under the same icon and so mapped `GREY` too, was undated in every home surveyed: 0 of 8 homes had a day in it in 2026 or 2027, and 0 of 6 more (all 6 list it) in 2027. The neighbourhood probe above did not count it. So that the mapping can never show its days silently as a grey bin, the live test fails when any Sliedrecht stream whose title starts "Restafval:" has a day (`MUST_STAY_UNDATED`). Alphen aan den Rijn's "Restafval" under the same icon stays unmapped (`KNOWN_UNMAPPED`): its text covers both an underground container and a bin put out.
+
+## Afvalstoffendienst's `blanco` icon: a known future failure
+
+On 18 December 2026 Afvalstoffendienst listed "Restafval" and "Groente, Fruit en Tuinafval en etensresten" under the icon `blanco`, which no rule maps (2 random homes). Neither was dated then, so nothing is shown and nothing fails. The day Afvalstoffendienst dates them, the nightly check fails on "every dated stream is mapped or known" for its municipalities. Map them then, from each stream's own text; `blanco` carries no meaning of its own, so a rule by title (not by icon) may be needed.
+
