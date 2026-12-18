@@ -58,10 +58,21 @@ describe("requests", () => {
       assert.isTrue(Arr.every(requests, (r) => r.userAgent === OmrinConfig.DEFAULT_USER_AGENT))
     }))
 
-  it.effect("finding an address asks the lookup alone", () =>
+  it.effect("finding an address asks the lookup, then reads its calendar page in the same session", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* site()
       yield* Effect.provide(Effect.flatMap(collector, (c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses)), layer)
+      assert.deepStrictEqual(Arr.map(yield* seen, (r) => r.method), ["GET", "GET", "POST", "GET"])
+    }))
+
+  it.effect("an address the lookup does not know is not found after the lookup alone", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      const missed = yield* Effect.provide(
+        Effect.flatMap(collector, (c) => Effect.flip(Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 7 }), c.findAddresses))),
+        layer
+      )
+      assert.strictEqual(missed._tag, "AddressNotFound")
       assert.strictEqual((yield* seen).length, 1)
     }))
 

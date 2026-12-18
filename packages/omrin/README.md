@@ -41,7 +41,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 | Send | `POST /zelf-regelen/afvalkalender` (`ZipCode`, `HouseNr`, `HouseNrAddition`, the two tokens) | `302` to `?step=1` and an `UMB_SESSION` cookie |
 | Result | `GET /zelf-regelen/afvalkalender?step=1` | The calendar: a tab per year, a block per stream, each with the month tables |
 
-`findAddresses` asks the lookup only (one request). `schedules` runs all four steps in a session of its own.
+`findAddresses` asks the lookup, then, for an address it knows, runs the form in the same session and reads the result page (four requests; one when the lookup does not know the address). `schedules` runs all four steps in a session of its own.
 
 **What the live site does** (observed December 2026):
 
@@ -49,11 +49,11 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 - **The result page never names the address in text.** Its PDF download links (`/api/CalendarPdf?zipCode=&houseNumber=&addition=&year=`) repeat exactly what was sent, and the SDK checks every one against the request.
 - **Years.** On 15 December 2026 the page had tabs for 2026 and 2027. In some places (Ameland, Schiermonnikoog, Westerwolde) the 2027 tab listed streams with no day yet.
 - **Days.** Two mobile tables per stream (January to June, July to December), a column per month and a day number per cell. A day marked `*` ("Let op gewijzigde inzameldag") is a moved day, still a pickup. The page also has a desktop table with the same days; the SDK ignores it.
-- **Unknown address.** `204` at the lookup; the form, sent anyway, gives a page with empty tabs.
-- **Known address without a calendar.** Rarely, the lookup knows an address and the form still gives the page with empty tabs (seen only in Eemsdelta, 15 December 2026). The SDK answers it as unreadable, never "no pickups", until it is known what Omrin means by it.
+- **Unknown address.** `204` at the lookup; the form, sent anyway, gives the unknown-address page: the calendar section and both PDF links, but an empty tab list (`<div class="tabs"></div>`) and no text in the section.
+- **Known to the lookup, not to the calendar.** Rarely, the lookup knows an address and the form gives that same unknown-address page (Eemsdelta and Heerenveen, December 2026). A probe on 17 December 2026 found 2 such addresses in 56 Eemsdelta addresses the lookup knew; for both the page's tags and classes were identical to the page for a made-up number in the same postcode, and Omrin's own PDF refused the address (one checked). `findAddresses` answers them "not found", as Omrin's calendar does (the team lead's decision, 18 December 2026). Only that exact page counts: a page listing a year, with days or without, is a known address, and any other page without a year is an upstream error.
 - Omrin publishes no rate limit.
 
-**The SDK fails closed.** A lookup answering for another number or postcode, a form without its tokens, a send that is not redirected to `?step=1`, a result page without the calendar section, with links that disagree with each other or with the request, with no year, a month it does not know, a cell that is not a day, or a day that does not exist: each is an upstream error. So a block page, an outage or a changed page is never read as "not found" or "no pickups". An address the lookup knew but the form no longer does is an upstream error too.
+**The SDK fails closed.** A lookup answering for another number or postcode, a form without its tokens, a send that is not redirected to `?step=1`, a result page without the calendar section, with links that disagree with each other or with the request, with no year, a month it does not know, a cell that is not a day, or a day that does not exist: each is an upstream error. So a block page, an outage or a changed page is never read as "not found" or "no pickups". An address found before whose calendar the form no longer knows is an upstream error too, never "no pickups".
 
 **Years with no day.** A year whose tab lists streams but no day at all is not published for that address yet, never "no pickups": Kliko shows the calendar only through the last year with a day.
 

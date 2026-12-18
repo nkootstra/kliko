@@ -124,6 +124,8 @@ export const enter: (session: Session, key: Key) => Effect.Effect<Option.Option<
   ) {
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page names another address than was sent" })
   }
+  // Omrin's own "unknown address" page: its calendar does not know the address, whatever the lookup said.
+  if (calendar.unknown) return Option.none()
   if (!Arr.isReadonlyArrayNonEmpty(calendar.years)) {
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page lists no year for a known address" })
   }
@@ -136,16 +138,22 @@ export type FindAddressesError = AddressNotFound | UpstreamError
  * The address the query names, as Omrin knows it. Not known, or not with
  * that letter or addition, is {@link AddressNotFound}; an answer about another
  * address is unreadable, never a substitute.
+ *
+ * Omrin's lookup knows some addresses its calendar does not, so the calendar
+ * page is read too, in the same session: when the form gives Omrin's exact
+ * "unknown address" page, the address is not found. A known page whose years
+ * have no day yet is found (its days are not published), and any other page
+ * without a year is unreadable.
  */
 export const findAddresses = (sessions: Sessions) =>
   Effect.fn("Omrin.findAddresses")(function*(
     query: Address.AddressQuery
   ): Effect.fn.Return<Address.Address, FindAddressesError> {
     const key = keyOf(query)
-    // The lookup alone: one request. The calendar is read when it is asked for.
-    const found = yield* Effect.flatMap(sessions, (session) => identify(session, key))
-    if (Option.isNone(found)) return yield* Collector.notFoundFor(query)
-    const lookup = found.value
+    // The lookup, then the calendar page: four requests in one session.
+    const entered = yield* Effect.flatMap(sessions, (session) => enter(session, key))
+    if (Option.isNone(entered)) return yield* Collector.notFoundFor(query)
+    const lookup = entered.value.lookup
     return {
       id: idOf(key),
       street: lookup.street.trim(),

@@ -52,9 +52,27 @@ describe("the result page", () => {
     assert.isTrue(Result.isFailure(read(html((h) => h.replace("houseNumber=1&amp;addition", "x").replace(/houseNumber=1&amp;year=2027/, "houseNumber=2&amp;year=2027")))))
   })
 
-  it("lists no year for a session without an address Omrin knows", () => {
+  it("reads Omrin's exact unknown-address page as unknown: an empty tab list and no text in the section", () => {
     const page = Result.getOrThrow(read(Testing.resultPage(Testing.defaultHomes, Option.some({ ...sent, houseNumber: "99" }))))
     assert.deepStrictEqual(page.years, [])
+    assert.isTrue(page.unknown)
+  })
+
+  it("never reads a page that lists a year as unknown, even when no year has a day", () => {
+    const dayless = Result.getOrThrow(read(Testing.resultPage(Testing.defaultHomes, Option.some({ ...sent, houseNumber: "8" }))))
+    assert.isFalse(dayless.unknown)
+    assert.deepStrictEqual(dayless.years.map((y) => y.year), [2026, 2027])
+    assert.isTrue(dayless.years.every((y) => y.streams.length > 0 && y.streams.every((s) => s.days.length === 0)))
+    assert.isFalse(Result.getOrThrow(read(html())).unknown)
+  })
+
+  it("refuses a section with no year that is not the exact unknown-address form", () => {
+    const unknown = Testing.resultPage(Testing.defaultHomes, Option.some({ ...sent, houseNumber: "99" }))
+    assert.isTrue(Result.isSuccess(read(unknown)))
+    // Text in the tab list (a notice, a maintenance message) or anything before it closes is a changed page.
+    assert.isTrue(Result.isFailure(read(unknown.replace(/<div class="tabs">\s*<\/div>/, "<div class=\"tabs\"><p>Onderhoud</p></div>"))))
+    assert.isTrue(Result.isFailure(read(unknown.replace(/<div class="tabs">\s*<\/div>/, "<div class=\"tabs\"><div></div></div>"))))
+    assert.isTrue(Result.isFailure(read(unknown.replace("<h3>Downloads</h3>", "<p>Geen kalender</p><h3>Downloads</h3>"))))
   })
 })
 

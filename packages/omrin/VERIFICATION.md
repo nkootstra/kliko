@@ -52,7 +52,7 @@ Three trial live runs on 15 December 2026, 2 to 4 homes each, every municipality
 
 - Harlingen, Leeuwarden, Het Hogeland, Ameland, Terschelling, Harderwijk, Waadhoeke, Eemsdelta and Elburg: 27 of 27 homes compared had exactly the PDF's days and streams, and none differed. The third run found a stream no rule knew ("BEST-tas", Leeuwarden), now listed as unmapped. 3 homes Kliko answered "not found" were refused by the PDF too. Vlieland: 4 of 4 not found.
 - Terschelling: 2 of 3 homes had pickups in 2026 but none dated in 2027. That breaks the rule, so Terschelling stays out unless a later run finds 2027 dated.
-- Eemsdelta: 1 of 2 homes failed. Omrin's lookup knows the address, but its result page has the calendar section and both PDF links with no year tab: the shape Omrin gives an unknown address. Kliko answers "can't be read right now" for it (the SDK fails closed). Probes found the same page for 2 of 45 more Eemsdelta homes the lookup knew (whether any was the same address was not recorded) and for none of 23 in Leeuwarden and Heerenveen. How Kliko should answer these addresses is open (see the README).
+- Eemsdelta: 1 of 2 homes failed. Omrin's lookup knows the address, but its result page has the calendar section and both PDF links with no year tab: the shape Omrin gives an unknown address. Kliko answers "can't be read right now" for it (the SDK fails closed). Probes found the same page for 2 of 45 more Eemsdelta homes the lookup knew (whether any was the same address was not recorded) and for none of 23 in Leeuwarden and Heerenveen. Since 18 December 2026 Kliko answers them "not found" (see "Known to the lookup, not to the calendar" below).
 
 A fourth trial run on 16 December 2026, after the owner's decision, ran the SDK's and the oracle's note reading live in Eemsdelta and Harlingen (`KLIKO_LIVE_CANDIDATES=1`, `KLIKO_LIVE_SAMPLES=4`), 4 homes wanted in each:
 
@@ -76,6 +76,15 @@ The note (tooltip) of every stream was read for 2 random homes per municipality,
 ### Years not dated yet
 
 On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland, 4 of 4 in Schiermonnikoog and 1 of 4 in Westerwolde. Kliko shows those homes' calendars through 2026 only and never "no pickups" for 2027; under the rule above those municipalities cannot be admitted until the days appear.
+
+### Known to the lookup, not to the calendar
+
+Two probes, at most one request a second, counts only:
+
+- 17 December 2026, 40 random Eemsdelta addresses: 35 with a calendar, 5 units unknown to the lookup, and 1 plain address the lookup knew with no year on its page. Its page came back the same in a second session; Omrin's PDF refused it for 2026 and 2027 (`400`); its visible text matched, line for line, the page for a made-up number in the same postcode. The BAG lists it as a home with an industrial use as well; the 35 with a calendar were 33 homes only and 2 homes with a shop or industry, so its use is no explanation.
+- 17 December 2026, Eemsdelta again, until 2 such addresses were found: 60 drawn, 56 known to the lookup, 2 with no year. For both the whole page's tags and classes were identical to the page for a made-up number (0 differing lines), with an empty tab list and no text in the calendar section.
+
+Omrin's own calendar (form and PDF) does not know these addresses; only the lookup does. So `findAddresses` reads the result page as well as the lookup and answers Omrin's exact unknown-address page "not found" (the team lead's decision, 18 December 2026). The live test counts them as not found, plain or unit, like any other address the PDF refuses. Heerenveen's run on 17 December failed on 1 such home before this change.
 
 ### Admission
 
