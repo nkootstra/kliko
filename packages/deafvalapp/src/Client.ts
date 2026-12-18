@@ -93,7 +93,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
-    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, detail: `address register: ${e.detail}` })
+    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, reason: e.reason, detail: `address register: ${e.detail}` })
   })
 
 /**

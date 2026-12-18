@@ -18,6 +18,7 @@ import { ICalendarConfig, layer as configLayer, layerConfig, type Options } from
 import type { UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError, type Entry } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
+import { makePages } from "./operations/pages.ts"
 import { makeRequester } from "./operations/request.ts"
 import { entries, type Entry as RegistryEntry, type Sitebox } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
@@ -58,9 +59,13 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | ICale
     const policy = yield* Retry.Retry
     const register = yield* AddressRegister.AddressRegister
     const requester = (source: Sitebox) => makeRequester(client, options, policy, source)
+    // The lookup's result page is kept for the calendar that follows it (`operations/pages.ts`).
+    const pages = yield* makePages(Arr.getSomes(Arr.map(entries, (entry) => Option.fromNullishOr(entry.source))), requester)
     return ICalendar.of({
-      findAddresses: (source, query) => findAddresses(source, requester(source), register)(query),
-      calendar: (source, query) => calendar(source, requester(source))(query),
+      findAddresses: (source, query) =>
+        findAddresses(source, { ...requester(source), page: (operation, key) => pages.fresh(source, operation, key) }, register)(query),
+      calendar: (source, query) =>
+        calendar(source, { ...requester(source), page: (operation, key) => pages.get(source, operation, key) })(query),
       register
     })
   }
@@ -100,7 +105,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
-    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, detail: `address register: ${e.detail}` })
+    LocatorUnavailable: (e) => new CollectorUnavailable({ collector, transient: e.transient, reason: e.reason, detail: `address register: ${e.detail}` })
   })
 
 /**
@@ -130,7 +135,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
     })
   const source = entry.source
   if (source === null) {
-    const refused = new CollectorUnavailable({ collector: entry.name, transient: false, detail: "Kliko does not answer for this municipality" })
+    const refused = new CollectorUnavailable({ collector: entry.name, transient: false, reason: "switchedOff", detail: "Kliko does not answer for this municipality" })
     return { ...base, findAddresses: () => Effect.fail(refused), schedules: () => Effect.fail(refused) }
   }
   return {

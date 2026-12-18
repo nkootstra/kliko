@@ -69,27 +69,26 @@ export const noAttempts: Attempts = { ok: 0, timeout: 0, network: 0, http3xx: 0,
 export const total = (attempts: Attempts): number =>
   Arr.reduce(AttemptOutcome.literals, 0, (sum, outcome) => sum + attempts[outcome])
 
-const CurrentAttempts = Context.Reference<Option.Option<Ref.Ref<Attempts>>>("@kliko/core/CallEvents/CurrentAttempts", {
+/** What one call has collected so far: its events in order, and its requests to upstream by outcome. */
+interface Collected {
+  readonly events: ReadonlyArray<Event>
+  readonly attempts: Attempts
+}
+
+const Current = Context.Reference<Option.Option<Ref.Ref<Collected>>>("@kliko/core/CallEvents/Current", {
   defaultValue: () => Option.none()
 })
+
+/** Updates what the current call has collected; nothing when no call is collecting. */
+const update = (f: (collected: Collected) => Collected): Effect.Effect<void> =>
+  Effect.flatMap(Current, Option.match({ onNone: () => Effect.void, onSome: (collected) => Ref.update(collected, f) }))
 
 /** Counts one request to upstream for the current call; nothing when no call is collecting. */
 export const attempt = (outcome: AttemptOutcome): Effect.Effect<void> =>
-  Effect.flatMap(CurrentAttempts, Option.match({
-    onNone: () => Effect.void,
-    onSome: (attempts) => Ref.update(attempts, (all) => ({ ...all, [outcome]: all[outcome] + 1 }))
-  }))
-
-const Current = Context.Reference<Option.Option<Ref.Ref<ReadonlyArray<Event>>>>("@kliko/core/CallEvents/Current", {
-  defaultValue: () => Option.none()
-})
+  update((all) => ({ ...all, attempts: { ...all.attempts, [outcome]: all.attempts[outcome] + 1 } }))
 
 /** Records `event` for the current call; nothing when no call is collecting. */
-export const record = (event: Event): Effect.Effect<void> =>
-  Effect.flatMap(Current, Option.match({
-    onNone: () => Effect.void,
-    onSome: (events) => Ref.update(events, (all) => [...all, event])
-  }))
+export const record = (event: Event): Effect.Effect<void> => update((all) => ({ ...all, events: [...all.events, event] }))
 
 /**
  * Runs `effect` as one call, collecting its events and counting its requests
@@ -100,10 +99,8 @@ export const collect = <A, E, R, R2>(
   effect: Effect.Effect<A, E, R>,
   done: (events: ReadonlyArray<Event>, exit: Exit.Exit<A, E>, attempts: Attempts) => Effect.Effect<void, never, R2>
 ): Effect.Effect<A, E, R | R2> =>
-  Effect.flatMap(Effect.all([Ref.make<ReadonlyArray<Event>>([]), Ref.make(noAttempts)]), ([events, attempts]) =>
+  Effect.flatMap(Ref.make<Collected>({ events: [], attempts: noAttempts }), (collected) =>
     effect.pipe(
-      Effect.provideService(Current, Option.some(events)),
-      Effect.provideService(CurrentAttempts, Option.some(attempts)),
-      Effect.onExit((exit) =>
-        Effect.flatMap(Effect.all([Ref.get(events), Ref.get(attempts)]), ([all, counted]) => done(all, exit, counted)))
+      Effect.provideService(Current, Option.some(collected)),
+      Effect.onExit((exit) => Effect.flatMap(Ref.get(collected), (all) => done(all.events, exit, all.attempts)))
     ))

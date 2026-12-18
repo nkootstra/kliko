@@ -6,12 +6,16 @@
  * uses 0000ZZ.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { classOfKind, contractSignals, failureKind, signalsSection } from "../../../scripts/live-signals.ts"
-import { failuresChanged, summarise } from "../../../scripts/live-summary.ts"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
 
 /** As the summary scrubs: postcode-like runs, then every digit. */
 const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
-const lines = (reports: ReadonlyArray<Record<string, unknown>>) => signalsSection(contractSignals(reports, scrub)).join("\n")
+const lines = (reports: ReadonlyArray<Record<string, unknown>>, nights: ReadonlyArray<NightCounts> = [], bar: Bar = "twoWeeks") =>
+  signalsSection(contractSignals(reports, scrub, nights, bar), nights.length).join("\n")
 
 const row = (fields: Record<string, unknown>) => ({
   entry: "testcollector",
@@ -45,6 +49,12 @@ describe("failure kinds", () => {
     ["failed:round2", "other", "look at it"],
     ["failed:Teststraat", "other", "look at it"],
     ["failed:AddressNotFound", "AddressNotFound", "look at it"],
+    ["failed:OracleError", "oracle", "oracle"],
+    ["failed:OracleHttpError", "oracle", "oracle"],
+    ["failed:FormError", "oracle", "oracle"],
+    ["failed:SampleTimeout", "timeout", "outage"],
+    ["failed:ProbeFailed", "ProbeFailed", "look at it"],
+    ["failed:Busy", "other", "look at it"],
     ["failed:page: HTTP 4290", "other", "look at it"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)
@@ -171,5 +181,125 @@ describe("in the summary", () => {
     const before = summarise(results, [row({ entry: undefined, tenant: "meerlanden", code: "9901" })]).markdown
     const after = summarise(results, [empty]).markdown
     assert.isFalse(failuresChanged(before, after))
+  })
+})
+
+describe("against the last nights (the baseline)", () => {
+  const night = (reports: ReadonlyArray<Record<string, unknown>>, bar: Bar = "twoWeeks") => nightCounts(reports, scrub, bar)
+  // Seven ordinary nights of one municipality: 6 homes, 1 without a schedule now and then.
+  const ordinary = Array.from({ length: 7 }, (_, i) => night([row({ code: "9901", nextYear: i % 3 === 0 ? 5 : 6, noSchedule: i % 3 === 0 ? 1 : 0 })]))
+
+  it("says nothing new or unusual on an ordinary night", () => {
+    assert.strictEqual(lines([row({ code: "9901", nextYear: 5, noSchedule: 1 })], ordinary), "")
+  })
+
+  it("calls a sudden run of empty calendars changed, with the area's own share (Haarlemmermeer, 18 December 2026)", () => {
+    const text = lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary)
+    assert.include(text, "- [contract change] changed: testcollector, CBS 9901: no schedule for 4 of 6 judged homes (3 of 42 before); without days next year for 4 of 6 judged homes (3 of 42 before), against the last 7 nights")
+  })
+
+  it("calls a smaller rise unusual, and catches a rise of this-year-only no absolute rule sees (Reinis, December 2026)", () => {
+    const text = lines([row({ code: "9901", nextYear: 4, thisYearOnly: 2 })], ordinary)
+    assert.include(text, "- [publication] unusual: testcollector, CBS 9901: this year only for 2 of 6 judged homes (0 of 42 before)")
+  })
+
+  it("names a label and a failure kind not seen on any of the last nights", () => {
+    const text = lines([
+      row({ code: "9901", unknownTypes: ["zak rest rest"] }),
+      row({ code: "9902", failed: ["failed:address: HTTP 404"] })
+    ], ordinary)
+    assert.include(text, "- [contract change] new: testcollector: zak rest rest (not seen on the last 7 nights)")
+    assert.include(text, "- [contract change] new: testcollector: HTTP 404 (not seen on the last 7 nights)")
+  })
+
+  it("keeps quiet about a label or kind that was there before", () => {
+    const before = ordinary.map((n) => ({ ...n, labels: ["testcollector: Kerstboom"], kinds: ["testcollector: timeout"] }))
+    const text = lines([row({ code: "9901", unknownTypes: ["Kerstboom"], flaky: ["flaky:page: timeout"] })], before)
+    assert.notInclude(text, "new:")
+  })
+
+  it("compares nothing with fewer than three nights, or an area with fewer than 12 homes in them", () => {
+    // Any comparison line ends "against the last N nights"; with too little history there is none.
+    assert.notInclude(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary.slice(0, 2)), "against the last")
+    const thin = Array.from({ length: 3 }, () => night([row({ code: "9901", tried: 3, nextYear: 3 })]))
+    assert.notInclude(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], thin), "against the last")
+    assert.include(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary.slice(0, 3)), "against the last 3 nights", "three nights are enough")
+  })
+
+  it("reads an outage as failures, never as a fall in homes with next year (3 clean nights, then 6 of 6 failing)", () => {
+    const clean = ordinary.slice(0, 3).map(() => night([row({ code: "9901" })]))
+    const outage = row({ code: "9901", nextYear: 0, failed: Array.from({ length: 6 }, () => "failed:calendar: HTTP 500") })
+    const text = lines([outage], clean)
+    assert.include(text, "- [outage] testcollector: HTTP 500 (6 failed)")
+    assert.notInclude(text, "without days next year")
+    assert.notInclude(text, "against the last")
+  })
+
+  it("judges a partly failing night on the homes that answered", () => {
+    const clean = ordinary.slice(0, 3).map(() => night([row({ code: "9901" })]))
+    // 3 failed, 3 answered with next year: nothing unusual about the calendar.
+    const text = lines([row({ code: "9901", nextYear: 3, failed: ["failed:calendar: HTTP 500", "failed:calendar: HTTP 500", "failed:calendar: HTTP 500"] })], clean)
+    assert.notInclude(text, "against the last")
+  })
+
+  it("compares this year only and next year only between nights under the same bar (the 1 December jump)", () => {
+    // November nights: every home with days more than two weeks out.
+    const november = Array.from({ length: 3 }, () => night([row({ code: "9901" })], "twoWeeks"))
+    // 1 December: the bar becomes "a day after January"; most homes have not got next year's calendar yet.
+    const firstOfDecember = [row({ code: "9901", nextYear: 2, thisYearOnly: 4 })]
+    assert.notInclude(lines(firstOfDecember, november, "december"), "against the last", "no December night to compare with")
+    const december = Array.from({ length: 3 }, () => night([row({ code: "9901", nextYear: 2, thisYearOnly: 4 })], "december"))
+    assert.notInclude(lines(firstOfDecember, [...november, ...december], "december"), "against the last", "the same as the December nights")
+    // A December night that loses next year against earlier December nights is still seen.
+    assert.include(lines([row({ code: "9901", nextYear: 0, thisYearOnly: 6 })], [...november, ...december.map(() => night([row({ code: "9901" })], "december"))], "december"), "without days next year for 6 of 6 judged homes (0 of 18 before)")
+  })
+
+  it("takes the bar from the date, as the live tests do", () => {
+    assert.strictEqual(barOn("2026-11-30"), "twoWeeks")
+    assert.strictEqual(barOn("2026-12-01"), "december")
+    assert.strictEqual(barOn("2027-01-01"), "twoWeeks")
+  })
+
+  it("smooths the share: an area that never had an empty calendar is not 'changed' by one", () => {
+    assert.strictEqual(verdictOf(1, 6, 0, 42), undefined)
+    assert.strictEqual(verdictOf(3, 6, 0, 42), "changed")
+  })
+
+  it("keeps no line that is not a sample: a watch, an undated stream, a candidate", () => {
+    const kept = night([
+      { watch: "Testdorp 2027", code: "9901", verdict: "notYet", asked: 4, failed: ["ProbeFailed"] },
+      { deployment: "testdeployment", code: "9902", undated: "testicon", tried: 6, dated: 0, noted: 6 },
+      row({ code: "9903", candidate: true, unknownTypes: ["Nieuwe bak"], failed: ["failed:page: unreadable page"] })
+    ])
+    assert.deepStrictEqual(kept, { version: 2, bar: "twoWeeks", areas: [], labels: [], kinds: [] })
+  })
+
+  it("keeps only scrubbed counts and labels, never a failure's text", () => {
+    const kept = JSON.stringify(night([row({ entry: "testsite", stratum: "Teststraat 12", code: "9901", unknownTypes: ["bak 240"], failed: ["failed:oracle the portal does not know 0000ZZ 12"] })]))
+    assert.notInclude(kept, "0000ZZ")
+    assert.notInclude(kept, "12")
+    assert.notInclude(kept, "240")
+    assert.include(kept, "testsite: oracle")
+  })
+
+  it("reads only baseline files of its own shape, and an empty or missing folder is no baseline", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kliko-baseline-"))
+    mkdirSync(join(dir, "1"))
+    mkdirSync(join(dir, "2"))
+    mkdirSync(join(dir, "3"))
+    writeFileSync(join(dir, "1", "live-counts.json"), JSON.stringify(night([row({})])))
+    writeFileSync(join(dir, "2", "live-counts.json"), "{ not json")
+    // Version 1 (before `failed` and `bar`): its shares would mix failed homes and bars, so it is no baseline.
+    writeFileSync(join(dir, "3", "live-counts.json"), JSON.stringify({ version: 1, areas: [], labels: [], kinds: [] }))
+    assert.strictEqual(loadNights(dir).length, 1)
+    assert.deepStrictEqual(loadNights(join(dir, "none")), [])
+    assert.deepStrictEqual(loadNights(undefined), [])
+    rmSync(dir, { recursive: true })
+  })
+
+  it("says in the section whether it compared with earlier nights", () => {
+    const empty = row({ code: "9901", nextYear: 2, noSchedule: 4 })
+    assert.include(summarise({ testResults: [] }, [empty], undefined, 6, ordinary, "twoWeeks").markdown, "Compared with the last 7 nights")
+    assert.include(signalsSection(contractSignals([row({ nextYear: 0, noSchedule: 6 })], scrub)).join("\n"), "No baseline tonight")
   })
 })

@@ -87,6 +87,7 @@ An address id is `postcode:number:letter:addition`. The three-part `postcode:num
 `schedules` works per year:
 
 - It reads the result page, then the calendar file for each year the range touches **and the page links**.
+- The result page the lookup has just read is the calendar's: it is kept for 30 seconds in the Worker's memory (`operations/pages.ts`, over `Upstream.keepAnswers`: never in a store, never logged, a failure never kept), so a cold question asks for it once, not twice. A lookup always asks the site itself.
 - An unlinked year is not published. Its days are absent, never "no pickups", and its file is never asked for.
 - Every event in a file must fall in the year asked for. A file holding another year's days is an error, never a calendar.
 - Cancelled events are dropped, and a day listed twice under one name counts once.

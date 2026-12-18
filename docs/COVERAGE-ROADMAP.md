@@ -1,6 +1,6 @@
 # Road to 300
 
-Where Kliko's next municipalities come from, ranked by how many each step unlocks, for how little new code and risk. The per-municipality facts, with sources, are in [INVENTORY.md](INVENTORY.md); this page is the plan on top of it. Written 17 December 2026 against main `45849e0`; refreshed on 17 December against main `b4a7ae8`, and again at 270 served.
+Where Kliko's next municipalities come from, ranked by how many each step unlocks, for how little new code and risk. The per-municipality facts, with sources, are in [INVENTORY.md](INVENTORY.md); this page is the plan on top of it. Written 17 December 2026 against main `45849e0`; refreshed on 17 December against main `b4a7ae8`, and again at 270 served; Zundert (Opzet, Saver) admitted on 18 December (#250) makes it 271 on this road.
 
 ## Baseline
 
@@ -21,7 +21,7 @@ Where Kliko's next municipalities come from, ranked by how many each step unlock
 | 6 | Area Reiniging (Ximmio tenant) | 5 | Area's written permission (its disclaimer forbids reuse without it) and a readable source (its code answers 164) | Permission first | Blocked: PERMISSION_REQUIRED. No other route: the municipal pages link only Area's form and app (#168) |
 | 7 | Dated starts | 5 | Nothing: served from their dates | None | Counted in 270 already |
 | 8 | Static calendars | 3 | Haaksbergen: Twente Milieu publishing it in its API; Vlieland: one image per year for the island; Weert: a weekday table per neighbourhood | Manual or rules, owner's call | Low value per effort |
-| 9 | Singles on platforms Kliko reads | 8 | Publication or a recheck: Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Edam-Volendam (iCalendar, 1 January), Nissewaard (Reinis), Veere (ZRD), Zundert (Saver), Capelle aan den IJssel (Irado: no pickups listed), Texel (HVC lists no calendar) | None to a question to the collector | Mostly waiting |
+| 9 | Singles on platforms Kliko reads | 7 | Publication or a recheck: Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Edam-Volendam (iCalendar, 1 January), Nissewaard (Reinis), Veere (ZRD), Capelle aan den IJssel (Irado: no pickups listed), Texel (HVC lists no calendar) | None to a question to the collector | Mostly waiting |
 | 10 | Leusden | 1 | ROVA answering for it from 1 January | Registry entry | PR #84 waits |
 | 11 | Kliko Groep Container Manager | 2 | Kliko Groep's permission (its terms prohibit reuse) | Permission | Blocked: PROHIBITED |
 | 12 | afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | Montferland: 2027's paper published past February (its afvalwijzer is public, with written permission; `@kliko/montferland` is built and watches it nightly). Zevenaar: a calendar source (the afvalwijzer lists no day for its addresses; its site answers 403) | Publication | Waiting |
@@ -31,10 +31,10 @@ Where Kliko's next municipalities come from, ranked by how many each step unlock
 
 Ranked by what can be admitted soonest under rules that already exist: no new tolerance or exception, and no owner decision still to be taken. Each step names only what already exists in Kliko.
 
-1. **1 January, net 0** → 270: Leusden joins (ROVA, #84, from its first day), Wijdemeren leaves (#158; its homes stay answered as Hilversum's).
-2. **Omrin, 21** → 291. Harlingen passed its admission run; the others are running. Reuse is the owner's decision of 16 December.
-3. **Announced 2027 on platforms Kliko reads, 2** → 293: Roermond (MijnAfvalwijzer; recheck on 28 December) and Sint-Michielsgestel (recheck on 1 January at Afvalstoffendienst's Opzet host, then a dated start there; at MijnAfvalwijzer if the calendar stays there).
-4. **Publication waits, 6** → 299: Edam-Volendam (iCalendar, 1 January), Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Nissewaard (Reinis), Veere and Zundert (Opzet). The nightly check fails with "due" for most of them.
+1. **1 January, net 0** → 271: Leusden joins (ROVA, #84, from its first day), Wijdemeren leaves (#158; its homes stay answered as Hilversum's).
+2. **Omrin, 21** → 292. Harlingen passed its admission run; the others are running. Reuse is the owner's decision of 16 December.
+3. **Announced 2027 on platforms Kliko reads, 2** → 294: Roermond (MijnAfvalwijzer; recheck on 28 December) and Sint-Michielsgestel (recheck on 1 January at Afvalstoffendienst's Opzet host, then a dated start there; at MijnAfvalwijzer if the calendar stays there).
+4. **Publication waits, 5** → 299: Edam-Volendam (iCalendar, 1 January), Maashorst (DeAfvalApp), Landsmeer (Afvalinfolijn), Nissewaard (Reinis) and Veere (Opzet). The nightly check fails with "due" for most of them.
 
 That is one short. The 300th comes from whichever lands first:
 
