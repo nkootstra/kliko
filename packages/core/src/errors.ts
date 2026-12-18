@@ -76,14 +76,58 @@ export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("
 }) {}
 
 /**
+ * Why a collector or the address register could not answer, as one closed
+ * set, so consumers (the MCP wording, logs, the smoke and live tests) branch
+ * on it instead of on `detail` text. Only kinds a consumer acts on:
+ *
+ * - `timeout`, `network`: no (whole) response. Always transient.
+ * - `rateLimited`: HTTP 429. Always transient.
+ * - `upstreamError`: HTTP 5xx or 408. Always transient.
+ * - `refused`: any other HTTP status, or the upstream's own "no" (a rejected
+ *   request, an API key refused or required). Never transient.
+ * - `unreadable`: an answer the SDK could not read (a contract change). Never
+ *   transient.
+ * - `noDays`: an address the upstream knows, with no day and no way to tell
+ *   "no pickups" from "not published". Transient as the SDK says.
+ * - `notPublished`: the upstream says no day is published for the address
+ *   yet. Never transient.
+ * - `tooManyAddresses`: more addresses under the postcode than the register
+ *   is read for. Never transient.
+ * - `switchedOff`: Kliko does not ask this collector here (its configuration).
+ *   Never transient.
+ * - `outOfArea`: the upstream places the address in a municipality the
+ *   collector does not serve. Never transient.
+ * - `waitedTooLong`: a lookup shared with another request did not finish in
+ *   time. Always transient.
+ */
+export const FailureReason = Schema.Literals([
+  "timeout",
+  "network",
+  "rateLimited",
+  "upstreamError",
+  "refused",
+  "unreadable",
+  "noDays",
+  "notPublished",
+  "tooManyAddresses",
+  "switchedOff",
+  "outOfArea",
+  "waitedTooLong"
+])
+export type FailureReason = typeof FailureReason.Type
+
+/**
  * A collector could not answer. `transient` says whether asking again later
  * may succeed (an outage or a timeout), which is when the cache may serve a
- * stale answer instead. `detail` is for logs: it never contains an address.
+ * stale answer instead. `reason` says what kind of failure it was;
+ * `detail` is for people reading logs: it never contains an address.
  */
 export class CollectorUnavailable extends Schema.TaggedError<CollectorUnavailable>()("CollectorUnavailable", {
   /** The collector's display name, e.g. `Twente Milieu`. */
   collector: Schema.String,
   transient: Schema.Boolean,
+  /** What kind of failure: consumers branch on this, never on `detail`. */
+  reason: FailureReason,
   detail: Schema.String
 }) {
   override get message(): string {
@@ -131,6 +175,8 @@ export class LocatorUnavailable extends Schema.TaggedError<LocatorUnavailable>()
   /** The register's display name, e.g. `PDOK`. */
   locator: Schema.String,
   transient: Schema.Boolean,
+  /** What kind of failure: consumers branch on this, never on `detail`. */
+  reason: FailureReason,
   detail: Schema.String
 }) {
   override get message(): string {

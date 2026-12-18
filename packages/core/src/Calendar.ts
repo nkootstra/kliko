@@ -568,7 +568,7 @@ interface Scan {
 
 /** A collector that holds some days of a question is down: logged, and the days become a gap. */
 const warnDown = (error: CollectorUnavailable) =>
-  Effect.logWarning("collector unavailable", { collector: error.collector, transient: error.transient, detail: error.detail })
+  Effect.logWarning("collector unavailable", { collector: error.collector, transient: error.transient, reason: error.reason, detail: error.detail })
 
 export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmptyReadonlyArray<WasteCollector>) {
   yield* checkRegistry(collectors)
@@ -576,10 +576,10 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const locator = cache.wrapLocator(yield* Locator)
   const cached = Arr.map(collectors, cache.wrap)
   const byId = (id: string): Effect.Effect<WasteCollector, InvalidParameters> =>
-    Option.match(Arr.findFirst(cached, (collector) => collector.id === id), {
-      onSome: Effect.succeed,
-      onNone: () => Effect.fail(new InvalidParameters({ message: `No collector "${id}" in this calendar` }))
-    })
+    Effect.fromOption(
+      Arr.findFirst(cached, (collector) => collector.id === id),
+      () => new InvalidParameters({ message: `No collector "${id}" in this calendar` })
+    )
 
   /** The handover ahead of a collector in a municipality, and whether Kliko answers for the next collector then. */
   const handoverOf = (collectorId: string, municipality: Municipality): Option.Option<UpcomingHandover> =>

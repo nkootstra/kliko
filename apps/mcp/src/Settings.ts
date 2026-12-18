@@ -18,7 +18,6 @@ import { type Address, HouseLetter, HouseNumber, PostCode, SealedStore } from "@
 import * as Config from "effect/Config"
 import { SourceError } from "effect/ConfigProvider"
 import * as Context from "effect/Context"
-import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
@@ -87,12 +86,5 @@ export const config: Config.Config<Shape> = Config.all({
   authToken: optionalString("KLIKO_AUTH_TOKEN").pipe(Config.map(Option.map(Redacted.make))),
   defaultAddress
 })
-
-export const layer: Layer.Layer<Settings, Config.ConfigError> = Layer.effect(
-  Settings,
-  Effect.gen(function*() {
-    return Settings.of(yield* config)
-  })
-)
 
 export const layerWith = (shape: Shape): Layer.Layer<Settings> => Layer.succeed(Settings, shape)

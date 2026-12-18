@@ -104,6 +104,9 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
  * withdrawn, so its municipalities are answered as not covered.
  */
+/** PDOK's address register, built once and shared by the SDKs that check an address against it. */
+const register = Pdok.layerRegister()
+
 export const sdks: Layer.Layer<
   | Ximmio.Ximmio
   | Opzet.Opzet
@@ -126,18 +129,18 @@ export const sdks: Layer.Layer<
 > = Layer.mergeAll(
   Ximmio.Ximmio.layer,
   Opzet.Opzet.layer,
-  MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(register)),
   Rova.Rova.layer,
   Circulus.Circulus.layer,
   Amsterdam.Amsterdam.layer,
   Rd4.Rd4.layer,
-  DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  DeAfvalApp.DeAfvalApp.layer.pipe(Layer.provide(register)),
   Afvalinfolijn.Afvalinfolijn.layer,
   Irado.Irado.layer,
   Reinis.Reinis.layer,
   Burgerportaal.Burgerportaal.layer,
   Omrin.Omrin.layer,
-  MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister())),
-  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(register)),
+  ICalendar.ICalendar.layer.pipe(Layer.provide(register)),
   Montferland.Montferland.layer
 )
