@@ -106,7 +106,6 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     r(7, "0246", "Heerde"),
     r(10, "1773", "Olst-Wijhe"),
     r(11, "0175", "Ommen"),
-    r(12, "1586", "Oost Gelre"),
     r(13, "0177", "Raalte"),
     r(14, "0180", "Staphorst"),
     r(15, "1708", "Steenwijkerland"),
@@ -120,6 +119,11 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     r(21, "0193", "Zwolle")
   ],
   excluded: [
+    {
+      municipality: m("1586", "Oost Gelre"),
+      reason:
+        "ROVA's address API has refused Oost Gelre's addresses since 18 December 2026 (\"adres_niet_in_werkgebied\", not in its service area: 6 of 6 sampled homes that morning, 3 of 3 and 2 of 2 later that day), while ROVA still lists the municipality. Kliko leaves it out until ROVA answers for it again: check ROVA's calendar at https://www.rova.nl/inzamelkalender or ask the municipality."
+    },
     {
       municipality: m("0166", "Kampen"),
       reason:

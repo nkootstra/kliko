@@ -1245,6 +1245,21 @@ describe("MCP server", () => {
         assert.notInclude(text(upcoming), "2027-01-11")
       }).pipe(Effect.scoped))
 
+    it.effect("Oost Gelre: not covered, with ROVA's refusal as the reason, though the fake ROVA answers for it (the owner's decision of 18 December)", () =>
+      Effect.gen(function*() {
+        yield* at("2026-12-20T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const oostGelre = { postcode: "0183ZZ", house_number: 1 }
+        for (const tool of ["lookup_address", "get_next_pickup", "get_upcoming_pickups"]) {
+          const answer = yield* call(client, tool, oostGelre)
+          assert.isTrue(answer.isError ?? false, `${tool}: Oost Gelre is not routed to ROVA`)
+          assert.include(text(answer), "ROVA collects in Oost Gelre, but Kliko does not answer for it", tool)
+          assert.include(text(answer), "adres_niet_in_werkgebied", tool)
+        }
+        const day = yield* call(client, "get_pickups_on_date", { ...oostGelre, date: "2027-01-11" })
+        assert.isTrue(day.isError ?? false, "never answered as no pickups")
+      }).pipe(Effect.scoped))
+
     it.effect("Nieuwegein and Houten on BurgerPortaal: RMN's days, Houten's from 1 January only, an empty calendar never 'no pickups'", () =>
       Effect.gen(function*() {
         yield* at("2026-12-20T10:00:00Z")

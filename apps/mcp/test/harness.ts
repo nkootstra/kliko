@@ -133,11 +133,13 @@ export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
 /**
  * The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle), and one at
  * `0180ZZ 1` in De Bilt, which ROVA knows and lists days for (December 2026's too), though Kliko does not route
- * De Bilt to ROVA: it is upcoming (ROVA from 1 January 2027, the owner's decision of 18 December 2026).
+ * De Bilt to ROVA: it is upcoming (ROVA from 1 January 2027, the owner's decision of 18 December 2026); and one at
+ * `0183ZZ 1` in Oost Gelre, which the fake ROVA answers for though Kliko leaves Oost Gelre out (18 December 2026).
  */
 export const rovaData: RovaTesting.FakeRova = {
   "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries, grip: RovaTesting.defaultGrip },
-  "0180ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 26, entries: RovaTesting.defaultEntries }
+  "0180ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 26, entries: RovaTesting.defaultEntries },
+  "0183ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 12, entries: RovaTesting.defaultEntries }
 }
 const zwolle = RovaRegistry.registry.served.find((s) => s.rovaId === 21)!.municipality
 
@@ -338,6 +340,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
  * `0180ZZ` in De Bilt (upcoming at ROVA from 1 January 2027, not routed; PreZero, outside Kliko, until then),
+ * `0183ZZ` in Oost Gelre (left out at ROVA since 18 December 2026),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
@@ -369,6 +372,7 @@ export const register = {
   "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
+  "0183ZZ": [Municipality.make("1586", "Oost Gelre")],
   "0070ZZ": [Municipality.make("0356", "Nieuwegein")],
   "0071ZZ": [Municipality.make("0321", "Houten")],
   "0040ZZ": [Municipality.make("0654", "Borsele")],

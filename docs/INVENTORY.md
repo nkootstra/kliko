@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 268 | 14,247,364 |
+| admitted | 267 | 14,217,439 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 60 | 2,829,796 |
+| sdk-not-admitted | 61 | 2,859,721 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -37,6 +37,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
+| ROVA (left out: its address API refuses the addresses) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (unsupported-platform) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
@@ -305,7 +306,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1509 | Oude IJsselstreek | 39,632 | unsupported-platform |  |  | unknown | Kliko Groep Container Manager | https://www.oude-ijsselstreek.nl/afvalportaal |  | not visible | login; PROHIBITED by Kliko Groep's terms (wave 1) | none unless Kliko Groep permits | 2026-12-17 (verified) | https://www.oude-ijsselstreek.nl/afvalportaal |
 | 1525 | Teylingen | 38,644 | admitted | PreZero (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1581 | Utrechtse Heuvelrug | 51,246 | sdk-not-admitted |  |  | Remondis -> ACV | MijnAfvalwijzer -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | published from 15 Dec 2026 | Ximmio answers ACV's code with 164 | as ACV; no other route (17 Dec): heuvelrug.nl links MijnAfvalwijzer and 2026 PDFs per village (not per address); ACV's page offers only its Ximmio calendar module and app | 2026-12-17 (verified) | https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op https://www.heuvelrug.nl/afvalapp-en-afvalkalender https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op |
-| 1586 | Oost Gelre | 29,925 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
+| 1586 | Oost Gelre | 29,925 | sdk-not-admitted | ROVA (ROVA), left out | ROVA's address API has refused Oost Gelre's addresses since 18 December 2026 ("adres_niet_in_werkgebied", not in its service area: 6 of 6 sampled homes that morning, 3 of 3 and 2 of 2 later that day), while ROVA still lists the municipality. Kliko leaves it out until ROVA answers for it again: check ROVA's calendar at https://www.rova.nl/inzamelkalender or ask the municipality. | ROVA | ROVA | https://www.rova.nl/inzamelkalender |  |  | since 18 December 2026 ROVA's /api/address answers adres_niet_in_werkgebied for its addresses, while /api/municipalities still lists Oost-Gelre | the ROVA live watch fails with due once a sampled home resolves again; then verify at 30 and serve it | 2026-12-18 (verified) |  |
 | 1598 | Koggenland | 24,579 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1621 | Lansingerland | 67,066 | sdk-not-admitted |  |  | Remondis | MijnAfvalwijzer | https://www.lansingerland.nl/direct-regelen/afval/afval-ophalen-aan-huis/ophaaldagen-afval/ |  | not checked | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-14 (verified) | https://www.lansingerland.nl/direct-regelen/afval/afval-ophalen-aan-huis/ophaaldagen-afval/ |
 | 1640 | Leudal | 36,123 | admitted | Gemeente Leudal (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |

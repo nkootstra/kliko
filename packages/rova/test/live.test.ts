@@ -39,6 +39,7 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
+import { WITHDRAWN } from "./withdrawn.ts"
 import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
@@ -358,6 +359,37 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"))
         ))
       assert.notInclude(outcomes, "found")
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA answers again", () => {
+  it.live.each(WITHDRAWN)("$municipality.name: due once ROVA answers its addresses again", (withdrawn) =>
+    Effect.gen(function*() {
+      const candidate: Registry.Registry = {
+        ...Registry.registry,
+        served: [withdrawn],
+        excluded: Arr.filter(Registry.registry.excluded, (x) => x.municipality.code !== withdrawn.municipality.code),
+        starts: [],
+        upcoming: []
+      }
+      const collector = toCollector(candidate, yield* Rova)
+      const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => withdrawn.municipality.code), (code) =>
+        LiveSample.someAddress({ code }).pipe(
+          Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
+          Effect.flatMap(collector.findAddresses),
+          // Reduced to a tag first: a success would otherwise print the address.
+          Effect.map(() => "found"),
+          Effect.catch((error) =>
+            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"))
+        ))
+      const found = Arr.filter(outcomes, (o) => o === "found").length
+      report({ code: withdrawn.municipality.code, watch: "withdrawn", tried: outcomes.length, found })
+      assert.strictEqual(
+        found,
+        0,
+        `due: ROVA answers ${found} of ${outcomes.length} sampled ${withdrawn.municipality.name} homes again. ` +
+          "Verify at 30 samples, then move it back to served (see .github/live-check.md)"
+      )
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })
 
