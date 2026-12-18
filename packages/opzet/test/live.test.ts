@@ -33,6 +33,7 @@ import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
 import { judgeUndated } from "./undated.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -330,6 +331,46 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
       if (!Arr.contains(servedCodes, municipality.code)) assert.strictEqual(outcome, "NotCovered")
       else assert.notStrictEqual(outcome, "NotCovered")
     }).pipe(Effect.provide(stack)), 60_000)
+})
+
+/** Homes asked each night per partly published municipality: enough to find one still waiting where many do. */
+const PARTLY_HOMES = 4
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published municipalities", () => {
+  const cases = Arr.flatMap(Watches.PARTLY_PUBLISHED, (w) =>
+    Option.match(Arr.findFirst(Deployment.deployments, (d) => d.id === w.deployment), {
+      onNone: () => [],
+      onSome: (d) => Arr.map(Arr.filter(d.excluded, (e) => e.municipality.code === w.code), (e) => [d, e.municipality, w.year] as const)
+    }))
+
+  it("every watched municipality is still left out at its deployment", () => assert.strictEqual(cases.length, Watches.PARTLY_PUBLISHED.length))
+
+  // Asked at the deployment alone, like a candidate. See Watches.partlyCounts: not yet while any home waits.
+  it.live.each(cases)("%s: %s not due while a home waits for its calendar", ([deployment, municipality, year]) => {
+    const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
+    // A home with no pickups left is judged by the deployment's calendar for the year before the one it waits for.
+    const draw = (n: number) => sample(candidate, municipality, n, Option.some(year - 1))
+    return Effect.gen(function*() {
+      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(FIRST_LIMIT))
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, ...first })
+      // Where few homes wait, four without one is luck as often as not: a clean four is judged again at 30 fresh homes, on those alone.
+      const { recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.partlyCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
+      if (recheck) LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, recheck: true, ...tally })
+      const counts = Watches.partlyCounts(tally)
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `${deployment.id} ${year} for every home`, code: municipality.code, counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(
+          verdict,
+          counts,
+          `no sampled ${municipality.name} home${recheck ? " in a recheck of fresh homes" : ""} still waits for ${year} at ${deployment.id}. ` +
+            "Survey it at 30 under the full rule before serving it (see .github/live-check.md)"
+        )
+      )
+    }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
+  }, FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own answers", () => {
