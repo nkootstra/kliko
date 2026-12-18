@@ -125,7 +125,7 @@ export const schedules = (sessions: Sessions) =>
     // Found before, so an address Afvalhulp no longer knows is not "no pickups": the calendar can't be read.
     const entered = yield* Outcome.$match(outcome, {
       Entered: ({ entered }) => Effect.succeed(entered),
-      Unknown: () => Effect.fail(unreadable("Afvalhulp no longer knows this address")),
+      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Afvalhulp no longer knows this address", reason: "addressGone" })),
       NotServed: () => Effect.fail(unreadable("Afvalhulp no longer serves this postcode"))
     })
     const snapshot = yield* readSnapshot(entered.page.snapshots)

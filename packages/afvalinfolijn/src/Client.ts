@@ -91,7 +91,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
 const inMunicipality = (entry: RegistryEntry) => (found: Found): Effect.Effect<Address.Address, UpstreamDecodeError> =>
   found.municipalityId === entry.municipalityId
     ? Effect.succeed(found.address)
-    : Effect.fail(new UpstreamDecodeError({ operation: "address", issue: "the address is in another municipality on the platform" }))
+    : Effect.fail(new UpstreamDecodeError({ operation: "address", issue: "the address is in another municipality on the platform", reason: "outOfArea" }))
 
 /**
  * A registry entry as a `WasteCollector`. The `Calendar` routes an address

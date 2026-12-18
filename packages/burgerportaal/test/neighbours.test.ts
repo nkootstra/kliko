@@ -24,6 +24,15 @@ describe("live test neighbours", () => {
       neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, reason: "timeout", detail: "address: timeout" })),
       "CollectorUnavailable (address: timeout)"
     )
+    // Told by the reason, never the wording: the words without it are an ordinary failure, the reason with other words is not.
+    assert.strictEqual(
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: false, reason: "unreadable", detail: `address: ${NOT_SERVED}` })),
+      `CollectorUnavailable (address: ${NOT_SERVED})`
+    )
+    assert.strictEqual(
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: false, reason: "outOfArea", detail: "address: reworded" })),
+      "refused"
+    )
     assert.strictEqual(neighbourVerdict("boom"), "error")
   })
 })

@@ -47,7 +47,7 @@ const yearOf = (years: Years, key: Key, thisYear: number) => (year: number): Eff
       NoAddress: () =>
         year < thisYear
           ? Effect.succeed<ReadonlyArray<Entry>>([])
-          : Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Rd4 no longer knows this address" }))
+          : Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Rd4 no longer knows this address", reason: "addressGone" }))
     }))
 
 /**

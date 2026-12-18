@@ -208,6 +208,7 @@ describe("schedules", () => {
     Effect.gen(function*() {
       const result = yield* failure((yield* collector()).schedules({ addressId: id("0000ZZ:9::"), ...range("2026-12-01", "2027-12-31") }))
       assert.include(result, "unreadable response")
+      assert.include(result, "\"reason\":\"addressGone\"", "the upstream forgot the address: not a format change")
     }).pipe(Effect.provide(Burgerportaal.layerTest())))
 
   it.effect("the calendar of an address BurgerPortaal now places in a municipality this collector doesn't serve is unavailable", () =>

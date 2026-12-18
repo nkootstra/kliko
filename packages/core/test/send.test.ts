@@ -341,7 +341,9 @@ describe("Upstream.toUnavailable", () => {
         ...Arr.map(Arr.range(100, 599), (status) => new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null })),
         new Upstream.TransportError({ operation: "x", reason: "timeout", detail: "d" }),
         new Upstream.TransportError({ operation: "x", reason: "network", detail: "d" }),
-        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d" })
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d" }),
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d", reason: "addressGone" }),
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d", reason: "outOfArea" })
       ]
       const disagree = Arr.filter(Arr.map(errors, (error) => Upstream.toUnavailable("Test", error)), (unavailable) =>
         !Option.contains(transientOf(unavailable.reason), unavailable.transient))
@@ -364,7 +366,8 @@ describe("Upstream.toUnavailable", () => {
           ["tooManyAddresses", false],
           ["switchedOff", false],
           ["outOfArea", false],
-          ["waitedTooLong", true]
+          ["waitedTooLong", true],
+          ["addressGone", false]
         ]
       )
     }))

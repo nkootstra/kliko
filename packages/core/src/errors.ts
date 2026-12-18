@@ -98,6 +98,8 @@ export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("
  *   Never transient.
  * - `outOfArea`: the upstream places the address in a municipality the
  *   collector does not serve. Never transient.
+ * - `addressGone`: the upstream no longer knows an address it found before
+ *   (its lookup knew it, the calendar does not). Never transient.
  * - `waitedTooLong`: a lookup shared with another request did not finish in
  *   time. Always transient.
  */
@@ -113,7 +115,8 @@ export const FailureReason = Schema.Literals([
   "tooManyAddresses",
   "switchedOff",
   "outOfArea",
-  "waitedTooLong"
+  "waitedTooLong",
+  "addressGone"
 ])
 export type FailureReason = typeof FailureReason.Type
 
