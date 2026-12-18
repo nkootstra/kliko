@@ -79,6 +79,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
       new CollectorUnavailable({
         collector,
         transient: isTransient(e),
+        reason: "refused",
         detail: `${e.operation}: rejected (code ${e.messageCode}, ${e.meaning})`
       })
   })

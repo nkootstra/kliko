@@ -478,7 +478,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
         (fetch) =>
           locatorFetches.take(key, fetch, {
-            expired: () => new LocatorUnavailable({ locator: locator.name, transient: true, detail: WAITED_TOO_LONG })
+            expired: () => new LocatorUnavailable({ locator: locator.name, transient: true, reason: "waitedTooLong", detail: WAITED_TOO_LONG })
           }),
         (fetch) =>
           orStale(
@@ -501,7 +501,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 /** Only an outage justifies stale data; an answer such as "not found" does not. */
 /** Why a request that waited on another's fetch past `InFlight`'s deadline has no answer: an outage, never "not found". */
 const WAITED_TOO_LONG = "a shared lookup did not finish in time"
-const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, detail: WAITED_TOO_LONG })
+const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, reason: "waitedTooLong", detail: WAITED_TOO_LONG })
 
 const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {

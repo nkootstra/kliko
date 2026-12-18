@@ -133,6 +133,7 @@ describe("findAddresses", () => {
       )
       assert.strictEqual(error._tag, "CollectorUnavailable")
       assert.isTrue(error._tag === "CollectorUnavailable" && error.transient)
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "network", "the register's reason passes through")
     }))
 })
 

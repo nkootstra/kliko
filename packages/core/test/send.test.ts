@@ -5,6 +5,7 @@
  * `clientConfig`, `makeRetry`).
  */
 import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Duration from "effect/Duration"
@@ -310,6 +311,37 @@ describe("Upstream.toUnavailable", () => {
       const decode = new Upstream.UpstreamDecodeError({ operation: "x", issue: "secret" })
       assert.strictEqual(Upstream.toUnavailable("Test", decode).detail, "x: unreadable response")
       assert.strictEqual(Upstream.toUnavailable("Test", decode, "unreadable page").detail, "x: unreadable page")
+    }))
+
+  it.effect("carries what kind of failure it was, so no consumer reads it from the detail", () =>
+    Effect.sync(() => {
+      const reason = (error: Upstream.UpstreamError) => Upstream.toUnavailable("Test", error).reason
+      const http = (status: number) => new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null })
+      assert.deepStrictEqual(
+        [
+          reason(new Upstream.TransportError({ operation: "x", reason: "timeout", detail: "d" })),
+          reason(new Upstream.TransportError({ operation: "x", reason: "network", detail: "d" })),
+          reason(http(429)),
+          reason(http(503)),
+          reason(http(408)),
+          reason(http(404)),
+          reason(http(302)),
+          reason(http(204)),
+          reason(new Upstream.UpstreamDecodeError({ operation: "x", issue: "d" }))
+        ],
+        ["timeout", "network", "rateLimited", "upstreamError", "upstreamError", "refused", "refused", "unreadable", "unreadable"]
+      )
+    }))
+
+  // The cache serves stale data only for a transient failure, and the MCP answer says "ask again" only then: a
+  // reason must never say "outage" for a failure that is not transient, or the other way round.
+  it.effect("an HTTP status's reason is an outage exactly when the status is transient, for every status", () =>
+    Effect.sync(() => {
+      const disagree = Arr.filter(Arr.range(100, 599), (status) => {
+        const unavailable = Upstream.toUnavailable("Test", new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null }))
+        return Arr.contains(["rateLimited", "upstreamError"], unavailable.reason) !== unavailable.transient
+      })
+      assert.deepStrictEqual(disagree, [])
     }))
 })
 

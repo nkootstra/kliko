@@ -176,7 +176,7 @@ export const pendingOf = (start: Start): PendingStart =>
  * asked anyway (a bug), it refuses rather than answer.
  */
 export const withdraw = (collector: WasteCollector, reason: string): WasteCollector => {
-  const refused = new CollectorUnavailable({ collector: collector.name, transient: false, detail: "switched off in Kliko's configuration" })
+  const refused = new CollectorUnavailable({ collector: collector.name, transient: false, reason: "switchedOff", detail: "switched off in Kliko's configuration" })
   return {
     id: collector.id,
     name: collector.name,
@@ -253,6 +253,7 @@ export const confirmUnlisted = (options: {
           new CollectorUnavailable({
             collector: options.collector,
             transient: down.transient,
+            reason: down.reason,
             detail: `address register: ${down.detail}`
           })),
         Effect.flatMap((listed) => missedOrUnlisted(missed, listed))

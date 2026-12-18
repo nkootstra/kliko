@@ -15,6 +15,7 @@ export {
   AmbiguousAddress,
   type CalendarError,
   CollectorUnavailable,
+  FailureReason,
   InvalidParameters,
   LocatorUnavailable,
   NotCovered,

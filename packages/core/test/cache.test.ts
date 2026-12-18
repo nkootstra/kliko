@@ -506,7 +506,7 @@ describe("ResponseCache under failure", () => {
           Effect.flatMap(fake.calls, (calls) =>
             calls.findAddresses === 0
               ? fake.findAddresses(query)
-              : Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "rejected" })))
+              : Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, reason: "refused", detail: "rejected" })))
       }
       yield* cached(
         broken,

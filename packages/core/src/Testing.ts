@@ -127,7 +127,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
     Effect.gen(function*() {
       yield* Ref.update(counts, (c) => ({ ...c, [operation]: c[operation] + 1 }))
       if (yield* Ref.get(down)) {
-        return yield* new CollectorUnavailable({ collector: name, transient: true, detail: "switched off by the test" })
+        return yield* new CollectorUnavailable({ collector: name, transient: true, reason: "network", detail: "switched off by the test" })
       }
     })
 
@@ -186,7 +186,7 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
@@ -233,7 +233,7 @@ export const makeRegister = Effect.fn("Testing.makeRegister")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
