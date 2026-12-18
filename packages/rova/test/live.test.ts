@@ -9,8 +9,9 @@
  * names for streams no rule covers.
  *
  * A municipality ROVA takes over on a known date (`Registry.starts`) is
- * sampled like any other, its days compared from the first day on, and the
- * test fails with "due" from the day after that day, so the entry comes out.
+ * sampled like any other, its days compared from the first day on. From the
+ * day after that day its line reports "switched" and does not fail: the entry
+ * stays, so days before the switch remain gaps, never "no pickups".
  *
  * An upcoming municipality (`Registry.upcoming`) is skipped until its date.
  * From then on it is sampled at ROVA and the test fails with "due", counts

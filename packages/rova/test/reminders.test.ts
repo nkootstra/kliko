@@ -12,7 +12,7 @@ describe("ROVA's reminders", () => {
     assert.isTrue(Reminders.moveDue("2027-07-01", d("2026-12-15"), true), "listed early: due now")
   })
 
-  it("a dated start is due from the day after its first day, as the shared check counts it", () => {
+  it("a dated start has passed from the day after its first day, as the shared check counts it", () => {
     assert.isFalse(Reminders.startPassed("2027-01-01", d("2026-12-31")))
     assert.isFalse(Reminders.startPassed("2027-01-01", d("2027-01-01")), "not on the switch day")
     assert.isTrue(Reminders.startPassed("2027-01-01", d("2027-01-02")))

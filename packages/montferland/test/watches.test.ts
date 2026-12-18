@@ -99,4 +99,7 @@ describe("the live test's wiring of the paper watch", () => {
     assert.include(source, "tallies.paper.push(Watches.judge(Arr.map(Arr.filter(read, (d) => d.endsWith(\"|PAPER\")), (d) => d.slice(0, 10))))\n")
     assert.notInclude(source, "Arr.filter(shown, (d) => d.endsWith(\"|PAPER\"))")
   })
+  it("reads every day Kliko listed into read, unfiltered by today", () => {
+    assert.include(source, "    const read = Arr.dedupe(Arr.map(listed.success, (p) => `${p.date}|${PickupType.key(p.type)}`))\n")
+  })
 })
