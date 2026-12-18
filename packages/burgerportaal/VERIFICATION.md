@@ -37,7 +37,7 @@ On 16 December 2026 the owner raised a concern about access to BurgerPortaal's A
 - **RMN**: Baarn, Bunnik, IJsselstein, Nieuwegein, Soest and Zeist, and Houten from 1 January 2027 (see "RMN").
 - **Gemeente Assen**: Assen (see "Gemeente Assen").
 - **BAT**: Tilburg, and Oisterwijk from 4 January 2027 (see "BAT").
-- Every other organisation serves nothing. Utrecht and Groningen stay left out, each with its reason.
+- Every other organisation serves nothing. Utrecht and Groningen stay left out, each with its reason, and Nijkerk too (see "Gemeente Nijkerk").
 
 `client.test.ts` checks that `collectors` serves exactly these, and that every organisation answers an address with no pickup at all as "unavailable", never "no pickups". The live test now runs on every nightly check with `KLIKO_LIVE=1` and the `BURGERPORTAAL_API_KEY` secret.
 
@@ -577,3 +577,71 @@ The units Kliko had missed are now found, and are empty on both sides, as the po
 **The owner's decision (17 December 2026): accepted**, as for RMN and Assen. Barendrecht had 2 of 60 homes empty on both sides (0 of 30 random homes, 2 of 10 units with a letter and an addition), and Ridderkerk 31 of 60 (5 of 30 random homes, and every sampled unit with an addition). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
 **Albrandswaard: the owner's decision (17 December 2026): accepted**, the same way. In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
+
+## Gemeente Nijkerk (`gemeente-nijkerk`): Nijkerk 0267, left out
+
+**Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below). The code table stays in the registry, and so does the oracle in the live test, for a later admission.
+
+### Sources
+
+- **The organisation id, `138204213565304094`.** No official Nijkerk page publishes it. It comes from two public Home Assistant integrations, and Kliko did not derive it from the portal or the app:
+  - pippyn's Home-Assistant-Sensor-Afvalbeheer, `custom_components/afvalbeheer/const.py`, `BURGERPORTAAL_COLLECTOR_IDS['nijkerk']`: `'nijkerk':          '138204213565304094',`
+  - xirixiz's homeassistant-afvalwijzer, `custom_components/afvalwijzer/const/const.py`: `"nijkerk": "138204213565304094",`
+  - The owner approved admitting Nijkerk on this provenance on 17 December 2026. The live run confirms it: every sampled home resolved under this id with Nijkerk's CBS code, and every neighbour was refused.
+- **Nijkerk's page** (`www.nijkerk.eu/afvalkalender`, read on 17 December 2026). It links the app "Afval in Nijkerk" (`nl.qubz21.burgerportaal.nijkerk.prod`, 21south's BurgerPortaal app) and one printed calendar for the whole municipality per year (PDFs "Afvalkalender 2026" and "Afvalkalender 2027"). It links no web portal and no calendar per address.
+- **Afvalstoffenbesluit 2014** (CVDR336045, version 4, in force since 9 October 2026), under the Afvalstoffenverordening (CVDR2803, version 4, whose art. 20 leaves days and times to the college). Remondis Nederland B.V. is the inzameldienst (art. 2.1).
+
+### Code table
+
+The data API dates five codes for Nijkerk homes: `REST`, `GFT`, `PMD`, `KST` and `KCA`. Each is mapped, from the Afvalstoffenbesluit unless noted:
+
+- `REST` is `GREY`: residual waste goes in a grey minicontainer or in Nijkerk's own bags (art. 4.2 a).
+- `GFT` is `GREEN`: GFT goes in a minicontainer (art. 4.1).
+- `PMD` is `PACKAGES`: plastic packaging, drink cartons and tins (art. 3 e), in a PMD container or a PMD bag (art. 4.3).
+- `KST` is `TREE`: Nijkerk's printed calendar has "Ophaaldag kerstbomen … op de vaste inzameldag".
+- `KCA` is `MOBILE_DROP_OFF`: chemical waste "mag … niet aan de openbare weg worden aangeboden, maar moet persoonlijk worden overhandigd bij de chemokar of bij de milieustraat" (art. 6.2 g).
+
+### Put-out time: none
+
+There is no put-out rule for any stream, GFT included. This is team-lead's decision of 17 December 2026.
+
+Art. 7 a says bins must be out before 7.30 on the day (June to August: 6.30). Art. 7 b allows "inzamelmiddelen anders dan huisvuilzakken" from 20.00 the evening before. But residual waste and PMD may go out in bags (art. 4.2 a, 4.3), which the evening-before rule leaves out. A GFT bin may stand in a shared enclosure on public ground (art. 5.3 b). So no one rule holds for every address. Breda has none for the same reason. The printed calendar's own wording is not used.
+
+### The oracle: Nijkerk's printed calendar (the owner's decision, 17 December 2026)
+
+Nijkerk publishes no calendar per address that Kliko could compare with: only the app, and one printed calendar for the whole municipality. **The owner's decision (17 December 2026):** the oracle is that printed calendar's week pattern. Each ISO week has one stream on every home's fixed weekday ("vaste inzameldag"). The calendar also has a table of holidays and their Saturday replacements, weekly GFT in the dotted summer weeks, the Christmas trees in week 2, and the chemical-waste truck's six Mondays, the same for every home.
+
+`test/weekPattern.ts` holds all of it, transcribed by hand from "Afvalkalender 2027", downloaded and read on 17 December 2026. Week 53 of 2026 holds Friday 1 January 2027, which moves to Saturday 2 January. Its stream (GFT) comes from "Afvalkalender 2026", the PDF the same page links, read the same day.
+
+For every sampled home, the test requires all of the following:
+- its days on one weekday (more than one fails, and the oracle never picks one);
+- every printed week's stream on that weekday, or on its listed replacement Saturday;
+- the chemical-waste days exactly;
+- no other day.
+
+Days are compared within the days Kliko was asked for. A home with no days in the year fails while any weekday still has a printed day left. From 1 January 2028 the live test fails as "due" before asking anything, until the next printed calendar is transcribed.
+
+**Its limit:** the printed calendar names no address. The home's weekday comes from Kliko's own days, so the oracle cannot check that the weekday is the right one.
+
+### Admission run
+
+Run on 17 December 2026 under `locks/burgerportaal`, locally only, at 21:44. How it was made, so the next run can repeat it:
+
+- **Nijkerk in `served`, in the local working copy only.** The entry had `served: [{ code: "0267", name: "Nijkerk" }]` and no `excluded`, the code table above and no put-out rule. The live test only samples served municipalities.
+- **The environment.** `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_REPORT=<a scratch file>`, with `BURGERPORTAAL_API_KEY` loaded from a local `.env` in the same shell. `KLIKO_LIVE_ADMIT=1` was set too, but it has done nothing since it was removed on 17 December.
+- **The command.** `bunx vitest run packages/burgerportaal/test/live.test.ts -t 'gemeente-nijkerk'`. That gives 30 random homes and 10 units in each of the three unit strata, 60 in all, plus the four neighbours.
+- **The pause.** `PACE` was 3 seconds. The next run sets it to 5 seconds in the working copy only, never committed, and runs at a quiet hour away from the 02:00 nightly check.
+- **The surveys before it.** Two earlier surveys of 4 homes each read the codes.
+
+Counts only:
+
+- **Refused with HTTP 429: 9 of 60 homes, each twice** (6 random homes, 2 units with a letter, 1 with a letter and an addition). The run stopped there and was not repeated. The next run is to pause 5 seconds, at a quiet hour.
+- **Placed elsewhere or not found: 0.** Every home resolved under Nijkerk's id with CBS code 0267.
+- **Neighbours: 16 of 16 refused** (Putten, Barneveld, Amersfoort and Bunschoten, 4 each).
+- **Unmapped codes: none.**
+- **No days in Kliko: 3 of 10 units with an addition.** The printed calendar gives every home days, so these fail.
+- **Compared with the printed calendar: 48 homes.** 29 were exactly equal, every stream and day, including the holiday Saturdays, the trees and the chemical-waste Mondays. The other 19 differ in one way only: the GFT day of week 35 is missing.
+  - The printed calendar dots every day from Monday 30 August to Friday 3 September as weekly GFT, while its legend says "in de maanden juni, juli en augustus".
+  - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
+  - Which source is right is with the owner.
+- In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.

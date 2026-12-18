@@ -13,7 +13,9 @@
  * must not find it either. A unit only the data API lists (the portal lists
  * no unit to choose) is counted as `apiOnly`, at most 1 in 30 of each
  * collector's homes per night, summed over its tests, the
- * owner's acceptance of 17 December 2026 (`./apiOnly.ts`). An admission adds its organisation's row to
+ * owner's acceptance of 17 December 2026 (`./apiOnly.ts`). An organisation whose residents get one printed calendar
+ * for the whole municipality instead (Nijkerk) is compared with that calendar (`./weekPattern.ts`, the owner's decision
+ * of 17 December 2026): every home found, on one weekday, with exactly the printed days. An admission adds its organisation's row to
  * `ORACLE_LABELS` (the portal's stream names, the oracle's own table) and to
  * `NEIGHBOURS` (required: at least one municipality it does not collect for,
  * whose addresses must be not found or placed elsewhere); nothing else here.
@@ -46,6 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
+import { endedPattern, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -217,6 +220,50 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       ))
   )
 
+/**
+ * For an organisation whose residents get one printed calendar for the whole municipality, not one per address
+ * (`WEEK_PATTERNS`, the owner's decision of 17 December 2026): every sampled home must be found, at this collector,
+ * with days on one weekday that are exactly the printed calendar's for that weekday (`judge`). No portal can confirm
+ * a "not found" here, so every one fails.
+ */
+const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSample.Sampled, tallies: Tallies) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    if (resolved._tag === "Failure") {
+      const error = resolved.failure
+      if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
+      return `failed:${error._tag}, ${sampled.hasSuffix ? "a unit" : "a plain number"}, and no oracle can confirm it` satisfies Outcome
+    }
+    const at = resolved.success
+    if (at.collector.id !== target.collector) return "elsewhere" satisfies Outcome
+    const window = { from: today, to: PlainDate.addDays(today, 400) }
+    const listed = yield* Effect.result(calendar.pickups(at, window))
+    if (listed._tag === "Failure") {
+      const error = listed.failure
+      // The printed calendar gives every home its days: none in Kliko is a difference, never "empty on both".
+      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyInKlikoOnly" satisfies Outcome
+      return yield* Effect.fail(error)
+    }
+    const pickups = listed.success
+    tallies.fidelity.push(judge(pattern, Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`)), window))
+    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+    const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
+    if (regular.length === 0) return "seasonalOnly" satisfies Outcome
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    const last = Arr.reduce(regular, "", (max, p) => (p.date > max ? p.date : max))
+    tallies.ending.push(`${Arr.dedupe(Arr.map(regular, (p) => PickupType.key(p.type))).join("+")} until ${last.slice(0, 7)}`)
+    return "thisYearOnly" satisfies Outcome
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Outcome> =>
+      Effect.succeed(
+        // Our own fixed wording, never response content: safe to count.
+        error._tag === "CollectorUnavailable" ? `failed:${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
+      ))
+  )
+
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
@@ -224,8 +271,11 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const pattern = WEEK_PATTERNS[target.collector]
+    const attempt = (s: LiveSample.Sampled) =>
+      pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(target, s, tallies), PACE).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      CoreTesting.retryFailedOnce(attempt(s), PACE).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -251,6 +301,18 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       /** Homes the oracle found through the bare number's unit list, and of those, the ones where Kliko agreed (no days on both counts). */
       unitFallback: tallies.unitList.length,
       unitFallbackSame: Arr.filter(tallies.unitList, (agreed) => agreed).length
+    }
+  })
+
+/**
+ * A collector compared with a printed calendar whose year has passed: "due", a calendar to transcribe, before anything
+ * is asked (the nightly summary lists it apart from faults).
+ */
+const dueTranscription = (target: Target) =>
+  Effect.gen(function*() {
+    const ended = endedPattern(target.collector, yield* PlainDate.today())
+    if (ended !== undefined) {
+      assert.fail(`due: the printed calendar for ${ended.year} has ended: transcribe the next one into test/weekPattern.ts`)
     }
   })
 
@@ -338,6 +400,13 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
     { code: "1719", name: "Drimmelen" },
     { code: "1655", name: "Halderberge" }
   ],
+  // Around Nijkerk: Putten, Barneveld, Amersfoort and Bunschoten.
+  "gemeente-nijkerk": [
+    { code: "0273", name: "Putten" },
+    { code: "0203", name: "Barneveld" },
+    { code: "0307", name: "Amersfoort" },
+    { code: "0313", name: "Bunschoten" }
+  ],
   // Around Barendrecht, Albrandswaard and Ridderkerk: Rotterdam (MijnAfvalwijzer), Zwijndrecht (HVC), Hoeksche Waard
   // and Hendrik-Ido-Ambacht.
   "bar-afvalbeheer": [
@@ -367,6 +436,7 @@ describe.runIf(LIVE)("live", () => {
     it.effect.each(served)("$collector: $municipality.name", (target) =>
       Effect.gen(function*() {
         const { municipality } = target
+        yield* dueTranscription(target)
         // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
         const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
           report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
@@ -381,6 +451,7 @@ describe.runIf(LIVE)("live", () => {
       ({ stratum, ...target }, ctx) =>
         Effect.gen(function*() {
           const { municipality } = target
+          yield* dueTranscription(target)
           const area = { code: municipality.code, filter: stratum.filter }
           // A stratum with fewer addresses than a sample is skipped, never sampled with repeats: the test is marked
           // skipped (never a pass), and its count goes to the report, which the nightly summary lists apart.
