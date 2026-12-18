@@ -425,7 +425,7 @@ const classify = (sampled: LiveSample.Sampled, tally: Tally) =>
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording or an error tag, never response content: safe to count.
       const detail = typeof error === "object" && error !== null && "_tag" in error
-        ? (error._tag === "CollectorUnavailable" && "detail" in error ? String(error.detail) : String(error._tag))
+        ? (error._tag === "CollectorUnavailable" && "detail" in error && "reason" in error ? `${String(error.reason)}: ${String(error.detail)}` : String(error._tag))
         : "error"
       return Effect.succeed(`failed:${detail}` satisfies Outcome)
     })

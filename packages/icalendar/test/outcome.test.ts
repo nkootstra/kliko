@@ -26,6 +26,31 @@ describe("upstream302: Kliko fails on a year whose file the site's own link redi
   })
 })
 
+describe("upstream302: the failure's reason before the detail is read alike", () => {
+  // Every verdict above, for the same line as the live test now writes it (`failed:<reason>: <detail>`; an HTTP 302
+  // is `refused`), and for the older line without a reason.
+  const cases: ReadonlyArray<readonly [string, boolean]> = [
+    ["calendar: HTTP 302 (kliko by year: 2026 HTTP 302, 2027 read); site now: page 200, files: 2026 HTTP 302, 2027 a calendar", true],
+    ["calendar: HTTP 302 (kliko by year: 2027 HTTP 302); site now: page 200, files: 2026 a calendar, 2027 HTTP 302", true],
+    ["calendar: HTTP 302 (kliko by year: 2026 HTTP 302, 2027 read); site now: page 200, files: 2026 a calendar, 2027 HTTP 302", false],
+    ["calendar: HTTP 302 (kliko by year: 2026 HTTP 302, 2027 UpstreamDecodeError); site now: page 200, files: 2026 HTTP 302, 2027 a calendar", false],
+    ["calendar: HTTP 302; site now: page 200, files: 2026 HTTP 302, 2027 a calendar", false]
+  ]
+
+  it("gives the same verdict with and without the reason", () => {
+    for (const [detail, verdict] of cases) {
+      assert.strictEqual(isUpstream302(`failed:${detail}`), verdict, detail)
+      assert.strictEqual(isUpstream302(`failed:refused: ${detail}`), verdict, `refused: ${detail}`)
+    }
+  })
+
+  it("is not counted for a 302 under another reason, nor when flaky", () => {
+    const [detail] = cases[0] ?? [""]
+    assert.isFalse(isUpstream302(`failed:unreadable: ${detail}`))
+    assert.isFalse(isUpstream302(`flaky:refused: ${detail}`))
+  })
+})
+
 describe("withinOneIn: at most 1 in n homes", () => {
   it("allows one in a run under n homes, and the rate itself from n homes on", () => {
     assert.isTrue(withinOneIn(0, 4, 30))

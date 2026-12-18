@@ -321,7 +321,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
         Effect.gen(function*() {
           const kinds = yield* siteKinds(collectorId, sampled.input)
           const issue = yield* sdkIssue(collectorId, at.address.id, today, to)
-          return yield* new OracleError({ reason: `kliko ${unavailable.detail}${issue}; site now: ${kinds}` })
+          return yield* new OracleError({ reason: `kliko ${unavailable.reason}: ${unavailable.detail}${issue}; site now: ${kinds}` })
         }))
     )
     const site = SITES[collectorId]
@@ -346,7 +346,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.reason}: ${error.detail}` satisfies Outcome)
       if (error._tag === "OracleError") return Effect.succeed(`failed:${error.reason.startsWith("kliko ") ? error.reason.slice(6) : `oracle ${error.reason}`}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       // NotListed (Borsele, the owner's decision of 18 December 2026): a real address its calendar does not list.

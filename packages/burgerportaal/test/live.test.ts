@@ -216,7 +216,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
+          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -267,7 +267,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
-        error._tag === "CollectorUnavailable" ? `failed:${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
+        error._tag === "CollectorUnavailable" ? `failed:${error.reason}: ${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
       ))
   )
 

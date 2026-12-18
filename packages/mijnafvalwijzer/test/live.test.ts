@@ -216,7 +216,7 @@ const classify = (
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
       // Our own fixed wording, never page content: safe to count.
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.reason}: ${error.detail}` satisfies Outcome)
       // A real address the calendar does not list: only if the site itself does not know it.
       if (error._tag === "NotListed") {
         return siteAnswer(sampled.input).pipe(
