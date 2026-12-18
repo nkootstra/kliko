@@ -33,11 +33,6 @@ export interface WeekPattern {
     /** The last day it runs, when it ends inside a week. */
     readonly through?: string
   }>
-  /**
-   * Homes with no days at all that the owner accepts, answered "unavailable" (never "no pickups"), per live-test
-   * stratum: at most `atMost` in `of` sampled homes, rounded up. Every other stratum accepts none.
-   */
-  readonly emptyAccepted: ReadonlyArray<{ readonly stratum: string; readonly atMost: number; readonly of: number }>
   /** Streams on fixed days for every home, whatever its weekday. */
   readonly fixed: ReadonlyArray<{ readonly days: ReadonlyArray<string>; readonly stream: Stream }>
   /** Holidays with no collection, and the day (a Saturday) the collection moves to. */
@@ -126,9 +121,6 @@ export const NIJKERK_2027: WeekPattern = {
     // The hatching: week 2, Monday 11 to Friday 15 January.
     { weeks: [2], stream: "Ophaaldag kerstbomen" }
   ],
-  // Units with an addition with no days at all: the owner's acceptance of 18 December 2026 (VERIFICATION.md, "Gemeente
-  // Nijkerk"), at the share the admission run of 17 December saw, 3 of 10.
-  emptyAccepted: [{ stratum: "units with an addition", atMost: 3, of: 10 }],
   fixed: [
     // The orange edge: six Mondays.
     { days: ["2027-01-18", "2027-03-15", "2027-05-10", "2027-07-19", "2027-09-20", "2027-11-15"], stream: "Standplaatsen klein chemisch afval" }
@@ -151,12 +143,6 @@ export const NIJKERK_2027: WeekPattern = {
     "Ophaaldag kerstbomen": "TREE",
     "Standplaatsen klein chemisch afval": "MOBILE_DROP_OFF"
   }
-}
-
-/** How many of `tried` homes in a stratum may have no days at all: the accepted share, rounded up; none elsewhere. */
-export const emptyAllowed = (pattern: WeekPattern | undefined, stratum: string, tried: number): number => {
-  const accepted = pattern?.emptyAccepted.find((e) => e.stratum === stratum)
-  return accepted === undefined ? 0 : Math.ceil((tried * accepted.atMost) / accepted.of)
 }
 
 /**
