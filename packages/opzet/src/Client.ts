@@ -3,7 +3,7 @@
  * with every upstream failure typed; and `collectors`, one `WasteCollector`
  * per deployment, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
+import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import { layer as configLayer, layerConfig, OpzetConfig, type Options } from "./Config.ts"
-import { type Deployment, deployments } from "./Deployment.ts"
+import { Deployment, deployments } from "./Deployment.ts"
 import { type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeCaller } from "./operations/request.ts"
@@ -69,12 +69,21 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Opzet
 export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
   Upstream.toUnavailable(collector, error)
 
+/**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
 /** One deployment as a `WasteCollector`: its id, name and coverage come from the registry. */
 export const toCollector = (deployment: Deployment, api: DeploymentApi): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(deployment.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: deployment.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, Deployment, deployment),
     name: deployment.name,
     coverage: {
       served: deployment.served,

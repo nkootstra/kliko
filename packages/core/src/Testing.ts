@@ -109,6 +109,8 @@ const inRange = (query: ScheduleQuery, schedules: ReadonlyArray<PickupSchedule>)
 export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   readonly id?: string | undefined
   readonly name?: string | undefined
+  /** The collector's cache version: change it to see answers stored under another one ignored. */
+  readonly cacheVersion?: string | undefined
   readonly entries?: ReadonlyArray<FakeEntry> | undefined
   /** Default: {@link testMunicipality}, served; nothing excluded. */
   readonly coverage?: Collector.Coverage | undefined
@@ -137,6 +139,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
 
   const collector: FakeCollector = {
     id,
+    cacheVersion: options.cacheVersion ?? "1",
     name,
     coverage,
     findAddresses: (query) => {

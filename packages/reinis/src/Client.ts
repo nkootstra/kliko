@@ -17,7 +17,7 @@ import type { UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError, NO_DATA } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeSessions } from "./operations/session.ts"
-import { type Registry, registry } from "./Registry.ts"
+import { Registry, registry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as ReinisPickupType from "./schemas/PickupType.ts"
 import type { Event } from "./schemas/Wire.ts"
@@ -85,11 +85,20 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
         : Upstream.toUnavailable(collector, e)
   })
 
+/**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, Registry, entry),
     name: entry.name,
     coverage: { served: Arr.map(entry.served, (s) => s.municipality), excluded: entry.excluded },
     attribution: entry.attribution,

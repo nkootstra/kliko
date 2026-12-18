@@ -4,7 +4,7 @@
  * `collectors`, one `WasteCollector` per registry entry for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, type Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -19,7 +19,7 @@ import type { MontferlandError, NotPublished } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeSessions } from "./operations/session.ts"
-import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import { entries, Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as MontferlandPickupType from "./schemas/PickupType.ts"
 import type { Day } from "./schemas/Pdf.ts"
@@ -96,6 +96,14 @@ export const toUnavailable = (collector: string, error: MontferlandError | NotPu
   })
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * A registry entry as a `WasteCollector`. The site names no municipality: the
  * `Calendar` routes an address here only when PDOK puts it in a municipality
  * this entry serves, and the site confirms the exact unit.
@@ -109,6 +117,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
     coverage: { served: entry.served, excluded: entry.excluded },
     attribution: entry.attribution,

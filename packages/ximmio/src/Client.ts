@@ -3,7 +3,7 @@
  * upstream failure typed; and `collectors`, one `WasteCollector` per tenant in
  * the registry, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, CollectorUnavailable, type PickupSchedule, PickupType, Upstream } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -20,7 +20,7 @@ import { fetchAddress, type FetchAddressError } from "./operations/fetchAddress.
 import { type CalendarQuery, getCalendar, type GetCalendarError } from "./operations/getCalendar.ts"
 import { makeCaller } from "./operations/request.ts"
 import * as Retry from "./Retry.ts"
-import { type Tenant, tenants } from "./Tenant.ts"
+import { Tenant, tenants } from "./Tenant.ts"
 import { type FakeData, fakeHttpClient } from "./Testing.ts"
 
 /** Where a call goes: a company code on a host. */
@@ -107,6 +107,14 @@ const withPutOut = (tenant: Tenant) => (schedule: PickupSchedule): PickupSchedul
  */
 export const EMPTY_SCHEDULE_FRESH = Duration.minutes(5)
 
+/**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
 /** One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry. */
 export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
@@ -118,6 +126,7 @@ export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteColl
   }
   return {
     id: tenant.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, Tenant, tenant),
     name: tenant.name,
     coverage: { served: tenant.served, excluded: tenant.excluded },
     ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
