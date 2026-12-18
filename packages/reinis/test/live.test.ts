@@ -578,7 +578,7 @@ const nissewaardHome = (sampled: LiveSample.Sampled) =>
     if (asked._tag === "Failure") {
       const error = asked.failure
       return error._tag === "CollectorUnavailable" && error.detail === "calendar: no collection data"
-        ? "noData" satisfies Watches.Home
+        ? Watches.noData(today)
         : yield* Effect.fail(error)
     }
     const regular = Arr.filter(asked.success, (p) => !PickupType.PickupType.guards.Unknown(p.type))

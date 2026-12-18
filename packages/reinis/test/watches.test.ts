@@ -53,3 +53,18 @@ describe("Nissewaard's watch: the verdict", () => {
     assert.isFalse(Arr.some(Registry.registry.served, (s) => s.municipality.code === "1930"))
   })
 })
+
+describe("Nissewaard's watch: a home with no data after the earliest end seen", () => {
+  it("judges nothing before 10 January 2027, and waits from that day", () => {
+    assert.strictEqual(Watches.NO_DATA_WAITS_FROM, "2027-01-10")
+    assert.strictEqual(Watches.noData("2026-12-18"), "noData")
+    assert.strictEqual(Watches.noData("2027-01-09"), "noData")
+    assert.strictEqual(Watches.noData("2027-01-10"), "waiting")
+    assert.strictEqual(Watches.noData("2027-02-15"), "waiting")
+  })
+
+  it("from 10 January, published homes beside one without data are never due", () => {
+    assert.strictEqual(verdict(["published", "published", "published", Watches.noData("2027-01-12")]), "notYet")
+    assert.strictEqual(verdict(["published", "published", "published", Watches.noData("2027-01-09")]), "due")
+  })
+})

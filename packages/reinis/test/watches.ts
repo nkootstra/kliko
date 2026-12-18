@@ -35,6 +35,19 @@ export const judgeDays = (regular: ReadonlyArray<{ readonly date: string; readon
     ? "published"
     : "waiting"
 
+/**
+ * From this day a home Reinis has no published day for (`noData`) waits too. On 15–18 December 2026 some Nissewaard
+ * homes were published only through 9 January 2027 (the earliest end seen), or had only the Christmas-tree round:
+ * from the day after, those homes have no published day left and answer `noData`, not "waiting". Judged as nothing,
+ * they would leave the published homes alone and make the watch due every night. Before this day `noData` judges
+ * nothing (2 of 30 homes on 18 December, as in Voorne aan Zee); from it, it holds the watch at "not yet", which may
+ * keep it there for homes that never have data (the 30-home survey on its date still decides).
+ */
+export const NO_DATA_WAITS_FROM = `${NISSEWAARD_YEAR}-01-10`
+
+/** A home Kliko answers with "calendar: no collection data", on `today`. */
+export const noData = (today: string): Home => (today >= NO_DATA_WAITS_FROM ? "waiting" : "noData")
+
 /** A sample's tally, in the shape `LiveSample.recheckSample` combines: `nextYear` published, `thisYearOnly` waiting. */
 export type Tally = {
   readonly tried: number
