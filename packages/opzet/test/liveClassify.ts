@@ -46,7 +46,14 @@ export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldat
  * from its API with nothing of the SDK's, less the streams the registry says are no collection and
  * any day after the deployment hands the municipality over. Kliko must show exactly these days.
  */
-export const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, from: string, to: string) =>
+export const publishedDays = (
+  deployment: Deployment.Deployment,
+  at: Calendar.Located,
+  from: string,
+  to: string,
+  /** Collects the title of every stream with a day in the range (for `MUST_STAY_UNDATED` in the live test). */
+  dated: Array<string> = []
+) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     const get = <S extends Schema.Top>(path: string, schema: S) =>
@@ -65,6 +72,8 @@ export const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Lo
     const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
     const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
     const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
+    const inRange = Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id) && e.ophaaldatum.slice(0, 10) >= from && e.ophaaldatum.slice(0, 10) <= end)
+    dated.push(...Arr.flatMap(streams, (st) => Arr.some(inRange, (e) => e.afvalstroom_id === st.id) ? [(st.title ?? "").trim()] : []))
     const days = Arr.map(Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id)), (e) => e.ophaaldatum.slice(0, 10))
     return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
   })
@@ -89,7 +98,9 @@ export const classify = (
   thisYear: Array<number>,
   fidelity: Array<string>,
   /** For a publication watch: the year to look back on for a home with no pickups left (see `Watches.watchOutcome`). */
-  lookBack: Option.Option<number> = Option.none()
+  lookBack: Option.Option<number> = Option.none(),
+  /** Collects the titles of the streams the home has days in (see `publishedDays`). */
+  dated: Array<string> = []
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -106,7 +117,7 @@ export const classify = (
     const pickups = yield* calendar.pickups(at, { from, to })
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to), shown))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to, dated), shown))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
@@ -159,9 +170,10 @@ export const sample = (
     const unknown: Array<string> = []
     const thisYear: Array<number> = []
     const fidelity: Array<string> = []
+    const dated: Array<string> = []
     const outcomes = yield* Effect.forEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack))
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated))
     )
     return {
       tried: outcomes.length,
@@ -179,6 +191,8 @@ export const sample = (
       withPickupsThisYear: thisYear.length,
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+      // Stream titles with a day, across the homes: names of waste streams, never an address.
+      datedStreams: Arr.dedupe(dated),
       // The range of "last listed pickup" across homes: shows a calendar that stops early.
       lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
     }
