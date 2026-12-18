@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { isUpstream302, unknownProblems, withinOneIn } from "./outcome.ts"
+import { isUpstream302, unitsVerdict, unknownProblems, withinOneIn } from "./outcome.ts"
 
 describe("upstream302: Kliko fails on a year whose file the site's own link redirects too", () => {
   it("is counted when every year Kliko failed on is a year the site now redirects", () => {
@@ -61,5 +61,14 @@ describe("addresses a site does not know", () => {
 
   it("a collector with no rate allows no plain 'not found'", () => {
     assert.deepStrictEqual(unknownProblems({ ...none, missedPlain: 1 }, { ...goes, plainRate: undefined }), ["a plain address not found"])
+  })
+})
+
+describe("Goes's units with an addition: none resolving is rechecked once, with fresh units", () => {
+  it("passes when one resolves, rechecks a first sample where none does, and fails a recheck where none does", () => {
+    assert.strictEqual(unitsVerdict(1, "first"), "pass")
+    assert.strictEqual(unitsVerdict(0, "first"), "recheck")
+    assert.strictEqual(unitsVerdict(3, "recheck"), "pass")
+    assert.strictEqual(unitsVerdict(0, "recheck"), "fail")
   })
 })

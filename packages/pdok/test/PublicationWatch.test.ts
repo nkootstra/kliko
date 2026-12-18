@@ -155,6 +155,14 @@ describe("PublicationWatch.recheckIfDue", () => {
       assert.strictEqual(PublicationWatch.verdict(got.counts), "unjudged")
     }))
 
+  it.effect("a short recheck that saw a home waiting is not yet, never could not judge", () =>
+    Effect.gen(function*() {
+      const short = yield* draws([of(3, 1), of(4, 0), of(4, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, short.draw)
+      assert.strictEqual((yield* Ref.get(short.asked)).length, LiveSample.RECHECK_ROUNDS)
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
+    }))
+
   it.effect("counts homes that wait after the year turns toward the 30, so the recheck stops when it has them", () =>
     Effect.gen(function*() {
       // After 1 January a home still waiting has no pickups left: `lastYear`, neither next year nor this year only.

@@ -74,7 +74,7 @@ const shownThrough = (to: (today: PlainDate.PlainDate) => PlainDate.PlainDate) =
 describe("the live test around a handover's last day", () => {
   const window = windowOf(old, muni)
 
-  it("is due from the day after the last day, never on it", () => {
+  it("reports the switch from the day after the last day, never on it", () => {
     assert.isTrue(Option.isNone(handedOver(window, d("2026-12-31"))))
     assert.deepStrictEqual(handedOver(window, d("2027-01-01")), Option.some(d("2026-12-31")))
     assert.isTrue(Option.isNone(handedOver(windowOf(fresh, muni), d("2027-06-01"))), "a deployment that starts hands nothing over")
