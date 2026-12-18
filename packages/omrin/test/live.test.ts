@@ -93,6 +93,8 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "Takken en snoeiafval",
   "Textiel",
   "BEST-tas",
+  // A GFT bin emptied only when the resident asks (Opsterland): never the GFT round, so never "put it out".
+  "Biobak op afroep",
   // Chemical waste that is booked at home or brought to a recycling centre: no truck in its note.
   "Chemisch afval",
   "Klein chemisch afval"
@@ -620,6 +622,8 @@ describe("the oracle's own reading of streams (offline)", () => {
     assert.strictEqual(oracleKey("Sortibak", []), "GREY_PACKAGES")
     assert.strictEqual(oracleKey("Textiel", []), "Textiel")
     assert.notInclude(KNOWN_UNMAPPED, "Restafvalcontainers")
+    assert.strictEqual(oracleKey("Biobak op afroep", []), "Biobak op afroep")
+    assert.include(KNOWN_UNMAPPED, "Biobak op afroep")
   })
 
   it("names chemical waste a drop-off only when its note names the truck", () => {

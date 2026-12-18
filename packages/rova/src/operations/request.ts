@@ -22,9 +22,6 @@ import { isRetryable, UnknownAddress, type UpstreamError, UpstreamDecodeError } 
 import type { Policy } from "../Retry.ts"
 import { GripInvalidAddressBody, UnknownAddressBody } from "../schemas/Wire.ts"
 
-/** Where a decoded response broke the schema, without any value from it (which can be an address). */
-export const issueOf = Upstream.issueOf
-
 /** What an accepted response held: JSON, nothing (204), or an endpoint's "unknown address". */
 export type Answer = Data.TaggedEnum<{
   Json: { readonly body: unknown }
@@ -40,25 +37,20 @@ export type Requester = (
   params: Readonly<Record<string, string>>
 ) => Effect.Effect<Answer, UpstreamError>
 
-const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  (response.headers["content-type"] ?? "").startsWith("application/json")
-
-const notJson = (operation: string) => () => new UpstreamDecodeError({ operation, issue: "the body is not JSON" })
-
 /** The JSON body of an accepted response, or the "unknown address" answer. */
 const answer = (operation: string) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<Answer, UpstreamError> => {
   // Fails with the HTTP error, its Retry-After read against Clock.
-  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+  const httpError = Upstream.failHttp(operation, response)
   if (response.status === 200) {
-    return isJson(response)
+    return Upstream.isJson(response)
       ? Effect.map(Upstream.readJson(operation, response), (body) => Answer.Json({ body }))
-      : Effect.fail(notJson(operation)())
+      : Effect.fail(Upstream.notJson(operation))
   }
   if (response.status === 204) return Effect.succeed(Answer.NoContent())
-  if ((response.status === 404 || response.status === 500) && isJson(response)) {
+  if ((response.status === 404 || response.status === 500) && Upstream.isJson(response)) {
     // Only ROVA's own "unknown address" answers mean unknown; any other 404 or 500 is an error.
     const unknown = response.status === 404 ? Schema.is(UnknownAddressBody) : Schema.is(GripInvalidAddressBody)
     return Upstream.readJson(operation, response).pipe(
@@ -85,13 +77,6 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
       span: `Rova.http.${operation}`
     })
 }
-
-/** Decodes a JSON body, naming where it broke but never quoting it. */
-export const decode = <A>(schema: Schema.Decoder<A>, operation: string) =>
-(body: unknown): Effect.Effect<A, UpstreamDecodeError> =>
-  Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
-  )
 
 /** The JSON of an answer that must hold JSON: "unknown address" is its own error, an empty answer unreadable. */
 export const jsonOf = (operation: string) => (answered: Answer): Effect.Effect<unknown, UpstreamDecodeError | UnknownAddress> =>

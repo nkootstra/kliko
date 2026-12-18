@@ -154,6 +154,7 @@ export const summarise = (
     group("due", "Due: act on it")
     group("unjudged", "Could not judge: look at the watch")
     group("notYet", "Not yet")
+    group("switched", "Switched: kept in the registry, so days before the switch stay gaps")
   }
   // What kind of upstream change tonight's counts point at (scripts/live-signals.ts); not part of the issue's change key.
   out.push(...signalsSection(contractSignals(reports, scrub, nights, bar), nights.length))

@@ -72,10 +72,6 @@ const contentType = (response: HttpClientResponse.HttpClientResponse): string =>
 
 const problem = (operation: string) => (e: WireProblem) => new UpstreamDecodeError({ operation, issue: e.issue })
 
-/** Fails with the HTTP error, its Retry-After read against Clock. */
-const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 const Body = Schema.fromJsonString(
   Schema.Tuple([Schema.Struct({ postcode: Schema.String, huisnummer: Schema.String, toev: Schema.optionalKey(Schema.String) })])
 )
@@ -114,7 +110,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
 
   const readChoice = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> =>
     Effect.gen(function*() {
-      if (response.status !== 200) return yield* httpError("choose", response)
+      if (response.status !== 200) return yield* Upstream.failHttp("choose", response)
       if (!contentType(response).startsWith("text/x-component")) {
         return yield* new UpstreamDecodeError({ operation: "choose", issue: "the body is not the form's answer" })
       }
@@ -163,15 +159,8 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
           }),
           (response) =>
             response.status !== 200
-              ? httpError("calendar", response)
-              : !contentType(response).startsWith("application/json")
-              ? Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the body is not JSON" }))
-              : Upstream.readJson("calendar", response).pipe(
-                Effect.flatMap((body) =>
-                  Schema.decodeUnknownEffect(CalendarAnswer)(body).pipe(
-                    Effect.mapError((error) => new UpstreamDecodeError({ operation: "calendar", issue: Upstream.issueOf(error) }))
-                  )
-                ),
+              ? Upstream.failHttp("calendar", response)
+              : Upstream.readJsonAs("calendar", response, CalendarAnswer).pipe(
                 Effect.flatMap((answer) => Effect.mapError(chunkOf(answer, range), problem("calendar")))
               )
         )

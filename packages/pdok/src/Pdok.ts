@@ -137,8 +137,6 @@ const counted = <A>(request: Effect.Effect<A, Failure>): Effect.Effect<A, Failur
     Effect.onInterrupt(() => CallEvents.attempt("interrupted"))
   )
 
-const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429
-
 const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) {
   const settings = { ...defaults, ...options }
   const client = yield* HttpClient.HttpClient
@@ -169,7 +167,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         Effect.mapError(() => failure(true, "network", "network")),
         Effect.flatMap((response) =>
           response.status < 200 || response.status >= 300
-            ? Effect.fail(failure(isTransientStatus(response.status), Upstream.reasonOfStatus(response.status), `HTTP ${response.status}`))
+            ? Effect.fail(failure(Upstream.isTransientStatus(response.status), Upstream.reasonOfStatus(response.status), `HTTP ${response.status}`))
             // One page, at most 100 addresses of a few fields: far below the cap.
             : Upstream.readText("pdok.search", response).pipe(
               Effect.mapError((error) =>
