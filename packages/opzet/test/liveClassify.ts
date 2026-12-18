@@ -12,7 +12,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import type { Deployment } from "../src/index.ts"
+import { Deployment } from "../src/index.ts"
 import { judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 import * as Watches from "./watches.ts"
 
@@ -155,6 +155,22 @@ export const classify = (
 
 export const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
+/**
+ * The draws a deployment's live test samples a municipality from. A municipality another deployment serves too
+ * (Middelburg, December 2026: two deployments, two hosts) is sampled by two tests whose host blocks run side by side,
+ * so on one key which test took which draw would depend on timing: each gets its own key, named by its deployment.
+ * Every other municipality keeps its plain key, so earlier runs' homes are drawn again from their seeds.
+ */
+export const drawsFor = (
+  deployments: ReadonlyArray<Deployment.Deployment>,
+  deployment: Deployment.Deployment,
+  code: string,
+  source: LiveSample.Draws = LiveSample.draws
+): LiveSample.Draws =>
+  Arr.some(deployments, (d) => d.id !== deployment.id && Arr.some(d.served, (m) => m.code === code))
+    ? LiveSample.namespaced(source, deployment.id)
+    : source
+
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
 export const sample = (
   deployment: Deployment.Deployment,
@@ -165,7 +181,7 @@ export const sample = (
   Effect.gen(function*() {
     const code = municipality.code
     const window = windowOf(deployment, municipality)
-    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
+    const sampled = yield* LiveSample.randomAddresses({ code }, samples, drawsFor(Deployment.deployments, deployment, code))
     const last: Array<string> = []
     const unknown: Array<string> = []
     const thisYear: Array<number> = []

@@ -33,6 +33,16 @@ KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=6 KLIKO_LIVE_SEED=<seed> KLIKO_LIVE_REPORT=/tmp/
   bunx vitest run --project mijnafvalwijzer test/live.test.ts -t "<municipality name>"
 ```
 
+A test draws on its area's key (the municipality, plus the stratum's filter), and each draw takes the key's next index within one test file. `-t` draws the night's homes only when no test it skips drew on the same key earlier in the file. That holds for every served municipality's first sample, which is its key's first user. It does not hold for:
+
+- a later test on the same area (neighbour, own-answers and watch tests that sample a served municipality);
+- a recheck that samples another area, as Afvalhulp's units recheck samples the whole municipality after the plain test;
+- BurgerPortaal's "… tonight …" tests, which sum the earlier tests' counts and pass with no counts under `-t`.
+
+For those cases, run the whole file. Match the test's full name narrowly: plain "Borsele" also runs the neighbour test "Borsele is not goes's". For example: `-t "borsele: Borsele"`, `-t "bergenlimburg: Bergen"`, `-t "Afvalhulp: Terneuzen"` (plain, then units), `-t "reinis: Voorne aan Zee"`, `-t "every served municipality zrd.*Hulst"`. `vitest list` cannot check a pattern: it reads the files without running them, so `.each` names are never expanded.
+
+The summary's collapsed "Draws per area" table gives each sampled area's PDOK count and the draws its key took (`LiveSample.reportDraws`, counts only). Each offset is a function of the seed, the key, the index and that count alone. So when your run's `KLIKO_LIVE_REPORT` lines (`draws`, `holds`, `drawn`) match the night's for an area, you asked PDOK for the night's offsets. Those are the night's homes, unless PDOK reordered its rows. A different count means the register moved, and the homes differ. Opzet's Middelburg is served by two deployments whose tests run side by side, so each draws on a key named after its deployment (`namespace`); every other key is plain.
+
 | What the counts show | Likely cause | Fix |
 | --- | --- | --- |
 | Every municipality on one platform fails, with `failed:` outcomes | The site or API is down, or blocks the runner | Wait one night. If it persists, check the README's "What the live site does" for that package |
