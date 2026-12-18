@@ -1,0 +1,91 @@
+/**
+ * The live test's own check that a site does not know an address, offline-tested (`siteForm.test.ts`).
+ *
+ * Kliko's "not found" must agree with the site, but asking the result page at the path the SDK builds
+ * (`/{postcode}-{house}.html`, `/afval/afvalkalender/{postcode}/{house}`) would agree with the SDK even
+ * if both spelled the unit wrong. So the oracle asks what a resident would: the site's own address form
+ * (`POST /`, postcode and house number typed with a space before an addition, `12A 3`), and reads the
+ * site's own answer:
+ * - a redirect on the site's host to a page that answers 200: known;
+ * - a redirect carrying the site's "unknown" marker, or a 200 page with the form's own error
+ *   ("Dit adres kan niet gevonden worden"): unknown;
+ * - anything else: the oracle cannot tell, and the live test fails.
+ * Both Sitebox sites (Borsele, Goes) answer the form alike (probed 18 December 2026, counts only: every
+ * known unit and address redirected to its page, every unknown one got the error; Borsele's form refuses
+ * every addition with the error too).
+ */
+import * as Effect from "effect/Effect"
+import { FetchHttpClient } from "effect/http"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Schema from "effect/Schema"
+
+export class FormError extends Schema.TaggedError<FormError>()("FormError", { reason: Schema.String }) {}
+
+export interface FormSite {
+  /** The site's origin, `https://…`: the form is posted to its root, and only its own host is followed. */
+  readonly host: string
+  /** The redirect that means "unknown" (Goes: `?errorGarbageAddress=true`; Borsele: `command=Default`). */
+  readonly unknown: (location: URL) => boolean
+}
+
+export interface FormAddress {
+  readonly postCode: string
+  readonly houseNumber: number | string
+  readonly houseLetter?: string | undefined
+  readonly addition?: string | undefined
+}
+
+/** Each served site's form, by collector id: written out here, never taken from the SDK's registry. */
+export const FORMS: Readonly<Record<string, FormSite>> = {
+  borsele: { host: "https://afvalkalender.borsele.nl", unknown: (location) => location.searchParams.get("command") === "Default" },
+  goes: { host: "https://afvalkalender.goes.nl", unknown: (location) => location.searchParams.get("errorGarbageAddress") === "true" }
+}
+
+/** The form's error for an address the site does not know. */
+export const NOT_FOUND_TEXT = "Dit adres kan niet gevonden worden"
+
+const USER_AGENT = "kliko-live-test (+https://github.com/nkootstra/kliko)"
+
+/** The house number as a resident types it in the form: number, letter, then a space and the addition. */
+export const typedHouse = (address: FormAddress): string => {
+  const addition = (address.addition ?? "").toUpperCase()
+  return `${address.houseNumber}${(address.houseLetter ?? "").toUpperCase()}${addition === "" ? "" : ` ${addition}`}`
+}
+
+const manual = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideService(effect, FetchHttpClient.RequestInit, { redirect: "manual" })
+
+/** Whether the site's own form knows the address (see above). Never the SDK's page path. */
+export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<boolean, FormError, HttpClient.HttpClient> =>
+  Effect.gen(function*() {
+    const client = yield* HttpClient.HttpClient
+    const request = HttpClientRequest.post(`${site.host}/`).pipe(
+      HttpClientRequest.setHeader("User-Agent", USER_AGENT),
+      HttpClientRequest.bodyUrlParams({
+        garbage_submitted: "1",
+        postal_code: address.postCode.replace(/\s/g, "").toUpperCase(),
+        house_number: typedHouse(address),
+        "garbage-submit": "Kalender opvragen"
+      })
+    )
+    const response = yield* manual(client.execute(request))
+    const body = yield* response.text
+    if (response.status === 200) {
+      if (body.includes(NOT_FOUND_TEXT)) return false
+      return yield* new FormError({ reason: "form 200 without its not-found error" })
+    }
+    const location = response.headers["location"]
+    if (response.status < 300 || response.status > 303 || location === undefined) {
+      return yield* new FormError({ reason: `form HTTP ${response.status}` })
+    }
+    const target = new URL(location, site.host)
+    if (target.origin !== new URL(site.host).origin) return yield* new FormError({ reason: "form redirects off the site" })
+    if (site.unknown(target)) return false
+    const page = yield* manual(client.get(target.href, { headers: { "User-Agent": USER_AGENT } }))
+    yield* page.arrayBuffer
+    if (page.status === 200) return true
+    return yield* new FormError({ reason: `form's page HTTP ${page.status}` })
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.fail(error instanceof FormError ? error : new FormError({ reason: "form request failed" })))
+  )
