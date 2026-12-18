@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
-import { Calendar, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, type Collector, Municipality, PlainDate, PostCode, ResponseCache, Testing } from "@kliko/core"
 import * as HttpEffect from "effect/http/HttpEffect"
 import * as Option from "effect/Option"
 import { makeHttpEffect } from "../src/Server.ts"
@@ -165,6 +165,52 @@ describe("KV round trips per tool call", () => {
         get_pickup_calendar: { reads: 5, writes: 0 },
         get_bins_to_put_out: { reads: 5, writes: 0 }
       })
+    }).pipe(Effect.scoped))
+})
+
+describe("KV round trips after a deploy that changes a collector's rules", () => {
+  it.effect("costs each address of that collector one cold call (two upstream requests, two writes), no extra read", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const kv = yield* countingStore
+      const one = (collector: Collector.WasteCollector, other: Collector.WasteCollector) =>
+        Effect.gen(function*() {
+          const calendar = Calendar.layerOf(collector, other).pipe(
+            Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+            Layer.provide(Testing.layerLocator({ "0000ZZ": [Testing.testMunicipality], "0000ZY": [elsewhere] })),
+            Layer.provide(kv.layer)
+          )
+          const client = yield* connect(yield* serve({ calendar }))
+          const tool = (yield* client.listTools()).find((t) => t.name === "get_upcoming_pickups")!
+          const ask = (postcode: string) =>
+            Effect.gen(function*() {
+              const result = yield* client.callTool({ tool, arguments: { postcode, house_number: 1, days: 14 } })
+              assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
+              return yield* kv.take
+            })
+          return { changed: yield* ask("0000ZZ"), unchanged: yield* ask("0000ZY") }
+        })
+      const elsewhere = Municipality.make("9998", "Andergemeente")
+      const other = (cacheVersion: string) =>
+        Testing.makeFake({
+          id: "other",
+          cacheVersion,
+          coverage: { served: [elsewhere], excluded: [] },
+          entries: Testing.sampleEntries.map((entry) => ({
+            ...entry,
+            address: { ...entry.address, postCode: PostCode.make("0000ZY") }
+          }))
+        })
+      yield* one(yield* Testing.makeFake({ cacheVersion: "1" }), yield* other("1"))
+      const after = yield* Testing.makeFake({ cacheVersion: "2" })
+      const unchanged = yield* other("1")
+      const counts = yield* one(after, unchanged)
+      assert.deepStrictEqual(counts, {
+        changed: { reads: 3, writes: 2 },
+        unchanged: { reads: 3, writes: 0 }
+      }, "the changed collector's address and window are written again; the postcode entry and the other collector stay")
+      assert.deepStrictEqual([(yield* after.calls).findAddresses, (yield* after.calls).schedules], [1, 1])
+      assert.deepStrictEqual([(yield* unchanged.calls).findAddresses, (yield* unchanged.calls).schedules], [0, 0])
     }).pipe(Effect.scoped))
 })
 
