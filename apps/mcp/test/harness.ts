@@ -17,6 +17,7 @@ import { ICalendar, Testing as ICalendarTesting } from "@kliko/icalendar"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
+import { Montferland } from "@kliko/montferland"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -339,7 +340,8 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
- * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files).
+ * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
+ * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -373,6 +375,7 @@ export const register = {
   "0041ZZ": [Municipality.make("0664", "Goes")],
   "0181ZZ": [Municipality.make("0824", "Oisterwijk")],
   "0182ZZ": [Municipality.make("0855", "Tilburg")],
+  "0190ZZ": [Municipality.make("1955", "Montferland")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -413,7 +416,8 @@ export const calendarWith = (options: {
         Burgerportaal.layerTest(burgerportaalHomes),
         Omrin.layerTest(),
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
-        ICalendar.layerTest(icalendarSite)
+        ICalendar.layerTest(icalendarSite),
+        Montferland.layerTest()
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

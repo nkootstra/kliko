@@ -15,8 +15,8 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | admitted | 267 | 14,201,230 |
 | partial | 2 | 732,622 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 60 | 2,816,148 |
-| unsupported-platform | 7 | 241,596 |
+| sdk-not-admitted | 61 | 2,853,243 |
+| unsupported-platform | 6 | 204,501 |
 | unknown | 0 | 0 |
 
 ### Not served, by cluster
@@ -30,7 +30,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
-| afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | 83,124 | Zevenaar (unsupported-platform), Montferland (unsupported-platform) |
+| afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | 83,124 | Zevenaar (unsupported-platform), Montferland (sdk-not-admitted) |
 | Kliko Groep Container Manager | 2 | 77,160 | Maassluis (unsupported-platform), Oude IJsselstreek (unsupported-platform) |
 | Opzet, next year partly published | 2 | 45,576 | Veere (sdk-not-admitted), Zundert (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
@@ -127,7 +127,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0294 | Winterswijk | 29,343 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0296 | Wijchen | 42,340 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0297 | Zaltbommel | 30,934 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
-| 0299 | Zevenaar | 46,029 | unsupported-platform |  |  | Reinigingsdienst De Liemers | afvalwijzer.net (login), as Montferland (H) | https://www.zevenaar.nl |  | unknown | site answers 403 to Kliko's reader | read the official page by hand | 2026-12-17 (hypothesis) | https://organisaties.overheid.nl/24966015/Gemeenschappelijke_regeling_Reinigingsdienst_De_Liemers/ |
+| 0299 | Zevenaar | 46,029 | unsupported-platform |  |  | Reinigingsdienst De Liemers | unknown: known on montferland.afvalwijzer.net, but 0 days for every checked home (2026 and 2027) | https://www.zevenaar.nl |  | unknown | no readable source: zevenaar.nl answers 403; Montferland's public afvalwijzer has no Zevenaar calendar | find Zevenaar's own calendar source | 2026-12-17 (verified) | https://organisaties.overheid.nl/24966015/Gemeenschappelijke_regeling_Reinigingsdienst_De_Liemers/ |
 | 0301 | Zutphen | 49,377 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0302 | Nunspeet | 29,819 | sdk-not-admitted |  |  | Omrin (calendar V; collector H) | Omrin | https://www.nunspeet.nl/id/afvalkalender-bekijken |  | unknown | not in the Omrin registry | add to the Omrin registry as excluded, then admit with its live test | 2026-12-17 (verified) | https://www.nunspeet.nl/id/afvalkalender-bekijken |
 | 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |
@@ -376,7 +376,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1950 | Westerwolde | 24,978 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
 | 1952 | Midden-Groningen | 61,370 | admitted | Gemeente Midden-Groningen (MijnAfvalwijzer) |  | Gemeente Midden-Groningen | MijnAfvalwijzer | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.midden-groningen.nl/ophaaldagen-afval-de-afvalwijzer |
 | 1954 | Beekdaelen | 35,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
-| 1955 | Montferland | 37,095 | unsupported-platform |  |  | Reinigingsdienst De Liemers | afvalwijzer.net (login) | https://www.montferland.info/digitale-afvalwijzer |  | not visible | login; app token; no 2027; terms unclear (wave 1) | ask the municipality for an open source | 2026-12-17 (verified) | https://www.montferland.info/digitale-afvalwijzer |
+| 1955 | Montferland | 37,095 | sdk-not-admitted | Gemeente Montferland (Montferland afvalwijzer), left out | Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper every month (checked 2026-12-17). The municipality says the year's paper overview is not complete for every address yet and expects it complete in the last week of January 2027. Kliko serves a municipality once next year is published in full, and checks again from 1 February 2027. Before it is served, the owner also decides how the real addresses the afvalwijzer refuses (about 1 in 6 sampled homes) are answered: as not listed, confirmed through PDOK, or as not found. See https://montferland.afvalwijzer.net. | Reinigingsdienst De Liemers | montferland.afvalwijzer.net (GSD ICT-Services, public, no login; Kliko's @kliko/montferland, left out) | https://montferland.afvalwijzer.net |  | partly: 2027 on montferland.afvalwijzer.net, but most homes' paper only through February | paper overview incomplete until late January 2027 (the municipality's notice): 2027 paper only through February for 28 of 49 sampled homes | recheck from 1 February 2027; serve once the nightly check says 2027 paper is published past February | 2026-12-17 (verified) | https://www.montferland.info/afval |
 | 1959 | Altena | 59,180 | admitted | Gemeente Breda (BurgerPortaal) |  | Gemeente Breda (Afvalservice Breda) | BurgerPortaal | https://www.gemeentealtena.nl/afval/afvalkalender |  | 2027 published (checked 17 Dec); 1 of 30 sampled homes empty on both sides, accepted by the owner | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gemeentealtena.nl/afval/afvalkalender |
 | 1960 | West Betuwe | 53,563 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 1961 | Vijfheerenlanden | 64,011 | admitted | Waardlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |

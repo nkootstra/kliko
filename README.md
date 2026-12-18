@@ -71,7 +71,8 @@ MCP client ──HTTPS──▶ Cloudflare Worker (/mcp)
                                               ├─ GSD's Afvalinfolijn API (@kliko/afvalinfolijn)
                                               ├─ Irado's calendar endpoint (@kliko/irado)
                                               ├─ Reinis's calendar site (@kliko/reinis)
-                                              └─ municipal calendar files (@kliko/icalendar)
+                                              ├─ municipal calendar files (@kliko/icalendar)
+                                              └─ Montferland's afvalwijzer site (@kliko/montferland)
 ```
 
 A tool call carries an address (postcode and house number). The `Calendar` asks [PDOK](https://www.pdok.nl), the government's address register, which municipality the postcode is in, and sends the address only to the collector that serves that municipality, on whichever platform it runs. The tools never take a provider parameter. A municipality no collector serves, or one Kliko leaves out, gets a clear "not covered" answer with the reason. If PDOK is down, no collector is asked. The Worker returns plain JSON: dates in `Europe/Amsterdam`, the waste type, an English label plus the Dutch term to quote as is (`dutch_name`), the number of days from today, which collector serves the address, and the last day its calendar is published for (`calendar_known_until`).
@@ -89,7 +90,7 @@ Kliko answers for 274 municipalities through 103 collectors on 15 platforms (Xim
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 1 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 32 |
+| Left out, with the reason | 33 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -391,6 +392,7 @@ Left out, though the collector uses the same system:
 | Landsmeer | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. |
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. |
+| Montferland | [Gemeente Montferland](https://montferland.afvalwijzer.net) | Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper every month (checked 2026-12-17). The municipality says the year's paper overview is not complete for every address yet and expects it complete in the last week of January 2027. Kliko serves a municipality once next year is published in full, and checks again from 1 February 2027. Before it is served, the owner also decides how the real addresses the afvalwijzer refuses (about 1 in 6 sampled homes) are answered: as not listed, confirmed through PDOK, or as not found. See https://montferland.afvalwijzer.net. |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
 | Oldebroek | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
@@ -528,6 +530,7 @@ gh secret set KLIKO_DEFAULT_POSTCODE --body "0000ZZ"
 gh secret set KLIKO_DEFAULT_HOUSE_NUMBER --body "1"
 gh secret set AMSTERDAM_API_KEY                                     # Amsterdam's data API key, if you have one
 gh secret set BURGERPORTAAL_API_KEY                                 # the key 21south's BurgerPortaal apps sign in with (see below)
+gh secret set MONTFERLAND_API_KEY                                   # the Montferland app's token, for the nightly check's second oracle only (see below)
 ```
 
 [Configuration reference](#configuration-reference) explains what each one does. Your address goes only into secrets, never into the repository.
@@ -578,10 +581,11 @@ All settings are environment variables: GitHub secrets in CI, `.env` locally. Th
 | `KLIKO_DEFAULT_HOUSE_NUMBER` | no | Worker | See above. |
 | `KLIKO_DEFAULT_HOUSE_LETTER` | no | Worker | Only if the address has a house letter. |
 | `KLIKO_DOMAIN` | no | Alchemy | Custom domain, e.g. `kliko.example.com`. Attached on the `prod` stage only; the zone must be on the same Cloudflare account. |
-| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`, `reinis`, `burgerportaal`, `icalendar`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
+| `KLIKO_DISABLED_PROVIDERS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_DISABLED_PROVIDERS --body deafvalapp`). Comma-separated platforms to switch off: `ximmio`, `opzet`, `mijnafvalwijzer`, `rova`, `circulus`, `amsterdam`, `rd4`, `deafvalapp`, `afvalinfolijn`, `irado`, `reinis`, `burgerportaal`, `icalendar`, `montferland`. Their municipalities are answered as not covered ("paused for now", with the collector's name), nothing is sent to them and no cached answer is served. Unset: every platform is on. An unknown name fails the deploy. Takes effect on the next deploy. |
 | `KLIKO_COALESCE_LOADS` | no | Worker | A repository **variable**, not a secret (`gh variable set KLIKO_COALESCE_LOADS --body off`). Concurrent misses for the same address share one in-flight upstream fetch in each isolate (hits are not shared) (see "Concurrency" in `docs/ARCHITECTURE.md`). `off` (or `false`, `no`, `0`) switches that off, so each request asks on its own. Unset or blank: on. Any other value fails the deploy. Takes effect on the next deploy. |
 | `AMSTERDAM_API_KEY` | no | Worker, nightly check | Key for Amsterdam's data API ([register](https://keys.api.data.amsterdam.nl/clients/v1/register/)), sent as `X-Api-Key`. Amsterdam's waste table is open without one; Amsterdam will require keys from a date it has not set. Unset: no key is sent. The nightly check fails with "due" 30 days before it expires. |
 | `BURGERPORTAAL_API_KEY` | no | Worker | The Firebase Web API key 21south's own BurgerPortaal apps use to sign in anonymously; Kliko uses it with the owner's permission, under conditions (see [`packages/burgerportaal/VERIFICATION.md`](packages/burgerportaal/VERIFICATION.md)). Sent only to Google's sign-in hosts, as `X-Goog-Api-Key`; never committed or logged. Unset: BurgerPortaal's municipalities are answered as not covered ("paused for now") and nothing is asked of it. |
+| `MONTFERLAND_API_KEY` | no | nightly check | The token the Gemeente Montferland app sends, used with written permission from Montferland/De Liemers (see [`packages/montferland/VERIFICATION.md`](packages/montferland/VERIFICATION.md)) by Montferland's live test only, to compare Kliko's days with the app's next few collections. The Worker never reads it: the collector reads the public afvalwijzer. Sent only to the app's API host, as the `authToken` header, never in a URL or a log. Unset: that live test fails. |
 
 ## Local development
 
@@ -750,6 +754,10 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The calendar page's Livewire snapshot, read strictly
 │   ├── VERIFICATION.md            #   How Terneuzen was proven, and the owner's decisions (terms, NotListed, the 1 in 30)
 │   └── README.md                  #   SDK docs, how the live site behaves
+├── packages/montferland/          # @kliko/montferland: Effect SDK for Montferland's afvalwijzer site (Montferland left out: 2027's paper is listed only through February)
+│   ├── src/schemas/Pdf.ts         #   The printable calendar's PDF, read strictly
+│   ├── VERIFICATION.md            #   The municipality's permission, how Montferland was checked
+│   └── README.md                  #   SDK docs, how the live API behaves
 ├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
@@ -809,6 +817,7 @@ bunx vitest run packages/core/test/cache.test.ts
   KLIKO_LIVE=1 bunx vitest run packages/irado/test/live.test.ts       # compares with Irado's own calendar page
   KLIKO_LIVE=1 bunx vitest run packages/reinis/test/live.test.ts      # compares with Reinis's own calendar page and route
   KLIKO_LIVE=1 bunx vitest run packages/icalendar/test/live.test.ts   # compares with each site's printable calendar (PDF)
+  KLIKO_LIVE=1 bunx vitest run packages/montferland/test/live.test.ts # compares with the afvalwijzer's month views and, with MONTFERLAND_API_KEY, the app
   # Also check one address of your own in a Ximmio municipality (kept in your environment):
   KLIKO_LIVE=1 KLIKO_LIVE_POSTCODE=<postcode> KLIKO_LIVE_HOUSE_NUMBER=<n> \
     bunx vitest run packages/ximmio/test/live.test.ts

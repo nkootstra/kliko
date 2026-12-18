@@ -14,6 +14,7 @@ import * as ICalendar from "@kliko/icalendar"
 import * as Irado from "@kliko/irado"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
 import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
+import * as Montferland from "@kliko/montferland"
 import * as Omrin from "@kliko/omrin"
 import * as Opzet from "@kliko/opzet"
 import { Pdok } from "@kliko/pdok"
@@ -45,6 +46,7 @@ type Sdks =
   | Omrin.Omrin
   | MijnAfvalhulp.MijnAfvalhulp
   | ICalendar.ICalendar
+  | Montferland.Montferland
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -77,7 +79,8 @@ export const enabled = (
       Effect.map(Burgerportaal.collectors, tagged("burgerportaal")),
       Effect.map(Omrin.collectors, tagged("omrin")),
       Effect.map(MijnAfvalhulp.collectors, tagged("mijnafvalhulp")),
-      Effect.map(ICalendar.collectors, tagged("icalendar"))
+      Effect.map(ICalendar.collectors, tagged("icalendar")),
+      Effect.map(Montferland.collectors, tagged("montferland"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -116,7 +119,8 @@ export const sdks: Layer.Layer<
   | Burgerportaal.Burgerportaal
   | Omrin.Omrin
   | MijnAfvalhulp.MijnAfvalhulp
-  | ICalendar.ICalendar,
+  | ICalendar.ICalendar
+  | Montferland.Montferland,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -134,5 +138,6 @@ export const sdks: Layer.Layer<
   Burgerportaal.Burgerportaal.layer,
   Omrin.Omrin.layer,
   MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister())),
-  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()))
+  ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister())),
+  Montferland.Montferland.layer
 )

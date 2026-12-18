@@ -17,6 +17,7 @@ import { Coverage as ReinisCoverage } from "../packages/reinis/src/index.ts"
 import { Coverage as BurgerportaalCoverage } from "../packages/burgerportaal/src/index.ts"
 import { Coverage as OmrinCoverage } from "../packages/omrin/src/index.ts"
 import { Coverage as MijnAfvalhulpCoverage } from "../packages/mijnafvalhulp/src/index.ts"
+import { Coverage as MontferlandCoverage } from "../packages/montferland/src/index.ts"
 import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
 import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
 
@@ -35,5 +36,6 @@ export const entries: ReadonlyArray<CoverageReport.Entry> = [
   ...BurgerportaalCoverage.entries,
   ...OmrinCoverage.entries,
   ...MijnAfvalhulpCoverage.entries,
-  ...ICalendarCoverage.entries
+  ...ICalendarCoverage.entries,
+  ...MontferlandCoverage.entries
 ]

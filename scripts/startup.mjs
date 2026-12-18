@@ -16,7 +16,7 @@ const RUNS = Number(process.env.RUNS ?? 9)
 const packages = {
   ximmio: "Ximmio", opzet: "Opzet", mijnafvalwijzer: "MijnAfvalwijzer", rova: "Rova", circulus: "Circulus",
   amsterdam: "Amsterdam", rd4: "Rd4", deafvalapp: "DeAfvalApp", afvalinfolijn: "Afvalinfolijn", irado: "Irado",
-  reinis: "Reinis", burgerportaal: "Burgerportaal", omrin: "Omrin", mijnafvalhulp: "MijnAfvalhulp", icalendar: "ICalendar"
+  reinis: "Reinis", burgerportaal: "Burgerportaal", omrin: "Omrin", mijnafvalhulp: "MijnAfvalhulp", icalendar: "ICalendar", montferland: "Montferland"
 }
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]

@@ -19,6 +19,7 @@ updates:
       - "/packages/omrin"
       - "/packages/mijnafvalhulp"
       - "/packages/icalendar"
+      - "/packages/montferland"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
