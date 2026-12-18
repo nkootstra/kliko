@@ -8,6 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
+import type { Options } from "../src/Config.ts"
 import { Omrin, Retry, Testing } from "../src/index.ts"
 
 /** What one request looked like. */
@@ -33,7 +34,8 @@ export type Override =
 export const site = (
   override: (request: HttpClientRequest.HttpClientRequest, url: URL, n: number) => Option.Option<Override> = () => Option.none(),
   homes: Testing.FakeOmrin = Testing.defaultHomes,
-  policy: Retry.Policy = Retry.noRetries
+  policy: Retry.Policy = Retry.noRetries,
+  options: Partial<Options> = {}
 ) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
@@ -63,7 +65,7 @@ export const site = (
         }))
       })
     )
-    const layer = Omrin.layerWith({}).pipe(
+    const layer = Omrin.layerWith(options).pipe(
       Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
       Layer.provide(Retry.layer(policy))
     )

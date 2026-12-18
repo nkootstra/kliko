@@ -18,10 +18,12 @@
  * address: nothing from it but day numbers, column positions and stream names
  * is ever read.
  *
- * Omrin publishes no rate limit. A home costs about seven requests: five
- * from Kliko (lookup, then the form's four steps), then two PDFs a second
- * apart; then the test waits five seconds before the next home, about one
- * request a second on average.
+ * Omrin publishes no rate limit. A home costs about thirteen requests: eight
+ * from Kliko (finding it: the lookup and the form's three steps; its calendar:
+ * the same four again, in a session of its own), two PDFs a second apart, and
+ * the oracle's own form session for the notes (three); then the test waits
+ * eight seconds before the next home, about one request a second on average.
+ * An address the lookup does not know costs one request from Kliko.
  *
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_CANDIDATES=1 bun run test   # survey the candidates too
@@ -433,8 +435,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** The wait after each home (about seven requests): about one request a second on average. */
-const PACE = "5 seconds"
+/** The wait after each home (about thirteen requests): about one request a second on average. */
+const PACE = "8 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 /** At most this many draws per home wanted: an area that cannot be compared fails instead of drawing forever. */
@@ -493,7 +495,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
     }
   })
 
-const timeoutFor = (samples: number) => 120_000 + samples * MAX_DRAWS_PER_HOME * 20_000
+const timeoutFor = (samples: number) => 120_000 + samples * MAX_DRAWS_PER_HOME * 25_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */

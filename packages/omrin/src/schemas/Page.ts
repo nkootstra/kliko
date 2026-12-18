@@ -25,7 +25,10 @@
  *   exactly as the form was sent. The SDK reads them to confirm the session
  *   holds the address it sent, and nothing else from them.
  * - With no address in the session, or an address Omrin does not know, the
- *   page lists no stream at all.
+ *   page lists no year: its tab list is empty (`<div class="tabs"></div>`)
+ *   and the section holds no text. Omrin's lookup knows some addresses its
+ *   calendar does not (seen in Eemsdelta and Heerenveen, December 2026): for
+ *   those the form gives this same page, tag for tag.
  */
 import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -73,6 +76,13 @@ export interface Calendar {
   /** The address the download links name; none if the page has none. */
   readonly echo: Option.Option<Echo>
   readonly years: ReadonlyArray<Year>
+  /**
+   * The page Omrin gives an address its calendar does not know: the calendar
+   * section's tab list is empty (`<div class="tabs"></div>`, nothing in it, not
+   * even a year without days) and the section holds no text. Never true for a
+   * page that lists a year, with days or without.
+   */
+  readonly unknown: boolean
 }
 
 const MONTHS: ReadonlyArray<string> = ["Jan", "Feb", "Mrt", "Apr", "Mei", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"]
@@ -192,9 +202,15 @@ export const readResult = (html: string): Result.Result<Calendar, string> => {
   const echo = readEcho(html)
   if (Option.isNone(echo)) return Result.fail("the download links name different addresses")
   const parts = Arr.drop(tabs.split(/<input type="radio" name="tabs"/), 1)
+  if (parts.length === 0) {
+    // No year at all: only Omrin's exact "unknown address" form is read, anything else is a changed page.
+    return /^\s*<\/div>/.test(tabs) && tabs.replace(/<[^>]*>/g, "").trim() === ""
+      ? Result.succeed({ echo: echo.value, years: [], unknown: true })
+      : Result.fail("a calendar section with no year, not in the expected form")
+  }
   const years = Option.all(Arr.map(parts, readYear))
   if (Option.isNone(years)) return Result.fail("a year tab not in the expected form")
   const labels = Arr.map(years.value, (y) => y.year)
   if (Arr.dedupe(labels).length !== labels.length) return Result.fail("a year listed twice")
-  return Result.succeed({ echo: echo.value, years: years.value })
+  return Result.succeed({ echo: echo.value, years: years.value, unknown: false })
 }
