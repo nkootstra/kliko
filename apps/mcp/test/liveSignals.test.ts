@@ -49,6 +49,12 @@ describe("failure kinds", () => {
     ["failed:round2", "other", "look at it"],
     ["failed:Teststraat", "other", "look at it"],
     ["failed:AddressNotFound", "AddressNotFound", "look at it"],
+    ["failed:OracleError", "oracle", "oracle"],
+    ["failed:OracleHttpError", "oracle", "oracle"],
+    ["failed:FormError", "oracle", "oracle"],
+    ["failed:SampleTimeout", "timeout", "outage"],
+    ["failed:ProbeFailed", "ProbeFailed", "look at it"],
+    ["failed:Busy", "other", "look at it"],
     ["failed:page: HTTP 4290", "other", "look at it"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)

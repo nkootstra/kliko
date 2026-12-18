@@ -44,8 +44,23 @@ const KNOWN_TAGS: ReadonlyArray<string> = [
   "AddressNotFound", "AmbiguousAddress", "ApiKeyRefused", "BadSeed", "CollectorUnavailable", "IcsParseError",
   "InvalidParameters", "LocatorUnavailable", "NotConfigured", "NotCovered", "NotListed", "NotPublished", "PageNotFound",
   "PageProblem", "PdokFailure", "PostcodeNotServed", "SampleFailed", "SampleShort", "TransportError", "UnknownAddress",
-  "UpstreamDecodeError", "UpstreamHttpError", "UpstreamRejected", "WireProblem", "NoSuchElementError", "TimeoutError"
+  "UpstreamDecodeError", "UpstreamHttpError", "UpstreamRejected", "WireProblem", "NoSuchElementError", "TimeoutError",
+  // The live tests' own errors: a watch's probe (its own section; listed for completeness).
+  "ProbeFailed"
 ]
+
+/**
+ * The live tests' own error tags that name a kind of their own: an oracle's (each live test's independent
+ * reading, and iCalendar's site form) and BurgerPortaal's sample limit. Not listed: `Busy` and `Refused`
+ * (a unit test of `Upstream.send` only) and `NotADate`, `NotALine`, `TooLong` (the inner reason of
+ * DeAfvalApp's `WireProblem`, whose tag is the outcome).
+ */
+const TAG_KINDS: Readonly<Record<string, string>> = {
+  OracleError: "oracle",
+  OracleHttpError: "oracle",
+  FormError: "oracle",
+  SampleTimeout: "timeout"
+}
 
 /** A failure outcome's kind: a fixed word, an HTTP status or a known error tag, never the outcome's text. */
 export const failureKind = (outcome: string): string => {
@@ -57,7 +72,7 @@ export const failureKind = (outcome: string): string => {
   if (/: timeout\b/.test(text) || /^timeout\b/.test(text)) return "timeout"
   if (/: network\b/.test(text) || /^network\b/.test(text)) return "network"
   if (/unreadable|not in the expected form|cut off|has no heading|not JSON|another shape/i.test(text)) return "unreadable"
-  return KNOWN_TAGS.includes(text) ? text : "other"
+  return TAG_KINDS[text] ?? (KNOWN_TAGS.includes(text) ? text : "other")
 }
 
 /** The class a failure kind most likely belongs to. */
