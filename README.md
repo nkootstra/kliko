@@ -243,8 +243,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Meerssen | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
 | Meierijstad | [Gemeente Meierijstad](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Meppel | [Gemeente Meppel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) (until 2026-12-31; only the calendar moves, to Gemeente Middelburg's own) | Opzet |
-| Middelburg | [Gemeente Middelburg](https://afvalwijzer.middelburg.nl) (from 2027-01-01) | Opzet |
+| Middelburg | [Gemeente Middelburg](https://afvalwijzer.middelburg.nl) | Opzet |
 | Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Midden-Drenthe | [Gemeente Midden-Drenthe](https://www.middendrenthe.nl/afval/ophaaldagen-afval) | MijnAfvalwijzer |
 | Midden-Groningen | [Gemeente Midden-Groningen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |

@@ -307,23 +307,25 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     name: "Gemeenten Middelburg en Vlissingen",
     host: "https://afvalwijzer.middelburgvlissingen.nl",
     verifiedAt: "2026-12-14",
-    served: [m("0718", "Vlissingen"), m("0687", "Middelburg")],
-    // Middelburg's 2026 calendar is here; from 1 January 2027 it is on Middelburg's own host ("de huidige App
-    // werkt niet meer na 1 januari 2027 voor adressen in Middelburg", https://www.middelburg.nl/afval, read
-    // 2026-12-14). Once the switch has passed, drop Middelburg from `served` and this handover, and list it under
-    // `excluded` again, pointing to https://afvalwijzer.middelburg.nl.
-    handovers: [{ municipality: m("0687", "Middelburg"), lastDay: "2026-12-31", to: "Gemeente Middelburg", sameCollector: true }]
+    served: [m("0718", "Vlissingen")],
+    excluded: [
+      {
+        municipality: m("0687", "Middelburg"),
+        // "de huidige App werkt niet meer na 1 januari 2027 voor adressen in Middelburg" (https://www.middelburg.nl/afval, read 2026-12-14).
+        reason: "Middelburg's calendar moved to Middelburg's own host on 1 January 2027; this host held it through 2026. " +
+          "See https://afvalwijzer.middelburg.nl."
+      }
+    ]
   }),
   own({
     id: "middelburg",
     name: "Gemeente Middelburg",
     host: "https://afvalwijzer.middelburg.nl",
     verifiedAt: "2026-12-14",
-    served: [m("0687", "Middelburg")],
-    // Takes over from the shared Middelburg and Vlissingen host above, which hands Middelburg over the day before.
+    served: [m("0687", "Middelburg")]
+    // Middelburg's calendar since 1 January 2027 (until then on the shared Middelburg and Vlissingen host above).
     // This host ignores the year in `kalender/{year}` and returns the whole list (September 2026 to December
-    // 2027); the SDK keeps each entry's own date, and the Calendar never shows a day here before the first day.
-    starts: [{ municipality: m("0687", "Middelburg"), firstDay: "2027-01-01" }]
+    // 2027); the SDK keeps each entry's own date.
   }),
   own({
     id: "peelenmaas",

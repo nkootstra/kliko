@@ -230,7 +230,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0668 | West Maas en Waal | 21,159 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0677 | Hulst | 27,334 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0678 | Kapelle | 13,336 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0687 | Middelburg (Z.) | 50,726 | admitted | Gemeenten Middelburg en Vlissingen (Opzet), until 2026-12-31, then Gemeente Middelburg; Gemeente Middelburg (Opzet), from 2027-01-01; ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
+| 0687 | Middelburg (Z.) | 50,726 | admitted | Gemeente Middelburg (Opzet); Gemeenten Middelburg en Vlissingen (Opzet), left out; ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 0703 | Reimerswaal | 23,419 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0715 | Terneuzen | 56,060 | partial | Gemeente Terneuzen (Afvalhulp), addresses in Afvalhulp's own address list |  |  |  |  |  |  |  |  |  |  |
 | 0716 | Tholen | 27,117 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |

@@ -1285,38 +1285,19 @@ describe("MCP server", () => {
         assert.isUndefined(january.not_covered)
       }).pipe(Effect.scoped))
 
-    it.effect("Middelburg: the shared host's days through 31 December, Middelburg's own host's from 1 January", () =>
+    it.effect("Middelburg: its own host's days since 1 January, never the shared host's", () =>
       Effect.gen(function*() {
         const middelburg = { postcode: "0016ZZ", house_number: 1 }
-        // Only the calendar moves: never a new collector announced.
-        const change = "The collector does not change on 2027-01-01, only its calendar: Kliko shows this address's days " +
-          "from Gemeenten Middelburg en Vlissingen's calendar through 2026-12-31, and from Gemeente Middelburg's own " +
-          "calendar from 2027-01-01."
-        yield* at("2026-12-20T10:00:00Z")
+        yield* at("2027-01-02T10:00:00Z")
         const client = yield* connect(yield* serve())
-        // Never the new host's December days (it lists them), never the shared host's January ones (it lists them too).
-        const upcoming = body(yield* call(client, "get_upcoming_pickups", { ...middelburg, days: 21 }))
-        assert.deepStrictEqual(upcoming.pickups?.map((p) => p.date), ["2026-12-23", "2026-12-30", "2027-01-01", "2027-01-08"])
-        assert.strictEqual(upcoming.collector_change, change)
-        assert.notInclude(upcoming.collector_change ?? "", "collects at this address")
+        // Fridays, Middelburg's own host's round; never the shared host's Wednesdays (it still lists January days).
+        const upcoming = body(yield* call(client, "get_upcoming_pickups", { ...middelburg, days: 14 }))
+        assert.deepStrictEqual(upcoming.pickups?.map((p) => p.date), ["2027-01-08", "2027-01-15"])
+        assert.isUndefined(upcoming.collector_change)
         assert.isUndefined(upcoming.not_covered)
         const lookup = body(yield* call(client, "lookup_address", middelburg))
-        assert.strictEqual(lookup.address?.collector, "Gemeenten Middelburg en Vlissingen")
-        assert.strictEqual(lookup.collector_change, change)
-        yield* at("2026-12-31T23:30:00Z")
-        const after = yield* connect(yield* serve())
-        const next = body(yield* call(after, "get_next_pickup", middelburg))
-        assert.strictEqual(next.next?.date, "2027-01-01")
-        assert.isUndefined(next.collector_change)
-        assert.strictEqual(body(yield* call(after, "lookup_address", middelburg)).address?.collector, "Gemeente Middelburg")
-        // A second after midnight, a day before the switch: only the calendar moved, and the old one holds the day.
-        yield* at("2026-12-31T23:00:01Z")
-        const past = yield* call(yield* connect(yield* serve()), "get_pickups_on_date", { ...middelburg, date: "2026-12-30" })
-        assert.isTrue(past.isError ?? false, "a day before the first is never answered as no pickups")
-        assert.include(text(past), "Gemeente Middelburg moves its calendar on 2027-01-01, and Kliko reads the new one from then")
-        assert.include(text(past), "Before then the days were in Gemeenten Middelburg en Vlissingen's calendar")
-        assert.notInclude(text(past), "collects here from")
-        assert.notInclude(text(past), "current collector")
+        assert.strictEqual(lookup.address?.collector, "Gemeente Middelburg")
+        assert.isUndefined(lookup.collector_change)
       }).pipe(Effect.scoped))
 
     it.effect("Best: its own host's days from 1 January, Best's 2026 calendar on MijnAfvalwijzer named for the days before", () =>
