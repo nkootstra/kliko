@@ -37,7 +37,8 @@ import {
   PlainDate,
   ResponseCache,
   SealedStore,
-  Testing
+  Testing,
+  unresolvedSchedule
 } from "../src/index.ts"
 
 /** A second municipality, for a second collector. */
@@ -1158,6 +1159,33 @@ describe("ResponseCache for a collector whose empty answer can be an outage (emp
           yield* dated.setDown(true)
           yield* TestClock.adjust("13 hours")
           assert.deepStrictEqual(yield* upcoming, ["2026-12-11", "2026-12-16", "2026-12-21"], "stale but served")
+        })
+      )
+    }))
+
+  it.effect("a window holding only a schedule Kliko cannot date is not empty: 12 hours fresh, and served stale", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Testing.testAddress("1000000001", "1", null, null),
+          schedules: [unresolvedSchedule(PickupType.Paper, "start_date_unknown")]
+        }]
+      })
+      const unresolvedTypes = Effect.gen(function*() {
+        const { calendar, home } = yield* ask
+        return Arr.map(yield* calendar.unresolved(home), (u) => PickupType.key(u.type))
+      })
+      yield* cached(
+        doubting(fake),
+        Effect.gen(function*() {
+          assert.deepStrictEqual(yield* unresolvedTypes, ["PAPER"])
+          yield* TestClock.adjust("6 minutes")
+          assert.deepStrictEqual(yield* unresolvedTypes, ["PAPER"])
+          assert.strictEqual((yield* fake.calls).schedules, 1, "fresh past five minutes")
+          yield* fake.setDown(true)
+          yield* TestClock.adjust("13 hours")
+          assert.deepStrictEqual(yield* unresolvedTypes, ["PAPER"], "stale but served")
         })
       )
     }))

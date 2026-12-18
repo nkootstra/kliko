@@ -466,6 +466,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       name: collector.name,
       coverage: collector.coverage,
       ...(collector.attribution === undefined ? {} : { attribution: collector.attribution }),
+      // Passed through so the wrapped collector still says what its empty answers mean; nothing reads it after the cache today.
       ...(collector.emptyScheduleFresh === undefined ? {} : { emptyScheduleFresh: collector.emptyScheduleFresh }),
       findAddresses,
       schedules
