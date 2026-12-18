@@ -26,7 +26,19 @@ type Scrub = (text: string) => string
 /** The likely class of a signal, as `.github/live-check.md` names them. */
 export type SignalClass = "contract change" | "outage" | "refused" | "publication" | "oracle" | "look at it"
 
-/** A failure outcome's kind: a fixed word, an HTTP status or an error tag, never the outcome's text. */
+/**
+ * Error tags a live test may record as its whole outcome (`failed:${error._tag}`): the typed errors of
+ * `@kliko/core`, the SDKs and the sampler, plus Effect's own. Anything else is printed as "other", so a
+ * capitalised word from an upstream (a street, a town) can never be.
+ */
+const KNOWN_TAGS: ReadonlyArray<string> = [
+  "AddressNotFound", "AmbiguousAddress", "ApiKeyRefused", "BadSeed", "CollectorUnavailable", "IcsParseError",
+  "InvalidParameters", "LocatorUnavailable", "NotConfigured", "NotCovered", "NotListed", "NotPublished", "PageNotFound",
+  "PageProblem", "PdokFailure", "PostcodeNotServed", "SampleFailed", "SampleShort", "TransportError", "UnknownAddress",
+  "UpstreamDecodeError", "UpstreamHttpError", "UpstreamRejected", "WireProblem", "NoSuchElementError", "TimeoutError"
+]
+
+/** A failure outcome's kind: a fixed word, an HTTP status or a known error tag, never the outcome's text. */
 export const failureKind = (outcome: string): string => {
   const text = outcome.replace(/^(failed|flaky):/, "").replace(/^stopped: ?/, "")
   if (/^oracle\b/.test(text)) return "oracle"
@@ -36,8 +48,7 @@ export const failureKind = (outcome: string): string => {
   if (/: timeout\b/.test(text) || /^timeout\b/.test(text)) return "timeout"
   if (/: network\b/.test(text) || /^network\b/.test(text)) return "network"
   if (/unreadable|not in the expected form|cut off|has no heading|not JSON|another shape/i.test(text)) return "unreadable"
-  if (/^[A-Z][A-Za-z]+$/.test(text)) return text
-  return "other"
+  return KNOWN_TAGS.includes(text) ? text : "other"
 }
 
 /** The class a failure kind most likely belongs to. */
@@ -54,9 +65,16 @@ export const classOfKind = (kind: string): SignalClass => {
 const num = (r: Report, k: string): number => (typeof r[k] === "number" ? r[k] : 0)
 const list = (r: Report, k: string): ReadonlyArray<string> => (Array.isArray(r[k]) ? r[k].map(String) : [])
 
-/** The area a report line is about: entry (or tenant, deployment), stratum, CBS code. */
+/** The area a report line is about: entry (or tenant, deployment), stratum, CBS code (printed only as four digits). */
 const areaOf = (r: Report, scrub: Scrub): string =>
-  `${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}${typeof r["code"] === "string" && r["code"] !== "" ? `, CBS ${r["code"]}` : ""}`
+  `${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}${typeof r["code"] === "string" && /^\d{4}$/.test(r["code"]) ? `, CBS ${r["code"]}` : ""}`
+
+/**
+ * Lines that are not a sample of a served area's homes: a publication watch (its own section), an Opzet
+ * stream that must stay undated (`undated`: counts of homes listing it, never days next year) and a
+ * survey of a candidate municipality (`candidate`: not served, so its counts say nothing about Kliko).
+ */
+const notASample = (r: Report): boolean => typeof r["watch"] === "string" || "undated" in r || r["candidate"] === true
 const entryOf = (r: Report, scrub: Scrub): string => scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))
 
 /** At least five in six of at least five tried homes. */
@@ -72,8 +90,8 @@ export interface Signal {
 const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const tally = new Map<string, { entry: string; kind: string; homes: number; flaky: number; areas: Set<string> }>()
   for (const r of reports) {
-    // A publication watch's `failed` are its own probes, judged and listed in its own section.
-    if (typeof r["watch"] === "string") continue
+    // A watch's `failed` are its own probes; a candidate is not served.
+    if (notASample(r)) continue
     const outcomes = [...list(r, "failed"), ...list(r, "flaky"), ...(typeof r["stopped"] === "string" ? [`stopped: ${r["stopped"]}`] : [])]
     for (const outcome of outcomes) {
       const kind = failureKind(outcome)
@@ -101,7 +119,7 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
   const out: Array<Signal & { entry: string }> = []
   for (const r of reports) {
     // A recheck is the same municipality asked again; it is judged on its own line by its test.
-    if (typeof r["tried"] !== "number" || r["recheck"] === true) continue
+    if (typeof r["tried"] !== "number" || r["recheck"] === true || notASample(r)) continue
     const tried = r["tried"]
     const missed = num(r, "missed") + num(r, "missedPlain") + num(r, "missedSuffix")
     const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
@@ -126,7 +144,7 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
 const leftOutSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const seen = new Map<string, Set<string>>()
   const add = (label: string, area: string) => seen.set(label, (seen.get(label) ?? new Set<string>()).add(area))
-  for (const r of reports) {
+  for (const r of reports.filter((r) => !notASample(r))) {
     const unresolved = r["unresolved"]
     if (unresolved !== null && typeof unresolved === "object" && !Array.isArray(unresolved)) {
       for (const reason of Object.keys(unresolved)) add(`${entryOf(r, scrub)}: left out, "${scrub(reason)}"`, areaOf(r, scrub))

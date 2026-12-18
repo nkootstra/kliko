@@ -43,6 +43,8 @@ describe("failure kinds", () => {
     ["stopped: timeout", "stopped: timeout", "outage"],
     ["failed:NoSuchElementError", "NoSuchElementError", "look at it"],
     ["failed:round2", "other", "look at it"],
+    ["failed:Teststraat", "other", "look at it"],
+    ["failed:AddressNotFound", "AddressNotFound", "look at it"],
     ["failed:page: HTTP 4290", "other", "look at it"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)
@@ -114,6 +116,23 @@ describe("near-total rows", () => {
       row({ code: "9902", nextYear: 1, noSchedule: 5 })
     ])
     assert.include(text, "- [look at it] testcollector: 2 areas at once (one change across the entry?)")
+  })
+})
+
+describe("lines that are not a sample of a served area", () => {
+  it("ignores Opzet's undated-stream counts, which have no days next year by design", () => {
+    // packages/opzet/test/live.test.ts: homes that list a stream that must stay undated.
+    assert.strictEqual(lines([{ deployment: "testdeployment", code: "9901", undated: "testicon", tried: 6, dated: 0, noted: 6, missing: 0, absent: 0, notAnswered: 0 }]), "")
+  })
+
+  it("ignores a candidate municipality's survey, which Kliko does not serve", () => {
+    assert.strictEqual(lines([row({ deployment: "testdeployment", entry: undefined, code: "9902", candidate: true, nextYear: 0, noSchedule: 6, failed: ["failed:page: unreadable page"] })]), "")
+  })
+
+  it("prints a CBS code only as four digits", () => {
+    const text = lines([row({ code: "0000ZZ", nextYear: 0, noSchedule: 6 })])
+    assert.include(text, "- [contract change] testcollector: no schedule for 6 of 6 homes")
+    assert.notInclude(text, "0000ZZ")
   })
 })
 
