@@ -68,3 +68,11 @@ export const unknownProblems = (
         ? (counts.missedPlain > 0 ? ["a plain address not found"] : [])
         : (withinOneIn(counts.missedPlain, counts.plain, rules.plainRate) ? [] : [`more than 1 in ${rules.plainRate} plain addresses not found`]))
     ]
+
+/**
+ * Goes's units with an addition (the owner's decision of 18 December 2026): about half are unknown to Goes, so a
+ * nightly sample where none resolves is rechecked with 30 fresh units, judged on those alone, and fails only if none
+ * of them resolves either. A recheck is never rechecked.
+ */
+export const unitsVerdict = (resolved: number, stage: "first" | "recheck"): "pass" | "recheck" | "fail" =>
+  resolved > 0 ? "pass" : stage === "first" ? "recheck" : "fail"

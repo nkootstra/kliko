@@ -42,7 +42,7 @@ import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
-import { isUpstream302, unknownProblems, withinOneIn } from "./outcome.ts"
+import { isUpstream302, unitsVerdict, unknownProblems, withinOneIn } from "./outcome.ts"
 import { RECHECKS, recheckDue } from "./rechecks.ts"
 import { FORMS, formKnows } from "./siteForm.ts"
 
@@ -481,18 +481,31 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
 })
 
+/** The rules every sample of Goes's units must keep, first and recheck alike: a unit never gets another unit's days. */
+const unitGuards = (tally: Tally) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "a unit's days are exactly its own printable calendar's")
+  assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")
+  assert.strictEqual(tally.additionsSameDays, tally.additionsResolved, "every resolved unit matches its own PDFs")
+}
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Goes's units with an addition", () => {
   it.live("each is answered as exactly that unit, with the days its own PDFs show, or not found; never another unit's", () =>
     Effect.gen(function*() {
+      const area = { code: "0664", filter: "huisnummertoevoeging:*" }
       const samples = Math.max(6, Math.ceil(SAMPLES / 3))
-      const tally = yield* sample("goes", { code: "0664", filter: "huisnummertoevoeging:*" }, samples)
+      const tally = yield* sample("goes", area, samples)
       report({ code: "0664", sample: "additions", ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "a unit's days are exactly its own printable calendar's")
-      assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")
-      assert.isAbove(tally.additionsResolved, 0, "Goes answers units with an addition")
-      assert.strictEqual(tally.additionsSameDays, tally.additionsResolved, "every resolved unit matches its own PDFs")
-    }).pipe(Effect.provide(stack)), timeoutFor(Math.max(6, Math.ceil(SAMPLES / 3))))
+      unitGuards(tally)
+      // About half of Goes's units are unknown to it (the owner accepted it, 17 December 2026). A sample where none
+      // resolves is rechecked with 30 fresh units and judged on those alone (the owner's decision of 18 December 2026).
+      const first = unitsVerdict(tally.additionsResolved, "first")
+      if (first !== "recheck") return
+      const recheck = yield* sample("goes", area, LiveSample.RECHECK_HOMES).pipe(Effect.timeout(RECHECK_LIMIT))
+      report({ code: "0664", sample: "additions", recheck: true, ...recheck })
+      unitGuards(recheck)
+      assert.strictEqual(unitsVerdict(recheck.additionsResolved, "recheck"), "pass", "Goes answers units with an addition: none of 30 fresh units resolved either")
+    }).pipe(Effect.provide(stack)), timeoutFor(Math.max(6, Math.ceil(SAMPLES / 3))) + RECHECK_LIMIT)
 })
 
 /** Each served site's neighbours, with calendars of their own: the site must know none of their addresses. */
