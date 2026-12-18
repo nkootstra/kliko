@@ -79,8 +79,9 @@ export const everyHome = (counts: Counts): Counts =>
  * few homes wait, a small sample without one is luck as often as not, so a first sample read as "due" is judged again
  * on one recheck of fresh homes (`LiveSample.recheckSample`: up to `RECHECK_ROUNDS` draws until `RECHECK_HOMES` homes
  * are judged, published or not yet as `homeCounts` counts them, so a home waiting after the year turns counts too), on
- * those alone. A recheck that judged fewer than `RECHECK_HOMES` homes judges nothing ("could not judge", as
- * `LiveSample.nextYearVerdict`'s `tooFew`), never "due". Any other first verdict stands. At most one recheck a run, and
+ * those alone. A recheck that judged fewer than `RECHECK_HOMES` homes leaves its published homes unjudged, never
+ * "due": a home it saw waiting still makes it "not yet", and with none it could not judge (as
+ * `LiveSample.nextYearVerdict`'s `tooFew`). Any other first verdict stands. At most one recheck a run, and
  * a recheck is never rechecked. `homeCounts` is each home's judgement before `everyHome`; the counts returned are the
  * watch's.
  */
@@ -95,7 +96,7 @@ export const recheckIfDue = <T extends LiveSample.Tally, E, R>(
     ? Effect.map(LiveSample.recheckSample(draw, judged), (tally) => {
       const c = homeCounts(tally)
       const counts = judged(tally) < LiveSample.RECHECK_HOMES
-        ? { ...c, published: 0, notYet: 0, unjudged: c.unjudged + c.published + c.notYet }
+        ? { ...c, published: 0, unjudged: c.unjudged + c.published }
         : everyHome(c)
       return { tally, recheck: true, counts }
     })
