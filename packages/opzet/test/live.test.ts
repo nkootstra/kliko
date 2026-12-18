@@ -32,6 +32,7 @@ import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveSt
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
+import { judgeUndated } from "./undated.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -284,7 +285,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         notAnswered: n("notAnswered")
       }
       LiveSample.report({ deployment: deployment.id, code: municipality.code, undated: icon, ...tally })
-      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name.
+      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name, asserted
+      // before the "due" reminder (`judgeUndated`), so the summary never files it as due.
       const counts: PublicationWatch.Counts = {
         asked: tally.tried,
         published: tally.dated,
@@ -293,9 +295,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         failed: Arr.filter(outcomes, (o) => o === "missing")
       }
       PublicationWatch.report({ watch: `${deployment.id} ${icon} dated`, code: municipality.code, counts, verdict: PublicationWatch.verdict(counts) })
-      assert.strictEqual(tally.dated, 0, `due: ${deployment.id} now dates ${icon}; drop it from \`undated\` in Deployment.ts`)
-      assert.strictEqual(tally.missing, 0, `every home with ${icon} is told its days are not published yet`)
-      assert.isAbove(tally.noted, 0, `some home lists ${icon}`)
+      judgeUndated(tally, deployment.id, icon)
     }).pipe(Effect.provide(stackOver(collectorsFor([deployment])))), 180_000)
 })
 

@@ -73,10 +73,12 @@ Observed in December 2026, with random addresses and counts only:
 
 `findAddresses` handles an address in four steps:
 
-1. At Borsele, an address with an addition is "not found" at once, without any request (the owner's decision). Goes takes the addition (`12A-3`).
+1. At Borsele, an address with an addition is never asked of the site (the owner's decision); see the last step. Goes takes the addition (`12A-3`).
 2. PDOK's address register, asked by postcode only, must list exactly the unit asked for: the same number and letter, neither dropped nor added. The register also gives the street and town, which the site does not name.
 3. The municipality's result page must know the unit.
 4. A redirect from the page means "not found". Any other non-200 answer, or a 200 page that links no calendar file for the address, means the collector is unavailable, never "not found".
+
+At Borsele, "not found" is checked once more (`unlisted`, the owner's decision of 18 December 2026): Borsele's calendar does not know every real address, and takes no additions. When the register lists the exact unit and places it in Borsele, the answer is `NotListed`, with a reason that names afvalkalender.borsele.nl, warns that the bare number's calendar is another address's, and sends the resident to the Gemeente Borsele, never "not found"; an address the register lacks, or places elsewhere, stays "not found", and a register outage is "unavailable". Every Borsele answer carries the note that its calendar does not list every real address. Goes is unchanged: an address it does not know is "not found".
 
 An address id is `postcode:number:letter:addition`. The three-part `postcode:number:letter` the SDK built before it took additions is still read, as the same address with no addition, so answers cached under it keep working. It holds the address, so it is never logged.
 

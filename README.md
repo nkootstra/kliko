@@ -85,8 +85,8 @@ Kliko answers for 273 municipalities through 103 collectors on 15 platforms (Xim
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 267 |
-| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
+| Answers today, for every address | 266 |
+| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
@@ -134,7 +134,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Boekel | [Gemeente Boekel](https://www.boekel.nl/inwoners-en-ondernemers/afval-en-milieu/afvalkalender/) | DeAfvalApp |
 | Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) | iCalendar |
+| Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) (addresses on Borsele's own calendar site) | iCalendar |
 | Breda | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
 | Bronckhorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
