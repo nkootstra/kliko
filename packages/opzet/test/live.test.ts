@@ -193,20 +193,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           // Past its last day here the municipality is routed elsewhere: due, not sampled.
           const window = windowOf(deployment, municipality)
           const over = handedOver(window, today)
-          // A dated handover is a reminder in the summary: not yet until its last day has passed, then due.
-          if (Option.isSome(window.lastDay)) {
-            PublicationWatch.remind({
-              watch: `${deployment.id} hands ${municipality.name} over after ${window.lastDay.value}`,
-              code: municipality.code,
-              due: Option.isSome(over)
-            })
-          }
-          if (Option.isSome(over)) {
-            return assert.fail(
-              `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
-                "in Deployment.ts and run bun run coverage (see .github/live-check.md)"
-            )
-          }
+          // A dated handover is a line in the summary: not yet until its last day has passed, then switched, never due.
+          // The handover stays in the registry, so a past day before the switch is never the next collector's answer.
+          const handover = { watch: `${deployment.id} hands ${municipality.name} over after ${Option.getOrElse(window.lastDay, () => "")}`, code: municipality.code }
+          if (Option.isSome(over)) return PublicationWatch.switched(handover)
+          if (Option.isSome(window.lastDay)) PublicationWatch.remind({ ...handover, due: false })
           const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
           // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
           const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -232,12 +223,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
-  // Once a first day has passed, the switch has happened: the entry (and its "from <day>" in the README) should go.
-  it.live("dated starts: due once the first day has passed", () =>
+  // Once a first day has passed, the switch has happened: listed as switched, never due. The entry stays, so a past
+  // day before it stays a gap (`Testing.startsPassed`).
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
-      const due = CoreTesting.startsDue(yield* collectors, yield* PlainDate.today())
-      PublicationWatch.remind({ watch: "Opzet dated starts past their first day", code: "", due: due.length > 0 })
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+      const passed = CoreTesting.startsPassed(yield* collectors, yield* PlainDate.today())
+      Arr.forEach(passed, (start) => PublicationWatch.switched({ watch: `Opzet start in ${start}`, code: "" }))
     }).pipe(Effect.provide(sdk)))
 })
 
