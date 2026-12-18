@@ -14,6 +14,22 @@
  */
 import { PublicationWatch } from "@kliko/pdok/testing"
 
+/** Kliko's fixed wording (`Client.toUnavailable`) when the year Straatbeeld published has run out. */
+export const NOT_PUBLISHED = "no day from today is published yet"
+
+/**
+ * One home Kliko answers "not published yet": run out when Straatbeeld itself answers for the home and lists no
+ * day from today either (between the last day of a year and the next year's activation, every home of the
+ * municipality is like this). Anything else is a failure, by fixed wording: Straatbeeld listing days Kliko does not
+ * show, or Straatbeeld not answering for the home at all (`null`, its 422).
+ */
+export const ranOut = (site: ReadonlyArray<string> | null): "runOut" | `failed:${string}` =>
+  site === null
+    ? "failed:oracle Straatbeeld has no calendar for an address Kliko says is not published"
+    : site.length > 0
+    ? "failed:oracle Kliko says not published, but Straatbeeld lists days from today"
+    : "runOut"
+
 /** What the watch needs from a live sample's counts. */
 export interface Sampled {
   readonly tried: number

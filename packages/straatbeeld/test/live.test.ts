@@ -171,10 +171,8 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (listed._tag === "Failure") {
       const error = listed.failure
       // Our own fixed wording (Client.toUnavailable): the year Straatbeeld published has run out.
-      if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith("no day from today is published yet")) return yield* Effect.fail(error)
-      const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)
-      if (site === null || site.length > 0) return yield* new OracleError({ what: "Kliko says not published, but Straatbeeld lists days from today" })
-      return "runOut" satisfies Outcome
+      if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith(Watches.NOT_PUBLISHED)) return yield* Effect.fail(error)
+      return Watches.ranOut(yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)) satisfies Outcome
     }
     const pickups = listed.success
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
