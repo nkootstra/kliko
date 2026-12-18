@@ -33,9 +33,9 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/reinis.jsonl ...       # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -48,6 +48,7 @@ import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { collectors, Registry, Reinis, toCollector } from "../src/index.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Reinis.layer.pipe(Layer.provide(http))
@@ -551,6 +552,82 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
       report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
+})
+
+/** Nissewaard served by a local copy of the registry alone, for its watch: never the Worker's. */
+const NISSEWAARD = Municipality.make("1930", "Nissewaard")
+const nissewaardStack = Calendar.layer(Effect.map(Effect.service(Reinis), (reinis) =>
+  Arr.of(toCollector({ ...Registry.registry, served: Arr.of({ reinisName: NISSEWAARD.name, municipality: NISSEWAARD }), excluded: [] }, reinis))
+)).pipe(
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(Pdok.layer().pipe(Layer.provide(http))),
+  Layer.provideMerge(sdk),
+  Layer.provideMerge(http)
+)
+
+/** Homes asked each night: enough to find one still waiting where many do; a clean four is rechecked at 30. */
+const NISSEWAARD_HOMES = 4
+
+/** One Nissewaard home, as the watch judges it from Kliko's answer alone (see `watches.ts`); a failure by tag. */
+const nissewaardHome = (sampled: LiveSample.Sampled) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const at = yield* calendar.resolve(sampled.input)
+    const asked = yield* Effect.result(calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 365) }))
+    if (asked._tag === "Failure") {
+      const error = asked.failure
+      return error._tag === "CollectorUnavailable" && error.detail === "calendar: no collection data"
+        ? Watches.noData(today)
+        : yield* Effect.fail(error)
+    }
+    const regular = Arr.filter(asked.success, (p) => !PickupType.PickupType.guards.Unknown(p.type))
+    return Watches.judgeDays(Arr.map(regular, (p) => ({ date: p.date, key: PickupType.key(p.type) })), Watches.NISSEWAARD_YEAR)
+  }).pipe(
+    Effect.catch((error): Effect.Effect<Watches.Home> =>
+      Effect.succeed(
+        error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
+          ? "notFound" satisfies Watches.Home
+          : error._tag === "CollectorUnavailable"
+          ? `failed:${error.detail}` satisfies Watches.Home
+          : `failed:${error._tag}` satisfies Watches.Home
+      ))
+  )
+
+const nissewaardSample = (samples: number) =>
+  Effect.map(
+    Effect.flatMap(LiveSample.randomAddresses({ code: NISSEWAARD.code }, samples), (sampled) =>
+      Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(nissewaardHome(s)).pipe(Effect.tap(() => Effect.sleep(PACE))))),
+    Watches.tally
+  )
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Nissewaard's calendar for every home", () => {
+  it("Nissewaard is still left out", () =>
+    assert.isTrue(Arr.some(Registry.registry.excluded, (e) => e.municipality.code === NISSEWAARD.code)))
+
+  it.live("Nissewaard: not due while a home waits for its calendar", () =>
+    Effect.gen(function*() {
+      const year = Watches.NISSEWAARD_YEAR
+      const first = yield* nissewaardSample(NISSEWAARD_HOMES)
+      report({ code: NISSEWAARD.code, stratum: `${year} watch`, ...first })
+      // About 1 home in 3 waited on 18 December 2026: four without one is luck often enough that a clean four is
+      // judged again at 30 fresh homes, on those alone.
+      const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.homeCounts, nissewaardSample)
+      if (recheck) report({ code: NISSEWAARD.code, stratum: `${year} watch`, recheck: true, ...tally })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `Reinis ${year} for every Nissewaard home`, code: NISSEWAARD.code, counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(
+          verdict,
+          counts,
+          `no sampled Nissewaard home${recheck ? " in a recheck of fresh homes" : ""} still waits for ${year} at Reinis. ` +
+            "Survey it at 30 under the full rule (Nissewaard served locally) before serving it (see .github/live-check.md)",
+          recheck ? LiveSample.RECHECK_HOMES : 1
+        )
+      )
+    }).pipe(Effect.provide(nissewaardStack)), timeoutFor(NISSEWAARD_HOMES) + LiveSample.recheckLimit(10_000))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Reinis's own answers", () => {
