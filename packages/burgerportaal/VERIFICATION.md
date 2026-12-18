@@ -619,13 +619,21 @@ For every sampled home, the test requires all of the following:
 - the chemical-waste days exactly;
 - no other day.
 
-Days are compared within the days Kliko was asked for. From 1 January 2028 every home fails by name until the next printed calendar is transcribed.
+Days are compared within the days Kliko was asked for. A home with no days in the year fails while any weekday still has a printed day left. From 1 January 2028 the live test fails as "due" before asking anything, until the next printed calendar is transcribed.
 
 **Its limit:** the printed calendar names no address. The home's weekday comes from Kliko's own days, so the oracle cannot check that the weekday is the right one.
 
 ### Admission run
 
-Run on 17 December 2026 under `locks/burgerportaal`, locally, with `KLIKO_LIVE=1 KLIKO_LIVE_ADMIT=1 KLIKO_LIVE_SAMPLES=30`: 30 random homes and 10 units in each of the three unit strata, 60 in all. The pause was 3 seconds. Two earlier surveys of 4 homes each read the codes. Counts only:
+Run on 17 December 2026 under `locks/burgerportaal`, locally only, at 21:44. How it was made, so the next run can repeat it:
+
+- **Nijkerk in `served`, in the local working copy only.** The entry had `served: [{ code: "0267", name: "Nijkerk" }]` and no `excluded`, the code table above and no put-out rule. The live test only samples served municipalities.
+- **The environment.** `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 KLIKO_LIVE_REPORT=<a scratch file>`, with `BURGERPORTAAL_API_KEY` loaded from a local `.env` in the same shell. `KLIKO_LIVE_ADMIT=1` was set too, but it has done nothing since it was removed on 17 December.
+- **The command.** `bunx vitest run packages/burgerportaal/test/live.test.ts -t 'gemeente-nijkerk'`. That gives 30 random homes and 10 units in each of the three unit strata, 60 in all, plus the four neighbours.
+- **The pause.** `PACE` was 3 seconds. The next run sets it to 5 seconds in the working copy only, never committed, and runs at a quiet hour away from the 02:00 nightly check.
+- **The surveys before it.** Two earlier surveys of 4 homes each read the codes.
+
+Counts only:
 
 - **Refused with HTTP 429: 9 of 60 homes, each twice** (6 random homes, 2 units with a letter, 1 with a letter and an addition). The run stopped there and was not repeated. The next run is to pause 5 seconds, at a quiet hour.
 - **Placed elsewhere or not found: 0.** Every home resolved under Nijkerk's id with CBS code 0267.

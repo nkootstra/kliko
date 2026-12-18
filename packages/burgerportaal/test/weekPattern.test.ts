@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import { dayOf, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
+import { dayOf, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
 
 const tuesday = expectedDays(NIJKERK_2027, 2)
 const monday = expectedDays(NIJKERK_2027, 1)
@@ -88,9 +88,18 @@ describe("week pattern", () => {
     assert.strictEqual(judge(NIJKERK_2027, Arr.filter(later, (d) => d !== "2027-07-06|GREEN"), july), "differs:1 missing, 0 extra (missing GREEN wk27; )")
     // In week 52 only residual waste is due: no PMD or GFT is "absent".
     assert.strictEqual(judge(NIJKERK_2027, ["2027-12-28|GREY"], { from: "2027-12-27", to: "2029-02-01" }), "same")
-    // On 29 December a Tuesday home has nothing left in 2027; in mid-December no home is without days.
-    assert.strictEqual(judge(NIJKERK_2027, [], { from: "2027-12-29", to: "2029-02-01" }), "same")
+    // On 29 December a Friday home still has the 31st: a home with no days differs, whatever its weekday might be.
+    assert.include(friday, "2027-12-31|GREY")
+    assert.strictEqual(judge(NIJKERK_2027, [], { from: "2027-12-29", to: "2029-02-01" }), "no days in 2027")
     assert.strictEqual(judge(NIJKERK_2027, [], { from: "2027-12-20", to: "2029-01-24" }), "no days in 2027")
+    // A window that holds none of the year's printed days has nothing to compare.
+    assert.strictEqual(judge(NIJKERK_2027, [], { from: "2026-06-01", to: "2026-12-31" }), "same")
+  })
+
+  it("is due, a calendar to transcribe, from the day after the printed calendar's year", () => {
+    assert.isUndefined(endedPattern("gemeente-nijkerk", "2027-12-31"))
+    assert.strictEqual(endedPattern("gemeente-nijkerk", "2028-01-01"), NIJKERK_2027)
+    assert.isUndefined(endedPattern("rmn", "2030-01-01"))
   })
 
   it("fails every home by name once the printed calendar's year has passed", () => {

@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
+import { endedPattern, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -304,6 +304,18 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     }
   })
 
+/**
+ * A collector compared with a printed calendar whose year has passed: "due", a calendar to transcribe, before anything
+ * is asked (the nightly summary lists it apart from faults).
+ */
+const dueTranscription = (target: Target) =>
+  Effect.gen(function*() {
+    const ended = endedPattern(target.collector, yield* PlainDate.today())
+    if (ended !== undefined) {
+      assert.fail(`due: the printed calendar for ${ended.year} has ended: transcribe the next one into test/weekPattern.ts`)
+    }
+  })
+
 /** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 to admit), and a third of that per unit stratum. */
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 const UNIT_SAMPLES = Math.ceil(SAMPLES / 3)
@@ -424,6 +436,7 @@ describe.runIf(LIVE)("live", () => {
     it.effect.each(served)("$collector: $municipality.name", (target) =>
       Effect.gen(function*() {
         const { municipality } = target
+        yield* dueTranscription(target)
         // A sample that stops before it is judged still writes its line, naming why (see `stopped.ts`): a zero count, never a pass.
         const tally = yield* reportIfStopped(sample(target, { code: municipality.code }, SAMPLES), sampleLimit(SAMPLES), (reason) =>
           report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
@@ -438,6 +451,7 @@ describe.runIf(LIVE)("live", () => {
       ({ stratum, ...target }, ctx) =>
         Effect.gen(function*() {
           const { municipality } = target
+          yield* dueTranscription(target)
           const area = { code: municipality.code, filter: stratum.filter }
           // A stratum with fewer addresses than a sample is skipped, never sampled with repeats: the test is marked
           // skipped (never a pass), and its count goes to the report, which the nightly summary lists apart.

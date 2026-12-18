@@ -136,6 +136,15 @@ export const NIJKERK_2027: WeekPattern = {
   }
 }
 
+/**
+ * The printed calendar a collector is compared with, when its year has passed on `today`: a person's task, the next
+ * year's calendar to transcribe (the live test fails as "due", never as a fault).
+ */
+export const endedPattern = (collector: string, today: string): WeekPattern | undefined => {
+  const pattern = WEEK_PATTERNS[collector]
+  return pattern !== undefined && today > `${pattern.year}-12-31` ? pattern : undefined
+}
+
 /** The oracle per collector: an organisation listed here is compared with its printed calendar, not the portal. */
 export const WEEK_PATTERNS: Readonly<Record<string, WeekPattern>> = {
   "gemeente-nijkerk": NIJKERK_2027
@@ -188,10 +197,10 @@ export const judge = (
   const within = (d: string) => d.startsWith(`${pattern.year}-`) && d.slice(0, 10) >= window.from && d.slice(0, 10) <= window.to
   const inYear = Arr.filter(shown, within)
   if (inYear.length === 0) {
-    // In the year's last days a home whose weekday has passed has nothing left to compare; before that every weekday
-    // has days ahead, so a home with none differs.
-    const over = Arr.some([1, 2, 3, 4, 5], (day) => !Arr.some(expectedDays(pattern, day), within))
-    return over ? "same" : `no days in ${pattern.year}`
+    // Nothing to compare only when no weekday has a printed day left in the window; while any has, a home with none
+    // differs (its weekday is unknown, so it is never assumed to be one whose days have passed).
+    const left = Arr.some([1, 2, 3, 4, 5], (day) => Arr.some(expectedDays(pattern, day), within))
+    return left ? `no days in ${pattern.year}` : "same"
   }
   const replacements = Arr.map(pattern.holidays, (h) => h.replacement)
   // The weekday comes from the weekly streams' days: not a moved day, not a fixed-day stream.
