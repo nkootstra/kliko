@@ -348,7 +348,7 @@ const oracleSession = (input: LiveSample.Sampled["input"]) =>
 const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
 
 /** A unit's shape, by what PDOK gives it: a letter, an addition, or both. Counts only. */
-const unitShape = (input: LiveSample.Sampled["input"]) =>
+export const unitShape = (input: LiveSample.Sampled["input"]) =>
   input.houseLetter !== "" && input.addition !== "" ? "letterAndAddition" : input.houseLetter !== "" ? "letter" : "addition"
 
 /**
@@ -663,6 +663,13 @@ describe("the oracle's own reading of streams (offline)", () => {
   const truck = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
   const booked = "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
   const shared = "Restafval kan in de dichtstbijzijnde verzamelvoorziening."
+
+  it("names a unit's shape by what PDOK gives it", () => {
+    const at = (houseLetter: string, addition: string) => ({ postCode: "0000ZZ", houseNumber: 1, houseLetter, addition })
+    assert.strictEqual(unitShape(at("A", "")), "letter")
+    assert.strictEqual(unitShape(at("", "2")), "addition")
+    assert.strictEqual(unitShape(at("A", "2")), "letterAndAddition")
+  })
 
   it("says how a home's days differ by stream key alone", () => {
     assert.strictEqual(diffKeys(["2027-01-05|GREEN", "2027-01-06|PAPER"], ["2027-01-05|Biobak", "2027-01-06|PAPER"]), "GREEN -> Biobak")
