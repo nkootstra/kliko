@@ -553,8 +553,9 @@ Zundert (0879) was left out because Saver had published 2027 for only some homes
 | Run | Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published | Last pickup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
 | Candidate survey (`KLIKO_LIVE_CANDIDATES=saver:0879 KLIKO_LIVE_SAMPLES=30`) | 30 | 30 | 0 | 0 | 0 | 0 | 0 | — | 30 of 30 | 2027-12-27 to 2027-12-31 |
+| Admission: Zundert in `served`, full-stack `live: every served municipality` (`KLIKO_LIVE_SAMPLES=30 -t Zundert` on `07747c6f`, run by a reviewer; PDOK held 11,623 addresses, 30 drawn) | 30 | 30 | 0 | 0 | 0 | 0 (0 plain, 0 with a suffix) | 0 (0 flaky) | 0 | 30 of 30 | — |
 
-Every home was compared day by day with Saver's own API, read without the SDK. The dated streams were "GFT+E", "Papier", "Restafval" and "PMD (zakken)", all mapped by Saver's existing rules. The survey asked at Saver alone. Routing through the whole `Calendar`, including that no other collector answers for Zundert, is checked every night by `live: every served municipality`.
+Every home was compared day by day with Saver's own API, read without the SDK. The dated streams were "GFT+E", "Papier", "Restafval" and "PMD (zakken)", all mapped by Saver's existing rules. The survey asked at Saver alone. The second run went through the whole `Calendar` with Zundert served, so it also shows that no other collector answers for Zundert (0 elsewhere); it saw the same 4 dated streams. `live: every served municipality` checks this every night from now on.
 
 ## Afvalstoffendienst's `blanco` icon: a known future failure
 

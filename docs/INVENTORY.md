@@ -234,7 +234,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0703 | Reimerswaal | 23,419 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0715 | Terneuzen | 56,060 | partial | Gemeente Terneuzen (Afvalhulp), addresses in Afvalhulp's own address list |  |  |  |  |  |  |  |  |  |  |
 | 0716 | Tholen | 27,117 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | 2027 for every sampled home (18 Dec) |  |  | 2026-12-18 (verified) | https://www.veere.nl/afvalkalender |
+| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.veere.nl/afvalkalender |
 | 0718 | Vlissingen | 45,984 | admitted | Gemeenten Middelburg en Vlissingen (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 0736 | De Ronde Venen | 45,460 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0737 | Tytsjerksteradiel | 32,891 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
@@ -277,7 +277,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0866 | Waalre | 18,028 | admitted | Gemeente Waalre (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0867 | Waalwijk | 51,946 | admitted | Gemeente Waalwijk (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0873 | Woensdrecht | 22,208 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0879 | Zundert | 23,447 | admitted | Saver (Opzet) |  | Saver | Opzet (saver.nl) | https://www.zundert.nl/afval-en-milieustraat |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.zundert.nl/afval-en-milieustraat |
+| 0879 | Zundert | 23,447 | admitted | Saver (Opzet) |  | Saver | Opzet (saver.nl) | https://www.zundert.nl/afval-en-milieustraat |  | 2027 for every sampled home (18 Dec) |  |  | 2026-12-18 (verified) | https://www.zundert.nl/afval-en-milieustraat |
 | 0880 | Wormerland | 16,343 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0882 | Landgraaf | 36,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0888 | Beek (L.) | 16,089 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
