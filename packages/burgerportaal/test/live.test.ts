@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { cellWithin, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM } from "./emptyShare.ts"
+import { cellWithin, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
@@ -331,7 +331,7 @@ const dueTranscription = (target: Target) =>
 
 /** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 to admit), and a third of that per unit stratum. */
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
-const UNIT_SAMPLES = Math.ceil(SAMPLES / 3)
+const UNIT_SAMPLES = unitSamples(SAMPLES)
 
 /** Counts only: one JSON line per municipality and stratum, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "burgerportaal", ...line })
@@ -382,8 +382,7 @@ const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number
  * binomial bound at the share the owner accepted in its admission, with its margin (`emptyShare.ts`); none where no
  * share is recorded, at any size. Asserted at every sample size (the owner's decision of 18 December 2026); at the
  * nightly sample only nine municipalities' random homes have teeth (`NIGHTLY_TEETH`), and the collector's sum over the
- * night is judged below too. A
- * stratum the owner accepted unproven is reported only, at any size.
+ * night is judged below too. A stratum the owner accepted unproven is reported only, at any size.
  */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
   const { collector, municipality } = target

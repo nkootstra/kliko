@@ -25,6 +25,9 @@
  * recorded, is listed as `UNPROVEN`: reported in its counts line, never asserted, and left out of its collector's sum.
  */
 
+/** Homes the live test samples per unit stratum: a third of `KLIKO_LIVE_SAMPLES`, rounded up (2 nightly, 10 to admit). */
+export const unitSamples = (samples: number): number => Math.ceil(samples / 3)
+
 /** The live test's strata, as it names them. */
 export const RANDOM = "random homes"
 export const LETTER = "units with a letter"

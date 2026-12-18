@@ -27,6 +27,7 @@ import {
   type Row,
   type Share,
   type Table,
+  unitSamples,
   UNPROVEN
 } from "./emptyShare.ts"
 
@@ -34,7 +35,7 @@ const allowed = (collector: string, code: string, stratum: string, tried: number
   emptyAllowed(EMPTY_ACCEPTED, collector, code, stratum, tried)
 
 /** The nightly check's sample: `KLIKO_LIVE_SAMPLES=6` random homes, and a third of that (2) per unit stratum. */
-const NIGHTLY = { random: 6, unit: 2 }
+const NIGHTLY = { random: 6, unit: unitSamples(6) }
 const triedOf = (stratum: string) => (stratum === RANDOM ? NIGHTLY.random : NIGHTLY.unit)
 const shareOf = (recorded: Share) => recorded.empty / recorded.of
 
@@ -132,6 +133,11 @@ describe("empty-share bound", () => {
     assert.strictEqual(allowed("bar-afvalbeheer", "0597", ADDITION, 10), 10)
     // Nijkerk's placeholder: 3 of 10 units with an addition.
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", ADDITION, 2), 2)
+  })
+
+  it("samples the live test's unit strata at a third of KLIKO_LIVE_SAMPLES: 2 nightly, 10 to admit", () => {
+    assert.strictEqual(unitSamples(6), 2)
+    assert.strictEqual(unitSamples(30), 10)
   })
 
   it("asserts every cell at every size: nightly, the nine low-share municipalities' random homes have teeth", () => {
