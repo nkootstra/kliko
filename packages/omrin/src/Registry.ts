@@ -62,6 +62,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     unproven("0233", "Ermelo"),
     unproven("0243", "Harderwijk"),
     unproven("0269", "Oldebroek"),
+    unproven("0302", "Nunspeet"),
     unproven("0737", "Tytsjerksteradiel"),
     unproven("0765", "Pekela"),
     unproven("1949", "Waadhoeke"),

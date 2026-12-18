@@ -666,7 +666,15 @@ const NEIGHBOURS = [
   { code: "1900", name: "Súdwest-Fryslân" },
   { code: "0090", name: "Smallingerland" },
   { code: "1970", name: "Noardeast-Fryslân" },
-  { code: "0096", name: "Vlieland" }
+  { code: "0096", name: "Vlieland" },
+  // Around Omrin's Groningen municipalities.
+  { code: "0014", name: "Groningen" },
+  { code: "1952", name: "Midden-Groningen" },
+  { code: "1895", name: "Oldambt" },
+  { code: "0037", name: "Stadskanaal" },
+  // Around Omrin's Gelderland municipalities.
+  { code: "0273", name: "Putten" },
+  { code: "0244", name: "Hattem" }
 ]
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach Omrin", () => {
