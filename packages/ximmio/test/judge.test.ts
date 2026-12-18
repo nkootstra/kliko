@@ -107,6 +107,15 @@ describe("the live test's wiring", () => {
     assert.include(served, 'assert.strictEqual(judgement, "pass"')
   })
 
+  it("applies the strict rules to the first sample before judging next year's pickups", () => {
+    assert.include(served, "strict(tally)")
+    assert.isBelow(served.indexOf("strict(tally)"), served.indexOf("judgeWithRecheck({"), "strict(tally) comes first")
+  })
+
+  it("judges the first sample by the addresses actually asked for", () => {
+    assert.include(served, "asked: samples,")
+  })
+
   it("no longer fails on the first sample's next year alone", () => {
     assert.notInclude(served, "tally.nextYear")
     assert.notInclude(served, "tally.thisYearOnly")
