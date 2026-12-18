@@ -106,9 +106,11 @@ describe("PublicationWatch.everyHome", () => {
 })
 
 describe("PublicationWatch.recheckIfDue", () => {
-  type T = { readonly tried: number; readonly nextYear: number; readonly thisYearOnly: number; readonly failed: ReadonlyArray<string> }
-  const of = (nextYear: number, thisYearOnly: number): T => ({ tried: nextYear + thisYearOnly, nextYear, thisYearOnly, failed: [] })
-  const countsOf = (t: T) => PublicationWatch.everyHome(counts({ asked: t.tried, published: t.nextYear, notYet: t.thisYearOnly, failed: t.failed }))
+  /** A tally as the Opzet watch keeps it: `lastYear` waits too (no pickups left after last year's days), uncounted by `nextYear`/`thisYearOnly`. */
+  type T = { readonly tried: number; readonly nextYear: number; readonly thisYearOnly: number; readonly lastYear: number; readonly failed: ReadonlyArray<string> }
+  const of = (nextYear: number, thisYearOnly: number, lastYear = 0): T => ({ tried: nextYear + thisYearOnly + lastYear, nextYear, thisYearOnly, lastYear, failed: [] })
+  /** Each home's judgement, before `everyHome`. */
+  const homeCounts = (t: T) => counts({ asked: t.tried, published: t.nextYear, notYet: t.thisYearOnly + t.lastYear, failed: t.failed })
   /** A draw that answers each call in turn and counts the calls and the homes asked for. */
   const draws = (answers: ReadonlyArray<T>) =>
     Effect.map(Ref.make<ReadonlyArray<number>>([]), (asked) => ({
@@ -120,31 +122,46 @@ describe("PublicationWatch.recheckIfDue", () => {
   it.effect("keeps a first sample with a home waiting, and draws nothing more", () =>
     Effect.gen(function*() {
       const { asked, draw } = yield* draws([of(30, 0)])
-      const got = yield* PublicationWatch.recheckIfDue(of(3, 1), countsOf, draw)
-      assert.deepStrictEqual(got, { tally: of(3, 1), recheck: false })
+      const got = yield* PublicationWatch.recheckIfDue(of(3, 1), homeCounts, draw)
+      assert.deepStrictEqual([got.tally, got.recheck, PublicationWatch.verdict(got.counts)], [of(3, 1), false, "notYet"])
       assert.deepStrictEqual(yield* Ref.get(asked), [])
     }))
 
   it.effect("rechecks a clean first sample once at fresh homes, and judges on the recheck alone", () =>
     Effect.gen(function*() {
       const { asked, draw } = yield* draws([of(28, 2)])
-      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), countsOf, draw)
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, draw)
       assert.isTrue(got.recheck)
       assert.deepStrictEqual(got.tally, of(28, 2), "the first four are not pooled in")
-      assert.strictEqual(PublicationWatch.verdict(countsOf(got.tally)), "notYet")
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
       assert.deepStrictEqual(yield* Ref.get(asked), [LiveSample.RECHECK_HOMES])
     }))
 
   it.effect("is due only when the recheck is clean too, and never rechecks a recheck", () =>
     Effect.gen(function*() {
       const clean = yield* draws([of(30, 0)])
-      const due = yield* PublicationWatch.recheckIfDue(of(4, 0), countsOf, clean.draw)
-      assert.strictEqual(PublicationWatch.verdict(countsOf(due.tally)), "due")
+      const due = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, clean.draw)
+      assert.strictEqual(PublicationWatch.verdict(due.counts), "due")
       assert.deepStrictEqual(yield* Ref.get(clean.asked), [LiveSample.RECHECK_HOMES], "one draw: 30 homes judged, no second recheck")
-      // A recheck that finds too few homes draws at most RECHECK_ROUNDS times, then stops: still one recheck.
-      const empty = yield* draws([])
-      yield* PublicationWatch.recheckIfDue(of(4, 0), countsOf, empty.draw)
-      assert.strictEqual((yield* Ref.get(empty.asked)).length, LiveSample.RECHECK_ROUNDS)
+    }))
+
+  it.effect("a recheck that judges fewer than 30 homes in its rounds could not judge, never due", () =>
+    Effect.gen(function*() {
+      // Three rounds of four published homes each (most draws without a calendar): 12 judged, all published.
+      const short = yield* draws([of(4, 0), of(4, 0), of(4, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, short.draw)
+      assert.strictEqual((yield* Ref.get(short.asked)).length, LiveSample.RECHECK_ROUNDS, "a recheck stops after its rounds")
+      assert.strictEqual(got.tally.nextYear, 12)
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "unjudged")
+    }))
+
+  it.effect("counts homes that wait after the year turns toward the 30, so the recheck stops when it has them", () =>
+    Effect.gen(function*() {
+      // After 1 January a home still waiting has no pickups left: `lastYear`, neither next year nor this year only.
+      const turned = yield* draws([of(20, 0, 10), of(30, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, turned.draw)
+      assert.deepStrictEqual(yield* Ref.get(turned.asked), [LiveSample.RECHECK_HOMES], "30 homes judged in the first round: no second")
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
     }))
 })
 

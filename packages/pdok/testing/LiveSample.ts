@@ -427,9 +427,13 @@ export const verdictMessage = (verdict: Verdict): string =>
  * The recheck's fresh sample: `draw(RECHECK_HOMES)` again, combined, until it
  * holds `RECHECK_HOMES` homes with a calendar or `RECHECK_ROUNDS` rounds ran.
  */
-export const recheckSample = <T extends Tally, E, R>(draw: (samples: number) => Effect.Effect<T, E, R>): Effect.Effect<T, E, R> => {
+export const recheckSample = <T extends Tally, E, R>(
+  draw: (samples: number) => Effect.Effect<T, E, R>,
+  /** The homes a tally judges: by default those with next year or this year only; a watch counts its own. */
+  judged: (tally: T) => number = (tally) => tally.nextYear + tally.thisYearOnly
+): Effect.Effect<T, E, R> => {
   const round = (sofar: T, rounds: number): Effect.Effect<T, E, R> =>
-    rounds >= RECHECK_ROUNDS || sofar.nextYear + sofar.thisYearOnly >= RECHECK_HOMES
+    rounds >= RECHECK_ROUNDS || judged(sofar) >= RECHECK_HOMES
       ? Effect.succeed(sofar)
       : Effect.flatMap(draw(RECHECK_HOMES), (more) => round(combine(sofar, more), rounds + 1))
   return Effect.flatMap(draw(RECHECK_HOMES), (first) => round(first, 1))

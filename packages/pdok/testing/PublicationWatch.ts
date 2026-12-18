@@ -78,17 +78,29 @@ export const everyHome = (counts: Counts): Counts =>
  * A watch that is due only when every judged home is published (`everyHome`) and samples a few homes a night. Where
  * few homes wait, a small sample without one is luck as often as not, so a first sample read as "due" is judged again
  * on one recheck of fresh homes (`LiveSample.recheckSample`: up to `RECHECK_ROUNDS` draws until `RECHECK_HOMES` homes
- * have a calendar), on those alone. Any other first verdict stands. At most one recheck a run, and a recheck is never
- * rechecked: its verdict is the watch's.
+ * are judged, published or not yet as `homeCounts` counts them, so a home waiting after the year turns counts too), on
+ * those alone. A recheck that judged fewer than `RECHECK_HOMES` homes judges nothing ("could not judge", as
+ * `LiveSample.nextYearVerdict`'s `tooFew`), never "due". Any other first verdict stands. At most one recheck a run, and
+ * a recheck is never rechecked. `homeCounts` is each home's judgement before `everyHome`; the counts returned are the
+ * watch's.
  */
 export const recheckIfDue = <T extends LiveSample.Tally, E, R>(
   first: T,
-  counts: (tally: T) => Counts,
+  homeCounts: (tally: T) => Counts,
   draw: (samples: number) => Effect.Effect<T, E, R>
-): Effect.Effect<{ readonly tally: T; readonly recheck: boolean }, E, R> =>
-  verdict(counts(first)) === "due"
-    ? Effect.map(LiveSample.recheckSample(draw), (tally) => ({ tally, recheck: true }))
-    : Effect.succeed({ tally: first, recheck: false })
+): Effect.Effect<{ readonly tally: T; readonly recheck: boolean; readonly counts: Counts }, E, R> => {
+  const judged = (tally: T) => homeCounts(tally).published + homeCounts(tally).notYet
+  const firstCounts = everyHome(homeCounts(first))
+  return verdict(firstCounts) === "due"
+    ? Effect.map(LiveSample.recheckSample(draw, judged), (tally) => {
+      const c = homeCounts(tally)
+      const counts = judged(tally) < LiveSample.RECHECK_HOMES
+        ? { ...c, published: 0, notYet: 0, unjudged: c.unjudged + c.published + c.notYet }
+        : everyHome(c)
+      return { tally, recheck: true, counts }
+    })
+    : Effect.succeed({ tally: first, recheck: false, counts: firstCounts })
+}
 
 /** An error reduced to its tag: a request or response in it could print the address. */
 export const tagOf = (error: unknown): string =>

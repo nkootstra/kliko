@@ -354,9 +354,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
       const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(FIRST_LIMIT))
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, ...first })
       // Where few homes wait, four without one is luck as often as not: a clean four is judged again at 30 fresh homes, on those alone.
-      const { recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.partlyCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
+      const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.gadCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
       if (recheck) LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, recheck: true, ...tally })
-      const counts = Watches.partlyCounts(tally)
       const verdict = PublicationWatch.verdict(counts)
       PublicationWatch.report({ watch: `${deployment.id} ${year} for every home`, code: municipality.code, counts, verdict })
       assert.strictEqual(
@@ -366,7 +365,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
           verdict,
           counts,
           `no sampled ${municipality.name} home${recheck ? " in a recheck of fresh homes" : ""} still waits for ${year} at ${deployment.id}. ` +
-            "Survey it at 30 under the full rule before serving it (see .github/live-check.md)"
+            "Survey it at 30 under the full rule before serving it (see .github/live-check.md)",
+          recheck ? LiveSample.RECHECK_HOMES : 1
         )
       )
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
