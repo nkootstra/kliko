@@ -206,6 +206,12 @@ describe("MCP server", () => {
       assert.isDefined(warning)
       assert.include(warning ?? "", "switched off by the test")
       assert.include(warning ?? "", `"reason":"network"`, "the kind of failure is a field of its own, for queries")
+      // On the wire: the error and hint exactly as before, and the kind of failure after them.
+      const content = result.content[0]
+      assert.strictEqual(
+        content !== undefined && "text" in content ? content.text : undefined,
+        `{"error":"Fake Afval's calendar service is not answering right now.","hint":"Try again in a few minutes.","reason":"network"}`
+      )
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
 
