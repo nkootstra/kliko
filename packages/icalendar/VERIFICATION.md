@@ -95,6 +95,14 @@ An earlier run that day, before the oracle's last change (naming icons by pictur
 
 **The owner's decision (14 December 2026): at most 1 in 30 sampled homes may lack next year's calendar**, as for MijnAfvalwijzer and DeAfvalApp. The live test checks it with the shared rule (`LiveSample.nextYearVerdict`): a nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone. The test's own first version of this check was broken once: with an SDK that read only the current year, 3 of 3 homes lacked next year, and it failed ("expected 90 to be at most 3"). It has since been replaced by the shared rule, which `packages/pdok` tests.
 
+**Plain addresses Borsele does not know.** In the six runs of 28 to 30 homes on 14 to 16 December, 1 of 157 plain addresses (no letter, no addition) was unknown to Borsele: on 16 December, 1 of 29, confirmed against Borsele's own result page. The live test requires every plain address to resolve (the owner's decision of 17 December 2026), so a single one fails the night.
+
+**The nightly of 18 December** (run 50216081100, `KLIKO_LIVE_SEED=926732292`, 6 homes) failed on that rule: "every plain address resolves: expected 1 to equal +0". It was reproduced at the same seed, with the same counts: 6 tried, none with a letter or addition, 4 with next year's calendar, 1 with this year's only, 1 plain address not found, 5 of 5 compared with the same days. The rule failed before the next-year recheck could run. Asked again that day (counts only):
+- the home with this year's days only: its result page links 2026 alone, so Borsele had not published 2027 for it;
+- the address not found: its result page redirects as unknown, and Borsele's own address form answers "Dit adres kan niet gevonden worden". Borsele's calendar does not have an address the national register lists.
+
+Neither is a fault of Kliko's. Whether the rule stays at zero, or such an address is answered as one Borsele does not list, is with the owner.
+
 ## Neighbours and made-up addresses
 
 - **Neighbours:** 4 random addresses each in Goes (0664) and Kapelle (0678) were asked of Borsele's collector directly. None was found.
@@ -122,7 +130,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 - **Additions are never answered.** Borsele's calendar knows numbers and letters only.
 - **A home without next year's file** (about 1 in 150; see the main run) shows this year's days only. The live test allows at most 1 in 30, the owner's decision.
 - **Goes: about half of the units with an addition are "not found"** (46 of 96 sampled; each confirmed against Goes's own page for that exact unit). Goes's calendar does not know them; Kliko never answers them with the bare number's days (the owner's decision). The owner accepted this rate (the owner's decision of 17 December 2026; it may be revisited).
-- **Goes: a plain address Goes does not know** is "not found", checked in the live test against Goes's own page for that unit: 2 of 29, 0 of 24 and 0 of 30 tried in the three admission runs of 15 and 16 December, about 1 in 20 in the earlier survey. The live test allows at most 1 in 20 plain addresses (one in a run of fewer than 20), that observed rate, and Borsele must know every plain address (the owner's decision of 17 December 2026).
+- **Goes: a plain address Goes does not know** is "not found", checked in the live test against Goes's own page for that unit: 1 of 24, 2 of 21, 0 of 20 and 0 of 28 plain addresses (no letter, no addition) in the four admission runs of 15 and 16 December, 3 of 93 in all (about 1 in 31). This line used to give 2 of 29, 0 of 24 and 0 of 30, counted over every address tried rather than plain ones, and left one run out. An earlier survey, not recounted here, gave about 1 in 20. The live test allows at most 1 in 20 plain addresses (one in a run of fewer than 20), that observed rate, and Borsele must know every plain address (the owner's decision of 17 December 2026).
 - **Goes: a shared GFT container** ("GFT Verzamelcontainer") is shown under its own name as "check with your collector".
 - **Goes: a linked year whose file redirects to the home page** (seen at 1 of 45 homes in one survey, then 0 in 88, 53 and 28) makes the answer for that address an error ("unavailable"), never "no pickups". The live test counts it as `upstream302` only when Goes's own link for the same year redirects too (it asks the SDK alone once per year, and every year that failed there must be one the site now redirects), at most 1 in 30 homes (one in a run of fewer than 30), the owner's decision of 17 December 2026; any other failure, or more such homes, fails the run.
 
@@ -193,6 +201,14 @@ One run of `test/live.test.ts` on 16 December 2026, with `KLIKO_LIVE_SAMPLES=30`
 | Homes with a picture two streams share | 25 | 0 |
 
 Units with an addition, in all samples since the owner's decision on additions: 96 tried, 50 resolved, 46 not found (each confirmed against Goes's own page): 4 of 6, 16 of 30, 22 of 50 and 4 of 10 on 15 and 16 December (two probes in between, of 12 and 20 units, recorded no such counts).
+
+The nightly samples of 6 units since: 2, 3, 1 and 6 not found (17 December twice, 18 December twice), 12 of 24.
+
+### The nightly of 18 December
+
+Run 50268129770 (`KLIKO_LIVE_SEED=489372504`) failed the units test: "Goes answers units with an addition: expected +0 to be above +0". It was reproduced at the same seed: 6 tried, 0 resolved, 6 not found, 0 failed, 0 different, 0 answered elsewhere. No unit was answered with another unit's days.
+
+The test confirmed each "not found" against Goes's result page at the path Kliko itself builds, so it would have agreed with Kliko on a wrong spelling. So Goes's own address form was asked too (counts only). Each of the 6 units, typed three ways (`12-3`, `12 3`, `123`), got the form's "Dit adres kan niet gevonden worden": 18 of 18. Their bare numbers were known for 5 of 6. The 6 units had 6 different postcodes. At about half of all units unknown, 6 of 6 happens about once in 80 nights. Goes's calendar does not know these units; this is not a fault of Kliko's. Whether the test's "at least one resolves" bar stays as it is, or gets a recheck, is with the owner.
 
 ### Put-out rules
 
