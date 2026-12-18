@@ -94,6 +94,25 @@ describe("requests", () => {
     }))
 })
 
+describe("finding and reading a calendar share nothing", () => {
+  it.effect("schedules after findAddresses opens a session of its own: its lookup and form page carry no cookie", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          Effect.flatMap(
+            Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses),
+            ([address]) => c.schedules({ addressId: address.id, ...january })
+          )),
+        layer
+      )
+      const requests = yield* seen
+      // Find: lookup, form, post, result; then schedules starts again with no cookie at all.
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.method), ["GET", "GET", "POST", "GET", "GET", "GET", "POST", "GET"])
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
+    }))
+})
+
 describe("an answer Kliko cannot trust is an error, never not found or no pickups", () => {
   it.effect("the lookup failing, or answering with something else than its JSON", () =>
     Effect.gen(function*() {
