@@ -29,7 +29,7 @@ import { calendar, type CalendarError, type Listed } from "./operations/calendar
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
 import { makeTokens } from "./operations/token.ts"
-import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import { entries, Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as BurgerportaalPickupType from "./schemas/PickupType.ts"
 import type { Entry } from "./schemas/Wire.ts"
@@ -128,6 +128,14 @@ const codesOf = (entry: RegistryEntry): ReadonlyArray<string> =>
   Arr.map([...entry.served, ...Arr.map(entry.starts, (s) => s.municipality)], (m: Municipality.Municipality) => m.code)
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * A registry entry as a `WasteCollector`. The `Calendar` routes an address
  * here only when PDOK puts it in a municipality this entry serves;
  * BurgerPortaal then confirms the exact unit (letter and addition included)
@@ -141,6 +149,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   const ours = (code: string) => Arr.contains(codesOf(entry), code)
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
     coverage: {
       served: entry.served,

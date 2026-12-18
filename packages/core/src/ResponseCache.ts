@@ -343,11 +343,14 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     })
 
   const wrap = (collector: WasteCollector): WasteCollector => {
+    // The collector's version is in every key, its length first so no version and rest can read as another: an
+    // answer stored under other rules is never found again, so neither the fresh nor the stale path can serve it.
+    const own = `${collector.id}:${collector.cacheVersion.length}:${collector.cacheVersion}`
     const findAddresses = Effect.fn("ResponseCache.findAddresses")(function*(query: AddressQuery) {
       // Every part of the query, addition included: a collector may answer per unit, so one
       // unit's "not found" must never answer for the bare number or another unit.
       const key =
-        `${collector.id}:address:${query.postCode}:${query.houseNumber}:${query.houseLetter ?? ""}:${query.addition ?? ""}`
+        `${own}:address:${query.postCode}:${query.houseNumber}:${query.houseLetter ?? ""}:${query.addition ?? ""}`
       const cached = yield* read(key, AddressJson)
       const hit = yield* Option.match(cached, {
         onNone: () => Effect.succeedNone,
@@ -399,7 +402,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         )
       }
 
-      const key = `${collector.id}:schedule:${query.addressId}`
+      const key = `${own}:schedule:${query.addressId}`
       // In an outage a stored window may fall short of the far end by the days a window can be stale.
       const staleDays = Math.ceil(Duration.toDays(Duration.sum(settings.scheduleFresh, settings.staleFor)))
       /** The window from the store if it covers the query and is fresh, else from the collector. */
@@ -463,6 +466,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
     return {
       id: collector.id,
+      cacheVersion: collector.cacheVersion,
       name: collector.name,
       coverage: collector.coverage,
       ...(collector.attribution === undefined ? {} : { attribution: collector.attribution }),

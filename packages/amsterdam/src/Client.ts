@@ -16,7 +16,7 @@ import { isTransient, type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRows } from "./operations/request.ts"
 import { readings, schedules, type SchedulesError } from "./operations/schedules.ts"
-import { type Registry, registry } from "./Registry.ts"
+import { Registry, registry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import type { Reading } from "./schemas/Rule.ts"
 import { type FakeAmsterdam, fakeHttpClient } from "./Testing.ts"
@@ -72,6 +72,14 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
       })
   })
 
+/**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
 /** The registry as a `WasteCollector`. Amsterdam's table holds only Amsterdam, so a home found there is served. */
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
@@ -83,6 +91,7 @@ export const toCollector = (entry: Registry, api: Interface): Collector.WasteCol
   }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, Registry, entry),
     name: entry.name,
     coverage: { served: entry.served, excluded: entry.excluded },
     attribution: entry.attribution.text,

@@ -1,0 +1,66 @@
+{
+  "afvalinfolijn": {
+    "revision": 1,
+    "sources": "133f82a72fc8b28b9c01c00fe593db15d71fc25f0cf2f58cdf461ff4b24a49a6"
+  },
+  "amsterdam": {
+    "revision": 1,
+    "sources": "440126357afca763c63668cd872fccbad0c67df0e929f5db2de86e1a9b7d98fb"
+  },
+  "burgerportaal": {
+    "revision": 1,
+    "sources": "69586bf6c59152c6846a18ce4dad3f69c1bba28d63fecc2bd6e94677c4923cff"
+  },
+  "circulus": {
+    "revision": 1,
+    "sources": "d71881720e99f375277385c2dc619f694bf88079d67c20c97d84965f3e2b31d3"
+  },
+  "deafvalapp": {
+    "revision": 1,
+    "sources": "9a200529080121bb21e8a1cb67ca83088c76d7d8b8b6c435f94917178bec1a44"
+  },
+  "icalendar": {
+    "revision": 1,
+    "sources": "7b5e05a02ba6b321591d0f38fbb30c1c4bf0c56caaa74f48ce731a97e13472b6"
+  },
+  "irado": {
+    "revision": 1,
+    "sources": "fcbf521d8288c878edc623eea503f02874fc82996b0641e3d435ca58a2363bf3"
+  },
+  "mijnafvalhulp": {
+    "revision": 1,
+    "sources": "c7cb887f5d2ed070b3a75fde88b717b03fb928c5907d8931897dc8dc8a7e8775"
+  },
+  "mijnafvalwijzer": {
+    "revision": 1,
+    "sources": "b007aaa6d02f6b2b0bacdd9cc3d469a6fba1a408b0d53a66eb6388a6fcc6c76c"
+  },
+  "montferland": {
+    "revision": 1,
+    "sources": "dafdc884fed854816690a4ec2015f68f15ececdd83e6a1fdc1b9cba1397baf20"
+  },
+  "omrin": {
+    "revision": 1,
+    "sources": "b6af8f057464736b3853e2da487c7fd716cfebd275c25c4b59cde96e6a04ae79"
+  },
+  "opzet": {
+    "revision": 1,
+    "sources": "214a15d97f26deebc61665fbe72ba76a95ba999cb473bef52bbebe0a5ebba7fd"
+  },
+  "rd4": {
+    "revision": 1,
+    "sources": "01a705f390850e84011a7d4f3a873866dca033c16ff9ac2273f4d993e5fe9e44"
+  },
+  "reinis": {
+    "revision": 1,
+    "sources": "d0a2eaa3d2e1e480bfa9f33a35dd16de55b827479b6650a63acd30317ab1dbe4"
+  },
+  "rova": {
+    "revision": 1,
+    "sources": "4c88d780ebcdd93dea644c13f8eed96d93ecc371eb77b5645568e44df4031721"
+  },
+  "ximmio": {
+    "revision": 1,
+    "sources": "954fa845487af272abef7b8febc1c1d24fbd5db6373a58c377cdb9954715f7a7"
+  }
+}

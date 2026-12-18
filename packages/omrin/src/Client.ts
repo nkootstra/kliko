@@ -3,7 +3,7 @@
  * failure typed; and `collectors`, the one Omrin `WasteCollector` for
  * `@kliko/core`'s `Calendar`.
  */
-import { type Address, type Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
+import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -16,7 +16,7 @@ import { TransportError, type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
 import { makeSessions } from "./operations/session.ts"
-import { type Registry, registry } from "./Registry.ts"
+import { Registry, registry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import { type FakeOmrin, fakeHttpClient } from "./Testing.ts"
 
@@ -81,6 +81,14 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
   Upstream.toUnavailable(collector, error)
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * The registry as a `WasteCollector`: its id, name and coverage come from the
  * registry. Omrin's form names no municipality, so the `Calendar` (through
  * PDOK) asks it only about addresses in a municipality it serves.
@@ -90,6 +98,7 @@ export const toCollector = (entry: Registry, api: Interface): Collector.WasteCol
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, Registry, entry),
     name: entry.name,
     attribution: entry.attribution,
     coverage: { served: entry.served, excluded: entry.excluded },

@@ -18,7 +18,7 @@ import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
 import { makeYears } from "./operations/years.ts"
-import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import { entries, Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as Rd4PickupType from "./schemas/PickupType.ts"
 import { type FakeRd4, fakeHttpClient } from "./Testing.ts"
@@ -83,6 +83,14 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
   Upstream.toUnavailable(collector, error)
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * A registry entry as a `WasteCollector`. Rd4's answer names no
  * municipality: the `Calendar` routes an address here only when PDOK puts it
  * in a municipality this entry serves, and Rd4 then confirms the exact
@@ -93,6 +101,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
     coverage: { served: entry.served, excluded: entry.excluded },
     attribution: entry.attribution,
