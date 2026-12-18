@@ -56,7 +56,10 @@ export const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Lo
     const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
     const isSkipped = (stream: typeof RawStream.Type) =>
       deployment.icons[(stream.icon ?? "").trim().toLowerCase()] === "SKIP" ||
-      Arr.some(deployment.titles, (t) => t.rule === "SKIP" && (stream.title ?? "").trim().toLowerCase().startsWith(t.startsWith.toLowerCase()))
+      Arr.some(deployment.titles, (t) => {
+        const title = (stream.title ?? "").trim().toLowerCase()
+        return t.rule === "SKIP" && ("equals" in t ? title === t.equals.trim().toLowerCase() : title.startsWith(t.startsWith.toLowerCase()))
+      })
     const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
     const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))

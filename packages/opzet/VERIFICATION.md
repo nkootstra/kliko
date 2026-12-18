@@ -245,6 +245,7 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | Waalre | `kca` "Klein Chemisch Afval (KCA)" | `MOBILE_DROP_OFF` | Chemical waste goes to the milieustraat or the chemokar at central collection points (read 15 December 2026) |
 | Spaarnelanden | `duocontainer-line` "… (duobak)" | `KERBSIDE` | One bin at the door with two compartments (no description; the title names the bin) |
 | ZRD | `kliko gft papier`, `kliko gft plastic`, `kliko gft rest` | `KERBSIDE` | Outside the towns, a side-loader empties a two-compartment bin |
+| ZRD | "PMD+" (title rule over the icon `pet pak blik`) | `GREY_PACKAGES` | Noord-Beveland: PMD goes in with the residual waste and is sorted out later; put the container out before 07:30 (rule added 18 December 2026) |
 
 Left as "check with your collector" (`KNOWN_UNMAPPED` in the live test, per deployment): Peel en Maas's "Oud ijzer", whose text says only that clubs may collect it, and Alphen aan den Rijn's "Restafval" under the underground-container icon, whose text covers both the underground container and a resident's own bin put out on the day.
 
@@ -522,3 +523,8 @@ ZRD's "Restafval" stream now carries the icon `zak rest rest`, which no rule map
 Noord-Beveland passed because it has no "Restafval" stream: its 6 surveyed homes list none (4 with a calendar). Residual waste there goes with PMD in one bin ("PMD+").
 
 No other Opzet host lists `zak rest rest` (two random homes per host, 30 hosts). The code changed nothing here: no icon rule, classifier or `KNOWN_UNMAPPED` entry changed between the two runs, and #170's side-by-side hosts do not touch icons.
+
+## Noord-Beveland's "PMD+", 18 December 2026
+
+Noord-Beveland's residual bin is listed as "PMD+" under the icon `pet pak blik`, which the shared table maps to packaging, so Kliko showed it as a PMD bin. Its own text: "In sommige gemeenten wordt het PMD afval niet apart gescheiden en wordt dit samen met het restafval weggegooid (PMD+). … Bied restafval op de juiste dag aan en zet de container voor 07:30 uur buiten". It is now `GREY_PACKAGES` (residual waste with packaging in it), through a ZRD rule on the whole title "PMD+", marked `overIcons` (a longer title that starts the same keeps its icon's rule). Counts only, 4 random homes per ZRD municipality (24): a stream titled exactly "PMD+" in Noord-Beveland's 4 and in none of the other 20, which list "PMD" under the same icon (still packaging). Noord-Beveland lists no "Restafval" stream (6 more homes surveyed the same day).
+
