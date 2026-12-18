@@ -17,6 +17,7 @@ import {
   EMPTY_ACCEPTED,
   emptyAllowed,
   isRecorded,
+  isUnproven,
   LETTER,
   MARGIN_PER_30,
   NIGHT_FALSE_RED,
@@ -24,7 +25,8 @@ import {
   RANDOM,
   type Row,
   type Share,
-  type Table
+  type Table,
+  UNPROVEN
 } from "./emptyShare.ts"
 
 const allowed = (collector: string, code: string, stratum: string, tried: number) =>
@@ -38,26 +40,43 @@ const shareOf = (recorded: Share) => recorded.empty / recorded.of
 type CellAllowed = (collector: string, municipality: string, stratum: string, tried: number) => number
 type GroupAllowed = (collector: string, stratum: string, rows: ReadonlyArray<Row>) => number
 
+/** Every municipality and stratum the nightly samples: each organisation's served and starting municipalities. */
+const STRATA = [RANDOM, LETTER, ADDITION, BOTH] as const
+const sampled = Registry.entries.flatMap((entry) =>
+  [...new Set([...entry.served.map((m) => m.code), ...entry.starts.map((s) => s.municipality.code)])].flatMap((municipality) =>
+    STRATA.map((stratum) => ({ collector: entry.id, municipality, stratum }))))
+
 /**
- * A healthy night's chance of going red (every home empty at exactly its recorded share), at the nightly sample, from
- * every cell's and every collector and stratum's own chance of exceeding what it allows: their sum (a bound that holds
- * whatever the checks share) and the chance if they were independent.
+ * A healthy night's chance of going red (every home empty at exactly its recorded share), at the nightly sample, over
+ * every municipality and stratum the nightly samples (the registry, not the table): from each check it asserts, its
+ * own chance of exceeding what it allows, summed (a bound that holds whatever the checks share) and as if independent.
+ * A cell accepted unproven is never asserted or summed; a sampled cell neither recorded nor accepted unproven is
+ * returned as unaccounted. `assertEveryCell` judges every cell at any size, as the bound before this one did.
  */
-const falseRed = (table: Table, cellAllowed: CellAllowed, groupAllowed?: GroupAllowed) => {
-  const { cells, groups } = checksOf(table)
-  const perCell = cells.map(({ collector, municipality, stratum, recorded }) =>
-    above(binomial(triedOf(stratum), shareOf(recorded)), cellAllowed(collector, municipality, stratum, triedOf(stratum))))
+const falseRed = (table: Table, cellAllowed: CellAllowed, groupAllowed?: GroupAllowed, assertEveryCell = false) => {
+  const unaccounted = sampled.filter(({ collector, municipality, stratum }) =>
+    !isRecorded(table, collector, municipality, stratum) && !isUnproven(table, collector, municipality, stratum))
+  const cells = sampled.flatMap(({ collector, municipality, stratum }) => {
+    const recorded = table[collector]?.[municipality]?.[stratum]
+    return recorded === undefined || recorded === UNPROVEN ? [] : [{ collector, municipality, stratum, share: shareOf(recorded) }]
+  })
+  const perCell = cells
+    .filter(({ stratum }) => assertEveryCell || triedOf(stratum) >= ASSERT_CELL_FROM)
+    .map(({ collector, municipality, stratum, share }) =>
+      above(binomial(triedOf(stratum), share), cellAllowed(collector, municipality, stratum, triedOf(stratum))))
+  const groups = cells.filter((c, i) => cells.findIndex((d) => d.collector === c.collector && d.stratum === c.stratum) === i)
   const perGroup = groupAllowed === undefined ? [] : groups.map(({ collector, stratum }) => {
     const members = cells.filter((c) => c.collector === collector && c.stratum === stratum)
-    const dist = members.reduce<ReadonlyArray<number>>(
-      (d, c) => convolve(d, binomial(triedOf(stratum), shareOf(c.recorded))),
-      [1]
-    )
+    const dist = members.reduce<ReadonlyArray<number>>((d, c) => convolve(d, binomial(triedOf(stratum), c.share)), [1])
     const rows = members.map((c) => ({ municipality: c.municipality, tried: triedOf(stratum) }))
     return above(dist, groupAllowed(collector, stratum, rows))
   })
   const all = [...perCell, ...perGroup]
-  return { sum: all.reduce((a, b) => a + b, 0), independent: 1 - all.reduce((a, p) => a * (1 - p), 1) }
+  return {
+    unaccounted: unaccounted.map((c) => `${c.collector} ${c.municipality} ${c.stratum}`),
+    sum: all.reduce((x, y) => x + y, 0),
+    independent: 1 - all.reduce((x, q) => x * (1 - q), 1)
+  }
 }
 
 const current = (table: Table) =>
@@ -70,7 +89,7 @@ const current = (table: Table) =>
 /** The bound before this one (005e44e): the share plus 3 homes in 30, per 30 rounded up, scaled and rounded up again. */
 const perThirty: CellAllowed = (collector, municipality, stratum, tried) => {
   const recorded = EMPTY_ACCEPTED[collector]?.[municipality]?.[stratum as typeof RANDOM]
-  if (recorded === undefined) return 0
+  if (recorded === undefined || recorded === UNPROVEN) return 0
   return Math.ceil((tried * Math.min(30, Math.ceil((30 * recorded.empty) / recorded.of) + 3)) / 30)
 }
 
@@ -88,13 +107,14 @@ describe("empty-share bound", () => {
   })
 
   it("keeps a healthy night's chance of going red under 1 in 100, at the nightly sample", () => {
-    const { independent, sum } = current(EMPTY_ACCEPTED)
+    const { independent, sum, unaccounted } = current(EMPTY_ACCEPTED)
+    assert.deepStrictEqual(unaccounted, [], "every sampled municipality and stratum is recorded or accepted unproven")
     assert.isBelow(sum, NIGHT_FALSE_RED, `the night's false reds: ${sum}`)
-    assert.isAtMost(independent, sum)
+    assert.isAtMost(independent, sum + 1e-12)
   })
 
   it("the guard sees what the per-30 bound did: a healthy night red most of the time", () => {
-    const { independent } = falseRed(EMPTY_ACCEPTED, perThirty)
+    const { independent } = falseRed(EMPTY_ACCEPTED, perThirty, undefined, true)
     assert.isAbove(independent, 0.8, `the per-30 bound's false reds: ${independent}`)
   })
 
@@ -134,6 +154,13 @@ describe("empty-share bound", () => {
     assert.isBelow(assen(RANDOM, 30), 30)
   })
 
+  it("marks IJsselstein's units with an addition accepted unproven: reported only, not \"none allowed\"", () => {
+    assert.isTrue(isUnproven(EMPTY_ACCEPTED, "rmn", "0353", ADDITION))
+    assert.isFalse(isRecorded(EMPTY_ACCEPTED, "rmn", "0353", ADDITION))
+    assert.isFalse(isUnproven(EMPTY_ACCEPTED, "rmn", "0344", ADDITION))
+    assert.isFalse(isUnproven(EMPTY_ACCEPTED, "rmn", "0353", RANDOM))
+  })
+
   it("sums a collector's stratum over its municipalities tonight", () => {
     const rmnRandom = ["0308", "0312", "0353", "0356", "0342", "0355", "0321"].map((municipality) => ({ municipality, tried: 6 }))
     assert.strictEqual(nightAllowed(EMPTY_ACCEPTED, "rmn", RANDOM, rmnRandom), 20)
@@ -145,12 +172,9 @@ describe("empty-share bound", () => {
   it("allows none where nothing is recorded: another collector, municipality or stratum", () => {
     assert.strictEqual(allowed("gemeente-utrecht", "0344", RANDOM, 30), 0)
     assert.strictEqual(allowed("rmn", "0344", RANDOM, 30), 0)
-    // IJsselstein's units with an addition were skipped in RMN's admission.
-    assert.strictEqual(allowed("rmn", "0353", ADDITION, 10), 0)
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", RANDOM, 30), 0)
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", BOTH, 10), 0)
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", LETTER, 10), 0)
-    assert.isFalse(isRecorded(EMPTY_ACCEPTED, "rmn", "0353", ADDITION))
     assert.isFalse(isRecorded(EMPTY_ACCEPTED, "gemeente-utrecht", "0344", RANDOM))
     assert.isTrue(isRecorded(EMPTY_ACCEPTED, "bat", "0785", RANDOM))
   })

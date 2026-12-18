@@ -13,11 +13,12 @@
  *   passes even then, and a doubled share is not seen;
  * - per cell (one municipality and stratum, `emptyAllowed`), asserted only from `ASSERT_CELL_FROM` homes (admission
  *   runs and rechecks): at 6 homes or 2 units it allows nearly all of them, so a night only reports it. A cell the
- *   table does not record allows none at any size.
+ *   table does not record allows none at any size; a cell the owner accepted unproven (`UNPROVEN`) is reported only.
  * Each check may go red on a healthy night with a chance of at most `ALPHA`: the night's 1% shared over every check the
  * table makes.
  *
- * Every collector, municipality or stratum not listed here allows none.
+ * Every collector, municipality or stratum not listed here allows none. One the owner accepted unproven, with no share
+ * recorded, is listed as `UNPROVEN`: reported in its counts line, never asserted, and left out of its collector's sum.
  */
 
 /** The live test's strata, as it names them. */
@@ -36,6 +37,9 @@ export interface Share {
 
 const share = (empty: number, of: number): Share => ({ empty, of })
 
+/** A stratum the owner accepted unproven: no share was recorded, so it is reported only, never asserted or summed. */
+export const UNPROVEN = null
+
 /**
  * The margin over each recorded share: 3 homes in 30 (10 points), added to the share before the binomial (`upper`). A
  * share from 30 or 10 sampled homes is itself an estimate; the binomial covers the nightly sample's own chance.
@@ -44,15 +48,17 @@ export const MARGIN_PER_30 = 3
 
 /**
  * Each admission's empty homes, from the run the owner accepted, as VERIFICATION.md records them (its tables per
- * municipality and stratum). A stratum the run skipped is left out, so it allows none.
+ * municipality and stratum). A stratum the run skipped is left out, so it allows none, unless the owner accepted it
+ * unproven (`UNPROVEN`).
  */
-export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<Stratum, Share>>>>>>> = {
+export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<Stratum, Share | typeof UNPROVEN>>>>>>> = {
   // RMN, run 1 (random homes) and runs 2 and 3 (units); IJsselstein at its higher random sample (7, then 5); its units
-  // with an addition were skipped (6 addresses with a postcode). "RMN", "No days on either side".
+  // with an addition were skipped (6 addresses with a postcode) and accepted unproven by the owner. "RMN", "No days on
+  // either side", "Two strata not proven, accepted by the owner".
   rmn: {
     "0308": { [RANDOM]: share(3, 30), [LETTER]: share(4, 10), [ADDITION]: share(7, 10), [BOTH]: share(2, 10) },
     "0312": { [RANDOM]: share(4, 30), [LETTER]: share(4, 10), [ADDITION]: share(5, 10), [BOTH]: share(10, 10) },
-    "0353": { [RANDOM]: share(7, 30), [LETTER]: share(5, 10), [BOTH]: share(10, 10) },
+    "0353": { [RANDOM]: share(7, 30), [LETTER]: share(5, 10), [ADDITION]: UNPROVEN, [BOTH]: share(10, 10) },
     "0356": { [RANDOM]: share(7, 30), [LETTER]: share(7, 10), [ADDITION]: share(2, 10), [BOTH]: share(0, 10) },
     "0342": { [RANDOM]: share(6, 30), [LETTER]: share(3, 10), [ADDITION]: share(7, 10), [BOTH]: share(6, 10) },
     "0355": { [RANDOM]: share(1, 30), [LETTER]: share(0, 10), [ADDITION]: share(1, 10), [BOTH]: share(9, 10) },
@@ -99,9 +105,13 @@ export const NIGHT_FALSE_RED = 0.01
 const sharesOf = (table: Table) =>
   Object.entries(table).flatMap(([collector, municipalities]) =>
     Object.entries(municipalities).flatMap(([municipality, strata]) =>
-      Object.entries(strata).map(([stratum, recorded]) => ({ collector, municipality, stratum, recorded }))))
+      Object.entries(strata).flatMap(([stratum, recorded]) =>
+        recorded === UNPROVEN || recorded === undefined ? [] : [{ collector, municipality, stratum, recorded }])))
 
-/** Every cell the table records (one municipality and stratum), and every collector and stratum it sums over. */
+/**
+ * Every cell the table records a share for (one municipality and stratum), and every collector and stratum it sums
+ * over. A cell accepted unproven is neither.
+ */
 export const checksOf = (table: Table) => {
   const cells = sharesOf(table)
   const groups = cells
@@ -141,14 +151,23 @@ export const fewestWithin = (dist: ReadonlyArray<number>, alpha: number): number
   return k === -1 ? dist.length - 1 : k
 }
 
-const recordedOf = (table: Table, collector: string, municipality: string, stratum: string): Share | undefined =>
+const entryOf = (table: Table, collector: string, municipality: string, stratum: string): Share | typeof UNPROVEN | undefined =>
   table[collector]?.[municipality]?.[stratum as Stratum]
 
-/** Whether the table records a share for this municipality and stratum: where it does not, none is allowed at any size. */
+const recordedOf = (table: Table, collector: string, municipality: string, stratum: string): Share | undefined => {
+  const entry = entryOf(table, collector, municipality, stratum)
+  return entry === UNPROVEN ? undefined : entry
+}
+
+/** Whether the table records a share for this municipality and stratum. */
 export const isRecorded = (table: Table, collector: string, municipality: string, stratum: string): boolean =>
   recordedOf(table, collector, municipality, stratum) !== undefined
 
-/** One municipality's chance distribution of empty homes among `tried`: none where nothing is recorded. */
+/** Whether the owner accepted this municipality and stratum unproven: reported only, never asserted or summed. */
+export const isUnproven = (table: Table, collector: string, municipality: string, stratum: string): boolean =>
+  entryOf(table, collector, municipality, stratum) === UNPROVEN
+
+/** One municipality's chance distribution of empty homes among `tried`: none where no share is recorded. */
 const cellDistribution = (table: Table, collector: string, municipality: string, stratum: string, tried: number) => {
   const recorded = recordedOf(table, collector, municipality, stratum)
   return binomial(tried, recorded === undefined ? 0 : upper(recorded))
@@ -156,7 +175,8 @@ const cellDistribution = (table: Table, collector: string, municipality: string,
 
 /**
  * How many of `tried` homes in one municipality and stratum may have no days: the fewest whose chance of being
- * exceeded, at the recorded share plus the margin, is at most `alpha`. None where nothing is recorded.
+ * exceeded, at the recorded share plus the margin, is at most `alpha`. None where no share is recorded (a cell accepted
+ * unproven is never asserted: `isUnproven`).
  */
 export const emptyAllowed = (
   table: Table,
@@ -178,8 +198,8 @@ export interface Row {
 
 /**
  * How many homes with no days a collector may have in one stratum tonight, summed over its municipalities' rows: the
- * fewest whose chance of being exceeded, under the sum of their binomials, is at most `alpha`. A municipality with
- * nothing recorded adds none.
+ * fewest whose chance of being exceeded, under the sum of their binomials, is at most `alpha`. A municipality with no
+ * share recorded adds none; one accepted unproven is left out of the rows and of the empty homes summed.
  */
 export const nightAllowed = (
   table: Table,

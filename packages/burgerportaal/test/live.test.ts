@@ -48,7 +48,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { ASSERT_CELL_FROM, EMPTY_ACCEPTED, emptyAllowed, isRecorded, nightAllowed, RANDOM } from "./emptyShare.ts"
+import { ASSERT_CELL_FROM, EMPTY_ACCEPTED, emptyAllowed, isRecorded, isUnproven, nightAllowed, RANDOM } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
@@ -344,6 +344,8 @@ const night: Array<Run> = []
 const nightEmpty: Array<{ readonly collector: string; readonly stratum: string; readonly municipality: string; readonly tried: number; readonly empty: number }> = []
 const counted = (target: Target, stratum: string, tally: Tally) => {
   night.push({ collector: target.collector, tried: tally.tried, apiOnly: tally.apiOnly })
+  // A stratum the owner accepted unproven is reported only: never in its collector's sum.
+  if (isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)) return
   nightEmpty.push({
     collector: target.collector,
     stratum,
@@ -366,20 +368,28 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
 }
 
-/** A cell's own bound, for its counts line: reported at every sample size, asserted from 30 homes (`withinEmpty`). */
-const emptyAllowedHere = (target: Target, stratum: string, tally: Tally) =>
-  emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
+/**
+ * A cell's own bound, for its counts line: reported at every sample size, asserted from 30 homes (`withinEmpty`);
+ * "unproven" where the owner accepted the stratum unproven.
+ */
+const emptyAllowedHere = (target: Target, stratum: string, tally: Tally): number | "unproven" =>
+  isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)
+    ? "unproven"
+    : emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
 
 /**
  * Homes with no days at all (on both sides, or against a printed calendar), in one municipality and stratum: within a
  * binomial bound at the share the owner accepted in its admission, with its margin (`emptyShare.ts`); none where no
  * share is recorded, at any size. A recorded share is asserted from 30 homes (an admission run or a recheck); a
- * smaller sample is reported only, in its counts line, and the collector's sum over the night is judged below.
+ * smaller sample is reported only, in its counts line, and the collector's sum over the night is judged below. A
+ * stratum the owner accepted unproven is reported only, at any size.
  */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
-  const recorded = isRecorded(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)
+  const { collector, municipality } = target
+  if (isUnproven(EMPTY_ACCEPTED, collector, municipality.code, stratum)) return
+  const recorded = isRecorded(EMPTY_ACCEPTED, collector, municipality.code, stratum)
   if (recorded && tally.tried < ASSERT_CELL_FROM) return
-  const allowed = emptyAllowedHere(target, stratum, tally)
+  const allowed = emptyAllowed(EMPTY_ACCEPTED, collector, municipality.code, stratum, tally.tried)
   const empty = tally.emptyOnBoth + tally.emptyUnreadable
   assert.isAtMost(empty, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`)
 }
