@@ -48,7 +48,8 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
-import { emptyAllowed, endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
+import { EMPTY_ACCEPTED, emptyAllowed, RANDOM } from "./emptyShare.ts"
+import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
 import { layerConfig as configLayer } from "../src/Config.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
@@ -246,7 +247,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     if (listed._tag === "Failure") {
       const error = listed.failure
       // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
-      // bounded at the share the owner accepted (`emptyAllowed`), none where no share was accepted.
+      // bounded with the other empty homes at the share the owner accepted (`emptyShare.ts`).
       if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyUnreadable" satisfies Outcome
       return yield* Effect.fail(error)
     }
@@ -293,6 +294,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),
       emptyUnreadable: count(outcomes, "emptyUnreadable"),
+      /** The homes with no days at all, for the nightly summary's "No schedule" column (the bound in `emptyShare.ts`). */
+      noSchedule: count(outcomes, "emptyOnBoth") + count(outcomes, "emptyUnreadable"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
@@ -352,10 +355,14 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
 }
 
-/** Homes with no days against a printed calendar: at most the share the owner accepted for this stratum, else none. */
+/**
+ * Homes with no days at all (on both sides, or against a printed calendar): at most the share the owner accepted in
+ * this municipality's admission, with its margin (`emptyShare.ts`); none where no share is recorded.
+ */
 const withinEmpty = (target: Target, stratum: string, tally: Tally) => {
-  const allowed = emptyAllowed(WEEK_PATTERNS[target.collector], stratum, tally.tried)
-  assert.isAtMost(tally.emptyUnreadable, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum})`)
+  const allowed = emptyAllowed(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum, tally.tried)
+  const empty = tally.emptyOnBoth + tally.emptyUnreadable
+  assert.isAtMost(empty, allowed, `at most ${allowed} of ${tally.tried} homes here have no days (${stratum}): ${empty}`)
 }
 
 /** One municipality to check: who should answer there, its portal slug, and its first day when it starts later. */
@@ -459,7 +466,7 @@ describe.runIf(LIVE)("live", () => {
         report({ code: municipality.code, ...tally })
         counted(target.collector, tally)
         faithful(tally)
-        withinEmpty(target, "random homes", tally)
+        withinEmpty(target, RANDOM, tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
 

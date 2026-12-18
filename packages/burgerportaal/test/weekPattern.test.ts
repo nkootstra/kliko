@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import { dayOf, emptyAllowed, homeWeekday, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
+import { dayOf, homeWeekday, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
 
 const tuesday = expectedDays(NIJKERK_2027, 2)
 const monday = expectedDays(NIJKERK_2027, 1)
@@ -132,14 +132,6 @@ describe("week pattern", () => {
     // A Wednesday home with only week 35's PMD there is the same; with GFT too, the GFT is extra.
     assert.strictEqual(judge(NIJKERK_2027, wednesday, ALL), "same")
     assert.strictEqual(judge(NIJKERK_2027, [...wednesday, "2027-09-01|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk35 Wed; )")
-  })
-
-  it("accepts homes with no days only among units with an addition, at the owner's share rounded up, and nowhere else", () => {
-    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with an addition", 10), 3)
-    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with an addition", 2), 1)
-    assert.strictEqual(emptyAllowed(NIJKERK_2027, "random homes", 30), 0)
-    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with a letter and an addition", 10), 0)
-    assert.strictEqual(emptyAllowed(undefined, "units with an addition", 10), 0)
   })
 
   it("names a home's weekday for the report's counts: one weekday, none, or several", () => {

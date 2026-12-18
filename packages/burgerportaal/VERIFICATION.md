@@ -79,6 +79,18 @@ The address lookup gives a unit's letter and addition in one field. Kliko compar
 
 Per organisation, in its own change, with the shared PDOK sampler and paced requests: 30 random homes per municipality; every one resolves at this organisation with its own municipality's CBS code and nowhere else; next year's calendar is present; no home has this year only; every sampled home's days equal those of an independent oracle that shares no code or transport with the SDK; every dated code is mapped or knowingly left as "check with your collector"; and, before `emptyCalendar` becomes `NoKerbside`, each sampled home without pickups is shown to have none in the oracle either, while its neighbours' calendars are published. The oracle is to be agreed with the owner (candidates: the public portal's own pages, and breda.nl's own form for Breda).
 
+## Homes with no days: the live test's bound
+
+Every accepted share of homes with no days at all is bounded in the live test (`test/emptyShare.ts`), on every run, the nightly check included. The bound covers homes with no days in Kliko or on the portal (`emptyOnBoth`), and homes with none against a printed calendar (`emptyUnreadable`). The owner accepted these shares in the admissions recorded below: RMN, Assen, BAT (Goirle), Breda, BAR-Afvalbeheer (Albrandswaard included), and Nijkerk's placeholder.
+
+- **The table.** The share is kept per collector, municipality and stratum, as each admission run recorded it. A municipality whose run had none is listed with 0. A stratum a run skipped is not listed (IJsselstein's units with an addition).
+- **The margin: 3 homes in 30.** The recorded share plus the margin is counted as homes per 30, rounded up and never more than 30. That number is scaled to the homes sampled and rounded up again. A nightly sample of 6 random homes or 2 units can so draw one more empty home than the admission did, while a share that grows by more fails.
+- **Anything not in the table allows none.** That covers another collector, another municipality or another stratum.
+- **Unchanged.** A home with no days in Kliko but days on the portal (`emptyInKlikoOnly`) fails everywhere, as before.
+- **The nightly summary.** Its "No schedule" column now shows these homes per municipality and stratum.
+
+The rows of the three nightly runs before this change (17 and 18 December 2026) did not report empty homes. Homes without next year's days there include those with Christmas-tree days only, so those rows cannot show whether the bound would have held. The first nightly run with the column will show it.
+
 ## RMN (`rmn`)
 
 **Status: served since 17 December 2026**, proven on 16–17 December 2026 except two unit strata (IJsselstein's units with an addition, Houten's units with a letter), which the owner accepted unproven (see "Turning it on" below): the six members now, and Houten from 1 January 2027.
@@ -620,7 +632,7 @@ Nijkerk publishes no calendar per address that Kliko could compare with: only th
 
 The limit: on these two boundaries the oracle agrees with the data API by the owner's choice. In the first run every Monday home had 31 May, and every difference was a missing 1–3 September GFT day. So the oracle is not independent there, only everywhere else.
 
-**Units with an addition that have no days (the owner's decision, 18 December 2026): accepted**, as for Albrandswaard and Goirle. BurgerPortaal lists no day for them. With `emptyCalendar: "Unproven"`, Kliko answers them "unavailable" (it cannot read this calendar right now), never "no pickups". The live test counts them apart (`emptyUnreadable`) and bounds them in that stratum only (`emptyAccepted` in `test/weekPattern.ts`): at most 3 in 10 sampled units with an addition, rounded up. That is the first run's share, and the admission run is to confirm it. Any other home with no days fails. Every home that has days must still match the printed calendar exactly.
+**Units with an addition that have no days (the owner's decision, 18 December 2026): accepted**, as for Albrandswaard and Goirle. BurgerPortaal lists no day for them. With `emptyCalendar: "Unproven"`, Kliko answers them "unavailable" (it cannot read this calendar right now), never "no pickups". The live test counts them apart (`emptyUnreadable`) and bounds them in that stratum only (`test/emptyShare.ts`, see "Homes with no days: the live test's bound"). The share is the first run's 3 in 10 plus the margin, and the admission run is to record its own. Any other home with no days fails. Every home that has days must still match the printed calendar exactly.
 
 For every sampled home, the test requires all of the following:
 - its days on one weekday (more than one fails, and the oracle never picks one);
