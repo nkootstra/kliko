@@ -108,8 +108,6 @@ interface Tallies {
   readonly misses: Array<string>
 }
 
-const EMPTY = "calendar: no days are listed for this address"
-
 /** Units the portal shows and Kliko calls "not found", held in memory for the rows diagnostic below, never written. */
 const missedUnits: Array<{ readonly collector: string; readonly unit: Rows.Unit }> = []
 
@@ -170,7 +168,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       // owner's acceptance of 17 December 2026, counted apart and bounded per run (`faithful`).
       const answer: KlikoAnswer = listed._tag === "Success"
         ? (listed.success.length > 0 ? "days" : "noDays")
-        : listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY
+        : listed.failure._tag === "CollectorUnavailable" && listed.failure.reason === "noDays"
         ? "noDays"
         : "error"
       if (countsAsApiOnly(portal.unknownBecause, answer)) {
@@ -185,7 +183,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     if (listed._tag === "Failure") {
       const error = listed.failure
       // An address with no days at all is answered "unavailable" until the registry says it was proven.
-      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) {
+      if (error._tag === "CollectorUnavailable" && error.reason === "noDays") {
         unitList(portal, portal.days.length === 0)
         return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
       }
@@ -249,7 +247,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
       const error = listed.failure
       // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
       // bounded with the other empty homes at the share the owner accepted (`emptyShare.ts`).
-      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyUnreadable" satisfies Outcome
+      if (error._tag === "CollectorUnavailable" && error.reason === "noDays") return "emptyUnreadable" satisfies Outcome
       return yield* Effect.fail(error)
     }
     const pickups = listed.success
