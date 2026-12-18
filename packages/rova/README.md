@@ -1,6 +1,6 @@
 # @kliko/rova
 
-An Effect-native SDK for [ROVA](https://www.rova.nl)'s public waste calendar API, and the ROVA `WasteCollector` for `@kliko/core`. ROVA collects household waste for 22 municipalities (De Bilt and Leusden too from 1 January 2027, Arnhem from 1 July 2027) in Overijssel, Gelderland, Utrecht, Flevoland and Drenthe.
+An Effect-native SDK for [ROVA](https://www.rova.nl)'s public waste calendar API, and the ROVA `WasteCollector` for `@kliko/core`. ROVA collects household waste for 22 municipalities, 21 of them answered by Kliko (Oost Gelre is left out while ROVA's address API refuses its addresses, since 18 December 2026; De Bilt and Leusden too from 1 January 2027, Arnhem from 1 July 2027) in Overijssel, Gelderland, Utrecht, Flevoland and Drenthe.
 
 ```ts
 import { Rova } from "@kliko/rova"

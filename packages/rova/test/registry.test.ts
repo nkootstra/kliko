@@ -6,6 +6,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
 import { Coverage, Registry } from "../src/index.ts"
+import { WITHDRAWN } from "./withdrawn.ts"
 
 const { registry } = Registry
 const served = Arr.map(registry.served, (s) => s.municipality.code)
@@ -41,6 +42,21 @@ describe("registry", () => {
     const deBilt = registry.upcoming.find((u) => u.municipality.code === "0310")
     const shown: unknown = deBilt && { rovaId: deBilt.rovaId, from: deBilt.from, until: deBilt.until }
     assert.deepStrictEqual(shown, { rovaId: 26, from: "2027-01-01", until: "PreZero" })
+  })
+
+  it("leaves Oost Gelre out, with ROVA's refusal as the reason, until ROVA answers again (the owner's decision of 18 December 2026)", () => {
+    const codes = (list: ReadonlyArray<{ readonly municipality: { readonly code: string } }>): ReadonlyArray<string> => Arr.map(list, (x) => x.municipality.code)
+    assert.notInclude(codes(registry.served), "1586")
+    const out = registry.excluded.find((x) => x.municipality.code === "1586")
+    assert.include(out?.reason ?? "", "adres_niet_in_werkgebied")
+    assert.include(out?.reason ?? "", "until ROVA answers for it again")
+  })
+
+  it("every municipality the live watch waits on is left out, under ROVA's number", () => {
+    for (const w of WITHDRAWN) {
+      assert.isDefined(registry.excluded.find((x) => x.municipality.code === w.municipality.code), w.municipality.name)
+      assert.notInclude(Arr.map(registry.served, (s) => s.rovaId), w.rovaId)
+    }
   })
 
   it("shows upcoming municipalities in the coverage list without counting them", () => {

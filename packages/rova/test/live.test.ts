@@ -39,6 +39,8 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
+import * as Withdrawn from "./withdrawn.ts"
+import { WITHDRAWN } from "./withdrawn.ts"
 import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
@@ -358,6 +360,63 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"))
         ))
       assert.notInclude(outcomes, "found")
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA answers again", () => {
+  it.live.each(WITHDRAWN)("$municipality.name: due once ROVA answers its addresses again", (withdrawn) =>
+    Effect.gen(function*() {
+      const candidate: Registry.Registry = {
+        ...Registry.registry,
+        served: [withdrawn],
+        excluded: Arr.filter(Registry.registry.excluded, (x) => x.municipality.code !== withdrawn.municipality.code),
+        starts: [],
+        upcoming: []
+      }
+      const collector = toCollector(candidate, yield* Rova)
+      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.followRedirects(0))
+      // ROVA's refusal and an outage's 500 share the SDK's tag: ask again, raw, and judge the body (never logged).
+      const refusedRaw = (input: LiveSample.Sampled["input"]) =>
+        client.get("https://www.rova.nl/api/address", {
+          urlParams: { postalCode: input.postCode, housenumber: String(input.houseNumber), addition: `${input.houseLetter}${input.addition}`.toUpperCase() },
+          headers: { Accept: "application/json" }
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.json.pipe(Effect.map((body) => Withdrawn.isRefusal(response.status, body)), Effect.orElseSucceed(() => false))),
+          Effect.timeout("20 seconds")
+        )
+      const counts = yield* PublicationWatch.probe({
+        area: { code: withdrawn.municipality.code },
+        homes: 4,
+        probe: (home) =>
+          Effect.orDie(Address.toQuery(home.input)).pipe(
+            Effect.flatMap(collector.findAddresses),
+            // Reduced to a word first: a success would otherwise print the address.
+            Effect.map((): Withdrawn.Seen => "found"),
+            Effect.catchTags({
+              AddressNotFound: () => Effect.succeed<Withdrawn.Seen>("notFound"),
+              CollectorUnavailable: (e) =>
+                e.detail === Withdrawn.REFUSAL_DETAIL
+                  ? Effect.flatMap(refusedRaw(home.input), (refused) =>
+                    refused ? Effect.succeed<Withdrawn.Seen>("refused") : Effect.fail(new Withdrawn.NotRovaRefusal()))
+                  : Effect.fail(e)
+            }),
+            Effect.map(Withdrawn.judge)
+          )
+      })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `${withdrawn.municipality.name} refused by ROVA`, code: withdrawn.municipality.code, counts, verdict })
+      report({ code: withdrawn.municipality.code, watch: "withdrawn", tried: counts.asked, byTag: Withdrawn.byTag(counts) })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(
+          verdict,
+          counts,
+          `ROVA answers ${counts.published} of ${counts.asked} sampled ${withdrawn.municipality.name} homes again. ` +
+            "Verify at 30 samples, then move it back to served (see .github/live-check.md)"
+        )
+      )
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })
 

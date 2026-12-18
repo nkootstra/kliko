@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
 import { Registry, Retry, Rova, Testing, toCollector } from "../src/index.ts"
 import { type Reply, scripted } from "./helpers.ts"
+import { REFUSAL_DETAIL } from "./withdrawn.ts"
 
 const lookup = (input: Address.AddressInput) =>
   Effect.gen(function*() {
@@ -68,7 +69,10 @@ describe("answers", () => {
     ["a 200 that is not JSON", { text: "<html>maintenance</html>" }, "unavailable(lasting): address: unreadable response"],
     ["JSON in another shape", { json: { street: "Teststraat" } }, "unavailable(lasting): address: unreadable response"],
     ["an answer about another address", { json: { municipalityId: 21, municipality: "Zwolle", postalCodeFull: "0000ZY", street: "Teststraat", city: "TESTDORP", houseNumber: 1, addition: null } }, "unavailable(lasting): address: unreadable response"],
-    ["a 500", { json: {}, status: 500 }, "unavailable(transient): address: HTTP 500"]
+    ["a 500", { json: {}, status: 500 }, "unavailable(transient): address: HTTP 500"],
+    // ROVA's refusal of an address outside its service area (Oost Gelre, December 2026): the same tag and detail as
+    // any 500, which the Oost Gelre watch (`withdrawn.ts`, REFUSAL_DETAIL) relies on before it asks again raw.
+    ["ROVA's 500 'adres_niet_in_werkgebied'", { json: { status: 500, error: "adres_niet_in_werkgebied" }, status: 500 }, "unavailable(transient): address: HTTP 500"]
   ] as const)("%s is never 'not found'", ([, reply, expected]) =>
     Effect.gen(function*() {
       const { result } = yield* outcome([reply])
@@ -119,5 +123,13 @@ describe("failures", () => {
       const { result } = yield* outcome([reply])
       assert.notInclude(result, "0000ZZ")
       assert.notInclude(result, "Teststraat")
+    }))
+})
+
+describe("the Oost Gelre watch's pin", () => {
+  it.effect("ROVA's refusal reaches the watch as CollectorUnavailable with the detail it asks again on", () =>
+    Effect.gen(function*() {
+      const { result } = yield* outcome([{ json: { status: 500, error: "adres_niet_in_werkgebied" }, status: 500 }])
+      assert.isTrue(result.startsWith(`unavailable(transient): ${REFUSAL_DETAIL} `), result)
     }))
 })

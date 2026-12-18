@@ -2097,7 +2097,16 @@
   {
    "code": "1586",
    "name": "Oost Gelre",
-   "population": 29925
+   "population": 29925,
+   "cluster": "ROVA (left out: its address API refuses the addresses)",
+   "collector": "ROVA",
+   "platform": "ROVA",
+   "calendar": "https://www.rova.nl/inzamelkalender",
+   "blocker": "since 18 December 2026 ROVA's /api/address answers adres_niet_in_werkgebied for its addresses, while /api/municipalities still lists Oost-Gelre",
+   "nextAction": "the ROVA live watch fails with due once a sampled home resolves again; then verify at 30 and serve it",
+   "evidence": "verified",
+   "checked": "2026-12-18",
+   "klikoPlatform": "ROVA"
   },
   {
    "code": "1598",
