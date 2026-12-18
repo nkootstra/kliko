@@ -34,7 +34,9 @@
  * it; garden waste rounds (`Snoeiafval`, `Grof tuinafval en takken`,
  * `Klein tuinafval`, `Klein tuinafval zomer`, `Takken en snoeiafval`);
  * `Textiel`, dated in the Gelderland municipalities; the `BEST-tas` (seen in
- * Leeuwarden); and any name not listed here.
+ * Leeuwarden); `Biobak op afroep` (seen in Opsterland), a GFT bin emptied
+ * only when the resident asks, so never the GFT round a home puts out; and
+ * any name not listed here.
  *
  * **Put-out.** Where the note of a bin at the door says when it goes out,
  * the schedule quotes that sentence as `SameDay` ("Zet de Sortibak op de
