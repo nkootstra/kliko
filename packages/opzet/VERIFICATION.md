@@ -512,3 +512,13 @@ No low-rise home came back empty (0 of 11). The bar agreed for this admission wa
 
 Kliko answers an empty calendar as "no kerbside pickups are scheduled at this address (often flats that use shared containers)", which is what the municipality says of flats.
 
+
+## ZRD's residual stream under a new icon, 18 December 2026
+
+Five of ZRD's six municipalities (Hulst, Kapelle, Reimerswaal, Sluis, Tholen) failed the nightly checks of 18 December 2026 (seeds 926732292 and 489372504) on "every dated stream is mapped or known", with `zrd:Restafval`; the last clean run was the scheduled one of 17 December 09:52. The seeded rerun (seed 926732292, 6 homes each) failed the same way, and only that way: every sampled home showed exactly the days ZRD publishes (30 of 30 in the five; 6 of 6 in Noord-Beveland, which passed).
+
+ZRD's "Restafval" stream now carries the icon `zak rest rest`, which no rule maps; before, it was under `kliko zak rest` (shared, `GREY`). A survey of 21 random homes (counts only) found one dated residual stream per home at most, never two, with days from December 2025 through December 2027, so the old days moved with the stream: no day is listed twice. Its own text: "Zet je restafvalcontainer op de juiste inzameldag vóór 07.30 uur op de aangewezen aanbiedplaats." It maps to `GREY` for ZRD. `zak rest`, "Brandbaar afval (milieustraat)", is undated (a drop-off at the milieustraat) and stays unmapped.
+
+Noord-Beveland passed because it has no "Restafval" stream: its 6 surveyed homes list none (4 with a calendar). Residual waste there goes with PMD in one bin ("PMD+").
+
+No other Opzet host lists `zak rest rest` (two random homes per host, 30 hosts). The code changed nothing here: no icon rule, classifier or `KNOWN_UNMAPPED` entry changed between the two runs, and #170's side-by-side hosts do not touch icons.

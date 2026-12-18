@@ -122,7 +122,10 @@ describe("requests", () => {
         YEAR,
         "from=2026-11-01&to=2026-12-13",
         "from=2027-12-15&to=2028-12-14",
-        "from=2028-12-15&to=2028-12-31"
+        "from=2028-12-15&to=2028-12-31",
+        // No answer said where the calendar ends: the two years after the far one, one at a time.
+        "from=2028-12-15&to=2029-12-15",
+        "from=2029-12-16&to=2030-12-16"
       ])
     }))
 
@@ -338,14 +341,59 @@ describe("calendar", () => {
         farReply("2028-01-31", day("2027-12-20", "pmd"), day("2028-01-10", "opk"))
       ])
       assert.strictEqual(said.result, "days:4")
-      // Silent too: Reinis does not say where its calendar ends, so only 2026 is shown.
+      // Silent too, and so are the two years after it: Reinis does not say where its calendar ends, so only 2026 is shown.
       const silent = yield* run(days("0000ZZ:1:", "2026-12-14", "2028-02-01"), [
         chosen(),
         coming,
-        calendarReply([day("2027-12-20", "pmd"), day("2028-01-10", "opk")])
+        calendarReply([day("2027-12-20", "pmd"), day("2028-01-10", "opk")]),
+        calendarReply([])
       ])
       assert.strictEqual(silent.result, "days:1")
     }))
+
+  describe("when the far year does not say where the calendar ends either (18 December 2026: 3 of 12 Voorne aan Zee homes)", () => {
+    /** The calendar requests after the lookup, without Reinis's id. */
+    const ranges = (seen: ReadonlyArray<{ readonly url: string }>) =>
+      seen.slice(1).map((s) => new URL(s.url).search.replace(`?addressId=${UUID}&`, ""))
+    const coming = calendarReply([day("2026-12-21", "gft"), day("2027-03-01", "rest"), day("2027-12-06", "opk")])
+    const Y2 = "from=2028-12-15&to=2029-12-15"
+    const Y3 = "from=2029-12-16&to=2030-12-16"
+
+    it.effect("silent, then silent, then stated: every day through the end Reinis stated is shown, and nothing more is asked", () =>
+      Effect.gen(function*() {
+        const { result, seen } = yield* run(days(), [
+          chosen(),
+          coming,
+          calendarReply([day("2027-12-20", "pmd")]),
+          farReply("2028-06-07", day("2029-01-08", "gft"))
+        ])
+        assert.strictEqual(result, "days:3") // GFT, residual waste and paper in 2027, all on or before June 2028
+        assert.deepStrictEqual(ranges(seen), [YEAR, FAR, Y2])
+      }))
+
+    it.effect("all silent: only this year's days, after the far year and two more were asked", () =>
+      Effect.gen(function*() {
+        const { result, seen } = yield* run(days(), [
+          chosen(),
+          coming,
+          calendarReply([day("2027-12-20", "pmd")]),
+          calendarReply([day("2029-01-08", "gft")]),
+          calendarReply([day("2030-01-07", "gft")])
+        ])
+        assert.strictEqual(result, "days:1") // GFT on 21 December 2026 only
+        assert.deepStrictEqual(ranges(seen), [YEAR, FAR, Y2, Y3])
+      }))
+
+    it.effect("a stated end in the first range read asks for nothing more", () =>
+      Effect.gen(function*() {
+        const first = yield* run(days(), [chosen(), calendarReply([day("2026-12-21", "gft"), day("2027-12-06", "opk")], { publishedThrough: "2027-06-30" })])
+        assert.strictEqual(first.result, "days:1") // paper in December 2027 is after the stated end
+        assert.deepStrictEqual(ranges(first.seen), [YEAR])
+        const far = yield* run(days(), [chosen(), coming, farReply("2028-06-07")])
+        assert.strictEqual(far.result, "days:3")
+        assert.deepStrictEqual(ranges(far.seen), [YEAR, FAR])
+      }))
+  })
 
   it.effect("on 15 December 2027, the coming year's repeats through December 2028 are cut where the far year says", () =>
     Effect.gen(function*() {

@@ -231,3 +231,56 @@ describe("dates", () => {
     assert.strictEqual(Option.getOrNull(Rule.anchorOf("Rest_Testdorp_vanaf_3_MAART_2025")), "2025-03-03")
   })
 })
+
+describe("a dated notice (December 2026: no bags on 25 and 26 December and 1 January)", () => {
+  const NOTICE = "Op 25 en 26 december en 1 januari halen we geen afvalzakken op. "
+  const bags = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+    fraction: "Rest",
+    route: "ZAKKENRT",
+    interval: "1",
+    frequency: "",
+    days: "dinsdag, vrijdag",
+    putOut: "Tussen 06.00 en 07.30 uur",
+    notice: NOTICE,
+    noticeFrom: "2026-12-16T00:00:00",
+    noticeUntil: "2027-01-01T00:00:00",
+    ...fields
+  })
+  const datesIn = (rule: Testing.FakeRule, from: string, to: string) => {
+    const reading = readAs(rule)
+    return Rule.Reading.$is("Dated")(reading) ? Rule.datesOf(reading, { from: d(from), to: d(to) }, KNOWN_2026) : []
+  }
+
+  it("keeps the schedule and skips exactly the days it names, inside its window", () => {
+    assert.strictEqual(tagOf(readAs(bags({}))), "Dated(Weekly)")
+    assert.deepStrictEqual(datesIn(bags({}), "2026-12-20", "2027-01-09"), [
+      d("2026-12-22"),
+      d("2026-12-29"),
+      d("2027-01-05"),
+      d("2027-01-08")
+    ])
+    // Saturday 26 December 2026 is skipped on a Wednesday-Saturday route.
+    assert.deepStrictEqual(datesIn(bags({ days: "woensdag, zaterdag" }), "2026-12-23", "2026-12-31"), [d("2026-12-23"), d("2026-12-30")])
+  })
+
+  it("never skips a named day outside its window (no other year is assumed)", () => {
+    // Saturday 25 December 2027 is collected: the notice's window ends on 1 January 2027.
+    assert.isTrue(datesIn(bags({ days: "woensdag, zaterdag" }), "2027-12-20", "2027-12-31").includes(d("2027-12-25")))
+  })
+
+  it("reads the notice with or without the trailing space, in any case", () => {
+    assert.strictEqual(tagOf(readAs(bags({ notice: NOTICE.trim().toUpperCase() }))), "Dated(Weekly)")
+  })
+
+  it.each([
+    ["a window that leaves out a named day", bags({ noticeUntil: "2026-12-31T00:00:00" })],
+    ["a window in another year", bags({ noticeFrom: "2027-12-16T00:00:00", noticeUntil: "2027-12-31T00:00:00" })],
+    ["a window that ends before it starts", bags({ noticeFrom: "2027-01-01T00:00:00", noticeUntil: "2026-12-16T00:00:00" })],
+    ["a window day written another way", bags({ noticeFrom: "16-12-2026" })],
+    ["half a window", bags({ noticeUntil: "" })],
+    ["another dated notice", bags({ notice: "Op 24 december halen we geen afvalzakken op." })],
+    ["a window without a notice", bags({ notice: "" })]
+  ] as const)("refuses %s", (_, rule) => {
+    assert.strictEqual(tagOf(readAs(rule)), "Unresolved(dated notice)")
+  })
+})
