@@ -46,6 +46,35 @@ const callers = <A, E>(n: number, run: Effect.Effect<A, E>) =>
   })
 
 describe("InFlight", () => {
+  it.effect("a caller arriving mid-load joins it (1 ms and 45 ms into a 50 ms fetch); a caller after it settles fetches anew", () =>
+    Effect.gen(function*() {
+      const shared = yield* InFlight.make<number, CollectorUnavailable>()
+      // A fetch that takes 50 ms of TestClock's time, answering with how many fetches began before it.
+      const starts = yield* Ref.make(0)
+      const load = Effect.flatMap(Ref.getAndUpdate(starts, (n) => n + 1), (n) => Effect.as(Effect.sleep("50 millis"), n))
+      const ask = shared.take("k", load, opts)
+      const [leader] = yield* callers(1, ask)
+      yield* TestClock.adjust("1 millis")
+      const [early] = yield* callers(1, ask)
+      yield* TestClock.adjust("44 millis")
+      const [late] = yield* callers(1, ask)
+      // Both are in while the entry is still held: one fetch so far.
+      assert.strictEqual(yield* shared.size, 1)
+      assert.strictEqual(yield* Ref.get(starts), 1)
+      yield* TestClock.adjust("20 millis")
+      assert.deepStrictEqual(yield* Effect.forEach([leader!, early!, late!], Fiber.join), [
+        { value: 0, shared: false },
+        { value: 0, shared: true },
+        { value: 0, shared: true }
+      ])
+      assert.strictEqual(yield* shared.size, 0)
+      // Settled and released: the next caller is a new leader with a fetch of its own.
+      const [after] = yield* callers(1, ask)
+      yield* TestClock.adjust("50 millis")
+      assert.deepStrictEqual(yield* Fiber.join(after!), { value: 1, shared: false })
+      assert.strictEqual(yield* Ref.get(starts), 2)
+    }))
+
   it.effect("concurrent callers of one key share one load, and nothing is kept after it", () =>
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>()
