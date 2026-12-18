@@ -27,7 +27,17 @@ export interface WeekPattern {
   /** Each ISO week of that year (1 to 52 or 53) and the stream collected in it. */
   readonly weeks: Readonly<Record<number, Stream>>
   /** Weeks with a second collection on the same day, and its stream. */
-  readonly extra: ReadonlyArray<{ readonly weeks: ReadonlyArray<number>; readonly stream: Stream }>
+  readonly extra: ReadonlyArray<{
+    readonly weeks: ReadonlyArray<number>
+    readonly stream: Stream
+    /** The last day it runs, when it ends inside a week. */
+    readonly through?: string
+  }>
+  /**
+   * Homes with no days at all that the owner accepts, answered "unavailable" (never "no pickups"), per live-test
+   * stratum: at most `atMost` in `of` sampled homes, rounded up. Every other stratum accepts none.
+   */
+  readonly emptyAccepted: ReadonlyArray<{ readonly stratum: string; readonly atMost: number; readonly of: number }>
   /** Streams on fixed days for every home, whatever its weekday. */
   readonly fixed: ReadonlyArray<{ readonly days: ReadonlyArray<string>; readonly stream: Stream }>
   /** Holidays with no collection, and the day (a Saturday) the collection moves to. */
@@ -107,11 +117,17 @@ export const NIJKERK_2027: WeekPattern = {
     52: "Inzameling restafval"
   },
   extra: [
-    // The green dot: on every weekday of these weeks, from Monday 31 May to Friday 3 September.
-    { weeks: [22, 23, 25, 26, 28, 29, 31, 32, 34, 35], stream: "Inzameling gft-afval" },
+    // The green dot: on every weekday of these weeks, from Monday 31 May to Friday 3 September. The legend says "Het
+    // gft-afval (groene afvalcontainer) wordt in de maanden juni, juli en augustus elke week opgehaald": the owner's
+    // decision of 18 December 2026 is that the legend wins, so weekly GFT ends on Tuesday 31 August, and Wednesday 1 to
+    // Friday 3 September, dotted in the PDF, are left out.
+    { weeks: [22, 23, 25, 26, 28, 29, 31, 32, 34, 35], stream: "Inzameling gft-afval", through: "2027-08-31" },
     // The hatching: week 2, Monday 11 to Friday 15 January.
     { weeks: [2], stream: "Ophaaldag kerstbomen" }
   ],
+  // Units with an addition with no days at all: the owner's acceptance of 18 December 2026 (VERIFICATION.md, "Gemeente
+  // Nijkerk"), at the share the admission run of 17 December saw, 3 of 10.
+  emptyAccepted: [{ stratum: "units with an addition", atMost: 3, of: 10 }],
   fixed: [
     // The orange edge: six Mondays.
     { days: ["2027-01-18", "2027-03-15", "2027-05-10", "2027-07-19", "2027-09-20", "2027-11-15"], stream: "Standplaatsen klein chemisch afval" }
@@ -134,6 +150,12 @@ export const NIJKERK_2027: WeekPattern = {
     "Ophaaldag kerstbomen": "TREE",
     "Standplaatsen klein chemisch afval": "MOBILE_DROP_OFF"
   }
+}
+
+/** How many of `tried` homes in a stratum may have no days at all: the accepted share, rounded up; none elsewhere. */
+export const emptyAllowed = (pattern: WeekPattern | undefined, stratum: string, tried: number): number => {
+  const accepted = pattern?.emptyAccepted.find((e) => e.stratum === stratum)
+  return accepted === undefined ? 0 : Math.ceil((tried * accepted.atMost) / accepted.of)
 }
 
 /**
@@ -173,7 +195,9 @@ export const dayOf = (year: number, week: number, day: number): string =>
 export const expectedDays = (pattern: WeekPattern, day: number): ReadonlyArray<string> => {
   const moved = (date: string) => pattern.holidays.find((h) => h.holiday === date)?.replacement ?? date
   const regular = Arr.map(Object.entries(pattern.weeks), ([week, stream]) => ({ week: Number(week), stream }))
-  const extra = Arr.flatMap(pattern.extra, (e) => Arr.map(e.weeks, (week) => ({ week, stream: e.stream })))
+  const extra = Arr.flatMap(pattern.extra, (e) =>
+    Arr.flatMap(e.weeks, (week) =>
+      e.through !== undefined && dayOf(pattern.year, week, day) > e.through ? [] : [{ week, stream: e.stream }]))
   const inYear = Arr.map([...regular, ...extra], ({ week, stream }) => `${moved(dayOf(pattern.year, week, day))}|${pattern.labels[stream]}`)
   const fixed = Arr.flatMap(pattern.fixed, (f) => Arr.map(f.days, (d) => `${d}|${pattern.labels[f.stream]}`))
   // A holiday in the previous year's last week: its replacement day, with the previous year's stream.

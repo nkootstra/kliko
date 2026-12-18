@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import { dayOf, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
+import { dayOf, emptyAllowed, endedPattern, expectedDays, isoWeek, judge, NIJKERK_2027, weekday } from "./weekPattern.ts"
 
 const tuesday = expectedDays(NIJKERK_2027, 2)
 const monday = expectedDays(NIJKERK_2027, 1)
@@ -36,7 +36,8 @@ describe("week pattern", () => {
 
   it("a Tuesday home: 52 weeks, 10 summer GFT weeks, the trees in week 2, six chemical-waste days; 27 April moves to the 24th", () => {
     assert.strictEqual(tuesday.length, 52 + 10 + 1 + 6)
-    assert.strictEqual(friday.length, 52 + 10 + 1 + 6 + 1)
+    // A Friday home: week 35's summer GFT would be 3 September, after the legend's August.
+    assert.strictEqual(friday.length, 52 + 9 + 1 + 6 + 1)
     assert.include(tuesday, "2027-04-24|PACKAGES")
     assert.notInclude(tuesday, "2027-04-27|PACKAGES")
     assert.include(tuesday, "2027-01-12|TREE")
@@ -113,5 +114,25 @@ describe("week pattern", () => {
       judge(NIJKERK_2027, ["2028-01-04|GREY"], { from: "2028-01-01", to: "2029-02-04" }),
       "the printed calendar for 2027 has ended: transcribe the next one"
     )
+  })
+
+  it("ends weekly summer GFT on 31 August, as the legend says (the owner's decision, 18 December 2026), not on the dotted 1 to 3 September", () => {
+    const wednesday = expectedDays(NIJKERK_2027, 3)
+    assert.notInclude(wednesday, "2027-09-01|GREEN")
+    assert.include(wednesday, "2027-09-01|PACKAGES")
+    assert.include(tuesday, "2027-08-31|GREEN")
+    assert.include(monday, "2027-08-30|GREEN")
+    assert.include(monday, "2027-05-31|GREEN")
+    // A Wednesday home with only week 35's PMD there is the same; with GFT too, the GFT is extra.
+    assert.strictEqual(judge(NIJKERK_2027, wednesday, ALL), "same")
+    assert.strictEqual(judge(NIJKERK_2027, [...wednesday, "2027-09-01|GREEN"], ALL), "differs:0 missing, 1 extra (extra GREEN wk35; )")
+  })
+
+  it("accepts homes with no days only among units with an addition, at the owner's share rounded up, and nowhere else", () => {
+    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with an addition", 10), 3)
+    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with an addition", 2), 1)
+    assert.strictEqual(emptyAllowed(NIJKERK_2027, "random homes", 30), 0)
+    assert.strictEqual(emptyAllowed(NIJKERK_2027, "units with a letter and an addition", 10), 0)
+    assert.strictEqual(emptyAllowed(undefined, "units with an addition", 10), 0)
   })
 })
