@@ -13,15 +13,15 @@ describe("live test neighbours", () => {
   it("a neighbour's address passes when not found or placed in a municipality not served, and fails otherwise", () => {
     assert.strictEqual(neighbourVerdict(new AddressNotFound({ postCode: "0000ZZ", houseNumber: "1" })), "refused")
     assert.strictEqual(
-      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: false, detail: `address: ${NOT_SERVED}` })),
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: false, reason: "outOfArea", detail: `address: ${NOT_SERVED}` })),
       "refused"
     )
     assert.strictEqual(
-      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, detail: "address: HTTP 503" })),
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, reason: "upstreamError", detail: "address: HTTP 503" })),
       "CollectorUnavailable (address: HTTP 503)"
     )
     assert.strictEqual(
-      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, detail: "address: timeout" })),
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, reason: "timeout", detail: "address: timeout" })),
       "CollectorUnavailable (address: timeout)"
     )
     assert.strictEqual(neighbourVerdict("boom"), "error")

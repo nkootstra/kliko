@@ -474,9 +474,9 @@ export const HandlersLive = KlikoTools.toLayer(
     const toFailure = (error: ResolveError) =>
       Match.valueTags(error, {
         CollectorUnavailable: (e) =>
-          Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, detail: e.detail }),
+          Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, reason: e.reason, detail: e.detail }),
         LocatorUnavailable: (e) =>
-          Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, detail: e.detail }),
+          Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, reason: e.reason, detail: e.detail }),
         AddressNotFound: () => Effect.void,
         NotListed: () => Effect.void,
         AmbiguousAddress: () => Effect.void,

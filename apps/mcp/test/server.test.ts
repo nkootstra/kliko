@@ -22,7 +22,7 @@ const ISSUES = "https://github.com/nkootstra/kliko/issues"
 const lastingDown = (collector: Testing.FakeCollector) => ({
   ...collector,
   schedules: () =>
-    Effect.fail(new CollectorUnavailable({ collector: collector.name, transient: false, detail: "calendar: no days are listed for this address" }))
+    Effect.fail(new CollectorUnavailable({ collector: collector.name, transient: false, reason: "noDays", detail: "calendar: no days are listed for this address" }))
 })
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
@@ -205,6 +205,7 @@ describe("MCP server", () => {
       const warning = logs.find((line) => line.includes("collector unavailable"))
       assert.isDefined(warning)
       assert.include(warning ?? "", "switched off by the test")
+      assert.include(warning ?? "", `"reason":"network"`, "the kind of failure is a field of its own, for queries")
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
 
@@ -264,7 +265,9 @@ describe("MCP server", () => {
       }).pipe(Effect.provide(Logger.layer([capture])))
       assert.include(text(result), "address register (PDOK) is not answering")
       assert.notInclude(text(result), ISSUES)
-      assert.isDefined(logs.find((line) => line.includes("locator unavailable")))
+      const warning = logs.find((line) => line.includes("locator unavailable"))
+      assert.isDefined(warning)
+      assert.include(warning ?? "", `"reason":"network"`, "the kind of failure is a field of its own, for queries")
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
 
@@ -1174,7 +1177,7 @@ describe("MCP server", () => {
         })
         const calendar = over({
           ...fake,
-          findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "unreadable" }))
+          findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, reason: "unreadable", detail: "unreadable" }))
         })
         yield* at("2026-12-30T10:00:00Z")
         const client = yield* connect(yield* serve({ calendar }))
