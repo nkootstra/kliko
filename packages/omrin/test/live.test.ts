@@ -413,6 +413,18 @@ interface Tallies {
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   readonly noScheduleWhy: Array<NoScheduleWhy>
   readonly unitPdf: Array<string>
+  readonly diffKeys: Array<string>
+}
+
+/**
+ * How a home's days differ from the PDF's, by stream key only: for each day
+ * in one and not the other, the PDF's keys that day against Kliko's.
+ */
+export const diffKeys = (published: ReadonlyArray<string>, shown: ReadonlyArray<string>): string => {
+  const keysOn = (days: ReadonlyArray<string>, date: string) =>
+    Arr.dedupe(Arr.map(Arr.filter(days, (d) => d.slice(0, 10) === date), (d) => d.slice(11))).join("+")
+  const dates = Arr.dedupe(Arr.map([...Arr.difference(published, shown), ...Arr.difference(shown, published)], (d) => d.slice(0, 10)))
+  return Arr.dedupe(Arr.map(dates, (date) => `${keysOn(published, date) || "none"} -> ${keysOn(shown, date) || "none"}`)).join("; ")
 }
 
 /**
@@ -480,7 +492,11 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       ? Option.none<NoScheduleWhy>()
       : Option.some(noScheduleWhy(Option.isSome(pdf.notes) ? pdf.notes.value : oracleNotesOf(yield* oraclePage(sampled.input))))
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
-    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
+    const published = Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to)
+    const fidelity = CoreTesting.compareDays(published, shown)
+    tallies.fidelity.push(fidelity)
+    // Which streams differ, by key only (no date, nothing of the address): "PDF key -> Kliko key" for the same day.
+    if (fidelity !== "same") tallies.diffKeys.push(diffKeys(published, shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     if (Option.isSome(why)) {
       tallies.noScheduleWhy.push(why.value)
@@ -520,7 +536,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [], unitPdf: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [], unitPdf: [], diffKeys: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -553,6 +569,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       pdfRefusesFound: count(outcomes, "pdfRefusesFound"),
       oracleUnavailable: count(outcomes, "oracleUnavailable"),
       unitPdf: tallies.unitPdf,
+      diffKeys: tallies.diffKeys,
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
@@ -646,6 +663,11 @@ describe("the oracle's own reading of streams (offline)", () => {
   const truck = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
   const booked = "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
   const shared = "Restafval kan in de dichtstbijzijnde verzamelvoorziening."
+
+  it("says how a home's days differ by stream key alone", () => {
+    assert.strictEqual(diffKeys(["2027-01-05|GREEN", "2027-01-06|PAPER"], ["2027-01-05|Biobak", "2027-01-06|PAPER"]), "GREEN -> Biobak")
+    assert.strictEqual(diffKeys(["2027-01-05|GREEN"], []), "GREEN -> none")
+  })
 
   it("says why a home has no bin at the door, from its page's streams", () => {
     const putOut = "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
