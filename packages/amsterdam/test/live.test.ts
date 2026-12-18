@@ -156,6 +156,9 @@ const RawRow = Schema.Struct({
   afvalwijzerOphaaldagen2: Schema.NullOr(Schema.String),
   afvalwijzerBuitenzettenVanafTot: Schema.NullOr(Schema.String),
   afvalwijzerAfvalkalenderMelding: Schema.NullOr(Schema.String),
+  /** A dated notice's window, `2026-12-16T00:00:00`. */
+  afvalwijzerAfvalkalenderVan: Schema.NullOr(Schema.String),
+  afvalwijzerAfvalkalenderTot: Schema.NullOr(Schema.String),
   /** Amsterdam's own app takes the four-weekly dates from here ("Vrijdag, 23-1 / 20-2 / …"). */
   afvalwijzerAfvalkalenderOpmerking: Schema.NullOr(Schema.String)
 })
@@ -237,7 +240,31 @@ const oracle = (row: RawRow, today: string): Oracle => {
     : null
   if (type === null) return { kind: "undatable" }
   const notice = text(row.afvalwijzerAfvalkalenderMelding)
-  if (notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
+  const windowFrom = text(row.afvalwijzerAfvalkalenderVan)
+  const windowTo = text(row.afvalwijzerAfvalkalenderTot)
+  // A dated notice: read only "Op <days> halen we geen afvalzakken op.", its days named in Dutch
+  // ("25 en 26 december en 1 januari"), each skipped where it falls in the row's own window.
+  const noBags = notice.match(/^Op (.+) halen we geen afvalzakken op\.$/)
+  const named = (noBags?.[1] ?? "").split(/ en | |, /).reduce<{ days: Array<string>; pending: Array<number> } | null>(
+    (acc, word) => {
+      if (acc === null) return null
+      if (/^\d{1,2}$/.test(word)) return { days: acc.days, pending: [...acc.pending, Number(word)] }
+      const month = MONTHS[word.toLowerCase()]
+      if (month === undefined || acc.pending.length === 0) return null
+      return { days: [...acc.days, ...acc.pending.map((day) => `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`)], pending: [] }
+    },
+    { days: [], pending: [] }
+  )
+  const windowDay = (value: string) => value.match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
+  const [skipFrom, skipTo] = [windowDay(windowFrom), windowDay(windowTo)]
+  const skipDays = windowFrom === "" && windowTo === "" ? [] : noBags !== null && named !== null && named.pending.length === 0 &&
+      skipFrom !== undefined && skipTo !== undefined
+    ? named.days.flatMap((monthDay) =>
+      [Number(skipFrom.slice(0, 4)), Number(skipTo.slice(0, 4))].filter((y, i, all) => all.indexOf(y) === i)
+        .map((y) => `${y}-${monthDay}`).filter((date) => date >= skipFrom && date <= skipTo))
+    : null
+  if (skipDays === null || (skipDays.length > 0 && skipDays.length !== (named?.days.length ?? -1))) return { kind: "undatable" }
+  if (skipDays.length === 0 && notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
   const putOut = text(row.afvalwijzerBuitenzettenVanafTot).toLowerCase()
   const days = text(row.afvalwijzerOphaaldagen2).toLowerCase().split(/[\s,]+/).filter((d) => d !== "").map((d) => DAYS[d])
   if (days.length === 0 || days.some((d) => d === undefined)) return { kind: "undatable" }
@@ -246,7 +273,8 @@ const oracle = (row: RawRow, today: string): Oracle => {
   const from = /^tussen/.test(putOut) ? "SameDay" as const : DAYS[firstWord] !== undefined && days.some((d) => ((d ?? 0) + 5) % 7 + 1 === DAYS[firstWord]) ? "EveningBefore" as const : null
   if (from === null) return { kind: "undatable" }
   const onDay = (ms: number) => days.includes(isoWeekday(ms))
-  const holiday = (ms: number) => type === "grof afval" && ["12-25", "12-26", "01-01"].includes(fromMs(ms).slice(5))
+  const holiday = (ms: number) =>
+    (type === "grof afval" && ["12-25", "12-26", "01-01"].includes(fromMs(ms).slice(5))) || skipDays.includes(fromMs(ms))
   const year = Number(today.slice(0, 4))
   const interval = text(row.afvalwijzerPerXWeken)
   const frequency = text(row.afvalwijzerAfvalkalenderFrequentie).toLowerCase().replace(/\.$/, "")

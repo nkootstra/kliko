@@ -150,6 +150,9 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("peelenmaas", "gpem-ijzer", "Oud ijzer"), "Oud ijzer")
       assert.strictEqual(key("spaarnelanden", "duocontainer-line", "Plastic, blik, drinkpakken & papier (duobak)"), "out:Plastic, blik, drinkpakken & papier (duobak)")
       assert.strictEqual(key("zrd", "kliko gft rest", "Buitengebied Rest en GFT+E"), "out:Buitengebied Rest en GFT+E")
+      // ZRD's residual bin since 18 December 2026; the drop-off icon one word shorter stays the collector's own.
+      assert.strictEqual(key("zrd", "zak rest rest", "Restafval"), "out:GREY")
+      assert.strictEqual(key("zrd", "zak rest", "Brandbaar afval (milieustraat)"), "Brandbaar afval (milieustraat)")
       assert.strictEqual(key("geertruidenberg", "geertruidenberg-repairshop", "Repair Café"), "SKIP")
       assert.strictEqual(key("geertruidenberg", "Geertruidenberg-Rest", "Restafval"), "out:GREY")
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_x", "Oud papier huis aan huis inzameling X"), "out:PAPER")
