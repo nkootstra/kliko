@@ -138,6 +138,10 @@ export const unitInterval = (seed: number, key: string, index: number): number =
 export interface Draws {
   /** An integer in [min, max): the key's next draw. */
   readonly nextInt: (key: string, min: number, max: number) => Effect.Effect<number>
+  /** How many draws the key has taken so far: its next index. */
+  readonly drawn: (key: string) => Effect.Effect<number>
+  /** The prefix every key gets, when the draws are namespaced (`namespaced`). */
+  readonly namespace?: string
 }
 
 /** A fresh set of sequences under `seed`, all at index 0. */
@@ -147,8 +151,21 @@ export const makeDraws = (seed: number): Effect.Effect<Draws> =>
       Ref.modify(indexes, (all) => {
         const index = all[key] ?? 0
         return [min + Math.floor(unitInterval(seed, key, index) * Math.max(0, max - min)), { ...all, [key]: index + 1 }]
-      })
+      }),
+    drawn: (key) => Effect.map(Ref.get(indexes), (all) => all[key] ?? 0)
   }))
+
+/**
+ * The same draws under their own keys: each key gets `namespace` in front. For two tests in one file that sample the
+ * same area and may run at the same time (Opzet's Middelburg, served by two deployments on two hosts whose blocks run
+ * side by side): on one key, which test takes which index would depend on timing; namespaced, each has its own
+ * sequence. Every other test keeps its plain key, so the homes of earlier runs are drawn again from their seeds.
+ */
+export const namespaced = (source: Draws, namespace: string): Draws => ({
+  nextInt: (key, min, max) => source.nextInt(`${namespace}|${key}`, min, max),
+  drawn: (key) => source.drawn(`${namespace}|${key}`),
+  namespace: source.namespace === undefined ? namespace : `${source.namespace}|${namespace}`
+})
 
 /** The process's draws, under `runSeed`: made at first use, so a bad seed fails the first draw, clearly. */
 const shared: Effect.Effect<Draws, BadSeed> = Effect.runSync(
@@ -169,7 +186,8 @@ const shared: Effect.Effect<Draws, BadSeed> = Effect.runSync(
 
 /** The draws every live test uses unless a test passes its own. */
 export const draws: Draws = {
-  nextInt: (key, min, max) => Effect.flatMap(shared, (d) => d.nextInt(key, min, max)).pipe(Effect.orDie)
+  nextInt: (key, min, max) => Effect.flatMap(shared, (d) => d.nextInt(key, min, max)).pipe(Effect.orDie),
+  drawn: (key) => Effect.flatMap(shared, (d) => d.drawn(key)).pipe(Effect.orDie)
 }
 
 /** An area's key in the draws: its municipality and filter, so another area never moves it. */
@@ -199,18 +217,14 @@ export const available = Effect.fn("LiveSample.available")(function*(area: Area)
 /** Whether an area holding `holds` addresses is too small for `samples`: a test skips it, with the count, rather than repeat draws. */
 export const tooFew = (holds: number, samples: number): boolean => holds < samples
 
-/**
- * One random address in the area, from PDOK: two requests, the count and then
- * one row at a seeded offset (the area's next draw, see `Draws`). None when the area has no addresses (one request)
- * or the row lacks a postcode or number.
- */
-export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(area: Area, source: Draws = draws) {
+/** One draw: the area's count (PDOK's `numFound`) and the address at the draw's offset, if any. */
+const drawOne = Effect.fn("LiveSample.drawOne")(function*(area: Area, source: Draws) {
   const total = yield* available(area)
-  if (total === 0) return Option.none<Sampled>()
+  if (total === 0) return { total, sampled: Option.none<Sampled>() }
   const start = yield* source.nextInt(areaKey(area), 0, Math.min(total, MAX_START))
   const [doc] = (yield* readDocs(addressSearch(area, 1, start))).response.docs
-  if (doc?.postcode === undefined || doc.huisnummer === undefined) return Option.none<Sampled>()
-  return Option.some<Sampled>({
+  if (doc?.postcode === undefined || doc.huisnummer === undefined) return { total, sampled: Option.none<Sampled>() }
+  return { total, sampled: Option.some<Sampled>({
     input: {
       postCode: doc.postcode,
       houseNumber: doc.huisnummer,
@@ -218,8 +232,16 @@ export const randomAddress = Effect.fn("LiveSample.randomAddress")(function*(are
       addition: doc.huisnummertoevoeging ?? ""
     },
     hasSuffix: (doc.huisletter ?? "") !== "" || (doc.huisnummertoevoeging ?? "") !== ""
-  })
+  }) }
 })
+
+/**
+ * One random address in the area, from PDOK: two requests, the count and then
+ * one row at a seeded offset (the area's next draw, see `Draws`). None when the area has no addresses (one request)
+ * or the row lacks a postcode or number.
+ */
+export const randomAddress = (area: Area, source: Draws = draws): Effect.Effect<Option.Option<Sampled>, SampleFailed, HttpClient.HttpClient> =>
+  Effect.map(drawOne(area, source), (one) => one.sampled)
 
 /** A sample came up short: counts alone, never an address. */
 export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort", {
@@ -255,6 +277,8 @@ interface Drawing {
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
+  // PDOK's count at the last draw that got one, for the draws line (`reportDraws`); -1 when none did.
+  const holds = yield* Ref.make(-1)
   const draw = (so: Drawing): Effect.Effect<ReadonlyArray<Sampled>, SampleShort, HttpClient.HttpClient> =>
     so.got.length >= samples
       ? Effect.succeed(so.got)
@@ -262,16 +286,39 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
       // After a failed draw (a PDOK blip, a 429) the next one waits, so failures cannot spend the budget at once;
       // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
-      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, randomAddress(area, source)).pipe(
-        Effect.map(Option.match({
-          onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
-          onSome: (sampled): Drawing => ({ ...so, got: [...so.got, sampled], lastFailed: false })
-        })),
+      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source)).pipe(
+        Effect.tap(({ total }) => Ref.set(holds, total)),
+        Effect.map(({ sampled }) =>
+          Option.match(sampled, {
+            onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
+            onSome: (one): Drawing => ({ ...so, got: [...so.got, one], lastFailed: false })
+          })),
         Effect.orElseSucceed((): Drawing => ({ ...so, failed: so.failed + 1, lastFailed: true })),
         Effect.flatMap(draw)
       )
-  return yield* draw({ got: [], failed: 0, empty: 0, lastFailed: false })
+  const exit = yield* Effect.exit(draw({ got: [], failed: 0, empty: 0, lastFailed: false }))
+  yield* reportDraws(area, source, yield* Ref.get(holds))
+  return yield* exit
 })
+
+/**
+ * Counts only: one line per area sampled (`randomAddresses`), for a rerun at the run's seed to check it met the same
+ * draws. `drawn` is how many draws the area's key has taken in this test file so far (failed and empty ones included),
+ * `holds` PDOK's count of addresses there at the last draw. The offsets are a function of the seed, the key, the index
+ * and that count alone, so a rerun whose lines show the same `holds` and `drawn` asked PDOK for the same offsets (the
+ * same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
+ */
+export const reportDraws = (area: Area, source: Draws, holds: number): Effect.Effect<void> =>
+  Effect.flatMap(source.drawn(areaKey(area)), (drawn) =>
+    Effect.sync(() =>
+      report({
+        draws: area.code,
+        ...(area.filter === undefined ? {} : { filter: area.filter }),
+        ...(source.namespace === undefined ? {} : { namespace: source.namespace }),
+        holds,
+        drawn
+      })
+    ))
 
 /** One address in the area, drawn again up to three times when a draw fails or comes back empty. */
 export const someAddress = (area: Area, source: Draws = draws): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>

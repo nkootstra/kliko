@@ -35,6 +35,7 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
@@ -592,17 +593,30 @@ describe.runIf(LIVE)("live", () => {
         const entry = Registry.entries.find((e) => e.id === id)
         if (entry === undefined) return assert.fail("no such entry")
         const collector = toCollector(entry, yield* Burgerportaal)
-        const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
+        const timed = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
           LiveSample.someAddress({ code: c }).pipe(
             Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-            Effect.flatMap(collector.findAddresses),
-            // Reduced to a tag first: a surprise success would otherwise print the address.
-            Effect.map(() => "found"),
-            // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
-            Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
+            Effect.flatMap((query) =>
+              collector.findAddresses(query).pipe(
+                // Reduced to a tag first: a surprise success would otherwise print the address.
+                Effect.map(() => "found"),
+                // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
+                Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
+                Effect.timed
+              )),
             Effect.tap(() => Effect.sleep(PACE))
           ))
-        report({ code, stratum: "neighbour", refused: Arr.filter(outcomes, (o) => o === "refused").length, tried: outcomes.length })
+        const outcomes = Arr.map(timed, ([, verdict]) => verdict)
+        report({
+          code,
+          stratum: "neighbour",
+          collector: id,
+          refused: Arr.filter(outcomes, (o) => o === "refused").length,
+          tried: outcomes.length,
+          // Counts and fixed words only: each lookup's verdict other than "refused", and how long each lookup took.
+          verdicts: Arr.filter(outcomes, (o) => o !== "refused"),
+          ms: Arr.map(timed, ([took]) => Math.round(Duration.toMillis(took)))
+        })
         assert.deepStrictEqual(outcomes, ["refused", "refused", "refused", "refused"])
       }), 90_000)
 
