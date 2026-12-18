@@ -145,6 +145,29 @@ Run 7 (30 asked per suite, the main suite, the units suite and Afvalhulp's own a
 
 `drawsMissed` empty:5 (main) and empty:11 (units); `thisYearOnly` 0, `shownAhead` 0, `differentDays` none, no unmapped product; `fileDaysAhead` 167 (main) and 0 (units). The outage alarm held: 0 of 24 plain addresses refused. Afvalhulp's own answers passed (`0000ZZ` not found; a real number with `ZZ9` not found, not "not listed").
 
+### 18 December 2026
+
+The nightly run at seed 926732292 (6 asked per suite) failed the units suite on "Kliko shows exactly the days, under the names, of Afvalhulp's calendar file": 6 units tried, 2 with next year, 1 with no schedule, and one home whose days differed from its calendar file (the public log masks the counts). The plain suite passed. The scheduled run the same day (another seed) passed both suites.
+
+**Code review: no way for another unit's days to reach a unit.** Every lookup and every calendar read opens its own session with its own cookie jar. The form's redirect is only compared, never followed. Days are read only from a page whose heading names exactly the unit asked for; any other unit, or the bare number, is "not found" or unreadable.
+
+**The oracle did not check its own page's unit.** It took the calendar-file link from its session's page without checking that the page named the unit it asked for. It now asserts that the heading names exactly that unit (`headingUnit`, `test/oracle.ts`). A home whose days differ now records, as classes and counts only:
+
+- whether that session's page and its calendar file agree;
+- whether Kliko and the page agree;
+- how many missing days are one day off.
+
+The page is read by the oracle's own snapshot reader, which shares nothing with the SDK. The offline test failed when the suffix check was broken.
+
+**The one seeded repro did not reproduce it.** It used the same seed and 6 asked per suite, on the code above, at 11:47 the same day. All 4 tests passed:
+
+| Area | Tried | Next year | No schedule | Not listed (plain / suffix) | Failed | Same days as the file |
+| --- | --- | --- | --- | --- | --- | --- |
+| Terneuzen | 6 | 4 | 0 | 1 / 1 | 0 | 4 of 4 |
+| Terneuzen, units only | 6 | 3 | 0 | 0 / 3 | 0 | 3 of 3 |
+
+The units counts moved from 2 next year and 1 without a schedule to 3 next year and none without a schedule. So, at the same seed, one sampled unit answered differently eight hours later. `fileDaysAhead` was 0 in both suites; in run 7 on 16 December it was 167. The calendar files no longer run into the year after the last one the page shows, so Afvalhulp changed its calendar files between 16 and 18 December. Classification: **insufficient evidence**. What fits best is Afvalhulp republishing its calendars while the nightly ran, which would leave a unit's page and its file disagreeing for a while, but it is not established. The next nightly difference will say whether page and file disagreed within one session.
+
 ## Result
 
 | Code | Municipality | Collector | Status |

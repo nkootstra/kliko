@@ -38,6 +38,7 @@ import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import { MijnAfvalhulp, Registry, toCollector } from "../src/index.ts"
 import { allowanceVerdict, diagnosable, isNoCalendar } from "./allowance.ts"
+import { headingUnit, pageDays, whereItDiffers } from "./oracle.ts"
 import { outage } from "./outage.ts"
 
 /** Every request waits a second first. */
@@ -100,6 +101,8 @@ const fileDays = (id: string, from: string, to: string) =>
     assert.strictEqual(answer.status, 302, "the form answers with a redirect")
     assert.match(answer.headers["location"] ?? "", /^https:\/\/mijn\.afvalhulp\.nl\/?$/, "the form accepts the address")
     const page = yield* Effect.flatMap(client.get(`${HOST}/pickup-schedule`), (r) => r.text)
+    // The oracle compares the unit it asked for, or nothing: a class only, never the heading.
+    assert.strictEqual(headingUnit(page, { postCode, houseNumber, suffix }), "same", "the oracle's page names the unit asked for")
     // Held in memory for this comparison only: it opens the file without a session.
     const links = Arr.dedupe(Arr.map(Arr.fromIterable(page.matchAll(/https:\/\/mijn\.afvalhulp\.nl\/api\/v1\/ical\/[0-9a-f-]{36}\/calendar\.ics/g)), (m) => m[0]))
     assert.strictEqual(links.length, 1, "the page links one calendar file")
@@ -137,6 +140,8 @@ const fileDays = (id: string, from: string, to: string) =>
     const inRange = (e: string) => (e.split("|")[1] ?? "") >= from && (e.split("|")[1] ?? "") <= through
     return {
       days: Arr.dedupe(Arr.sort(Arr.filter(events, inRange), Order.String)),
+      // The same session's page, read without the SDK, over the same days: to tell where a difference is.
+      paged: Option.map(Option.fromNullishOr(pageDays(page)), Arr.filter(inRange)),
       through,
       ahead: Arr.filter(events, (e) => (e.split("|")[1] ?? "") > through && (e.split("|")[1] ?? "") <= to).length
     }
@@ -245,7 +250,11 @@ const classify = (
     ))
     // Kliko never shows a day past the last year the file holds to December.
     extraAhead.push(Arr.filter(pickups, (p) => p.date > file.through).length)
-    fidelity.push(CoreTesting.compareDays(filed, shown))
+    const compared = CoreTesting.compareDays(filed, shown)
+    // A difference says where it is (classes and counts only): page against file, Kliko against page.
+    fidelity.push(
+      compared === "same" ? compared : `${compared} [${whereItDiffers({ shown, filed, paged: Option.getOrUndefined(file.paged) })}]`
+    )
     // Names only, never days: which file names Kliko showed under another name, and which it invented.
     const names = (pairs: ReadonlyArray<string>) => Arr.dedupe(Arr.map(pairs, (p) => p.split("|")[0] ?? ""))
     unmatched.push(
