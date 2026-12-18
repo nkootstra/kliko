@@ -310,7 +310,7 @@ const FORM = "/zelf-regelen/afvalkalender"
  * token reading and its own form fields, sharing no code with the SDK. The
  * page must name the address sent in its download links.
  */
-const oraclePage = (input: LiveSample.Sampled["input"]) =>
+const oracleSession = (input: LiveSample.Sampled["input"]) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(
       HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
@@ -342,8 +342,41 @@ const oraclePage = (input: LiveSample.Sampled["input"]) =>
     const rest = `&amp;houseNumber=${input.houseNumber}${addition === "" ? "" : `&amp;addition=${encodeURIComponent(addition)}`}&amp;year=`
     const named = [" ", "%20", "+"].some((space) => html.includes(`zipCode=${postCode.slice(0, 4)}${space}${postCode.slice(4)}${rest}`))
     if (result.status !== 200 || !named) return yield* new OracleError({ what: "page for another address" })
-    return html
+    return { html, cookie: Cookies.toCookieHeader(Cookies.merge(form.cookies, sent.cookies)) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `page ${e.reason._tag}` })) }))
+
+const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
+
+/** A unit's shape, by what PDOK gives it: a letter, an addition, or both. Counts only. */
+const unitShape = (input: LiveSample.Sampled["input"]) =>
+  input.houseLetter !== "" && input.addition !== "" ? "letterAndAddition" : input.houseLetter !== "" ? "letter" : "addition"
+
+/**
+ * Why Omrin refuses a unit's PDF (`oracleUnavailable`), as counts only: the
+ * unit's shape, and the status of the page's own "Afvalkalender" link for
+ * this year (its href exactly, entities decoded) asked inside the page's
+ * session and without it. Diagnostic only: it decides nothing.
+ */
+const unitPdfDiagnosis = (input: LiveSample.Sampled["input"], year: number) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const session = yield* oracleSession(input)
+    const hrefs = Arr.map(Array.from(session.html.matchAll(/href="(\/api\/CalendarPdf\?[^"]*)"/g)), (m) => (m[1] ?? "").replace(/&amp;/g, "&"))
+    const link = Arr.findFirst(hrefs, (href) => href.endsWith(`year=${year}`))
+    if (Option.isNone(link)) return `${unitShape(input)}: page has no ${year} link`
+    const status = (headers: Record<string, string>) =>
+      client.get(`${SITE}${link.value}`, { headers }).pipe(
+        Effect.map((response) => String(response.status)),
+        Effect.catchTags({ HttpClientError: (e) => Effect.succeed(e.reason._tag) }),
+        Effect.tap(() => Effect.sleep("1 second"))
+      )
+    const inSession = yield* status({ Cookie: session.cookie })
+    const without = yield* status({})
+    return `${unitShape(input)}: page link ${inSession} in its session, ${without} without`
+  })
 
 /**
  * The oracle: every day Omrin's PDFs list for the address from today, for this
@@ -379,6 +412,7 @@ interface Tallies {
   readonly fidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   readonly noScheduleWhy: Array<NoScheduleWhy>
+  readonly unitPdf: Array<string>
 }
 
 /**
@@ -435,7 +469,11 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
     // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
-    if (!pdf.known) return (sampled.hasSuffix ? "oracleUnavailable" : "pdfRefusesFound") satisfies Outcome
+    if (!pdf.known && sampled.hasSuffix) {
+      tallies.unitPdf.push(yield* unitPdfDiagnosis(sampled.input, Number(today.slice(0, 4))))
+      return "oracleUnavailable" satisfies Outcome
+    }
+    if (!pdf.known) return "pdfRefusesFound" satisfies Outcome
     const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
     // Read before any tally, so a failed page read retried leaves no count behind.
     const why = regular.length > 0
@@ -482,7 +520,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [], unitPdf: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -514,6 +552,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       pdfFindsKlikoMisses: count(outcomes, "pdfFindsKlikoMisses"),
       pdfRefusesFound: count(outcomes, "pdfRefusesFound"),
       oracleUnavailable: count(outcomes, "oracleUnavailable"),
+      unitPdf: tallies.unitPdf,
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
