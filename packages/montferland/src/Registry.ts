@@ -6,7 +6,8 @@
  * Zevenaar shares the collector (Reinigingsdienst De Liemers) but not the
  * calendar: the site knows Zevenaar's addresses and lists no day for them
  * (17 December 2026). It is not listed here, where its residents would be
- * told the Gemeente Montferland collects there.
+ * told the Gemeente Montferland collects there; Kliko serves it through
+ * MijnAfvalwijzer, where its calendar is (18 December 2026).
  *
  * One entry, one host (`Config.HOST`). The site takes a postcode, number and
  * suffix and names no municipality, so routing is PDOK's. The entry has its

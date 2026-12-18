@@ -157,6 +157,29 @@ What the 7 pages without a calendar show:
 
 **A possible consistency check, not adopted:** fail the page when it has no year sections but does have the calendar scaffolding (`id="month-sections"` or `id="jaaroverzicht"`). In this sample those markers were present on 20 of 20 calendar pages checked, absent from 4 of 4 empty pages checked and from the `/error` page, and always within the cap. It would catch a renamed year-section anchor, not a removed calendar block. It needs empty pages from collectors other than Cure before it is relied on.
 
+## Admitted 18 December 2026: Zevenaar (0299)
+
+Zevenaar was thought to have no readable calendar: Montferland's afvalwijzer (`montferland.afvalwijzer.net`, the same collector's other calendar) knows its addresses but lists no day (`packages/montferland/VERIFICATION.md`), and zevenaar.nl answered 403 (left unread). The site was never surveyed for 0299 until a public waste-data record (https://bri-tool.herokuapp.com/waste_collection/collections/3735) named mijnafvalwijzer.nl as Zevenaar's source. A 4-home candidate survey on 18 December found 4 of 4 homes with 2027.
+
+Who collects: the Uitvoeringsbesluit 2021 behorende bij Afvalstoffenverordening gemeente Zevenaar 2019 (https://lokaleregelgeving.overheid.nl/CVDR661814, in force from 9 September 2021, read 18 December 2026), article 2, names Reinigingsdienst De Liemers for residual waste, GFT, PMD and paper in both of Zevenaar's areas (glass: Suez, in containers; KCA in Gelders Eiland: Renewi, on request). So the entry is "Reinigingsdienst De Liemers". The AfvalWijzer app listing does not name Zevenaar, so the entry's sources are the site, which answers Zevenaar's addresses itself, and the Uitvoeringsbesluit.
+
+Two fresh runs of 30 addresses, each judged alone: the candidate survey (`KLIKO_LIVE_CODES=0299`), then the served live test with the entry, filtered to Zevenaar. Both passed:
+
+| | Survey | Served test |
+| --- | --- | --- |
+| Addresses tried | 30 (4 with a letter or addition) | 30 (6) |
+| Regular pickups after January 2027 | 26 | 25 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 2 | 1 |
+| Not found, with a letter or addition | 2 | 4 |
+| Resolved at another collector | 0 | 0 |
+| Failed (unreadable page, outage) | 0 | 0 |
+| Dated types no rule covers | 0 | 0 |
+| Homes showing exactly the page's days (separate parser) | 26 of 26 | 25 of 25 |
+
+Every dated type is covered by the shared rules, so the entry has none of its own. Put-out rule, article 9b of the same Uitvoeringsbesluit: "inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag voor 07:00 uur in de ochtend" and "mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur … worden aangeboden". MijnAfvalwijzer entries carry no put-out rules, so it is recorded here only.
+
 ## Admitted 17 December 2026: Stadskanaal (0037) and Zoetermeer (0637)
 
 Both were candidates with no 2027 calendar in an earlier survey (8 addresses each).

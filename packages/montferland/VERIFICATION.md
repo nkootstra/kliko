@@ -78,4 +78,6 @@ Put-out rules: none recorded, and none found. A rule is quoted only when the mun
 
 Zevenaar shares the collector, Reinigingsdienst De Liemers, and the afvalwijzer knows many of its addresses, but lists no day for them in 2026 or 2027. `zevenaar.afvalwijzer.net` does not resolve, and `zevenaar.nl` answered 403 (left unread). Listing it under `excluded` would tell its residents the Gemeente Montferland collects there, so it is left out of the registry altogether. The nightly check fails with "due" if the afvalwijzer starts listing days there, or in Doetinchem or Oude IJsselstreek.
 
+Zevenaar's calendar is on MijnAfvalwijzer, and Kliko serves it there since 18 December 2026 (`packages/mijnafvalwijzer/VERIFICATION.md`). Should this afvalwijzer start listing days for Zevenaar too, compare the two before changing anything: one municipality has one collector in Kliko.
+
 **A known limit of the address match.** `matches` takes the first split where the number stands on its own whose suffix is the unit's. So a page naming `Teststraat 12 12`, asked as bare `12`, is read as the street `Teststraat 12` with no suffix. It could equally be `Teststraat`, number 12, addition 12. No such name has been seen on the site so far.
