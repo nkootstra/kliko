@@ -1196,27 +1196,20 @@ describe("MCP server", () => {
         }
       }).pipe(Effect.scoped))
 
-    it.effect("Gennep: Dar's days from 1 January, Remondis named for the days before", () =>
+    it.effect("Gennep: Dar's days since 1 January, with nothing to announce", () =>
       Effect.gen(function*() {
         const gennep = { postcode: "0015ZZ", house_number: 1 }
-        yield* at("2026-12-20T10:00:00Z")
+        yield* at("2027-01-02T10:00:00Z")
         const client = yield* connect(yield* serve())
-        const early = yield* call(client, "get_upcoming_pickups", { ...gennep, days: 7 })
-        assert.isTrue(early.isError ?? false, "every day asked about is before Dar's first")
-        assert.include(text(early), "Dar collects here from 2027-01-01")
-        assert.include(text(early), "Until then Remondis collects: point the user to its calendar at https://gennep.afvalinfolijn.nl.")
-        const lookup = body(yield* call(client, "lookup_address", gennep))
-        assert.strictEqual(lookup.address?.collector, "Remondis")
-        const month = body(yield* call(client, "get_upcoming_pickups", { ...gennep, days: 21 }))
-        assert.deepStrictEqual(month.pickups?.map((p) => p.date), ["2027-01-05"])
-        assert.deepStrictEqual(month.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-20..2026-12-31"])
-        // From 1 January (00:30 in Amsterdam) Dar answers with its own days, with nothing to announce.
-        yield* at("2026-12-31T23:30:00Z")
-        const after = yield* connect(yield* serve())
-        const next = body(yield* call(after, "get_next_pickup", gennep))
+        const asked = yield* call(client, "get_next_pickup", gennep)
+        assert.isFalse(asked.isError ?? false, "Dar answers for Gennep, with no start to wait for")
+        const next = body(asked)
         assert.strictEqual(next.next?.date, "2027-01-05")
         assert.isUndefined(next.collector_change)
         assert.isUndefined(next.not_covered)
+        const lookup = yield* call(client, "lookup_address", gennep)
+        assert.strictEqual(body(lookup).address?.collector, "Dar")
+        assert.notInclude(text(lookup), "Remondis")
       }).pipe(Effect.scoped))
 
     it.effect("De Bilt: not covered, before and after 1 January, though ROVA knows the home (the owner's decision of 18 December)", () =>

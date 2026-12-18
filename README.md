@@ -85,9 +85,9 @@ Kliko answers for 273 municipalities through 103 collectors on 15 platforms (Xim
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 266 |
+| Answers today, for every address | 267 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
-| Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
+| Answers from a recorded first day, when a new collector starts (before it: no data) | 3 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
 | Left out, with the reason | 34 |
@@ -175,7 +175,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
 | Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Gennep | [Dar](https://afvalkalender.dar.nl) (from 2027-01-01; Remondis until then) | Opzet |
+| Gennep | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Gilze en Rijen | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
 | Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
 | Goes | [Gemeente Goes](https://afvalkalender.goes.nl) | iCalendar |

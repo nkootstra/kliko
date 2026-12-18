@@ -12,9 +12,9 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 266 | 14,177,888 |
+| admitted | 267 | 14,195,898 |
 | partial | 3 | 755,964 |
-| future-dated | 6 | 210,551 |
+| future-dated | 5 | 192,541 |
 | sdk-not-admitted | 61 | 2,853,243 |
 | unsupported-platform | 6 | 204,501 |
 | unknown | 0 | 0 |
@@ -27,8 +27,8 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | MijnAfvalwijzer | 15 | 503,290 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
-| dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
+| dated start in a registry | 4 | 160,181 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 2 | 83,124 | Zevenaar (unsupported-platform), Montferland (sdk-not-admitted) |
 | Kliko Groep Container Manager | 2 | 77,160 | Maassluis (unsupported-platform), Oude IJsselstreek (unsupported-platform) |
@@ -284,7 +284,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0889 | Beesel | 13,540 | sdk-not-admitted |  |  | RD Maasland | MijnAfvalwijzer | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |  | not announced on the municipality's pages (17 Dec) | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |
 | 0893 | Bergen (L.) | 13,047 | admitted | Gemeente Bergen (L) (Afvalinfolijn) |  |  | Afvalinfolijn (bergen.afvalinfolijn.nl, GSD), the current calendar | https://www.bergen.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergen.nl/afvalkalender |
 | 0899 | Brunssum | 27,546 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
-| 0907 | Gennep | 18,010 | future-dated | Dar (Opzet), from 2027-01-01 |  | Remondis -> Dar (2027-01-01) | Afvalinfolijn (gennep.afvalinfolijn.nl, GSD) for Remondis's 2026 calendar; Dar's Opzet calendar from 2027 | https://www.gennep.nl/afvalkalender | 2027-01-01: Dar collects every stream (gennep.nl, dar.nl) |  |  |  | 2026-12-17 (verified) | https://www.gennep.nl/afvalkalender https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling https://www.dar.nl/nieuws/hi-gennep-wij-zijn-dar/ |
+| 0907 | Gennep | 18,010 | admitted | Dar (Opzet) |  | Remondis -> Dar (2027-01-01) | Afvalinfolijn (gennep.afvalinfolijn.nl, GSD) for Remondis's 2026 calendar; Dar's Opzet calendar from 2027 | https://www.gennep.nl/afvalkalender | 2027-01-01: Dar collects every stream (gennep.nl, dar.nl) |  |  |  | 2026-12-17 (verified) | https://www.gennep.nl/afvalkalender https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling https://www.dar.nl/nieuws/hi-gennep-wij-zijn-dar/ |
 | 0917 | Heerlen | 87,706 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0928 | Kerkrade | 45,521 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0935 | Maastricht | 126,675 | admitted | Gemeente Maastricht (Rd4) |  |  |  |  |  |  |  |  |  |  |

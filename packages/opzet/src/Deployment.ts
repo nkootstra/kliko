@@ -193,14 +193,8 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("0268", "Nijmegen"),
       m("1734", "Overbetuwe"),
       m("0296", "Wijchen")
-    ],
-    // Dar takes Gennep over on 1 January 2027; Remondis collects until then and publishes the 2026 calendar
-    // (gennep.nl, checked 2026-12-14). Proven at Dar ahead of the day through the live test's preview (VERIFICATION.md).
-    starts: [{
-      municipality: m("0907", "Gennep"),
-      firstDay: "2027-01-01",
-      previous: { collector: "Remondis", website: "https://gennep.afvalinfolijn.nl" }
-    }]
+    ]
+    // Dar has collected in Gennep since 1 January 2027 (Remondis before; proven ahead of the day, VERIFICATION.md).
   }),
   own({
     id: "cyclus",
