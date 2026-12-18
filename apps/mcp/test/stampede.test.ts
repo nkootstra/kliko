@@ -198,6 +198,7 @@ const rig = (options: { readonly coalesce: boolean }) =>
         const gate = yield* Deferred.make<void>()
         yield* Ref.set(atGate, 0)
         yield* Ref.set(readGate, Option.some(gate))
+        yield* Ref.set(turns, 0)
         const fibers = yield* Effect.forEach(Arr.makeBy(n, () => tool), (t) =>
           Effect.forkChild(client.callTool({ tool: t, arguments: { ...address, days: 14 } })))
         yield* untilArrived(n + 1)
@@ -207,9 +208,11 @@ const rig = (options: { readonly coalesce: boolean }) =>
         yield* Ref.set(readGate, Option.none())
         yield* Deferred.succeed(gate, undefined)
         const results = yield* settle(Effect.forEach(fibers, Fiber.join))
+        const answeredIn = yield* Ref.get(turns)
         for (const result of results) assert.isFalse(result.isError ?? false, JSON.stringify(result.content))
         const counted: Counts = { register: yield* register.calls, ...(yield* fake.calls), ...(yield* Ref.getAndSet(counts, { kvReads: 0, kvWrites: 0, seal: 0, unseal: 0 })) }
-        return { atOnce, counts: counted }
+        // The real turns it took, from the first call to the last answer.
+        return { atOnce, counts: counted, turns: answeredIn }
       })
     return { together, warmTogether }
   })
@@ -228,9 +231,11 @@ describe("concurrent cold questions in one isolate", () => {
   it.effect("a model's parallel tool calls about one address share one lookup and one window", () =>
     Effect.gen(function*() {
       const { together } = yield* rig({ coalesce: true })
-      const { counts } = yield* together([["lookup_address", address], ["get_next_pickup", address], ["get_bins_to_put_out", address]])
+      const run = yield* together([["lookup_address", address], ["get_next_pickup", address], ["get_bins_to_put_out", address]])
       // Without sharing: register 3, findAddresses 3, schedules 2, KV 8 reads and 8 writes, 8 seals.
-      assert.deepStrictEqual(counts, sharedMiss(8))
+      assert.deepStrictEqual(run.counts, sharedMiss(8))
+      // One real turn per wake-up time (20 here), as in the test below.
+      assert.isAtMost(run.turns, 30)
     }).pipe(Effect.scoped))
 
   it.effect("ten identical cold questions fetch and write once", () =>
@@ -267,14 +272,17 @@ describe("concurrent cold questions in one isolate", () => {
           return yield* warmTogether(n)
         }).pipe(Effect.scoped)
       for (const n of [1, 3, 10]) {
-        const on = yield* warm(true, n)
-        const off = yield* warm(false, n)
+        const { turns: onTurns, ...on } = yield* warm(true, n)
+        const { turns: offTurns, ...off } = yield* warm(false, n)
         // Every request is at the store at the same moment, none waiting on another's read (sharing whole lookups
         // would let one read through and hold the rest): so no warm call waits longer than with sharing off.
         assert.strictEqual(on.atOnce, n, `${n} concurrent warm calls`)
         assert.deepStrictEqual(on, off, `${n} concurrent warm calls`)
         // Upstream only for the first call that warmed the cache; then three KV hits per call.
         assert.deepStrictEqual(on.counts, { register: 1, findAddresses: 1, schedules: 1, kvReads: 3 * n, kvWrites: 0, seal: 0, unseal: 3 * n })
+        // A handful of real turns (4 here), not one per simulated millisecond (over 50), with sharing on or off.
+        assert.isAtMost(onTurns, 10, `${n} concurrent warm calls, sharing on`)
+        assert.isAtMost(offTurns, 10, `${n} concurrent warm calls, sharing off`)
       }
     }), 60_000)
 })
