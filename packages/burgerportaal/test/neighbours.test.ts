@@ -18,7 +18,11 @@ describe("live test neighbours", () => {
     )
     assert.strictEqual(
       neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, detail: "address: HTTP 503" })),
-      "CollectorUnavailable"
+      "CollectorUnavailable (address: HTTP 503)"
+    )
+    assert.strictEqual(
+      neighbourVerdict(new CollectorUnavailable({ collector: "Gemeente Utrecht", transient: true, detail: "address: timeout" })),
+      "CollectorUnavailable (address: timeout)"
     )
     assert.strictEqual(neighbourVerdict("boom"), "error")
   })
