@@ -4,11 +4,15 @@
  * cannot trust an error, never "not found" or "no pickups".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import { Address, type Collector, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
-import { Omrin, OmrinConfig, Registry, Testing, toCollector } from "../src/index.ts"
+import * as Result from "effect/Result"
+import { TestClock } from "effect/testing"
+import { Omrin, OmrinConfig, OPERATION_DEADLINE, Registry, Retry, Testing, toCollector } from "../src/index.ts"
 import { isLookup, isResult, type Override, site } from "./helpers.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -140,6 +144,35 @@ describe("Omrin's unknown-address page for an address the lookup knows", () => {
       const down = yield* find((_, url, n) =>
         first(url, n) ? Option.some(unknownPage) : n === 8 && isResult(url) ? Option.some({ status: 503 }) : Option.none())
       assert.strictEqual(down.answer, "unavailable:true")
+    }))
+})
+
+describe("a whole operation has a deadline", () => {
+  // Each request answers within its own (long) timeout, but the chain does not: only the deadline ends it.
+  const slow = (_request: { readonly method: string }, url: URL) =>
+    isResult(url) ? Option.some<Override>({ hang: true }) : Option.none<Override>()
+  const run = <A, E extends { readonly _tag: string }>(use: (c: Collector.WasteCollector) => Effect.Effect<A, E>) =>
+    Effect.gen(function*() {
+      const { layer } = yield* site(slow, Testing.defaultHomes, Retry.noRetries, { requestTimeout: Duration.seconds(60) })
+      const fiber = yield* Effect.forkChild(Effect.provide(Effect.flatMap(collector, (c) => Effect.result(use(c))), layer))
+      yield* TestClock.adjust(Duration.subtract(OPERATION_DEADLINE, Duration.seconds(1)))
+      const early = fiber.pollUnsafe()
+      yield* TestClock.adjust(Duration.seconds(2))
+      return { early, done: yield* Fiber.join(fiber) }
+    })
+
+  it.effect("finding an address ends as a transient outage at the deadline, never later and never not found", () =>
+    Effect.gen(function*() {
+      const { early, done } = yield* run((c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses))
+      assert.isUndefined(early)
+      assert.isTrue(Result.isFailure(done) && "transient" in done.failure && done.failure.transient === true, String(Result.isFailure(done) && done.failure._tag))
+    }))
+
+  it.effect("reading a calendar ends as a transient outage at the deadline, never later and never no pickups", () =>
+    Effect.gen(function*() {
+      const { early, done } = yield* run((c) => c.schedules({ addressId: id("0000ZZ:1::"), ...january }))
+      assert.isUndefined(early)
+      assert.isTrue(Result.isFailure(done) && "transient" in done.failure && done.failure.transient === true, String(Result.isFailure(done) && done.failure._tag))
     }))
 })
 

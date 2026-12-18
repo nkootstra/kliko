@@ -7,11 +7,12 @@ import { type Address, type Collector, type CollectorUnavailable, type PickupSch
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import { layer as configLayer, layerConfig, OmrinConfig, type Options } from "./Config.ts"
-import { type UpstreamError } from "./errors.ts"
+import { TransportError, type UpstreamError } from "./errors.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
 import { makeSessions } from "./operations/session.ts"
@@ -41,9 +42,34 @@ export class Omrin extends Context.Service<Omrin, Interface>()("@kliko/omrin/Omr
   }
 }
 
+/**
+ * The longest a whole operation may take, every request and retry included:
+ * finding an address (the lookup and one form session, or two when Omrin's
+ * unknown-address page is confirmed, up to 8 requests) or reading a calendar
+ * (the lookup and one form session, 4 requests). Each request has its own
+ * timeout (`OMRIN_REQUEST_TIMEOUT`, 10 s) and one retry after a hang, so a
+ * chain of them could run far past the 30 s a waiter on a shared load waits
+ * (`InFlight`); past this deadline the operation is a transient outage, never
+ * "not found" or "no pickups".
+ */
+export const OPERATION_DEADLINE: Duration.Duration = Duration.seconds(25)
+
+/** Fails `operation` as a transient outage when it runs past {@link OPERATION_DEADLINE}. */
+const withinDeadline = (operation: string) => <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | TransportError> =>
+  Effect.timeoutOrElse(effect, {
+    duration: OPERATION_DEADLINE,
+    orElse: () =>
+      Effect.fail(new TransportError({ operation, reason: "timeout", detail: `the whole ${operation} ran past ${Duration.format(OPERATION_DEADLINE)}` }))
+  })
+
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | OmrinConfig> = Effect.gen(function*() {
   const sessions = makeSessions(yield* HttpClient.HttpClient, yield* OmrinConfig, yield* Retry.Retry)
-  return Omrin.of({ findAddresses: findAddresses(sessions), schedules: schedules(sessions) })
+  const find = findAddresses(sessions)
+  const read = schedules(sessions)
+  return Omrin.of({
+    findAddresses: (query) => withinDeadline("find")(find(query)),
+    schedules: (query) => withinDeadline("schedules")(read(query))
+  })
 })
 
 /**
