@@ -253,9 +253,10 @@ const makeRig = (options: { readonly latency: Latency; readonly realCrypto?: boo
       set: (key, value) =>
         Effect.andThen(Effect.sync(() => { kv.writes++; moves++ }), Effect.andThen(sleep(options.latency.kvSet()), Effect.suspend(() => inner.set(key, value))))
     })
-    const clearKv = Effect.gen(function*() {
+    const clearKv = Effect.scoped(Effect.gen(function*() {
+      // The in-memory store holds no resource, so it outlives the scope it was built in.
       inner = Context.get(yield* Layer.build(KeyValueStore.layerMemory), KeyValueStore.KeyValueStore)
-    })
+    }))
 
     const cache = options.realCrypto === true
       ? ResponseCache.layer({
@@ -375,8 +376,9 @@ const ALL_CELLS: ReadonlyArray<Cell> = [
   { id: "icalendar", postcode: "0040ZZ", at: BASE },
   // A dated switch inside Opzet: Middelburg's shared host until 31 December 2026, its own host from 1 January 2027.
   { id: "opzet-switch", postcode: "0016ZZ", at: BASE },
-  // PreZero (Opzet) hands Arnhem over to ROVA after 30 June 2027; ROVA does not know this home.
-  { id: "opzet-rova-switch", postcode: "0007ZZ", at: "2027-06-20T09:00:00Z" }
+  // Arnhem on 20 June 2027 (PreZero until 30 June): no collector in Kliko after it, so no switch is asked; its
+  // get_pickups_on_date (2027-01-05) lies before the window, the uncached path.
+  { id: "opzet-arnhem-past-date", postcode: "0007ZZ", at: "2027-06-20T09:00:00Z" }
 ]
 
 /** `KLIKO_BENCH_CELLS=a,b` keeps only those cells. */
@@ -485,7 +487,7 @@ const together = (rig: Rig, cell: Cell, tool: string, args: Record<string, unkno
   })
 
 const UPCOMING = ["get_upcoming_pickups", { days: 14 }] as const
-const PLATFORM_CELLS = CELLS.filter((c) => !c.id.includes("switch"))
+const PLATFORM_CELLS = CELLS.filter((c) => !c.id.includes("switch") && !c.id.includes("arnhem"))
 
 describe.skipIf(!ENABLED)("offline benchmark", () => {
   it.effect("structure: requests and critical path per platform and tool, cold, warm and expired", () =>
@@ -594,7 +596,7 @@ describe.skipIf(!ENABLED)("offline benchmark", () => {
               record("cold, 5 at once", yield* together(rig, cell, tool, args, 5))
             }))
           // Warm, then 13 hours on (the window expired), then down: how long before the stale window is served.
-          if (mode.after === 0) {
+          if (mode.kind !== "ok" && mode.after === 0) {
             yield* withRig(fixed(UNIT), cell, (rig) =>
               Effect.gen(function*() {
                 yield* callOnce(rig, cell, tool, args)
@@ -612,6 +614,27 @@ describe.skipIf(!ENABLED)("offline benchmark", () => {
       save()
       out("outage (UNIT = 100 ms per request)", rows)
     }), 1_800_000)
+
+  it.effect("uncached: a date before the window, asked by 5 at once, is it shared?", () =>
+    Effect.gen(function*() {
+      const results: Array<Record<string, unknown>> = []
+      const rows = ["| cell | calls at once | requests | by platform | ms |", "|---|---|---|---|---|"]
+      for (const cell of PLATFORM_CELLS) {
+        for (const k of [1, 5]) {
+          const r = yield* withRig(fixed(UNIT), cell, (rig) =>
+            Effect.gen(function*() {
+              // Warm the address first, so only the uncached range is left to fetch.
+              yield* callOnce(rig, cell, "lookup_address", {})
+              return yield* together(rig, cell, "get_pickups_on_date", { date: "2026-06-01" }, k)
+            }))
+          results.push({ cell: cell.id, k, ...r })
+          rows.push(`| ${cell.id} | ${k} | ${upstreamOf(r.requests)} | ${JSON.stringify(r.requests)} | ${r.ms.join(",")} |`)
+        }
+      }
+      report.uncached = results
+      save()
+      out("uncached range (2026-06-01, before the window), 1 call and 5 at once", rows)
+    }), 900_000)
 
   it.live("cpu: process CPU per call on the live clock, real WebCrypto, no latency (V8 on this machine)", () =>
     Effect.gen(function*() {
