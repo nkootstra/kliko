@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
+import { judgeWithRecheck, judgementMessage } from "./judge.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Ximmio.layer.pipe(Layer.provide(http))
@@ -124,6 +125,21 @@ const classify = (
     })
   )
 
+/** The first sample's time limit, as before the recheck; a recheck gets its own. */
+const FIRST_LIMIT = 180_000
+const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
+
+/** Every rule but next year's pickups (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
+const strict = (tally: { readonly failed: ReadonlyArray<string>; readonly differentDays: ReadonlyArray<string>; readonly unknownTypes: ReadonlyArray<string> }) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the tenant publishes")
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
+}
+
+/** The earliest and latest of the rounds' `lastPickup` ranges, as one range again. */
+const spanOf = (days: ReadonlyArray<string>): Array<string> =>
+  days.length > 0 ? [Arr.reduce(days, "9999", (a, b) => b < a ? b : a), Arr.reduce(days, "", (a, b) => b > a ? b : a)] : []
+
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
@@ -159,15 +175,24 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(cases)("%s: %s", ([tenant, municipality]) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(tenant, municipality.code, samples)
-      // Counts only: one JSON line per municipality, for VERIFICATION.md.
+      const tally = yield* sample(tenant, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
+      // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md.
       LiveSample.report({ tenant: tenant.id, code: municipality.code, ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the tenant publishes")
-      assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve at this tenant with next year's pickups")
-      assert.strictEqual(tally.thisYearOnly, 0, "every address with a schedule has next year's pickups")
-    }).pipe(Effect.provide(stack)), 180_000)
+      strict(tally)
+      // Next year's pickups: a nightly sample with no home that has them earns one recheck (see judge.ts).
+      const judgement = yield* judgeWithRecheck({
+        asked: samples,
+        first: tally,
+        draw: (n) => sample(tenant, municipality.code, n),
+        checkRecheck: (rounds) => {
+          // Combining rounds joins their `lastPickup` ranges; it is one range again here.
+          const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
+          LiveSample.report({ tenant: tenant.id, code: municipality.code, recheck: true, ...recheck })
+          strict(recheck)
+        }
+      }).pipe(Effect.timeout(RECHECK_LIMIT))
+      assert.strictEqual(judgement, "pass", judgementMessage(judgement))
+    }).pipe(Effect.provide(stack)), FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

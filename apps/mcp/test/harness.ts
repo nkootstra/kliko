@@ -132,8 +132,8 @@ export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
 
 /**
  * The in-memory ROVA, with one address at `0006ZZ 1` (a ROVA-backed address for the tools, in Zwolle), and one at
- * `0180ZZ 1` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then), whose December 2026 days
- * ROVA lists too.
+ * `0180ZZ 1` in De Bilt, which ROVA knows and lists days for (December 2026's too), though Kliko does not route
+ * De Bilt to ROVA: it is upcoming (ROVA from 1 January 2027, the owner's decision of 18 December 2026).
  */
 export const rovaData: RovaTesting.FakeRova = {
   "0006ZZ:1:": { street: "Teststraat", city: "TESTDORP", rovaId: 21, entries: RovaTesting.defaultEntries, grip: RovaTesting.defaultGrip },
@@ -337,7 +337,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
- * `0180ZZ` in De Bilt (ROVA from 1 January 2027; PreZero, outside Kliko, until then),
+ * `0180ZZ` in De Bilt (upcoming at ROVA from 1 January 2027, not routed; PreZero, outside Kliko, until then),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
