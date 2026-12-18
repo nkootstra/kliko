@@ -8,10 +8,11 @@
  *
  * Writes Markdown to stdout and exits 1 when any live test failed or none ran.
  */
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import * as Option from "effect/Option"
 import { LiveSample } from "../packages/pdok/testing/index.ts"
-import { contractSignals, signalsSection } from "./live-signals.ts"
+import { type Bar, barOn, contractSignals, type NightCounts, nightCounts, readNight, signalsSection } from "./live-signals.ts"
 
 interface Assertion {
   readonly fullName: string
@@ -75,7 +76,14 @@ export const scrub = (text: string) =>
 export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: ]/.test(assertion.failureMessages?.[0] ?? "")
 
 /** The summary's Markdown, and whether the run passed: some live test ran and none failed. */
-export const summarise = (results: Results, reports: ReadonlyArray<Record<string, unknown>>, seed?: number, samples = 4): { readonly markdown: string; readonly passed: boolean } => {
+export const summarise = (
+  results: Results,
+  reports: ReadonlyArray<Record<string, unknown>>,
+  seed?: number,
+  samples = 4,
+  nights: ReadonlyArray<NightCounts> = [],
+  bar: Bar = barOn(today())
+): { readonly markdown: string; readonly passed: boolean } => {
   const tests = (results.testResults ?? [])
     .filter((file) => file.name.endsWith("live.test.ts"))
     .flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
@@ -149,7 +157,7 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     group("switched", "Switched: kept in the registry, so days before the switch stay gaps")
   }
   // What kind of upstream change tonight's counts point at (scripts/live-signals.ts); not part of the issue's change key.
-  out.push(...signalsSection(contractSignals(reports, scrub)))
+  out.push(...signalsSection(contractSignals(reports, scrub, nights, bar), nights.length))
   if (reports.filter((r) => typeof r["tried"] === "number").length > 0) {
     out.push("## Counts per municipality", "")
     out.push("| Entry | CBS | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Failures |")
@@ -243,6 +251,23 @@ export const failuresChanged = (before: string, after: string): boolean => {
   return changeKey(before, withWatches, withGroups) !== changeKey(after, withWatches, withGroups)
 }
 
+/** Today in Europe/Amsterdam, as the live tests take it (`YYYY-MM-DD`). */
+export const today = (): string => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" }).format(new Date())
+
+/** Every readable `NightCounts` file under `dir` (one folder per night), or none. */
+export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> => {
+  if (dir === undefined || dir === "" || !existsSync(dir)) return []
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".json")).map((f) => join(dir, f))
+  return files.flatMap((file) => {
+    try {
+      const night = readNight(JSON.parse(readFileSync(file, "utf8")))
+      return night === undefined ? [] : [night]
+    } catch {
+      return []
+    }
+  })
+}
+
 if (import.meta.main && process.argv[2] === "--changed") {
   // bun scripts/live-summary.ts --changed <issue body> <summary>: prints "changed" or "same".
   const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
@@ -252,7 +277,14 @@ if (import.meta.main && process.argv[2] === "--changed") {
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}
   const lines = existsSync(reportPath) ? readFileSync(reportPath, "utf8").split("\n").filter((l) => l.trim() !== "") : []
   const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
-  const summary = summarise(results, lines.map((l) => JSON.parse(l) as Record<string, unknown>), seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4))
+  const reports = lines.map((l) => JSON.parse(l) as Record<string, unknown>)
+  // The last nights' counts (the workflow's `live-counts` artifacts), one JSON file each, in any folder under
+  // KLIKO_LIVE_BASELINE. Missing, unreadable or of another version: left out, never a failure.
+  const nights = loadNights(process.env["KLIKO_LIVE_BASELINE"])
+  const summary = summarise(results, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
+  // Tonight's counts, scrubbed, for the next nights' baseline: only what the summary prints.
+  const countsPath = process.env["KLIKO_LIVE_COUNTS"]
+  if (countsPath !== undefined && countsPath !== "") writeFileSync(countsPath, `${JSON.stringify(nightCounts(reports, scrub, barOn(today())))}\n`)
   console.log(summary.markdown)
   process.exit(summary.passed ? 0 : 1)
 }

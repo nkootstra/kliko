@@ -526,10 +526,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1674", "Roosendaal"),
       m("0840", "Rucphen"),
       m("0851", "Steenbergen"),
-      m("0873", "Woensdrecht")
+      m("0873", "Woensdrecht"),
+      // Admitted 18 December 2026, once Saver had published 2027 for every sampled home (VERIFICATION.md).
+      m("0879", "Zundert")
     ],
-    excluded: [
-      { municipality: m("0879", "Zundert"), reason: partlyPublished("Saver", "Zundert", "https://saver.nl") }
-    ]
+    excluded: []
   })
 ]
