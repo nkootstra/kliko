@@ -32,7 +32,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import * as SynchronizedRef from "effect/SynchronizedRef"
 import { type Options, SIGN_UP_HOST, TOKEN_HOST } from "../Config.ts"
-import { type BurgerportaalError, isRetryable, NotConfigured, TransportError, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { type BurgerportaalError, isRetryable, NotConfigured, TransportError, type UpstreamError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { RefreshResponse, SignUpResponse } from "../schemas/Wire.ts"
 
@@ -140,11 +140,8 @@ export interface Tokens {
 
 const decode = <A>(operation: string, schema: Schema.Decoder<A>) =>
 (response: HttpClientResponse.HttpClientResponse): Effect.Effect<A, UpstreamError> => {
-  if (response.status !== 200) return Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-  return Upstream.readJson(operation, response).pipe(
-    Effect.flatMap((body) => Schema.decodeUnknownEffect(schema)(body)),
-    Effect.catchTag("SchemaError", (error) => Effect.fail(new UpstreamDecodeError({ operation, issue: Upstream.issueOf(error) })))
-  )
+  if (response.status !== 200) return Upstream.failHttp(operation, response)
+  return Effect.flatMap(Upstream.readJson(operation, response), Upstream.decodeWith(operation, schema))
 }
 
 /** Builds the token keeper once per layer (once per isolate in the Worker). */

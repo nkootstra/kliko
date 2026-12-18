@@ -28,7 +28,6 @@ import { HOST, type Options, TABLE } from "../Config.ts"
 import {
   ApiKeyRefused,
   isRetryable,
-  issueOf as upstreamIssueOf,
   type UpstreamError,
   UpstreamDecodeError
 } from "../errors.ts"
@@ -44,9 +43,6 @@ export const MAX_PAGES = 5
 /** The largest page body read: past it the download stops (see `Upstream.readJson`). */
 export const MAX_PAGE_BYTES = Upstream.DEFAULT_MAX_BYTES
 
-/** Where a decoded response broke the schema, without any value from it. */
-export const issueOf = upstreamIssueOf
-
 /** Every row matching the filters, as `row` decodes them. */
 export type Rows = <S extends Schema.Decoder<unknown>>(
   operation: string,
@@ -59,20 +55,18 @@ export type Rows = <S extends Schema.Decoder<unknown>>(
 const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
   /^application\/([a-z]+\+)?json/.test(response.headers["content-type"] ?? "")
 
-const notJson = (operation: string) => () => new UpstreamDecodeError({ operation, issue: "the body is not JSON" })
-
 /** The JSON body of an accepted response; a refused key is its own error. */
 const answer = (operation: string, keyConfigured: boolean) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<unknown, UpstreamError> => {
   // Fails with the HTTP error, its Retry-After read against Clock.
-  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+  const httpError = Upstream.failHttp(operation, response)
   const refused = new ApiKeyRefused({ operation, status: response.status, keyConfigured })
   if (response.status === 200) {
     return isJson(response)
       ? Upstream.readJson(operation, response, MAX_PAGE_BYTES)
-      : Effect.fail<UpstreamError>(notJson(operation)())
+      : Effect.fail<UpstreamError>(Upstream.notJson(operation))
   }
   if (response.status === 401 || response.status === 403) return Effect.fail(refused)
   if (response.status === 400 && isJson(response)) {
@@ -83,13 +77,6 @@ const answer = (operation: string, keyConfigured: boolean) =>
   }
   return httpError
 }
-
-/** Decodes a JSON body, naming where it broke but never quoting it. */
-export const decode = <S extends Schema.Decoder<unknown>>(schema: S, operation: string) =>
-(body: unknown): Effect.Effect<S["Type"], UpstreamDecodeError> =>
-  Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
-  )
 
 /** Builds the row reader once per layer. */
 export const makeRows = (client: HttpClient.HttpClient, options: Options, policy: Policy): Rows => {
@@ -118,7 +105,7 @@ export const makeRows = (client: HttpClient.HttpClient, options: Options, policy
     row: S
   ) => {
     const params: ReadonlyArray<readonly [string, string]> = [...filters, ["_fields", fields], ["_pageSize", String(PAGE_SIZE)]]
-    const decodePage = decode(Page(row), operation)
+    const decodePage = Upstream.decodeWith(operation, Page(row))
     const from = (number: number, before: ReadonlyArray<S["Type"]>): Effect.Effect<ReadonlyArray<S["Type"]>, UpstreamError> =>
       page(operation, params, number).pipe(
         Effect.flatMap(decodePage),

@@ -62,16 +62,12 @@ export type Sessions = Effect.Effect<Session>
 
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
-/** Fails with the HTTP error, its Retry-After read against Clock. */
-const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 /** The HTML of a 200 response; a redirect means the session holds no address. */
 const html = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, UpstreamError> =>
   response.status === 302
     ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the session holds no address" }))
     : response.status !== 200
-    ? httpError(operation, response)
+    ? Upstream.failHttp(operation, response)
     : !contentType(response).startsWith("text/html")
     ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not HTML" }))
     : Upstream.readText(operation, response, MAX_PAGE_BYTES)
@@ -130,7 +126,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
             response.status !== 302
               ? response.status === 200
                 ? Effect.fail(new UpstreamDecodeError({ operation: "submit", issue: "the form answered without a redirect" }))
-                : httpError("submit", response)
+                : Upstream.failHttp("submit", response)
               : Option.match(submittedOf(response.headers["location"]), {
                 onNone: () => Effect.fail(new UpstreamDecodeError({ operation: "submit", issue: "a redirect the SDK does not know" })),
                 onSome: Effect.succeed

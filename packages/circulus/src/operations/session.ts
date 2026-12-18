@@ -62,26 +62,14 @@ export type Sessions = Effect.Effect<Session>
 
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
-/** Fails with the HTTP error, its Retry-After read against Clock. */
-const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 /** The JSON of a 200 response, decoded; anything else is an error that quotes nothing. */
 const json = <A>(schema: Schema.Decoder<A>, operation: string) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<A, UpstreamError> =>
   response.status !== 200
-    ? httpError(operation, response)
-    : !contentType(response).startsWith("application/json")
-    ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
-    : Upstream.readJson(operation, response).pipe(
-      Effect.flatMap((body) =>
-        Schema.decodeUnknownEffect(schema)(body).pipe(
-          Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
-        )
-      )
-    )
+    ? Upstream.failHttp(operation, response)
+    : Upstream.readJsonAs(operation, response, schema)
 
 /**
  * A unit's link as a path on the host. Circulus writes it relative; an
@@ -141,12 +129,12 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
             // Circulus answers a chosen unit with a redirect (to a page on another host, not followed).
             response.status === 302 || response.status === 303 || response.status === 200
               ? Effect.void
-              : httpError("select", response))),
+              : Upstream.failHttp("select", response))),
       page: run("page", http.get("/afvalkalender/", { headers: { Accept: "text/html" } }), (response) =>
         response.status === 302
           ? Effect.fail(new UpstreamDecodeError({ operation: "page", issue: "the session holds no address" }))
           : response.status !== 200
-          ? httpError("page", response)
+          ? Upstream.failHttp("page", response)
           : !contentType(response).startsWith("text/html")
           ? Effect.fail(new UpstreamDecodeError({ operation: "page", issue: "the body is not HTML" }))
           : Upstream.readText("page", response)),
@@ -161,7 +149,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
           response.status === 302
             ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the session holds no address" }))
             : response.status !== 200
-            ? httpError("published", response)
+            ? Upstream.failHttp("published", response)
             : !contentType(response).startsWith("text/calendar")
             ? Effect.fail(new UpstreamDecodeError({ operation: "published", issue: "the body is not a calendar" }))
             : Upstream.readText("published", response).pipe(

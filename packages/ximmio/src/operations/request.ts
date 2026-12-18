@@ -15,9 +15,7 @@ import type { Options } from "../Config.ts"
 import {
   describeMessageCode,
   isRetryable,
-  issueOf,
   type UpstreamError,
-  UpstreamDecodeError,
   UpstreamRejected
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -89,17 +87,10 @@ const read = <Req, Item>(
 ): Effect.Effect<ReadonlyArray<Item>, UpstreamError> =>
   Effect.gen(function*() {
     const text = yield* (response.status < 200 || response.status >= 300
-      ? Effect.flatMap(Upstream.httpError(call.operation, response), Effect.fail)
+      ? Upstream.failHttp(call.operation, response)
       : Upstream.readText(call.operation, response))
 
-    const envelope = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
-      Effect.mapError((error) =>
-        new UpstreamDecodeError({
-          operation: call.operation,
-          issue: issueOf(error)
-        })
-      )
-    )
+    const envelope = yield* Upstream.decodeWith(call.operation, Schema.fromJsonString(call.response))(text)
 
     if (!envelope.status) {
       return yield* new UpstreamRejected({

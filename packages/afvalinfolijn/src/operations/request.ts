@@ -21,12 +21,9 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { HOST, type Options } from "../Config.ts"
-import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { type Command, RequestBody } from "../schemas/Wire.ts"
-
-/** Where a decoded response broke the schema, without any value from it. */
-export const issueOf = Upstream.issueOf
 
 /** One command: its number and `info`, and the schema of its answer (which holds `ResponseCode: "00"`); the answer, decoded once. */
 export type Requester = <A>(
@@ -38,18 +35,11 @@ export type Requester = <A>(
 /** A command's request, `info` as its number needs. */
 export const command = (cmd: Command, info: RequestBody["Request"]["info"]): RequestBody["Request"] => ({ cmd, info })
 
-const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  (response.headers["content-type"] ?? "").startsWith("application/json")
-
 /** A 200 JSON answer, decoded with its schema (code `"00"` included), naming where it broke but never quoting it; anything else fails. */
 const answer = <A>(operation: string, schema: Schema.Decoder<A>) =>
 (response: HttpClientResponse.HttpClientResponse): Effect.Effect<A, UpstreamError> => {
-  if (response.status !== 200) return Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-  if (!isJson(response)) return Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
-  return Upstream.readJson(operation, response).pipe(
-    Effect.flatMap((body) => Schema.decodeUnknownEffect(schema)(body)),
-    Effect.catchTag("SchemaError", (error) => Effect.fail(new UpstreamDecodeError({ operation, issue: issueOf(error) })))
-  )
+  if (response.status !== 200) return Upstream.failHttp(operation, response)
+  return Upstream.readJsonAs(operation, response, schema)
 }
 
 /** Builds the requester once per layer. */

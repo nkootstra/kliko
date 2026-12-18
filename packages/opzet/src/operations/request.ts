@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import * as Schema from "effect/Schema"
 import type { Options } from "../Config.ts"
-import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 
 
@@ -40,13 +40,10 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
     }).get(call.path),
     (response): Effect.Effect<A, UpstreamError> =>
       response.status < 200 || response.status >= 300
-        ? Effect.flatMap(Upstream.httpError(call.operation, response), Effect.fail)
-        : Upstream.readText(call.operation, response).pipe(
-          Effect.flatMap((text) =>
-            Schema.decodeUnknownEffect(Schema.fromJsonString(call.response))(text).pipe(
-              Effect.mapError((error) => new UpstreamDecodeError({ operation: call.operation, issue: Upstream.issueOf(error) }))
-            )
-          )
+        ? Upstream.failHttp(call.operation, response)
+        : Effect.flatMap(
+          Upstream.readText(call.operation, response),
+          Upstream.decodeWith(call.operation, Schema.fromJsonString(call.response))
         ),
     {
       operation: call.operation,

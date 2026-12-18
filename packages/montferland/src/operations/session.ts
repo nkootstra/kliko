@@ -65,10 +65,6 @@ export type Sessions = Effect.Effect<Session>
 
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
-/** Fails with the HTTP error, its Retry-After read against Clock. */
-const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 const decode = (operation: string, issue: string) => Effect.fail(new UpstreamDecodeError({ operation, issue }))
 
 /** The HTML of a 200 response. A redirect from a page that needs an address means the session holds none. */
@@ -76,7 +72,7 @@ const html = (operation: string) => (response: HttpClientResponse.HttpClientResp
   response.status === 302
     ? decode(operation, "the site sent the session elsewhere")
     : response.status !== 200
-    ? httpError(operation, response)
+    ? Upstream.failHttp(operation, response)
     : !contentType(response).startsWith("text/html")
     ? decode(operation, "the body is not HTML")
     : Upstream.readText(operation, response, MAX_PAGE_BYTES)
@@ -87,7 +83,7 @@ const redirectTo = (operation: string, location: string) => (response: HttpClien
     ? Effect.void
     : response.status === 302 || response.status === 200
     ? decode(operation, "an answer the SDK does not know")
-    : httpError(operation, response)
+    : Upstream.failHttp(operation, response)
 
 const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
   const out = new Uint8Array(Arr.reduce(chunks, 0, (size, chunk) => size + chunk.length))
@@ -119,7 +115,7 @@ const pdf = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Uin
   response.status === 302
     ? decode("printable", "the site sent the session elsewhere")
     : response.status !== 200
-    ? httpError("printable", response)
+    ? Upstream.failHttp("printable", response)
     : !contentType(response).startsWith("application/pdf")
     ? decode("printable", "the body is not a PDF")
     : readBytes("printable", response, MAX_PDF_BYTES)
