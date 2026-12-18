@@ -4,7 +4,7 @@
  * every failure typed; and `collectors`, one `WasteCollector` per registry
  * entry for `@kliko/core`'s `Calendar`.
  */
-import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, type AddressNotFound, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -29,6 +29,11 @@ export interface Interface {
   readonly findAddresses: (source: Sitebox, query: Address.AddressQuery) => Effect.Effect<Address.Address, FindAddressesError>
   /** The collections the source's calendar files list for the address in a date range, as far as it has published them. */
   readonly calendar: (source: Sitebox, query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Entry>, CalendarError>
+  /**
+   * The national address register, asked again only when the source does not know an address in a
+   * municipality of the entry's `unlisted` (see {@link toCollector}).
+   */
+  readonly register: AddressRegister.Interface
 }
 
 export class ICalendar extends Context.Service<ICalendar, Interface>()("@kliko/icalendar/ICalendar") {
@@ -55,7 +60,8 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | ICale
     const requester = (source: Sitebox) => makeRequester(client, options, policy, source)
     return ICalendar.of({
       findAddresses: (source, query) => findAddresses(source, requester(source), register)(query),
-      calendar: (source, query) => calendar(source, requester(source))(query)
+      calendar: (source, query) => calendar(source, requester(source))(query),
+      register
     })
   }
 )
@@ -101,12 +107,27 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
  * A registry entry as a `WasteCollector`. The site names no municipality:
  * the `Calendar` routes an address here only when PDOK puts it in a
  * municipality this entry serves. An entry without a source serves nothing
- * and refuses if asked anyway (a bug).
+ * and refuses if asked anyway (a bug). Where the entry names its municipality
+ * in `unlisted` (Borsele, the owner's decision of 18 December 2026), every
+ * "not found" is checked against the national register, and the exact unit
+ * the register places there is `NotListed` with the entry's reason, never
+ * "not found"; a register outage then is `CollectorUnavailable`.
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError | LocatorUnavailable) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
-  const base = { id: entry.id, name: entry.name, coverage: { served: entry.served, excluded: entry.excluded }, attribution: entry.attribution }
+  const base = {
+    id: entry.id,
+    name: entry.name,
+    coverage: { served: entry.served, excluded: entry.excluded, unlisted: entry.unlisted },
+    attribution: entry.attribution
+  }
+  const unlisted = (query: Address.AddressQuery) =>
+  <A>(find: Effect.Effect<A, AddressNotFound | CollectorUnavailable>) =>
+    Arr.match(entry.unlisted, {
+      onEmpty: () => find,
+      onNonEmpty: ([first]) => Collector.confirmUnlisted({ collector: entry.name, unlisted: first, register: api.register })(query)(find)
+    })
   const source = entry.source
   if (source === null) {
     const refused = new CollectorUnavailable({ collector: entry.name, transient: false, detail: "Kliko does not answer for this municipality" })
@@ -115,7 +136,9 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   return {
     ...base,
     findAddresses: (query) =>
-      api.findAddresses(source, query).pipe(Effect.map(Arr.of), Effect.catchTags({ ...upstream, LocatorUnavailable: unavailable })),
+      unlisted(query)(
+        api.findAddresses(source, query).pipe(Effect.map(Arr.of), Effect.catchTags({ ...upstream, LocatorUnavailable: unavailable }))
+      ),
     schedules: (query) =>
       api.calendar(source, query).pipe(
         Effect.map((list) => toSchedules(entry, list)),
