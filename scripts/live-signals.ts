@@ -201,16 +201,16 @@ const labelsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> => {
 }
 
 const kindsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> =>
-  typeof r["watch"] === "string"
+  notASample(r)
     ? []
     : [...list(r, "failed"), ...list(r, "flaky"), ...(typeof r["stopped"] === "string" ? [`stopped: ${r["stopped"]}`] : [])]
       .map((o) => `${entryOf(r, scrub)}: ${failureKind(o)}`)
 
-/** Tonight's counts, scrubbed, for the baseline. Rechecks and watches are left out, as in the signals. */
+/** Tonight's counts, scrubbed, for the baseline. Rechecks and lines that are not a sample are left out, as in the signals. */
 export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub): NightCounts => ({
   version: 1,
   areas: reports
-    .filter((r) => typeof r["tried"] === "number" && r["recheck"] !== true && typeof r["watch"] !== "string")
+    .filter((r) => typeof r["tried"] === "number" && r["recheck"] !== true && !notASample(r))
     .map((r): AreaCounts => {
       const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
       return {
@@ -222,7 +222,7 @@ export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub): Night
         ...(next === undefined ? {} : { next })
       }
     }),
-  labels: [...new Set(reports.flatMap((r) => labelsOf(r, scrub)))].sort(),
+  labels: [...new Set(reports.filter((r) => !notASample(r)).flatMap((r) => labelsOf(r, scrub)))].sort(),
   kinds: [...new Set(reports.flatMap((r) => kindsOf(r, scrub)))].sort()
 })
 

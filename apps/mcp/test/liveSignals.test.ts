@@ -225,6 +225,15 @@ describe("against the last nights (the baseline)", () => {
     assert.strictEqual(verdictOf(3, 6, 0, 42), "changed")
   })
 
+  it("keeps no line that is not a sample: a watch, an undated stream, a candidate", () => {
+    const kept = night([
+      { watch: "Testdorp 2027", code: "9901", verdict: "notYet", asked: 4, failed: ["ProbeFailed"] },
+      { deployment: "testdeployment", code: "9902", undated: "testicon", tried: 6, dated: 0, noted: 6 },
+      row({ code: "9903", candidate: true, unknownTypes: ["Nieuwe bak"], failed: ["failed:page: unreadable page"] })
+    ])
+    assert.deepStrictEqual(kept, { version: 1, areas: [], labels: [], kinds: [] })
+  })
+
   it("keeps only scrubbed counts and labels, never a failure's text", () => {
     const kept = JSON.stringify(night([row({ entry: "testsite", stratum: "Teststraat 12", code: "9901", unknownTypes: ["bak 240"], failed: ["failed:oracle the portal does not know 0000ZZ 12"] })]))
     assert.notInclude(kept, "0000ZZ")
