@@ -101,17 +101,20 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
  * the same number, its letter and addition together (spaces between them
  * dropped, case ignored), nothing dropped or added, and the same postcode.
  * The page writes `12 A 3` and the printable calendar `12A 3`; both are the
- * unit `12`, letter `A`, addition `3`.
+ * unit `12`, letter `A`, addition `3`. The number may also appear in the
+ * street's name or the addition (`Laan 1945 12`, `Teststraat 5 5`,
+ * `Teststraat 12 A 12`), so every place the number stands on its own is
+ * tried, and the first split whose suffix is the unit's counts.
  */
 export const matches = (named: Named, unit: Unit): Option.Option<{ readonly street: string; readonly town: string }> => {
-  const line = new RegExp(`^(.+) ${escapeRegExp(unit.houseNumber)}(?![0-9])(.*)$`).exec(named.line)
   const place = /^(\d{4}) ?([A-Z]{2})(?: (.+))?$/.exec(named.place)
-  if (line === null || place === null) return Option.none()
-  const [, street, suffix] = line
+  if (place === null) return Option.none()
   const [, digits, letters, town] = place
-  return street !== undefined && suffix !== undefined && digits !== undefined && letters !== undefined &&
-      suffix.replace(/\s+/g, "").toUpperCase() === `${unit.houseLetter}${unit.addition}`.toUpperCase() &&
-      `${digits}${letters}` === unit.postCode
-    ? Option.some({ street: street.trim(), town: (town ?? "").trim() })
-    : Option.none()
+  if (digits === undefined || letters === undefined || `${digits}${letters}` !== unit.postCode) return Option.none()
+  const wanted = `${unit.houseLetter}${unit.addition}`.toUpperCase()
+  const splits = Arr.fromIterable(named.line.matchAll(new RegExp(`(?<=\\S) ${escapeRegExp(unit.houseNumber)}(?![0-9])`, "g")))
+  return Arr.findFirst(splits, (m) => {
+    const at = m.index ?? -1
+    return at > 0 && named.line.slice(at + 1 + unit.houseNumber.length).replace(/\s+/g, "").toUpperCase() === wanted
+  }).pipe(Option.map((m) => ({ street: named.line.slice(0, m.index ?? 0).trim(), town: (town ?? "").trim() })))
 }

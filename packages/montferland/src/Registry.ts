@@ -65,7 +65,9 @@ const raw = [
         reason: "Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper " +
           "every month (checked 2026-12-17). The municipality says the year's paper overview is not complete for every address yet " +
           "and expects it complete in the last week of January 2027. Kliko serves a municipality once next year is published in full, " +
-          "and checks again from 1 February 2027. See https://montferland.afvalwijzer.net."
+          "and checks again from 1 February 2027. Before it is served, the owner also decides how the real addresses the afvalwijzer " +
+          "refuses (about 1 in 6 sampled homes) are answered: as not listed, confirmed through PDOK, or as not found. " +
+          "See https://montferland.afvalwijzer.net."
       }
     ],
     attribution: "Calendar from the Gemeente Montferland's afvalwijzer (Reinigingsdienst De Liemers), read by Kliko with the municipality's " +

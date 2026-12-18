@@ -173,8 +173,11 @@ const NOTES = [
 const text = (font: string, size: number, x: number, y: number, shown: string): string =>
   `/${font} ${size} Tf\nBT\n${x} ${y} Td\n${shown} Tj\nET \n`
 
-/** The printable calendar of one year, drawn as the live report draws it (fewer pictures). */
-export const printable = (h: FakeHome, year: number): Uint8Array => {
+/**
+ * The printable calendar of one year, drawn as the live report draws it (fewer pictures). `fontMap` replaces the compressed glyph map's bytes (a stream that does
+ * not inflate, or a decompression bomb), its `/Length` kept true.
+ */
+export const printable = (h: FakeHome, year: number, options: { readonly fontMap?: Uint8Array } = {}): Uint8Array => {
   const days = Arr.filter(h.days, (d) => d.date.startsWith(`${year}-`))
   const months = Arr.map(MONTHS, (month, i) => {
     const x = COLUMNS[i % 4] ?? 0
@@ -200,7 +203,7 @@ export const printable = (h: FakeHome, year: number): Uint8Array => {
         .join("") +
       "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend"
   )
-  const packed = stored(cmap)
+  const packed = options.fontMap ?? stored(cmap)
   const picture = stored(Uint8Array.from([0, 0, 0]))
   const body = encoder.encode(content)
   const parts: ReadonlyArray<Uint8Array> = [

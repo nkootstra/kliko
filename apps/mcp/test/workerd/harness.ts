@@ -197,7 +197,27 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     ICalendar.collectors,
     ICalendar.ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
-  platform("Montferland", montferlandServing, Montferland.Montferland.layer.pipe(Layer.provide(fetchLayer)))
+  platform("Montferland", montferlandServing, Montferland.Montferland.layer.pipe(Layer.provide(fetchLayer))),
+  check(
+    "Montferland: a PDF whose glyph map inflates past the cap fails, with workerd's DecompressionStream",
+    Effect.gen(function*() {
+      // 10 MB of zeros, deflated here in workerd to a few KB: the reader must stop at the cap, not inflate it all.
+      const bomb = yield* Effect.promise(() =>
+        new Response(new Blob([new Uint8Array(10 * 1024 * 1024)]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer()
+      )
+      const [home] = Montferland.Testing.defaultHomes
+      if (home === undefined) return { size: bomb.byteLength, outcome: "no fake home" }
+      const outcome = yield* Montferland.Pdf.read(Montferland.Testing.printable(home, 2027, { fontMap: new Uint8Array(bomb) })).pipe(
+        Effect.map(() => "read"),
+        Effect.catchTag("UpstreamDecodeError", (e) => Effect.succeed(e.issue))
+      )
+      return { size: bomb.byteLength, outcome }
+    }),
+    ({ size, outcome }) => [
+      size < Montferland.Pdf.MAX_FONT_MAP_BYTES && outcome === "a compressed stream inflates past the cap",
+      `${size} compressed bytes: ${outcome}`
+    ]
+  )
 ]
 
 /** iCalendar: 0000ZZ 2 is in the register but not on Borsele's site, whose result page redirects back with `command=Default`. */

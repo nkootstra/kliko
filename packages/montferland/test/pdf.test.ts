@@ -103,14 +103,9 @@ describe("Pdf.read", () => {
   it.effect("a font map that inflates past the cap (a decompression bomb) fails the read", () =>
     Effect.gen(function*() {
       // 10 MB of zeros deflates to about 10 KB: the read must stop at the cap, not inflate it all.
-      const bomb = latin1(new Uint8Array(deflateSync(new Uint8Array(10 * 1024 * 1024))))
-      assert.isBelow(bomb.length, Pdf.MAX_INFLATED_BYTES)
-      const text = latin1(pdf2027)
-      const match = /6 0 obj\r<< \/Length (\d+) \/Filter \/FlateDecode >>\rstream\r\n/.exec(text)
-      if (match === null) return assert.fail("no font map stream")
-      const start = match.index + match[0].length
-      const swapped = text.slice(0, match.index) + `6 0 obj\r<< /Length ${bomb.length} /Filter /FlateDecode >>\rstream\r\n` + bomb + text.slice(start + Number(match[1]))
-      assert.strictEqual(yield* issue(bytesOf(swapped)), "a compressed stream inflates past the cap")
+      const bomb = new Uint8Array(deflateSync(new Uint8Array(10 * 1024 * 1024)))
+      assert.isBelow(bomb.length, Pdf.MAX_FONT_MAP_BYTES)
+      assert.strictEqual(yield* issue(Testing.printable(home, 2027, { fontMap: bomb })), "a compressed stream inflates past the cap")
     }))
 
   it.effect("a footnote inside the month grid fails the read: no text is left unread", () =>

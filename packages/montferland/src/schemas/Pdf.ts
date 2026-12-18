@@ -100,9 +100,9 @@ const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
  * 2 KB; anything past this cap (a decompression bomb) fails the read, and the
  * inflating stops there.
  */
-export const MAX_INFLATED_BYTES = 64 * 1024
+export const MAX_FONT_MAP_BYTES = 64 * 1024
 
-/** A Flate stream, inflated, never past {@link MAX_INFLATED_BYTES}. */
+/** A Flate stream, inflated, never past {@link MAX_FONT_MAP_BYTES}: the bytes are counted as they come, and the read stops at the cap. */
 const inflate = (bytes: Uint8Array): Effect.Effect<Uint8Array, UpstreamDecodeError> =>
   Stream.fromReadableStream({
     evaluate: () => new Blob([bytes.slice()]).stream().pipeThrough(new DecompressionStream("deflate")),
@@ -111,7 +111,7 @@ const inflate = (bytes: Uint8Array): Effect.Effect<Uint8Array, UpstreamDecodeErr
     Stream.runFoldEffect(
       (): { readonly size: number; readonly chunks: ReadonlyArray<Uint8Array> } => ({ size: 0, chunks: [] }),
       (acc, chunk: Uint8Array) =>
-        acc.size + chunk.length > MAX_INFLATED_BYTES
+        acc.size + chunk.length > MAX_FONT_MAP_BYTES
           ? Effect.fail(new UpstreamDecodeError({ operation: "pdf", issue: "a compressed stream inflates past the cap" }))
           : Effect.succeed({ size: acc.size + chunk.length, chunks: [...acc.chunks, chunk] })
     ),

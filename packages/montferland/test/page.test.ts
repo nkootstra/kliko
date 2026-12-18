@@ -20,6 +20,14 @@ describe("matches", () => {
     assert.deepStrictEqual(Page.matches(named("Laan 1945 12"), unit("12")), Option.some({ street: "Laan 1945", town: "Testdorp" }))
   })
 
+  it("finds the number wherever it stands on its own: in the addition, or in the street's name", () => {
+    assert.deepStrictEqual(Page.matches(named("Teststraat 5 5"), unit("5", "", "5")), Option.some({ street: "Teststraat", town: "Testdorp" }))
+    assert.deepStrictEqual(Page.matches(named("Teststraat 12 A 12"), unit("12", "A", "12")), Option.some({ street: "Teststraat", town: "Testdorp" }))
+    assert.deepStrictEqual(Page.matches(named("Teststraat 12A 12"), unit("12", "A", "12")), Option.some({ street: "Teststraat", town: "Testdorp" }))
+    assert.deepStrictEqual(Page.matches(named("Laan 5 5"), unit("5")), Option.some({ street: "Laan 5", town: "Testdorp" }))
+    assert.isFalse(ok(named("Teststraat 12 A 12"), unit("12", "A")))
+  })
+
   it("refuses another unit, a dropped or added suffix, another number or another postcode", () => {
     assert.isFalse(ok(named("Teststraat 12"), unit("12", "A")))
     assert.isFalse(ok(named("Teststraat 12 A"), unit("12")))
@@ -34,7 +42,6 @@ describe("matches", () => {
 describe("the calendar page", () => {
   const [home] = Testing.defaultHomes
   if (home === undefined) throw new Error("the fake has a home")
-if (home === undefined) throw new Error("the fake has a home")
   const page = Testing.calendarPage(home, Testing.defaultMontferland, 2026)
 
   it("names the address in its 'Uw adres' block", () => {

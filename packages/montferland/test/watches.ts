@@ -8,7 +8,10 @@
  * no extra requests: a home whose paper next year runs past February is
  * "full", one whose paper stops by February is "short", and one with no paper
  * next year is not judged. The watch is due once no sampled home is short and
- * at least one is full: then prove Montferland at 30 homes and serve it.
+ * at least one is full. The live test says "due" only when 30 fresh homes agree
+ * (a small nightly sample can miss the homes still short); then the app's
+ * disagreements and the refused addresses are settled, and Montferland is
+ * proven at 30 homes and served.
  */
 import type { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"

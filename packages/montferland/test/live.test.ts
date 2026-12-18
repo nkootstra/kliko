@@ -213,8 +213,8 @@ const siteDays = (input: LiveSample.Sampled["input"], months: ReadonlyArray<{ re
   }))
 
 /** The app's key, read only here: never printed. */
-const appKey = Config.option(Config.String("MONTFERLAND_API_KEY")).pipe(
-  Config.map((value) => Option.map(Option.filter(Option.map(value, (s) => s.trim()), (s) => s.length > 0), Redacted.make))
+const appKey = Config.option(Config.Redacted("MONTFERLAND_API_KEY")).pipe(
+  Config.map((value) => Option.filter(value, (key) => Redacted.value(key).trim().length > 0))
 )
 
 const AppAnswer = Schema.Struct({
@@ -359,11 +359,26 @@ const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "mo
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
-/** What every sample must show: nothing failed, both oracles' days exactly, nothing elsewhere, every name known. */
-const faithful = (tally: Tally) => {
+/**
+ * Before Montferland is served, these need the owner: about 1 in 6 real homes are refused by the afvalwijzer
+ * (its own address list), so they would be "not found". The owner either decides `unlisted` (a real address,
+ * confirmed through PDOK, answered as not listed) or accepts "not found" for them.
+ */
+const BEFORE_SERVING = "Before serving: explain every home where the app and the afvalwijzer disagree, and have the owner decide " +
+  "how refused real addresses are answered (`unlisted`, confirmed through PDOK, or accepted as \"not found\")."
+
+/** Refused real homes a served municipality may have: none, unless the owner decides otherwise. */
+const MAX_MISSED = 0
+
+/**
+ * What every sample must show: nothing failed, the afvalwijzer's days exactly, nothing elsewhere, every
+ * name known. The app's days too once served; while pending, a disagreement with the app is counted and
+ * blocks admission (the watch's message), but does not fail the nightly check.
+ */
+const faithful = (tally: Tally, pending: boolean) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the afvalwijzer's days and streams, from today through the end of next year")
-  assert.deepStrictEqual(tally.appDiffers, [], "Kliko shows exactly the app's days and streams over the weeks the app lists")
+  if (!pending) assert.deepStrictEqual(tally.appDiffers, [], "Kliko shows exactly the app's days and streams over the weeks the app lists")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.oracleFindsKlikoMisses, 0, "no address the afvalwijzer signs in is 'not found' in Kliko")
   assert.strictEqual(tally.noDaysSiteHas, 0, "no address Kliko lists no day for has days on the afvalwijzer")
@@ -384,37 +399,53 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
   it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, pending }) =>
     Effect.gen(function*() {
       const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
-      report({ code: municipality.code, pending, ...tally, paper: undefined })
-      faithful(tally)
+      report({ code: municipality.code, pending, ...tally, appDiffersCount: tally.appDiffers.length, paper: undefined })
+      faithful(tally, pending)
       if (pending) {
-        const watched = Watches.reach({
-          paper: tally.paper,
-          failed: tally.failed
-        })
+        const watch = `${municipality.name} paper next year`
+        const first = Watches.reach({ paper: tally.paper, failed: tally.failed })
+        // A small nightly sample can miss the homes still short: "due" only when 30 fresh homes say so too.
+        const recheck = PublicationWatch.verdict(first) === "due" && tally.tried < LiveSample.RECHECK_HOMES
+          ? yield* Effect.map(sample(collector, { code: municipality.code }, LiveSample.RECHECK_HOMES), (more) => {
+            report({ code: municipality.code, pending, recheck: true, ...more, appDiffersCount: more.appDiffers.length, paper: undefined })
+            faithful(more, pending)
+            return Option.some(more)
+          })
+          : Option.none()
+        const judged = Option.getOrElse(recheck, () => tally)
+        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }) : first
         const verdict = PublicationWatch.verdict(watched)
-        PublicationWatch.report({ watch: `${municipality.name} paper next year`, code: municipality.code, counts: watched, verdict })
+        PublicationWatch.report({ watch, code: municipality.code, counts: watched, verdict })
         assert.strictEqual(
           verdict,
           "notYet",
-          PublicationWatch.message(verdict, watched, `no sampled home's paper stops by February next year. Prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`)
+          PublicationWatch.message(
+            verdict,
+            watched,
+            `no sampled home's paper stops by February next year (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
+              `${judged.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
+              `${BEFORE_SERVING} Then prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`
+          )
         )
       } else {
+        assert.isAtMost(tally.missed, MAX_MISSED, "no real home is refused by the afvalwijzer, unless the owner decides otherwise")
         assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
         assert.strictEqual(tally.noDays, 0, "every resolved address has days listed")
         assert.strictEqual(tally.paperShort, 0, "no address's paper stops by February next year")
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + timeoutFor(30))
 })
 
 /** Units with a letter or addition: the site takes some, by its own address list. */
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
-  it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality }) =>
+  it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality, pending }) =>
     Effect.gen(function*() {
       const area = { code: municipality.code, filter: "(huisletter:[* TO *] OR huisnummertoevoeging:[* TO *])" }
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
-      report({ code: municipality.code, stratum: "units", ...tally, paper: undefined })
-      faithful(tally)
+      report({ code: municipality.code, stratum: "units", ...tally, appDiffersCount: tally.appDiffers.length, paper: undefined })
+      faithful(tally, pending)
+      if (!pending) assert.isAtMost(tally.missed, MAX_MISSED, "no real unit is refused by the afvalwijzer, unless the owner decides otherwise")
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 

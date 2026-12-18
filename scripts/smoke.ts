@@ -18,7 +18,8 @@ const samples = Number(process.argv[3] ?? "1")
 
 /**
  * One municipality per platform, each served on that platform; Montferland (its afvalwijzer) is left out
- * while the app lists only the next few collections, so until then it is expected to be refused (`EXPECTED_ON`).
+ * while its 2027 paper overview is incomplete (expected in the last week of January 2027), so until it is
+ * served it is expected to be refused (`EXPECTED_ON`).
  */
 export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0141", "Ximmio"],
