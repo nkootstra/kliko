@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import * as Option from "effect/Option"
 import { LiveSample } from "../packages/pdok/testing/index.ts"
+import { contractSignals, signalsSection } from "./live-signals.ts"
 
 interface Assertion {
   readonly fullName: string
@@ -146,6 +147,8 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     group("unjudged", "Could not judge: look at the watch")
     group("notYet", "Not yet")
   }
+  // What kind of upstream change tonight's counts point at (scripts/live-signals.ts); not part of the issue's change key.
+  out.push(...signalsSection(contractSignals(reports, scrub)))
   if (reports.filter((r) => typeof r["tried"] === "number").length > 0) {
     out.push("## Counts per municipality", "")
     out.push("| Entry | CBS | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Failures |")
@@ -184,6 +187,21 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     for (const u of listOf("unknownRuleValues")) out.push(`  - Not read: ${u.replace(/\|/g, " / ")}`)
     for (const r of weekly.filter((r) => r["stratum"] === "Amsterdam app code")) out.push(`- Amsterdam App code: ${count(r, "files")} files watched.`)
     for (const f of listOf("changedAppFiles")) out.push(`  - Changed: \`${f}\` in github.com/Amsterdam/aapp_api_services`)
+  }
+  // Each sampled area's draws (LiveSample.reportDraws): PDOK's count and the draws its key took, so a rerun at the run's
+  // seed can check it asked for the same offsets. The last line per area and namespace stands (a recheck continues the
+  // key). Collapsed: one row per area, counts and the test's own filter only.
+  const drawLines = new Map<string, Record<string, unknown>>()
+  for (const r of reports.filter((r) => typeof r["draws"] === "string" && typeof r["holds"] === "number" && typeof r["drawn"] === "number")) {
+    drawLines.set(`${String(r["namespace"] ?? "")}|${String(r["draws"])}|${String(r["filter"] ?? "")}`, r)
+  }
+  if (drawLines.size > 0) {
+    out.push("", "<details><summary>Draws per area, for a rerun at this seed</summary>", "", "A rerun at the same seed and samples asks PDOK for the same offsets when its own lines show the same PDOK count and draws (see .github/live-check.md).", "")
+    out.push("| CBS | Filter | Key | PDOK count | Draws |", "| --- | --- | --- | --- | --- |")
+    for (const r of drawLines.values()) {
+      out.push(`| ${String(r["draws"]).replace(/[^0-9]/g, "")} | ${scrub(String(r["filter"] ?? "")).replace(/\|/g, " / ")} | ${scrub(String(r["namespace"] ?? ""))} | ${String(r["holds"])} | ${String(r["drawn"])} |`)
+    }
+    out.push("", "</details>")
   }
   // Wall time per package, for the nightly time budget (one job, 90 minutes): which package sets the run's length.
   const times = timings(results)
