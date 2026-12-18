@@ -22,7 +22,6 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Redacted from "effect/Redacted"
-import * as Schema from "effect/Schema"
 import { API_HOST, type Options } from "../Config.ts"
 import { type BurgerportaalError, isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -40,28 +39,17 @@ export interface Requester {
   readonly pickups: (organisation: string, addressId: string) => Effect.Effect<ReadonlyArray<Entry>, BurgerportaalError>
 }
 
-const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  (response.headers["content-type"] ?? "").startsWith("application/json")
-
-const decodeWith = <A>(operation: string, schema: Schema.Decoder<A>, response: HttpClientResponse.HttpClientResponse) => {
-  if (!isJson(response)) return Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
-  return Upstream.readJson(operation, response).pipe(
-    Effect.flatMap((body) => Schema.decodeUnknownEffect(schema)(body)),
-    Effect.catchTag("SchemaError", (error) => Effect.fail(new UpstreamDecodeError({ operation, issue: Upstream.issueOf(error) })))
-  )
-}
-
 /** The rows of a 200; anything else fails. */
 const readUnits = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<ReadonlyArray<AddressRow>, UpstreamError> =>
   response.status === 200
-    ? decodeWith(operation, AddressRows, response)
-    : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+    ? Upstream.readJsonAs(operation, response, AddressRows)
+    : Upstream.failHttp(operation, response)
 
 /** The pickups of a 200, none for a 204; anything else fails. */
 const readPickups = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<ReadonlyArray<Entry>, UpstreamError> => {
   if (response.status === 204) return Effect.succeed([])
-  if (response.status !== 200) return Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-  return decodeWith(operation, RawPickups, response).pipe(
+  if (response.status !== 200) return Upstream.failHttp(operation, response)
+  return Upstream.readJsonAs(operation, response, RawPickups).pipe(
     Effect.flatMap((raw) =>
       Effect.mapError(entriesOf(raw), (problem) => new UpstreamDecodeError({ operation, issue: problem.issue }))
     )

@@ -20,12 +20,9 @@ import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { BASE_PATH, HOST, type Options } from "../Config.ts"
-import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { isRetryable, type UpstreamError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, refusalOf, RefusalBody } from "../schemas/Wire.ts"
-
-/** Where a decoded response broke the schema, without any value from it. */
-export const issueOf = Upstream.issueOf
 
 /** What an accepted response held: a calendar year, or one of Rd4's two refusals. */
 export type Answer = Data.TaggedEnum<{
@@ -42,30 +39,14 @@ export type Requester = (
   params: Readonly<Record<string, string>>
 ) => Effect.Effect<Answer, UpstreamError>
 
-const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  (response.headers["content-type"] ?? "").startsWith("application/json")
-
-const notJson = (operation: string) => () => new UpstreamDecodeError({ operation, issue: "the body is not JSON" })
-
-/** Decodes a JSON body, naming where it broke but never quoting it. */
-export const decode = <A>(schema: Schema.Decoder<A>, operation: string) => (body: unknown): Effect.Effect<A, UpstreamDecodeError> =>
-  Schema.decodeUnknownEffect(schema)(body).pipe(
-    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
-  )
-
 /** The calendar of a 200, or the refusal of a 422; anything else fails. */
 const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> => {
   // Fails with the HTTP error, its Retry-After read against Clock.
-  const httpError = Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+  const httpError = Upstream.failHttp(operation, response)
   if (response.status === 200) {
-    return isJson(response)
-      ? Upstream.readJson(operation, response).pipe(
-        Effect.flatMap(decode(CalendarResponse, operation)),
-        Effect.map((calendar) => Answer.Calendar({ calendar }))
-      )
-      : Effect.fail(notJson(operation)())
+    return Effect.map(Upstream.readJsonAs(operation, response, CalendarResponse), (calendar) => Answer.Calendar({ calendar }))
   }
-  if (response.status === 422 && isJson(response)) {
+  if (response.status === 422 && Upstream.isJson(response)) {
     return Upstream.readJson(operation, response).pipe(
       Effect.flatMap((body): Effect.Effect<Answer, UpstreamError> => {
         const refusal = Schema.is(RefusalBody)(body) ? refusalOf(body) : null

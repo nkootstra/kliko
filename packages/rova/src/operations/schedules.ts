@@ -11,7 +11,7 @@
  * 9 December 2026), and a year it has not published is an empty list, so the
  * SDK reports exactly the days ROVA lists and never extends a pattern.
  */
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Record from "effect/Record"
@@ -19,7 +19,7 @@ import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as RovaPickupType from "../schemas/PickupType.ts"
 import { CalendarResponse, type CalendarEntry, GripLocation } from "../schemas/Wire.ts"
 import { type Key, keyFromId, stillKnown } from "./findAddresses.ts"
-import { Answer, decode, jsonOf, type Requester } from "./request.ts"
+import { Answer, jsonOf, type Requester } from "./request.ts"
 
 export type SchedulesError = InvalidParameters | UpstreamError
 
@@ -60,7 +60,7 @@ const yearOf = (request: Requester, key: Key) => (year: number) =>
     // The calendar endpoint has no "unknown address" answer; if one came, it is not a calendar.
     Effect.catchTag("UnknownAddress", () =>
       Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "an unknown-address answer" }))),
-    Effect.flatMap(decode(CalendarResponse, "calendar"))
+    Effect.flatMap(Upstream.decodeWith("calendar", CalendarResponse))
   )
 
 /** The GRIP-wagen as ROVA's own site names it in the calendar: a drop-off, never a bin (see `PickupType.ts`). */
@@ -88,7 +88,7 @@ export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArr
           // Asked only about an address ROVA knew: if it no longer does, the calendar can't be trusted.
           Effect.catchTag("UnknownAddress", () =>
             Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address" }))),
-          Effect.flatMap(decode(GripLocation, "grip")),
+          Effect.flatMap(Upstream.decodeWith("grip", GripLocation)),
           Effect.map((grip) =>
             Arr.map(
               Arr.dedupe([...grip.fullSchedule, ...(grip.nextDate === null ? [] : [grip.nextDate.date])]),
