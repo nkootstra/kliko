@@ -160,8 +160,8 @@ describe("schedules", () => {
 
   it("past the last decided even/odd week, only the even/odd bin is left out; the others still show", () => {
     const putOut = { from: "EveningBefore" as const, instruction: "Woensdag vanaf 21.00 tot donderdag 07.00 uur" }
-    const weekly = Rule.Reading.Dated({ fraction: "Rest", type: PickupType.Grey, recurrence: Rule.Recurrence.Weekly({ days: [3] }), putOut, skipsHolidays: false })
-    const odd = Rule.Reading.Dated({ fraction: "GFT", type: PickupType.Green, recurrence: Rule.Recurrence.Parity({ days: [4], even: false }), putOut, skipsHolidays: false })
+    const weekly = Rule.Reading.Dated({ fraction: "Rest", type: PickupType.Grey, recurrence: Rule.Recurrence.Weekly({ days: [3] }), putOut, skipsHolidays: false, skips: [] })
+    const odd = Rule.Reading.Dated({ fraction: "GFT", type: PickupType.Green, recurrence: Rule.Recurrence.Parity({ days: [4], even: false }), putOut, skipsHolidays: false, skips: [] })
     // As if no reading were recorded for the weeks after 2026's week 53.
     const got = flat(toSchedules([weekly, odd], range("2027-01-05", "2027-01-31"), PlainDate.PlainDate.make("2027-01-05"), { from: 2026, turns: [] }))
     assert.deepStrictEqual(got, [{ type: "GREY", dates: ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27"], from: "EveningBefore" }])

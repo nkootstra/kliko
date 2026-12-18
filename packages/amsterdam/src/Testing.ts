@@ -26,6 +26,9 @@ export interface FakeRule {
   readonly putOut?: string
   readonly where?: string
   readonly notice?: string
+  /** A dated notice's window (`afvalwijzerAfvalkalenderVan`/`Tot`), written as the table does: `2026-12-16T00:00:00`. */
+  readonly noticeFrom?: string
+  readonly noticeUntil?: string
   /** Amsterdam's "how" (`afvalwijzerInstructie2`). */
   readonly how?: string
 }
@@ -195,8 +198,8 @@ export const rowsOf = (key: string, found: FakeHome): ReadonlyArray<Record<strin
     afvalwijzerInstructie2: rule.how ?? null,
     afvalwijzerWaar: rule.where ?? null,
     afvalwijzerAfvalkalenderMelding: rule.notice ?? null,
-    afvalwijzerAfvalkalenderVan: null,
-    afvalwijzerAfvalkalenderTot: null,
+    afvalwijzerAfvalkalenderVan: rule.noticeFrom ?? null,
+    afvalwijzerAfvalkalenderTot: rule.noticeUntil ?? null,
     _links: { self: { href: `${HOST}${TABLE}fake` } }
   }))
   const again = found.alsoListedAs

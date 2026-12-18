@@ -81,14 +81,14 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 274 municipalities through 103 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 273 municipalities through 103 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
 | Answers today, for every address | 267 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
-| Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
-| Announced move to a collector Kliko serves: not covered until verified | 1 |
+| Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
+| Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
 | Left out, with the reason | 34 |
 
@@ -147,7 +147,6 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Culemborg | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
-| De Bilt | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01; PreZero until then) | ROVA |
 | De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
 | De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Delft | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
@@ -415,6 +414,7 @@ Coming: announced moves to a collector Kliko serves, added once the new collecto
 
 | Municipality | From | Collector | Until then |
 | --- | --- | --- | --- |
+| De Bilt | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero |
 | Leusden | 2027-01-01 | [ROVA](https://www.rova.nl/inzamelkalender) | Remondis |
 | Arnhem | 2027-07-01 | [ROVA](https://www.rova.nl/inzamelkalender) | PreZero (served by Kliko through Opzet until then) |
 
@@ -855,7 +855,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **Unofficial.** Kliko uses the APIs behind the collectors' own calendars and apps. It isn't affiliated with Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, the Gemeente Amsterdam, the Gemeente Borsele, the Gemeente Goes, Rd4, DeAfvalApp or Certus.biz, GSD ICT-Services, Irado, Reinis, 21south, Omrin, Afvalhulp, any collector or PDOK, and can break if they change their APIs.
 - **MijnAfvalwijzer is read from its web page.** Its JSON API needs a key Kliko doesn't have, so Kliko reads the public calendar page. If the page's markup changes, those municipalities answer "can't be read right now" (never wrong dates) until the parser is updated; cached calendars keep answering meanwhile.
 - **House letters and additions on MijnAfvalwijzer.** The site doesn't know most units by their letter or addition (about half of those sampled were unknown), and Kliko never drops one to find a calendar, so such addresses are often "not found" there.
-- **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified; the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, and only up to 30 June 2027: PreZero lists later days too, but they are not the ones ROVA will collect on, so Kliko never shows them (`calendar_known_until` ends there).
+- **Moves between collectors.** Leusden and De Bilt move to ROVA on 1 January 2027 and Arnhem on 1 July 2027 (listed under "Coming" in [Coverage](#coverage)). They are added once ROVA's calendar for them is verified (De Bilt was served ahead of its move until 18 December 2026, when ROVA was found to know homes there with no 2027 day; it waits for a 30-home recheck, as Leusden does); the nightly live check fails with "due" from each date on, so that isn't forgotten. Until then Arnhem is answered from PreZero's calendar, and only up to 30 June 2027: PreZero lists later days too, but they are not the ones ROVA will collect on, so Kliko never shows them (`calendar_known_until` ends there).
 - **Types Kliko can't classify.** A collection a collector lists under a name no rule maps is never called a bin to put out: `get_bins_to_put_out` lists it under `check_with_collector`, and elsewhere its label says Kliko doesn't know whether to put it out or bring it in. The live checks fail on any new one, so each is decided from the collector's own description.
 - **How far a calendar is known.** Every calendar answer gives `calendar_known_until`: a day after it is not published yet, which is not the same as no pickup.
 - **Collections without days.** When a collector lists a collection whose days Kliko cannot work out (Weesp's 4-weekly residual waste: Amsterdam names no start week), answers list it under `unresolved_schedules` with a reason and a note to check the collector's calendar. Kliko never guesses a day for it.
