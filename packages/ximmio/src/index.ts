@@ -6,6 +6,7 @@
 export {
   collectors,
   collectorsFor,
+  EMPTY_SCHEDULE_FRESH,
   type Interface as XimmioInterface,
   type Target,
   type TenantApi,
