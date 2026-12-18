@@ -185,6 +185,12 @@ Results:
 In the first admission run of 16 December, on the sampler from before #123, Zaltbommel had 5 plain misses of 28. On #123's sampler it had 2 plain misses of 30, and the separate check found 2 plain misses there: 1 that Ximmio has nothing for, and 1 number that Ximmio holds only as other units.
 
 
+## Empty calendars can be outages: cached five minutes (owner's decision, 18 December 2026)
+
+On 18 December 2026, from about 11:51 to 11:55, every Meerlanden home sampled came back with no pickups: 21 resolved homes in Haarlemmermeer and Heemstede, over every date range tried, including ranges that had returned full calendars minutes earlier. In Heemstede about nine in ten homes have bins. From 11:56 to 12:07 a poll every 33 seconds (two homes, held in memory only) showed full calendars each time. The empty answers looked like successes, so the SDK and the live test's oracle both read them as valid empty calendars. The nightly counts of 12 to 18 December show no other such window in any tenant: no night's count of homes without a schedule was above twice its usual share plus three, and no tenant had half its municipalities with no schedule at all. Those runs sample only about 1% of that time, though, so the window could recur unseen.
+
+Ximmio uses that same empty answer for homes without kerbside bins, so nothing can tell the two apart. Kliko would answer "no kerbside pickups scheduled", and the cache would keep that answer. The owner therefore decided that an empty Ximmio calendar (no pickup at all) is cached for five minutes (`EMPTY_SCHEDULE_FRESH`, set on every Ximmio collector as `emptyScheduleFresh`) and never served stale during an outage. A calendar with any date keeps the usual 12 hours. Five minutes is of the order of the window seen: a wrong answer outlives an outage by at most five minutes, and a flat's real empty answer costs one request per address per five minutes asked.
+
 ## Left out
 
 | Municipality | Tenant | Why |

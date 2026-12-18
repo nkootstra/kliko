@@ -1072,3 +1072,108 @@ describe("SealedStore.make", () => {
       assert.include(names, "SealedStore.make")
     }))
 })
+
+describe("ResponseCache for a collector whose empty answer can be an outage (emptyScheduleFresh)", () => {
+  // Ximmio, 18 December 2026: for about four minutes every Meerlanden home came back with an empty calendar.
+  const brief = Duration.minutes(5)
+  const emptyHome = [{ address: Testing.testAddress("1000000001", "1", null, null), schedules: [] }]
+  const doubting = (fake: Collector.WasteCollector): Collector.WasteCollector => ({ ...fake, emptyScheduleFresh: brief })
+  const upcoming = Effect.gen(function*() {
+    const { calendar, home } = yield* ask
+    return Arr.map(yield* calendar.upcoming(home, { days: 14 }), (p) => p.date)
+  })
+
+  it.effect("believes an empty window for five minutes, then asks again", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake({ entries: emptyHome })
+      yield* cached(
+        doubting(fake),
+        Effect.gen(function*() {
+          assert.deepStrictEqual(yield* upcoming, [])
+          yield* TestClock.adjust("4 minutes")
+          yield* upcoming
+          assert.strictEqual((yield* fake.calls).schedules, 1, "still fresh")
+          yield* TestClock.adjust("2 minutes")
+          yield* upcoming
+          assert.strictEqual((yield* fake.calls).schedules, 2, "past five minutes it is asked again")
+        })
+      )
+    }))
+
+  it.effect("shows the days once the collector answers with them again, five minutes after a wrong empty answer", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake({ entries: emptyHome })
+      yield* cached(
+        doubting(fake),
+        Effect.gen(function*() {
+          assert.deepStrictEqual(yield* upcoming, [], "the outage's empty answer")
+          yield* fake.setEntries(Testing.sampleEntries)
+          yield* TestClock.adjust("5 minutes")
+          yield* TestClock.adjust("1 second")
+          assert.deepStrictEqual(yield* upcoming, ["2026-12-11", "2026-12-16", "2026-12-21"])
+        })
+      )
+    }))
+
+  it.effect("keeps the 12-hour freshness for a window with dates", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        doubting(fake),
+        Effect.gen(function*() {
+          yield* upcoming
+          yield* TestClock.adjust("6 minutes")
+          yield* upcoming
+          yield* TestClock.adjust("11 hours")
+          yield* upcoming
+          assert.strictEqual((yield* fake.calls).schedules, 1, "fresh for 12 hours")
+          yield* TestClock.adjust("1 hour")
+          yield* upcoming
+          assert.strictEqual((yield* fake.calls).schedules, 2)
+        })
+      )
+    }))
+
+  it.effect("never serves an empty window stale during an outage; a window with dates still is", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const empty = yield* Testing.makeFake({ entries: emptyHome })
+      yield* cached(
+        doubting(empty),
+        Effect.gen(function*() {
+          yield* upcoming
+          yield* empty.setDown(true)
+          yield* TestClock.adjust("6 minutes")
+          assert.strictEqual((yield* Effect.flip(upcoming))._tag, "CollectorUnavailable", "unavailable, never 'no pickups'")
+        })
+      )
+      const dated = yield* Testing.makeFake()
+      yield* cached(
+        doubting(dated),
+        Effect.gen(function*() {
+          yield* upcoming
+          yield* dated.setDown(true)
+          yield* TestClock.adjust("13 hours")
+          assert.deepStrictEqual(yield* upcoming, ["2026-12-11", "2026-12-16", "2026-12-21"], "stale but served")
+        })
+      )
+    }))
+
+  it.effect("without emptyScheduleFresh, an empty window is cached like any other", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fake = yield* Testing.makeFake({ entries: emptyHome })
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          yield* upcoming
+          yield* TestClock.adjust("6 hours")
+          yield* upcoming
+          assert.strictEqual((yield* fake.calls).schedules, 1)
+        })
+      )
+    }))
+})
