@@ -208,7 +208,14 @@ const gapMessage = (gap: Calendar.Gap): string =>
           `report it at ${atIssues}.`
   })
 
-export const toToolGap = (gap: Calendar.Gap): ToolGap => ({ from: gap.days.from, to: gap.days.to, message: gapMessage(gap) })
+/** The kind of failure behind a gap: only an `Unavailable` one has one. */
+const gapReason = (gap: Calendar.Gap): Option.Option<FailureReason> =>
+  Option.map(Option.liftPredicate(gap, Calendar.Gap.$is("Unavailable")), ({ error }) => error.reason)
+
+export const toToolGap = (gap: Calendar.Gap): ToolGap => {
+  const base = { from: gap.days.from, to: gap.days.to, message: gapMessage(gap) }
+  return Option.match(gapReason(gap), { onNone: () => base, onSome: (reason) => ({ ...base, reason }) })
+}
 
 /**
  * The gaps of an answer, in two fields so the model can tell "ask elsewhere" (`not_covered`) from "the collector could
@@ -237,7 +244,9 @@ const gapDays = (gaps: ReadonlyArray<Calendar.Gap>) =>
  */
 export const nothingToSay = (answer: Calendar.Answer): Option.Option<ToolFailure> =>
   gapDays(answer.gaps) > PlainDate.daysBetween(answer.range.from, answer.range.to)
-    ? Option.some(failure(Arr.join(Arr.map(answer.gaps, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(answer.gaps, gapHint)), " ")))
+    ? Option.some(withGapsReason(answer.gaps)(
+      failure(Arr.join(Arr.map(answer.gaps, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(answer.gaps, gapHint)), " "))
+    ))
     : Option.none()
 
 /**
@@ -247,7 +256,7 @@ export const nothingToSay = (answer: Calendar.Answer): Option.Option<ToolFailure
 export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.Answer): Option.Option<ToolFailure> => {
   const down = Arr.filter(answer.gaps, Calendar.Gap.$is("Unavailable"))
   return Option.isNone(next) && Arr.isReadonlyArrayNonEmpty(down)
-    ? Option.some(failure(Arr.join(Arr.map(down, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(down, gapHint)), " ")))
+    ? Option.some(withGapsReason(down)(failure(Arr.join(Arr.map(down, gapMessage), " "), Arr.join(Arr.dedupe(Arr.map(down, gapHint)), " "))))
     : Option.none()
 }
 
@@ -319,6 +328,22 @@ export const toResolvedAddress = (at: Calendar.Located): ResolvedAddress => ({
 const COVERAGE_URL = "https://github.com/nkootstra/kliko#coverage"
 
 const failure = (error: string, hint?: string): ToolFailure => (hint === undefined ? { error } : { error, hint })
+
+/** `failure` with the kind of failure it reports, after `error` and `hint`, so those keep their place. */
+const withReason = (reason: FailureReason) => (f: ToolFailure): ToolFailure => ({ ...f, reason })
+
+/**
+ * The one kind of failure behind some gaps: their `unavailable` gaps' reason when they all share it. None when no
+ * collector was down, or when collectors were down for different reasons (one would hide the other).
+ */
+const reasonOfGaps = (gaps: ReadonlyArray<Calendar.Gap>): Option.Option<FailureReason> => {
+  const reasons = Arr.dedupe(Arr.getSomes(Arr.map(gaps, gapReason)))
+  return reasons.length === 1 ? Arr.head(reasons) : Option.none()
+}
+
+/** `failure` with the reason of the gaps it reports, when they have one. */
+const withGapsReason = (gaps: ReadonlyArray<Calendar.Gap>) => (f: ToolFailure): ToolFailure =>
+  Option.match(reasonOfGaps(gaps), { onNone: () => f, onSome: (reason) => withReason(reason)(f) })
 
 /**
  * A postcode with more addresses than PDOK's register is read for (`tooManyAddresses`, with `Pdok.TOO_MANY` as its
@@ -392,7 +417,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
             `Point the user to the collector's own calendar. ${askToCover(e.municipality)}`
           ),
       LocatorUnavailable: (e) =>
-        e.transient
+        withReason(e.reason)(
+          e.transient
           ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
@@ -400,14 +426,16 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
             "Trying again will not help until Kliko is updated; point the user to the collector's own calendar. " +
               `The user can report it at ${atIssues}.`
-          ),
+          )
+        ),
     AmbiguousAddress: (e) =>
       failure(
         `Several addresses match: ${Arr.join(e.candidates, ", ")}.`,
         "Ask which one is meant and pass house_letter and/or addition (e.g. 12A-2 is house_letter A, addition 2)."
       ),
       CollectorUnavailable: (e) =>
-        e.transient
+        withReason(e.reason)(
+          e.transient
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
@@ -416,6 +444,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
             `${unreadable(e.collector)}.`,
             `${toItsOwn(e.collector)} Never say nothing is collected there. The user can report it at ${atIssues}.`
           )
+        )
     })
 }
 
@@ -569,7 +598,7 @@ export const HandlersLive = KlikoTools.toLayer(
         // The next pickup needs today: if Kliko has no data for it, a later day is not "the next pickup".
         const today_ = Arr.findFirst(answer.gaps, (gap) => gap.days.from <= today && today <= gap.days.to)
         if (Option.isSome(today_)) {
-          return yield* Effect.fail(failure(gapMessage(today_.value), nextHint(today_.value)))
+          return yield* Effect.fail(withGapsReason([today_.value])(failure(gapMessage(today_.value), nextHint(today_.value))))
         }
         const down = noNextWhileDown(next, answer)
         if (Option.isSome(down)) return yield* Effect.fail(down.value)
