@@ -26,6 +26,8 @@ Taken from PDOK samples: random addresses per municipality, asked of Omrin's loo
 | Omrin's | the 20 in `excluded` (see the README) | 83 of 100 addresses known. The 17 unknown were 10 units with a letter or addition and 7 plain numbers, in municipalities whose other addresses Omrin knew (PDOK lists non-residential addresses too) |
 | Not Omrin's | Dantumadiel (1891), Noardeast-Fryslân (1970), Smallingerland (0090), Súdwest-Fryslân (1900), De Fryske Marren (1940), Vlieland (0096), Groningen (0014), Midden-Groningen (1952), Westerkwartier (1969), Oldambt (1895), Veendam (0047), Stadskanaal (0037) | 0 of 60 known |
 
+Nunspeet (0302) was added on 17 December 2026: its own site sends residents to Omrin's calendar, and it is listed under `excluded` until its admission run. The live test's neighbour check (4 random addresses each, all "not found") covers Súdwest-Fryslân, Smallingerland, Noardeast-Fryslân and Vlieland, and since 18 December 2026 Groningen, Midden-Groningen, Oldambt and Stadskanaal around the Groningen municipalities and Putten (0273) and Hattem (0244) around the Gelderland ones: 4 of 4 not found in each, in each of three runs on 18 December 2026 (the last on main at e58a4d6).
+
 None of the 20 was served or left out by another collector in Kliko when this was written; the production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
 
 ## The rule
@@ -101,3 +103,20 @@ Run on 17 December 2026. "Drawn" counts every random PDOK address asked; "compar
 | Leeuwarden (0080) | 37 (11) | 30 | 30 | 22 | 8 | 3, 4 | 0 | 0 | served |
 
 In both: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0, and `emptyOnBoth` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. Dated but left as "check with your collector": Grofvuil, Snoeiafval, Elektrische apparaten and Chemisch afval (its note names no truck) in Harlingen; BEST-tas and Grofvuil aanmelden in Leeuwarden. These two runs predate the count of why a home has no bin (`noScheduleWhy`); the runs that follow report it.
+
+### Admission: Groningen
+
+Run on 18 December 2026, one 30-home run per municipality, on main at e58a4d6 (after #198, Omrin's exact unknown-address page is "not found"; after #245, a drop-off note is never a bin and the oracle names PDF days from each title's dated blocks), with only the registry's lists different. Columns as in "Admission: Friesland"; "No bin" here is a home whose bin streams send it to a shared container ("verzamelvoorziening"), the only reason found.
+
+| Municipality | Drawn (units) | Compared | Same days as the PDF | Next year | No bin | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pekela (0765) | 32 (5) | 30 | 30 | 26 | 4 | 1, 1 | 0 | 0 | served |
+| Westerwolde (1950) | 31 (5) | 30 | 30 | 28 | 2 | 0, 1 | 0 | 0 | served |
+| Het Hogeland (1966) | 36 (10) | 30 | 30 | 28 | 2 | 1, 3 | 2 | 0 | served |
+| Eemsdelta (1979) | 32 (4) | 30 | 30 | 30 | 0 | 2, 0 | 0 | 0 | served |
+
+In all four: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0; `emptyOnBoth` 4 in Pekela and 2 in Westerwolde), no address the PDF knows was "not found" in Kliko (`pdfFindsKlikoMisses` 0), and every plain address Kliko found was known to the PDF (`pdfRefusesFound` 0). Het Hogeland's two units without a PDF are 2 of 10 drawn units, within the 1 in 5 allowed. Westerwolde's 2027, undated for 1 of 4 homes on 15 December, was dated for every home compared. Finding an address took 455 to 557 ms at the median and at most 1,552 ms per municipality.
+
+Dated but left as "check with your collector" (`Unknown`, compared day by day with the PDF all the same): Grofvuil and Klein chemisch afval in Eemsdelta (the chemical note books a pickup at home and names no truck, so it is no `MOBILE_DROP_OFF`; Kliko lists the days under Omrin's name and never as a bin to put out); Snoeiafval and Grofvuil in Het Hogeland. Pekela and Westerwolde dated no stream outside the mapped ones.
+
+Runs on 17 and 18 December before #198 or before #245 do not count (all four passed on the code of their day; the trial runs are recorded above). Omrin's neighbours: see "Who the municipalities belong to".
