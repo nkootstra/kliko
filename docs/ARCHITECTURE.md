@@ -280,7 +280,7 @@ A watch on a municipality left out until it publishes (Maashorst, Landsmeer, Tex
 
 | Obligation | Where | Fails from |
 |---|---|---|
-| Montferland's 2027 paper (Montferland left out while most homes' paper is listed only through February) | `packages/montferland/test/live.test.ts` | when no sampled home's paper next year stops by February |
+| Montferland's 2027 paper (Montferland left out while most homes' paper is listed only through February) | `packages/montferland/test/live.test.ts` | when no sampled home's 2027 paper stops by February |
 | ROVA moves (Leusden from 2027-01-01) | `packages/rova/src/Registry.ts` `upcoming` | their date |
 | De Bilt moves from PreZero (outside Kliko) to ROVA on 2027-01-01 | `packages/rova/src/Registry.ts` `upcoming` (served with a dated start until the owner's decision of 18 December 2026) | from 1 January the nightly check fails with "due": recheck 30 homes, every one with 2027 days, then move it to `served` and run `bun run coverage` |
 | Arnhem leaves PreZero (last day 2027-06-30) | `packages/opzet/src/Deployment.ts` `handovers`, ROVA's `upcoming` | applied by the Calendar on the date. ROVA's live test fails with "due" as soon as `/api/municipalities` lists Arnhem: prove it and add a ROVA `starts` entry from 2027-07-01 (no `previous`), so the days after PreZero's last are ROVA's, not a gap |
