@@ -178,7 +178,7 @@ Two fresh runs of 30 addresses, each judged alone: the candidate survey (`KLIKO_
 | Dated types no rule covers | 0 | 0 |
 | Homes showing exactly the page's days (separate parser) | 26 of 26 | 25 of 25 |
 
-Every dated type is covered by the shared rules, so the entry has none of its own. Put-out rule, article 9b of the same Uitvoeringsbesluit: "inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag voor 07:00 uur in de ochtend" and "mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur … worden aangeboden". MijnAfvalwijzer entries carry no put-out rules, so it is recorded here only.
+Every dated type is covered by the shared rules, so the entry has none of its own. Put-out rule, article 9, under b, of the same Uitvoeringsbesluit: "inzamelmiddelen moeten worden aangeboden op de vastgestelde inzameldag voor 07:00 uur in de ochtend" and "mogen, mits goed gesloten, de avond voor de vastgestelde inzameldag vanaf 20.00 uur … worden aangeboden". MijnAfvalwijzer entries carry no put-out rules, so it is recorded here only.
 
 ## Admitted 17 December 2026: Stadskanaal (0037) and Zoetermeer (0637)
 
