@@ -24,7 +24,8 @@
  * at the door, whatever its name: `Unknown`. (In the survey such streams had
  * no days.) Nor is a stream whose note tells residents to bring it somewhere
  * ("Breng oud papier en karton op de aangegeven datum naar … waar een
- * container … staat", Elburg): a drop-off on the day, `Unknown` under its name.
+ * container … staat", Elburg): a drop-off on the day, `Unknown` under its name,
+ * unless the note also has a put-out sentence, which keeps it a bin.
  *
  * Everything else is `Unknown` under Omrin's name, which Kliko shows as
  * "check with your collector", never as a bin: bulky waste (`Grofvuil`,
@@ -69,11 +70,23 @@ const CHEMICAL: ReadonlyArray<string> = ["chemisch afval", "klein chemisch afval
 /** A note that sends residents to a shared container. */
 const SHARED_CONTAINER = /verzamel(?:voorziening|container)/i
 
-/** A note that tells residents to bring the stream somewhere: a sentence that starts "Breng" and says where ("naar"). */
-const BRING = /(?:^|[.!?]\s+)Breng\b[^.!?]*?\bnaar\b/
+/** A note's sentences: each ends at ".", "!" or "?" followed by a space or the note's end, so "9.00" stays inside one. */
+const sentences = (note: string): ReadonlyArray<string> => note.trim().split(/(?<=[.!?])\s+/)
+
+/** A sentence that tells residents to bring the stream somewhere: it starts "Breng" and says where ("naar"). */
+const BRING = /^Breng\b[\s\S]*\bnaar\b/
 
 /** The sentence of a note that says when a bin goes out on the day. */
 const PUT_OUT = /^(Zet .{1,120}? op de aange(?:ge)?ven datum voor .{1,40}? (?:aan de weg|op de containeraanbiedplaats)\.)/
+
+/**
+ * A drop-off: a note with a sentence that sends residents somewhere with the
+ * stream, and no sentence that puts a bin out. A note that says both ("Zet de
+ * papiercontainer … aan de weg. Breng grote dozen naar de milieustraat.") is a
+ * bin at the door with its put-out rule (the team lead's decision, 18 December 2026).
+ */
+const isDropOff = (note: string): boolean =>
+  Arr.some(sentences(note), (sentence) => BRING.test(sentence)) && !Arr.some(sentences(note), (sentence) => PUT_OUT.test(sentence))
 
 const unknown = (name: string): PickupType.PickupType => PickupType.PickupType.cases.Unknown.make({ text: name })
 
@@ -83,7 +96,7 @@ export const fromStream = (stream: { readonly name: string; readonly note: strin
     ? unknown(stream.name)
     : Arr.contains(CHEMICAL, normalize(stream.name))
     ? stream.note.includes("inzamelauto") ? PickupType.MobileDropOff : unknown(stream.name)
-    : BRING.test(stream.note)
+    : isDropOff(stream.note)
     ? unknown(stream.name)
     : Option.match(Record.get(RULES, normalize(stream.name)), {
       onNone: () => unknown(stream.name),
