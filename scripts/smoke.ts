@@ -12,7 +12,7 @@
  * tool answers with something other than a result, a known refusal or an
  * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home).
  */
-import { EMPTY_ACCEPTED, UNPROVEN } from "../packages/burgerportaal/test/emptyShare.ts"
+import { EMPTY_ACCEPTED, type Table, UNPROVEN } from "../packages/burgerportaal/test/emptyShare.ts"
 
 const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
@@ -161,8 +161,8 @@ export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; reado
  * Whether a BurgerPortaal municipality's admission recorded homes with no days in any stratum, or the owner accepted a
  * stratum there unproven: only there is an empty calendar an answer the owner accepted.
  */
-export const admittedWithEmpty = (code: string): boolean =>
-  Object.values(EMPTY_ACCEPTED).some((municipalities) =>
+export const admittedWithEmpty = (code: string, table: Table = EMPTY_ACCEPTED): boolean =>
+  Object.values(table).some((municipalities) =>
     Object.values(municipalities[code] ?? {}).some((share) => share === UNPROVEN || (share !== undefined && share.empty > 0)))
 
 /**

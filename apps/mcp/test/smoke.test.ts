@@ -4,6 +4,7 @@
  * The smoke asks the pickup tools only after a lookup succeeded, so a failed lookup is never accepted here.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { type Table, UNPROVEN } from "../../../packages/burgerportaal/test/emptyShare.ts"
 import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
 
 const cannotRead = "Kliko cannot read Testcollector's calendar"
@@ -32,7 +33,11 @@ describe("smoke: answers accepted for some homes", () => {
     assert.isUndefined(acceptedAnswer("BurgerPortaal", "9999", [cannotRead, cannotRead, cannotRead]), "nor anywhere not admitted")
     assert.isFalse(admittedWithEmpty("1709"))
     assert.isTrue(admittedWithEmpty("0489"), "Barendrecht: 2 of 10 units with a letter and an addition")
-    assert.isTrue(admittedWithEmpty("0353"), "IJsselstein: a stratum accepted unproven counts")
+    // A municipality whose only accepted stratum is unproven, all others at none: the unproven stratum alone counts.
+    const unprovenOnly: Table = { testcollector: { "9999": { "random homes": { empty: 0, of: 30 }, "units with an addition": UNPROVEN } } }
+    assert.isTrue(admittedWithEmpty("9999", unprovenOnly), "a stratum accepted unproven counts")
+    const noneAtAll: Table = { testcollector: { "9999": { "random homes": { empty: 0, of: 30 } } } }
+    assert.isFalse(admittedWithEmpty("9999", noneAtAll), "none recorded and nothing unproven")
   })
 
   it("the smoke's own BurgerPortaal municipality accepts no \"cannot read\"", () => {
