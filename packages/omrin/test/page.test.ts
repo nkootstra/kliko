@@ -129,6 +129,16 @@ describe("stream names and notes", () => {
     assert.strictEqual(type("GFT afval", "Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer."), "Unknown")
   })
 
+  it("a stream whose note tells residents to bring it somewhere is never a bin at the door", () => {
+    const bring = "Breng oud papier en karton op de aangegeven datum naar het Testplein waar een container van de Testvereniging staat."
+    assert.strictEqual(type("Oud papier en karton", bring), "Unknown")
+    assert.strictEqual(type("Restafval", `Let op. ${bring}`), "Unknown")
+    // The same name with a put-out sentence is a bin; chemical waste at the truck stays a drop-off.
+    assert.strictEqual(type("Oud papier en karton", "Zet de papiercontainer op de aangegeven datum voor 7:30 uur aan de weg."), "Paper")
+    assert.strictEqual(type("Chemisch afval", "Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."), "MobileDropOff")
+    assert.isTrue(Option.isNone(OmrinPickupType.putOutOf(OmrinPickupType.fromStream({ name: "Oud papier en karton", note: bring }), bring)))
+  })
+
   it("put-out is the note's own sentence, on the day, for a bin at the door only", () => {
     const putOut = (name: string, note: string) =>
       Option.getOrUndefined(OmrinPickupType.putOutOf(OmrinPickupType.fromStream({ name, note }), note))

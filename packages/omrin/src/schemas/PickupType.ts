@@ -22,7 +22,9 @@
  * A stream whose note sends residents to a shared container ("kan in de
  * dichtstbijzijnde verzamelvoorziening", "verzamelcontainer") is never a bin
  * at the door, whatever its name: `Unknown`. (In the survey such streams had
- * no days.)
+ * no days.) Nor is a stream whose note tells residents to bring it somewhere
+ * ("Breng oud papier en karton op de aangegeven datum naar … waar een
+ * container … staat", Elburg): a drop-off on the day, `Unknown` under its name.
  *
  * Everything else is `Unknown` under Omrin's name, which Kliko shows as
  * "check with your collector", never as a bin: bulky waste (`Grofvuil`,
@@ -67,6 +69,9 @@ const CHEMICAL: ReadonlyArray<string> = ["chemisch afval", "klein chemisch afval
 /** A note that sends residents to a shared container. */
 const SHARED_CONTAINER = /verzamel(?:voorziening|container)/i
 
+/** A note that tells residents to bring the stream somewhere: a sentence that starts "Breng" and says where ("naar"). */
+const BRING = /(?:^|[.!?]\s+)Breng\b[^.!?]*?\bnaar\b/
+
 /** The sentence of a note that says when a bin goes out on the day. */
 const PUT_OUT = /^(Zet .{1,120}? op de aange(?:ge)?ven datum voor .{1,40}? (?:aan de weg|op de containeraanbiedplaats)\.)/
 
@@ -78,6 +83,8 @@ export const fromStream = (stream: { readonly name: string; readonly note: strin
     ? unknown(stream.name)
     : Arr.contains(CHEMICAL, normalize(stream.name))
     ? stream.note.includes("inzamelauto") ? PickupType.MobileDropOff : unknown(stream.name)
+    : BRING.test(stream.note)
+    ? unknown(stream.name)
     : Option.match(Record.get(RULES, normalize(stream.name)), {
       onNone: () => unknown(stream.name),
       onSome: PickupType.fromKey

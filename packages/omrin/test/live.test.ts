@@ -123,7 +123,8 @@ const ORACLE_CHEMICAL: ReadonlyArray<string> = ["Chemisch afval", "Klein chemisc
 /**
  * How the oracle names a stream, given every note Omrin's page shows for it:
  * a stream at a shared container is only its name; chemical waste is a
- * drop-off only when each of its notes names the truck; any other stream by
+ * drop-off only when each of its notes names the truck; a stream residents
+ * bring somewhere ("Breng … naar …") is only its name; any other stream by
  * {@link ORACLE_KEYS}, or its name.
  */
 export const oracleKey = (title: string, notes: ReadonlyArray<string>): string =>
@@ -131,7 +132,13 @@ export const oracleKey = (title: string, notes: ReadonlyArray<string>): string =
     ? title
     : ORACLE_CHEMICAL.includes(title)
     ? notes.length > 0 && notes.every((note) => note.includes("inzamelauto")) ? "MOBILE_DROP_OFF" : title
+    : notes.some(oracleBrings)
+    ? title
     : ORACLE_KEYS[title] ?? title
+
+/** The oracle's own reading of a drop-off note: one of its sentences starts with "Breng" and names a place with "naar". */
+const oracleBrings = (note: string): boolean =>
+  note.split(/(?<=[.!?])\s+/).some((sentence) => sentence.startsWith("Breng ") && sentence.split(/\s+/).includes("naar"))
 
 /** HTML text as read: numeric and the common named entities, tags dropped, spaces collapsed. */
 const oracleText = (html: string): string =>
@@ -653,6 +660,10 @@ describe("the oracle's own reading of streams (offline)", () => {
     assert.deepStrictEqual(oracleNotesOf(page)["Oud papier en karton"], [putOut, atContainer])
     assert.deepStrictEqual(oracleNotesOf(page, true)["Oud papier en karton"], [putOut])
     assert.strictEqual(oracleKey("Oud papier en karton", oracleNotesOf(page, true)["Oud papier en karton"] ?? []), "PAPER")
+    // A dated block that sends residents somewhere with their paper is a drop-off, never a bin (Elburg).
+    const bring = "Breng oud papier en karton op de aangegeven datum naar het Testplein waar een container van de Testvereniging staat."
+    assert.strictEqual(oracleKey("Oud papier en karton", oracleNotesOf(block(bring, "\n 5\n") + block(atContainer, "\n"), true)["Oud papier en karton"] ?? []), "Oud papier en karton")
+    assert.strictEqual(oracleKey("Chemisch afval", ["Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."]), "MOBILE_DROP_OFF")
     // The desktop table's cells hold a span: a day there counts too.
     assert.deepStrictEqual(oracleNotesOf(block(atContainer, "<span>12</span>"), true)["Oud papier en karton"], [atContainer])
     // A title with no dated block is absent.
