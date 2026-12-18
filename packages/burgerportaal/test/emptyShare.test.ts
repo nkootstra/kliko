@@ -134,8 +134,24 @@ describe("empty-share bound", () => {
     assert.strictEqual(allowed("gemeente-nijkerk", "0267", ADDITION, 2), 2)
   })
 
-  it("asserts a cell's own bound from 30 homes only: an admission run or a recheck", () => {
+  it("asserts a cell's own bound from 30 homes only: an admission run's random homes, never a unit stratum", () => {
     assert.strictEqual(ASSERT_CELL_FROM, 30)
+    // A unit stratum samples a third of KLIKO_LIVE_SAMPLES (the live test's UNIT_SAMPLES); there is no recheck.
+    const units = (samples: number) => Math.ceil(samples / 3)
+    assert.isBelow(NIGHTLY.random, ASSERT_CELL_FROM, "a nightly cell is reported only")
+    assert.isBelow(units(6), ASSERT_CELL_FROM, "nightly units are reported only")
+    assert.isBelow(units(30), ASSERT_CELL_FROM, "an admission run's units are reported only")
+    assert.isAtLeast(30, ASSERT_CELL_FROM, "an admission run's random homes are asserted")
+  })
+
+  it("does not see one municipality with every home empty at the nightly sample, at any collector, others at none", () => {
+    for (const [collector, municipalities] of Object.entries(EMPTY_ACCEPTED)) {
+      const codes = Object.keys(municipalities).filter((m) => isRecorded(EMPTY_ACCEPTED, collector, m, RANDOM))
+      const rows = codes.map((municipality) => ({ municipality, tried: NIGHTLY.random }))
+      if (rows.length === 0) continue
+      // The documented blind spot: one municipality's 6 random homes, all empty, with every other at none.
+      assert.isAtLeast(nightAllowed(EMPTY_ACCEPTED, collector, RANDOM, rows), NIGHTLY.random, collector)
+    }
   })
 
   it("fails the night's sum when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty, at the nightly sample", () => {
