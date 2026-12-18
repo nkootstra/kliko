@@ -3,6 +3,8 @@
  * page at the path the SDK builds, so a unit the SDK spells wrong cannot be confirmed by the same spelling.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -130,4 +132,33 @@ describe("a unit Kliko found: the form must send the resident to the page the or
       assert.isTrue(samePage(answer, "/0040ZZ-12A-3.html"))
       assert.strictEqual(yield* Ref.get(asked), 1)
     }))
+})
+
+/**
+ * The live test is skipped offline, so its wiring of these checks is pinned in its source: deleting the control's
+ * assertion or the same-page check (or commenting either out) fails here, not only on a night a site changes.
+ */
+describe("the live test wires the form checks in", () => {
+  const source = readFileSync(fileURLToPath(new URL("./live.test.ts", import.meta.url)), "utf8")
+  /** A top-level `const name = …` declaration's text, up to the next top-level line, without comment lines. */
+  const declaration = (name: string): string => {
+    const start = source.indexOf(`\nconst ${name} = `)
+    assert.isAtLeast(start, 0, `live.test.ts declares ${name}`)
+    const rest = source.slice(start + 1)
+    const end = rest.search(/\n(?:const|describe|export|interface|type|class|\/\*\*) /)
+    return (end < 0 ? rest : rest.slice(0, end)).split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n")
+  }
+
+  it("strict and unitGuards both assert the control", () => {
+    for (const name of ["strict", "unitGuards"]) {
+      assert.match(declaration(name), /assert\.deepStrictEqual\(Arr\.flatMap\(tally\.formControl, \(c\) => controlProblems\(c\)\), \[\]/, name)
+    }
+  })
+
+  it("classify checks every found unit with a letter or addition against the oracle's own page", () => {
+    assert.match(
+      declaration("classify"),
+      /if \(sampled\.hasSuffix\) \{[\s\S]*?if \(!samePage\(answer, site\.page\(postCode, house\)\)\) return "failed:/
+    )
+  })
 })
