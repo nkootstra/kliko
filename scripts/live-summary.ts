@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import * as Option from "effect/Option"
 import { LiveSample } from "../packages/pdok/testing/index.ts"
+import { contractSignals, signalsSection } from "./live-signals.ts"
 
 interface Assertion {
   readonly fullName: string
@@ -141,6 +142,8 @@ export const summarise = (results: Results, reports: ReadonlyArray<Record<string
     group("unjudged", "Could not judge: look at the watch")
     group("notYet", "Not yet")
   }
+  // What kind of upstream change tonight's counts point at (scripts/live-signals.ts); not part of the issue's change key.
+  out.push(...signalsSection(contractSignals(reports, scrub)))
   if (reports.filter((r) => typeof r["tried"] === "number").length > 0) {
     out.push("## Counts per municipality", "")
     out.push("| Entry | CBS | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Failures |")
