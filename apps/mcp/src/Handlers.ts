@@ -8,6 +8,7 @@ import {
   Calendar,
   Collector,
   type CollectorUnavailable,
+  type FailureReason,
   type Municipality,
   outTheEveningBefore,
   type Pickup,
@@ -17,7 +18,6 @@ import {
   type UnresolvedSchedule,
   type UpcomingPickup
 } from "@kliko/core"
-import { Pdok } from "@kliko/pdok"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
@@ -321,10 +321,10 @@ const COVERAGE_URL = "https://github.com/nkootstra/kliko#coverage"
 const failure = (error: string, hint?: string): ToolFailure => (hint === undefined ? { error } : { error, hint })
 
 /**
- * A postcode with more addresses than PDOK's register is read for (`Pdok.TOO_MANY`): a limit of
- * Kliko's, never the collector's fault, never "not found", and asking again will not help.
+ * A postcode with more addresses than PDOK's register is read for (`tooManyAddresses`, with `Pdok.TOO_MANY` as its
+ * detail): a limit of Kliko's, never the collector's fault, never "not found", and asking again will not help.
  */
-const tooManyAddresses = (detail: string): boolean => detail.endsWith(Pdok.TOO_MANY)
+const tooManyAddresses = (reason: FailureReason): boolean => reason === "tooManyAddresses"
 const tooMany = failure(
   "Kliko cannot check this address: the Dutch address register (PDOK) lists more addresses under this postcode than Kliko reads.",
   `Trying again will not help; point the user to the collector's own calendar. The user can report it at ${atIssues}.`
@@ -394,7 +394,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       LocatorUnavailable: (e) =>
         e.transient
           ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
-          : tooManyAddresses(e.detail)
+          : tooManyAddresses(e.reason)
           ? tooMany
           : failure(
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
@@ -409,7 +409,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       CollectorUnavailable: (e) =>
         e.transient
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
-          : tooManyAddresses(e.detail)
+          : tooManyAddresses(e.reason)
           ? tooMany
           // Lasting: an answer Kliko cannot read, or one it cannot tell from "no pickups" (BurgerPortaal's empty calendar).
           : failure(
