@@ -20,4 +20,16 @@ describe("Montferland watch", () => {
     assert.strictEqual(PublicationWatch.verdict(Watches.reach({ paper: ["none"], failed: [] })), "unjudged")
     assert.strictEqual(PublicationWatch.verdict(Watches.reach({ paper: ["short"], failed: ["failed:TransportError"] })), "unjudged")
   })
+
+  it("never says due when a lookup failed, however many homes are full", () => {
+    const counts = Watches.reach({ paper: ["full", "full", "none"], failed: Array.from({ length: 25 }, () => "failed:printable: timeout") })
+    assert.strictEqual(counts.published, 0)
+    assert.strictEqual(PublicationWatch.verdict(counts), "unjudged")
+  })
+
+  it("on the recheck, says due only with at least 20 full homes of 30", () => {
+    const full = (n: number, none: number) => Watches.reach({ paper: [...Array.from({ length: n }, () => "full" as const), ...Array.from({ length: none }, () => "none" as const)], failed: [] }, Watches.RECHECK_MIN_FULL)
+    assert.strictEqual(PublicationWatch.verdict(full(19, 11)), "unjudged")
+    assert.strictEqual(PublicationWatch.verdict(full(20, 10)), "due")
+  })
 })

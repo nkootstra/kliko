@@ -457,7 +457,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
           })
           : Option.none()
         const judged = Option.getOrElse(recheck, () => tally)
-        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }) : first
+        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }, Watches.RECHECK_MIN_FULL) : first
         const verdict = PublicationWatch.verdict(watched)
         PublicationWatch.report({ watch, code: municipality.code, counts: watched, verdict })
         assert.strictEqual(
