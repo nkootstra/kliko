@@ -9,7 +9,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, REASON_CLASSES, reasonClass, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { FailureReason } from "../../../packages/core/src/index.ts"
 import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
 
 /** As the summary scrubs: postcode-like runs, then every digit. */
@@ -50,10 +51,24 @@ describe("failure kinds from a typed reason (`failed:<reason>: <detail>`)", () =
     ["failed:switchedOff: collector switched off", "switchedOff", "look at it"],
     ["failed:addressGone: grip: no longer knows this address", "addressGone", "look at it"],
     ["failed:oracle refused: the portal does not know it", "oracle", "oracle"],
-    ["failed:somethingNew: a reason not known here", "other", "look at it"]
+    ["failed:somethingNew: a reason not known here", "other", "look at it"],
+    ["failed:constructor: x", "other", "look at it"],
+    ["failed:toString: x", "other", "look at it"],
+    ["failed:refused: calendar: Amsterdam refused the API key (HTTP 401); check AMSTERDAM_API_KEY", "API key", "look at it"],
+    ["failed:calendar: Amsterdam wants an API key (HTTP 401); set AMSTERDAM_API_KEY", "API key", "look at it"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)
     assert.strictEqual(classOfKind(kind), cls)
+  })
+
+  it("has a class row for every reason Kliko's errors carry", () => {
+    assert.deepStrictEqual(FailureReason.literals.filter((r) => !Object.hasOwn(REASON_CLASSES, r)), [])
+  })
+
+  it("classes a reason with no row as look at it, never a contract change", () => {
+    assert.strictEqual(reasonClass("unreadable", undefined, {}), "look at it")
+    assert.strictEqual(reasonClass("noDays", undefined, { unreadable: "contract change" }), "look at it")
+    assert.strictEqual(reasonClass("refused", "403", {}), "refused")
   })
 
   it("never prints a reason line's detail", () => {

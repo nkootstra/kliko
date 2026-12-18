@@ -71,7 +71,7 @@ const TAG_KINDS: Readonly<Record<string, string>> = {
  * longer knows an address it found before) is listed before it exists, so it is read the night it appears.
  * A reason with no row here (one added later) is "look at it", never a contract change.
  */
-const REASON_CLASSES: Readonly<Record<string, SignalClass>> = {
+export const REASON_CLASSES: Readonly<Record<string, SignalClass>> = {
   timeout: "outage",
   network: "outage",
   upstreamError: "outage",
@@ -88,12 +88,23 @@ const REASON_CLASSES: Readonly<Record<string, SignalClass>> = {
 }
 
 /** A reason Kliko's errors carry today, or one listed above ahead of its arrival. */
-const isReason = (token: string): boolean => FailureReason.literals.some((r) => r === token) || token in REASON_CLASSES
+const isReason = (token: string): boolean =>
+  FailureReason.literals.some((r) => r === token) || Object.hasOwn(REASON_CLASSES, token)
+
+/** A reason's class from `table`; a reason with no row of its own is "look at it", never a contract change. */
+export const reasonClass = (reason: string, status: string | undefined, table: Readonly<Record<string, SignalClass>>): SignalClass => {
+  if (reason === "refused" && (status === "403" || status === "429")) return "refused"
+  return Object.hasOwn(table, reason) ? (table[reason] ?? "look at it") : "look at it"
+}
+
+/** Amsterdam refused or wants its API key: renewing the key, not a contract change. */
+const API_KEY = /Amsterdam (refused the|wants an) API key/
 
 /** A failure outcome's kind: a typed reason, a fixed word, an HTTP status or a known error tag, never the outcome's text. */
 export const failureKind = (outcome: string): string => {
   const text = outcome.replace(/^(failed|flaky):/, "").replace(/^stopped: ?/, "")
   if (/^oracle\b/.test(text)) return "oracle"
+  if (API_KEY.test(text)) return "API key"
   // `<reason>: <detail>`: the reason, and the detail's HTTP status when it has one (a refusal by 403 differs from one by 404).
   const reason = text.match(/^([a-zA-Z]+): /)?.[1]
   if (reason !== undefined && isReason(reason)) {
@@ -112,11 +123,9 @@ export const failureKind = (outcome: string): string => {
 /** The class a failure kind most likely belongs to. */
 export const classOfKind = (kind: string): SignalClass => {
   if (kind === "oracle") return "oracle"
+  if (kind === "API key") return "look at it"
   const [reason, , reasonStatus] = kind.split(" ")
-  if (reason !== undefined && isReason(reason)) {
-    if (reason === "refused" && (reasonStatus === "403" || reasonStatus === "429")) return "refused"
-    return REASON_CLASSES[reason] ?? "look at it"
-  }
+  if (reason !== undefined && isReason(reason)) return reasonClass(reason, reasonStatus, REASON_CLASSES)
   if (kind === "unreadable") return "contract change"
   const status = Number(kind.match(/^HTTP (\d{3})$/)?.[1] ?? "0")
   if (status === 403 || status === 429) return "refused"
