@@ -4,11 +4,15 @@
  * cannot trust an error, never "not found" or "no pickups".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import { Address, type Collector, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
-import { Omrin, OmrinConfig, Registry, Testing, toCollector } from "../src/index.ts"
+import * as Result from "effect/Result"
+import { TestClock } from "effect/testing"
+import { Omrin, OmrinConfig, OPERATION_DEADLINE, Registry, Retry, Testing, toCollector } from "../src/index.ts"
 import { isLookup, isResult, type Override, site } from "./helpers.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -58,10 +62,21 @@ describe("requests", () => {
       assert.isTrue(Arr.every(requests, (r) => r.userAgent === OmrinConfig.DEFAULT_USER_AGENT))
     }))
 
-  it.effect("finding an address asks the lookup alone", () =>
+  it.effect("finding an address asks the lookup, then reads its calendar page in the same session", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* site()
       yield* Effect.provide(Effect.flatMap(collector, (c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses)), layer)
+      assert.deepStrictEqual(Arr.map(yield* seen, (r) => r.method), ["GET", "GET", "POST", "GET"])
+    }))
+
+  it.effect("an address the lookup does not know is not found after the lookup alone", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      const missed = yield* Effect.provide(
+        Effect.flatMap(collector, (c) => Effect.flip(Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 7 }), c.findAddresses))),
+        layer
+      )
+      assert.strictEqual(missed._tag, "AddressNotFound")
       assert.strictEqual((yield* seen).length, 1)
     }))
 
@@ -80,6 +95,103 @@ describe("requests", () => {
       // The second session's lookup and form page carry no cookie from the first.
       assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
       assert.isTrue(Arr.every(Arr.filter(requests, (r) => r.method === "POST"), (r) => r.cookie.includes("Antiforgery")))
+    }))
+})
+
+describe("Omrin's unknown-address page for an address the lookup knows", () => {
+  const home1 = { zipCode: "0000ZZ", houseNumber: "1", addition: "" }
+  const unknownPage: Override = { status: 200, body: Testing.resultPage([], Option.some(home1)) }
+  /** What finding home 1 (or `houseNumber`) answers, as a tag, and the requests it sent. */
+  const find = (override: Parameters<typeof site>[0], houseNumber = 1) =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site(override)
+      const answer = yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          Effect.flatMap(query({ postCode: "0000ZZ", houseNumber }), c.findAddresses).pipe(
+            Effect.map(() => "found"),
+            Effect.catchTag("AddressNotFound", () => Effect.succeed("not found")),
+            Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`))
+          )),
+        layer
+      )
+      return { answer, requests: yield* seen }
+    })
+
+  it.effect("is not found only when a second session of its own shows the same page", () =>
+    Effect.gen(function*() {
+      const { answer, requests } = yield* find(() => Option.none(), 9)
+      assert.strictEqual(answer, "not found")
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.method), ["GET", "GET", "POST", "GET", "GET", "GET", "POST", "GET"])
+      // The second session starts with no cookie from the first.
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
+    }))
+
+  it.effect("shown once for a home whose calendar the next session shows, is that home, never not found", () =>
+    Effect.gen(function*() {
+      const { answer, requests } = yield* find((_, url, n) => n === 4 && isResult(url) ? Option.some(unknownPage) : Option.none())
+      assert.strictEqual(answer, "found")
+      assert.strictEqual(requests.length, 8)
+    }))
+
+  it.effect("followed by anything else in the second session is unreadable, never not found", () =>
+    Effect.gen(function*() {
+      const first = (url: URL, n: number) => n === 4 && isResult(url)
+      // The lookup no longer knows it.
+      const forgot = yield* find((_, url, n) =>
+        first(url, n) ? Option.some(unknownPage) : n === 5 && isLookup(url) ? Option.some({ status: 204 }) : Option.none())
+      assert.strictEqual(forgot.answer, "unavailable:false")
+      // The second result page fails.
+      const down = yield* find((_, url, n) =>
+        first(url, n) ? Option.some(unknownPage) : n === 8 && isResult(url) ? Option.some({ status: 503 }) : Option.none())
+      assert.strictEqual(down.answer, "unavailable:true")
+    }))
+})
+
+describe("a whole operation has a deadline", () => {
+  // Each request answers within its own (long) timeout, but the chain does not: only the deadline ends it.
+  const slow = (_request: { readonly method: string }, url: URL) =>
+    isResult(url) ? Option.some<Override>({ hang: true }) : Option.none<Override>()
+  const run = <A, E extends { readonly _tag: string }>(use: (c: Collector.WasteCollector) => Effect.Effect<A, E>) =>
+    Effect.gen(function*() {
+      const { layer } = yield* site(slow, Testing.defaultHomes, Retry.noRetries, { requestTimeout: Duration.seconds(60) })
+      const fiber = yield* Effect.forkChild(Effect.provide(Effect.flatMap(collector, (c) => Effect.result(use(c))), layer))
+      yield* TestClock.adjust(Duration.subtract(OPERATION_DEADLINE, Duration.seconds(1)))
+      const early = fiber.pollUnsafe()
+      yield* TestClock.adjust(Duration.seconds(2))
+      return { early, done: yield* Fiber.join(fiber) }
+    })
+
+  it.effect("finding an address ends as a transient outage at the deadline, never later and never not found", () =>
+    Effect.gen(function*() {
+      const { early, done } = yield* run((c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses))
+      assert.isUndefined(early)
+      assert.isTrue(Result.isFailure(done) && "transient" in done.failure && done.failure.transient === true, String(Result.isFailure(done) && done.failure._tag))
+    }))
+
+  it.effect("reading a calendar ends as a transient outage at the deadline, never later and never no pickups", () =>
+    Effect.gen(function*() {
+      const { early, done } = yield* run((c) => c.schedules({ addressId: id("0000ZZ:1::"), ...january }))
+      assert.isUndefined(early)
+      assert.isTrue(Result.isFailure(done) && "transient" in done.failure && done.failure.transient === true, String(Result.isFailure(done) && done.failure._tag))
+    }))
+})
+
+describe("finding and reading a calendar share nothing", () => {
+  it.effect("schedules after findAddresses opens a session of its own: its lookup and form page carry no cookie", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          Effect.flatMap(
+            Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses),
+            ([address]) => c.schedules({ addressId: address.id, ...january })
+          )),
+        layer
+      )
+      const requests = yield* seen
+      // Find: lookup, form, post, result; then schedules starts again with no cookie at all.
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.method), ["GET", "GET", "POST", "GET", "GET", "GET", "POST", "GET"])
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
     }))
 })
 
