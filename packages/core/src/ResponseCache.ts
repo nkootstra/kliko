@@ -319,21 +319,25 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     load: Effect.Effect<ScheduleWindow, CollectorUnavailable>,
     covers: (window: ScheduleWindow) => boolean
   ): Effect.Effect<ScheduleWindow, CollectorUnavailable> =>
-    Effect.gen(function*() {
-      const mine = yield* Deferred.make<ScheduleWindow, CollectorUnavailable>()
-      const held = yield* Ref.modify(seen, (windows) =>
-        Option.match(Record.get(windows, key), {
-          onSome: (theirs) => [Option.some(theirs), windows] as const,
-          onNone: () => [Option.none(), { ...windows, [key]: mine }] as const
-        }))
-      const wider = Effect.tap(load, (window) =>
-        Effect.andThen(Deferred.succeed(mine, window), Ref.update(seen, (windows) => ({ ...windows, [key]: mine }))))
-      return yield* Option.match(held, {
-        onNone: () => Effect.andThen(Deferred.into(load, mine), Deferred.await(mine)),
-        onSome: (theirs) =>
-          Effect.flatMap(Deferred.await(theirs), (window) => covers(window) ? Effect.succeed(window) : wider)
-      })
-    })
+    // Registering `mine` and starting the load that settles it happen together, uninterruptibly: a window registered
+    // with no load behind it would leave every later question in the request waiting on it for good.
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function*() {
+        const mine = yield* Deferred.make<ScheduleWindow, CollectorUnavailable>()
+        const held = yield* Ref.modify(seen, (windows) =>
+          Option.match(Record.get(windows, key), {
+            onSome: (theirs) => [Option.some(theirs), windows] as const,
+            onNone: () => [Option.none(), { ...windows, [key]: mine }] as const
+          }))
+        const wider = Effect.tap(load, (window) =>
+          Effect.andThen(Deferred.succeed(mine, window), Ref.update(seen, (windows) => ({ ...windows, [key]: mine }))))
+        return yield* Option.match(held, {
+          // An interrupted load settles `mine` as interrupted, so a waiter is released either way.
+          onNone: () => Effect.andThen(Deferred.into(restore(load), mine), restore(Deferred.await(mine))),
+          onSome: (theirs) =>
+            restore(Effect.flatMap(Deferred.await(theirs), (window) => covers(window) ? Effect.succeed(window) : wider))
+        })
+      }))
 
   const wrap = (collector: WasteCollector): WasteCollector => {
     const findAddresses = Effect.fn("ResponseCache.findAddresses")(function*(query: AddressQuery) {

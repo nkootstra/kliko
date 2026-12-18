@@ -21,6 +21,7 @@ import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import * as Scheduler from "effect/Scheduler"
 import { TestClock } from "effect/testing"
 import * as Tracer from "effect/Tracer"
 import { Aead, Mac, SecureRandom } from "effect/crypto"
@@ -671,6 +672,38 @@ describe("ResponseCache for the locator", () => {
 })
 
 describe("ResponseCache within one request", () => {
+  it.effect("never leaves a question waiting on a sibling that was interrupted, at any step of its read", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake()
+      const calendar = yield* Layer.build(
+        Calendar.layerOf(fake).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Testing.layerLocator()),
+          Layer.provide(KVS.layerMemory)
+        )
+      )
+      const { home } = yield* Effect.provide(ask, calendar)
+      // Interrupt the first question after each number of scheduler turns, so some interruption lands between the
+      // request registering its read and starting it: the second question must still finish, whatever it gets.
+      const stuckAt = yield* Effect.forEach(Arr.range(0, 200), (turns) =>
+        ResponseCache.perRequest(Effect.gen(function*() {
+          const cal = yield* Calendar.Calendar
+          // The first question yields after every step, so `turns` moves the interruption through its read.
+          const first = yield* Effect.forkChild(
+            Effect.provideService(cal.upcoming(home, { days: 14 }), Scheduler.MaxOpsBeforeYield, 1)
+          )
+          yield* Effect.replicateEffect(Effect.yieldNow, turns)
+          yield* Fiber.interrupt(first)
+          const second = yield* Effect.forkChild(Effect.exit(cal.upcoming(home, { days: 14 })))
+          const waited = yield* Effect.forkChild(Effect.timeoutOption(Fiber.await(second), "10 minutes"))
+          // Past InFlight's own deadline (30 s), so a question waiting on a shared fetch has had its answer or error.
+          yield* Effect.replicateEffect(TestClock.adjust("1 minute"), 10)
+          return Option.isNone(yield* Fiber.join(waited)) ? Option.some(turns) : Option.none()
+        })).pipe(Effect.provide(calendar)))
+      assert.deepStrictEqual(Arr.getSomes(stuckAt), [])
+    }).pipe(Effect.scoped), 60_000)
+
   /**
    * One cached Calendar, built once like the Worker's, over an in-memory store that counts its reads and
    * writes; with `deferWrites`, writes queue until drained.
