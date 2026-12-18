@@ -103,7 +103,7 @@ Any other reason (a new route type with days listed, frequency text, notice or p
 - `_fields` projects fields, but `_links` and `id` always come back.
 - Page numbers past 100 are refused (`403 permission_denied`).
 - A refused key: `400 {"message": "invalid API key"}`. Bad input: `400` with the full request URL in `instance`.
-- `afvalwijzerAfvalkalenderVan` and `…Tot` are always empty; the only notice is "Gebruik 1 rolcontainer voor restafval." (informational).
+- Notices (`afvalwijzerAfvalkalenderMelding`): "Gebruik 1 rolcontainer voor restafval." is informational. From 18 December 2026 every residual-waste bag route (`ZAKKENRT`, `ZAKKENRT24`, `ZAKWITROOD`) also carries a dated notice, "Op 25 en 26 december en 1 januari halen we geen afvalzakken op.", with `afvalwijzerAfvalkalenderVan` 2026-12-16 and `…Tot` 2027-01-01 (until then both were always empty). Kliko reads that exact text as the usual schedule without the named days that fall in the row's own window (`DATED_NOTICES` in `Rule.ts`); any other dated notice leaves the schedule out (`dated notice`).
 - The `v2` tables (`planningen`, one row per planned run) exist but are empty. The live check reports their size and fails with "due" once they fill: then real dates can be compared.
 
 ## Layers

@@ -1219,32 +1219,27 @@ describe("MCP server", () => {
         assert.isUndefined(next.not_covered)
       }).pipe(Effect.scoped))
 
-    it.effect("De Bilt: ROVA's days from 1 January, PreZero named for the days before, switched at midnight", () =>
+    it.effect("De Bilt: not covered, before and after 1 January, though ROVA knows the home (the owner's decision of 18 December)", () =>
       Effect.gen(function*() {
         const deBilt = { postcode: "0180ZZ", house_number: 1 }
-        // 23:59 on 31 December in Amsterdam: still PreZero's day. ROVA lists December days here too; none is shown.
-        yield* at("2026-12-31T22:59:00Z")
-        const client = yield* connect(yield* serve())
-        const early = yield* call(client, "get_pickups_on_date", { ...deBilt, date: "2026-12-31" })
-        assert.isTrue(early.isError ?? false, "a day before ROVA's first is never answered as no pickups")
-        assert.include(text(early), "ROVA collects here from 2027-01-01")
-        assert.include(text(early), "Until then PreZero collects: point the user to its calendar at https://www.mijnafvalwijzer.nl.")
-        assert.strictEqual(body(yield* call(client, "lookup_address", deBilt)).address?.collector, "PreZero")
-        const fortnight = body(yield* call(client, "get_upcoming_pickups", { ...deBilt, days: 14 }))
-        assert.isTrue((fortnight.pickups ?? []).every((p) => p.date >= "2027-01-01"), "none of ROVA's December days")
-        assert.deepStrictEqual(fortnight.pickups?.map((p) => p.date), ["2027-01-11", "2027-01-12", "2027-01-14"])
-        assert.deepStrictEqual(fortnight.not_covered?.map((g) => `${g.from}..${g.to}`), ["2026-12-31..2026-12-31"])
-        // A second after midnight in Amsterdam: ROVA answers with its own days, with nothing to announce.
-        yield* at("2026-12-31T23:00:01Z")
+        // ROVA lists days for this home, December's included; none is shown, and nothing says nothing is collected.
+        yield* at("2026-12-20T10:00:00Z")
+        const before = yield* connect(yield* serve())
+        const lookup = yield* call(before, "lookup_address", deBilt)
+        assert.isTrue(lookup.isError ?? false, "De Bilt is not routed to ROVA")
+        assert.include(text(lookup), "Kliko does not cover De Bilt (yet).")
+        const early = yield* call(before, "get_pickups_on_date", { ...deBilt, date: "2026-12-31" })
+        assert.isTrue(early.isError ?? false, "never answered as no pickups")
+        assert.include(text(early), "Kliko does not cover De Bilt (yet).")
+        // From 1 January too, until a 30-home recheck moves it back to served.
+        yield* at("2027-01-04T10:00:00Z")
         const after = yield* connect(yield* serve())
-        const next = body(yield* call(after, "get_next_pickup", deBilt))
-        assert.strictEqual(next.next?.date, "2027-01-11")
-        assert.isUndefined(next.collector_change)
-        assert.isUndefined(next.not_covered)
-        assert.strictEqual(body(yield* call(after, "lookup_address", deBilt)).address?.collector, "ROVA")
-        // The day before, now past, is still nobody's in Kliko: never "no pickups".
-        const past = yield* call(after, "get_pickups_on_date", { ...deBilt, date: "2026-12-31" })
-        assert.isTrue(past.isError ?? false, "a day before ROVA's first is never answered as no pickups")
+        const next = yield* call(after, "get_next_pickup", deBilt)
+        assert.isTrue(next.isError ?? false, "still not routed to ROVA after its date")
+        assert.include(text(next), "Kliko does not cover De Bilt (yet).")
+        const upcoming = yield* call(after, "get_upcoming_pickups", { ...deBilt, days: 14 })
+        assert.isTrue(upcoming.isError ?? false, "never a list of ROVA's days")
+        assert.notInclude(text(upcoming), "2027-01-11")
       }).pipe(Effect.scoped))
 
     it.effect("Nieuwegein and Houten on BurgerPortaal: RMN's days, Houten's from 1 January only, an empty calendar never 'no pickups'", () =>

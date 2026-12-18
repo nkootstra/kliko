@@ -101,7 +101,6 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     r(3, "0313", "Bunschoten"),
     r(4, "0148", "Dalfsen"),
     r(22, "1774", "Dinkelland"),
-    r(26, "0310", "De Bilt"),
     r(5, "0160", "Hardenberg"),
     r(6, "0244", "Hattem"),
     r(7, "0246", "Heerde"),
@@ -127,16 +126,18 @@ export const registry: Registry = Schema.decodeSync(Registry)({
         "The municipality collects household waste itself; ROVA collects only glass and chemical waste there and runs the GRIP-wagen. Kliko answers for Kampen through MijnAfvalwijzer."
     }
   ],
-  // Announced at https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova, which points
-  // residents to the Afvalwijzer (Mijn Afvalwijzer) for their calendar until then.
-  starts: [
+  starts: [],
+  upcoming: [
+    // Served with a dated start until 18 December 2026, when the owner moved it back here (as Leusden on
+    // 15 December): ROVA knows homes in De Bilt it has published no 2027 day for (see VERIFICATION.md, "De Bilt").
+    // Announced at the source below, which points residents to Mijn Afvalwijzer for PreZero's calendar until then.
     {
       municipality: m("0310", "De Bilt"),
-      firstDay: "2027-01-01",
-      previous: { collector: "PreZero", website: "https://www.mijnafvalwijzer.nl" }
-    }
-  ],
-  upcoming: [
+      rovaId: 26,
+      from: "2027-01-01",
+      until: "PreZero",
+      source: "https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova"
+    },
     {
       municipality: m("0327", "Leusden"),
       rovaId: 25,
