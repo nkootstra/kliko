@@ -16,8 +16,17 @@
  *   does not list: Amsterdam's reasons for leaving a schedule out
  *   (`unresolved`) and BurgerPortaal's code pairs (`unknownCodePairs`).
  *
- * It compares nothing with earlier nights: a signal says what tonight shows,
- * not that it is new. Every printed label goes through the summary's `scrub`.
+ * With a baseline (the counts of the last nights, `NightCounts`, kept by the
+ * workflow as an artifact) it also says what is new or unusual: a label or a
+ * failure kind not seen on any of those nights, and an area whose share of
+ * homes without a schedule, not found, with this year only, or with days next
+ * year is improbable against its own share on those nights (a one-sided
+ * binomial tail, the share smoothed so no area's share is ever 0 or 1:
+ * `unusual` below 1%, `changed` below 0.1%). Without one (the first nights, an
+ * expired or missing artifact) it says only what tonight shows.
+ *
+ * Every printed label goes through the summary's `scrub`, and so does every
+ * label kept in `NightCounts`: the artifact holds only what the summary prints.
  */
 
 type Report = Record<string, unknown>
@@ -157,21 +166,155 @@ const leftOutSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
   }))
 }
 
-/** Every signal tonight's reports show, failures first. */
-export const contractSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => [
+/** One area's counts for one night, as kept in the baseline. */
+export interface AreaCounts {
+  readonly area: string
+  readonly tried: number
+  readonly noSchedule: number
+  readonly missed: number
+  readonly thisYearOnly: number
+  /** Homes with days next year (`nextYear`, or Amsterdam's `dated`); absent when the area's test does not count them. */
+  readonly next?: number
+}
+
+/**
+ * One night's counts, scrubbed: what the summary prints, and what the workflow keeps as the
+ * `live-counts` artifact for the next nights to compare with. `version` changes with the shape.
+ */
+export interface NightCounts {
+  readonly version: 1
+  readonly areas: ReadonlyArray<AreaCounts>
+  /** Unmapped labels and left-out reasons, each with its entry. */
+  readonly labels: ReadonlyArray<string>
+  /** Failure kinds, each with its entry (`rova: HTTP 404`). */
+  readonly kinds: ReadonlyArray<string>
+}
+
+const labelsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> => {
+  const entry = entryOf(r, scrub)
+  const unresolved = r["unresolved"]
+  const reasons = unresolved !== null && typeof unresolved === "object" && !Array.isArray(unresolved) ? Object.keys(unresolved) : []
+  return [
+    ...[...list(r, "unknownTypes"), ...list(r, "unknownPairs"), ...list(r, "unknownCodePairs")].map((l) => `${entry}: ${scrub(l).replace(/\|/g, " / ")}`),
+    ...reasons.map((reason) => `${entry}: left out, "${scrub(reason)}"`)
+  ]
+}
+
+const kindsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> =>
+  typeof r["watch"] === "string"
+    ? []
+    : [...list(r, "failed"), ...list(r, "flaky"), ...(typeof r["stopped"] === "string" ? [`stopped: ${r["stopped"]}`] : [])]
+      .map((o) => `${entryOf(r, scrub)}: ${failureKind(o)}`)
+
+/** Tonight's counts, scrubbed, for the baseline. Rechecks and watches are left out, as in the signals. */
+export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub): NightCounts => ({
+  version: 1,
+  areas: reports
+    .filter((r) => typeof r["tried"] === "number" && r["recheck"] !== true && typeof r["watch"] !== "string")
+    .map((r): AreaCounts => {
+      const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
+      return {
+        area: areaOf(r, scrub),
+        tried: num(r, "tried"),
+        noSchedule: num(r, "noSchedule"),
+        missed: num(r, "missed") + num(r, "missedPlain") + num(r, "missedSuffix"),
+        thisYearOnly: num(r, "thisYearOnly"),
+        ...(next === undefined ? {} : { next })
+      }
+    }),
+  labels: [...new Set(reports.flatMap((r) => labelsOf(r, scrub)))].sort(),
+  kinds: [...new Set(reports.flatMap((r) => kindsOf(r, scrub)))].sort()
+})
+
+/** A baseline file's content when it is a `NightCounts` of this version; anything else is no baseline. */
+export const readNight = (value: unknown): NightCounts | undefined => {
+  if (value === null || typeof value !== "object") return undefined
+  const v = value as Record<string, unknown>
+  const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string")
+  const areas = Array.isArray(v["areas"]) && v["areas"].every((a) =>
+    a !== null && typeof a === "object" && typeof (a as Record<string, unknown>)["area"] === "string" &&
+    ["tried", "noSchedule", "missed", "thisYearOnly"].every((k) => typeof (a as Record<string, unknown>)[k] === "number"))
+  return v["version"] === 1 && areas && strings(v["labels"]) && strings(v["kinds"]) ? (value as NightCounts) : undefined
+}
+
+/** Fewest baseline nights before "new" means anything, and fewest homes an area needs in them before its share does. */
+export const MIN_NIGHTS = 3
+export const MIN_HOMES = 12
+
+/** P(X >= x) for X ~ Binomial(n, p). */
+const upperTail = (x: number, n: number, p: number) => {
+  const terms = Array.from({ length: n - x + 1 }, (_, i) => x + i)
+  return terms.reduce((sum, k) => sum + choose(n, k) * p ** k * (1 - p) ** (n - k), 0)
+}
+const choose = (n: number, k: number): number => (k === 0 || k === n ? 1 : Array.from({ length: k }, (_, i) => (n - i) / (i + 1)).reduce((a, b) => a * b, 1))
+
+/** How improbable tonight's share is against the area's own: `changed` below 0.1%, `unusual` below 1%, otherwise none. */
+export const verdictOf = (x: number, n: number, baseCount: number, baseTried: number): "changed" | "unusual" | undefined => {
+  if (n === 0 || x === 0) return undefined
+  // Smoothed (Laplace), so a share never seen is small but not 0, and one always seen is high but not 1.
+  const p = (baseCount + 1) / (baseTried + 2)
+  const tail = upperTail(x, n, p)
+  return tail < 0.001 ? "changed" : tail < 0.01 ? "unusual" : undefined
+}
+
+/** What is new or unusual tonight against the baseline nights. */
+const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts>): ReadonlyArray<Signal> => {
+  if (nights.length < MIN_NIGHTS) return []
+  const seenLabels = new Set(nights.flatMap((n) => n.labels))
+  const seenKinds = new Set(nights.flatMap((n) => n.kinds))
+  const newLabels = tonight.labels.filter((l) => !seenLabels.has(l)).map((l): Signal => ({ class: "contract change", line: `new: ${l} (not seen on the last ${nights.length} nights)` }))
+  const newKinds = tonight.kinds.filter((k) => !seenKinds.has(k)).map((k): Signal => ({ class: classOfKind(k.slice(k.indexOf(": ") + 2)), line: `new: ${k} (not seen on the last ${nights.length} nights)` }))
+  const shifts = tonight.areas.flatMap((a): ReadonlyArray<Signal> => {
+    const past = nights.flatMap((n) => n.areas.filter((b) => b.area === a.area))
+    const tried = past.reduce((s, b) => s + b.tried, 0)
+    if (tried < MIN_HOMES) return []
+    const sum = (f: (b: AreaCounts) => number, of: ReadonlyArray<AreaCounts> = past) => of.reduce((s, b) => s + f(b), 0)
+    // Fewer with next year: the homes without it, against the past homes without it, on the nights that counted it.
+    const counted = past.filter((b) => b.next !== undefined)
+    const measures: ReadonlyArray<{ what: string; cls: SignalClass; x: number; base: number; baseTried: number }> = [
+      { what: "no schedule", cls: "contract change", x: a.noSchedule, base: sum((b) => b.noSchedule), baseTried: tried },
+      { what: "not found", cls: "contract change", x: a.missed, base: sum((b) => b.missed), baseTried: tried },
+      { what: "this year only", cls: "publication", x: a.thisYearOnly, base: sum((b) => b.thisYearOnly), baseTried: tried },
+      ...(a.next === undefined || sum((b) => b.tried, counted) < MIN_HOMES ? [] : [{
+        what: "without days next year",
+        cls: "publication" as const,
+        x: a.tried - a.next,
+        base: sum((b) => b.tried - (b.next ?? 0), counted),
+        baseTried: sum((b) => b.tried, counted)
+      }])
+    ]
+    // One line per area: the measures that are improbable tonight, the area's verdict the worst of them.
+    const fired = measures.flatMap((m) => {
+      const verdict = verdictOf(m.x, a.tried, m.base, m.baseTried)
+      return verdict === undefined ? [] : [{ ...m, verdict }]
+    })
+    const [first] = fired
+    if (first === undefined) return []
+    const verdict = fired.some((m) => m.verdict === "changed") ? "changed" : "unusual"
+    const what = fired.map((m) => `${m.what} for ${m.x} of ${a.tried} homes (${m.base} of ${m.baseTried} before)`).join("; ")
+    return [{ class: first.cls, line: `${verdict}: ${a.area}: ${what}, against the last ${nights.length} nights` }]
+  })
+  return [...newLabels, ...newKinds, ...shifts]
+}
+
+/** Every signal tonight's reports show, failures first; with baseline nights, also what is new or unusual. */
+export const contractSignals = (reports: ReadonlyArray<Report>, scrub: Scrub, nights: ReadonlyArray<NightCounts> = []): ReadonlyArray<Signal> => [
   ...failureSignals(reports, scrub),
   ...nearTotalSignals(reports, scrub),
-  ...leftOutSignals(reports, scrub)
+  ...leftOutSignals(reports, scrub),
+  ...baselineSignals(nightCounts(reports, scrub), nights)
 ]
 
 /** The summary section: one line per signal, led by its likely class; nothing when there is none. */
-export const signalsSection = (signals: ReadonlyArray<Signal>): ReadonlyArray<string> =>
+export const signalsSection = (signals: ReadonlyArray<Signal>, nights = 0): ReadonlyArray<string> =>
   signals.length === 0
     ? []
     : [
       "## Contract signals",
       "",
-      "What tonight's counts point at, by likely class (see `.github/live-check.md`). Counts and fixed labels only; a signal is not a verdict, and it compares nothing with earlier nights.",
+      `What tonight's counts point at, by likely class (see \`.github/live-check.md\`). Counts and fixed labels only; a signal is not a verdict. ${
+        nights >= MIN_NIGHTS ? `Compared with the last ${nights} nights: "new" was not seen on any of them, "unusual" and "changed" are improbable against the area's own share (below 1% and 0.1%).` : "No baseline tonight (fewer than " + MIN_NIGHTS + " earlier nights kept), so nothing is compared with earlier nights."
+      }`,
       "",
       ...signals.map((s) => `- [${s.class}] ${s.line}`),
       ""

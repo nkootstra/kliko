@@ -6,12 +6,16 @@
  * uses 0000ZZ.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { classOfKind, contractSignals, failureKind, signalsSection } from "../../../scripts/live-signals.ts"
-import { failuresChanged, summarise } from "../../../scripts/live-summary.ts"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
 
 /** As the summary scrubs: postcode-like runs, then every digit. */
 const scrub = (text: string) => text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/\d+/g, "#")
-const lines = (reports: ReadonlyArray<Record<string, unknown>>) => signalsSection(contractSignals(reports, scrub)).join("\n")
+const lines = (reports: ReadonlyArray<Record<string, unknown>>, nights: ReadonlyArray<NightCounts> = []) =>
+  signalsSection(contractSignals(reports, scrub, nights), nights.length).join("\n")
 
 const row = (fields: Record<string, unknown>) => ({
   entry: "testcollector",
@@ -171,5 +175,81 @@ describe("in the summary", () => {
     const before = summarise(results, [row({ entry: undefined, tenant: "meerlanden", code: "9901" })]).markdown
     const after = summarise(results, [empty]).markdown
     assert.isFalse(failuresChanged(before, after))
+  })
+})
+
+describe("against the last nights (the baseline)", () => {
+  const night = (reports: ReadonlyArray<Record<string, unknown>>) => nightCounts(reports, scrub)
+  // Seven ordinary nights of one municipality: 6 homes, 1 without a schedule now and then.
+  const ordinary = Array.from({ length: 7 }, (_, i) => night([row({ code: "9901", nextYear: i % 3 === 0 ? 5 : 6, noSchedule: i % 3 === 0 ? 1 : 0 })]))
+
+  it("says nothing new or unusual on an ordinary night", () => {
+    assert.strictEqual(lines([row({ code: "9901", nextYear: 5, noSchedule: 1 })], ordinary), "")
+  })
+
+  it("calls a sudden run of empty calendars changed, with the area's own share (Haarlemmermeer, 18 December 2026)", () => {
+    const text = lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary)
+    assert.include(text, "- [contract change] changed: testcollector, CBS 9901: no schedule for 4 of 6 homes (3 of 42 before); without days next year for 4 of 6 homes (3 of 42 before), against the last 7 nights")
+  })
+
+  it("calls a smaller rise unusual, and catches a rise of this-year-only no absolute rule sees (Reinis, December 2026)", () => {
+    const text = lines([row({ code: "9901", nextYear: 4, thisYearOnly: 2 })], ordinary)
+    assert.include(text, "- [publication] unusual: testcollector, CBS 9901: this year only for 2 of 6 homes (0 of 42 before)")
+  })
+
+  it("names a label and a failure kind not seen on any of the last nights", () => {
+    const text = lines([
+      row({ code: "9901", unknownTypes: ["zak rest rest"] }),
+      row({ code: "9902", failed: ["failed:address: HTTP 404"] })
+    ], ordinary)
+    assert.include(text, "- [contract change] new: testcollector: zak rest rest (not seen on the last 7 nights)")
+    assert.include(text, "- [contract change] new: testcollector: HTTP 404 (not seen on the last 7 nights)")
+  })
+
+  it("keeps quiet about a label or kind that was there before", () => {
+    const before = ordinary.map((n) => ({ ...n, labels: ["testcollector: Kerstboom"], kinds: ["testcollector: timeout"] }))
+    const text = lines([row({ code: "9901", unknownTypes: ["Kerstboom"], flaky: ["flaky:page: timeout"] })], before)
+    assert.notInclude(text, "new:")
+  })
+
+  it("compares nothing with fewer than three nights, or an area with fewer than 12 homes in them", () => {
+    // Any comparison line ends "against the last N nights"; with too little history there is none.
+    assert.notInclude(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary.slice(0, 2)), "against the last")
+    const thin = Array.from({ length: 3 }, () => night([row({ code: "9901", tried: 3, nextYear: 3 })]))
+    assert.notInclude(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], thin), "against the last")
+    assert.include(lines([row({ code: "9901", nextYear: 2, noSchedule: 4 })], ordinary.slice(0, 3)), "against the last 3 nights", "three nights are enough")
+  })
+
+  it("smooths the share: an area that never had an empty calendar is not 'changed' by one", () => {
+    assert.strictEqual(verdictOf(1, 6, 0, 42), undefined)
+    assert.strictEqual(verdictOf(3, 6, 0, 42), "changed")
+  })
+
+  it("keeps only scrubbed counts and labels, never a failure's text", () => {
+    const kept = JSON.stringify(night([row({ entry: "testsite", stratum: "Teststraat 12", code: "9901", unknownTypes: ["bak 240"], failed: ["failed:oracle the portal does not know 0000ZZ 12"] })]))
+    assert.notInclude(kept, "0000ZZ")
+    assert.notInclude(kept, "12")
+    assert.notInclude(kept, "240")
+    assert.include(kept, "testsite: oracle")
+  })
+
+  it("reads only baseline files of its own shape, and an empty or missing folder is no baseline", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kliko-baseline-"))
+    mkdirSync(join(dir, "1"))
+    mkdirSync(join(dir, "2"))
+    mkdirSync(join(dir, "3"))
+    writeFileSync(join(dir, "1", "live-counts.json"), JSON.stringify(night([row({})])))
+    writeFileSync(join(dir, "2", "live-counts.json"), "{ not json")
+    writeFileSync(join(dir, "3", "live-counts.json"), JSON.stringify({ version: 2, areas: [] }))
+    assert.strictEqual(loadNights(dir).length, 1)
+    assert.deepStrictEqual(loadNights(join(dir, "none")), [])
+    assert.deepStrictEqual(loadNights(undefined), [])
+    rmSync(dir, { recursive: true })
+  })
+
+  it("says in the section whether it compared with earlier nights", () => {
+    const empty = row({ code: "9901", nextYear: 2, noSchedule: 4 })
+    assert.include(summarise({ testResults: [] }, [empty], undefined, 6, ordinary).markdown, "Compared with the last 7 nights")
+    assert.include(signalsSection(contractSignals([row({ nextYear: 0, noSchedule: 6 })], scrub)).join("\n"), "No baseline tonight")
   })
 })
