@@ -149,9 +149,26 @@ Every stream name in the sampled answers is mapped (README, "Waste types"), from
 
 Bergen (L)'s rule for its grey and green containers is quoted from `bergen.nl/afvalsoorten` (14 December 2026): "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." The time is when the collection starts. **The owner's decision (14 December 2026): `EveningBefore`, not `SameDay`.** No Bergen (L) text says to put the container out on the day itself, and 7.30 (6.30 in July and August) is early, so residents are told the evening before, with the text quoted. There is no `earliest`: Bergen (L) states no time from which it may go out. Oosterhout publishes no time; its collections go out the evening before, as usual.
 
+## The nightly of 18 December 2026: Sampling limitation
+
+The nightly of 18 December 2026 (run 50216081100, seed 926732292, `KLIKO_LIVE_SAMPLES=6`) failed Bergen (L) on "no address has pickups this year but none next year" (6 tried, 5 with 2027, 1 with 2026 pickups only; 6 of 6 the same as the portal). One local rerun of the whole package file at the same seed and samples reproduced it exactly, with a counts-only diagnostic (never committed) that read each home through GSD's API, the portal and Kliko:
+
+| | Count |
+| --- | --- |
+| Homes with residual waste, GFT+E and PMD through December 2027 (7 December 2027 days each) | 5 |
+| The failing home: days GSD lists (command 4) | 1, an "Oud papier" day in December 2026 |
+| The failing home: days in 2027 (API, portal, Kliko) | 0, 0, 0 |
+| The failing home: exact rows, at Bergen (L)'s own GSD id | 1 |
+
+So that home's only collection at the door is paper, which Bergen (L) ends on 1 January 2027. Its "this year only" is GSD's real calendar for it, not a defect: the December cut removed nothing (the API has no 2027 day for it), the address matched exactly, the oracle agreed, and the other homes' 2027 is complete. **Classification: Sampling limitation.** It clears on 1 January 2027: the December paper day leaves GSD's window, and the home is then "no pickups at the door", which the rule accepts. Until 31 December a night that draws such a home fails Bergen (L) on this check (1 of 6 here; 0 of 6 on 15, 16 and 17 December and in run 50268129770). **No tolerance was added (the owner's decision, 18 December 2026):** such a failure is recognised by this cause, not hidden.
+
+On the same run Oosterhout had 6 of 6 with 2027 and 6 of 6 the same as the portal, and the Texel and Landsmeer watches were "not yet" on 4 of 4 homes each.
+
+**Secondary finding, an incomplete upstream publication.** bergen.nl says the monthly days at the paper collection containers are in the 2027 calendar ("De dagen waarop u op deze locaties terechtkunt, vindt u in de afvalkalender van 2027", `https://www.bergen.nl/afvalsoorten`). On 18 December 2026 GSD listed 0 paper days in 2027 for 7 of 7 Bergen (L) homes read (the 6 above and one probe for the stream list), and none of its 12 streams for Bergen (L) holds them. They would be drop-off days, never a bin at the door, so no kerbside answer is affected today. **A risk to watch:** if GSD lists them under "Oud papier", which the registry maps to `PAPER` (a collection at the door), Kliko would show drop-off days as paper at the door, and the portal oracle would agree. When 2027 paper days appear for Bergen (L), the mapping must be reconsidered first.
+
 ## Known limits
 
 - **No written terms** (above): the collectors come out if GSD or a municipality objects.
 - **Units GSD doesn't know** are "not found"; the portal refuses them too. Ask for the bare number.
-- **Bergen (L)'s paper** goes to collection containers from 1 January 2027 ("Vanaf 1 januari 2027 wordt oud papier niet meer huis-aan-huis opgehaald", bergen.nl); the calendar lists no paper from then, which is right.
+- **Bergen (L)'s paper** goes to collection containers from 1 January 2027 ("Vanaf 1 januari 2027 wordt oud papier niet meer huis-aan-huis opgehaald", bergen.nl); the calendar lists no paper collection at the door from then, which is right. GSD does not list the containers' 2027 drop-off days yet, though bergen.nl says the 2027 calendar has them (see "The nightly of 18 December 2026").
 - **The next January** appears only once GSD's window reaches December of that year.
