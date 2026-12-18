@@ -653,6 +653,7 @@ Counts only:
   - The printed calendar dots every day from Monday 30 August to Friday 3 September as weekly GFT, while its legend says "in de maanden juni, juli en augustus".
   - The data API appears to end weekly GFT on 31 August, so homes collected from Wednesday to Friday lack it.
   - Which source is right was with the owner. The owner's decision of 18 December 2026 (above): the dots from week 22, cut at 31 August.
+- In this run 2 January was compared by day only. Its stream, from the 2026 PDF, went into the oracle after the run.
 
 ### The data disagreed between runs on 17 and 18 December 2026; recheck on 21 December
 
