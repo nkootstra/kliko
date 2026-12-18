@@ -13,6 +13,7 @@
  * disagreements and the refused addresses are settled, and Montferland is
  * proven at 30 homes and served.
  */
+import { PlainDate } from "@kliko/core"
 import type { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 
@@ -35,6 +36,16 @@ export const judge = (paperDays: ReadonlyArray<string>): Paper => {
   const inYear = Arr.filter(paperDays, (day) => day.startsWith(`${PAPER_YEAR}-`))
   return inYear.length === 0 ? "none" : Arr.some(inYear, (day) => day >= `${PAPER_YEAR}-03-01`) ? "full" : "short"
 }
+
+/**
+ * The first day the live test reads a home's days from on `today`: 1 January of {@link PAPER_YEAR} while that year
+ * runs, otherwise today. From today alone, a home whose paper stops in February reads as "none" from March on, not
+ * "short", and the watch (and a 30-home run) would see no short home where every home is still short. Before the
+ * year it is today (nothing of it has passed); after it, today too, since the range Kliko takes (at most two calendar
+ * years) could not reach back, and the watch is moot by then.
+ */
+export const readFrom = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
+  PlainDate.toParts(today).year === PAPER_YEAR ? PlainDate.firstOfYear(PAPER_YEAR) : today
 
 /** What the watch needs from a live sample. */
 export interface Sampled {
