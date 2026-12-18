@@ -24,6 +24,7 @@
  */
 import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
@@ -100,16 +101,24 @@ export const identify: (session: Session, key: Key) => Effect.Effect<Option.Opti
   return sameSuffix(suffix.value, key) ? Option.some(lookup) : Option.none()
 })
 
+/** What one session says about an address: unknown to the lookup, Omrin's unknown-address page, or its calendar. */
+export type Entry = Data.TaggedEnum<{
+  NotInLookup: {}
+  UnknownPage: {}
+  Known: { readonly entered: Entered }
+}>
+export const Entry = Data.taggedEnum<Entry>()
+
 /**
  * Looks the key's address up and, if Omrin knows exactly that unit, puts it
- * in the session and reads the result page. None when Omrin does not know it.
+ * in the session and reads the result page.
  */
-export const enter: (session: Session, key: Key) => Effect.Effect<Option.Option<Entered>, UpstreamError> = Effect.fn("Omrin.enter")(function*(
+export const enterOnce: (session: Session, key: Key) => Effect.Effect<Entry, UpstreamError> = Effect.fn("Omrin.enterOnce")(function*(
   session: Session,
   key: Key
-): Effect.fn.Return<Option.Option<Entered>, UpstreamError> {
+): Effect.fn.Return<Entry, UpstreamError> {
   const found = yield* identify(session, key)
-  if (Option.isNone(found)) return Option.none()
+  if (Option.isNone(found)) return Entry.NotInLookup()
   const lookup = found.value
   const addition = lookup.houseNrAddition ?? ""
   yield* session.submit(yield* session.form, { postCode: key.postCode, houseNumber: key.houseNumber, addition })
@@ -125,12 +134,21 @@ export const enter: (session: Session, key: Key) => Effect.Effect<Option.Option<
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page names another address than was sent" })
   }
   // Omrin's own "unknown address" page: its calendar does not know the address, whatever the lookup said.
-  if (calendar.unknown) return Option.none()
+  if (calendar.unknown) return Entry.UnknownPage()
   if (!Arr.isReadonlyArrayNonEmpty(calendar.years)) {
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page lists no year for a known address" })
   }
-  return Option.some({ lookup, calendar })
+  return Entry.Known({ entered: { lookup, calendar } })
 })
+
+/** One session's calendar for the key's address; none when Omrin does not know it (either way). */
+export const enter = (session: Session, key: Key): Effect.Effect<Option.Option<Entered>, UpstreamError> =>
+  Effect.map(enterOnce(session, key), (entry) =>
+    Entry.$match(entry, {
+      NotInLookup: () => Option.none(),
+      UnknownPage: () => Option.none(),
+      Known: ({ entered }) => Option.some(entered)
+    }))
 
 export type FindAddressesError = AddressNotFound | UpstreamError
 
@@ -140,20 +158,37 @@ export type FindAddressesError = AddressNotFound | UpstreamError
  * address is unreadable, never a substitute.
  *
  * Omrin's lookup knows some addresses its calendar does not, so the calendar
- * page is read too, in the same session: when the form gives Omrin's exact
- * "unknown address" page, the address is not found. A known page whose years
- * have no day yet is found (its days are not published), and any other page
- * without a year is unreadable.
+ * page is read too, in the same session. When the form gives Omrin's exact
+ * "unknown address" page, a second session of its own asks again, so that one
+ * bad render during an outage never becomes a cached "not found": the same
+ * page again is not found, a calendar is the address, and anything else
+ * (the lookup no longer knowing it, an error) is unreadable. A known page
+ * whose years have no day yet is found (its days are not published), and any
+ * other page without a year is unreadable.
  */
 export const findAddresses = (sessions: Sessions) =>
   Effect.fn("Omrin.findAddresses")(function*(
     query: Address.AddressQuery
   ): Effect.fn.Return<Address.Address, FindAddressesError> {
     const key = keyOf(query)
-    // The lookup, then the calendar page: four requests in one session.
-    const entered = yield* Effect.flatMap(sessions, (session) => enter(session, key))
-    if (Option.isNone(entered)) return yield* Collector.notFoundFor(query)
-    const lookup = entered.value.lookup
+    // The lookup, then the calendar page: four requests in one session (one when the lookup does not know it).
+    const once = Effect.flatMap(sessions, (session) => enterOnce(session, key))
+    const first = yield* once
+    const known = yield* Entry.$match(first, {
+      NotInLookup: () => Effect.succeedNone,
+      Known: ({ entered }) => Effect.succeedSome(entered),
+      // Omrin's unknown-address page: confirmed once more in a new session before it is "not found".
+      UnknownPage: () =>
+        Effect.flatMap(once, (second): Effect.Effect<Option.Option<Entered>, UpstreamError> =>
+          Entry.$match(second, {
+            UnknownPage: () => Effect.succeedNone,
+            Known: ({ entered }) => Effect.succeedSome(entered),
+            NotInLookup: () =>
+              Effect.fail(new UpstreamDecodeError({ operation: "lookup", issue: "the lookup changed its answer between two sessions" }))
+          }))
+    })
+    if (Option.isNone(known)) return yield* Collector.notFoundFor(query)
+    const lookup = known.value.lookup
     return {
       id: idOf(key),
       street: lookup.street.trim(),

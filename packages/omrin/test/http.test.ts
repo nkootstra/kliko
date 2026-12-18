@@ -94,6 +94,55 @@ describe("requests", () => {
     }))
 })
 
+describe("Omrin's unknown-address page for an address the lookup knows", () => {
+  const home1 = { zipCode: "0000ZZ", houseNumber: "1", addition: "" }
+  const unknownPage: Override = { status: 200, body: Testing.resultPage([], Option.some(home1)) }
+  /** What finding home 1 (or `houseNumber`) answers, as a tag, and the requests it sent. */
+  const find = (override: Parameters<typeof site>[0], houseNumber = 1) =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site(override)
+      const answer = yield* Effect.provide(
+        Effect.flatMap(collector, (c) =>
+          Effect.flatMap(query({ postCode: "0000ZZ", houseNumber }), c.findAddresses).pipe(
+            Effect.map(() => "found"),
+            Effect.catchTag("AddressNotFound", () => Effect.succeed("not found")),
+            Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable:${e.transient}`))
+          )),
+        layer
+      )
+      return { answer, requests: yield* seen }
+    })
+
+  it.effect("is not found only when a second session of its own shows the same page", () =>
+    Effect.gen(function*() {
+      const { answer, requests } = yield* find(() => Option.none(), 9)
+      assert.strictEqual(answer, "not found")
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.method), ["GET", "GET", "POST", "GET", "GET", "GET", "POST", "GET"])
+      // The second session starts with no cookie from the first.
+      assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
+    }))
+
+  it.effect("shown once for a home whose calendar the next session shows, is that home, never not found", () =>
+    Effect.gen(function*() {
+      const { answer, requests } = yield* find((_, url, n) => n === 4 && isResult(url) ? Option.some(unknownPage) : Option.none())
+      assert.strictEqual(answer, "found")
+      assert.strictEqual(requests.length, 8)
+    }))
+
+  it.effect("followed by anything else in the second session is unreadable, never not found", () =>
+    Effect.gen(function*() {
+      const first = (url: URL, n: number) => n === 4 && isResult(url)
+      // The lookup no longer knows it.
+      const forgot = yield* find((_, url, n) =>
+        first(url, n) ? Option.some(unknownPage) : n === 5 && isLookup(url) ? Option.some({ status: 204 }) : Option.none())
+      assert.strictEqual(forgot.answer, "unavailable:false")
+      // The second result page fails.
+      const down = yield* find((_, url, n) =>
+        first(url, n) ? Option.some(unknownPage) : n === 8 && isResult(url) ? Option.some({ status: 503 }) : Option.none())
+      assert.strictEqual(down.answer, "unavailable:true")
+    }))
+})
+
 describe("finding and reading a calendar share nothing", () => {
   it.effect("schedules after findAddresses opens a session of its own: its lookup and form page carry no cookie", () =>
     Effect.gen(function*() {
