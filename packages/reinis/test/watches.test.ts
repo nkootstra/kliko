@@ -68,3 +68,15 @@ describe("Nissewaard's watch: a home with no data after the earliest end seen", 
     assert.strictEqual(verdict(["published", "published", "published", Watches.noData("2027-01-09")]), "due")
   })
 })
+
+describe("Nissewaard's watch: each home's counts, for the recheck's stop rule", () => {
+  it("keeps the published homes when one home waits, so a recheck counts them toward its 30", () => {
+    const published: Watches.Home = "published"
+    const t = Watches.tally([...Arr.replicate(published, 28), "waiting", "noData"])
+    const c = Watches.homeCounts(t)
+    assert.deepStrictEqual([c.published, c.notYet, c.unjudged], [28, 1, 1], "homeCounts is each home's judgement, before everyHome")
+    assert.strictEqual(c.published + c.notYet, 29)
+    // The watch's own counts apply everyHome: a waiting home leaves the published ones unjudged.
+    assert.deepStrictEqual([Watches.counts(t).published, Watches.counts(t).unjudged], [0, 29])
+  })
+})
