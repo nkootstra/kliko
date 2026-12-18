@@ -291,6 +291,7 @@ A watch on a municipality left out until it publishes (Maashorst, Landsmeer, Tex
 | Best's paper days, not published yet | `packages/opzet/src/Deployment.ts` `best`'s `undated` | answered as "not published" until then; the nightly check fails with "due" once Best's host dates paper: drop the icon from `undated` |
 | Maashorst's 2027 calendar | `packages/deafvalapp/test/live.test.ts` | when DeAfvalApp lists December 2027 |
 | Veere's 2027 calendar for every home (left out while ZRD had published for only some) | `packages/opzet/test/live.test.ts` (`Watches.partlyCounts`, 4 homes; a clean four is rechecked at 30 fresh homes) | when no sampled home still waits for 2027 |
+| Edam-Volendam's recheck (left out until its 2027 calendar is online, 1 January) | `packages/icalendar/test/live.test.ts` (`test/rechecks.ts`, no request) | from the day after the date its reason names |
 | Landsmeer's 2027 calendar | `packages/afvalinfolijn/test/live.test.ts` | when GSD lists December 2027 for Landsmeer |
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |

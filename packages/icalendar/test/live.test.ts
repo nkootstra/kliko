@@ -32,7 +32,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import { inflateSync } from "node:zlib"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
@@ -43,6 +43,7 @@ import * as Schema from "effect/Schema"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
 import { isUpstream302, unknownProblems, withinOneIn } from "./outcome.ts"
+import { RECHECKS, recheckDue } from "./rechecks.ts"
 import { FORMS, formKnows } from "./siteForm.ts"
 
 const http = FetchHttpClient.layer
@@ -544,4 +545,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: each site's own answer
       )
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+})
+
+// No request: a left-out municipality whose reason names a date is a reminder in the summary, and "due" the day after.
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left-out municipalities with a dated recheck", () => {
+  it.live.each(RECHECKS)("$name: recheck from $from", (recheck) =>
+    Effect.gen(function*() {
+      const due = recheckDue(recheck.from, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: `${recheck.name} rechecked from ${recheck.from}`, code: recheck.code, due })
+      assert.isFalse(due, `due since ${recheck.from}: ${recheck.then} (see .github/live-check.md)`)
+    }))
 })
