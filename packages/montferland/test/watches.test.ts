@@ -4,7 +4,12 @@
  * when no home had paper to judge or a lookup failed.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate } from "@kliko/core"
 import { PublicationWatch } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import { TestClock } from "effect/testing"
 import * as Watches from "./watches.ts"
 
 describe("Montferland watch", () => {
@@ -39,4 +44,42 @@ describe("Montferland watch", () => {
     assert.strictEqual(PublicationWatch.verdict(full(19, 11)), "unjudged")
     assert.strictEqual(PublicationWatch.verdict(full(20, 10)), "due")
   })
+})
+
+describe("the watch under the clock, after the year turns", () => {
+  const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+  /** A home whose 2027 paper stops in February, as the afvalwijzer printed it on 17 December 2026. */
+  const shortHome = ["2027-01-23", "2027-02-27"]
+  /** As the live test reads it on `today`: the paper days from `readFrom(today)` on, judged in 2027. */
+  const judgedOn = Effect.map(PlainDate.today(), (today) => {
+    const from = Watches.readFrom(today)
+    return { from, paper: Watches.judge(Arr.filter(shortHome, (day) => day >= from)) }
+  })
+
+  it.effect("in March 2027, a home whose paper stopped in February is still short: read from 1 January", () =>
+    Effect.gen(function*() {
+      yield* at("2027-03-15T10:00:00Z")
+      assert.deepStrictEqual(yield* judgedOn, { from: "2027-01-01", paper: "short" })
+      // Read from today instead, the same home would be "none": never judged, so never "not yet".
+      const today = yield* PlainDate.today()
+      assert.strictEqual(Watches.judge(Arr.filter(shortHome, (day) => day >= today)), "none")
+    }))
+
+  it.effect("judges 2027 under a clock in 2027 and in 2028, never the year the clock is in", () =>
+    Effect.gen(function*() {
+      const fullHome = ["2027-01-23", "2027-02-27", "2027-03-27", "2028-01-22"]
+      yield* at("2027-01-02T10:00:00Z")
+      const inJanuary = Watches.judge(fullHome)
+      yield* at("2028-01-10T10:00:00Z")
+      assert.deepStrictEqual([inJanuary, Watches.judge(fullHome)], ["full", "full"])
+      assert.strictEqual(Watches.judge(["2028-01-22", "2028-06-24"]), "none", "2028's paper never answers for 2027")
+    }))
+
+  it.effect("reads from today before 2027 and after it", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-18T10:00:00Z")
+      assert.strictEqual(Watches.readFrom(yield* PlainDate.today()), "2026-12-18")
+      yield* at("2028-01-10T10:00:00Z")
+      assert.strictEqual(Watches.readFrom(yield* PlainDate.today()), "2028-01-10")
+    }))
 })

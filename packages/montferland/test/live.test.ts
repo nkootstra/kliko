@@ -276,7 +276,8 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     }
     const at = resolved.success
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
-    const listed = yield* Effect.result(calendar.pickups(at, { from: today, to: end }))
+    // From 1 January of the paper year while it runs (Watches.readFrom), so paper that stopped in February is still seen.
+    const listed = yield* Effect.result(calendar.pickups(at, { from: Watches.readFrom(today), to: end }))
     if (listed._tag === "Failure") {
       const error = listed.failure
       // Our own fixed wording (Client.toUnavailable): no day is published for the address.
@@ -285,8 +286,10 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       if (site !== null && Arr.some(site, (d) => d.slice(0, 10) >= today)) tallies.noDaysSiteHas.push("yes")
       return "noDays" satisfies Outcome
     }
-    const pickups = listed.success
-    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    // Every comparison is from today; only the paper watch reads the days before it.
+    const read = Arr.dedupe(Arr.map(listed.success, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    const pickups = Arr.filter(listed.success, (p) => p.date >= today)
+    const shown = Arr.filter(read, (d) => d.slice(0, 10) >= today)
     const site = yield* siteDays(sampled.input, monthsBetween(today, end))
     if (site === null) return yield* new OracleError({ what: "the month views refuse an address Kliko found" })
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(site, (d) => d.slice(0, 10) >= today && d.slice(0, 10) <= end), shown))
@@ -301,7 +304,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       const offset = (d: string) => `${PlainDate.daysBetween(today, PlainDate.PlainDate.make(d.slice(0, 10)))}d ${d.slice(11)}`
       tallies.app.push(verdict === "same" ? verdict : `${verdict} (app only: ${Arr.map(Arr.difference(listed, within), offset).join(", ")}; Kliko only: ${Arr.map(Arr.difference(within, listed), offset).join(", ")}; the app's last day: ${PlainDate.daysBetween(today, PlainDate.PlainDate.make(last))}d)`)
     }
-    tallies.paper.push(Watches.judge(Arr.map(Arr.filter(shown, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))))
+    tallies.paper.push(Watches.judge(Arr.map(Arr.filter(read, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // As every other live test: past the reach (31 January in December, two weeks out the rest of the year), never
     // "in the calendar year after today's", which in January would ask for a year nobody has published yet.
