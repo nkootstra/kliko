@@ -319,3 +319,46 @@ describe("Upstream.invalid", () => {
       assert.deepStrictEqual([quoted, plain], ["(root): InvalidValue", "(root): InvalidValue"])
     }))
 })
+
+describe("Upstream's response helpers", () => {
+  const response = (body: string, headers: Record<string, string>, status = 200) =>
+    HttpClientResponse.fromWeb(HttpClientRequest.get("https://upstream.test/x"), new Response(body, { status, headers }))
+  const Item = Schema.Struct({ id: Schema.Number })
+
+  it.effect("readJsonAs decodes a body that says it is JSON, any parameters included", () =>
+    Effect.gen(function*() {
+      const read = yield* Upstream.readJsonAs("x", response(`{"id":1}`, { "content-type": "application/json; charset=utf-8" }), Item)
+      assert.deepStrictEqual(read, { id: 1 })
+    }))
+
+  it.effect("readJsonAs refuses a body that does not say it is JSON, without reading it", () =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(Upstream.readJsonAs("x", response(`{"id":1}`, { "content-type": "text/html" }), Item))
+      assert.deepStrictEqual([error._tag, error.message], ["UpstreamDecodeError", Upstream.notJson("x").message])
+    }))
+
+  it.effect("readJsonAs names where a body broke the schema, never quoting the value", () =>
+    Effect.gen(function*() {
+      // A check whose own message quotes the value, as a schema's may: the error must not repeat it.
+      const Quoting = Schema.Struct({ id: Schema.String.check(Schema.makeFilter((s: string) => s === "ok" ? true : `not ok: ${s}`)) })
+      const error = yield* Effect.flip(Upstream.readJsonAs("x", response(`{"id":"0000ZZ"}`, { "content-type": "application/json" }), Quoting))
+      assert.strictEqual(error._tag, "UpstreamDecodeError")
+      assert.include(error.message, "id")
+      assert.notInclude(error.message, "0000ZZ")
+    }))
+
+  it.effect("failHttp fails with the status's HTTP error, its Retry-After read", () =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(Upstream.failHttp("x", response("", { "retry-after": "2" }, 503)))
+      assert.deepStrictEqual([error.status, error.retryAfterSeconds], [503, 2])
+    }))
+
+  it.effect("isTransientStatus is what makes an HTTP error transient, for every status", () =>
+    Effect.sync(() => {
+      const disagree = Arr.filter(Arr.range(100, 599), (status) =>
+        Upstream.isTransientStatus(status) !==
+          Upstream.isTransient(new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null })))
+      assert.deepStrictEqual(disagree, [])
+      assert.deepStrictEqual(Arr.filter(Arr.range(400, 499), Upstream.isTransientStatus), [408, 429])
+    }))
+})

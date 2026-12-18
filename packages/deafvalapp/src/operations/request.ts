@@ -33,7 +33,7 @@ const answer = (operation: string) =>
     ? Upstream.readText(operation, response, MAX_BODY_LENGTH).pipe(
       Effect.flatMap((body) => parse(body).pipe(Effect.mapError((problem) => new UpstreamDecodeError({ operation, issue: problem.issue }))))
     )
-    : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+    : Upstream.failHttp(operation, response)
 
 /** Builds the requester once per layer. */
 export const makeRequester = (client: HttpClient.HttpClient, options: Options, policy: Policy): Requester => {

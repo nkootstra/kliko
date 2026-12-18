@@ -19,6 +19,9 @@
  *   December, so a collector asked one year per request is not asked for it.
  *   Any range inside the window is answered from it; a range outside it goes
  *   to the collector.
+ * - A collector may name `emptyScheduleFresh` (Ximmio does): a window from it
+ *   that lists no pickup at all is believed only that long, and is never served
+ *   stale, because its empty answer can also be an outage.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`. During
  *   such an outage a stored window may fall short of a question's far end by up
@@ -193,6 +196,10 @@ const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDa
     // A schedule Kliko cannot date has no dates, but it is still part of the answer.
     (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
+
+/** Whether a window lists no pickup at all: no dated schedule and none Kliko cannot date. */
+const isEmpty = (schedules: ReadonlyArray<PickupSchedule>): boolean =>
+  !Arr.some(schedules, (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates))
 
 /** Which lookup a {@link CallEvents} event is about: never its key. */
 interface Lookup {
@@ -402,14 +409,23 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           stored,
           (entry) => entry.from <= query.from && entry.to >= query.to
         )
+        // A collector whose empty answer can be an outage (`emptyScheduleFresh`): an empty window is believed only
+        // briefly and never served stale, so a wrong "no pickups" cannot outlive the outage that caused it.
+        const doubtful = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) =>
+          collector.emptyScheduleFresh !== undefined && isEmpty(entry.schedules)
+        const freshFor = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) =>
+          collector.emptyScheduleFresh !== undefined && isEmpty(entry.schedules) ? collector.emptyScheduleFresh : settings.scheduleFresh
         const staleCovering = Option.filter(
           stored,
-          (entry) => entry.from <= query.from && entry.to >= PlainDate.addDays(query.to, -staleDays)
+          (entry) => entry.from <= query.from && entry.to >= PlainDate.addDays(query.to, -staleDays) && !doubtful(entry)
         )
         const fresh = yield* Option.match(covering, {
           onNone: () => Effect.succeedNone,
           onSome: (entry) =>
-            Effect.map(within(entry.fetchedAt, settings.scheduleFresh), (ok) => ok ? Option.some(entry) : Option.none())
+            Effect.map(
+              within(entry.fetchedAt, freshFor(entry)),
+              (ok) => ok ? Option.some(entry) : Option.none()
+            )
         })
         if (Option.isSome(fresh)) return yield* Effect.as(noted(lookup, "hit"), fresh.value)
 
@@ -450,6 +466,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       name: collector.name,
       coverage: collector.coverage,
       ...(collector.attribution === undefined ? {} : { attribution: collector.attribution }),
+      // Passed through so the wrapped collector still says what its empty answers mean; nothing reads it after the cache today.
+      ...(collector.emptyScheduleFresh === undefined ? {} : { emptyScheduleFresh: collector.emptyScheduleFresh }),
       findAddresses,
       schedules
     }
@@ -478,7 +496,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         Effect.tap((found) => write(key, MunicipalityJson, { fetchedAt, municipalities: found })),
         (fetch) =>
           locatorFetches.take(key, fetch, {
-            expired: () => new LocatorUnavailable({ locator: locator.name, transient: true, detail: WAITED_TOO_LONG })
+            expired: () => new LocatorUnavailable({ locator: locator.name, transient: true, reason: "waitedTooLong", detail: WAITED_TOO_LONG })
           }),
         (fetch) =>
           orStale(
@@ -501,7 +519,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 /** Only an outage justifies stale data; an answer such as "not found" does not. */
 /** Why a request that waited on another's fetch past `InFlight`'s deadline has no answer: an outage, never "not found". */
 const WAITED_TOO_LONG = "a shared lookup did not finish in time"
-const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, detail: WAITED_TOO_LONG })
+const waitedTooLong = (collector: string) => new CollectorUnavailable({ collector, transient: true, reason: "waitedTooLong", detail: WAITED_TOO_LONG })
 
 const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): boolean =>
   Match.valueTags(error, {

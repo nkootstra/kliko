@@ -18,7 +18,8 @@ describe("live summary: publication watches", () => {
     { watch: "Testdorp paper", code: "9998", verdict: "due", asked: 4, published: 2, notYet: 2, unjudged: 0, failed: [] },
     { watch: "Testdorp 2027", code: "9997", verdict: "unjudged", asked: 4, published: 0, notYet: 0, unjudged: 2, failed: ["ProbeFailed", "ProbeFailed"] },
     { watch: "Testdorp moves to Testcollector", code: "9996", verdict: "due" },
-    { watch: "Dated starts past their first day", code: "", verdict: "notYet" }
+    { watch: "Dated starts past their first day", code: "", verdict: "notYet" },
+    { watch: "Testcollector starts in Testdorp on 2027-01-01", code: "9995", verdict: "switched" }
   ]
 
   it("groups watches as due, could not judge and not yet, with counts", () => {
@@ -32,6 +33,14 @@ describe("live summary: publication watches", () => {
     assert.include(watches, "- Testdorp 2027, CBS 9997 (0 of 4 homes judged, 2 failed)")
     assert.include(watches, "- Testdorp 2027, CBS 9999 (3 of 4 homes judged)")
     assert.include(watches, "- Dated starts past their first day\n", "a reminder over many municipalities names no code")
+  })
+
+  it("lists a switch whose day has passed last, as kept, never under due", () => {
+    const watches = section(summarise(results("passed"), reports).markdown)
+    const switched = watches.indexOf("### Switched: kept in the registry, so days before the switch stay gaps")
+    assert.isAbove(switched, watches.indexOf("### Not yet"))
+    assert.include(watches.slice(switched), "- Testcollector starts in Testdorp on 2027-01-01, CBS 9995")
+    assert.notInclude(watches.slice(0, switched), "Testcollector starts in Testdorp")
   })
 
   it("keeps watch lines out of the municipality table, and prints no failure tag", () => {
@@ -50,6 +59,23 @@ describe("live summary: publication watches", () => {
     assert.notInclude(markdown, "## Publication watches")
     assert.include(markdown, "## Counts per municipality")
     assert.isTrue(passed)
+  })
+})
+
+describe("live summary: draws per area", () => {
+  it("lists each area's PDOK count and draws, the last line per area standing, and keeps them out of the counts table", () => {
+    const { markdown } = summarise(results("passed"), [
+      { draws: "9999", holds: 120, drawn: 6 },
+      { draws: "9999", holds: 120, drawn: 96 },
+      { draws: "9999", filter: "huisnummertoevoeging:[* TO *]", holds: 40, drawn: 6 },
+      { draws: "9998", namespace: "testdeployment", holds: 300, drawn: 7 }
+    ])
+    const section = markdown.split("<summary>Draws per area")[1] ?? ""
+    assert.include(section, "| 9999 |  |  | 120 | 96 |")
+    assert.notInclude(section, "| 120 | 6 |", "a recheck's later line replaces the first")
+    assert.include(section, "| 9999 | huisnummertoevoeging:[* TO *] |  | 40 | 6 |")
+    assert.include(section, "| 9998 |  | testdeployment | 300 | 7 |")
+    assert.notInclude(markdown, "## Counts per municipality", "no draws line has `tried`")
   })
 })
 
@@ -289,5 +315,28 @@ describe("live summary: homes known to the data API only", () => {
     assert.include(listed, "- burgerportaal: letter, CBS 9999: 1 of 10 (same as the bare number (# days))", "verdicts are scrubbed of numbers")
     assert.notInclude(listed, "CBS 9998")
     assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Known to the data API only")
+  })
+})
+
+describe("live summary: an upstream's HTTP status survives the scrub", () => {
+  const failures = (failed: ReadonlyArray<string>) => {
+    const { markdown } = summarise(results("failed"), [{ entry: "test", code: "9999", tried: 4, nextYear: 1, failed }])
+    return markdown.split("## Counts per municipality")[1] ?? ""
+  }
+
+  it("tells a rate limit, a block and an outage apart in the Failures column", () => {
+    const table = failures(["failed:Testcollector lookup: HTTP 429", "failed:Testcollector calendar: HTTP 403", "failed:Testcollector calendar: HTTP 503"])
+    assert.include(table, "failed:Testcollector lookup: HTTP 429")
+    assert.include(table, "failed:Testcollector calendar: HTTP 403")
+    assert.include(table, "failed:Testcollector calendar: HTTP 503")
+  })
+
+  it("still scrubs every other number, and a postcode, even right after HTTP", () => {
+    const table = failures(["failed:Teststraat 12 HTTP 4290", "failed:HTTP 0000ZZ", "differs: 2 missing, 1 extra", "failed:HTTP 999"])
+    assert.include(table, "failed:Teststraat # HTTP #")
+    assert.include(table, "failed:HTTP ####XX")
+    assert.include(table, "differs: # missing, # extra")
+    assert.include(table, "failed:HTTP #", "a number that is no HTTP status goes")
+    assert.notMatch(table, /Teststraat 12|4290|0000ZZ|HTTP 999/)
   })
 })

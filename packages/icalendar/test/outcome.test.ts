@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { isUpstream302, withinOneIn } from "./outcome.ts"
+import { isUpstream302, unknownProblems, withinOneIn } from "./outcome.ts"
 
 describe("upstream302: Kliko fails on a year whose file the site's own link redirects too", () => {
   it("is counted when every year Kliko failed on is a year the site now redirects", () => {
@@ -35,5 +35,31 @@ describe("withinOneIn: at most 1 in n homes", () => {
     assert.isFalse(withinOneIn(2, 30, 30))
     assert.isTrue(withinOneIn(2, 60, 30))
     assert.isFalse(withinOneIn(3, 60, 30))
+  })
+})
+
+describe("addresses a site does not know", () => {
+  const none = { plain: 6, missedPlain: 0, missedSuffix: 0, notListedPlain: 0, notListedSuffix: 0 }
+  const borsele = { unlisted: true, notListedRate: 30, plainRate: undefined }
+  const goes = { unlisted: false, notListedRate: 30, plainRate: 20 }
+
+  it("Borsele: NotListed, one in a nightly of six plain homes, at most 1 in 30 from 30 on; never 'not found'", () => {
+    assert.deepStrictEqual(unknownProblems({ ...none, notListedPlain: 1 }, borsele), [])
+    assert.deepStrictEqual(unknownProblems({ ...none, notListedSuffix: 3 }, borsele), [])
+    assert.deepStrictEqual(unknownProblems({ ...none, notListedPlain: 2 }, borsele), ["more than 1 in 30 plain addresses not listed"])
+    assert.deepStrictEqual(unknownProblems({ ...none, plain: 60, notListedPlain: 2 }, borsele), [])
+    assert.deepStrictEqual(unknownProblems({ ...none, plain: 60, notListedPlain: 3 }, borsele), ["more than 1 in 30 plain addresses not listed"])
+    assert.deepStrictEqual(unknownProblems({ ...none, missedPlain: 1 }, borsele), ["a real address the calendar does not know is not found instead of NotListed"])
+    assert.deepStrictEqual(unknownProblems({ ...none, missedSuffix: 1 }, borsele), ["a real address the calendar does not know is not found instead of NotListed"])
+  })
+
+  it("Goes: never NotListed; plain 'not found' at most 1 in 20, one in a smaller run", () => {
+    assert.deepStrictEqual(unknownProblems({ ...none, missedPlain: 1, missedSuffix: 4 }, goes), [])
+    assert.deepStrictEqual(unknownProblems({ ...none, missedPlain: 2 }, goes), ["more than 1 in 20 plain addresses not found"])
+    assert.deepStrictEqual(unknownProblems({ ...none, notListedPlain: 1 }, goes), ["NotListed where the registry names no unlisted municipality"])
+  })
+
+  it("a collector with no rate allows no plain 'not found'", () => {
+    assert.deepStrictEqual(unknownProblems({ ...none, missedPlain: 1 }, { ...goes, plainRate: undefined }), ["a plain address not found"])
   })
 })

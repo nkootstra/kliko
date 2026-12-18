@@ -32,6 +32,8 @@ import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveSt
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
+import { judgeUndated } from "./undated.ts"
+import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -191,20 +193,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           // Past its last day here the municipality is routed elsewhere: due, not sampled.
           const window = windowOf(deployment, municipality)
           const over = handedOver(window, today)
-          // A dated handover is a reminder in the summary: not yet until its last day has passed, then due.
-          if (Option.isSome(window.lastDay)) {
-            PublicationWatch.remind({
-              watch: `${deployment.id} hands ${municipality.name} over after ${window.lastDay.value}`,
-              code: municipality.code,
-              due: Option.isSome(over)
-            })
-          }
-          if (Option.isSome(over)) {
-            return assert.fail(
-              `due: ${deployment.id} handed ${municipality.name} over after ${over.value}. Drop it from served and its handover ` +
-                "in Deployment.ts and run bun run coverage (see .github/live-check.md)"
-            )
-          }
+          // A dated handover is a line in the summary: not yet until its last day has passed, then switched, never due.
+          // The handover stays in the registry, so a past day before the switch is never the next collector's answer.
+          const handover = { watch: `${deployment.id} hands ${municipality.name} over after ${Option.getOrElse(window.lastDay, () => "")}`, code: municipality.code }
+          if (Option.isSome(over)) return PublicationWatch.switched(handover)
+          if (Option.isSome(window.lastDay)) PublicationWatch.remind({ ...handover, due: false })
           const preview = aloneBeforeStart(Deployment.deployments, deployment, municipality, today)
           // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
           const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -230,12 +223,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
-  // Once a first day has passed, the switch has happened: the entry (and its "from <day>" in the README) should go.
-  it.live("dated starts: due once the first day has passed", () =>
+  // Once a first day has passed, the switch has happened: listed as switched, never due. The entry stays, so a past
+  // day before it stays a gap (`Testing.startsPassed`).
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
-      const due = CoreTesting.startsDue(yield* collectors, yield* PlainDate.today())
-      PublicationWatch.remind({ watch: "Opzet dated starts past their first day", code: "", due: due.length > 0 })
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+      const passed = CoreTesting.startsPassed(yield* collectors, yield* PlainDate.today())
+      Arr.forEach(passed, (start) => PublicationWatch.switched({ watch: `Opzet start in ${start}`, code: "" }))
     }).pipe(Effect.provide(sdk)))
 })
 
@@ -284,7 +277,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         notAnswered: n("notAnswered")
       }
       LiveSample.report({ deployment: deployment.id, code: municipality.code, undated: icon, ...tally })
-      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name.
+      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name, asserted
+      // before the "due" reminder (`judgeUndated`), so the summary never files it as due.
       const counts: PublicationWatch.Counts = {
         asked: tally.tried,
         published: tally.dated,
@@ -293,9 +287,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         failed: Arr.filter(outcomes, (o) => o === "missing")
       }
       PublicationWatch.report({ watch: `${deployment.id} ${icon} dated`, code: municipality.code, counts, verdict: PublicationWatch.verdict(counts) })
-      assert.strictEqual(tally.dated, 0, `due: ${deployment.id} now dates ${icon}; drop it from \`undated\` in Deployment.ts`)
-      assert.strictEqual(tally.missing, 0, `every home with ${icon} is told its days are not published yet`)
-      assert.isAbove(tally.noted, 0, `some home lists ${icon}`)
+      judgeUndated(tally, deployment.id, icon)
     }).pipe(Effect.provide(stackOver(collectorsFor([deployment])))), 180_000)
 })
 
@@ -330,6 +322,46 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
       if (!Arr.contains(servedCodes, municipality.code)) assert.strictEqual(outcome, "NotCovered")
       else assert.notStrictEqual(outcome, "NotCovered")
     }).pipe(Effect.provide(stack)), 60_000)
+})
+
+/** Homes asked each night per partly published municipality: enough to find one still waiting where many do. */
+const PARTLY_HOMES = 4
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published municipalities", () => {
+  const cases = Arr.flatMap(Watches.PARTLY_PUBLISHED, (w) =>
+    Option.match(Arr.findFirst(Deployment.deployments, (d) => d.id === w.deployment), {
+      onNone: () => [],
+      onSome: (d) => Arr.map(Arr.filter(d.excluded, (e) => e.municipality.code === w.code), (e) => [d, e.municipality, w.year] as const)
+    }))
+
+  it("every watched municipality is still left out at its deployment", () => assert.strictEqual(cases.length, Watches.PARTLY_PUBLISHED.length))
+
+  // Asked at the deployment alone, like a candidate. See Watches.partlyCounts: not yet while any home waits.
+  it.live.each(cases)("%s: %s not due while a home waits for its calendar", ([deployment, municipality, year]) => {
+    const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
+    // A home with no pickups left is judged by the deployment's calendar for the year before the one it waits for.
+    const draw = (n: number) => sample(candidate, municipality, n, Option.some(year - 1))
+    return Effect.gen(function*() {
+      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(FIRST_LIMIT))
+      LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, ...first })
+      // Where few homes wait, four without one is luck as often as not: a clean four is judged again at 30 fresh homes, on those alone.
+      const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.gadCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
+      if (recheck) LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, recheck: true, ...tally })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `${deployment.id} ${year} for every home`, code: municipality.code, counts, verdict })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(
+          verdict,
+          counts,
+          `no sampled ${municipality.name} home${recheck ? " in a recheck of fresh homes" : ""} still waits for ${year} at ${deployment.id}. ` +
+            "Survey it at 30 under the full rule before serving it (see .github/live-check.md)",
+          recheck ? LiveSample.RECHECK_HOMES : 1
+        )
+      )
+    }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
+  }, FIRST_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own answers", () => {

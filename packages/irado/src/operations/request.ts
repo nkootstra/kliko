@@ -19,7 +19,6 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as Schema from "effect/Schema"
 import { BASE_PATH, HOST, type Options } from "../Config.ts"
 import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -49,19 +48,10 @@ export const paramsOf = (key: Key): Record<string, string> => ({
   extention: key.extension
 })
 
-const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  (response.headers["content-type"] ?? "").startsWith("application/json")
-
 /** The answer of a 200 with Irado's JSON; anything else fails. */
 const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> => {
-  if (response.status !== 200) return Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-  if (!isJson(response)) return Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
-  return Upstream.readJson(operation, response).pipe(
-    Effect.flatMap((body) =>
-      Schema.decodeUnknownEffect(PickupsResponse)(body).pipe(
-        Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: Upstream.issueOf(error) }))
-      )
-    ),
+  if (response.status !== 200) return Upstream.failHttp(operation, response)
+  return Upstream.readJsonAs(operation, response, PickupsResponse).pipe(
     Effect.flatMap((decoded): Effect.Effect<Answer, UpstreamDecodeError> =>
       decoded.valid
         ? entriesOf(decoded.calendar_data.pickups).pipe(

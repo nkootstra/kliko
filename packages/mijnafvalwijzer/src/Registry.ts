@@ -225,6 +225,19 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
   municipality({ id: "waalwijk", code: "0867", name: "Waalwijk", website: "https://www.waalwijk.nl/afvalwijzer" }),
   municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),
+  // Zevenaar's Uitvoeringsbesluit 2021 (CVDR661814, article 2) names Reinigingsdienst De Liemers as the collector
+  // of residual waste, GFT, PMD and paper. The site answers Zevenaar's addresses with RDL's days; the app listing
+  // does not name Zevenaar and zevenaar.nl answered 403 (left unread), so the site itself is the source.
+  entry({
+    id: "zevenaar",
+    name: "Reinigingsdienst De Liemers",
+    website: HOST,
+    verifiedAt: "2026-12-18",
+    served: [m("0299", "Zevenaar")],
+    excluded: [],
+    types: {},
+    sources: [HOST, "https://lokaleregelgeving.overheid.nl/CVDR661814"]
+  }),
   // zoetermeer.nl/afvalkalender redirects to MijnAfvalwijzer (checked 2026-12-17). GSD's API names a `zoetermeer`
   // tenant, but the municipality does not send residents there (packages/afvalinfolijn/VERIFICATION.md).
   municipality({ id: "zoetermeer", code: "0637", name: "Zoetermeer", verifiedAt: "2026-12-17" }),

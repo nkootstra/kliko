@@ -66,6 +66,42 @@ export const tally = (judgements: ReadonlyArray<Judgement>, failed: ReadonlyArra
 export const controlled = (counts: Counts, control: Counts): Counts =>
   verdict(control) === "notYet" ? counts : { ...counts, notYet: 0, unjudged: counts.unjudged + counts.notYet }
 
+/**
+ * Counts for a watch that is due only when every judged home is published: a municipality left out because its
+ * collector had published for some homes only. There a published home proves nothing while another still waits,
+ * and a failed lookup could be the home that waits, so either leaves the published homes unjudged.
+ */
+export const everyHome = (counts: Counts): Counts =>
+  counts.notYet === 0 && counts.failed.length === 0 ? counts : { ...counts, published: 0, unjudged: counts.unjudged + counts.published }
+
+/**
+ * A watch that is due only when every judged home is published (`everyHome`) and samples a few homes a night. Where
+ * few homes wait, a small sample without one is luck as often as not, so a first sample read as "due" is judged again
+ * on one recheck of fresh homes (`LiveSample.recheckSample`: up to `RECHECK_ROUNDS` draws until `RECHECK_HOMES` homes
+ * are judged, published or not yet as `homeCounts` counts them, so a home waiting after the year turns counts too), on
+ * those alone. A recheck that judged fewer than `RECHECK_HOMES` homes judges nothing ("could not judge", as
+ * `LiveSample.nextYearVerdict`'s `tooFew`), never "due". Any other first verdict stands. At most one recheck a run, and
+ * a recheck is never rechecked. `homeCounts` is each home's judgement before `everyHome`; the counts returned are the
+ * watch's.
+ */
+export const recheckIfDue = <T extends LiveSample.Tally, E, R>(
+  first: T,
+  homeCounts: (tally: T) => Counts,
+  draw: (samples: number) => Effect.Effect<T, E, R>
+): Effect.Effect<{ readonly tally: T; readonly recheck: boolean; readonly counts: Counts }, E, R> => {
+  const judged = (tally: T) => homeCounts(tally).published + homeCounts(tally).notYet
+  const firstCounts = everyHome(homeCounts(first))
+  return verdict(firstCounts) === "due"
+    ? Effect.map(LiveSample.recheckSample(draw, judged), (tally) => {
+      const c = homeCounts(tally)
+      const counts = judged(tally) < LiveSample.RECHECK_HOMES
+        ? { ...c, published: 0, notYet: 0, unjudged: c.unjudged + c.published + c.notYet }
+        : everyHome(c)
+      return { tally, recheck: true, counts }
+    })
+    : Effect.succeed({ tally: first, recheck: false, counts: firstCounts })
+}
+
 /** An error reduced to its tag: a request or response in it could print the address. */
 export const tagOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"
@@ -115,6 +151,13 @@ export const remind = (line: { readonly watch: string; readonly code: string; re
   LiveSample.report({ watch: line.watch, code: line.code, verdict: v })
   return v
 }
+
+/**
+ * A dated switch (a start or a handover) whose day has passed: reported as "switched", never due and never
+ * failing. The entry stays in the registry for good, so a past day before the switch stays a gap.
+ */
+export const switched = (line: { readonly watch: string; readonly code: string }): void =>
+  LiveSample.report({ watch: line.watch, code: line.code, verdict: "switched" })
 
 /**
  * A reminder that cannot be judged (a key whose expiry cannot be read, a secret

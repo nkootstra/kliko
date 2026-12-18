@@ -14,5 +14,6 @@ export const entries: ReadonlyArray<CoverageReport.Entry> = Arr.map(registry, (e
   website: entry.website,
   verifiedAt: entry.verifiedAt,
   served: entry.served,
-  excluded: entry.excluded
+  excluded: entry.excluded,
+  unlisted: entry.unlisted
 }))

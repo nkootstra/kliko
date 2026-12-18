@@ -127,7 +127,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
     Effect.gen(function*() {
       yield* Ref.update(counts, (c) => ({ ...c, [operation]: c[operation] + 1 }))
       if (yield* Ref.get(down)) {
-        return yield* new CollectorUnavailable({ collector: name, transient: true, detail: "switched off by the test" })
+        return yield* new CollectorUnavailable({ collector: name, transient: true, reason: "network", detail: "switched off by the test" })
       }
     })
 
@@ -186,7 +186,7 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
@@ -233,7 +233,7 @@ export const makeRegister = Effect.fn("Testing.makeRegister")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, detail: "switched off by the test" })
+          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
@@ -290,13 +290,15 @@ export const windowAt = (collectors: ReadonlyArray<CollectorInfo>, at: Located):
   })
 
 /**
- * For the nightly "due" check: the starts whose first day has passed (from the
- * day after it, so the switch day itself never races the run), as
- * "<municipality> (<firstDay>)". Once a collector has started, its `starts`
- * entry (and the previous collector's handover with its served municipality)
- * should come out, so the coverage list stops saying "from <day>".
+ * For the nightly summary: the starts whose first day has passed (from the day
+ * after it, so the switch day itself never races the run), as
+ * "<municipality> (<firstDay>)". They are reported as switched, never due: a
+ * `starts` entry (and the previous collector's handover) stays after its date,
+ * because it is what keeps a past day before the switch a gap. Without it, a
+ * question about such a day would be answered by the new collector, as "no
+ * pickups" when it lists nothing then, or with days it never collected.
  */
-export const startsDue = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
+export const startsPassed = (collectors: ReadonlyArray<CollectorInfo>, today: PlainDate.PlainDate): ReadonlyArray<string> =>
   Arr.flatMap(collectors, (c) =>
     Arr.map(
       Arr.filter(c.coverage.starts ?? [], (start) => start.firstDay < today),

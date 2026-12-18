@@ -120,21 +120,22 @@ describe("answers", () => {
     }))
 
   it.effect.each([
-    ["a refused key", { json: { message: "invalid API key" }, status: 400 }, "unavailable(lasting): address: API key refused", { apiKey: KEY }],
-    ["a 401 without a key", { json: {}, status: 401 }, "unavailable(lasting): address: API key required", {}],
-    ["a 403", { json: {}, status: 403 }, "unavailable(lasting): address: API key required", {}],
-    ["another 400", { json: { title: "Invalid input.", instance: "https://api.data.amsterdam.nl/v1/afvalwijzer/afvalwijzer/?postcode=0000ZZ" }, status: 400 }, "unavailable(lasting): address: HTTP 400", {}],
-    ["the 403 past page 100", { json: { detail: "Page number cannot exceed 100." }, status: 403 }, "unavailable(lasting): address: API key required", {}],
-    ["a 404", { json: { detail: "Not found." }, status: 404 }, "unavailable(lasting): address: HTTP 404", {}],
-    ["a redirect, which is never followed", { text: "", status: 302, headers: { location: "https://elsewhere.example/" } }, "unavailable(lasting): address: HTTP 302", {}],
-    ["a 200 that is not JSON", { text: "<html>maintenance</html>" }, "unavailable(lasting): address: unreadable response", {}],
-    ["JSON in another shape", { json: { results: [] } }, "unavailable(lasting): address: unreadable response", {}],
-    ["an answer about another address", { json: { _embedded: { afvalwijzer: Testing.rowsOf("0000ZY:1::", Testing.defaultTable["0000ZZ:1::"]!) }, _links: {} } }, "unavailable(lasting): address: unreadable response", {}],
-    ["a 500", { json: {}, status: 500 }, "unavailable(transient): address: HTTP 500", {}]
-  ] as const)("%s is never 'not found'", ([, reply, expected, options]) =>
+    ["a refused key", { json: { message: "invalid API key" }, status: 400 }, "unavailable(lasting): address: API key refused", { apiKey: KEY }, "refused"],
+    ["a 401 without a key", { json: {}, status: 401 }, "unavailable(lasting): address: API key required", {}, "refused"],
+    ["a 403", { json: {}, status: 403 }, "unavailable(lasting): address: API key required", {}, "refused"],
+    ["another 400", { json: { title: "Invalid input.", instance: "https://api.data.amsterdam.nl/v1/afvalwijzer/afvalwijzer/?postcode=0000ZZ" }, status: 400 }, "unavailable(lasting): address: HTTP 400", {}, "refused"],
+    ["the 403 past page 100", { json: { detail: "Page number cannot exceed 100." }, status: 403 }, "unavailable(lasting): address: API key required", {}, "refused"],
+    ["a 404", { json: { detail: "Not found." }, status: 404 }, "unavailable(lasting): address: HTTP 404", {}, "refused"],
+    ["a redirect, which is never followed", { text: "", status: 302, headers: { location: "https://elsewhere.example/" } }, "unavailable(lasting): address: HTTP 302", {}, "refused"],
+    ["a 200 that is not JSON", { text: "<html>maintenance</html>" }, "unavailable(lasting): address: unreadable response", {}, "unreadable"],
+    ["JSON in another shape", { json: { results: [] } }, "unavailable(lasting): address: unreadable response", {}, "unreadable"],
+    ["an answer about another address", { json: { _embedded: { afvalwijzer: Testing.rowsOf("0000ZY:1::", Testing.defaultTable["0000ZZ:1::"]!) }, _links: {} } }, "unavailable(lasting): address: unreadable response", {}, "unreadable"],
+    ["a 500", { json: {}, status: 500 }, "unavailable(transient): address: HTTP 500", {}, "upstreamError"]
+  ] as const)("%s is never 'not found'", ([, reply, expected, options, reason]) =>
     Effect.gen(function*() {
       const { result } = yield* outcome([reply], options)
       assert.isTrue(result.startsWith(expected), result)
+      assert.include(result, `"reason":"${reason}"`)
     }))
 
   it.effect("no failure carries the address, the key or a response body", () =>

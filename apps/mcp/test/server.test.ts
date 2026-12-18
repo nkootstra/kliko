@@ -22,7 +22,7 @@ const ISSUES = "https://github.com/nkootstra/kliko/issues"
 const lastingDown = (collector: Testing.FakeCollector) => ({
   ...collector,
   schedules: () =>
-    Effect.fail(new CollectorUnavailable({ collector: collector.name, transient: false, detail: "calendar: no days are listed for this address" }))
+    Effect.fail(new CollectorUnavailable({ collector: collector.name, transient: false, reason: "noDays", detail: "calendar: no days are listed for this address" }))
 })
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
@@ -205,6 +205,7 @@ describe("MCP server", () => {
       const warning = logs.find((line) => line.includes("collector unavailable"))
       assert.isDefined(warning)
       assert.include(warning ?? "", "switched off by the test")
+      assert.include(warning ?? "", `"reason":"network"`, "the kind of failure is a field of its own, for queries")
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
 
@@ -264,7 +265,9 @@ describe("MCP server", () => {
       }).pipe(Effect.provide(Logger.layer([capture])))
       assert.include(text(result), "address register (PDOK) is not answering")
       assert.notInclude(text(result), ISSUES)
-      assert.isDefined(logs.find((line) => line.includes("locator unavailable")))
+      const warning = logs.find((line) => line.includes("locator unavailable"))
+      assert.isDefined(warning)
+      assert.include(warning ?? "", `"reason":"network"`, "the kind of failure is a field of its own, for queries")
       assert.notInclude(logs.join(), "0000ZZ")
     }).pipe(Effect.scoped))
 
@@ -1174,7 +1177,7 @@ describe("MCP server", () => {
         })
         const calendar = over({
           ...fake,
-          findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, detail: "unreadable" }))
+          findAddresses: () => Effect.fail(new CollectorUnavailable({ collector: fake.name, transient: false, reason: "unreadable", detail: "unreadable" }))
         })
         yield* at("2026-12-30T10:00:00Z")
         const client = yield* connect(yield* serve({ calendar }))
@@ -1336,6 +1339,23 @@ describe("MCP server", () => {
         assert.include(month.collector_change ?? "", "Until then the days are in Best's 2026 calendar on MijnAfvalwijzer")
         const lookup = body(yield* call(client, "lookup_address", best))
         assert.strictEqual(lookup.address?.collector, "Gemeente Best")
+      }).pipe(Effect.scoped))
+
+    it.effect("Best after its switch: a past day before the first is a gap, never 'no pickups' (the start is kept)", () =>
+      Effect.gen(function*() {
+        const best = { postcode: "0017ZZ", house_number: 1 }
+        // A week after the switch, about a day Best collected from its 2026 calendar, which Kliko never read.
+        yield* at("2027-01-08T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const past = yield* call(client, "get_pickups_on_date", { ...best, date: "2026-12-29" })
+        assert.isTrue(past.isError ?? false, "a day before the first is never answered as no pickups")
+        assert.notInclude(text(past), "\"pickups\":[]")
+        assert.include(text(past), "Gemeente Best moves its calendar on 2027-01-01")
+        assert.include(text(past), "Best's 2026 calendar on MijnAfvalwijzer")
+        // The first day itself is Best's own: its first collection is answered as usual.
+        const first = yield* call(client, "get_pickups_on_date", { ...best, date: "2027-01-07" })
+        assert.isFalse(first.isError ?? false)
+        assert.deepStrictEqual(body(first).pickups?.map((p) => p.date), ["2027-01-07"])
       }).pipe(Effect.scoped))
 
     it.effect("Best: paper is listed without days, so every answer says its days are not published yet", () =>

@@ -67,9 +67,6 @@ const isUnknownRedirect = (source: Sitebox, key: Key, response: HttpClientRespon
 const saysNoKerbside = (source: Sitebox, html: string): boolean =>
   source.datesList !== null && !html.includes(source.datesList)
 
-const failWith = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 /** Builds a requester for one source. */
 export const makeRequester = (client: HttpClient.HttpClient, options: Options, policy: Policy, source: Sitebox): Requester => {
   // Fixed host, no redirects followed, no client spans (they would record the URL, which is the address).
@@ -97,7 +94,7 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
           )
           : isUnknownRedirect(source, key, response)
           ? Effect.succeed({ known: false })
-          : failWith(operation, response)),
+          : Upstream.failHttp(operation, response)),
     ics: (operation, key, year) =>
       call(operation, icsPath(source, key, year), (response) =>
         response.status === 200
@@ -106,6 +103,6 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
               Ics.parse(text).pipe(Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: error.message })))
             )
           )
-          : failWith(operation, response))
+          : Upstream.failHttp(operation, response))
   }
 }
