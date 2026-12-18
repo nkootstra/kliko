@@ -441,7 +441,15 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     ],
     // Outside the towns, one side-loader empties a two-compartment bin: GFT+E with paper, packaging or
     // residual waste (each stream's own text, checked 2026-12-12). Put out, under ZRD's own name.
-    icons: { "kliko gft papier": "KERBSIDE", "kliko gft plastic": "KERBSIDE", "kliko gft rest": "KERBSIDE" },
+    // "Restafval" moved to the icon `zak rest rest` on 17 or 18 December 2026 (before it, `kliko zak rest`, shared):
+    // "Zet je restafvalcontainer op de juiste inzameldag vóór 07.30 uur op de aangewezen aanbiedplaats" (its own
+    // text, checked 2026-12-18). `zak rest`, "Brandbaar afval (milieustraat)", is undated and stays unmapped.
+    icons: {
+      "kliko gft papier": "KERBSIDE",
+      "kliko gft plastic": "KERBSIDE",
+      "kliko gft rest": "KERBSIDE",
+      "zak rest rest": "GREY"
+    },
     excluded: [
       { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
       { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
