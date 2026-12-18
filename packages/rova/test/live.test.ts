@@ -286,20 +286,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
-  it.live("dated starts: due once the first day has passed", () =>
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
-      const calendar = yield* Calendar.Calendar
       const today = yield* PlainDate.today()
-      const due = CoreTesting.startsDue(calendar.collectors, today)
-      // One reminder per start: its name, CBS code and day, due from the day after it (no line when there is none).
+      // One line per start: "not yet" until its first day, then "switched", never due. The entry stays, so a past
+      // day before it stays a gap (`Testing.startsPassed`).
       for (const start of Registry.registry.starts) {
-        PublicationWatch.remind({
-          watch: `ROVA starts in ${start.municipality.name} on ${start.firstDay}`,
-          code: start.municipality.code,
-          due: Reminders.startDue(start.firstDay, today)
-        })
+        const line = { watch: `ROVA starts in ${start.municipality.name} on ${start.firstDay}`, code: start.municipality.code }
+        if (Reminders.startPassed(start.firstDay, today)) PublicationWatch.switched(line)
+        else PublicationWatch.remind({ ...line, due: false })
       }
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
     }).pipe(Effect.provide(stack)), 30_000)
 })
 
