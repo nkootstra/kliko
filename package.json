@@ -30,11 +30,11 @@
     "@effect/vitest": "4.2.1",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.1",
-    "oxlint": "1.97.0",
+    "oxlint": "1.98.0",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "workerd": "1.20261210.1"
+    "workerd": "1.20261211.1"
   },
   "patchedDependencies": {
     "effect@4.2.1": "patches/effect@4.2.1.patch"
