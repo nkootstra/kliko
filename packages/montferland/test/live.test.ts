@@ -516,7 +516,10 @@ const sdkAnswer = (input: LiveSample.Sampled["input"]) =>
     NotPublished: () => Effect.succeed("known, no day")
   }))
 
-/** Neighbours: Zevenaar (the same collector, Reinigingsdienst De Liemers; the site knows its addresses), Doetinchem, Oude IJsselstreek. */
+/**
+ * Neighbours: Zevenaar (the same collector, Reinigingsdienst De Liemers; the site knows its addresses, and Kliko
+ * serves it through MijnAfvalwijzer), Doetinchem, Oude IJsselstreek.
+ */
 const NEIGHBOURS = [{ code: "0299", name: "Zevenaar" }, { code: "0222", name: "Doetinchem" }, { code: "1509", name: "Oude IJsselstreek" }]
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours have no calendar on Montferland's afvalwijzer", () => {

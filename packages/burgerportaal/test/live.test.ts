@@ -643,12 +643,11 @@ describe.runIf(LIVE)("live", () => {
 
 // Outside the stack: a reminder needs neither the key nor an account, so it is listed even when nothing is served.
 describe.runIf(LIVE)("live: dated starts", () => {
-  it.live("dated starts: due once the first day has passed", () =>
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
       const reminders = startReminders(Registry.entries, yield* PlainDate.today())
-      // One line per start in the summary: its organisation, municipality and day, due from the day after it.
-      Arr.forEach(reminders, (r) => PublicationWatch.remind({ watch: r.watch, code: r.code, due: r.due }))
-      const due = Arr.map(Arr.filter(reminders, (r) => r.due), (r) => r.watch)
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+      // One line per start in the summary: "not yet" until its first day, "switched" after, never due (see starts.ts).
+      Arr.forEach(reminders, (r) =>
+        r.passed ? PublicationWatch.switched({ watch: r.watch, code: r.code }) : PublicationWatch.remind({ watch: r.watch, code: r.code, due: false }))
     }))
 })

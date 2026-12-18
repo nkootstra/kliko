@@ -67,6 +67,23 @@ describe("toToolFailure", () => {
       assert.notInclude(failure.error, "does not understand")
     }))
 
+  it.effect("Kliko's limit is told by the failure's reason, never by its wording", () =>
+    Effect.sync(() => {
+      const limit = "lists more addresses under this postcode than Kliko reads"
+      // The reason says it, whatever the detail says.
+      assert.include(explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "tooManyAddresses", detail: "reworded" })).error, limit)
+      assert.include(
+        explain(new CollectorUnavailable({ collector: "Gemeente Rotterdam", transient: false, reason: "tooManyAddresses", detail: "reworded" })).error,
+        limit
+      )
+      // Another lasting failure is not the limit, even with the limit's words in its detail.
+      assert.notInclude(explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "unreadable", detail: Pdok.TOO_MANY })).error, limit)
+      assert.notInclude(
+        explain(new CollectorUnavailable({ collector: "Gemeente Rotterdam", transient: false, reason: "unreadable", detail: Pdok.TOO_MANY })).error,
+        limit
+      )
+    }))
+
   it.effect("counts a municipality two collectors serve on a dated switch once", () =>
     Effect.sync(() => {
       // Both fakes serve Testgemeente, as the old and new collector do around a switch.

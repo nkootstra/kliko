@@ -44,7 +44,7 @@ describe("Testing.reach", () => {
   })
 })
 
-describe("Testing.startsDue", () => {
+describe("Testing.startsPassed", () => {
   it("names a start once its first day has passed, and none before", () => {
     const later = Municipality.make("9997", "Later")
     const collectors = [{
@@ -52,8 +52,8 @@ describe("Testing.startsDue", () => {
       name: "New",
       coverage: { served: [later], excluded: [], starts: [{ municipality: later, firstDay: PlainDate.PlainDate.make("2027-01-01") }] }
     }]
-    assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2027-01-01")), [], "not on the switch day")
-    assert.deepStrictEqual(Testing.startsDue(collectors, PlainDate.PlainDate.make("2027-01-02")), ["Later (2027-01-01)"])
+    assert.deepStrictEqual(Testing.startsPassed(collectors, PlainDate.PlainDate.make("2027-01-01")), [], "not on the switch day")
+    assert.deepStrictEqual(Testing.startsPassed(collectors, PlainDate.PlainDate.make("2027-01-02")), ["Later (2027-01-01)"])
   })
 })
 

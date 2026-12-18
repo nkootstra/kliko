@@ -129,7 +129,7 @@ describe("Rotterdam: homes with their own bins only", () => {
       )
       assert.strictEqual(error._tag, "CollectorUnavailable")
       if (error._tag !== "CollectorUnavailable") return
-      // The Worker says TOO_MANY as Kliko's limit when the detail ends with it (Handlers).
+      // The Worker says Kliko's limit when the reason is tooManyAddresses (Handlers).
       assert.isFalse(error.transient)
       assert.isTrue(error.detail.endsWith(Pdok.TOO_MANY))
       assert.strictEqual(error.reason, "tooManyAddresses", "the register's reason passes through")

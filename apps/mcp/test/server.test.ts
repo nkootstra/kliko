@@ -1341,6 +1341,23 @@ describe("MCP server", () => {
         assert.strictEqual(lookup.address?.collector, "Gemeente Best")
       }).pipe(Effect.scoped))
 
+    it.effect("Best after its switch: a past day before the first is a gap, never 'no pickups' (the start is kept)", () =>
+      Effect.gen(function*() {
+        const best = { postcode: "0017ZZ", house_number: 1 }
+        // A week after the switch, about a day Best collected from its 2026 calendar, which Kliko never read.
+        yield* at("2027-01-08T10:00:00Z")
+        const client = yield* connect(yield* serve())
+        const past = yield* call(client, "get_pickups_on_date", { ...best, date: "2026-12-29" })
+        assert.isTrue(past.isError ?? false, "a day before the first is never answered as no pickups")
+        assert.notInclude(text(past), "\"pickups\":[]")
+        assert.include(text(past), "Gemeente Best moves its calendar on 2027-01-01")
+        assert.include(text(past), "Best's 2026 calendar on MijnAfvalwijzer")
+        // The first day itself is Best's own: its first collection is answered as usual.
+        const first = yield* call(client, "get_pickups_on_date", { ...best, date: "2027-01-07" })
+        assert.isFalse(first.isError ?? false)
+        assert.deepStrictEqual(body(first).pickups?.map((p) => p.date), ["2027-01-07"])
+      }).pipe(Effect.scoped))
+
     it.effect("Best: paper is listed without days, so every answer says its days are not published yet", () =>
       Effect.gen(function*() {
         const best = { postcode: "0017ZZ", house_number: 1 }
