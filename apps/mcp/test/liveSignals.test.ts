@@ -9,7 +9,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, REASON_CLASSES, reasonClass, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
+import { FailureReason } from "../../../packages/core/src/index.ts"
 import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
 
 /** As the summary scrubs: postcode-like runs, then every digit. */
@@ -30,6 +31,57 @@ const row = (fields: Record<string, unknown>) => ({
   failed: [],
   flaky: [],
   ...fields
+})
+
+describe("failure kinds from a typed reason (`failed:<reason>: <detail>`)", () => {
+  it.each([
+    ["failed:rateLimited: lookup: HTTP 429", "rateLimited HTTP 429", "refused"],
+    ["failed:refused: calendar: HTTP 403", "refused HTTP 403", "refused"],
+    ["failed:refused: calendar: HTTP 404", "refused HTTP 404", "contract change"],
+    ["failed:refused: rejected (code 7, unknown company)", "refused", "contract change"],
+    ["failed:upstreamError: calendar: HTTP 503", "upstreamError HTTP 503", "outage"],
+    ["failed:timeout: lookup: timeout", "timeout", "outage"],
+    ["flaky:network: lookup: network", "network", "outage"],
+    ["failed:waitedTooLong: calendar: waited too long", "waitedTooLong", "outage"],
+    ["failed:unreadable: page: unreadable page", "unreadable", "contract change"],
+    ["failed:outOfArea: address: another municipality", "outOfArea", "contract change"],
+    ["failed:noDays: calendar: no day is published", "noDays", "publication"],
+    ["failed:notPublished: calendar: not published", "notPublished", "publication"],
+    ["failed:tooManyAddresses: register: too many addresses", "tooManyAddresses", "look at it"],
+    ["failed:switchedOff: collector switched off", "switchedOff", "look at it"],
+    ["failed:addressGone: grip: no longer knows this address", "addressGone", "look at it"],
+    ["failed:oracle refused: the portal does not know it", "oracle", "oracle"],
+    ["failed:somethingNew: a reason not known here", "other", "look at it"],
+    ["failed:constructor: x", "other", "look at it"],
+    ["failed:toString: x", "other", "look at it"],
+    ["failed:refused: calendar: Amsterdam refused the API key (HTTP 401); check AMSTERDAM_API_KEY", "API key", "look at it"],
+    ["failed:calendar: Amsterdam wants an API key (HTTP 401); set AMSTERDAM_API_KEY", "API key", "look at it"],
+    ["failed:refused: calendar: API key refused", "API key", "look at it"],
+    ["failed:calendar: API key refused", "API key", "look at it"],
+    ["failed:refused: calendar: API key required", "API key", "look at it"],
+    ["failed:calendar: API key required", "API key", "look at it"]
+  ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
+    assert.strictEqual(failureKind(outcome), kind)
+    assert.strictEqual(classOfKind(kind), cls)
+  })
+
+  it("has a class row for every reason Kliko's errors carry", () => {
+    assert.deepStrictEqual(FailureReason.literals.filter((r) => !Object.hasOwn(REASON_CLASSES, r)), [])
+  })
+
+  it("classes a reason with no row as look at it, never a contract change", () => {
+    assert.strictEqual(reasonClass("unreadable", undefined, {}), "look at it")
+    assert.strictEqual(reasonClass("noDays", undefined, { unreadable: "contract change" }), "look at it")
+    assert.strictEqual(reasonClass("refused", "403", {}), "refused")
+  })
+
+  it("never prints a reason line's detail", () => {
+    const text = lines([row({ entry: "testsite", failed: ["failed:refused: address 0000ZZ 12 refused (code 7)", "failed:noDays: Teststraat 12, Testdorp"] })])
+    assert.include(text, "- [contract change] testsite: refused (1 failed)")
+    assert.include(text, "- [publication] testsite: noDays (1 failed)")
+    assert.notInclude(text, "0000ZZ")
+    assert.notInclude(text, "Teststraat")
+  })
 })
 
 describe("failure kinds", () => {
