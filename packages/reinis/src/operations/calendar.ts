@@ -24,11 +24,17 @@
  * after it as "nog niet gepubliceerd". The SDK drops every day after the
  * earliest `publishedThrough` of the answers it read, so `knownUntil` in the
  * core stops at the last published day. Reinis sends the field only when a
- * range runs past it, so when the coming year's answer lacks it the SDK also
- * reads the year after ({@link farOf}), which runs past anything published,
- * in place of the first later piece; when even that answer lacks it, only
- * days through 31 December of the year the window starts in are shown
- * ({@link yearEnd}), never the route's endless repeats; a coming year with no published day
+ * range runs past it, and not on every such range: for some homes the year
+ * after the coming one comes back without it, asked again too, while the
+ * years after that say June 2028 (18 December 2026, 3 of 12 sampled Voorne aan
+ * Zee homes). So when the coming year's answer lacks it the SDK also reads the
+ * year after ({@link farOf}), which runs past anything published, in place of
+ * the first later piece; when that answer lacks it too, at most
+ * {@link FURTHER} more years after it, one at a time, stopping at the first
+ * that says where the calendar ends. Every day shown is on or before an end
+ * Reinis itself stated. Only when every answer is silent are days shown just
+ * through 31 December of the year the window starts in ({@link yearEnd}),
+ * never the route's endless repeats; a coming year with no published day
  * left is {@link NO_DATA} too. Parts of the range outside the coming year are
  * read in further requests of at most 366 days each.
  *
@@ -85,6 +91,27 @@ export const farOf = (coming: Range): Range => ({
   to: PlainDate.addDays(coming.to, MAX_DAYS)
 })
 
+/** How many years past the far year are read, one at a time, while every answer is silent about where the calendar ends. */
+export const FURTHER = 2
+
+/**
+ * Reads the years after `from`, one at a time, until an answer says where the calendar ends or
+ * `left` years have been read: the answers in order.
+ */
+const readFurther = (
+  read: (range: Range) => Effect.Effect<Chunk, UpstreamError>,
+  from: Range,
+  left: number
+): Effect.Effect<ReadonlyArray<Chunk>, UpstreamError> =>
+  left <= 0
+    ? Effect.succeed([])
+    : Effect.gen(function*() {
+      const next = farOf(from)
+      const chunk = yield* read(next)
+      if (Option.isSome(chunk.publishedThrough)) return [chunk]
+      return [chunk, ...(yield* readFurther(read, next, left - 1))]
+    })
+
 /**
  * Reinis's events for an address between two dates (inclusive), each day and
  * stream once, in date order, up to the last day Reinis has published.
@@ -134,8 +161,14 @@ export const calendar = (sessions: Sessions) =>
       }
     })
     const others = yield* Effect.forEach([...before, ...after], read)
-    const chunks: ReadonlyArray<Chunk> = [year, ...others]
-    // Not even the far year said where the calendar ends: only the year the window starts in is shown.
+    const readSoFar: ReadonlyArray<Chunk> = [year, ...others]
+    // The far year was read and no answer says where the calendar ends: Reinis leaves the field out of
+    // some ranges that run past it, so the years after the far one are asked, until one says.
+    const further = Option.isNone(year.publishedThrough) && Option.isNone(earliestPublishedThrough(readSoFar))
+      ? yield* readFurther(read, farOf(coming), FURTHER)
+      : []
+    const chunks: ReadonlyArray<Chunk> = [...readSoFar, ...further]
+    // No answer said where the calendar ends: only the year the window starts in is shown.
     const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => yearEnd(today))
     const published = (event: Event) => event.date <= horizon
     if (!Arr.some(year.events, published)) {
