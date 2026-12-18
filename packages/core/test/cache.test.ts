@@ -1400,6 +1400,21 @@ describe("Collector.cacheVersion", () => {
     assert.notStrictEqual(Collector.cacheVersion(1, Entry, { ...entry, codes: { ...entry.codes, b: "PAPER" } }), base)
   })
 
+  it("leaves out exactly the ten reviewed fields: adding one is a decision this test makes visible", () => {
+    assert.deepStrictEqual(Collector.NOT_IN_ANSWERS, [
+      "served",
+      "excluded",
+      "handovers",
+      "starts",
+      "upcoming",
+      "sources",
+      "verifiedAt",
+      "website",
+      "name",
+      "attribution"
+    ])
+  })
+
   it("stays the same for what only routing reads, and for another order of keys", () => {
     const base = Collector.cacheVersion(1, Entry, entry)
     assert.strictEqual(Collector.cacheVersion(1, Entry, { ...entry, name: "Y", served: ["0001", "0002"], sources: [] }), base)
