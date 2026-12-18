@@ -1,11 +1,17 @@
 /**
- * The live test's bound on homes with no days at all: per collector, municipality and stratum, the share the owner
- * accepted in that municipality's admission run (VERIFICATION.md), plus a stated margin. Such a home is answered
+ * The live test's bound on homes with no days at all, per collector, municipality and stratum. Such a home is answered
  * "unavailable", never "no pickups" (`emptyCalendar: "Unproven"`); without a bound, any share of them would pass the
  * nightly check unseen.
  *
  * Counted against it: `emptyOnBoth` (no days in Kliko or on the portal) and `emptyUnreadable` (no days, against a
  * printed calendar). `emptyInKlikoOnly` (the portal has days, Kliko none) stays a failure everywhere, as before.
+ *
+ * Two checks, both binomial at the share the owner accepted plus a stated margin (`upper`):
+ * - per cell (one municipality and stratum, `emptyAllowed`): at most the fewest empty homes whose chance of being
+ *   exceeded is at most `ALPHA`;
+ * - per collector and stratum, over the night (`nightAllowed`): the empty homes summed over its municipalities, against
+ *   the sum of their binomials (Poisson-binomial) at the same `ALPHA`. This is the one that sees a collector-wide outage.
+ * `ALPHA` is the night's 1% shared over every check the table makes, so a healthy night goes red less than 1 in 100.
  *
  * Every collector, municipality or stratum not listed here allows none.
  */
@@ -27,15 +33,14 @@ export interface Share {
 const share = (empty: number, of: number): Share => ({ empty, of })
 
 /**
- * The margin over each recorded share: 3 homes in 30 (10 points). A share from 30 or 10 sampled homes is itself an
- * estimate; the margin keeps a nightly sample of 6 homes, or 2 units, that draws one more empty home than the
- * admission did from failing a healthy night, while a share that grows by more still fails.
+ * The margin over each recorded share: 3 homes in 30 (10 points), added to the share before the binomial (`upper`). A
+ * share from 30 or 10 sampled homes is itself an estimate; the binomial covers the nightly sample's own chance.
  */
 export const MARGIN_PER_30 = 3
 
 /**
- * Each admission run's empty homes, as VERIFICATION.md records them (its tables per municipality and stratum). A
- * stratum the run skipped is left out, so it allows none.
+ * Each admission's empty homes, from the run the owner accepted, as VERIFICATION.md records them (its tables per
+ * municipality and stratum). A stratum the run skipped is left out, so it allows none.
  */
 export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Readonly<Partial<Record<Stratum, Share>>>>>>> = {
   // RMN, run 1 (random homes) and runs 2 and 3 (units); IJsselstein at its higher random sample (7, then 5); its units
@@ -65,11 +70,12 @@ export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Rea
     "1959": { [RANDOM]: share(1, 30), [LETTER]: share(3, 10), [ADDITION]: share(4, 10), [BOTH]: share(9, 10) },
     "1709": { [RANDOM]: share(0, 30), [LETTER]: share(0, 10), [ADDITION]: share(0, 10), [BOTH]: share(0, 10) }
   },
-  // "BAR-Afvalbeheer", "Admission run": Barendrecht, Ridderkerk, and Albrandswaard's rerun.
+  // "BAR-Afvalbeheer", "Admission run": Barendrecht, Ridderkerk; Albrandswaard's random homes from its accepted rerun
+  // (seed 51681362, 7 of 30), its units from the run under the SDK's rule for units written two ways.
   "bar-afvalbeheer": {
     "0489": { [RANDOM]: share(0, 30), [LETTER]: share(0, 10), [ADDITION]: share(0, 10), [BOTH]: share(2, 10) },
     "0597": { [RANDOM]: share(5, 30), [LETTER]: share(6, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) },
-    "0613": { [RANDOM]: share(6, 30), [LETTER]: share(9, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) }
+    "0613": { [RANDOM]: share(7, 30), [LETTER]: share(9, 10), [ADDITION]: share(10, 10), [BOTH]: share(10, 10) }
   },
   // Nijkerk, not yet admitted: the owner accepted units with an addition with no days (18 December 2026), at the
   // first run's share until its admission run records its own. "Gemeente Nijkerk".
@@ -78,19 +84,103 @@ export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Rea
   }
 }
 
+export type Table = typeof EMPTY_ACCEPTED
+
+/** The share a check allows for: the recorded share plus the margin, never above 1. */
+export const upper = (recorded: Share): number => Math.min(1, recorded.empty / recorded.of + MARGIN_PER_30 / 30)
+
+/** The night's chance of going red with every share as recorded: at most 1 in 100. */
+export const NIGHT_FALSE_RED = 0.01
+
+const sharesOf = (table: Table) =>
+  Object.entries(table).flatMap(([collector, municipalities]) =>
+    Object.entries(municipalities).flatMap(([municipality, strata]) =>
+      Object.entries(strata).map(([stratum, recorded]) => ({ collector, municipality, stratum, recorded }))))
+
+/** Every cell the table records (one municipality and stratum), and every collector and stratum it sums over. */
+export const checksOf = (table: Table) => {
+  const cells = sharesOf(table)
+  const groups = cells
+    .filter((c, i) => cells.findIndex((d) => d.collector === c.collector && d.stratum === c.stratum) === i)
+    .map(({ collector, stratum }) => ({ collector, stratum }))
+  return { cells, groups }
+}
+
+/** Each check's chance of a false red: the night's share spread evenly over every check the table makes. */
+export const alphaOf = (table: Table): number => {
+  const { cells, groups } = checksOf(table)
+  return NIGHT_FALSE_RED / (cells.length + groups.length)
+}
+
+export const ALPHA = alphaOf(EMPTY_ACCEPTED)
+
+/** The binomial's probabilities of 0 … n empty homes of n, each empty with chance p. */
+export const binomial = (n: number, p: number): ReadonlyArray<number> => {
+  const choose = (k: number) => Array.from({ length: k }, (_, i) => (n - i) / (i + 1)).reduce((a, b) => a * b, 1)
+  return Array.from({ length: n + 1 }, (_, k) => choose(k) * p ** k * (1 - p) ** (n - k))
+}
+
+/** The distribution of a sum of independent counts. */
+export const convolve = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): ReadonlyArray<number> =>
+  Array.from({ length: a.length + b.length - 1 }, (_, k) =>
+    a.reduce((sum, x, i) => (k - i >= 0 && k - i < b.length ? sum + x * (b[k - i] ?? 0) : sum), 0))
+
+/** The chance of more than k. */
+export const above = (dist: ReadonlyArray<number>, k: number): number => dist.slice(k + 1).reduce((a, b) => a + b, 0)
+
+/** The fewest k whose chance of being exceeded is at most alpha. */
+export const fewestWithin = (dist: ReadonlyArray<number>, alpha: number): number => {
+  const k = dist.findIndex((_, i) => above(dist, i) <= alpha)
+  return k === -1 ? dist.length - 1 : k
+}
+
+const recordedOf = (table: Table, collector: string, municipality: string, stratum: string): Share | undefined =>
+  table[collector]?.[municipality]?.[stratum as Stratum]
+
+/** One municipality's chance distribution of empty homes among `tried`: none where nothing is recorded. */
+const cellDistribution = (table: Table, collector: string, municipality: string, stratum: string, tried: number) => {
+  const recorded = recordedOf(table, collector, municipality, stratum)
+  return binomial(tried, recorded === undefined ? 0 : upper(recorded))
+}
+
 /**
- * How many of `tried` homes may have no days: the recorded share plus the margin, as homes per 30 rounded up (never
- * more than 30), then scaled to `tried` and rounded up. None where nothing is recorded.
+ * How many of `tried` homes in one municipality and stratum may have no days: the fewest whose chance of being
+ * exceeded, at the recorded share plus the margin, is at most `alpha`. None where nothing is recorded.
  */
 export const emptyAllowed = (
-  table: typeof EMPTY_ACCEPTED,
+  table: Table,
   collector: string,
   municipality: string,
   stratum: string,
-  tried: number
-): number => {
-  const recorded = table[collector]?.[municipality]?.[stratum as Stratum]
-  if (recorded === undefined) return 0
-  const perThirty = Math.min(30, Math.ceil((30 * recorded.empty) / recorded.of) + MARGIN_PER_30)
-  return Math.ceil((tried * perThirty) / 30)
+  tried: number,
+  alpha: number = ALPHA
+): number =>
+  recordedOf(table, collector, municipality, stratum) === undefined
+    ? 0
+    : fewestWithin(cellDistribution(table, collector, municipality, stratum, tried), alpha)
+
+/** One municipality's sample in one stratum tonight, counts only. */
+export interface Row {
+  readonly municipality: string
+  readonly tried: number
 }
+
+/**
+ * How many homes with no days a collector may have in one stratum tonight, summed over its municipalities' rows: the
+ * fewest whose chance of being exceeded, under the sum of their binomials, is at most `alpha`. A municipality with
+ * nothing recorded adds none.
+ */
+export const nightAllowed = (
+  table: Table,
+  collector: string,
+  stratum: string,
+  rows: ReadonlyArray<Row>,
+  alpha: number = ALPHA
+): number =>
+  fewestWithin(
+    rows.reduce<ReadonlyArray<number>>(
+      (dist, row) => convolve(dist, cellDistribution(table, collector, row.municipality, stratum, row.tried)),
+      [1]
+    ),
+    alpha
+  )
