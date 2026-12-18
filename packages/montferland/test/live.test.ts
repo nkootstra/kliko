@@ -315,7 +315,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
+          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -380,7 +380,7 @@ const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
               : error._tag === "CollectorUnavailable" && error.reason === "notPublished"
               ? "none"
               : error._tag === "CollectorUnavailable"
-              ? `failed:${error.detail}`
+              ? `failed:${error.reason}: ${error.detail}`
               : `failed:${error._tag}`
           ))
       ))
