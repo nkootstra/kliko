@@ -9,11 +9,14 @@
  * Two checks, both binomial at the share the owner accepted plus a stated margin (`upper`):
  * - per collector and stratum, over the night (`nightAllowed`), asserted on every run: the empty homes summed over its
  *   municipalities, against the sum of their binomials (Poisson-binomial). At the nightly sample (6 random homes, 2
- *   units) it fails when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty; Assen, one municipality,
- *   passes even then, and a doubled share is not seen;
- * - per cell (one municipality and stratum, `emptyAllowed`), asserted only from `ASSERT_CELL_FROM` homes (admission
- *   runs and rechecks): at 6 homes or 2 units it allows nearly all of them, so a night only reports it. A cell the
- *   table does not record allows none at any size; a cell the owner accepted unproven (`UNPROVEN`) is reported only.
+ *   units) it fails when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty. It does not see one
+ *   municipality whose every home is empty, at any collector, even with all its other municipalities at none; Assen,
+ *   one municipality, passes even with every home empty, and a doubled share is not seen;
+ * - per cell (one municipality and stratum, `emptyAllowed`), asserted only from `ASSERT_CELL_FROM` homes. Only an
+ *   admission run's random homes reach that (`KLIKO_LIVE_SAMPLES=30`); the live test has no recheck. A unit stratum
+ *   samples a third of `KLIKO_LIVE_SAMPLES` (2 nightly, 10 in an admission run), so unit cells are reported only, at
+ *   both sizes, never asserted. A cell the table does not record allows none at any size; a cell the owner accepted
+ *   unproven (`UNPROVEN`) is reported only.
  * Each check may go red on a healthy night with a chance of at most `ALPHA`: the night's 1% shared over every check the
  * table makes.
  *
@@ -128,7 +131,7 @@ export const alphaOf = (table: Table): number => {
 
 export const ALPHA = alphaOf(EMPTY_ACCEPTED)
 
-/** A cell's own bound is asserted from 30 homes (admission runs and rechecks); below that, it is reported only. */
+/** A cell's own bound is asserted from 30 homes (an admission run's random homes); below that, it is reported only. */
 export const ASSERT_CELL_FROM = 30
 
 /** The binomial's probabilities of 0 … n empty homes of n, each empty with chance p. */
