@@ -254,11 +254,13 @@ export const judge = (
     : `differs:${missing.length} missing, ${extraDays.length} extra (${weeksOf("missing", missing)}${weeksOf("extra", extraDays)})`
 }
 
-/** Which ISO weeks and streams differ, never the days: "missing GREEN wk35; ". */
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+/** Which ISO weeks, weekdays and streams differ, never the days: "missing GREEN wk35 Wed; ". A weekday names no address. */
 const weeksOf = (what: string, days: ReadonlyArray<string>): string =>
   Arr.join(Arr.map(days, (d) => {
     const [date = "", stream = ""] = d.split("|")
-    return `${what} ${stream} wk${isoWeek(date)}; `
+    return `${what} ${stream} wk${isoWeek(date)} ${WEEKDAYS[weekday(date) - 1] ?? "?"}; `
   }), "")
 
 /** The ISO week of a day. */
