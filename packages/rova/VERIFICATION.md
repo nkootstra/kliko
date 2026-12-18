@@ -78,9 +78,22 @@ Checked on every run:
 | --- | --- | --- |
 | Kampen | The municipality collects household waste itself (Afvalstoffenverordening Kampen 2023, art. 3). ROVA collects only glass and chemical waste there. Answered through MijnAfvalwijzer. | ROVA knew none of the survey's 4 random addresses (all `adres_niet_gevonden`). The live test checks on every run that the ROVA collector never accepts a Kampen address. |
 
-## De Bilt: served from 1 January 2027 (15 December 2026)
+## De Bilt: back to upcoming (the owner's decision, 18 December 2026)
 
-De Bilt moves from PreZero to ROVA on 1 January 2027 ([De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova): "Vanaf 1 januari 2027 gaat ROVA het afval in gemeente De Bilt inzamelen"; its table names PreZero as the collector until then, and residents use the Afvalwijzer app for 2026, whose site is Mijn Afvalwijzer). ROVA lists it as municipality 26 with 2027 calendars. It is served with a `starts` entry: before 1 January its addresses resolve to ROVA, the days before are a gap naming PreZero and Mijn Afvalwijzer, and none of ROVA's days before 1 January are shown.
+**De Bilt is `upcoming`, not served.** On 18 December 2026 the owner moved it back from `served` with a dated start to `upcoming`, as for Leusden on 15 December. It is not routed to ROVA, so its addresses are answered as not covered, before and after 1 January, until a 30-home recheck finds every home ROVA knows there with 2027 days. From 1 January the nightly check fails with "due", which triggers that recheck.
+
+**Why.** ROVA knows homes in De Bilt that it has published no 2027 day for:
+
+- Two live runs failed on one De Bilt home each, both with GRIP's "address invalid, yet the address endpoint knows it": run 49819300590 (16 December, 1 of 6 homes) and scheduled run 50268129770 (18 December, seed 489372504, 1 of 6 homes). Three other runs drew no such home (17 and 18 December, 6 homes each).
+- A local run of the whole live file at seed 489372504 (18 December, 6 homes per municipality) failed De Bilt the same way: 6 tried, 5 with 2027 pickups, 5 of 5 the same days as ROVA publishes, 1 failed.
+- The same 6 homes were then asked raw, twice each (counts and statuses only). The failing home has no letter or addition. ROVA's address endpoint answered 200 and put it in municipality 26 (De Bilt). GRIP answered 500 `ADDRESS_INVALID` both times. **ROVA's 2027 calendar for it held 0 entries.** The other 5 homes had 13 to 90 entries, and GRIP answered 204 for them (De Bilt has no GRIP-wagen).
+- So GRIP's refusal was the only thing that kept Kliko from answering that home. Had GRIP answered 204, the SDK would have found the home still known at ROVA and shown it as having no pickups, which is Leusden's blocker.
+
+Before 1 January, PreZero collects (outside Kliko; residents use Mijn Afvalwijzer). No collector in Kliko hands De Bilt over, and none is left with a gap: every De Bilt address is answered as not covered, never as "no pickups".
+
+### The admission of 15 December 2026, kept for the record
+
+De Bilt moves from PreZero to ROVA on 1 January 2027 ([De Bilt](https://www.debilt.nl/afval-en-groen/afval/afvalinzameling-gaat-naar-rova): "Vanaf 1 januari 2027 gaat ROVA het afval in gemeente De Bilt inzamelen"; its table names PreZero as the collector until then, and residents use the Afvalwijzer app for 2026, whose site is Mijn Afvalwijzer). ROVA lists it as municipality 26 with 2027 calendars. It was served with a `starts` entry from 15 to 18 December 2026: before 1 January its addresses resolved to ROVA, the days before were a gap naming PreZero and Mijn Afvalwijzer, and none of ROVA's days before 1 January were shown.
 
 Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "Leusden|De Bilt|dated starts"` with both in `served` (the sampler drew 26 and 28 De Bilt addresses):
 
@@ -111,6 +124,7 @@ Announced moves to ROVA. They are not routed or counted until verified; from the
 
 | Municipality | From | Until then | State on 12 December 2026 |
 | --- | --- | --- | --- |
+| De Bilt | 2027-01-01 | PreZero | Served with a dated start from 15 December; moved back here on 18 December 2026 (the owner's decision, above): ROVA knows homes there with no 2027 day. Verify again in January, every one of 30 homes with 2027 days. |
 | Leusden | 2027-01-01 | Remondis | ROVA has 2027 calendars (municipality 25), but not for every home it knows (above). Verify again in January. |
 | Arnhem | 2027-07-01 | PreZero, through Kliko's Opzet collector | ROVA doesn't know Arnhem addresses yet. |
 
@@ -130,6 +144,7 @@ ROVA's GRIP endpoint answers `500 ADDRESS_INVALID` for some homes its address en
 
 - **16 December** (nightly run 49966442542, not yet seeded): Urk, 1 of 6 homes, "address invalid, yet the address endpoint knows it". A local run of 30 Urk homes on 17 December (seed 20261217) had none: 24 with 2027 pickups, 6 not found, 24 of 24 the same days as ROVA publishes.
 - **17 December** (nightly run 50025181478, seed 276442313): Hattem, 1 of 6 homes, the same answer. The same seed drew the same homes locally that day, and the same home failed the same way, again on the test's second try. It has no letter or addition. GRIP answered 500 to every request for it that day, in the nightly run and in two local runs about two hours later, so it is lasting for that home, not a passing fault.
+- **16 and 18 December** (runs 49819300590 and 50268129770): De Bilt, 1 of 6 homes each time. At seed 489372504 the refused home had no 2027 calendar entry at all (see "De Bilt" above), so there GRIP refused a home ROVA knows but has not published.
 - **Before #74** the same failure ("grip: unreadable response", answer unnamed) hit one home each in Heerde and Westerveld (14 December) and Olst-Wijhe ("Waste types" above); none could be drawn again. In Heerde and Westerveld, GRIP answered 204 (no GRIP-wagen) for all 8 homes found in a sample of 10 on 15 December, so if those two failures were refusals, GRIP refuses some homes even where there is no truck; their answers were not named, and whether Urk, Hattem and Olst-Wijhe have a GRIP-wagen was not checked.
 
 So: about one home in a few hundred, lastingly refused by GRIP while ROVA's address endpoint and calendar know it. For such a home Kliko shows no calendar at all. Showing its calendar without the GRIP-wagen days (with a note that ROVA does not list the truck for it) would change the rule that a GRIP failure makes the calendar unavailable: that is the owner's decision, not made here.

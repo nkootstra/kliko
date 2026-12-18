@@ -12,7 +12,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import type { Deployment } from "../src/index.ts"
+import { Deployment } from "../src/index.ts"
 import { judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 import * as Watches from "./watches.ts"
 
@@ -46,7 +46,14 @@ export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldat
  * from its API with nothing of the SDK's, less the streams the registry says are no collection and
  * any day after the deployment hands the municipality over. Kliko must show exactly these days.
  */
-export const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Located, from: string, to: string) =>
+export const publishedDays = (
+  deployment: Deployment.Deployment,
+  at: Calendar.Located,
+  from: string,
+  to: string,
+  /** Collects the title of every stream with a day in the range (for `MUST_STAY_UNDATED` in the live test). */
+  dated: Array<string> = []
+) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     const get = <S extends Schema.Top>(path: string, schema: S) =>
@@ -56,12 +63,17 @@ export const publishedDays = (deployment: Deployment.Deployment, at: Calendar.Lo
     const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
     const isSkipped = (stream: typeof RawStream.Type) =>
       deployment.icons[(stream.icon ?? "").trim().toLowerCase()] === "SKIP" ||
-      Arr.some(deployment.titles, (t) => t.rule === "SKIP" && (stream.title ?? "").trim().toLowerCase().startsWith(t.startsWith.toLowerCase()))
+      Arr.some(deployment.titles, (t) => {
+        const title = (stream.title ?? "").trim().toLowerCase()
+        return t.rule === "SKIP" && ("equals" in t ? title === t.equals.trim().toLowerCase() : title.startsWith(t.startsWith.toLowerCase()))
+      })
     const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
     const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
     const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
     const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
+    const inRange = Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id) && e.ophaaldatum.slice(0, 10) >= from && e.ophaaldatum.slice(0, 10) <= end)
+    dated.push(...Arr.flatMap(streams, (st) => Arr.some(inRange, (e) => e.afvalstroom_id === st.id) ? [(st.title ?? "").trim()] : []))
     const days = Arr.map(Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id)), (e) => e.ophaaldatum.slice(0, 10))
     return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
   })
@@ -86,7 +98,9 @@ export const classify = (
   thisYear: Array<number>,
   fidelity: Array<string>,
   /** For a publication watch: the year to look back on for a home with no pickups left (see `Watches.watchOutcome`). */
-  lookBack: Option.Option<number> = Option.none()
+  lookBack: Option.Option<number> = Option.none(),
+  /** Collects the titles of the streams the home has days in (see `publishedDays`). */
+  dated: Array<string> = []
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -103,7 +117,7 @@ export const classify = (
     const pickups = yield* calendar.pickups(at, { from, to })
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to), shown))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to, dated), shown))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
@@ -141,6 +155,22 @@ export const classify = (
 
 export const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
+/**
+ * The draws a deployment's live test samples a municipality from. A municipality another deployment serves too
+ * (Middelburg, December 2026: two deployments, two hosts) is sampled by two tests whose host blocks run side by side,
+ * so on one key which test took which draw would depend on timing: each gets its own key, named by its deployment.
+ * Every other municipality keeps its plain key, so earlier runs' homes are drawn again from their seeds.
+ */
+export const drawsFor = (
+  deployments: ReadonlyArray<Deployment.Deployment>,
+  deployment: Deployment.Deployment,
+  code: string,
+  source: LiveSample.Draws = LiveSample.draws
+): LiveSample.Draws =>
+  Arr.some(deployments, (d) => d.id !== deployment.id && Arr.some(d.served, (m) => m.code === code))
+    ? LiveSample.namespaced(source, deployment.id)
+    : source
+
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
 export const sample = (
   deployment: Deployment.Deployment,
@@ -151,14 +181,15 @@ export const sample = (
   Effect.gen(function*() {
     const code = municipality.code
     const window = windowOf(deployment, municipality)
-    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
+    const sampled = yield* LiveSample.randomAddresses({ code }, samples, drawsFor(Deployment.deployments, deployment, code))
     const last: Array<string> = []
     const unknown: Array<string> = []
     const thisYear: Array<number> = []
     const fidelity: Array<string> = []
+    const dated: Array<string> = []
     const outcomes = yield* Effect.forEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack))
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated))
     )
     return {
       tried: outcomes.length,
@@ -176,6 +207,8 @@ export const sample = (
       withPickupsThisYear: thisYear.length,
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+      // Stream titles with a day, across the homes: names of waste streams, never an address.
+      datedStreams: Arr.dedupe(dated),
       // The range of "last listed pickup" across homes: shows a calendar that stops early.
       lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
     }

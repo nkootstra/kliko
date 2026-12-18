@@ -34,9 +34,18 @@ describe("registry", () => {
     assert.deepStrictEqual(entry?.starts, registry.starts)
   })
 
+  it("keeps De Bilt upcoming, neither served nor dated, until a 30-home recheck (the owner's decision of 18 December 2026)", () => {
+    const codes = (list: ReadonlyArray<{ readonly municipality: { readonly code: string } }>): ReadonlyArray<string> => Arr.map(list, (x) => x.municipality.code)
+    assert.notInclude(codes(registry.served), "0310")
+    assert.notInclude(codes(registry.starts), "0310")
+    const deBilt = registry.upcoming.find((u) => u.municipality.code === "0310")
+    const shown: unknown = deBilt && { rovaId: deBilt.rovaId, from: deBilt.from, until: deBilt.until }
+    assert.deepStrictEqual(shown, { rovaId: 26, from: "2027-01-01", until: "PreZero" })
+  })
+
   it("shows upcoming municipalities in the coverage list without counting them", () => {
     const [entry] = Coverage.entries
     assert.strictEqual(entry?.served.length, registry.served.length)
-    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["Leusden", "Arnhem"])
+    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["De Bilt", "Leusden", "Arnhem"])
   })
 })

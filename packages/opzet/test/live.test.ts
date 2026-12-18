@@ -32,6 +32,7 @@ import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveSt
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
 import { RawEntry, RawStream, sample } from "./liveClassify.ts"
+import { judgeUndated } from "./undated.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Opzet.layer.pipe(Layer.provide(http))
@@ -69,6 +70,35 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "peelenmaas:Oud ijzer", // clubs may collect it; the text doesn't say at the door
   "alphenaandenrijn:Restafval" // the underground-container icon, but its text also covers a bin put out
 ]
+
+/**
+ * Streams that must stay undated, because a rule in `Deployment.ts` would show their days under another stream's
+ * meaning. Sliedrecht's `container-ondergronds-rest` is `GREY` for "Restafval", the minicontainer round; the older
+ * "Restafval: graag zo min mogelijk" under the same icon was undated in every home surveyed (18 December 2026). If it
+ * is ever dated, its days would show silently as a grey bin to put out: fail, and decide from its own text.
+ */
+const MUST_STAY_UNDATED: ReadonlyArray<{ readonly deployment: string; readonly startsWith: string }> = [
+  { deployment: "sliedrecht", startsWith: "Restafval:" }
+]
+
+/** Fails when a home here has a day in a stream that must stay undated. */
+export const guardUndated = (deployment: string, datedStreams: ReadonlyArray<string>) =>
+  assert.deepStrictEqual(
+    Arr.filter(datedStreams, (title) =>
+      Arr.some(MUST_STAY_UNDATED, (g) => g.deployment === deployment && title.toLowerCase().startsWith(g.startsWith.toLowerCase()))),
+    [],
+    "no stream that must stay undated has a day (see MUST_STAY_UNDATED)"
+  )
+
+describe("guardUndated", () => {
+  it("fails when Sliedrecht dates its older residual stream", () =>
+    assert.throws(() => guardUndated("sliedrecht", ["Restafval", "Restafval: graag zo min mogelijk"]), "must stay undated"))
+
+  it("passes the minicontainer round, and the same title elsewhere", () => {
+    guardUndated("sliedrecht", ["Restafval", "GFT daar kun je wat mee!"])
+    guardUndated("alphenaandenrijn", ["Restafval: graag zo min mogelijk"])
+  })
+})
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
@@ -184,6 +214,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
           LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
           strict(tally)
+          guardUndated(deployment.id, tally.datedStreams)
           const tolerates = Arr.contains(TOLERATES_ONE_IN_30, deployment.id)
           const first = judge({ asked: samples, ...tally }, "first", tolerates)
           if (first !== "recheck") return assert.strictEqual(first, "pass", judgementMessage(first, tolerates))
@@ -192,6 +223,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           const recheck = { ...rounds, lastPickup: spanOf(rounds.lastPickup) }
           LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, recheck: true, ...recheck })
           strict(recheck)
+          guardUndated(deployment.id, recheck.datedStreams)
           const verdict = judge({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck", tolerates)
           assert.strictEqual(verdict, "pass", judgementMessage(verdict, tolerates))
         }).pipe(Effect.provide(sdk)), { timeout: FIRST_LIMIT + RECHECK_LIMIT + 10_000, concurrent: false })
@@ -253,7 +285,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         notAnswered: n("notAnswered")
       }
       LiveSample.report({ deployment: deployment.id, code: municipality.code, undated: icon, ...tally })
-      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name.
+      // A home that lists the stream undated but gets no note is a bug, not "not yet": a failure, by name, asserted
+      // before the "due" reminder (`judgeUndated`), so the summary never files it as due.
       const counts: PublicationWatch.Counts = {
         asked: tally.tried,
         published: tally.dated,
@@ -262,9 +295,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not 
         failed: Arr.filter(outcomes, (o) => o === "missing")
       }
       PublicationWatch.report({ watch: `${deployment.id} ${icon} dated`, code: municipality.code, counts, verdict: PublicationWatch.verdict(counts) })
-      assert.strictEqual(tally.dated, 0, `due: ${deployment.id} now dates ${icon}; drop it from \`undated\` in Deployment.ts`)
-      assert.strictEqual(tally.missing, 0, `every home with ${icon} is told its days are not published yet`)
-      assert.isAbove(tally.noted, 0, `some home lists ${icon}`)
+      judgeUndated(tally, deployment.id, icon)
     }).pipe(Effect.provide(stackOver(collectorsFor([deployment])))), 180_000)
 })
 

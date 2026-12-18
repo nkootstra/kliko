@@ -372,7 +372,13 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     id: "sliedrecht",
     name: "Gemeente Sliedrecht",
     host: "https://afvalkalender.sliedrecht.nl",
-    served: [m("0610", "Sliedrecht")]
+    served: [m("0610", "Sliedrecht")],
+    // "Restafval" under the underground-container icon is dated only for homes with a minicontainer: "Restafval wordt
+    // uitsluitend opgehaald middels ondergrondse containers, bij huishoudens op de bedrijventerreinen en in het
+    // buitengebied wordt het restafval ingezameld met minicontainers" (its own text, checked 2026-12-18). Dated in 2 of
+    // 2 sampled homes on a business park or in the rural area that had it, every two weeks; in 0 of 11 elsewhere. As at
+    // Geertruidenberg, a dated day is the minicontainer put out.
+    icons: { "container-ondergronds-rest": "GREY" }
   }),
   own({
     id: "spaarnelanden",
@@ -441,7 +447,22 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     ],
     // Outside the towns, one side-loader empties a two-compartment bin: GFT+E with paper, packaging or
     // residual waste (each stream's own text, checked 2026-12-12). Put out, under ZRD's own name.
-    icons: { "kliko gft papier": "KERBSIDE", "kliko gft plastic": "KERBSIDE", "kliko gft rest": "KERBSIDE" },
+    // "Restafval" moved to the icon `zak rest rest` on 17 or 18 December 2026 (before it, `kliko zak rest`, shared):
+    // "Zet je restafvalcontainer op de juiste inzameldag vóór 07.30 uur op de aangewezen aanbiedplaats" (its own
+    // text, checked 2026-12-18). `zak rest`, "Brandbaar afval (milieustraat)", is undated and stays unmapped.
+    icons: {
+      "kliko gft papier": "KERBSIDE",
+      "kliko gft plastic": "KERBSIDE",
+      "kliko gft rest": "KERBSIDE",
+      "zak rest rest": "GREY"
+    },
+    // Noord-Beveland's "PMD+" is its residual bin with PMD in it, under the shared PMD icon `pet pak blik`: "In sommige
+    // gemeenten wordt het PMD afval niet apart gescheiden en wordt dit samen met het restafval weggegooid (PMD+). …
+    // Bied restafval op de juiste dag aan en zet de container voor 07:30 uur buiten" (its own text, checked
+    // 2026-12-18). Only Noord-Beveland lists a stream titled "PMD+" (24 random homes across ZRD's six); Hulst's and
+    // Sluis's "PMD" under the same icon stays packaging. The whole title, so "Buitengebied PMD+ en GFT+E" or a future
+    // "PMD+ en GFT+E" keeps its icon's rule.
+    titles: [{ equals: "PMD+", rule: "GREY_PACKAGES", overIcons: true }],
     excluded: [
       { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
       { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },

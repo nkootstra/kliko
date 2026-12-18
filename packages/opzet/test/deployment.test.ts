@@ -93,6 +93,26 @@ describe("stream icons", () => {
       assert.strictEqual(key("gft", "Oud papier huis aan huis"), "GREEN")
       assert.strictEqual(key("club-c", "Inzameling oud papier"), "Inzameling oud papier")
     }))
+
+  it.effect("an overIcons rule wins over every icon, for its whole title only", () =>
+    Effect.sync(() => {
+      const titles: ReadonlyArray<OpzetPickupType.TitleRule> = [
+        { equals: "PMD+", rule: "GREY_PACKAGES", overIcons: true },
+        { startsWith: "PMD", rule: "TEXTILE" }
+      ]
+      const key = (icon: string, title: string, icons: OpzetPickupType.IconMapping = {}) =>
+        PickupType.key(typeOf(stream(icon, title), icons, titles))
+      assert.strictEqual(key("pet pak blik", "pmd+"), "GREY_PACKAGES")
+      assert.strictEqual(key("own-pmd", "PMD+", { "own-pmd": "PACKAGES" }), "GREY_PACKAGES")
+      assert.strictEqual(key("pet pak blik", "PMD"), "PACKAGES")
+      assert.strictEqual(key("pet pak blik", "Plastic, blik en drankpakken"), "PACKAGES")
+      // The whole title only: a longer title that starts the same keeps its icon's rule.
+      assert.strictEqual(key("gft", "PMD+ en GFT+E"), "GREEN")
+      assert.strictEqual(key("kliko gft plastic", "PMD+ en GFT+E", { "kliko gft plastic": "KERBSIDE" }), "PMD+ en GFT+E")
+      assert.strictEqual(key("pet pak blik", " pmd+ "), "GREY_PACKAGES")
+      // A prefix rule still comes after the icons.
+      assert.strictEqual(key("unmapped-icon", "PMD bakken"), "TEXTILE")
+    }))
 })
 
 describe("PreZero", () => {
@@ -150,8 +170,20 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("peelenmaas", "gpem-ijzer", "Oud ijzer"), "Oud ijzer")
       assert.strictEqual(key("spaarnelanden", "duocontainer-line", "Plastic, blik, drinkpakken & papier (duobak)"), "out:Plastic, blik, drinkpakken & papier (duobak)")
       assert.strictEqual(key("zrd", "kliko gft rest", "Buitengebied Rest en GFT+E"), "out:Buitengebied Rest en GFT+E")
+      // ZRD's residual bin since 18 December 2026; the drop-off icon one word shorter stays the collector's own.
+      assert.strictEqual(key("zrd", "zak rest rest", "Restafval"), "out:GREY")
+      assert.strictEqual(key("zrd", "zak rest", "Brandbaar afval (milieustraat)"), "Brandbaar afval (milieustraat)")
+      // Noord-Beveland's "PMD+" is residual waste with PMD in it, though its icon is the PMD one; "PMD" stays packaging.
+      assert.strictEqual(key("zrd", "pet pak blik", "PMD+"), "out:GREY_PACKAGES")
+      assert.strictEqual(key("zrd", "pet pak blik", "PMD"), "out:PACKAGES")
+      assert.strictEqual(key("zrd", "kliko gft plastic", "Buitengebied PMD+ en GFT+E"), "out:Buitengebied PMD+ en GFT+E")
+      assert.strictEqual(key("zrd", "kliko gft plastic", "PMD+ en GFT+E"), "out:PMD+ en GFT+E")
       assert.strictEqual(key("geertruidenberg", "geertruidenberg-repairshop", "Repair Café"), "SKIP")
       assert.strictEqual(key("geertruidenberg", "Geertruidenberg-Rest", "Restafval"), "out:GREY")
+      // Sliedrecht dates residual waste only for the minicontainers on business parks and in the rural area.
+      assert.strictEqual(key("sliedrecht", "container-ondergronds-rest", "Restafval"), "out:GREY")
+      // Elsewhere the same icon stays unmapped: Alphen aan den Rijn's text covers both a container and a bin.
+      assert.strictEqual(key("alphenaandenrijn", "container-ondergronds-rest", "Restafval"), "Restafval")
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_x", "Oud papier huis aan huis inzameling X"), "out:PAPER")
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_y", "Oud papier brengcontainer Y"), "MOBILE_DROP_OFF")
     }))
