@@ -36,6 +36,7 @@ import { Pdok } from "@kliko/pdok"
 import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import type * as Cookies from "effect/http/Cookies"
@@ -47,7 +48,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import { Montferland, Registry, toCollector } from "../src/index.ts"
+import { Montferland, MontferlandConfig, Registry, toCollector } from "../src/index.ts"
 import * as Watches from "./watches.ts"
 
 /** Every request of this test, PDOK's and the SDK's included, waits two seconds first. */
@@ -56,7 +57,8 @@ const http = Layer.effect(
   Effect.map(HttpClient.HttpClient, (client) => client.pipe(HttpClient.transformResponse((response) => Effect.andThen(Effect.sleep("2 seconds"), response))))
 ).pipe(Layer.provide(FetchHttpClient.layer))
 
-const sdk = Montferland.layer.pipe(Layer.provide(http))
+/** The SDK's own timeout, plus the two seconds this test waits inside each attempt. */
+const sdk = Montferland.layerWith({ requestTimeout: Duration.sum(MontferlandConfig.DEFAULT_REQUEST_TIMEOUT, Duration.seconds(2)) }).pipe(Layer.provide(http))
 
 /** Left out until next year's paper is published in full: sampled as if served. */
 const PENDING: ReadonlyArray<string> = ["1955"]
@@ -292,7 +294,12 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (app === null) tallies.app.push("none")
     else {
       const last = Arr.reduce(app, "", (a, d) => (d.slice(0, 10) > a ? d.slice(0, 10) : a))
-      tallies.app.push(CoreTesting.compareDays(Arr.filter(app, (d) => d.slice(0, 10) >= today), Arr.filter(shown, (d) => d.slice(0, 10) <= last)))
+      const listed = Arr.filter(app, (d) => d.slice(0, 10) >= today)
+      const within = Arr.filter(shown, (d) => d.slice(0, 10) <= last)
+      const verdict = CoreTesting.compareDays(listed, within)
+      // Which days differ, as days from today and the stream: never a date or an address.
+      const offset = (d: string) => `${PlainDate.daysBetween(today, PlainDate.PlainDate.make(d.slice(0, 10)))}d ${d.slice(11)}`
+      tallies.app.push(verdict === "same" ? verdict : `${verdict} (app only: ${Arr.map(Arr.difference(listed, within), offset).join(", ")}; Kliko only: ${Arr.map(Arr.difference(within, listed), offset).join(", ")}; the app's last day: ${PlainDate.daysBetween(today, PlainDate.PlainDate.make(last))}d)`)
     }
     tallies.paper.push(Watches.judge(nextYear, Arr.map(Arr.filter(shown, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))

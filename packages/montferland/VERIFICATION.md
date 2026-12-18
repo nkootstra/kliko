@@ -32,7 +32,7 @@ Before the live run, the PDF and the month views listed the same days for every 
 | Plain addresses the site knows | 11 of 12 (the twelfth also has no collections in the app) |
 | Addresses with a letter the site knows | 5 of 6 |
 | Addresses with an addition the site knows | 2 of 4 (typed after the number, with or without a space; a dash is refused) |
-| Addresses with a letter and an addition | 1 of 3 known, named `N L A` |
+| Addresses with a letter and an addition | 0 of 2 in the first probe; a later probe found 1 known, named `N L A` |
 | 2027 paper only through February | 8 of 12 sampled homes; the other 4 have about 13 paper days in each year |
 | Rest, GFT and PMD in 2027 | through December for every sampled home |
 | Zevenaar addresses | 3 of 4 known; 5 of 5 and 3 of 3 checked with no day in 2026 or 2027 |
@@ -44,7 +44,29 @@ AGENTS.md admits a municipality only when every sampled home shows next year's d
 
 Live test, the collector promoted to served through the full stack (PDOK locator, Kliko's collector), every home compared with both oracles:
 
-TBD_COUNTS
+Run of 17–18 December 2026 (seed 381361485), 30 homes per stratum:
+
+| Count | Random homes | Units (a letter or an addition) |
+| --- | --- | --- |
+| Sampled | 30 (9 with a letter or addition) | 30 |
+| Refused by the afvalwijzer, and "not found" in Kliko | 5 | 5 |
+| Known, with 2027 days | 25 | 24 |
+| Known, with no day in 2026 or 2027 (unavailable in Kliko; the month views list none either) | 0 | 1 |
+| The same days and streams as the month views, today through 31 December 2027 | 25 of 25 | 24 of 24 |
+| The same days as the app over the weeks it lists | 23 | 19 |
+| The app lists no collection | 1 | 5 |
+| The app differs | 1 (Kliko shows 1 day the app does not list; see below) | 0 |
+| 2027 paper past February | 12 | 9 |
+| 2027 paper only through February | 13 | 15 |
+| Resolved at another collector, the afvalwijzer knows but Kliko does not, a stream no rule maps, a failed lookup | 0 | 0 |
+
+Neighbours, 4 random homes each, asked through the SDK: Zevenaar 3 known with no day, 1 refused; Doetinchem 4 refused; Oude IJsselstreek 4 refused. A made-up house number and the test postcode were both refused.
+
+**The app and the afvalwijzer disagree for one random home.** Rerun with the same seed on 18 December, it was the same home: the afvalwijzer (its PDF and its month views alike) lists a PMD day 17 days ahead that the app does not list, while the app's list runs 21 days ahead. Which source is right is not known. Kliko shows what the afvalwijzer publishes, so the live test fails on it (`appDiffers`); no exception is added. Before this SDK, one unit home showed the same kind of difference (2 days on the afvalwijzer only).
+
+The same rerun, 30 homes again: 24 of 24 the same as the month views, 22 the same as the app, the same home differing, and one home whose PDF timed out twice (`printable: timeout`). The test's two-second pause then counted against the SDK's 10-second timeout per attempt; the live test now adds the pause to it. The site generates each PDF on request.
+
+The test fails until the difference is explained, whatever the watch says.
 
 The nightly check keeps asking Montferland as if it were served and fails with "due" once no sampled home's paper next year stops by February.
 
