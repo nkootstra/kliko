@@ -568,7 +568,7 @@ interface Scan {
 
 /** A collector that holds some days of a question is down: logged, and the days become a gap. */
 const warnDown = (error: CollectorUnavailable) =>
-  Effect.logWarning("collector unavailable", { collector: error.collector, transient: error.transient, detail: error.detail })
+  Effect.logWarning("collector unavailable", { collector: error.collector, transient: error.transient, reason: error.reason, detail: error.detail })
 
 export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmptyReadonlyArray<WasteCollector>) {
   yield* checkRegistry(collectors)

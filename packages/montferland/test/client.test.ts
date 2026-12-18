@@ -97,6 +97,7 @@ describe("schedules", () => {
       const failure = yield* schedules({ postCode: "0000ZZ", houseNumber: "4" }, "2026-12-01", "2027-12-31").pipe(Effect.flip)
       assert.strictEqual(failure._tag, "CollectorUnavailable")
       assert.isTrue(failure._tag === "CollectorUnavailable" && !failure.transient)
+      assert.strictEqual(failure._tag === "CollectorUnavailable" ? failure.reason : failure._tag, "notPublished")
     }).pipe(Effect.provide(Montferland.layerTest())))
 
   it.effect("a range past every published year is unavailable, never 'no pickups'", () =>

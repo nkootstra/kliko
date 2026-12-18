@@ -50,7 +50,7 @@ import type * as SchemaAST from "effect/SchemaAST"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
 import * as CallEvents from "./CallEvents.ts"
-import { CollectorUnavailable } from "./errors.ts"
+import { CollectorUnavailable, type FailureReason } from "./errors.ts"
 
 /**
  * An HTTP status the SDK does not expect, including any redirect (an SDK never
@@ -467,6 +467,27 @@ export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
     : "ok"
 
 /**
+ * What kind of failure a shared one is ({@link FailureReason}): a timeout or
+ * network failure as such, HTTP 429 `rateLimited`, 5xx or 408
+ * `upstreamError`, any other 3xx or 4xx `refused`, and an answer the SDK could
+ * not read (or a 2xx it did not expect, as {@link attemptOutcome} counts it)
+ * `unreadable`.
+ */
+export const reasonOf = (error: UpstreamError): FailureReason =>
+  Match.valueTags(error, {
+    TransportError: (e): FailureReason => e.reason,
+    UpstreamHttpError: (e) => reasonOfStatus(e.status),
+    UpstreamDecodeError: (): FailureReason => "unreadable"
+  })
+
+/** {@link reasonOf} an HTTP status the SDK did not expect, for a client that does not build an {@link UpstreamHttpError}. */
+export const reasonOfStatus = (status: number): FailureReason =>
+  status === 429 ? "rateLimited"
+  : status >= 500 || status === 408 ? "upstreamError"
+  : status >= 300 ? "refused"
+  : "unreadable"
+
+/**
  * A shared failure as the `CollectorUnavailable` a `WasteCollector` answers
  * with: transient when asking again may help, and a detail that names the
  * operation and what went wrong, never a body, URL or address. `unreadable`
@@ -480,6 +501,7 @@ export const toUnavailable = (
   new CollectorUnavailable({
     collector,
     transient: isTransient(error),
+    reason: reasonOf(error),
     detail: Match.valueTags(error, {
       TransportError: (e) => `${e.operation}: ${e.reason}`,
       UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,

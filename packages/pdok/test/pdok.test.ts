@@ -280,7 +280,7 @@ describe("Pdok as the address register", () => {
     Effect.gen(function*() {
       const { register, seen } = yield* registerAnswering(addressPages(Pdok.MAX_ADDRESSES + 1))
       const error = yield* Effect.flip(register.addresses(postCode))
-      assert.deepStrictEqual([error._tag, error.transient, error.detail], ["LocatorUnavailable", false, Pdok.TOO_MANY])
+      assert.deepStrictEqual([error._tag, error.transient, error.reason, error.detail], ["LocatorUnavailable", false, "tooManyAddresses", Pdok.TOO_MANY])
       assert.include(error.detail, "asking again will not help")
       assert.notInclude(error.detail.toLowerCase(), "not found")
       assert.strictEqual((yield* seen).length, 1)

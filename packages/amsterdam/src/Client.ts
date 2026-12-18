@@ -68,6 +68,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
       new CollectorUnavailable({
         collector,
         transient: isTransient(e),
+        reason: "refused",
         detail: `${e.operation}: ${e.keyConfigured ? "API key refused" : "API key required"}`
       })
   })

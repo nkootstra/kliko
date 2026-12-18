@@ -148,7 +148,7 @@ describe("addresses Afvalhulp does not list", () => {
         Layer.provide(Layer.succeed(HttpClient.HttpClient, Testing.fakeHttpClient())),
         Layer.provide(Layer.succeed(AddressRegister.AddressRegister, {
           name: "down",
-          addresses: () => Effect.fail(new LocatorUnavailable({ locator: "down", transient: true, detail: "switched off by the test" }))
+          addresses: () => Effect.fail(new LocatorUnavailable({ locator: "down", transient: true, reason: "network", detail: "switched off by the test" }))
         }))
       )
     )))
