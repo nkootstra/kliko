@@ -16,6 +16,9 @@ import { type Bar, barOn, contractSignals, type NightCounts, nightCounts, readNi
 
 interface Assertion {
   readonly fullName: string
+  /** vitest's JSON reporter: the names of the test's `describe`s, outermost first, and its own name. */
+  readonly ancestorTitles?: ReadonlyArray<string>
+  readonly title?: string
   readonly status: string
   readonly failureMessages?: ReadonlyArray<string> | null
 }
@@ -69,6 +72,21 @@ export const scrub = (text: string) =>
   text.replace(/\d{4}\s?[A-Z]{2}/g, "####XX").replace(/(HTTP [1-5]\d\d)(?!\d)|\d+/g, (_, status: string | undefined) => status ?? "#")
 
 /**
+ * A `-t` pattern that reruns exactly this test. vitest matches `-t` against the full name with the
+ * `describe` names joined by " > ", not by spaces as `fullName` has them, so the printed name alone
+ * matches nothing where tests are nested (Opzet's host blocks). Built from the scrubbed names: each
+ * masked number becomes `\d+`, regex characters are escaped, and the characters a shell reads inside
+ * double quotes (`$`, a backtick, `"`, a backslash) become `.`, so the pattern pastes as `-t "<pattern>"`.
+ */
+export const rerunPattern = (assertion: Pick<Assertion, "fullName" | "ancestorTitles" | "title">): string =>
+  (assertion.title === undefined ? [assertion.fullName] : [...(assertion.ancestorTitles ?? []), assertion.title])
+    .map((name) =>
+      scrub(name)
+        .replace(/[.*+?^${}()|[\]\\"`]/g, (ch) => ("$`\"\\".includes(ch) ? "." : `\\${ch}`))
+        .replace(/#/g, "\\d+"))
+    .join(" > ")
+
+/**
  * A failure that is a person's task rather than a fault: the test's first failed assertion starts with "due"
  * (a dated move or start, a publication watch, an expiring key; see `.github/live-check.md`). Read only to
  * sort the failure, never printed: a message could quote an address.
@@ -111,6 +129,23 @@ export const summarise = (
     out.push("## Failed", "")
     if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
     if (broken.length > 0) out.push(...(due.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
+  }
+  // How to rerun each failing test alone. Plain lines in a code block, no bullets: the issue's comparison
+  // (changeKey) reads only the Failed list and the watches.
+  if (failed.length > 0 && seed !== undefined) {
+    out.push(
+      "<details><summary>Rerun one failing test with the night's homes</summary>",
+      "",
+      "```sh",
+      ...failed.map((t) =>
+        `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project ${t.package} packages/${t.package}/test/live.test.ts -t "${rerunPattern(t)}"`),
+      "```",
+      "",
+      "A test that draws on an area an earlier test already drew on gets other homes alone: see `.github/live-check.md`.",
+      "",
+      "</details>",
+      ""
+    )
   }
   // One row per platform: how many of its tests ran, passed, are due or failing.
   if (ran.length > 0) {
