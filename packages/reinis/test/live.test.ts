@@ -307,7 +307,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       // Reinis has no published day for this address and does not say it has no rounds: Kliko must
       // say Reinis's calendar can't be read, never "no pickups", and the page must not show days either.
       if (site.page.days.length > 0) return yield* new OracleError({ what: "the page shows days the route does not" })
-      const unavailable = asked._tag === "Failure" && asked.failure._tag === "CollectorUnavailable" && asked.failure.detail === "calendar: no collection data"
+      const unavailable = asked._tag === "Failure" && asked.failure._tag === "CollectorUnavailable" && asked.failure.reason === "noDays"
       return unavailable ? "noData" satisfies Outcome : yield* new OracleError({ what: "Kliko answered for an address without data" })
     }
     if (asked._tag === "Failure") return yield* Effect.fail(asked.failure)
@@ -335,7 +335,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
+          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -589,7 +589,7 @@ const nissewaardHome = (sampled: LiveSample.Sampled) =>
         error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
           ? "notFound" satisfies Watches.Home
           : error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Watches.Home
+          ? `failed:${error.reason}: ${error.detail}` satisfies Watches.Home
           : `failed:${error._tag}` satisfies Watches.Home
       ))
   )

@@ -55,8 +55,13 @@ export const typedHouse = (address: FormAddress): string => {
 
 const manual = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideService(effect, FetchHttpClient.RequestInit, { redirect: "manual" })
 
-/** Whether the site's own form knows the address (see above). Never the SDK's page path. */
-export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<boolean, FormError, HttpClient.HttpClient> =>
+/** The form's own answer: "unknown", or the page (path) it sends the resident to, not yet followed. */
+export type FormAnswer = { readonly unknown: true } | { readonly unknown: false; readonly page: URL }
+
+const failed = (error: unknown) => Effect.fail(error instanceof FormError ? error : new FormError({ reason: "form request failed" }))
+
+/** What the site's own form answers for the address (see above), without following it. Never the SDK's page path. */
+export const formAnswer = (site: FormSite, address: FormAddress): Effect.Effect<FormAnswer, FormError, HttpClient.HttpClient> =>
   Effect.gen(function*() {
     const client = yield* HttpClient.HttpClient
     const request = HttpClientRequest.post(`${site.host}/`).pipe(
@@ -71,7 +76,7 @@ export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<b
     const response = yield* manual(client.execute(request))
     const body = yield* response.text
     if (response.status === 200) {
-      if (body.includes(NOT_FOUND_TEXT)) return false
+      if (body.includes(NOT_FOUND_TEXT)) return { unknown: true } as const
       return yield* new FormError({ reason: "form 200 without its not-found error" })
     }
     const location = response.headers["location"]
@@ -80,12 +85,35 @@ export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<b
     }
     const target = new URL(location, site.host)
     if (target.origin !== new URL(site.host).origin) return yield* new FormError({ reason: "form redirects off the site" })
-    if (site.unknown(target)) return false
-    const page = yield* manual(client.get(target.href, { headers: { "User-Agent": USER_AGENT } }))
+    if (site.unknown(target)) return { unknown: true } as const
+    return { unknown: false, page: target } as const
+  }).pipe(Effect.catch(failed))
+
+/** Whether the site's own form knows the address: its answer, and for a page, that page answers 200. */
+export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<boolean, FormError, HttpClient.HttpClient> =>
+  Effect.gen(function*() {
+    const answer = yield* formAnswer(site, address)
+    if (answer.unknown) return false
+    const client = yield* HttpClient.HttpClient
+    const page = yield* manual(client.get(answer.page.href, { headers: { "User-Agent": USER_AGENT } }))
     yield* page.arrayBuffer
     if (page.status === 200) return true
     return yield* new FormError({ reason: `form's page HTTP ${page.status}` })
-  }).pipe(
-    Effect.catch((error) =>
-      Effect.fail(error instanceof FormError ? error : new FormError({ reason: "form request failed" })))
-  )
+  }).pipe(Effect.catch(failed))
+
+/**
+ * The run's control (once per sample): the form must know one home the SDK found, so a form that changed (a renamed
+ * field, say) and now refuses everything cannot confirm every "not found". `none found`: no home to ask.
+ */
+export type Control = "known" | "unknown" | "none found" | `error: ${string}`
+
+/** What breaks the control, as fixed wording (empty: none). */
+export const controlProblems = (control: string): ReadonlyArray<string> =>
+  control === "known" || control === "none found" ? [] : [`the site's own form does not know a home Kliko found (${control})`]
+
+/**
+ * For a unit Kliko found: the form must send the resident to exactly the page the oracle reads the unit's days
+ * from (`expected`, a path), so the days compared are that unit's, as the site itself means it.
+ */
+export const samePage = (answer: FormAnswer, expected: string): boolean =>
+  !answer.unknown && answer.page.pathname === expected

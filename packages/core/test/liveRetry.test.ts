@@ -40,6 +40,15 @@ describe("Testing.retryFailedOnce", () => {
       assert.strictEqual(calls, 2)
     }))
 
+  it.effect("keeps a failure's reason, in the new form and the old alike", () =>
+    Effect.gen(function*() {
+      assert.strictEqual((yield* run(["failed:unreadable: grip: unreadable response", "nextYear"])).outcome, "flaky:unreadable: grip: unreadable response")
+      assert.strictEqual(
+        (yield* run(["failed:refused: page: HTTP 403", "failed:refused: page: HTTP 403"])).outcome,
+        "failed:refused: page: HTTP 403"
+      )
+    }))
+
   it.effect("asks only once when the first answer is good", () =>
     Effect.gen(function*() {
       const { outcome, calls } = yield* run(["noSchedule"])
