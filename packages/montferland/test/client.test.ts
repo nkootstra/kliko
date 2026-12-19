@@ -100,6 +100,17 @@ describe("schedules", () => {
       assert.strictEqual(failure._tag === "CollectorUnavailable" ? failure.reason : failure._tag, "notPublished")
     }).pipe(Effect.provide(Montferland.layerTest())))
 
+  it.effect("an address the site no longer knows is unavailable as gone, never 'no pickups'", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const id = Address.AddressId.make("0000ZZ:9::")
+      const failure = yield* (yield* collector).schedules({ addressId: id, from: d("2026-12-01"), to: d("2027-12-31") }).pipe(Effect.flip)
+      assert.deepStrictEqual(
+        failure._tag === "CollectorUnavailable" ? [failure.reason, failure.transient] : [failure._tag],
+        ["addressGone", false]
+      )
+    }).pipe(Effect.provide(Montferland.layerTest())))
+
   it.effect("a range past every published year is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
       const failure = yield* schedules({ postCode: "0000ZZ", houseNumber: "1" }, "2028-01-01", "2028-03-31").pipe(Effect.flip)

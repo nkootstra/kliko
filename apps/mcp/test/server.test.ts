@@ -10,7 +10,7 @@ import * as Ref from "effect/Ref"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { McpProtocol } from "effect/ai"
-import { Calendar, CollectorUnavailable, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, CollectorUnavailable, FailureReason, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
 import { GuestLimiter } from "../src/Server.ts"
@@ -56,6 +56,18 @@ describe("MCP server", () => {
         assert.strictEqual(tool.annotations?.readOnlyHint, true, tool.name)
         const properties = Object.values((tool.inputSchema as { properties?: Record<string, { description?: string }> }).properties ?? {})
         for (const property of properties) assert.isString(property.description, `${tool.name} parameter without description`)
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("the reason a tool error carries is described with every value it can take", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const listed = JSON.stringify(yield* client.listTools())
+      const described = Arr.filter(listed.split('"description":"'), (d) => d.startsWith("What kind of failure this is"))
+      assert.isNotEmpty(described, "no tool output describes reason")
+      for (const description of described) {
+        for (const reason of FailureReason.literals) assert.match(description, new RegExp(`\\b${reason}\\b`), reason)
+        assert.include(description, "treat an unknown value as a general failure")
       }
     }).pipe(Effect.scoped))
 

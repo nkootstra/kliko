@@ -150,6 +150,7 @@ describe("schedules", () => {
       const exit = yield* Effect.exit((yield* collector()).schedules({ addressId: id("0000ZZ:9:"), ...range("2026-12-01", "2027-12-31") }))
       assert.isTrue(Exit.isFailure(exit))
       assert.include(JSON.stringify(exit), "unreadable response")
+      assert.include(JSON.stringify(exit), "\"reason\":\"addressGone\"", "the upstream forgot the address: not a format change")
     }).pipe(Effect.provide(Rd4.layerTest())))
 
   it.effect("a home Rd4 knows only from this year has no days in last year's look-back, never an error", () =>

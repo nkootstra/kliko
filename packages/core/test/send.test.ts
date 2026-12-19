@@ -21,7 +21,7 @@ import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { Upstream } from "../src/index.ts"
+import { FailureReason, transientOf, Upstream } from "../src/index.ts"
 
 const request = HttpClientRequest.get("https://upstream.test/calendar")
 
@@ -335,13 +335,41 @@ describe("Upstream.toUnavailable", () => {
 
   // The cache serves stale data only for a transient failure, and the MCP answer says "ask again" only then: a
   // reason must never say "outage" for a failure that is not transient, or the other way round.
-  it.effect("an HTTP status's reason is an outage exactly when the status is transient, for every status", () =>
+  it.effect("every shared failure is transient exactly as its reason says, for every HTTP status and every other kind", () =>
     Effect.sync(() => {
-      const disagree = Arr.filter(Arr.range(100, 599), (status) => {
-        const unavailable = Upstream.toUnavailable("Test", new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null }))
-        return Arr.contains(["rateLimited", "upstreamError"], unavailable.reason) !== unavailable.transient
-      })
-      assert.deepStrictEqual(disagree, [])
+      const errors: ReadonlyArray<Upstream.UpstreamError> = [
+        ...Arr.map(Arr.range(100, 599), (status) => new Upstream.UpstreamHttpError({ operation: "x", status, retryAfterSeconds: null })),
+        new Upstream.TransportError({ operation: "x", reason: "timeout", detail: "d" }),
+        new Upstream.TransportError({ operation: "x", reason: "network", detail: "d" }),
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d" }),
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d", reason: "addressGone" }),
+        new Upstream.UpstreamDecodeError({ operation: "x", issue: "d", reason: "outOfArea" })
+      ]
+      const disagree = Arr.filter(Arr.map(errors, (error) => Upstream.toUnavailable("Test", error)), (unavailable) =>
+        !Option.contains(transientOf(unavailable.reason), unavailable.transient))
+      assert.deepStrictEqual(Arr.map(disagree, (u) => u.detail), [])
+    }))
+
+  it.effect("the documented kinds: an outage, a rate limit or a late shared lookup always transient, the rest never, noDays the SDK's", () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(
+        Arr.map(FailureReason.literals, (reason) => [reason, Option.getOrUndefined(transientOf(reason))]),
+        [
+          ["timeout", true],
+          ["network", true],
+          ["rateLimited", true],
+          ["upstreamError", true],
+          ["refused", false],
+          ["unreadable", false],
+          ["noDays", undefined],
+          ["notPublished", false],
+          ["tooManyAddresses", false],
+          ["switchedOff", false],
+          ["outOfArea", false],
+          ["waitedTooLong", true],
+          ["addressGone", false]
+        ]
+      )
     }))
 })
 

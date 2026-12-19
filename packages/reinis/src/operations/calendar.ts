@@ -128,7 +128,7 @@ export const calendar = (sessions: Sessions) =>
     const entered = yield* enter(session, key)
     // Found before, so a home Reinis no longer knows is not "no pickups": the calendar can't be read.
     if (Option.isNone(entered)) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Reinis no longer knows this address" })
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Reinis no longer knows this address", reason: "addressGone" })
     }
     const read = (range: Range) => session.calendar(entered.value.addressId, range)
     const coming: Range = { from: today, to: PlainDate.addDays(today, MAX_DAYS - 1) }

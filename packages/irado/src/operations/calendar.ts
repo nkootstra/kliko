@@ -40,7 +40,7 @@ export const calendar = (answers: Answers) =>
     const entries = yield* Answer.$match(answered, {
       Known: ({ entries }) => Effect.succeed(entries),
       // Asked only about an address Irado knew: if it no longer does, its calendar can't be trusted, and it is not "no pickups".
-      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Irado no longer knows this address" }))
+      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Irado no longer knows this address", reason: "addressGone" }))
     })
     const inRange = Arr.filter(entries, (entry) => entry.date >= query.from && entry.date <= query.to)
     return Arr.sort(

@@ -59,7 +59,7 @@ export const schedules = (read: Reader, own: MawPickupType.Rules) =>
       // Known when it was looked up, unknown now (the municipality may have left
       // the site): that is not "no pickups", so it is an answer nobody can use.
       Effect.catchTag("PageNotFound", () =>
-        Effect.fail(new UpstreamDecodeError({ operation: "schedules", issue: "the site no longer knows this address" })))
+        Effect.fail(new UpstreamDecodeError({ operation: "schedules", issue: "the site no longer knows this address", reason: "addressGone" })))
     )
     const result = toSchedules(page.entries, query, own)
     const unknown = Arr.filter(result, (s) => PickupType.PickupType.guards.Unknown(s.type))

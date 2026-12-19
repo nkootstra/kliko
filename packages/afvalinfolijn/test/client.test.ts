@@ -65,6 +65,7 @@ describe("findAddresses", () => {
       )
       assert.isTrue(Exit.isFailure(exit))
       assert.include(JSON.stringify(exit), "CollectorUnavailable")
+      assert.include(JSON.stringify(exit), "\"reason\":\"outOfArea\"")
     }).pipe(Effect.provide(Afvalinfolijn.layerTest())))
 })
 
