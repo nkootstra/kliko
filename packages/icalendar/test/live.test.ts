@@ -44,7 +44,7 @@ import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
 import { isUpstream302, unitsVerdict, unknownProblems, withinOneIn } from "./outcome.ts"
 import { RECHECKS, recheckDue } from "./rechecks.ts"
-import { FORMS, formKnows } from "./siteForm.ts"
+import { type Control, controlProblems, FORMS, formAnswer, formKnows, samePage } from "./siteForm.ts"
 
 const http = FetchHttpClient.layer
 const sdk = ICalendar.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -321,13 +321,22 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
         Effect.gen(function*() {
           const kinds = yield* siteKinds(collectorId, sampled.input)
           const issue = yield* sdkIssue(collectorId, at.address.id, today, to)
-          return yield* new OracleError({ reason: `kliko ${unavailable.detail}${issue}; site now: ${kinds}` })
+          return yield* new OracleError({ reason: `kliko ${unavailable.reason}: ${unavailable.detail}${issue}; site now: ${kinds}` })
         }))
     )
     const site = SITES[collectorId]
     if (site === undefined) return "failed:no oracle site for this collector" satisfies Outcome
     const published = yield* publishedDays(site, sampled.input, today, to)
     if (published === null) return "failed:the site does not know an address Kliko found" satisfies Outcome
+    // A unit (letter or addition): the site's own form must send the resident to exactly the page the oracle reads
+    // the unit's days from, so the days compared are that unit's as the site means it.
+    if (sampled.hasSuffix) {
+      const form = FORMS[collectorId]
+      if (form === undefined) return "failed:no address form for this collector" satisfies Outcome
+      const { postCode, house } = houseOf(site, sampled.input)
+      const answer = yield* formAnswer(form, sampled.input).pipe(Effect.mapError((e) => new OracleError({ reason: e.reason })))
+      if (!samePage(answer, site.page(postCode, house))) return "failed:the site's own form sends the unit to another page" satisfies Outcome
+    }
     // Where the oracle can name days only as far as the page lists them, Kliko's days are compared as far.
     const shown = Arr.dedupe(Arr.map(Arr.filter(pickups, (p) => p.date <= published.until), (p) => `${p.date}|${PickupType.key(p.type)}`))
     if (published.sharedPicture) sharedPicture.push(published.until)
@@ -346,7 +355,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.reason}: ${error.detail}` satisfies Outcome)
       if (error._tag === "OracleError") return Effect.succeed(`failed:${error.reason.startsWith("kliko ") ? error.reason.slice(6) : `oracle ${error.reason}`}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       // NotListed (Borsele, the owner's decision of 18 December 2026): a real address its calendar does not list.
@@ -392,7 +401,22 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
         }
         return outcome
       }).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    // The run's control: the site's own form must know one home Kliko found (`siteForm.ts`).
+    const found = sampled.find((_, i) => {
+      const o = outcomes[i]
+      return o === "nextYear" || o === "thisYearOnly" || o === "noSchedule"
+    })
+    const form = FORMS[collectorId]
+    const control: Control = found === undefined
+      ? "none found"
+      : form === undefined
+      ? "error: no address form for this collector"
+      : yield* formKnows(form, found.input).pipe(
+        Effect.map((known): Control => (known ? "known" : "unknown")),
+        Effect.catch((e) => Effect.succeed<Control>(`error: ${e.reason}`))
+      )
     return {
+      formControl: [control],
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       additionsTried: additions.tried,
@@ -439,6 +463,7 @@ const NOT_LISTED_RATE = 30
 const UPSTREAM_302_RATE = 30
 
 const strict = (collector: string, tally: Tally) => {
+  assert.deepStrictEqual(Arr.flatMap(tally.formControl, (c) => controlProblems(c)), [], "the site's own form knows a home Kliko found")
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the municipality's printable calendar shows")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
@@ -483,6 +508,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 
 /** The rules every sample of Goes's units must keep, first and recheck alike: a unit never gets another unit's days. */
 const unitGuards = (tally: Tally) => {
+  assert.deepStrictEqual(Arr.flatMap(tally.formControl, (c) => controlProblems(c)), [], "the site's own form knows a unit Kliko found")
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "a unit's days are exactly its own printable calendar's")
   assert.strictEqual(tally.elsewhere, 0, "no unit resolves at another collector")

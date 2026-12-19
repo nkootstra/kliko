@@ -331,6 +331,21 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
     assert.include(table, "failed:Testcollector calendar: HTTP 503")
   })
 
+  it("keeps the failure's reason before the detail, and reads the older lines without one alike", () => {
+    const table = failures([
+      "failed:rateLimited: Testcollector lookup: HTTP 429",
+      "failed:refused: Testcollector calendar: HTTP 403",
+      "failed:upstreamError: Testcollector calendar: HTTP 503",
+      "flaky:timeout: Testcollector calendar: timeout",
+      "failed:Testcollector calendar: HTTP 404"
+    ])
+    assert.include(table, "failed:rateLimited: Testcollector lookup: HTTP 429")
+    assert.include(table, "failed:refused: Testcollector calendar: HTTP 403")
+    assert.include(table, "failed:upstreamError: Testcollector calendar: HTTP 503")
+    assert.include(table, "flaky:timeout: Testcollector calendar: timeout")
+    assert.include(table, "failed:Testcollector calendar: HTTP 404")
+  })
+
   it("still scrubs every other number, and a postcode, even right after HTTP", () => {
     const table = failures(["failed:Teststraat 12 HTTP 4290", "failed:HTTP 0000ZZ", "differs: 2 missing, 1 extra", "failed:HTTP 999"])
     assert.include(table, "failed:Teststraat # HTTP #")

@@ -188,7 +188,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     Effect.catch((error): Effect.Effect<Outcome> => {
       if (typeof error !== "object" || error === null || !("_tag" in error)) return Effect.succeed("failed:untagged" satisfies Outcome)
       // Our own fixed wording, never response content: safe to count.
-      if (error._tag === "CollectorUnavailable" && "detail" in error) return Effect.succeed(`failed:${String(error.detail)}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable" && "detail" in error && "reason" in error) return Effect.succeed(`failed:${String(error.reason)}: ${String(error.detail)}` satisfies Outcome)
       if (error._tag === "OracleError" && "what" in error) return Effect.succeed(`failed:oracle ${String(error.what)}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${String(error._tag)}`

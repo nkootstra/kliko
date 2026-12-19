@@ -9,7 +9,9 @@
  * redirect for some other year only, is a failure. Counting it apart is the owner's decision of
  * 17 December 2026 (see VERIFICATION.md), and bounded by `withinOneIn`.
  */
-const UPSTREAM_302 = /^failed:calendar: HTTP 302 \(kliko by year: ([^)]*)\); site now: page 200, files: (.*)$/
+// `failed:<reason>: <detail>` (the reason of an HTTP 302 is `refused`); the older `failed:<detail>` is read too,
+// for reports written before the reason was added.
+const UPSTREAM_302 = /^failed:(?:refused: )?calendar: HTTP 302 \(kliko by year: ([^)]*)\); site now: page 200, files: (.*)$/
 
 const byYear = (text: string): ReadonlyArray<readonly [string, string]> =>
   text.split(", ").flatMap((part) => {

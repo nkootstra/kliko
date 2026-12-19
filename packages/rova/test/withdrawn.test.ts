@@ -6,6 +6,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import { readFileSync } from "node:fs"
 import * as Withdrawn from "./withdrawn.ts"
 
 const refusal = { status: 500, error: "adres_niet_in_werkgebied" }
@@ -53,5 +54,37 @@ describe("the watch's verdict", () => {
       notFound: 1,
       SampleFailed: 1
     })
+  })
+})
+
+describe("the live watch's wiring", () => {
+  // The live test can't run offline, so this pins, in its source, that the watch reaches the judgement above the way
+  // these tests assume: only the SDK's 500 is asked again raw, only `isRefusal` makes it "refused", anything else is
+  // a failure by its tag, and the verdict is PublicationWatch's.
+  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+  const start = source.indexOf('"live: left out until ROVA answers again"')
+  const watch = source.slice(start, source.indexOf("describe.skipIf", start + 1))
+  const squashed = watch.replace(/\s+/g, " ")
+
+  it("is found", () => {
+    assert.isAbove(start, -1)
+  })
+
+  it("asks again raw only on the SDK's 500, and counts 'refused' only when isRefusal says so, otherwise fails", () => {
+    assert.include(squashed, "e.detail === Withdrawn.REFUSAL_DETAIL ? Effect.flatMap(refusedRaw(home.input), (refused) =>")
+    assert.include(squashed, 'refused ? Effect.succeed<Withdrawn.Seen>("refused") : Effect.fail(new Withdrawn.NotRovaRefusal()))')
+    assert.include(squashed, ": Effect.fail(e)")
+    assert.include(squashed, "Withdrawn.isRefusal(response.status, body)), Effect.orElseSucceed(() => false)")
+  })
+
+  it("judges each home with judge, through PublicationWatch.probe, and asserts PublicationWatch's verdict", () => {
+    assert.include(squashed, "PublicationWatch.probe({")
+    assert.include(squashed, "Effect.map(Withdrawn.judge)")
+    assert.include(squashed, "const verdict = PublicationWatch.verdict(counts)")
+    assert.include(squashed, 'assert.strictEqual( verdict, "notYet",')
+  })
+
+  it("counts a unit ROVA does not know as unjudged, never as refused", () => {
+    assert.include(squashed, 'AddressNotFound: () => Effect.succeed<Withdrawn.Seen>("notFound")')
   })
 })
