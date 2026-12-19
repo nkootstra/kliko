@@ -34,6 +34,7 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as Option from "effect/Option"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -310,7 +311,7 @@ const FORM = "/zelf-regelen/afvalkalender"
  * token reading and its own form fields, sharing no code with the SDK. The
  * page must name the address sent in its download links.
  */
-const oraclePage = (input: LiveSample.Sampled["input"]) =>
+const oracleSession = (input: LiveSample.Sampled["input"]) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(
       HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
@@ -342,8 +343,60 @@ const oraclePage = (input: LiveSample.Sampled["input"]) =>
     const rest = `&amp;houseNumber=${input.houseNumber}${addition === "" ? "" : `&amp;addition=${encodeURIComponent(addition)}`}&amp;year=`
     const named = [" ", "%20", "+"].some((space) => html.includes(`zipCode=${postCode.slice(0, 4)}${space}${postCode.slice(4)}${rest}`))
     if (result.status !== 200 || !named) return yield* new OracleError({ what: "page for another address" })
-    return html
+    return { html, cookie: Cookies.toCookieHeader(Cookies.merge(form.cookies, sent.cookies)) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `page ${e.reason._tag}` })) }))
+
+const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
+
+/** A unit's shape, by what PDOK gives it: a letter, an addition, or both. Counts only. */
+export const unitShape = (input: LiveSample.Sampled["input"]) =>
+  input.houseLetter !== "" && input.addition !== "" ? "letterAndAddition" : input.houseLetter !== "" ? "letter" : "addition"
+
+/**
+ * Why Omrin refuses a unit's PDF (`oracleUnavailable`), as counts only: the
+ * unit's shape, and the status of the page's own "Afvalkalender" link for
+ * this year (its href exactly, entities decoded) asked inside the page's
+ * session and without it. Diagnostic only: it decides nothing. It never
+ * fails: any failure of its own (an {@link OracleError} from the page session,
+ * an HTTP error, a defect) is recorded as a fixed word with the failure's tag
+ * ({@link diagnosed}), so the unit stays `oracleUnavailable` whatever the
+ * diagnosis does.
+ */
+const unitPdfDiagnosis = (input: LiveSample.Sampled["input"], year: number) =>
+  diagnosed(unitShape(input), Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
+      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    )
+    const session = yield* oracleSession(input)
+    const hrefs = Arr.map(Array.from(session.html.matchAll(/href="(\/api\/CalendarPdf\?[^"]*)"/g)), (m) => (m[1] ?? "").replace(/&amp;/g, "&"))
+    const link = Arr.findFirst(hrefs, (href) => href.endsWith(`year=${year}`))
+    if (Option.isNone(link)) return `${unitShape(input)}: page has no ${year} link`
+    const status = (headers: Record<string, string>) =>
+      client.get(`${SITE}${link.value}`, { headers }).pipe(
+        Effect.map((response) => String(response.status)),
+        Effect.catchTags({ HttpClientError: (e) => Effect.succeed(e.reason._tag) }),
+        Effect.tap(() => Effect.sleep("1 second"))
+      )
+    const inSession = yield* status({ Cookie: session.cookie })
+    const without = yield* status({})
+    return `${unitShape(input)}: page link ${inSession} in its session, ${without} without`
+  }))
+
+/**
+ * A diagnosis that cannot fail: its own failure becomes
+ * `<shape>: diagnosis failed (<tag>)`, the error's tag, `defect` or
+ * `interrupted`, never its message, so it records counts only and never
+ * decides a home's outcome.
+ */
+export const diagnosed = <R>(shape: string, diagnosis: Effect.Effect<string, { readonly _tag: string }, R>): Effect.Effect<string, never, R> =>
+  Effect.catchCause(diagnosis, (cause) =>
+    Effect.succeed(`${shape}: diagnosis failed (${
+      Option.match(Cause.findErrorOption(cause), {
+        onNone: () => (Cause.hasDies(cause) ? "defect" : "interrupted"),
+        onSome: (error) => error._tag
+      })
+    })`))
 
 /**
  * The oracle: every day Omrin's PDFs list for the address from today, for this
@@ -379,6 +432,19 @@ interface Tallies {
   readonly fidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   readonly noScheduleWhy: Array<NoScheduleWhy>
+  readonly unitPdf: Array<string>
+  readonly diffKeys: Array<string>
+}
+
+/**
+ * How a home's days differ from the PDF's, by stream key only: for each day
+ * in one and not the other, the PDF's keys that day against Kliko's.
+ */
+export const diffKeys = (published: ReadonlyArray<string>, shown: ReadonlyArray<string>): string => {
+  const keysOn = (days: ReadonlyArray<string>, date: string) =>
+    Arr.dedupe(Arr.map(Arr.filter(days, (d) => d.slice(0, 10) === date), (d) => d.slice(11))).join("+")
+  const dates = Arr.dedupe(Arr.map([...Arr.difference(published, shown), ...Arr.difference(shown, published)], (d) => d.slice(0, 10)))
+  return Arr.dedupe(Arr.map(dates, (date) => `${keysOn(published, date) || "none"} -> ${keysOn(shown, date) || "none"}`)).join("; ")
 }
 
 /**
@@ -435,14 +501,22 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
     // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
-    if (!pdf.known) return (sampled.hasSuffix ? "oracleUnavailable" : "pdfRefusesFound") satisfies Outcome
+    if (!pdf.known && sampled.hasSuffix) {
+      tallies.unitPdf.push(yield* unitPdfDiagnosis(sampled.input, Number(today.slice(0, 4))))
+      return "oracleUnavailable" satisfies Outcome
+    }
+    if (!pdf.known) return "pdfRefusesFound" satisfies Outcome
     const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
     // Read before any tally, so a failed page read retried leaves no count behind.
     const why = regular.length > 0
       ? Option.none<NoScheduleWhy>()
       : Option.some(noScheduleWhy(Option.isSome(pdf.notes) ? pdf.notes.value : oracleNotesOf(yield* oraclePage(sampled.input))))
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
-    tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to), shown))
+    const published = Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to)
+    const fidelity = CoreTesting.compareDays(published, shown)
+    tallies.fidelity.push(fidelity)
+    // Which streams differ, by key only (no date, nothing of the address): "PDF key -> Kliko key" for the same day.
+    if (fidelity !== "same") tallies.diffKeys.push(diffKeys(published, shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     if (Option.isSome(why)) {
       tallies.noScheduleWhy.push(why.value)
@@ -482,7 +556,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [], unitPdf: [], diffKeys: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -514,6 +588,8 @@ const sample = (area: LiveSample.Area, samples: number) =>
       pdfFindsKlikoMisses: count(outcomes, "pdfFindsKlikoMisses"),
       pdfRefusesFound: count(outcomes, "pdfRefusesFound"),
       oracleUnavailable: count(outcomes, "oracleUnavailable"),
+      unitPdf: tallies.unitPdf,
+      diffKeys: tallies.diffKeys,
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
@@ -607,6 +683,26 @@ describe("the oracle's own reading of streams (offline)", () => {
   const truck = "Lever chemisch afval op de aangegeven datum in bij de inzamelauto in de buurt."
   const booked = "Meld chemisch afval minimaal 2 werkdagen voor de aangegeven datum aan."
   const shared = "Restafval kan in de dichtstbijzijnde verzamelvoorziening."
+
+  it("names a unit's shape by what PDOK gives it", () => {
+    const at = (houseLetter: string, addition: string) => ({ postCode: "0000ZZ", houseNumber: 1, houseLetter, addition })
+    assert.strictEqual(unitShape(at("A", "")), "letter")
+    assert.strictEqual(unitShape(at("", "2")), "addition")
+    assert.strictEqual(unitShape(at("A", "2")), "letterAndAddition")
+  })
+
+  it.effect("a unit's PDF diagnosis never fails, whatever fails inside it", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* diagnosed("letter", Effect.succeed("letter: page link 400 in its session, 400 without")), "letter: page link 400 in its session, 400 without")
+      assert.strictEqual(yield* diagnosed("addition", new OracleError({ what: "page for another address" })), "addition: diagnosis failed (OracleError)")
+      assert.strictEqual(yield* diagnosed("letter", Effect.die(new OracleError({ what: "page form" }))), "letter: diagnosis failed (defect)")
+      assert.strictEqual(yield* diagnosed("letter", Effect.interrupt), "letter: diagnosis failed (interrupted)")
+    }))
+
+  it("says how a home's days differ by stream key alone", () => {
+    assert.strictEqual(diffKeys(["2027-01-05|GREEN", "2027-01-06|PAPER"], ["2027-01-05|Biobak", "2027-01-06|PAPER"]), "GREEN -> Biobak")
+    assert.strictEqual(diffKeys(["2027-01-05|GREEN"], []), "GREEN -> none")
+  })
 
   it("says why a home has no bin at the door, from its page's streams", () => {
     const putOut = "Zet de Sortibak op de aangegeven datum voor 7.00 uur aan de weg."
