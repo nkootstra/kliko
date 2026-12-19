@@ -79,7 +79,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
 /** The registry as a `WasteCollector`. Amsterdam's table holds only Amsterdam, so a home found there is served. */
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {

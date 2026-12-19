@@ -130,6 +130,20 @@ Kliko now reads exactly that text: the usual schedule without each named day tha
 
 Open for the owner: the "Holidays" line above (household waste is collected on these days, bags have no holiday rule) is contradicted for bags this year by Amsterdam's own table; whether bags skip these days every year is not decided. If Amsterdam clears the notice on 1 January, that Friday shows as a collection again on the Tuesday-Friday routes until the table says otherwise.
 
+**19 December 2026: dated notices for grof afval and rolcontainers.** The scheduled live check of 19 December (run 50469573549, seed 552775197) failed seven strata (Amsterdam any address, Weesp, bin or bag, even/odd weeks, nth weekday, every 4 weeks, four-weekly lists) on "every reason for leaving a schedule out is known": `dated notice`. The table had gained dated notices on more kerbside rows since 18 December (home rows, rule fields only, counts; read under a lock, no address fields):
+
+| Fraction and route | Notice | Window | Home rows |
+| --- | --- | --- | --- |
+| `GA`, `GROFVAST` | "Op 25 en 26 december en 1 januari halen we geen grof afval op. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten." | 2026-12-16 to 2027-01-01 | 80,794 (9,704 of them with different whitespace) |
+| `GFT`, `ROLCONTAIN` | "Op 25 en 26 december en 1 januari legen we geen rolcontainers." | 2026-12-16 to 2027-01-01 | 5,481 |
+| `Rest`, `ROLCONTAIN` | the same | the same | 2,591 |
+| `Papier`, `ROLCONTAIN` | the same | the same | 7,909 (2,446 with different whitespace) |
+| `GFT`, `ROLCONTAIN` | "Breng uw kerstboom van 28 december tot en met 17 januari naar een Inleverplek in de buurt. Of naar een Recyclepunt. Op 1 januari halen we geen kerstbomen op." | 2026-12-16 to 2027-01-17 | 3,282 |
+
+The Christmas-tree notice is also on 455,310 `GFT`, `BIJREST` home rows, which are no collection for Kliko. `Glas`, `Textiel` and `Plastic` rows carry no dated notice. `Rest` home rows with a dated notice: 54,778.
+
+Kliko now reads the grof afval and rolcontainer texts the way it reads the bag text, each only on its own route type (`DATED_NOTICES` in `Rule.ts` names the routes): the usual schedule without each named day that falls in the row's own window. Grof afval already skipped these three holidays, and "the next collection day" is its usual one, so nothing is added. The Christmas-tree notice does not say whether GFT itself is collected on 1 January. It stays unresolved, so those rolcontainers show no GFT days until the owner decides or the notice expires on 17 January, and a nightly sample that draws one fails on `dated notice`. The live oracle reads the same sentences on the same route types with its own parser. At seed 552775197 after the change: 12 of 12 strata pass, every sampled home has the oracle's days, and no schedule is left out for `dated notice`.
+
 ## The API key
 
 Amsterdam's table answers without a key; the key (`AMSTERDAM_API_KEY`) is set in CI and the Worker and expires on 12 December 2027. The nightly check reads only its `exp` claim, never prints it, and fails with "due" from 30 days before. It fails with "could not judge" when the secret is empty in CI or its `exp` cannot be read: restore or replace the secret, no code change.
