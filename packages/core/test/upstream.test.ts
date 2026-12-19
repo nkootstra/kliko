@@ -262,6 +262,18 @@ describe("issueOf", () => {
       // Letters first, then a number: still the address.
       assert.strictEqual(yield* issueOf(byAddress, { Teststraat12: { days: "x" } }), "[key].days: InvalidType")
       assert.strictEqual(yield* issueOf(byAddress, { ZZ0000: { days: "x" } }), "[key].days: InvalidType")
+      // A bare word is the response's too (a street name): only a key the schema declares is printed.
+      assert.strictEqual(yield* issueOf(byAddress, { Teststraat: { days: "x" } }), "[key].days: InvalidType")
+      assert.strictEqual(yield* issueOf(byAddress, { Testdorp: { days: [1] } }), "[key].days.0: InvalidType")
+    }))
+
+  it.effect("names a declared field even with a digit, and a struct inside a record by its fields only", () =>
+    Effect.gen(function*() {
+      const rule = Schema.Struct({ afvalwijzerOphaaldagen2: Schema.String })
+      assert.strictEqual(yield* issueOf(rule, { afvalwijzerOphaaldagen2: 1 }), "afvalwijzerOphaaldagen2: InvalidType")
+      // A struct inside a record: its own fields are named, the record's key is not.
+      const byStreet = Schema.Record(Schema.String, rule)
+      assert.strictEqual(yield* issueOf(byStreet, { Teststraat: { afvalwijzerOphaaldagen2: 1 } }), "[key].afvalwijzerOphaaldagen2: InvalidType")
     }))
 
   it.effect("names a schema's own fields and indexes", () =>
@@ -283,7 +295,8 @@ describe("issueOf", () => {
         // Effect's own wording for an unexpected key quotes its value: "Unexpected key with value ...".
         yield* issueOf(Schema.Struct({ id: Schema.String }), { id: "x", street: address }, { onExcessProperty: "error" })
       ]
-      assert.deepStrictEqual(issues[1], "street: UnexpectedKey")
+      // An unexpected key is the response's own, not the schema's: never printed.
+      assert.deepStrictEqual(issues[1], "[key]: UnexpectedKey")
       Arr.forEach(issues, (issue) => {
         assert.notInclude(issue, "Teststraat")
         assert.notInclude(issue, "0000")

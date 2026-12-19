@@ -46,7 +46,7 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import type * as SchemaAST from "effect/SchemaAST"
+import * as SchemaAST from "effect/SchemaAST"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
 import * as CallEvents from "./CallEvents.ts"
@@ -259,29 +259,50 @@ const fixedMessageOf = (issue: SchemaIssue.Leaf): string | undefined => {
 export const invalid = (message: string, input: unknown, options: SchemaAST.ParseOptions): SchemaIssue.InvalidValue =>
   new SchemaIssue.InvalidValue({ message, [FIXED_MESSAGE]: message }, input, options)
 
-/**
- * A key shaped like a schema's field name, in letters, `_` and `$` only, such as
- * `postal_code` or `ResponseCode`. A key with any digit is refused: a house
- * number or postcode can hide in one (`Teststraat12`, `ZZ0000`). A field with a
- * digit (`afvalwijzerOphaaldagen2`) then reads `[key]` as well.
- */
-const FIELD = /^[A-Za-z_$][A-Za-z_$]{0,63}$/
+/** Stands in for a key a schema did not declare: a record's key is the response's own (a year, a postcode, a street). */
+const UNDECLARED: unique symbol = Symbol.for("kliko/Upstream/undeclaredKey")
+
+/** The field names a schema node declares: a struct's, none for any other (a record's keys are the response's). */
+const declaredOf = (ast: SchemaAST.AST): ReadonlyArray<PropertyKey> =>
+  SchemaAST.isObjects(ast) ? Arr.map(ast.propertySignatures, (p) => p.name) : []
 
 /**
- * A path segment as a failure may say it: an index, a key shaped like a field
- * name, or `[key]` for any other. A record's keys are the response's own (a
- * year, a postcode, a street and number), so a key with a digit, a space or any
- * other character is never printed: the path would quote the address.
- * A record key that is one bare word without a digit still shows; it holds no number.
+ * The same issue with every key no schema declared replaced by {@link UNDECLARED}, and no input kept. Only a
+ * struct vouches for its keys, and only for the pointers directly under it (that is how a struct reports a field);
+ * a pointer anywhere else keeps its indices and loses its keys.
+ */
+const redactKeys = (issue: SchemaIssue.Issue, declared: ReadonlyArray<PropertyKey>): SchemaIssue.Issue =>
+  Match.valueTags(issue, {
+    Pointer: (p): SchemaIssue.Issue =>
+      new SchemaIssue.Pointer(
+        Arr.map(p.path, (key) => typeof key === "number" || Arr.contains(declared, key) ? key : UNDECLARED),
+        redactKeys(p.issue, [])
+      ),
+    Composite: (c): SchemaIssue.Issue => new SchemaIssue.Composite(c.ast, Arr.map(c.issues, (i) => redactKeys(i, declaredOf(c.ast)))),
+    AnyOf: (a): SchemaIssue.Issue => new SchemaIssue.AnyOf(a.ast, Arr.map(a.issues, (i) => redactKeys(i, []))),
+    Filter: (f): SchemaIssue.Issue => new SchemaIssue.Filter(f.filter, redactKeys(f.issue, [])),
+    Encoding: (e): SchemaIssue.Issue => new SchemaIssue.Encoding(e.ast, redactKeys(e.issue, [])),
+    InvalidType: Function.identity,
+    InvalidValue: Function.identity,
+    MissingKey: Function.identity,
+    UnexpectedKey: Function.identity,
+    Forbidden: Function.identity,
+    OneOf: Function.identity
+  })
+
+/**
+ * A path segment as a failure may say it: an index, a field name a schema declared, or `[key]` for any other key.
+ * A record's keys are the response's own (a year, a postcode, a street and number), so one is never printed, not
+ * even a bare word: an issue reaches the live check's public log.
  */
 const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string => {
   const key = typeof segment === "object" ? segment.key : segment
-  return typeof key === "number" ? String(key) : typeof key === "string" && FIELD.test(key) ? key : "[key]"
+  return typeof key === "number" ? String(key) : typeof key === "string" ? key : "[key]"
 }
 
-/** `path: issue` for each place a response broke the schema, never quoting a value (a response key shows only when it is one bare word without a digit). */
+/** `path: issue` for each place a response broke the schema, never quoting a value or a key no schema declared. */
 export const issueOf = (error: Schema.SchemaError): string =>
-  Arr.map(describeIssue(error.issue).issues, (i) => `${(i.path ?? []).map(segmentOf).join(".") || "(root)"}: ${i.message}`)
+  Arr.map(describeIssue(redactKeys(error.issue, [])).issues, (i) => `${(i.path ?? []).map(segmentOf).join(".") || "(root)"}: ${i.message}`)
     .join("; ")
 
 /**
