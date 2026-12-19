@@ -123,3 +123,18 @@ In the three served: no home had pickups this year but none next year, no home K
 Dated but left as "check with your collector" (`Unknown`, compared day by day with the PDF all the same): Grofvuil and Klein chemisch afval in Eemsdelta (the chemical note books a pickup at home and names no truck, so it is no `MOBILE_DROP_OFF`; Kliko lists the days under Omrin's name and never as a bin to put out); Snoeiafval and Grofvuil in Het Hogeland. Pekela and Westerwolde dated no stream outside the mapped ones.
 
 Runs of 17 and 18 December, before #245 or on c9181fd before #261 (their seeds not recorded), do not count; on c9181fd all four had passed, Het Hogeland with 2 of 10 units without a PDF. Omrin's neighbours: see "Who the municipalities belong to" (seed of the neighbour run on 46cf86e: 300344390, 4 of 4 not found in each of the 10).
+
+### Admission: Gelderland
+
+Run on 19 December 2026, one 30-home run per municipality, each judged on its own, on the same code as "Admission: Groningen" (run head 46cf86e). Columns as there; "No bin" is again a home sent to a shared container, the only reason found.
+
+| Municipality | Seed | Drawn (units) | Compared | Same days as the PDF | Next year | This year only | No bin | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ermelo (0233) | 267909213 | 43 (14) | 30 | 30 | 30 | 0 | 0 | 3, 9 | 1 | 0 | served |
+| Oldebroek (0269) | 32438017 | 34 (5) | 30 | 30 | 29 | 0 | 1 | 1, 3 | 0 | 0 | served |
+| Nunspeet (0302) | 938456148 | 33 (3) | 30 | 30 | 30 | 0 | 0 | 1, 2 | 0 | 0 | served |
+
+In all three: no home had pickups this year but none next year, `emptyInKlikoOnly` 0, `pdfFindsKlikoMisses` 0 and `pdfRefusesFound` 0. Ermelo's one unit without a PDF is 1 of 14 drawn units, within the 1 in 5 allowed. Finding an address took 403 to 435 ms at the median and at most 635 ms. Dated but left as "check with your collector" (`Unknown`, compared with the PDF all the same) in all three: Grofvuil, Textiel, and Takken en snoeiafval.
+
+- **Elburg** (0230) stays under `excluded` in this admission. Some of its homes list "Oud papier en karton" twice a year, once dated with a drop-off note ("Breng oud papier en karton op de aangegeven datum naar … waar een container … staat") and once undated at a shared container (see "Notes and put-out"). Since #245 Kliko leaves such a stream to the collector under its name, which the unmapped check failed on: its run on 46cf86e (seed 547885142; 38 drawn, 11 units, 30 compared, all 30 the same as the PDF) failed on "Oud papier en karton". #266 lets the check excuse a name only where the oracle itself read a drop-off at that home; Elburg's fresh run on main at a696427 (seed 230137068; 44 drawn, 17 units, 30 compared, all 30 the same as the PDF, 27 with next year, 3 no bin, not found 2 plain and 12 units, 0 without a PDF, 0 failed; drop-offs read at sampled homes: Oud papier en karton, Grofvuil, Takken en snoeiafval) passed, and Elburg is served in the follow-up to this admission.
+- **Harderwijk** (0243) stays under `excluded`: in its run of 18 December (on 37a3675; 32 drawn, 5 units, 30 compared, all 30 the same as the PDF; seed not recorded), 3 of 30 homes had pickups in 2026 and none dated in 2027. The rule allows none, so it is rechecked with the live test in January 2027.

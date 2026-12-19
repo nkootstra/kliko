@@ -46,10 +46,13 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   name: "Omrin",
   website: "https://www.omrin.nl/zelf-regelen/afvalkalender",
   verifiedAt: VERIFIED,
-  // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland" and "Admission: Groningen").
+  // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland").
   served: [
     m("0072", "Harlingen"),
     m("0080", "Leeuwarden"),
+    m("0233", "Ermelo"),
+    m("0269", "Oldebroek"),
+    m("0302", "Nunspeet"),
     m("0765", "Pekela"),
     m("1950", "Westerwolde"),
     m("1979", "Eemsdelta")
@@ -65,10 +68,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     unproven("0093", "Terschelling"),
     unproven("0098", "Weststellingwerf"),
     unproven("0230", "Elburg"),
-    unproven("0233", "Ermelo"),
     unproven("0243", "Harderwijk"),
-    unproven("0269", "Oldebroek"),
-    unproven("0302", "Nunspeet"),
     unproven("0737", "Tytsjerksteradiel"),
     unproven("1949", "Waadhoeke"),
     unproven("1966", "Het Hogeland")
