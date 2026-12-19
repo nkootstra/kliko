@@ -9,7 +9,8 @@ import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { Address, Calendar, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, PlainDate, ResponseCache, Testing as CoreTesting, transientOf } from "@kliko/core"
+import * as Option from "effect/Option"
 import { Retry, type TenantApi, toCollector, Ximmio } from "../src/index.ts"
 import error102 from "./fixtures/error.102-missing-parameter.json" with { type: "json" }
 import error103 from "./fixtures/error.103-invalid-date.json" with { type: "json" }
@@ -475,6 +476,7 @@ describe("the WasteCollector adapter", () => {
         assert.strictEqual(error.collector, "Twente Milieu")
         assert.strictEqual(error.transient, transient)
         assert.strictEqual(error.reason, reason)
+        assert.isTrue(Option.contains(transientOf(error.reason), error.transient), "transient as the reason says")
         assert.isTrue(error.detail.startsWith(detail), error.detail)
         assert.notInclude(error.detail, "0000ZZ", "never echoes the address")
         assert.notInclude(error.detail, "maintenance", "never echoes the payload")

@@ -86,7 +86,7 @@ export const calendar = (source: Sitebox, request: Requester) =>
     const key = yield* keyFromId(query.addressId)
     const page = yield* request.page("calendar", key)
     if (!page.known) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the result page no longer knows the address" })
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the result page no longer knows the address", reason: "addressGone" })
     }
     const years = Arr.filter(page.years, (year) => year >= yearOf(query.from) && year <= yearOf(query.to))
     const read = (wanted: ReadonlyArray<number>) =>

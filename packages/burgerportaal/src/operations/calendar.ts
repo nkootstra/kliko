@@ -48,7 +48,7 @@ export const calendar = (request: Requester) =>
       const [row] = exactRow(rows, key)
       // Asked only about an address BurgerPortaal knew: if it no longer does, that is not "no pickups".
       if (row === undefined) {
-        return yield* new UpstreamDecodeError({ operation: "calendar", issue: "BurgerPortaal no longer lists this address" })
+        return yield* new UpstreamDecodeError({ operation: "calendar", issue: "BurgerPortaal no longer lists this address", reason: "addressGone" })
       }
       const all = yield* request.pickups(organisation, row.addressId)
       const inRange = Arr.filter(all, (entry) => entry.date >= query.from && entry.date <= query.to)

@@ -1028,6 +1028,7 @@ describe("ResponseCache when a shared fetch never settles", () => {
       const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
       assert.instanceOf(error, LocatorUnavailable)
       assert.isTrue(error instanceof LocatorUnavailable && error.transient)
+      assert.strictEqual(error instanceof LocatorUnavailable ? error.reason : undefined, "waitedTooLong")
       // Only the leader asked the register: the waiter did not ask again.
       assert.strictEqual(yield* hung, 1)
     }).pipe(Effect.scoped))

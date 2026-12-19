@@ -120,7 +120,7 @@ export const readings = (rows: Rows) =>
       a.addition === key.addition
     if (!Arr.isReadonlyArrayNonEmpty(all)) {
       // Not "no pickups": an address Amsterdam listed a moment ago has gone.
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Amsterdam no longer knows this address" })
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Amsterdam no longer knows this address", reason: "addressGone" })
     }
     if (!Arr.every(all, (row) => same(keyOf(row)))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the answer names another address" })

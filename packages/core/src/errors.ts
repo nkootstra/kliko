@@ -3,6 +3,7 @@
  * errors internally and maps them onto these at its boundary, so consumers
  * (the MCP server, the cache) handle one closed set whatever the provider.
  */
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { PendingStart } from "./Municipality.ts"
 
@@ -97,6 +98,8 @@ export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("
  *   Never transient.
  * - `outOfArea`: the upstream places the address in a municipality the
  *   collector does not serve. Never transient.
+ * - `addressGone`: the upstream no longer knows an address it found before
+ *   (its lookup knew it, the calendar does not). Never transient.
  * - `waitedTooLong`: a lookup shared with another request did not finish in
  *   time. Always transient.
  */
@@ -112,9 +115,20 @@ export const FailureReason = Schema.Literals([
   "tooManyAddresses",
   "switchedOff",
   "outOfArea",
-  "waitedTooLong"
+  "waitedTooLong",
+  "addressGone"
 ])
 export type FailureReason = typeof FailureReason.Type
+
+/**
+ * Whether a failure of this kind is transient, as {@link FailureReason} documents it: always (an outage, a rate limit,
+ * a shared lookup that ran late) or never; none for `noDays`, which the SDK decides (BurgerPortaal's empty calendar is
+ * lasting, Reinis's missing data is not). Every `CollectorUnavailable` and `LocatorUnavailable` agrees with it.
+ */
+export const transientOf = (reason: FailureReason): Option.Option<boolean> =>
+  reason === "noDays"
+    ? Option.none()
+    : Option.some(reason === "timeout" || reason === "network" || reason === "rateLimited" || reason === "upstreamError" || reason === "waitedTooLong")
 
 /**
  * A collector could not answer. `transient` says whether asking again later

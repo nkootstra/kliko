@@ -148,7 +148,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
         Effect.flatMap((listed) =>
           listed.tenant === entry.tenant
             ? Effect.succeed(toSchedules(entry, listed.entries))
-            : unavailable(new UpstreamDecodeError({ operation: "calendar", issue: "the page names another municipality" }))
+            : unavailable(new UpstreamDecodeError({ operation: "calendar", issue: "the page names another municipality", reason: "outOfArea" }))
         ),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))

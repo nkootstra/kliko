@@ -82,3 +82,16 @@ describe("the GRIP-wagen", () => {
       assert.strictEqual(error._tag, "CollectorUnavailable")
     }).pipe(Effect.provide(withGrip(reply))))
 })
+
+describe("an address ROVA no longer knows", () => {
+  it.effect("is gone when the calendar is empty and the lookup no longer finds it, even with no GRIP-wagen to ask about", () =>
+    Effect.gen(function*() {
+      const collector = toCollector(Registry.registry, yield* Rova)
+      const error = yield* Effect.flip(collector.schedules({
+        addressId: Address.AddressId.make("0000ZZ:9:"),
+        from: PlainDate.PlainDate.make("2026-12-14"),
+        to: PlainDate.PlainDate.make("2027-01-31")
+      }))
+      assert.deepStrictEqual(error._tag === "CollectorUnavailable" ? [error.reason, error.detail] : [error._tag], ["addressGone", "calendar: unreadable response"])
+    }).pipe(Effect.provide(withGrip((request) => HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))))))
+})

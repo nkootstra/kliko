@@ -87,7 +87,7 @@ export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArr
         : jsonOf("grip")(answered).pipe(
           // Asked only about an address ROVA knew: if it no longer does, the calendar can't be trusted.
           Effect.catchTag("UnknownAddress", () =>
-            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address" }))),
+            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address", reason: "addressGone" }))),
           Effect.flatMap(Upstream.decodeWith("grip", GripLocation)),
           Effect.map((grip) =>
             Arr.map(
@@ -123,7 +123,7 @@ export const schedules = (request: Requester) =>
     // ROVA answers an empty list for an address it no longer knows too: that is
     // not "no pickups", so check before saying so.
     if (!Arr.isReadonlyArrayNonEmpty(entries) && !(yield* stillKnown(request)(key))) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "ROVA no longer knows this address" })
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "ROVA no longer knows this address", reason: "addressGone" })
     }
     const result = toSchedules([...entries, ...grip], query)
     const unknown = Arr.filter(result, (s) => PickupType.PickupType.guards.Unknown(s.type))

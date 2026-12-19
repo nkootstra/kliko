@@ -113,6 +113,7 @@ describe("schedules", () => {
       const exit = yield* Effect.exit((yield* collector()).schedules({ addressId: id("0000ZZ:9:"), ...range("2026-12-01", "2027-12-31") }))
       assert.isTrue(Exit.isFailure(exit))
       assert.include(JSON.stringify(exit), "unreadable response")
+      assert.include(JSON.stringify(exit), "\"reason\":\"addressGone\"", "the upstream forgot the address: not a format change")
     }).pipe(Effect.provide(Irado.layerTest())))
 
   it.effect("refuses ids it did not make and ranges that end before they start", () =>

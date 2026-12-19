@@ -80,7 +80,7 @@ export const schedules = (sessions: Sessions) =>
     const entered = yield* Effect.flatMap(sessions, (session) => enter(session, key))
     // Found before, so a home Omrin no longer knows is not "no pickups": the calendar can't be read.
     if (Option.isNone(entered)) {
-      return yield* new UpstreamDecodeError({ operation: "result", issue: "Omrin no longer knows this address" })
+      return yield* new UpstreamDecodeError({ operation: "result", issue: "Omrin no longer knows this address", reason: "addressGone" })
     }
     const result = toSchedules(entered.value.calendar.years, query)
     const unknown = Arr.filter(result, (s) => PickupType.PickupType.guards.Unknown(s.type))

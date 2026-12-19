@@ -122,11 +122,13 @@ export const schedules = (sessions: Sessions) =>
     }
     const key = yield* keyFromId(query.addressId)
     const outcome = yield* Effect.flatMap(sessions, (session) => enter(session, key))
-    // Found before, so an address Afvalhulp no longer knows is not "no pickups": the calendar can't be read.
+    // Found before, so an address Afvalhulp no longer knows, or whose postcode it no longer serves, is not "no
+    // pickups": the calendar can't be read. Either refusal is about this address, not a changed page: `addressGone`.
     const entered = yield* Outcome.$match(outcome, {
       Entered: ({ entered }) => Effect.succeed(entered),
-      Unknown: () => Effect.fail(unreadable("Afvalhulp no longer knows this address")),
-      NotServed: () => Effect.fail(unreadable("Afvalhulp no longer serves this postcode"))
+      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Afvalhulp no longer knows this address", reason: "addressGone" })),
+      NotServed: () =>
+        Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Afvalhulp no longer serves this postcode", reason: "addressGone" }))
     })
     const snapshot = yield* readSnapshot(entered.page.snapshots)
     const entries = yield* entriesOf(snapshot.data.data)
