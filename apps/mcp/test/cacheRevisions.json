@@ -1,66 +1,66 @@
 {
   "afvalinfolijn": {
     "revision": 1,
-    "sources": "133f82a72fc8b28b9c01c00fe593db15d71fc25f0cf2f58cdf461ff4b24a49a6"
+    "sources": "54b9670e851c93e186da0626d6ddfcc2a9898f86d3b99338d68b65fdff6ba3c3"
   },
   "amsterdam": {
     "revision": 1,
-    "sources": "440126357afca763c63668cd872fccbad0c67df0e929f5db2de86e1a9b7d98fb"
+    "sources": "25009b8cd4445a99c60949810d2a928a3fd633c599ae883fe01d955bc1ec0c20"
   },
   "burgerportaal": {
     "revision": 1,
-    "sources": "69586bf6c59152c6846a18ce4dad3f69c1bba28d63fecc2bd6e94677c4923cff"
+    "sources": "082872cf27bdb02b36542233058ccef353491880609fdc17f3279348bf7451d5"
   },
   "circulus": {
     "revision": 1,
-    "sources": "d71881720e99f375277385c2dc619f694bf88079d67c20c97d84965f3e2b31d3"
+    "sources": "66fb53e617a7a7cedab42c938a5ed58a3bbdd9984d75a8f306dff49b3c53b0bb"
   },
   "deafvalapp": {
     "revision": 1,
-    "sources": "9a200529080121bb21e8a1cb67ca83088c76d7d8b8b6c435f94917178bec1a44"
+    "sources": "2f42d7be81e5a2431113e39680d9e8adb7a396c7e90730b902c315a04c30e66a"
   },
   "icalendar": {
     "revision": 1,
-    "sources": "7b5e05a02ba6b321591d0f38fbb30c1c4bf0c56caaa74f48ce731a97e13472b6"
+    "sources": "434efdcec8e70d319a157e0fe6eb43672f77f20f6e0fa1f87496083e9072f8d2"
   },
   "irado": {
     "revision": 1,
-    "sources": "fcbf521d8288c878edc623eea503f02874fc82996b0641e3d435ca58a2363bf3"
+    "sources": "52c825759cee7e499f75d145ab82e2e976b64b8a24d0fa7d8491add7d4186bb4"
   },
   "mijnafvalhulp": {
     "revision": 1,
-    "sources": "c7cb887f5d2ed070b3a75fde88b717b03fb928c5907d8931897dc8dc8a7e8775"
+    "sources": "ba73f9462bfafde4acc05142ef93ebc967babd093aaa143f39544aae208a6985"
   },
   "mijnafvalwijzer": {
     "revision": 1,
-    "sources": "b007aaa6d02f6b2b0bacdd9cc3d469a6fba1a408b0d53a66eb6388a6fcc6c76c"
+    "sources": "7ba913aec009c89e2024ffddc111816d51cfbaa1b0d48c97b44c47a3229cd6be"
   },
   "montferland": {
     "revision": 1,
-    "sources": "dafdc884fed854816690a4ec2015f68f15ececdd83e6a1fdc1b9cba1397baf20"
+    "sources": "93c6e851b0dba6c586cf73f1e08806dcaf2559e9b6c1f4d3176839098dd67691"
   },
   "omrin": {
     "revision": 1,
-    "sources": "b6af8f057464736b3853e2da487c7fd716cfebd275c25c4b59cde96e6a04ae79"
+    "sources": "44eb9a28a962f81c7185d5041ccfc0b09521a16be9f50021327dfa2bc5c8bf85"
   },
   "opzet": {
     "revision": 1,
-    "sources": "214a15d97f26deebc61665fbe72ba76a95ba999cb473bef52bbebe0a5ebba7fd"
+    "sources": "bc9cee526989151279ee3cb9c2bae253efbb6f129907d840ee2df823341c4840"
   },
   "rd4": {
     "revision": 1,
-    "sources": "01a705f390850e84011a7d4f3a873866dca033c16ff9ac2273f4d993e5fe9e44"
+    "sources": "34ab552e473218eda212bce2ac337da86fa86cdbf7abaf08d9dc97fa631d694c"
   },
   "reinis": {
     "revision": 1,
-    "sources": "d0a2eaa3d2e1e480bfa9f33a35dd16de55b827479b6650a63acd30317ab1dbe4"
+    "sources": "d9e03e8927c059dadb26a0a85eb74c406bd524ab885d385b1b246d1e8546b0c2"
   },
   "rova": {
     "revision": 1,
-    "sources": "4c88d780ebcdd93dea644c13f8eed96d93ecc371eb77b5645568e44df4031721"
+    "sources": "8ff263a5ae73396d3a88f82f345d9d3f66db23bb47463d8cb3347b68b2cfa717"
   },
   "ximmio": {
     "revision": 1,
-    "sources": "954fa845487af272abef7b8febc1c1d24fbd5db6373a58c377cdb9954715f7a7"
+    "sources": "c540b83276edbfa555f40eb884f9023e9b7108cd55cae121f0f37804d56b6f4b"
   }
 }
