@@ -268,6 +268,10 @@ describe("a dated notice (December 2026: no bags on 25 and 26 December and 1 Jan
     assert.isTrue(datesIn(bags({ days: "woensdag, zaterdag" }), "2027-12-20", "2027-12-31").includes(d("2027-12-25")))
   })
 
+  it.each(["ZAKKENRT", "ZAKKENRT24", "ZAKWITROOD", "ZAKKENROOD"] as const)("is read on the bag route %s", (route) => {
+    assert.strictEqual(tagOf(readAs(bags({ route }))), "Dated(Weekly)")
+  })
+
   it("reads the notice with or without the trailing space, in any case", () => {
     assert.strictEqual(tagOf(readAs(bags({ notice: NOTICE.trim().toUpperCase() }))), "Dated(Weekly)")
   })

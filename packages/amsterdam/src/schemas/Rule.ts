@@ -159,9 +159,10 @@ const INFORMATIONAL_NOTICES: ReadonlyArray<string> = ["gebruik 1 rolcontainer vo
  * is unresolved.
  *
  * December 2026, each from 2026-12-16 to 2027-01-01 (home rows, 19 December):
- * - every residual-waste bag route (`ZAKKENRT`, `ZAKKENRT24`, `ZAKWITROOD`;
- *   53,085 home rows on 18 December): "Op 25 en 26 december en 1 januari
- *   halen we geen afvalzakken op.";
+ * - the residual-waste bag routes (`ZAKKENRT`, `ZAKKENRT24`, `ZAKWITROOD`;
+ *   53,085 home rows on 18 December; `ZAKKENROOD`, the centre's red bags for
+ *   businesses, is read the same): "Op 25 en 26 december en 1 januari halen we
+ *   geen afvalzakken op.";
  * - grof afval (`GROFVAST`, 80,794): "Op 25 en 26 december en 1 januari halen
  *   we geen grof afval op. Zet uw grof afval op de eerstvolgende ophaaldag weer
  *   buiten." (the next day is its usual one: nothing is added);
