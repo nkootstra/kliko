@@ -4,8 +4,8 @@
     "sources": "54b9670e851c93e186da0626d6ddfcc2a9898f86d3b99338d68b65fdff6ba3c3"
   },
   "amsterdam": {
-    "revision": 1,
-    "sources": "25009b8cd4445a99c60949810d2a928a3fd633c599ae883fe01d955bc1ec0c20"
+    "revision": 2,
+    "sources": "2cdfcf2a2cfb1f4dcbbba10a995b85fd78182c3b74bf99299fd70b3b2643d8b9"
   },
   "burgerportaal": {
     "revision": 1,
@@ -41,7 +41,7 @@
   },
   "omrin": {
     "revision": 1,
-    "sources": "44eb9a28a962f81c7185d5041ccfc0b09521a16be9f50021327dfa2bc5c8bf85"
+    "sources": "d3ed0f3541278e2652388f4817e9f0fe4fe2618dec7ee59b098f20c27b4c90e9"
   },
   "opzet": {
     "revision": 1,

@@ -119,15 +119,20 @@ const echoOf = (query: string): Option.Option<Echo> => {
 const sameEcho = (a: Echo, b: Echo): boolean =>
   a.zipCode === b.zipCode && a.houseNumber === b.houseNumber && a.addition === b.addition
 
-/** The one address every download link names; a page whose links disagree or are unreadable is a problem. */
-const readEcho = (html: string): Option.Option<Option.Option<Echo>> => {
+/**
+ * The one address every download link names, or none when the page has no
+ * link. A link not in the known form, or links that disagree, fail with which
+ * of the two it was (fixed text, never a value from the page).
+ */
+const readEcho = (html: string): Result.Result<Option.Option<Echo>, string> => {
   const links = Arr.map(Arr.fromIterable(html.matchAll(LINK)), ([, query]) => echoOf(query ?? ""))
-  if (!Arr.isReadonlyArrayNonEmpty(links)) return Option.some(Option.none())
+  if (!Arr.isReadonlyArrayNonEmpty(links)) return Result.succeed(Option.none())
   const read = Arr.getSomes(links)
+  if (read.length !== links.length) return Result.fail("a download link not in the expected form")
   const [first] = read
-  return first !== undefined && read.length === links.length && Arr.every(read, (e) => sameEcho(e, first))
-    ? Option.some(Option.some(first))
-    : Option.none()
+  return first !== undefined && Arr.every(read, (e) => sameEcho(e, first))
+    ? Result.succeed(Option.some(first))
+    : Result.fail("the download links name different addresses")
 }
 
 /** A cell: empty, or a day of the month, perhaps marked as moved. */
@@ -200,17 +205,17 @@ export const readResult = (html: string): Result.Result<Calendar, string> => {
   const tabs = /<div class="tabs">([\s\S]*?)<h3>Downloads<\/h3>/.exec(html)?.[1]
   if (tabs === undefined) return Result.fail("the page has no calendar section")
   const echo = readEcho(html)
-  if (Option.isNone(echo)) return Result.fail("the download links name different addresses")
+  if (Result.isFailure(echo)) return Result.fail(echo.failure)
   const parts = Arr.drop(tabs.split(/<input type="radio" name="tabs"/), 1)
   if (parts.length === 0) {
     // No year at all: only Omrin's exact "unknown address" form is read, anything else is a changed page.
     return /^\s*<\/div>/.test(tabs) && tabs.replace(/<[^>]*>/g, "").trim() === ""
-      ? Result.succeed({ echo: echo.value, years: [], unknown: true })
+      ? Result.succeed({ echo: echo.success, years: [], unknown: true })
       : Result.fail("a calendar section with no year, not in the expected form")
   }
   const years = Option.all(Arr.map(parts, readYear))
   if (Option.isNone(years)) return Result.fail("a year tab not in the expected form")
   const labels = Arr.map(years.value, (y) => y.year)
   if (Arr.dedupe(labels).length !== labels.length) return Result.fail("a year listed twice")
-  return Result.succeed({ echo: echo.value, years: years.value, unknown: false })
+  return Result.succeed({ echo: echo.success, years: years.value, unknown: false })
 }
