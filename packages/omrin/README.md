@@ -18,14 +18,14 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 
 One collector, Omrin (`omrin`), for every municipality in `src/Registry.ts`. Omrin names no municipality on its calendar and answers every address alike.
 
-**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland" and "Admission: Groningen"): Harlingen (0072) and Leeuwarden (0080) in Friesland; Pekela (0765), Westerwolde (1950), Het Hogeland (1966) and Eemsdelta (1979) in Groningen.
+**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland"): Harlingen (0072) and Leeuwarden (0080) in Friesland; Pekela (0765), Westerwolde (1950), Het Hogeland (1966) and Eemsdelta (1979) in Groningen; Elburg (0230), Ermelo (0233), Oldebroek (0269) and Nunspeet (0302) in Gelderland.
 
 **Not served yet.** The other municipalities where Omrin collects are listed under `excluded` until the live check proves each, so Kliko says Omrin collects there and that it cannot read the calendar yet:
 
 | Province | Municipalities (CBS code) |
 | --- | --- |
 | Friesland | Achtkarspelen (0059), Ameland (0060), Heerenveen (0074), Ooststellingwerf (0085), Opsterland (0086), Schiermonnikoog (0088), Terschelling (0093), Weststellingwerf (0098), Tytsjerksteradiel (0737), Waadhoeke (1949) |
-| Gelderland | Elburg (0230), Ermelo (0233), Harderwijk (0243), Oldebroek (0269), Nunspeet (0302) |
+| Gelderland | Harderwijk (0243) |
 
 Omrin knows no address in its Frisian and Groningen neighbours (Dantumadiel, Noardeast-Fryslân, Smallingerland, Súdwest-Fryslân, De Fryske Marren, Vlieland, Groningen, Midden-Groningen, Westerkwartier, Oldambt, Veendam, Stadskanaal), nor in Putten and Hattem next to its Gelderland ones: they are not Omrin's and not listed.
 
