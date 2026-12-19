@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 278 | 14,562,499 |
+| admitted | 279 | 14,592,556 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 50 | 2,514,661 |
+| sdk-not-admitted | 49 | 2,484,604 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -25,7 +25,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | --- | ---: | ---: | --- |
 | MijnAfvalwijzer | 15 | 503,290 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
-| Omrin | 8 | 195,872 | Ameland (sdk-not-admitted), Opsterland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Elburg (sdk-not-admitted), Harderwijk (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
+| Omrin | 7 | 165,815 | Ameland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Elburg (sdk-not-admitted), Harderwijk (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
@@ -60,7 +60,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0074 | Heerenveen | 51,944 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0080 | Leeuwarden | 130,934 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
 | 0085 | Ooststellingwerf | 25,888 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
-| 0086 | Opsterland | 30,057 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none: passed the Omrin admission at 30 homes on 19 Dec; served in its own change | serve Opsterland (its own PR, after the next five) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
+| 0086 | Opsterland | 30,057 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0088 | Schiermonnikoog | 990 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |
 | 0090 | Smallingerland | 57,241 | admitted | Gemeente Smallingerland (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0093 | Terschelling | 4,888 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | see Omrin live test | not yet admitted by the Omrin live test | Omrin admission run (wave 6 streams 1 and 2) | 2026-12-17 (verified) | packages/omrin/src/Registry.ts |

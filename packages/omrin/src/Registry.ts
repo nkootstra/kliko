@@ -53,6 +53,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     m("0074", "Heerenveen"),
     m("0080", "Leeuwarden"),
     m("0085", "Ooststellingwerf"),
+    m("0086", "Opsterland"),
     m("0098", "Weststellingwerf"),
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
@@ -65,7 +66,6 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
     unproven("0060", "Ameland"),
-    unproven("0086", "Opsterland"),
     unproven("0088", "Schiermonnikoog"),
     unproven("0093", "Terschelling"),
     unproven("0230", "Elburg"),
