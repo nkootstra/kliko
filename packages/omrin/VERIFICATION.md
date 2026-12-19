@@ -105,21 +105,29 @@ Run on 17 December 2026. "Drawn" counts every random PDOK address asked; "compar
 
 In both: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0, and `emptyOnBoth` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. Dated but left as "check with your collector": Grofvuil, Snoeiafval, Elektrische apparaten and Chemisch afval (its note names no truck) in Harlingen; BEST-tas and Grofvuil aanmelden in Leeuwarden. These two runs predate the count of why a home has no bin (`noScheduleWhy`); the runs that follow report it.
 
-Run on 18 December 2026, on `main` at 2361747 (#198: Omrin's exact unknown-address page is "not found") or later; Achtkarspelen's pass of 17 December, on the code before #198, was run again there and only that run counts. "No bin" is broken down by why, from the streams on Omrin's own result page (`noScheduleWhy`): a bin stream whose note sends residents to a shared container, a bin stream listed with no day, or no bin stream at all.
+Admission runs for the next five, on 19 December 2026, on `main` at 0ef083d: Omrin's code as served since #261 (e10867d), with #245 (each stream named by its own block's note, "Breng … naar" a drop-off) and #257 (`Biobak op afroep` left to the collector). Changes merged after that run's start touch only the live test and core's cache, which the live test does not use (#237, #256, #266); the Omrin code is the same. Each run is judged on its own, never pooled with another. Each has an explicit seed (`KLIKO_LIVE_SEED`), so its homes can be drawn again; the seeds 1 to 4 came from a fault in the script that picked them (they were meant to be drawn at random), but each was set before its run started, never chosen after a result. "No bin" is broken down by why, from the streams on Omrin's own result page (`noScheduleWhy`): a bin stream whose note sends residents to a shared container, a bin stream listed with no day, or no bin stream at all.
 
-| Municipality | Drawn (units) | Compared | Same days as the PDF | Next year | No bin: shared container, undated, no bin stream | Empty in both | Not found: plain, unit | PDF unavailable | Failed | Result |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Achtkarspelen (0059) | 33 (5) | 30 | 30 | 30 | 0 | 0 | 1, 2 | 0 | 0 | served |
-| Heerenveen (0074) | 34 (2) | 30 | 30 | 27 | 3: 2, 0, 1 | 1 | 2, 2 | 0 | 0 | served |
-| Ooststellingwerf (0085) | 33 (3) | 30 | 30 | 29 | 1: 1, 0, 0 | 0 | 1, 2 | 0 | 0 | served |
-| Weststellingwerf (0098) | 32 (3) | 30 | 30 | 30 | 0 | 0 | 1, 1 | 0 | 0 | served |
-| Waadhoeke (1949) | 40 (10) | 30 | 30 | 29 | 1: 1, 0, 0 | 0 | 3, 7 | 0 | 0 | served |
-| Opsterland (0086) | 34 (6) | 30 | 30 | 30 | 0 | 0 | 1, 3 | 0 | 0 | not served: a stream no rule knew ("Biobak op afroep") |
-| Tytsjerksteradiel (0737) | 35 (5) | 30 | 30 | 30 | 0 | 0 | 0, 3 | 2 | 0 | not served: 2 of 5 drawn units had no PDF, above 1 in 5 |
+| Municipality | Seed | Drawn (units) | Compared | Same days as the PDF | Next year | No bin: shared container, undated, no bin stream | Empty in both | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Achtkarspelen (0059) | 1 | 38 (6) | 30 | 30 | 29 | 1: 1, 0, 0 | 0 | 4, 4 | 0 | 0 | served |
+| Heerenveen (0074) | 3 | 41 (5) | 30 | 30 | 26 | 4: 3, 0, 1 | 1 | 7, 4 | 0 | 0 | served |
+| Ooststellingwerf (0085) | 4 | 39 (9) | 30 | 30 | 28 | 2: 2, 0, 0 | 0 | 2, 7 | 0 | 0 | served |
+| Weststellingwerf (0098) | 2 | 36 (5) | 30 | 30 | 27 | 3: 3, 0, 0 | 3 | 4, 2 | 0 | 0 | served |
+| Waadhoeke (1949) | 2 | 32 (4) | 30 | 30 | 30 | 0 | 0 | 1, 1 | 0 | 0 | served |
 
-In every run: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. Heerenveen's home that is empty in both lists no day at all, in Kliko and in Omrin's PDF. Dated but left as "check with your collector": Grofvuil en elektrische apparaten and Snoeiafval (Achtkarspelen, Heerenveen); Grofvuil en elektrische apparaten, Elektrische apparaten and Chemisch afval, its note naming no truck (Ooststellingwerf); Grof tuinafval en takken, Elektrische apparaten and Grofvuil (Waadhoeke); none in Weststellingwerf.
+In every run: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. A home that is empty in both lists no day at all, in Kliko and in Omrin's PDF: Omrin has no kerbside day for it in any year. Dated but left as "check with your collector": Grofvuil en elektrische apparaten and Snoeiafval (Achtkarspelen, Heerenveen); Grofvuil en elektrische apparaten, Chemisch afval, its note naming no truck, and Biobak op afroep (Ooststellingwerf); Grof tuinafval en takken, Elektrische apparaten and Grofvuil (Waadhoeke); none in Weststellingwerf.
 
-Heerenveen's first run, on 17 December on the code before #198, compared 30 of 30 homes with the PDF's days but failed on 1 address the lookup knew whose page listed no year (now "not found", the case #198 settles); it is not counted.
+Earlier runs, not counted:
+
+- 18 December, on `main` at 2361747 (#198) or later, before #245, with no recorded seed: Achtkarspelen, Heerenveen, Ooststellingwerf, Weststellingwerf and Waadhoeke each compared 30 of 30 homes with the PDF's days. #245 then changed how the oracle names a stream, so they were run again.
+- 18 December, on `main` at c9181fd (#245, before #257 and #261), with no recorded seed: all five compared 30 of 30 homes with the same days as the PDF. Ooststellingwerf failed the unmapped check on `Biobak op afroep`, a stream the test did not know until #257. #261 then changed Omrin's session code, so all five were run again.
+- 19 December, Ooststellingwerf on `main` at 0ef083d, with no recorded seed: 30 of 30 the same; run again with a seed, and only that run counts.
+- 17 December, Heerenveen, on the code before #198: compared 30 of 30 homes with the PDF's days but failed on 1 address the lookup knew whose page listed no year (now "not found", the case #198 settles). Achtkarspelen's pass of 17 December was on the code before #198 too.
+
+Not served yet in Friesland:
+
+- Opsterland (0086): its run on 18 December found `Biobak op afroep`, a stream no rule knew; with it known (#257), its run of 19 December (seed 3) compared 30 of 30 homes with the PDF's days, nothing failed (36 drawn, 7 units; next year 30; not found 3, 3). Admitted in its own change.
+- Tytsjerksteradiel (0737): its run on 18 December failed the rule for units (2 of 5 drawn units had no PDF, above 1 in 5). Its run of 19 December (seed 1) failed too: 56 of 90 drawn addresses could not be read from Omrin's result page ("result: unreadable response", each twice in a row), so only 20 homes were compared (all 20 the same as the PDF; 1 of 17 drawn units with no PDF). A 3-home run an hour later read every page. It stays out until a fresh run, judged on its own, passes.
 
 ### Admission: Groningen
 
