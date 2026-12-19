@@ -35,7 +35,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -335,7 +335,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
+          ? LiveOutcome.failed(error) satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -589,7 +589,7 @@ const nissewaardHome = (sampled: LiveSample.Sampled) =>
         error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
           ? "notFound" satisfies Watches.Home
           : error._tag === "CollectorUnavailable"
-          ? `failed:${error.reason}: ${error.detail}` satisfies Watches.Home
+          ? LiveOutcome.failed(error) satisfies Watches.Home
           : `failed:${error._tag}` satisfies Watches.Home
       ))
   )

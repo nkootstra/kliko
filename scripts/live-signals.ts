@@ -106,9 +106,10 @@ export const failureKind = (outcome: string): string => {
   if (/^oracle\b/.test(text)) return "oracle"
   if (API_KEY.test(text)) return "API key"
   // `<reason>: <detail>`: the reason, and the detail's HTTP status when it has one (a refusal by 403 differs from one by 404).
+  // An SDK's `; issue: …` after the detail (`LiveOutcome`) says where an answer broke, never a status: not read here.
   const reason = text.match(/^([a-zA-Z]+): /)?.[1]
   if (reason !== undefined && isReason(reason)) {
-    const status = text.match(/\bHTTP ([1-5]\d\d)(?!\d)/)?.[1]
+    const status = text.replace(/; issue: .*$/s, "").match(/\bHTTP ([1-5]\d\d)(?!\d)/)?.[1]
     return status === undefined ? reason : `${reason} HTTP ${status}`
   }
   if (outcome.startsWith("stopped:")) return /^timeout\b/.test(text) ? "stopped: timeout" : "stopped"

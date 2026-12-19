@@ -59,7 +59,12 @@ describe("failure kinds from a typed reason (`failed:<reason>: <detail>`)", () =
     ["failed:refused: calendar: API key refused", "API key", "look at it"],
     ["failed:calendar: API key refused", "API key", "look at it"],
     ["failed:refused: calendar: API key required", "API key", "look at it"],
-    ["failed:calendar: API key required", "API key", "look at it"]
+    ["failed:calendar: API key required", "API key", "look at it"],
+    // The SDK's issue after the detail (`LiveOutcome`): the class stays the reason's, and no status is read from it.
+    ["failed:unreadable: result: unreadable response; issue: the page lists no year for a known address", "unreadable", "contract change"],
+    ["flaky:addressGone: result: unreadable response; issue: Omrin no longer knows this address", "addressGone", "look at it"],
+    ["failed:unreadable: calendar: unreadable response; issue: data.0.status: an HTTP 503 in a field", "unreadable", "contract change"],
+    ["failed:refused: calendar: HTTP 404; issue: data: an HTTP 503 in a field", "refused HTTP 404", "contract change"]
   ] as const)("%s is %s (%s)", (outcome, kind, cls) => {
     assert.strictEqual(failureKind(outcome), kind)
     assert.strictEqual(classOfKind(kind), cls)
