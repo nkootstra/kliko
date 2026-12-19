@@ -47,7 +47,7 @@ export interface Call<Req, Item> {
  *
  * Every call goes through `Upstream.send`, like every other SDK: a timeout per
  * attempt, a debug log per failed attempt, and only what `isRetryable` accepts
- * retried (never a `status: false` reply, nor a 429 or 503 whose `Retry-After`
+ * retried (never a `status: false` reply other than code 164, nor a 429 or 503 whose `Retry-After`
  * asks for more than 3 s), within `Upstream.budgeted`'s limit.
  */
 export const makeCaller = (client: HttpClient.HttpClient, options: Options, policy: Policy) =>
