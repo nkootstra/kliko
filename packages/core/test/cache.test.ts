@@ -36,6 +36,7 @@ import {
   outTheEveningBefore,
   PickupType,
   PlainDate,
+  PostCode,
   ResponseCache,
   SealedStore,
   Testing,
@@ -1275,4 +1276,148 @@ describe("ResponseCache for a collector whose empty answer can be an outage (emp
         })
       )
     }))
+})
+
+describe("ResponseCache across a change of a collector's rules (its cacheVersion)", () => {
+  /** One store kept across deploys; each deploy builds its own cached Calendar over it, as a new Worker version would. */
+  const deploy = <A, E>(
+    store: Layer.Layer<KVS.KeyValueStore>,
+    collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>,
+    body: Effect.Effect<A, E, Calendar.Calendar>
+  ) =>
+    body.pipe(
+      Effect.provide(
+        Calendar.layerOf(...collectors).pipe(
+          Layer.provide(ResponseCache.layer({ secret })),
+          Layer.provide(Testing.layerLocator({ "0000ZZ": [Testing.testMunicipality], "0000ZY": [elsewhere] })),
+          Layer.provide(store)
+        )
+      )
+    )
+  const sharedStore = Effect.map(Layer.build(KVS.layerMemory), Layer.succeedContext)
+  const week = Effect.gen(function*() {
+    const { calendar, home } = yield* ask
+    return yield* calendar.upcoming(home, { days: 7 })
+  })
+  const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, reason: "network", detail: "down in the test" })
+
+  it.effect("never reads an address or a window stored under another version; the same version still hits", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const store = yield* sharedStore
+      const before = yield* Testing.makeFake({ cacheVersion: "1" })
+      yield* deploy(store, [before], week)
+      const after = yield* Testing.makeFake({ cacheVersion: "2" })
+      yield* deploy(store, [after], week)
+      assert.deepStrictEqual(
+        [(yield* after.calls).findAddresses, (yield* after.calls).schedules],
+        [1, 1],
+        "the new version asks the collector again"
+      )
+      const same = yield* Testing.makeFake({ cacheVersion: "1" })
+      yield* deploy(store, [same], week)
+      assert.deepStrictEqual(
+        [(yield* same.calls).findAddresses, (yield* same.calls).schedules],
+        [0, 0],
+        "an unchanged version is answered from the store"
+      )
+    }).pipe(Effect.scoped))
+
+  it.effect("never serves a window stored under another version as stale while the collector is down", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const store = yield* sharedStore
+      yield* deploy(store, [yield* Testing.makeFake({ cacheVersion: "1" })], week)
+      yield* TestClock.adjust("13 hours")
+      const windowDown = (cacheVersion: string) =>
+        Effect.map(Testing.makeFake({ cacheVersion }), (fake): Collector.WasteCollector => ({
+          ...fake,
+          schedules: () => Effect.fail(down)
+        }))
+      const unchanged = yield* Effect.exit(deploy(store, [yield* windowDown("1")], week))
+      assert.isTrue(Exit.isSuccess(unchanged), "control: the same version is served stale")
+      const changed = yield* Effect.flip(deploy(store, [yield* windowDown("2")], week))
+      assert.strictEqual(changed._tag, "CollectorUnavailable")
+    }).pipe(Effect.scoped))
+
+  it.effect("never serves an address stored under another version as stale while the collector is down", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const store = yield* sharedStore
+      yield* deploy(store, [yield* Testing.makeFake({ cacheVersion: "1" })], ask)
+      yield* TestClock.adjust("31 days")
+      const allDown = (cacheVersion: string) =>
+        Effect.tap(Testing.makeFake({ cacheVersion }), (fake) => fake.setDown(true))
+      const unchanged = yield* Effect.exit(deploy(store, [yield* allDown("1")], ask))
+      assert.isTrue(Exit.isSuccess(unchanged), "control: the same version is served stale")
+      const changed = yield* Effect.flip(deploy(store, [yield* allDown("2")], ask))
+      assert.strictEqual(changed._tag, "CollectorUnavailable")
+    }).pipe(Effect.scoped))
+
+  it.effect("a change at one collector leaves another collector's entries as hits", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const store = yield* sharedStore
+      const both = Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const here = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        const there = yield* calendar.resolve({ postCode: "0000ZY", houseNumber: 1 })
+        yield* calendar.upcoming(here, { days: 7 })
+        yield* calendar.upcoming(there, { days: 7 })
+      })
+      const aOf = (cacheVersion: string) => Testing.makeFake({ id: "a", cacheVersion })
+      const bt = Testing.makeFake({
+        id: "b",
+        cacheVersion: "1",
+        coverage: { served: [elsewhere], excluded: [] },
+        entries: Arr.map(Testing.sampleEntries, (entry) => ({
+          ...entry,
+          address: { ...entry.address, postCode: PostCode.make("0000ZY") }
+        }))
+      })
+      yield* deploy(store, [yield* aOf("1"), yield* bt], both)
+      const a = yield* aOf("2")
+      const b = yield* bt
+      yield* deploy(store, [a, b], both)
+      assert.deepStrictEqual([(yield* a.calls).findAddresses, (yield* a.calls).schedules], [1, 1], "a changed: asked again")
+      assert.deepStrictEqual([(yield* b.calls).findAddresses, (yield* b.calls).schedules], [0, 0], "b unchanged: all hits")
+    }).pipe(Effect.scoped))
+})
+
+describe("Collector.cacheVersion", () => {
+  const Entry = Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    served: Schema.Array(Schema.String),
+    sources: Schema.Array(Schema.String),
+    codes: Schema.Record(Schema.String, Schema.String)
+  })
+  const entry: typeof Entry.Type = { id: "x", name: "X", served: ["0001"], sources: ["https://x.test"], codes: { a: "GREY", b: "GREEN" } }
+
+  it("changes with the revision and with any field an answer may depend on", () => {
+    const base = Collector.cacheVersion(1, Entry, entry)
+    assert.notStrictEqual(Collector.cacheVersion(2, Entry, entry), base)
+    assert.notStrictEqual(Collector.cacheVersion(1, Entry, { ...entry, codes: { ...entry.codes, b: "PAPER" } }), base)
+  })
+
+  it("leaves out exactly the ten reviewed fields: adding one is a decision this test makes visible", () => {
+    assert.deepStrictEqual(Collector.NOT_IN_ANSWERS, [
+      "served",
+      "excluded",
+      "handovers",
+      "starts",
+      "upcoming",
+      "sources",
+      "verifiedAt",
+      "website",
+      "name",
+      "attribution"
+    ])
+  })
+
+  it("stays the same for what only routing reads, and for another order of keys", () => {
+    const base = Collector.cacheVersion(1, Entry, entry)
+    assert.strictEqual(Collector.cacheVersion(1, Entry, { ...entry, name: "Y", served: ["0001", "0002"], sources: [] }), base)
+    assert.strictEqual(Collector.cacheVersion(1, Entry, { ...entry, codes: { b: "GREEN", a: "GREY" } }), base)
+  })
 })

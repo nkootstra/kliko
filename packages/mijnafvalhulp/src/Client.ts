@@ -17,7 +17,7 @@ import { type UpstreamError, UpstreamDecodeError } from "./errors.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { type Entry, type Listed, schedules, type SchedulesError } from "./operations/schedules.ts"
 import { makeSessions } from "./operations/session.ts"
-import { type Entry as RegistryEntry, entries } from "./Registry.ts"
+import { Entry as RegistryEntry, entries } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as AfvalhulpPickupType from "./schemas/PickupType.ts"
 import { type FakeAfvalhulp, type FakeHome, fakeHttpClient, fakeRegister } from "./Testing.ts"
@@ -100,6 +100,14 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
 }
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * A registry entry as a `WasteCollector`: it accepts an address only if
  * Afvalhulp puts it in the entry's municipality (the page title). A postcode
  * Afvalhulp does not serve, or another municipality, is not this collector's
@@ -122,6 +130,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
     })
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
     coverage: { served: entry.served, excluded: entry.excluded, unlisted: entry.unlisted },
     attribution: entry.attribution,

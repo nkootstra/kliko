@@ -16,6 +16,10 @@ import * as Arr from "effect/Array"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
+import * as Predicate from "effect/Predicate"
+import * as Record from "effect/Record"
+import * as Schema from "effect/Schema"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { exactMatch, type Interface as Register, type RegisteredAddress } from "./AddressRegister.ts"
 import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, NotListed } from "./errors.ts"
@@ -134,6 +138,12 @@ export const isWithin = (window: Window, day: PlainDate): boolean =>
 export interface WasteCollector {
   /** Stable machine id, e.g. `twentemilieu`. Part of every cache key, so never change it. */
   readonly id: string
+  /**
+   * What the collector's answers depend on besides the upstream data: its SDK's revision and its registry entry
+   * (see {@link cacheVersion}). Part of every cache key of this collector, so an answer stored under other rules
+   * (another code table, put-out rule or address id format) is never read again, fresh or stale.
+   */
+  readonly cacheVersion: string
   /** Display name, e.g. `Twente Milieu`. */
   readonly name: string
   /** Where this collector answers. */
@@ -177,6 +187,54 @@ export const pendingOf = (start: Start): PendingStart =>
     }
 
 /**
+ * Registry fields left out of {@link cacheVersion}: the `Calendar` reads them above the cache (routing, windows,
+ * credit) or they name the collector in errors and notes, which are never stored. Every other field, one added
+ * later included, is part of it. One exception is bounded: some SDKs refuse an address outside `served` (Opzet,
+ * ROVA, Circulus, BurgerPortaal, whose `starts` count as served too), and that "not found" is stored, but only
+ * for an hour and never served stale, so leaving `served` out delays a newly served municipality by at most an
+ * hour instead of turning every admission into a cold cache for the whole collector.
+ */
+export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
+  "served",
+  "excluded",
+  "handovers",
+  "starts",
+  "upcoming",
+  "sources",
+  "verifiedAt",
+  "website",
+  "name",
+  "attribution"
+]
+
+const byKey = Order.mapInput(Order.String, ([key]: readonly [string, unknown]) => key)
+
+/** The same JSON value with every object's keys in one order, so reordering a registry entry changes nothing. */
+const canonical = (value: unknown): unknown =>
+  Arr.isArray(value)
+    ? Arr.map(value, canonical)
+    : Predicate.isObject(value)
+    ? Record.fromEntries(Arr.map(Arr.sort(Object.entries(value), byKey), ([key, inner]) => [key, canonical(inner)]))
+    : value
+
+/**
+ * A collector's {@link WasteCollector.cacheVersion}: its SDK's `revision` (bumped when the SDK's own reading of
+ * the upstream changes) and its registry `entry` encoded with the entry's own schema, keys sorted, without the
+ * fields no stored answer depends on. The entry was decoded with the same schema, so encoding it cannot fail.
+ */
+export const cacheVersion = <S extends Schema.ConstraintEncoder<unknown>>(
+  revision: number,
+  schema: S,
+  entry: S["Type"]
+): string => {
+  const encoded = Schema.encodeSync(schema)(entry)
+  const kept = Predicate.isObject(encoded)
+    ? Record.filter(encoded, (_, key) => !Arr.contains(NOT_IN_ANSWERS, key))
+    : encoded
+  return `${revision}:${Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))(canonical(kept))}`
+}
+
+/**
  * The collector switched off: every municipality it served is answered as
  * left out, with `reason`, so routing never reaches it and nothing is asked
  * upstream (nor read from the cache, which sits behind routing). Handovers and
@@ -187,6 +245,7 @@ export const withdraw = (collector: WasteCollector, reason: string): WasteCollec
   const refused = new CollectorUnavailable({ collector: collector.name, transient: false, reason: "switchedOff", detail: "switched off in Kliko's configuration" })
   return {
     id: collector.id,
+    cacheVersion: collector.cacheVersion,
     name: collector.name,
     coverage: {
       served: [],

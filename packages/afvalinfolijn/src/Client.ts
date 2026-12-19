@@ -17,7 +17,7 @@ import { type UpstreamError, UpstreamDecodeError } from "./errors.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError, type Found, keyFromId } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
-import { entries, type Entry as RegistryEntry } from "./Registry.ts"
+import { entries, Entry as RegistryEntry } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
 import * as AfvalinfolijnPickupType from "./schemas/PickupType.ts"
 import { type FakeAfvalinfolijn, fakeHttpClient } from "./Testing.ts"
@@ -94,6 +94,14 @@ const inMunicipality = (entry: RegistryEntry) => (found: Found): Effect.Effect<A
     : Effect.fail(new UpstreamDecodeError({ operation: "address", issue: "the address is in another municipality on the platform", reason: "outOfArea" }))
 
 /**
+ * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
+ * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
+ * collector's cache version, so answers stored under the old reading are never read again.
+ * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
+ */
+export const cacheRevision = 1
+
+/**
  * A registry entry as a `WasteCollector`. The `Calendar` routes an address
  * here only when PDOK puts it in the municipality this entry serves;
  * Afvalinfolijn then confirms the exact address (letter and addition
@@ -104,6 +112,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
+    cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
     coverage: { served: entry.served, excluded: entry.excluded },
     attribution: entry.attribution,
