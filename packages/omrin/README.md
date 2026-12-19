@@ -18,13 +18,13 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 
 One collector, Omrin (`omrin`), for every municipality in `src/Registry.ts`. Omrin names no municipality on its calendar and answers every address alike.
 
-**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland"): Achtkarspelen (0059), Harlingen (0072), Heerenveen (0074), Leeuwarden (0080), Ooststellingwerf (0085), Weststellingwerf (0098) and Waadhoeke (1949) in Friesland; Pekela (0765), Westerwolde (1950) and Eemsdelta (1979) in Groningen; Ermelo (0233), Oldebroek (0269) and Nunspeet (0302) in Gelderland.
+**Served**, each admitted by the live check at 30 compared homes (see `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland"): Achtkarspelen (0059), Harlingen (0072), Heerenveen (0074), Leeuwarden (0080), Ooststellingwerf (0085), Opsterland (0086), Weststellingwerf (0098) and Waadhoeke (1949) in Friesland; Pekela (0765), Westerwolde (1950) and Eemsdelta (1979) in Groningen; Ermelo (0233), Oldebroek (0269) and Nunspeet (0302) in Gelderland.
 
 **Not served yet.** The other municipalities where Omrin collects are listed under `excluded` until the live check proves each, so Kliko says Omrin collects there and that it cannot read the calendar yet:
 
 | Province | Municipalities (CBS code) |
 | --- | --- |
-| Friesland | Ameland (0060), Opsterland (0086), Schiermonnikoog (0088), Terschelling (0093), Tytsjerksteradiel (0737) |
+| Friesland | Ameland (0060), Schiermonnikoog (0088), Terschelling (0093), Tytsjerksteradiel (0737) |
 | Groningen | Het Hogeland (1966) |
 | Gelderland | Elburg (0230), Harderwijk (0243) |
 
@@ -55,7 +55,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 
 **The SDK fails closed.** A lookup answering for another number or postcode, a form without its tokens, a send that is not redirected to `?step=1`, a result page without the calendar section, with links that disagree with each other or with the request, with no year, a month it does not know, a cell that is not a day, or a day that does not exist: each is an upstream error. So a block page, an outage or a changed page is never read as "not found" or "no pickups". An address found before whose calendar the form no longer knows is an upstream error too, never "no pickups".
 
-**Years with no day.** A year whose tab lists streams but no day at all is not published for that address yet, never "no pickups": Kliko shows the calendar only through the last year with a day.
+**Years with no day.** A year whose tab lists streams but no day at all, while another year has days, is not published for that address yet, never "no pickups": Kliko shows the calendar only through the last year with a day. A page with no day in any year is a home without kerbside days: Kliko lists no pickup for it and `calendar_known_until` is null, as for Heerenveen's one home that was empty in both Kliko and the PDF in its admission run.
 
 **Safeguards.**
 
