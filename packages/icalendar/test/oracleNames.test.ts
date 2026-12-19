@@ -113,3 +113,42 @@ describe("a picture no stream covers (none of the page's streams carries it on e
     if (!result.ok) assert.include(result.reason, "an icon no stream on the page names")
   })
 })
+
+describe("a picture whose meaning changes between this year's PDF and next year's", () => {
+  // A home moved to the shared GFT container: this year its green container's last day and the shared
+  // container's days carry one picture; next year only the shared container does. The shape of a Goes unit
+  // in the nightly of 19 December 2026 (counts only, dates made up).
+  const from = "2026-12-19"
+  const to = "2027-01-31"
+  const greenLast = ["2026-12-28"]
+  const gftDays = ["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28"]
+  const moved: ReadonlyArray<Stream> = [
+    { name: "groene container", days: greenLast },
+    { name: "gft verzamelcontainer", days: gftDays }
+  ]
+  const ofYear = (year: number): Pdf => ({
+    year,
+    days: [...greenLast, ...gftDays].filter((d) => d.startsWith(String(year))).map((date) => ({ date, picture: "gft" }))
+  })
+  const shown = [...greenLast.map((d) => `${d}|GREEN`), ...gftDays.map((d) => `${d}|GFT Verzamelcontainer`)]
+
+  it("names this year's days by this year's PDF: next year's single meaning never renames the green day", () => {
+    const result = nameDays([ofYear(2026), ofYear(2027)], moved, [], from, to)
+    if (!result.ok) throw new Error(result.reason)
+    assert.strictEqual(CoreTesting.compareDays(result.days, shown), "same")
+    assert.notInclude([...result.days], "2026-12-28|GFT Verzamelcontainer")
+  })
+
+  it("gives the same names whichever PDF comes first", () => {
+    const forward = nameDays([ofYear(2026), ofYear(2027)], moved, [], from, to)
+    const backward = nameDays([ofYear(2027), ofYear(2026)], moved, [], from, to)
+    if (!forward.ok || !backward.ok) throw new Error("not named")
+    assert.sameMembers([...backward.days], [...forward.days])
+  })
+
+  it("still catches a green day Kliko shows in next year, where the page lists none", () => {
+    const result = nameDays([ofYear(2026), ofYear(2027)], moved, [], from, to)
+    if (!result.ok) throw new Error(result.reason)
+    assert.strictEqual(CoreTesting.compareDays(result.days, [...shown, "2027-01-07|GREEN"]), "differs:0 missing, 1 extra")
+  })
+})
