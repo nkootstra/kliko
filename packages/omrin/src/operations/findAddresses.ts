@@ -127,10 +127,9 @@ export const enterOnce: (session: Session, key: Key) => Effect.Effect<Entry, Ups
   const calendar = read.success
   // The session must hold exactly what was sent; the page lists a year for every address Omrin knows.
   const echo = calendar.echo
-  if (
-    Option.isNone(echo) || compact(echo.value.zipCode) !== key.postCode || echo.value.houseNumber !== key.houseNumber ||
-    echo.value.addition !== addition
-  ) {
+  // Two different pages, told apart in fixed words: one with no download link at all, and one whose links name another address.
+  if (Option.isNone(echo)) return yield* new UpstreamDecodeError({ operation: "result", issue: "the page has no download links" })
+  if (compact(echo.value.zipCode) !== key.postCode || echo.value.houseNumber !== key.houseNumber || echo.value.addition !== addition) {
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page names another address than was sent" })
   }
   // Omrin's own "unknown address" page: its calendar does not know the address, whatever the lookup said.

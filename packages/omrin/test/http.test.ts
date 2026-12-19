@@ -271,6 +271,22 @@ describe("an answer Kliko cannot trust is an error, never not found or no pickup
       assert.strictEqual(yield* outcome(when(isResult, { status: 200, body: noLinks })), "unavailable:false")
     }))
 
+  it.effect("the SDK says whether a result page has no download links or names another address, in fixed words", () =>
+    Effect.gen(function*() {
+      const issue = (body: string) =>
+        Effect.gen(function*() {
+          const { layer } = yield* site(when(isResult, { status: 200, body }))
+          const failure = yield* Effect.provide(
+            Effect.flip(Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), (q) => Effect.flatMap(Effect.service(Omrin), (api) => api.findAddresses(q)))),
+            layer
+          )
+          return "issue" in failure ? failure.issue : failure._tag
+        })
+      const sent = { zipCode: "0000ZZ", houseNumber: "1", addition: "" }
+      assert.strictEqual(yield* issue(page(sent, (h) => h.replace(/<a id="trash-calender-download"[^\n]*/g, ""))), "the page has no download links")
+      assert.strictEqual(yield* issue(page(sent, (h) => h.replace(/houseNumber=1&/g, "houseNumber=11&"))), "the page names another address than was sent")
+    }))
+
   it.effect("a result page for another unit at the number than was sent", () =>
     Effect.gen(function*() {
       // The form sent `A   1`; this page has a calendar, but its links echo another addition: never the unit's days.

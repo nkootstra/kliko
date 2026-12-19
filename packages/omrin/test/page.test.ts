@@ -52,6 +52,15 @@ describe("the result page", () => {
     assert.isTrue(Result.isFailure(read(html((h) => h.replace("houseNumber=1&amp;addition", "x").replace(/houseNumber=1&amp;year=2027/, "houseNumber=2&amp;year=2027")))))
   })
 
+  it("says which way a page's download links break, in fixed words: one not in the known form, or links that disagree", () => {
+    const why = (text: string) => Result.match(read(text), { onFailure: (issue) => issue, onSuccess: () => "read" })
+    assert.strictEqual(why(html()), "read")
+    assert.strictEqual(why(html((h) => h.replace(/houseNumber=1&amp;year=2027/, "houseNumber=1&amp;year=2027&amp;street=Teststraat"))), "a download link not in the expected form")
+    assert.strictEqual(why(html((h) => h.replace(/houseNumber=1&amp;year=2027/, "houseNumber=2&amp;year=2027"))), "the download links name different addresses")
+    // A page with no link at all is read, with no address named: the SDK judges it against what was sent.
+    assert.deepStrictEqual(Result.map(read(html((h) => h.replace(/<a id="trash-calender-download"[^\n]*/g, ""))), (p) => p.echo), Result.succeed(Option.none()))
+  })
+
   it("reads Omrin's exact unknown-address page as unknown: an empty tab list and no text in the section", () => {
     const page = Result.getOrThrow(read(Testing.resultPage(Testing.defaultHomes, Option.some({ ...sent, houseNumber: "99" }))))
     assert.deepStrictEqual(page.years, [])
