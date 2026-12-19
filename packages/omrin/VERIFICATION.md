@@ -39,7 +39,7 @@ The same rule as Irado, ROVA and Circulus, with no allowance. A municipality is 
 - every home Kliko answers "no kerbside pickups" has no day in the PDF either (`emptyInKlikoOnly` must be 0);
 - every address Kliko answers "not found" is refused by the PDF as well (`pdfFindsKlikoMisses` must be 0), and every address without a letter or addition Kliko finds is known to the PDF (`pdfRefusesFound` must be 0);
 - **units whose PDF Omrin refuses** (`oracleUnavailable`) are reported, never a pass, and never count toward the 30. The test keeps drawing until 30 homes are actually compared (at most 90 draws), and fails if more than 1 in 5 drawn units have no PDF (the owner's decision, 16 December 2026);
-- every stream Omrin dates is mapped, or knowingly left as "check with your collector";
+- every stream Omrin dates is mapped, or knowingly left as "check with your collector" (`KNOWN_UNMAPPED`); a stream the oracle itself reads as a drop-off at that home (a dated block whose note says "Breng … naar" and puts no bin out) is reported apart (`dropOffTypes`), never exempt by name elsewhere;
 - neighbours' addresses are never Omrin's, and a made-up house number or unit is "not found".
 
 ## How it was checked
