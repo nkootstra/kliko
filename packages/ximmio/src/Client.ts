@@ -80,7 +80,9 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
       new CollectorUnavailable({
         collector,
         transient: isTransient(e),
-        reason: "refused",
+        // A 164 is Ximmio's outage (`isTransient`), so the cache may stand in with its stale answer; any other
+        // rejection is an answer. The reason agrees with `transient`, as `transientOf` documents.
+        reason: isTransient(e) ? "upstreamError" : "refused",
         detail: `${e.operation}: rejected (code ${e.messageCode}, ${e.meaning})`
       })
   })

@@ -9,7 +9,13 @@ import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { Address, Calendar, PlainDate, ResponseCache, Testing as CoreTesting, transientOf } from "@kliko/core"
+import { Address, Calendar, PickupType, PlainDate, ResponseCache, SealedStore, Testing as CoreTesting, transientOf } from "@kliko/core"
+import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
+import * as DateTime from "effect/DateTime"
+import * as Exit from "effect/Exit"
+import * as KVS from "effect/persistence/KeyValueStore"
+import * as Redacted from "effect/Redacted"
 import * as Option from "effect/Option"
 import { Retry, type TenantApi, toCollector, Ximmio } from "../src/index.ts"
 import error102 from "./fixtures/error.102-missing-parameter.json" with { type: "json" }
@@ -159,23 +165,26 @@ describe("fetchAddress", () => {
 
 describe("status:false with HTTP 200", () => {
   it.effect.each([
-    [error102, 102, "a required parameter is missing"],
-    [error103, 103, "a date is not formatted as YYYY-MM-DD"],
-    [error163, 163, "the request body is malformed"],
-    [error164, 164, "the company code is unknown"]
-  ] as const)("maps code %#", ([fixture, code, meaning]) =>
+    [error102, 102, "a required parameter is missing", 1],
+    [error103, 103, "a date is not formatted as YYYY-MM-DD", 1],
+    [error163, 163, "the request body is malformed", 1],
+    // 164 is Ximmio's outage for a registered tenant (the owner's decision, 19 December 2026): retried as a 503 is.
+    [error164, 164, "the company code is unknown", 4]
+  ] as const)("maps code %#", ([fixture, code, meaning, attempts]) =>
     Effect.gen(function*() {
-      const { result, requests } = yield* withReplies(
+      const fiber = yield* withReplies(
         [{ json: fixture }],
         (sdk) => rawLookup({ postCode: "0000ZZ", houseNumber: "1" })(sdk).pipe(Effect.flip)
-      )
+      ).pipe(Effect.forkChild)
+      yield* TestClock.adjust("5 minutes")
+      const { result, requests } = yield* Fiber.join(fiber)
       assert.strictEqual(result._tag, "UpstreamRejected")
       if (result._tag === "UpstreamRejected") {
         assert.strictEqual(result.messageCode, code)
         assert.strictEqual(result.meaning, meaning)
         assert.strictEqual(result.description, null)
       }
-      assert.strictEqual(requests.length, 1, "a rejection is an answer and is not retried")
+      assert.strictEqual(requests.length, attempts, "only an outage (164) is asked again")
     }))
 })
 
@@ -374,7 +383,8 @@ describe("HTTP errors and retries", () => {
     ["503, Retry-After 60", "UpstreamHttpError", 1, { text: "busy", status: 503, headers: { "retry-after": "60" } }],
     ["404", "UpstreamHttpError", 1, { text: "missing", status: 404 }],
     ["an unreadable body", "UpstreamDecodeError", 1, { text: "<html>", status: 200 }],
-    ["status: false", "UpstreamRejected", 1, { json: { status: false, messageCode: 164, dataList: null } }],
+    ["status: false, code 164 (an outage)", "UpstreamRejected", 4, { json: { status: false, messageCode: 164, dataList: null } }],
+    ["status: false, code 163 (an answer)", "UpstreamRejected", 1, { json: { status: false, messageCode: 163, dataList: null } }],
     ["a network error", "TransportError", 4, { transportError: true }],
     ["a timeout", "TransportError", 2, { hang: true }]
   ] as const)("asks Ximmio %s: fails as %s after %i attempt(s)", ([, tag, attempts, reply]) =>
@@ -466,7 +476,8 @@ describe("the WasteCollector adapter", () => {
     [{ text: "busy", status: 503 }, true, "fetchAddress: HTTP 503", "upstreamError"],
     [{ transportError: true }, true, "fetchAddress: network", "network"],
     [{ json: error405, status: 405 }, false, "fetchAddress: HTTP 405", "refused"],
-    [{ json: error164 }, false, "fetchAddress: rejected (code 164, the company code is unknown)", "refused"],
+    [{ json: error164 }, true, "fetchAddress: rejected (code 164, the company code is unknown)", "upstreamError"],
+    [{ json: error163 }, false, "fetchAddress: rejected (code 163, the request body is malformed)", "refused"],
     [{ text: "<html>maintenance</html>" }, false, "fetchAddress: unreadable response", "unreadable"]
   ] as const)("reports %o as CollectorUnavailable (transient: %s)", ([reply, transient, detail, reason]) =>
     Effect.gen(function*() {
@@ -480,6 +491,58 @@ describe("the WasteCollector adapter", () => {
         assert.isTrue(error.detail.startsWith(detail), error.detail)
         assert.notInclude(error.detail, "0000ZZ", "never echoes the address")
         assert.notInclude(error.detail, "maintenance", "never echoes the payload")
+      }
+    }))
+
+  /**
+   * Twente Milieu's collector under the sealed cache: Ximmio answers the address and a calendar, then every later
+   * request with `rejection`. A day past the window's 12 hours, the calendar is asked again.
+   */
+  const afterADay = (rejection: unknown) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-01T08:00:00Z")))
+      const { layer, requests } = yield* scripted([{ json: addressOk }, { json: calendarOk }, { json: rejection }])
+      const onTheSecond = Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        return Arr.map(yield* calendar.on(home, d("2026-12-04")), PickupType.key)
+      })
+      return yield* Effect.gen(function*() {
+        const first = yield* onTheSecond
+        yield* TestClock.adjust("1 day")
+        const before = (yield* requests).length
+        const again = yield* Effect.exit(onTheSecond)
+        return { first, again, asked: (yield* requests).length - before }
+      }).pipe(
+        Effect.provide(
+          Calendar.layerOf(toCollector(twente, yield* Effect.provide(twenteApi, layer.pipe(Layer.provide(Retry.layer(Retry.noRetries))))))
+            .pipe(
+              Layer.provide(ResponseCache.layer({ secret: Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234")) })),
+              Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [twente.served[0]] })),
+              Layer.provide(KVS.layerMemory)
+            )
+        )
+      )
+    })
+
+  it.effect("serves the stale calendar while Ximmio answers 164 (an outage, the owner's decision of 19 December 2026)", () =>
+    Effect.gen(function*() {
+      const { first, again, asked } = yield* afterADay(error164)
+      assert.deepStrictEqual(first, ["GREY"])
+      assert.strictEqual(asked, 1, "the stale window was refetched, and Ximmio refused it")
+      assert.isTrue(Exit.isSuccess(again), "a 164 lets the stale answer stand in")
+      if (Exit.isSuccess(again)) assert.deepStrictEqual(again.value, ["GREY"])
+    }))
+
+  it.effect("does not serve the stale calendar when Ximmio rejects the request for another reason (163)", () =>
+    Effect.gen(function*() {
+      const { first, again, asked } = yield* afterADay(error163)
+      assert.deepStrictEqual(first, ["GREY"])
+      assert.strictEqual(asked, 1)
+      assert.isTrue(Exit.isFailure(again), "a rejection that is an answer is never hidden behind stale data")
+      if (Exit.isFailure(again)) {
+        const error = Cause.findErrorOption(again.cause)
+        assert.isTrue(Option.isSome(error) && error.value._tag === "CollectorUnavailable" && !error.value.transient)
       }
     }))
 

@@ -4,11 +4,12 @@
  * Only failures that may pass are retried, and only when Ximmio did not ask
  * for a longer wait than a request can take (`isRetryable`): network errors,
  * timeouts, HTTP 5xx, 408 and 429, with a `Retry-After` of at most
- * `Upstream.MAX_RETRY_AFTER`. A longer `Retry-After` fails at once with its
+ * `Upstream.MAX_RETRY_AFTER`, and Ximmio's code 164 ("the company code is
+ * unknown"), which for a registered tenant is an outage (see `isTransient`). A longer `Retry-After` fails at once with its
  * transient error: Ximmio's hosts serve many tenants, and asking again sooner
- * than they asked does not help. A `status: false` reply, a decode error, a
- * 4xx or an unknown address is an answer, and asking again gets the same
- * answer.
+ * than they asked does not help. Any other `status: false` reply, a decode
+ * error, a 4xx or an unknown address is an answer, and asking again gets the
+ * same answer.
  *
  * The default is `Upstream.makePolicy` from `@kliko/core`: never shorter than
  * the `Retry-After` Ximmio sent.
