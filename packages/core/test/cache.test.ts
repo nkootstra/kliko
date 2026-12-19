@@ -1299,7 +1299,7 @@ describe("ResponseCache across a change of a collector's rules (its cacheVersion
     const { calendar, home } = yield* ask
     return yield* calendar.upcoming(home, { days: 7 })
   })
-  const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "down in the test" })
+  const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, reason: "network", detail: "down in the test" })
 
   it.effect("never reads an address or a window stored under another version; the same version still hits", () =>
     Effect.gen(function*() {
