@@ -7,30 +7,35 @@ import { assert, describe, it } from "@effect/vitest"
 import { type Table, UNPROVEN } from "../../../packages/burgerportaal/test/emptyShare.ts"
 import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
 
-const cannotRead = "Kliko cannot read Testcollector's calendar"
 /** Breda (0758): 15 of 30 random homes with no days at admission, so its empty calendars are accepted. */
 const ADMITTED_EMPTY = "0758"
+/** The reason of an address with no day (BurgerPortaal's empty calendar, Reinis's noData). */
+const noDays = "noDays"
 
 describe("smoke: answers accepted for some homes", () => {
-  it("BurgerPortaal's lasting \"cannot read\" on all three pickup tools is accepted", () => {
-    assert.isDefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [cannotRead, cannotRead, cannotRead]))
+  it("BurgerPortaal's empty calendar (noDays) on all three pickup tools is accepted", () => {
+    assert.isDefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [noDays, noDays, noDays]))
   })
 
   it("is not accepted when any pickup tool answered otherwise", () => {
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [cannotRead, undefined, cannotRead]))
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [cannotRead, cannotRead, "Testcollector's calendar service is not answering right now."]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [noDays, undefined, noDays]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [noDays, noDays, "upstreamError"]))
   })
 
   it("is not accepted for another platform, nor for a temporary outage", () => {
-    assert.isUndefined(acceptedAnswer("Opzet", ADMITTED_EMPTY, [cannotRead, cannotRead, cannotRead]))
-    const outage = "Testcollector's calendar service is not answering right now."
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [outage, outage, outage]))
+    assert.isUndefined(acceptedAnswer("Opzet", ADMITTED_EMPTY, [noDays, noDays, noDays]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, ["upstreamError", "upstreamError", "upstreamError"]))
   })
 
-  it("BurgerPortaal's \"cannot read\" is never accepted where the admission recorded no empty home (Moerdijk, 0 of 120)", () => {
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", "1709", [cannotRead, cannotRead, cannotRead]))
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", "0855", [cannotRead, cannotRead, cannotRead]), "Tilburg: none either")
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", "9999", [cannotRead, cannotRead, cannotRead]), "nor anywhere not admitted")
+  it("BurgerPortaal's other lasting faults, which say \"cannot read\" too, are never accepted", () => {
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, ["unreadable", "unreadable", "unreadable"]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, ["outOfArea", "outOfArea", "outOfArea"]))
+  })
+
+  it("BurgerPortaal's empty calendar is never accepted where the admission recorded no empty home (Moerdijk, 0 of 120)", () => {
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", "1709", [noDays, noDays, noDays]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", "0855", [noDays, noDays, noDays]), "Tilburg: none either")
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", "9999", [noDays, noDays, noDays]), "nor anywhere not admitted")
     assert.isFalse(admittedWithEmpty("1709"))
     assert.isTrue(admittedWithEmpty("0489"), "Barendrecht: 2 of 10 units with a letter and an addition")
     // A municipality whose only accepted stratum is unproven, all others at none: the unproven stratum alone counts.
@@ -40,25 +45,21 @@ describe("smoke: answers accepted for some homes", () => {
     assert.isFalse(admittedWithEmpty("9999", noneAtAll), "none recorded and nothing unproven")
   })
 
-  it("the smoke's own BurgerPortaal municipality accepts no \"cannot read\"", () => {
+  it("the smoke's own BurgerPortaal municipality accepts no empty calendar", () => {
     const [code] = PLATFORMS.find(([, platform]) => platform === "BurgerPortaal") ?? [""]
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", code, [cannotRead, cannotRead, cannotRead]))
+    assert.isUndefined(acceptedAnswer("BurgerPortaal", code, [noDays, noDays, noDays]))
   })
 
-  it("Reinis's exact \"not answering right now\" on all three pickup tools is accepted", () => {
-    const noData = "Reinis's calendar service is not answering right now."
-    assert.isDefined(acceptedAnswer("Reinis", "1992", [noData, noData, noData]))
+  it("Reinis's no data (noDays) on all three pickup tools is accepted", () => {
+    assert.isDefined(acceptedAnswer("Reinis", "1992", [noDays, noDays, noDays]))
   })
 
-  it("Reinis's is not accepted on fewer than three tools, with other words, or for another platform", () => {
-    const noData = "Reinis's calendar service is not answering right now."
-    assert.isUndefined(acceptedAnswer("Reinis", "1992", [noData, undefined, noData]))
-    assert.isUndefined(acceptedAnswer("Reinis", "1992", [noData, noData]))
-    assert.isUndefined(acceptedAnswer("Reinis", "1992", [cannotRead, cannotRead, cannotRead]))
-    const other = "Irado's calendar service is not answering right now."
-    assert.isUndefined(acceptedAnswer("Reinis", "1992", [other, other, other]))
-    assert.isUndefined(acceptedAnswer("Irado", "0606", [other, other, other]))
-    assert.isUndefined(acceptedAnswer("BurgerPortaal", ADMITTED_EMPTY, [noData, noData, noData]))
+  it("Reinis's is not accepted on fewer than three tools, for an outage with the same words, or for another platform", () => {
+    assert.isUndefined(acceptedAnswer("Reinis", "1992", [noDays, undefined, noDays]))
+    assert.isUndefined(acceptedAnswer("Reinis", "1992", [noDays, noDays]))
+    assert.isUndefined(acceptedAnswer("Reinis", "1992", ["upstreamError", "upstreamError", "upstreamError"]))
+    assert.isUndefined(acceptedAnswer("Reinis", "1992", ["timeout", "timeout", "timeout"]))
+    assert.isUndefined(acceptedAnswer("Irado", "0606", [noDays, noDays, noDays]))
   })
 })
 

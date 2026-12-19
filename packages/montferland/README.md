@@ -62,4 +62,4 @@ None. Kliko quotes a rule only when the municipality states one for every addres
 
 ## Zevenaar
 
-Zevenaar shares the collector, Reinigingsdienst De Liemers, but the afvalwijzer lists no day for its addresses (2026 and 2027). It is not in the registry, where its residents would be told the Gemeente Montferland collects there. The nightly check fails with "due" if the afvalwijzer starts listing days there.
+Zevenaar shares the collector, Reinigingsdienst De Liemers, but the afvalwijzer lists no day for its addresses (2026 and 2027). It is not in the registry, where its residents would be told the Gemeente Montferland collects there. The nightly check fails with "due" if the afvalwijzer starts listing days there. Kliko serves Zevenaar through MijnAfvalwijzer, where its calendar is (since 18 December 2026).

@@ -5,25 +5,47 @@
  * Montferland is left out because its afvalwijzer lists 2027's paper days
  * only through February for most homes (17 December 2026), while 2026 has
  * paper every month. The watch reuses the live test's own sample, so it costs
- * no extra requests: a home whose paper next year runs past February is
+ * no extra requests: a home whose paper in 2027 runs past February is
  * "full", one whose paper stops by February is "short", and one with no paper
- * next year is not judged. The watch is due once no sampled home is short and
+ * in 2027 is not judged. The watch is due once no sampled home is short and
  * at least one is full. The live test says "due" only when 30 fresh homes agree
  * (a small nightly sample can miss the homes still short); then the app's
  * disagreements and the refused addresses are settled, and Montferland is
  * proven at 30 homes and served.
  */
+import { PlainDate } from "@kliko/core"
 import type { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 
-/** One home's paper next year: how far it runs. */
+/**
+ * The year whose paper the watch waits for. Montferland is left out because 2027's paper is listed
+ * only through February, so the watch judges 2027 on every night, before and after the year turns.
+ * Read from the date instead ("next year"), it would judge 2028 from 1 January, when no home has
+ * paper yet: every home unjudged, "could not judge" every night, and never "due" for 2027.
+ */
+export const PAPER_YEAR = 2027
+
+/** One home's paper in {@link PAPER_YEAR}: how far it runs. */
 export type Paper = "full" | "short" | "none"
 
-/** A home's paper from next year's printed paper days (`YYYY-MM-DD`). */
-export const judge = (nextYear: number, paperDays: ReadonlyArray<string>): Paper => {
-  const inYear = Arr.filter(paperDays, (day) => day.startsWith(`${nextYear}-`))
-  return inYear.length === 0 ? "none" : Arr.some(inYear, (day) => day >= `${nextYear}-03-01`) ? "full" : "short"
+/**
+ * A home's paper from its printed paper days (`YYYY-MM-DD`), judged in {@link PAPER_YEAR} only. It takes
+ * no year, so no caller can hand it one read from the date.
+ */
+export const judge = (paperDays: ReadonlyArray<string>): Paper => {
+  const inYear = Arr.filter(paperDays, (day) => day.startsWith(`${PAPER_YEAR}-`))
+  return inYear.length === 0 ? "none" : Arr.some(inYear, (day) => day >= `${PAPER_YEAR}-03-01`) ? "full" : "short"
 }
+
+/**
+ * The first day the live test reads a home's days from on `today`: 1 January of {@link PAPER_YEAR} while that year
+ * runs, otherwise today. From today alone, a home whose paper stops in February reads as "none" from March on, not
+ * "short", and the watch (and a 30-home run) would see no short home where every home is still short. Before the
+ * year it is today (nothing of it has passed); after it, today too, since the range Kliko takes (at most two calendar
+ * years) could not reach back, and the watch is moot by then.
+ */
+export const readFrom = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
+  PlainDate.toParts(today).year === PAPER_YEAR ? PlainDate.firstOfYear(PAPER_YEAR) : today
 
 /** What the watch needs from a live sample. */
 export interface Sampled {

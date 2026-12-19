@@ -4,7 +4,7 @@
  * never an address.
  */
 import { PickupType } from "@kliko/core"
-import type { PublicationWatch } from "@kliko/pdok/testing"
+import { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import type { Deployment } from "../src/index.ts"
@@ -87,3 +87,20 @@ export const gadCounts = (tally: GadTally): PublicationWatch.Counts => ({
   unjudged: tally.noSchedule + tally.missedPlain + tally.missedSuffix + tally.elsewhere,
   failed: [...tally.failed, ...Arr.map(tally.differentDays, () => "differentDays")]
 })
+
+/**
+ * Municipalities left out because their deployment had published next year for only some homes (`partlyPublished`
+ * in `Deployment.ts`), each watched by the live test until no sampled home is still waiting. The year is fixed, never
+ * "next year" from the date: after 1 January a home still waiting has no pickups left (`noScheduleLastYear`), not
+ * "this year only", and a watch that read the year from the date would call that published.
+ */
+export const PARTLY_PUBLISHED: ReadonlyArray<{ readonly deployment: string; readonly code: string; readonly year: number }> = [
+  { deployment: "zrd", code: "0717", year: 2027 } // Veere: 4 of 28 homes this year only (17 December 2026)
+]
+
+/**
+ * One partly published municipality's counts: GAD's judgement of each home (`gadCounts`), due only when every judged
+ * home has next year (`PublicationWatch.everyHome`). Not yet: any home with this year only, or with no pickups left
+ * after regular days last year.
+ */
+export const partlyCounts = (tally: GadTally): PublicationWatch.Counts => PublicationWatch.everyHome(gadCounts(tally))

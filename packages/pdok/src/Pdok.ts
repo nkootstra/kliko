@@ -16,7 +16,7 @@
  *   rows a page; `start` pages on.
  * - The service is free and needs no key.
  */
-import { AddressRegister, CallEvents, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
+import { AddressRegister, CallEvents, FailureReason, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -113,10 +113,12 @@ export const TOO_MANY = "more addresses under this postcode than Kliko reads (ov
 /** How one attempt failed, before it becomes a `LocatorUnavailable`. Never holds the postcode. */
 export class Failure extends Schema.TaggedError<Failure>()("PdokFailure", {
   transient: Schema.Boolean,
+  reason: FailureReason,
   detail: Schema.String
 }) {}
 
-const failure = (transient: boolean, detail: string): Failure => new Failure({ transient, detail })
+const failure = (transient: boolean, reason: FailureReason, detail: string): Failure =>
+  new Failure({ transient, reason, detail })
 
 /** How one request ended, for the call's count of upstream requests (`CallEvents.attempt`). */
 const attemptOutcome = (f: Failure): CallEvents.AttemptOutcome =>
@@ -134,8 +136,6 @@ const counted = <A>(request: Effect.Effect<A, Failure>): Effect.Effect<A, Failur
     Effect.tapError((f) => CallEvents.attempt(attemptOutcome(f))),
     Effect.onInterrupt(() => CallEvents.attempt("interrupted"))
   )
-
-const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
 const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) {
   const settings = { ...defaults, ...options }
@@ -164,16 +164,16 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         HttpClientRequest.appendUrlParams(sort)
       )
       return yield* client.execute(request).pipe(
-        Effect.mapError(() => failure(true, "network")),
+        Effect.mapError(() => failure(true, "network", "network")),
         Effect.flatMap((response) =>
           response.status < 200 || response.status >= 300
-            ? Effect.fail(failure(isTransientStatus(response.status), `HTTP ${response.status}`))
+            ? Effect.fail(failure(Upstream.isTransientStatus(response.status), Upstream.reasonOfStatus(response.status), `HTTP ${response.status}`))
             // One page, at most 100 addresses of a few fields: far below the cap.
             : Upstream.readText("pdok.search", response).pipe(
               Effect.mapError((error) =>
                 Match.valueTags(error, {
-                  TransportError: () => failure(true, "network"),
-                  UpstreamDecodeError: () => failure(false, "response too large")
+                  TransportError: () => failure(true, "network", "network"),
+                  UpstreamDecodeError: () => failure(false, "unreadable", "response too large")
                 })
               )
             )
@@ -183,14 +183,14 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         // No client span and no `traceparent`, as `Upstream.guard` does for every SDK: the URL
         // holds the postcode, and a lookup's trace context is nothing PDOK needs.
         Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-        Effect.timeoutOrElse({ duration: settings.requestTimeout, orElse: () => Effect.fail(failure(true, "timeout")) })
+        Effect.timeoutOrElse({ duration: settings.requestTimeout, orElse: () => Effect.fail(failure(true, "timeout", "timeout")) })
       )
     })
 
   const attempt = (postCode: PostCode): Effect.Effect<ReadonlyArray<Municipality.Municipality>, Failure> =>
     counted(Effect.gen(function*() {
       const text = yield* search(postCode, "postcode", "gemeentecode,gemeentenaam", 10, 0)
-      const body = yield* decode(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))
+      const body = yield* decode(text).pipe(Effect.mapError(() => failure(false, "unreadable", "unreadable response")))
       return Arr.dedupeWith(
         Arr.map(body.response.docs, (doc) => Municipality.make(doc.gemeentecode, doc.gemeentenaam)),
         (a, b) => a.code === b.code
@@ -208,7 +208,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       "sort",
       "id asc"
     ]]).pipe(
-      Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable response")))),
+      Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable", "unreadable response")))),
       counted,
       Effect.retry({
         schedule: Upstream.budgeted(settings.retry, settings.requestTimeout),
@@ -221,7 +221,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       const retries = yield* Ref.make(LISTING_RETRIES)
       const first = yield* page(postCode, 0, retries)
       const total = first.response.numFound
-      if (total > MAX_ADDRESSES) return yield* failure(false, TOO_MANY)
+      if (total > MAX_ADDRESSES) return yield* failure(false, "tooManyAddresses", TOO_MANY)
       // Only the pages the count needs: one request for most postcodes, 50 at most.
       const rest = yield* Effect.forEach(
         Arr.range(1, Math.ceil(total / PAGE) - 1).filter((n) => n * PAGE < total),
@@ -233,7 +233,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       // every page still comes back full. Any page counting otherwise than the first, or a short
       // total, would silently drop or repeat addresses.
       if (Arr.some(rest, (body) => body.response.numFound !== total) || docs.length !== total) {
-        return yield* failure(true, "the register changed while it was read")
+        return yield* failure(true, "upstreamError", "the register changed while it was read")
       }
       return Arr.map(docs, (doc): AddressRegister.RegisteredAddress => ({
         houseNumber: String(doc.huisnummer),
@@ -246,16 +246,16 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
     }).pipe(
       Effect.timeoutOrElse({
         duration: settings.listingTimeout,
-        orElse: () => Effect.fail(failure(true, "the addresses under the postcode took too long to read"))
+        orElse: () => Effect.fail(failure(true, "timeout", "the addresses under the postcode took too long to read"))
       }),
-      Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))
+      Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, reason: f.reason, detail: f.detail }))
     )
   })
 
   const municipalities = Effect.fn("Pdok.municipalities")(function*(postCode: PostCode) {
     return yield* attempt(postCode).pipe(
       Effect.retry({ schedule: Upstream.budgeted(settings.retry, settings.requestTimeout), while: (f) => f.transient }),
-      Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, detail: f.detail }))
+      Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, reason: f.reason, detail: f.detail }))
     )
   })
 

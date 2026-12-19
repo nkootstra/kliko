@@ -88,8 +88,11 @@ let last = 0
 /** A postcode (its letters too) and every digit, masked: what a refusal may show of an address. */
 const mask = (text: string) => text.replace(/\b\d{4}\s?[A-Za-z]{2}\b/g, "#### ##").replace(/\d/g, "#")
 
-/** A tool call over MCP's HTTP transport: the result, or the refusal's text with the postcode and digits masked. */
-const call = async (name: string, args: Record<string, unknown>): Promise<{ error?: string; result?: any }> => {
+/**
+ * A tool call over MCP's HTTP transport: the result, or the refusal's text with the postcode and digits masked and,
+ * when a collector or PDOK could not answer, its `reason`.
+ */
+const call = async (name: string, args: Record<string, unknown>): Promise<{ error?: string; reason?: string; result?: any }> => {
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, last + PACE_MS - Date.now())))
   last = Date.now()
   const response = await fetch(url, {
@@ -113,7 +116,7 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
   const content = JSON.parse(message.result.content?.[0]?.text ?? "{}")
   const error = String(content.error ?? "refused")
   return message.result.isError
-    ? { error: mask(error.split(" for ")[0]!).slice(0, 80) }
+    ? { error: mask(error.split(" for ")[0]!).slice(0, 80), ...(typeof content.reason === "string" && /^[A-Za-z]{1,32}$/.test(content.reason) ? { reason: content.reason } : {}) }
     : { result: content }
 }
 
@@ -138,23 +141,26 @@ const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_t
  * asked, and the same answer there too counts as unexpected (`acceptedTwice`), so a regression that gives
  * it for every home still fails the run.
  *
- * - BurgerPortaal: an address with no pickup at all (204), mostly flats, is "cannot read" until the
+ * Each is told by the tool error's `reason` (`FailureReason` in `@kliko/core`), never by its words: the words are
+ * for the model, and the same words answer faults too.
+ *
+ * - BurgerPortaal: an address with no pickup at all (204), mostly flats, is `noDays` ("cannot read") until the
  *   registry's `emptyCalendar` says `NoKerbside` was proven (the owner's acceptance; see its README). Only in a
- *   municipality whose admission had such homes (`EMPTY_ACCEPTED` in its live test's `emptyShare.ts`): the same
- *   words answer every lasting fault there (an unreadable answer, a municipality the collector does not serve), so
- *   where the admission recorded none, as at Moerdijk (0 of 120), "cannot read" is a failure at once.
+ *   municipality whose admission had such homes (`EMPTY_ACCEPTED` in its live test's `emptyShare.ts`); where the
+ *   admission recorded none, as at Moerdijk (0 of 120), it is a failure at once. Its other lasting faults (an
+ *   unreadable answer, a municipality the collector does not serve) say "cannot read" too, and are failures.
  * - Reinis: a home Reinis has no published day for, without saying it has no rounds (`noData`, 4 of 29
- *   random homes at admission; see its VERIFICATION.md), is "not answering right now". The same words as an
- *   outage, so the exact text is pinned and the second home tells the two apart. Smoke triage only (the
+ *   random homes at admission; see its VERIFICATION.md), is `noDays` ("not answering right now", the same words as
+ *   an outage, which is a failure); the second home tells it from a fault on every home. Smoke triage only (the
  *   team lead's decision of 17 December 2026), not a tolerance of the live test.
  */
-export const ACCEPTED: Readonly<Record<string, { readonly pattern: RegExp; readonly label: string; readonly where?: (code: string) => boolean }>> = {
+export const ACCEPTED: Readonly<Record<string, { readonly reason: string; readonly label: string; readonly where?: (code: string) => boolean }>> = {
   BurgerPortaal: {
-    pattern: /^Kliko cannot read .+'s calendar$/,
+    reason: "noDays",
     label: "cannot read (an empty calendar, accepted by the owner)",
     where: (code) => admittedWithEmpty(code)
   },
-  Reinis: { pattern: /^Reinis's calendar service is not answering right now\.$/, label: "not answering (no collection data for the home, noData)" }
+  Reinis: { reason: "noDays", label: "not answering (no collection data for the home, noData)" }
 }
 
 /**
@@ -166,14 +172,15 @@ export const admittedWithEmpty = (code: string, table: Table = EMPTY_ACCEPTED): 
     Object.values(municipalities[code] ?? {}).some((share) => share === UNPROVEN || (share !== undefined && share.empty > 0)))
 
 /**
- * The accepted answer's label when all three pickup tools gave this platform's accepted answer, in a municipality it
- * is accepted in (`where`); otherwise undefined.
+ * The accepted answer's label when all three pickup tools failed with this platform's accepted `reason`, in a
+ * municipality it is accepted in (`where`); otherwise undefined. `reasons` holds each tool's error reason, undefined
+ * for an answer or an error without one.
  */
-export const acceptedAnswer = (platform: string, code: string, errors: ReadonlyArray<string | undefined>): string | undefined => {
+export const acceptedAnswer = (platform: string, code: string, reasons: ReadonlyArray<string | undefined>): string | undefined => {
   const accepted = ACCEPTED[platform]
-  if (accepted === undefined || errors.length !== PICKUP_TOOLS.length) return undefined
+  if (accepted === undefined || reasons.length !== PICKUP_TOOLS.length) return undefined
   if (accepted.where !== undefined && !accepted.where(code)) return undefined
-  return errors.every((e) => e !== undefined && accepted.pattern.test(e)) ? accepted.label : undefined
+  return reasons.every((r) => r === accepted.reason) ? accepted.label : undefined
 }
 
 /** How one home went: its lookup refused (not a home), answered (with or without failures, counted), or the accepted answer. */
@@ -222,8 +229,13 @@ if (import.meta.main) {
     if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
     const extras = { get_upcoming_pickups: { days: 60 }, get_pickup_calendar: { months: 2 }, get_bins_to_put_out: {} }
     const errors: Array<string | undefined> = []
-    for (const tool of PICKUP_TOOLS) errors.push((await call(tool, { ...address, ...extras[tool] })).error)
-    const accepted = acceptedAnswer(platform, code, errors)
+    const reasons: Array<string | undefined> = []
+    for (const tool of PICKUP_TOOLS) {
+      const answer = await call(tool, { ...address, ...extras[tool] })
+      errors.push(answer.error === undefined ? undefined : `${answer.error}${answer.reason === undefined ? "" : ` (${answer.reason})`}`)
+      reasons.push(answer.reason)
+    }
+    const accepted = acceptedAnswer(platform, code, reasons)
     if (accepted !== undefined) count(`${platform}: pickup tools ${accepted}`)
     else {
       PICKUP_TOOLS.forEach((tool, i) => {

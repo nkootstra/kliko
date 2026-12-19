@@ -87,6 +87,12 @@ export const Entry = Schema.Struct({
   /** Empty for an entry that only says why a municipality is left out. */
   served: Schema.Array(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /**
+   * A served municipality whose calendar does not list every real address (Borsele, the owner's decision of
+   * 18 December 2026): there a real address it does not know (the register's exact unit, placed in that
+   * municipality) is `NotListed` with `reason`, never "not found". Empty elsewhere.
+   */
+  unlisted: Schema.Array(Municipality.Unlisted),
   /** Shown with every answer: where the calendar comes from, as the municipality's proclaimer asks. */
   attribution: Schema.NonEmptyString,
   /** Null for an entry that serves nothing. */
@@ -135,6 +141,18 @@ const raw = [
     verifiedAt: VERIFIED,
     served: [m("0654", "Borsele")],
     excluded: [],
+    // The owner's decision of 18 December 2026: Borsele's calendar does not know every address the national
+    // register lists (1 of 157 plain addresses in the runs of 14 to 16 December, more on 18 December), and
+    // takes no additions; such an address is answered as one Borsele does not list, never "not found".
+    unlisted: [{
+      municipality: m("0654", "Borsele"),
+      listed: "addresses on Borsele's own calendar site",
+      reason: "The Gemeente Borsele's waste calendar (afvalkalender.borsele.nl) does not list this address: " +
+        "its address list is not the national one, and it lists no house number additions. " +
+        "The calendar for the same house number without its letter or addition is another address's, and may not " +
+        "be this home's. Ask the Gemeente Borsele how this address is collected.",
+      note: "Borsele's calendar does not list every real address in Borsele."
+    }],
     attribution: credit("Borsele", "afvalkalender.borsele.nl"),
     source: {
       platform: "Sitebox",
@@ -174,6 +192,7 @@ const raw = [
     verifiedAt: VERIFIED,
     served: [m("0664", "Goes")],
     excluded: [],
+    unlisted: [],
     attribution: credit("Goes", "afvalkalender.goes.nl"),
     source: {
       platform: "Sitebox",
@@ -221,6 +240,7 @@ const raw = [
       reason: "Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar " +
         "appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender."
     }],
+    unlisted: [],
     attribution: credit("Edam-Volendam", "www.edam-volendam.nl"),
     source: null,
     labels: {},

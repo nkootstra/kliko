@@ -11,8 +11,9 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import { PublicationWatch } from "../testing/index.ts"
+import { LiveSample, PublicationWatch } from "../testing/index.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
 process.env["KLIKO_LIVE_SEED"] ??= "1"
@@ -83,6 +84,93 @@ describe("PublicationWatch.controlled", () => {
   it("is still due when a home shows it published, control or not", () => {
     assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(counts({ asked: 4, published: 1, notYet: 3 }), counts({}))), "due")
   })
+})
+
+describe("PublicationWatch.everyHome", () => {
+  it("keeps the counts when no home waits and nothing failed", () => {
+    const all = counts({ asked: 4, published: 3, unjudged: 1 })
+    assert.deepStrictEqual(PublicationWatch.everyHome(all), all)
+    assert.strictEqual(PublicationWatch.verdict(PublicationWatch.everyHome(all)), "due")
+  })
+
+  it("judges no published home while another waits: not yet, however many have it", () => {
+    const some = PublicationWatch.everyHome(counts({ asked: 6, published: 5, notYet: 1 }))
+    assert.deepStrictEqual(some, counts({ asked: 6, notYet: 1, unjudged: 5 }))
+    assert.strictEqual(PublicationWatch.verdict(some), "notYet")
+  })
+
+  it("is never due beside a failed lookup, which could be the home that waits", () => {
+    const failed = PublicationWatch.everyHome(counts({ asked: 4, published: 3, failed: ["ProbeFailed"] }))
+    assert.strictEqual(PublicationWatch.verdict(failed), "unjudged")
+  })
+})
+
+describe("PublicationWatch.recheckIfDue", () => {
+  /** A tally as the Opzet watch keeps it: `lastYear` waits too (no pickups left after last year's days), uncounted by `nextYear`/`thisYearOnly`. */
+  type T = { readonly tried: number; readonly nextYear: number; readonly thisYearOnly: number; readonly lastYear: number; readonly failed: ReadonlyArray<string> }
+  const of = (nextYear: number, thisYearOnly: number, lastYear = 0): T => ({ tried: nextYear + thisYearOnly + lastYear, nextYear, thisYearOnly, lastYear, failed: [] })
+  /** Each home's judgement, before `everyHome`. */
+  const homeCounts = (t: T) => counts({ asked: t.tried, published: t.nextYear, notYet: t.thisYearOnly + t.lastYear, failed: t.failed })
+  /** A draw that answers each call in turn and counts the calls and the homes asked for. */
+  const draws = (answers: ReadonlyArray<T>) =>
+    Effect.map(Ref.make<ReadonlyArray<number>>([]), (asked) => ({
+      asked,
+      draw: (samples: number) =>
+        Effect.flatMap(Ref.getAndUpdate(asked, (xs) => [...xs, samples]), (xs) => Effect.succeed(answers[xs.length] ?? of(0, 0)))
+    }))
+
+  it.effect("keeps a first sample with a home waiting, and draws nothing more", () =>
+    Effect.gen(function*() {
+      const { asked, draw } = yield* draws([of(30, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(3, 1), homeCounts, draw)
+      assert.deepStrictEqual([got.tally, got.recheck, PublicationWatch.verdict(got.counts)], [of(3, 1), false, "notYet"])
+      assert.deepStrictEqual(yield* Ref.get(asked), [])
+    }))
+
+  it.effect("rechecks a clean first sample once at fresh homes, and judges on the recheck alone", () =>
+    Effect.gen(function*() {
+      const { asked, draw } = yield* draws([of(28, 2)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, draw)
+      assert.isTrue(got.recheck)
+      assert.deepStrictEqual(got.tally, of(28, 2), "the first four are not pooled in")
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
+      assert.deepStrictEqual(yield* Ref.get(asked), [LiveSample.RECHECK_HOMES])
+    }))
+
+  it.effect("is due only when the recheck is clean too, and never rechecks a recheck", () =>
+    Effect.gen(function*() {
+      const clean = yield* draws([of(30, 0)])
+      const due = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, clean.draw)
+      assert.strictEqual(PublicationWatch.verdict(due.counts), "due")
+      assert.deepStrictEqual(yield* Ref.get(clean.asked), [LiveSample.RECHECK_HOMES], "one draw: 30 homes judged, no second recheck")
+    }))
+
+  it.effect("a recheck that judges fewer than 30 homes in its rounds could not judge, never due", () =>
+    Effect.gen(function*() {
+      // Three rounds of four published homes each (most draws without a calendar): 12 judged, all published.
+      const short = yield* draws([of(4, 0), of(4, 0), of(4, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, short.draw)
+      assert.strictEqual((yield* Ref.get(short.asked)).length, LiveSample.RECHECK_ROUNDS, "a recheck stops after its rounds")
+      assert.strictEqual(got.tally.nextYear, 12)
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "unjudged")
+    }))
+
+  it.effect("a short recheck that saw a home waiting is not yet, never could not judge", () =>
+    Effect.gen(function*() {
+      const short = yield* draws([of(3, 1), of(4, 0), of(4, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, short.draw)
+      assert.strictEqual((yield* Ref.get(short.asked)).length, LiveSample.RECHECK_ROUNDS)
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
+    }))
+
+  it.effect("counts homes that wait after the year turns toward the 30, so the recheck stops when it has them", () =>
+    Effect.gen(function*() {
+      // After 1 January a home still waiting has no pickups left: `lastYear`, neither next year nor this year only.
+      const turned = yield* draws([of(20, 0, 10), of(30, 0)])
+      const got = yield* PublicationWatch.recheckIfDue(of(4, 0), homeCounts, turned.draw)
+      assert.deepStrictEqual(yield* Ref.get(turned.asked), [LiveSample.RECHECK_HOMES], "30 homes judged in the first round: no second")
+      assert.strictEqual(PublicationWatch.verdict(got.counts), "notYet")
+    }))
 })
 
 describe("PublicationWatch.probe", () => {

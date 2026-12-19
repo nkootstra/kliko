@@ -5,7 +5,7 @@
  * Borsele's name table and put-out rule shape the answer.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, AddressRegister, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import { Address, AddressRegister, Municipality, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -66,7 +66,7 @@ describe("findAddresses", () => {
       }
     }).pipe(Effect.provide(ICalendar.layerTest())))
 
-  it.effect("an address with an addition is not found, and nobody is asked: not the register, not the site", () =>
+  it.effect("an address with an addition is never asked of the site: only the register, for whether Borsele leaves out a real address", () =>
     Effect.gen(function*() {
       const { layer, asked, register } = yield* counted()
       const c = yield* borsele.pipe(Effect.provide(layer))
@@ -75,7 +75,8 @@ describe("findAddresses", () => {
         assert.strictEqual(error._tag, "AddressNotFound")
       }
       assert.deepStrictEqual(yield* asked, [])
-      assert.strictEqual(yield* register.calls, 0)
+      // One register lookup each, by the unlisted check: these test addresses are in another municipality, so "not found".
+      assert.strictEqual(yield* register.calls, 2)
     }))
 
   it.effect("asks the site only about an address the register lists", () =>
@@ -95,7 +96,77 @@ describe("findAddresses", () => {
       const c = yield* borsele.pipe(Effect.provide(layer))
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
       assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", true])
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "network", "the register's reason passes through")
     }))
+})
+
+/**
+ * Borsele's calendar does not list every real address (the owner's decision of 18 December 2026): a real address
+ * it does not know, the register's exact unit placed in Borsele, is NotListed with Borsele's reason, never "not found".
+ */
+describe("Borsele: a real address its calendar does not list", () => {
+  const inBorsele = (houseNumber: string, houseLetter = "", addition = "", municipality = "0654"): AddressRegister.RegisteredAddress =>
+    ({ houseNumber, houseLetter, addition, street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make(municipality) })
+  // 1 is on Borsele's site; 5 and 4A-2 are real Borsele addresses it does not know; 6 is placed in Goes; 9 is in no register.
+  const site: Testing.FakeSite = {
+    ...Testing.defaultSite,
+    register: { "0000ZZ": [inBorsele("1"), inBorsele("5"), inBorsele("4", "A", "2"), inBorsele("6", "", "", "0664")] }
+  }
+
+  it.effect("is NotListed with Borsele's reason, which names its own calendar site", () =>
+    Effect.gen(function*() {
+      const { layer } = yield* counted(site)
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      for (const input of [{ houseNumber: 5 }, { houseNumber: 4, houseLetter: "A", addition: "2" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+        assert.strictEqual(error._tag, "NotListed", JSON.stringify(input))
+        if (error._tag === "NotListed") {
+          assert.strictEqual(error.municipality, "Borsele")
+          assert.include(error.reason, "afvalkalender.borsele.nl")
+          // Never a hint that the bare number's calendar is this unit's.
+          assert.include(error.reason, "is another address's, and may not be this home's")
+          assert.notMatch(error.reason, /look .* up/i)
+        }
+      }
+      // A known address is still answered as itself.
+      const [known] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 }))
+      assert.strictEqual(known.id, id("0000ZZ:1::"))
+    }))
+
+  it.effect("is still 'not found' where the register lists no such unit, or places it in another municipality", () =>
+    Effect.gen(function*() {
+      const { layer } = yield* counted(site)
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      for (const input of [{ houseNumber: 9 }, { houseNumber: 6 }, { houseNumber: 5, houseLetter: "B" }, { houseNumber: 5, addition: "1" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+        assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
+      }
+    }))
+
+  it.effect("a register outage while checking is a transient CollectorUnavailable, never 'not found' or NotListed", () =>
+    Effect.gen(function*() {
+      const { layer, register } = yield* counted(site)
+      yield* register.setDown(true)
+      const c = yield* borsele.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 5, addition: "1" })))
+      assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", true])
+    }))
+
+  it.effect("Goes is unchanged: an address it does not know is 'not found'", () =>
+    Effect.gen(function*() {
+      const goesSite: Testing.FakeSite = { ...site, register: { "0000ZZ": [inBorsele("5", "", "", "0664")] } }
+      const { layer } = yield* counted(goesSite)
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 5 })))
+      assert.strictEqual(error._tag, "AddressNotFound")
+    }))
+
+  it("the coverage names Borsele as listing some addresses only, with that reason", () => {
+    const [first] = entry("borsele").unlisted
+    assert.strictEqual(first?.municipality.code, "0654")
+    assert.include(first?.reason ?? "", "afvalkalender.borsele.nl")
+    assert.deepStrictEqual([entry("goes").unlisted, entry("edamvolendam").unlisted], [[], []])
+  })
 })
 
 describe("schedules", () => {

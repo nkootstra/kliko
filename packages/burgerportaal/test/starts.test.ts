@@ -13,18 +13,18 @@ describe("BurgerPortaal's start reminders", () => {
     expect(reminders.length).toBe(starts.length)
     expect(reminders.length).toBeGreaterThan(0)
     expect(Arr.map(reminders, (r) => r.code)).toEqual(Arr.map(starts, (s) => s.municipality.code))
-    expect(Arr.every(reminders, (r) => r.watch.includes(" starts in ") && !r.due)).toBe(true)
+    expect(Arr.every(reminders, (r) => r.watch.includes(" starts in ") && !r.passed)).toBe(true)
   })
 
-  it("is due from the day after the first day, never on it or before", () => {
+  it("has passed from the day after the first day, never on it or before", () => {
     const entries = Arr.map(Registry.entries, (entry) => ({
       ...entry,
       starts: Arr.map(entry.starts, (start) => ({ ...start, firstDay: day("2027-01-04") }))
     }))
-    const dueOn = (iso: string) => Arr.map(startReminders(entries, day(iso)), (r) => r.due)
-    expect(dueOn("2027-01-03")).toEqual(Arr.map(dueOn("2027-01-03"), () => false))
-    expect(dueOn("2027-01-04")).toEqual(Arr.map(dueOn("2027-01-04"), () => false))
-    expect(dueOn("2027-01-05")).toEqual(Arr.map(dueOn("2027-01-05"), () => true))
+    const passedOn = (iso: string) => Arr.map(startReminders(entries, day(iso)), (r) => r.passed)
+    expect(passedOn("2027-01-03")).toEqual(Arr.map(passedOn("2027-01-03"), () => false))
+    expect(passedOn("2027-01-04")).toEqual(Arr.map(passedOn("2027-01-04"), () => false))
+    expect(passedOn("2027-01-05")).toEqual(Arr.map(passedOn("2027-01-05"), () => true))
   })
 
   it("lists nothing when no entry starts anywhere", () => {

@@ -81,12 +81,12 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 273 municipalities through 103 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 38, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17.
+Kliko answers for 274 municipalities through 104 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 39, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
 | Answers today, for every address | 267 |
-| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 2 |
+| Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
@@ -134,7 +134,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Boekel | [Gemeente Boekel](https://www.boekel.nl/inwoners-en-ondernemers/afval-en-milieu/afvalkalender/) | DeAfvalApp |
 | Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) | iCalendar |
+| Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) (addresses on Borsele's own calendar site) | iCalendar |
 | Breda | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
 | Bronckhorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
@@ -269,7 +269,6 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Olst-Wijhe | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Ommen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Oosterhout | [Gemeente Oosterhout](https://afvalinzicht.nl) | Afvalinfolijn |
 | Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
 | Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -363,9 +362,11 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
 | Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Zevenaar | [Reinigingsdienst De Liemers](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zoetermeer | [Gemeente Zoetermeer](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Zundert | [Saver](https://saver.nl) | Opzet |
 | Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
 | Zwartewaterland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Zwijndrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
@@ -395,6 +396,7 @@ Left out, though the collector uses the same system:
 | Nijkerk | [Gemeente Nijkerk](https://www.nijkerk.eu/afvalkalender) | BurgerPortaal's Nijkerk 2027 data disagreed between runs on 17 and 18 December 2026 (GFT in week 35; 3 of 30 random homes with no days in one run, none in two others); not admitted until it is consistent; rechecked from 21 December 2026 |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
 | Oldebroek | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
+| Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA's address API has refused Oost Gelre's addresses since 18 December 2026 ("adres_niet_in_werkgebied", not in its service area: 6 of 6 sampled homes that morning, 3 of 3 and 2 of 2 later that day), while ROVA still lists the municipality. Kliko leaves it out until ROVA answers for it again: check ROVA's calendar at https://www.rova.nl/inzamelkalender or ask the municipality. |
 | Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Opsterland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Pekela | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
@@ -408,7 +410,6 @@ Left out, though the collector uses the same system:
 | Westerwolde | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Weststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
-| Zundert | [Saver](https://saver.nl) | Saver has published the 2027 Zundert calendar for only some addresses in its API (checked 2026-12-12). See https://saver.nl. |
 
 Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:
 
@@ -458,6 +459,12 @@ Example result of `get_next_pickup` with `{ "postcode": "0000ZZ", "house_number"
 ```
 
 Errors come back as a tool result with `isError: true` and a message the assistant can act on: an unknown address, an ambiguous one (with the candidates listed), a bad date, a municipality Kliko doesn't cover (with the reason and where to look instead), or a collector or PDOK that is not answering right now. When Kliko cannot answer for a home for a reason other than a short outage (an address the collector does not know or does not list, a municipality it does not cover, a calendar it cannot read for that home), the message also points to [the issues page](https://github.com/nkootstra/kliko/issues) to report it or ask for coverage, naming the municipality, never the postcode or house number.
+
+An error is `{ "error", "hint" }`. When a collector or PDOK could not answer, it also carries `reason`, what kind of failure it was, for programs that read the output (the assistant should say what `error` says). The same `reason` is on each entry of `unavailable`, the days of a range answer whose collector could not answer. The values: `timeout`, `network`, `rateLimited` (HTTP 429), `upstreamError` (5xx), `refused` (any other refusal), `unreadable` (an answer Kliko cannot read), `noDays` (a known address with no day, which Kliko cannot tell from "no pickups"), `notPublished`, `tooManyAddresses` (Kliko's postcode limit), `switchedOff`, `outOfArea` (the collector places the address in a municipality it does not serve) and `waitedTooLong`. An error built from several days the collectors could not answer for carries `reason` only when they all failed the same way.
+
+```json
+{ "error": "Twente Milieu's calendar service is not answering right now.", "hint": "Try again in a few minutes.", "reason": "upstreamError" }
+```
 
 ## Connecting a client
 

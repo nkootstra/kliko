@@ -30,7 +30,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
-import * as Schema from "effect/Schema"
 import { CALENDAR_PATH, HOST, type Options } from "../Config.ts"
 import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -65,14 +64,10 @@ export type Sessions = Effect.Effect<Session>
 
 const contentType = (response: HttpClientResponse.HttpClientResponse): string => response.headers["content-type"] ?? ""
 
-/** Fails with the HTTP error, its Retry-After read against Clock. */
-const httpError = (operation: string, response: HttpClientResponse.HttpClientResponse) =>
-  Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
-
 /** The HTML of a 200 response; anything else is an error that quotes nothing. */
 const html = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, UpstreamError> =>
   response.status !== 200
-    ? httpError(operation, response)
+    ? Upstream.failHttp(operation, response)
     : !contentType(response).startsWith("text/html")
     ? Effect.fail(new UpstreamDecodeError({ operation, issue: "the body is not HTML" }))
     : Upstream.readText(operation, response)
@@ -82,17 +77,8 @@ const lookupAnswer = (response: HttpClientResponse.HttpClientResponse): Effect.E
   response.status === 204
     ? Effect.succeedNone
     : response.status !== 200
-    ? httpError("lookup", response)
-    : !contentType(response).startsWith("application/json")
-    ? Effect.fail(new UpstreamDecodeError({ operation: "lookup", issue: "the body is not JSON" }))
-    : Upstream.readJson("lookup", response).pipe(
-      Effect.flatMap((body) =>
-        Schema.decodeUnknownEffect(Lookup)(body).pipe(
-          Effect.mapError((error) => new UpstreamDecodeError({ operation: "lookup", issue: Upstream.issueOf(error) }))
-        )
-      ),
-      Effect.map(Option.some)
-    )
+    ? Upstream.failHttp("lookup", response)
+    : Effect.map(Upstream.readJsonAs("lookup", response, Lookup), Option.some)
 
 /** Whether a redirect leads to the result page on the host. */
 export const isResult = (location: string | undefined): boolean =>
@@ -168,7 +154,7 @@ export const makeSessions = (client: HttpClient.HttpClient, options: Options, po
               : response.status === 200
               // The form shown again: it did not accept what was sent (a token, say). Never "not found".
               ? Effect.fail(new UpstreamDecodeError({ operation: "submit", issue: "the form was not accepted" }))
-              : httpError("submit", response)
+              : Upstream.failHttp("submit", response)
         ),
       result: run("result", http.get(RESULT_PATH, { headers: { Accept: "text/html" } }), html("result"))
     }

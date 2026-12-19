@@ -50,7 +50,7 @@ import type * as SchemaAST from "effect/SchemaAST"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as Stream from "effect/Stream"
 import * as CallEvents from "./CallEvents.ts"
-import { CollectorUnavailable } from "./errors.ts"
+import { CollectorUnavailable, type FailureReason } from "./errors.ts"
 
 /**
  * An HTTP status the SDK does not expect, including any redirect (an SDK never
@@ -147,6 +147,10 @@ export const httpError = Effect.fn("Upstream.httpError")(function*(
   })
 })
 
+/** Fails with the {@link httpError} for a response the SDK does not accept. */
+export const failHttp = (operation: string, response: HttpClientResponse.HttpClientResponse): Effect.Effect<never, UpstreamHttpError> =>
+  Effect.flatMap(httpError(operation, response), Effect.fail)
+
 /** How long upstream asked to wait, if it did. */
 export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duration> =>
   Match.valueTags(error, {
@@ -156,11 +160,14 @@ export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duratio
     TransportError: () => Option.none()
   })
 
-/** Failures where asking again may succeed: network errors, timeouts, 5xx, 408 and 429. */
+/** HTTP statuses where asking again may succeed: 5xx, 408 and 429. */
+export const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429
+
+/** Failures where asking again may succeed: network errors, timeouts, and {@link isTransientStatus} statuses. */
 export const isTransient = (error: UpstreamError): boolean =>
   Match.valueTags(error, {
     TransportError: () => true,
-    UpstreamHttpError: ({ status }) => status >= 500 || status === 408 || status === 429,
+    UpstreamHttpError: ({ status }) => isTransientStatus(status),
     UpstreamDecodeError: () => false
   })
 
@@ -329,10 +336,39 @@ export const readJson = (
   readText(operation, response, maxBytes).pipe(
     Effect.flatMap((text) =>
       Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(text).pipe(
-        Effect.mapError(() => new UpstreamDecodeError({ operation, issue: "the body is not JSON" }))
+        Effect.mapError(() => notJson(operation))
       )
     )
   )
+
+/** Whether a response says its body is JSON: a `content-type` of `application/json`, with any parameters. */
+export const isJson = (response: HttpClientResponse.HttpClientResponse): boolean =>
+  (response.headers["content-type"] ?? "").startsWith("application/json")
+
+/** The failure for a body that is not JSON, or does not say it is. */
+export const notJson = (operation: string): UpstreamDecodeError => new UpstreamDecodeError({ operation, issue: "the body is not JSON" })
+
+/** Decodes a body with `schema`, naming where it broke ({@link issueOf}) but never quoting it. */
+export const decodeWith = <A>(operation: string, schema: Schema.Decoder<A>) =>
+(body: unknown): Effect.Effect<A, UpstreamDecodeError> =>
+  Schema.decodeUnknownEffect(schema)(body).pipe(
+    Effect.mapError((error) => new UpstreamDecodeError({ operation, issue: issueOf(error) }))
+  )
+
+/**
+ * A body that says it is JSON ({@link isJson}), read with {@link readJson}'s
+ * cap and decoded with `schema` ({@link decodeWith}); any other body is
+ * {@link notJson}. The status is the caller's to check first.
+ */
+export const readJsonAs = <A>(
+  operation: string,
+  response: HttpClientResponse.HttpClientResponse,
+  schema: Schema.Decoder<A>,
+  maxBytes: number = DEFAULT_MAX_BYTES
+): Effect.Effect<A, UpstreamDecodeError | TransportError> =>
+  isJson(response)
+    ? Effect.flatMap(readJson(operation, response, maxBytes), decodeWith(operation, schema))
+    : Effect.fail(notJson(operation))
 
 /**
  * How an SDK's requests are sent: the user agent upstream sees, and how long
@@ -467,6 +503,27 @@ export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
     : "ok"
 
 /**
+ * What kind of failure a shared one is ({@link FailureReason}): a timeout or
+ * network failure as such, HTTP 429 `rateLimited`, 5xx or 408
+ * `upstreamError`, any other 3xx or 4xx `refused`, and an answer the SDK could
+ * not read (or a 2xx it did not expect, as {@link attemptOutcome} counts it)
+ * `unreadable`.
+ */
+export const reasonOf = (error: UpstreamError): FailureReason =>
+  Match.valueTags(error, {
+    TransportError: (e): FailureReason => e.reason,
+    UpstreamHttpError: (e) => reasonOfStatus(e.status),
+    UpstreamDecodeError: (): FailureReason => "unreadable"
+  })
+
+/** {@link reasonOf} an HTTP status the SDK did not expect, for a client that does not build an {@link UpstreamHttpError}. */
+export const reasonOfStatus = (status: number): FailureReason =>
+  status === 429 ? "rateLimited"
+  : status >= 500 || status === 408 ? "upstreamError"
+  : status >= 300 ? "refused"
+  : "unreadable"
+
+/**
  * A shared failure as the `CollectorUnavailable` a `WasteCollector` answers
  * with: transient when asking again may help, and a detail that names the
  * operation and what went wrong, never a body, URL or address. `unreadable`
@@ -480,6 +537,7 @@ export const toUnavailable = (
   new CollectorUnavailable({
     collector,
     transient: isTransient(error),
+    reason: reasonOf(error),
     detail: Match.valueTags(error, {
       TransportError: (e) => `${e.operation}: ${e.reason}`,
       UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,

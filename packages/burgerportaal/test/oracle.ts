@@ -158,12 +158,17 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const csrf = yield* Ref.make("")
     const objects = new Map<string, { readonly raw: unknown; readonly view: MxObject }>()
     const changes: Record<string, Record<string, Record<string, unknown>>> = {}
+    /** The objects each answer brought, by guid: for counts in a diagnostic, never written down. */
+    const arrived = new Map<XasAnswer, Set<string>>()
     const merge = (answer: XasAnswer) =>
       Effect.gen(function*() {
+        const brought = new Set<string>()
         for (const raw of answer.objects ?? []) {
           const view = yield* readObject(raw).pipe(Effect.mapError(() => new OracleError({ what: "portal object unreadable" })))
           objects.set(view.guid, { raw, view })
+          brought.add(view.guid)
         }
+        arrived.set(answer, brought)
         for (const [guid, attrs] of Object.entries(answer.changes ?? {})) changes[guid] = { ...changes[guid], ...attrs }
       })
     const value = (o: MxObject, attribute: string): unknown => {
@@ -272,23 +277,48 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
         : Effect.succeed(first)
     }
 
-    /** Steps 4 and 5 from an address's own page: its calendar's days from `from` on. */
-    const readCalendar = (groupsPage: string) =>
+    /**
+     * Steps 4 and 5 from an address's own page: its calendar's days from `from` on. `opened` is the answer that opened
+     * the page, and `via` how the oracle got there, both for the diagnostic below only.
+     */
+    const readCalendar = (groupsPage: string, opened: XasAnswer, via: string) =>
       Effect.gen(function*() {
         // 4. The calendar's group, then its template, then the calendar itself. Some portals (RMN's) have no groups:
-        // the address leads straight to the templates (credit: straatbeeld). Exactly one group and one template
-        // must be the calendar's; none or several is "portal changed", never a guess.
-        const step = OPERATIONS.group.test(groupsPage)
-          ? yield* Effect.gen(function*() {
-            const groups = ofType("Group").filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
-            const [calendarGroup] = groups
-            if (groups.length !== 1 || calendarGroup === undefined) return yield* new OracleError({ what: "portal changed: no single calendar group" })
-            const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: calendarGroup.guid } })
-            return { page: yield* required(yield* page(templates, ".page.xml"), "templates"), answer: templates }
+        // the address leads straight to the templates (credit: straatbeeld). One calendar group, or several under one
+        // and the same name (Albrandswaard's page after a unit choice lists its group twice, 18 December 2026): each
+        // is read, and they must list the same days. None, or several names, is "portal changed", never a guess.
+        if (!OPERATIONS.group.test(groupsPage)) return yield* fromTemplates(groupsPage, undefined, undefined)
+        const all = ofType("Group")
+        const groups = all.filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
+        const sameName = new Set(groups.map((g) => text(g, "Omschrijving").trim().toLowerCase())).size === 1
+        if (groups.length === 0 || !sameName) {
+          // Counts and the portal's own group names only (as for templates below): how many groups are named as
+          // a calendar, of how many, how many of those came with the answer that opened this page, and the path.
+          const fresh = arrived.get(opened) ?? new Set<string>()
+          const names = groups.map((g) => text(g, "Omschrijving").trim()).join(" / ")
+          return yield* new OracleError({
+            what: `portal changed: no single calendar group (${groups.length} of ${all.length} groups${names === "" ? "" : ` ${names}`}, ${groups.filter((g) => fresh.has(g.guid)).length} in the opening answer; ${via})`
           })
-          : { page: groupsPage, answer: undefined }
-        const templatesPage = step.page
+        }
+        /** One group's calendar; with several groups, only the templates its own answer brought (`scoped`). */
+        const viaGroup = (group: MxObject, scoped: boolean) =>
+          Effect.gen(function*() {
+            const templates = yield* call("group", yield* operation(groupsPage, OPERATIONS.group, "group"), { Group: { guid: group.guid } })
+            const templatesPage = yield* required(yield* page(templates, ".page.xml"), "templates")
+            return yield* fromTemplates(templatesPage, templates, scoped ? arrived.get(templates) ?? new Set<string>() : undefined)
+          })
+        const [only] = groups
+        if (groups.length === 1 && only !== undefined) return yield* viaGroup(only, false)
+        return yield* agreed(yield* Effect.forEach(groups, (g) => viaGroup(g, true)), "calendar groups of one name")
+      })
 
+    /**
+     * The calendar from a templates page (or a calendar page a group opened at once): `answer` is the group's answer,
+     * `scope` the templates to choose from (every template seen, when undefined).
+     */
+    const fromTemplates = (templatesPage: string, answer: XasAnswer | undefined, scope: ReadonlySet<string> | undefined) =>
+      Effect.gen(function*() {
+        const step = { answer }
         /** The days the calendar page shows for one result set (`aid`). */
         const readSet = (calendarPage: string, results: MxObject) =>
           Effect.gen(function*() {
@@ -340,7 +370,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
         if (step.answer !== undefined && !OPERATIONS.template.test(templatesPage) && OPERATIONS.calendar.test(templatesPage)) {
           return yield* readDays(templatesPage, step.answer)
         }
-        const candidates = ofType("Template").filter((t) => CALENDAR_NAME.test(text(t, "Naam")))
+        const candidates = ofType("Template").filter((t) => (scope === undefined || scope.has(t.guid)) && CALENDAR_NAME.test(text(t, "Naam")))
         // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
         const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
         const chosen = exactTemplates.length > 0 ? exactTemplates : candidates
@@ -367,7 +397,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
       // What the portal shows the bare number instead, so a live run can say whether Kliko's days for the unit
       // are the bare number's (counts only).
       const barePage = yield* page(submitted, ".page.xml")
-      const bare = barePage === undefined ? undefined : yield* readCalendar(barePage)
+      const bare = barePage === undefined ? undefined : yield* readCalendar(barePage, submitted, "the bare number's page")
       return bare === undefined ? unknown("no unit list") : { ...unknown("no unit list"), bareNumberDays: bare }
     }
     const joined = (letter: string, addition: string) => `${letter}${addition}`.replace(/[\s-]/g, "").toUpperCase()
@@ -390,6 +420,6 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
     const groupsPage = yield* page(located, ".page.xml")
     if (groupsPage === undefined) return unknown(units === undefined ? "no page" : "no page after the unit choice")
 
-    const unique = yield* readCalendar(groupsPage)
+    const unique = yield* readCalendar(groupsPage, located, units !== undefined ? "after the unit choice" : retried ? "the bare number's page" : hasUnit ? "the unit's own page" : "the address's page")
     return { known: true, days: unique, viaUnitList: retried } satisfies PortalCalendar
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `portal ${e.reason._tag}` })) }))

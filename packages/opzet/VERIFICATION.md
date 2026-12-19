@@ -26,7 +26,7 @@ Addresses without any schedule are counted separately. They are addresses withou
   - Veere (ZRD): 28 with 2027, 1 with no schedule. Served.
   - Alblasserdam (HVC): 24 with 2027, 5 with no schedule. Served.
   - Texel (HVC, 14 of 14 without a calendar) and Ridderkerk (HVC, 12 of 12): left out.
-  - Zundert (Saver): 19 with 2026 pickups but none in 2027, 7 with 2027. Left out.
+  - Zundert (Saver): 19 with 2026 pickups but none in 2027, 7 with 2027. Left out then; admitted on 18 December 2026 (see "Zundert, admitted 18 December 2026").
   - Steenbergen (Saver): 4 with 2026 only, 17 with 2027, 3 with none. Left out then; admitted on 14 December 2026 (see the end of this file). The other Saver municipalities had no 2026-only address in 25 (Bergen op Zoom, Halderberge, Roosendaal, Rucphen, Woensdrecht).
   - Rechecked because the live run had more addresses without a schedule than with one: Alkmaar (HVC) 19 with 2027 / 6 none; Den Helder (HVC) 19 / 6; De Ronde Venen (Cyclus) 19 / 4; Stichtse Vecht (Cyclus) 21 / 1; Sliedrecht 18 / 5; Sluis (ZRD) 20 / 4; De Fryske Marren 12 / 11. None had an address with pickups this year only.
 - **Where the addresses without a calendar are.** Counted per town (town names only), 40 random addresses each, plus which streams those addresses list:
@@ -187,7 +187,6 @@ The nightly check of 17 December (run 49966442542, issue #130) failed Beverwijk 
 | Borsele, Goes, Terneuzen | 0654, 0664, 0715 | zrd | No address has a calendar. Terneuzen is served through Afvalhulp since 14 December 2026 (`packages/mijnafvalhulp`). Borsele and Goes are served from their own calendar files (`packages/icalendar`). |
 | Middelburg, Vlissingen, Schouwen-Duiveland | | zrd | No calendars at ZRD; they publish their own (all three are served there: Middelburg at the shared host through 2026 and its own from 2027, see below). |
 | Oisterwijk | 0824 | afvalstoffendienst | Afvalstoffendienst collects until 3 January 2027; from 4 January 2027 BAT (Brabants Afval Team) collects, and Kliko serves it through BurgerPortaal from that day (https://www.oisterwijk.nl/afval/afvalkalender, read 14 December 2026; BAT's admission in `packages/burgerportaal/VERIFICATION.md`). |
-| Zundert | 0879 | saver | 2027 published for only some addresses. |
 | Veere | 0717 | zrd | 2027 published for only some addresses. |
 
 Re-run the live test once a collector publishes 2027, and move the municipality to `served` when it passes.
@@ -278,7 +277,7 @@ The 8 addresses without regular pickups are spread over three towns, and in ever
 
 Dar takes over waste collection in Gennep on 1 January 2027: "Vanaf 1 januari 2027 regelt Dar de afvalinzameling in de gemeente Gennep" ([gennep.nl](https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling), 24 November 2026). Until then Remondis collects and publishes the calendar: "Afvalinzamelaar Remondis haalt het afval in de gemeente Gennep op", with the 2026 calendar at [gennep.afvalinfolijn.nl](https://gennep.afvalinfolijn.nl) ([gennep.nl/afvalkalender](https://www.gennep.nl/afvalkalender)). Dar's calendar for Gennep starts in 2027, so serving Gennep from Dar in December showed January's days and none of Remondis's.
 
-Gennep is therefore listed under Dar's `starts` with first day 2027-01-01 and Remondis as the collector until then (outside Kliko, so no handover). Until 1 January, a Gennep address resolves at Dar with Dar's days from 2027-01-01 only; every earlier day is answered as Kliko having no data (`not_covered`, or a refusal when every day asked about is earlier), saying Dar collects from 2027-01-01 and pointing to Remondis's calendar, never as "no pickups". `lookup_address` gives Remondis as the collector until then. If Dar cannot be reached, the answer still points to Remondis's calendar and says to ask again in a few minutes for days from 1 January. None of Dar's days before 2027-01-01 are ever shown. From 2 January the live test fails with "due" until the `starts` entry is dropped.
+Gennep is therefore listed under Dar's `starts` with first day 2027-01-01 and Remondis as the collector until then (outside Kliko, so no handover). Until 1 January, a Gennep address resolves at Dar with Dar's days from 2027-01-01 only; every earlier day is answered as Kliko having no data (`not_covered`, or a refusal when every day asked about is earlier), saying Dar collects from 2027-01-01 and pointing to Remondis's calendar, never as "no pickups". `lookup_address` gives Remondis as the collector until then. If Dar cannot be reached, the answer still points to Remondis's calendar and says to ask again in a few minutes for days from 1 January. None of Dar's days before 2027-01-01 are ever shown. From 2 January the nightly summary lists the start as switched; the entry stays, so a past December day keeps pointing to Remondis's calendar.
 
 The live test first checked Gennep through a preview of the routing from 1 January, comparing days from the first day on. Run on 14 December 2026 with `KLIKO_LIVE_SAMPLES=30` (one PDOK draw came back empty):
 
@@ -372,7 +371,7 @@ The owner's decision (14 December 2026): serve Best from 1 January, with a note.
 
 **Review fixes (14 December 2026).** After the switch, a past Middelburg day before 1 January is answered as "Gemeente Middelburg moves its calendar on 2027-01-01 … Before then the days were in Gemeenten Middelburg en Vlissingen's calendar", never "collects here from" or "current collector" (the Calendar names the collector that handed over, and whether only the calendar moved). A stream is called undated only while no year fetched dates any stream of its type, and the live check counts a home as told only when the note is for that stream's own type. Rerun at 10 samples: Best 9 of 9 with the new host's days (7 with days ahead, 2 without regular pickups, one empty PDOK draw); paper 9 of 9 listed undated and told so, 0 dated. Each rule broken once failed: dropping `sameCollector` from the past-day note (the MCP test at 00:00:01 on 1 January), checking only in-range days of the type (both properties), dropping the README's "only the calendar moves" (coverage test), the calendar-only wording of a switched-off or unreachable start and of an `Ends` handover (handler tests), and matching the note to the wrong type (the live check, 2 of 2 homes).
 
-**Once the switch has passed.** From 2 January 2027 the nightly check fails with "due": drop both `starts` entries, drop Middelburg from `middelburgvlissingen`'s `served` and its handover and list it under that deployment's `excluded` again (pointing to `afvalwijzer.middelburg.nl`), and run `bun run coverage`. Middelburg has many homes without regular pickups at both hosts (14 of 29 and 11 of 30): count them per town at that rerun, as was done for Steenbergen above.
+**Once the switch has passed.** Nothing is removed (decided 18 December 2026): both `starts` entries and Middelburg's handover stay, so a past day before 1 January is answered from the calendar that held it, or as a gap pointing to it, never as "no pickups". From 2 January 2027 the nightly summary lists them as switched. Middelburg has many homes without regular pickups at both hosts (14 of 29 and 11 of 30): count them per town at that rerun, as was done for Steenbergen above.
 
 ## GAD, rechecked 14 December 2026
 
@@ -546,6 +545,17 @@ Where it is dated (counts only; random PDOK homes per CBS neighbourhood, the nei
 Both dated homes were in a neighbourhood the text names for minicontainers, with a day every two weeks (11 and 12 days published in 2027). None of 25 other homes (11 above, 14 in a survey across Sliedrecht the same day) had it dated. Not every home in a named area has it: on Bedrijventerrein Kerkerak 4 of 4 homes had a calendar with the stream undated. The owner decided on 18 December 2026 to map it as at Geertruidenberg if it is dated only at minicontainer homes: it is `GREY` for Sliedrecht. The sample is small (2 dated homes). The nightly check compares only the days each home is shown with Sliedrecht's own, not the type they are shown as: it cannot tell whether a dated "Restafval" is a minicontainer.
 
 The older stream "Restafval: graag zo min mogelijk", under the same icon and so mapped `GREY` too, was undated in every home surveyed: 0 of 8 homes had a day in it in 2026 or 2027, and 0 of 6 more (all 6 list it) in 2027. The neighbourhood probe above did not count it. So that the mapping can never show its days silently as a grey bin, the live test fails when any Sliedrecht stream whose title starts "Restafval:" has a day (`MUST_STAY_UNDATED`). Alphen aan den Rijn's "Restafval" under the same icon stays unmapped (`KNOWN_UNMAPPED`): its text covers both an underground container and a bin put out.
+
+## Zundert, admitted 18 December 2026
+
+Zundert (0879) was left out because Saver had published 2027 for only some homes: 7 with 2027 and 19 this year only in the first survey, and 17 of 29 this year only on 17 December. On 18 December 2026 the new partly-published watch first found 4 of 4 homes with 2027, then 30 of 30 in its recheck at fresh homes. The admission is the one candidate survey below, a fresh random 30 in a single run with no pooling. Random PDOK addresses, picked at run time, counts only:
+
+| Run | Tried | After Jan 2027 | Stops in 2026 | No regular pickups | Elsewhere | Not found | Failed | Unknown types | Same days as published | Last pickup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Candidate survey (`KLIKO_LIVE_CANDIDATES=saver:0879 KLIKO_LIVE_SAMPLES=30`) | 30 | 30 | 0 | 0 | 0 | 0 | 0 | — | 30 of 30 | 2027-12-27 to 2027-12-31 |
+| Admission: Zundert in `served`, full-stack `live: every served municipality` (`KLIKO_LIVE_SAMPLES=30 -t Zundert` on `07747c6f`, run by a reviewer; PDOK held 11,623 addresses, 30 drawn) | 30 | 30 | 0 | 0 | 0 | 0 (0 plain, 0 with a suffix) | 0 (0 flaky) | 0 | 30 of 30 | — |
+
+Every home was compared day by day with Saver's own API, read without the SDK. The dated streams were "GFT+E", "Papier", "Restafval" and "PMD (zakken)", all mapped by Saver's existing rules. The survey asked at Saver alone. The second run went through the whole `Calendar` with Zundert served, so it also shows that no other collector answers for Zundert (0 elsewhere); it saw the same 4 dated streams. `live: every served municipality` checks this every night from now on.
 
 ## Afvalstoffendienst's `blanco` icon: a known future failure
 

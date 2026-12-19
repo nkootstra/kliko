@@ -6,7 +6,7 @@
  * paper only through February for most homes. It is asked through the full
  * stack (PDOK locator, the Montferland collector) with its entry promoted to
  * served, so the test proves exactly what serving it would show, and a watch
- * fails with "due" once no sampled home's paper stops by February next year
+ * fails with "due" once no sampled home's paper stops by February 2027
  * (see `watches.ts`).
  *
  * Two oracles, neither through the SDK:
@@ -84,7 +84,7 @@ const stack = Calendar.layer(candidates).pipe(
 
 /** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
 type Outcome =
-  | "nextYear" // resolved; pickups next year
+  | "nextYear" // resolved; pickups past the reach (see `CoreTesting.reach`)
   | "thisYearOnly" // resolved; pickups, but none next year
   | "noDays" // resolved; the printable calendar lists no day in any year asked for
   | "elsewhere" // resolved at another collector
@@ -276,17 +276,20 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     }
     const at = resolved.success
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
-    const listed = yield* Effect.result(calendar.pickups(at, { from: today, to: end }))
+    // From 1 January of the paper year while it runs (Watches.readFrom), so paper that stopped in February is still seen.
+    const listed = yield* Effect.result(calendar.pickups(at, { from: Watches.readFrom(today), to: end }))
     if (listed._tag === "Failure") {
       const error = listed.failure
       // Our own fixed wording (Client.toUnavailable): no day is published for the address.
-      if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith("no day is published for this address yet")) return yield* Effect.fail(error)
+      if (error._tag !== "CollectorUnavailable" || error.reason !== "notPublished") return yield* Effect.fail(error)
       const site = yield* siteDays(sampled.input, monthsBetween(today, end))
       if (site !== null && Arr.some(site, (d) => d.slice(0, 10) >= today)) tallies.noDaysSiteHas.push("yes")
       return "noDays" satisfies Outcome
     }
-    const pickups = listed.success
-    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    // Every comparison is from today; only the paper watch reads the days before it.
+    const read = Arr.dedupe(Arr.map(listed.success, (p) => `${p.date}|${PickupType.key(p.type)}`))
+    const pickups = Arr.filter(listed.success, (p) => p.date >= today)
+    const shown = Arr.filter(read, (d) => d.slice(0, 10) >= today)
     const site = yield* siteDays(sampled.input, monthsBetween(today, end))
     if (site === null) return yield* new OracleError({ what: "the month views refuse an address Kliko found" })
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(site, (d) => d.slice(0, 10) >= today && d.slice(0, 10) <= end), shown))
@@ -301,15 +304,18 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       const offset = (d: string) => `${PlainDate.daysBetween(today, PlainDate.PlainDate.make(d.slice(0, 10)))}d ${d.slice(11)}`
       tallies.app.push(verdict === "same" ? verdict : `${verdict} (app only: ${Arr.map(Arr.difference(listed, within), offset).join(", ")}; Kliko only: ${Arr.map(Arr.difference(within, listed), offset).join(", ")}; the app's last day: ${PlainDate.daysBetween(today, PlainDate.PlainDate.make(last))}d)`)
     }
-    tallies.paper.push(Watches.judge(nextYear, Arr.map(Arr.filter(shown, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))))
+    tallies.paper.push(Watches.judge(Arr.map(Arr.filter(read, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    return (Arr.some(pickups, (p) => p.date >= PlainDate.firstOfYear(nextYear)) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    // As every other live test: past the reach (31 January in December, two weeks out the rest of the year), never
+    // "in the calendar year after today's", which in January would ask for a year nobody has published yet.
+    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    return (Arr.some(pickups, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
+          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -351,32 +357,30 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   })
 
 /**
- * The paper watch's recheck: each fresh home's paper next year, through the full stack (PDOK, Kliko's
+ * The paper watch's recheck: each fresh home's paper in 2027 (`Watches.PAPER_YEAR`), through the full stack (PDOK, Kliko's
  * collector) and nothing else. No oracle is asked, so 30 homes take about nine requests each, not
  * forty-five: the month views and the app are the nightly sample's job, not the recheck's. Counts only.
  */
 const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
-    const today = yield* PlainDate.today()
-    const nextYear = PlainDate.toParts(today).year + 1
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const judged = yield* Effect.forEach(sampled, (s) =>
       Effect.gen(function*() {
         const at = yield* calendar.resolve(s.input)
         if (at.collector.id !== collectorId) return "failed:elsewhere"
-        const pickups = yield* calendar.pickups(at, { from: PlainDate.firstOfYear(nextYear), to: PlainDate.lastOfYear(nextYear) })
-        return Watches.judge(nextYear, Arr.map(Arr.filter(pickups, (p) => PickupType.key(p.type) === "PAPER"), (p) => p.date))
+        const pickups = yield* calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) })
+        return Watches.judge(Arr.map(Arr.filter(pickups, (p) => PickupType.key(p.type) === "PAPER"), (p) => p.date))
       }).pipe(
         Effect.catch((error): Effect.Effect<string> =>
           Effect.succeed(
             error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress"
               ? "missed"
               // Our own fixed wording (Client.toUnavailable): a known address with no day is not judged.
-              : error._tag === "CollectorUnavailable" && error.detail.endsWith("no day is published for this address yet")
+              : error._tag === "CollectorUnavailable" && error.reason === "notPublished"
               ? "none"
               : error._tag === "CollectorUnavailable"
-              ? `failed:${error.detail}`
+              ? `failed:${error.reason}: ${error.detail}`
               : `failed:${error._tag}`
           ))
       ))
@@ -466,7 +470,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
           PublicationWatch.message(
             verdict,
             watched,
-            `no sampled home's paper stops by February next year (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
+            `no sampled home's paper stops by February ${Watches.PAPER_YEAR} (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
               `${tally.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
               `${BEFORE_SERVING} Then prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`
           )
@@ -475,7 +479,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
         assert.isAtMost(tally.missed, MAX_MISSED, "no real home is refused by the afvalwijzer, unless the owner decides otherwise")
         assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
         assert.strictEqual(tally.noDays, 0, "every resolved address has days listed")
-        assert.strictEqual(tally.paperShort, 0, "no address's paper stops by February next year")
+        assert.strictEqual(tally.paperShort, 0, `no address's paper stops by February ${Watches.PAPER_YEAR}`)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
@@ -512,7 +516,10 @@ const sdkAnswer = (input: LiveSample.Sampled["input"]) =>
     NotPublished: () => Effect.succeed("known, no day")
   }))
 
-/** Neighbours: Zevenaar (the same collector, Reinigingsdienst De Liemers; the site knows its addresses), Doetinchem, Oude IJsselstreek. */
+/**
+ * Neighbours: Zevenaar (the same collector, Reinigingsdienst De Liemers; the site knows its addresses, and Kliko
+ * serves it through MijnAfvalwijzer), Doetinchem, Oude IJsselstreek.
+ */
 const NEIGHBOURS = [{ code: "0299", name: "Zevenaar" }, { code: "0222", name: "Doetinchem" }, { code: "1509", name: "Oude IJsselstreek" }]
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours have no calendar on Montferland's afvalwijzer", () => {

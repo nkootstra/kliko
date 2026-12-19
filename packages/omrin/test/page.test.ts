@@ -116,6 +116,12 @@ describe("stream names and notes", () => {
     assert.strictEqual(type("Grofvuil aanmelden"), "Unknown")
   })
 
+  it("a GFT bin emptied only on request is never the GFT round: no home is told to put it out", () => {
+    assert.strictEqual(type("Biobak op afroep"), "Unknown")
+    assert.strictEqual(type("Biobak op afroep", "Zet de Biobak op de aangegeven datum voor 7.00 uur aan de weg."), "Unknown")
+    assert.strictEqual(type("Biobak"), "Green")
+  })
+
   it("chemical waste is a drop-off only when the note names the truck", () => {
     assert.strictEqual(type("Chemisch afval", AUTO), "MobileDropOff")
     assert.strictEqual(type("Klein chemisch afval", "Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."), "MobileDropOff")
@@ -127,6 +133,28 @@ describe("stream names and notes", () => {
   it("a stream whose note sends residents to a shared container is never a bin at the door", () => {
     assert.strictEqual(type("Restafval", "Restafval kan in de dichtstbijzijnde verzamelvoorziening."), "Unknown")
     assert.strictEqual(type("GFT afval", "Gft-afval + etensresten kunnen in de dichtstbijzijnde verzamelcontainer."), "Unknown")
+  })
+
+  it("a stream whose note tells residents to bring it somewhere is never a bin at the door", () => {
+    const bring = "Breng oud papier en karton op de aangegeven datum naar het Testplein waar een container van de Testvereniging staat."
+    assert.strictEqual(type("Oud papier en karton", bring), "Unknown")
+    assert.strictEqual(type("Restafval", `Let op. ${bring}`), "Unknown")
+    // The same name with a put-out sentence is a bin; chemical waste at the truck stays a drop-off.
+    assert.strictEqual(type("Oud papier en karton", "Zet de papiercontainer op de aangegeven datum voor 7:30 uur aan de weg."), "Paper")
+    assert.strictEqual(type("Chemisch afval", "Breng het chemisch afval op de aangegeven datum bij de inzamelauto op de milieustraat."), "MobileDropOff")
+    assert.isTrue(Option.isNone(OmrinPickupType.putOutOf(OmrinPickupType.fromStream({ name: "Oud papier en karton", note: bring }), bring)))
+    // A time inside the sentence does not end it.
+    assert.strictEqual(type("Oud papier en karton", "Breng oud papier en karton op de aangegeven datum voor 9.00 uur naar het Testplein."), "Unknown")
+    assert.strictEqual(type("Oud papier en karton", "Breng oud papier op de aangegeven datum tussen 9.00 en 12.00 uur naar het Testplein."), "Unknown")
+  })
+
+  it("a note that puts a bin out stays a bin with its rule, even when it also sends something elsewhere", () => {
+    const both = "Zet de papiercontainer op de aangegeven datum voor 7.30 uur aan de weg. Breng grote dozen naar de milieustraat."
+    assert.strictEqual(type("Oud papier en karton", both), "Paper")
+    assert.strictEqual(
+      Option.getOrUndefined(OmrinPickupType.putOutOf(OmrinPickupType.fromStream({ name: "Oud papier en karton", note: both }), both))?.instruction,
+      "Zet de papiercontainer op de aangegeven datum voor 7.30 uur aan de weg."
+    )
   })
 
   it("put-out is the note's own sentence, on the day, for a bin at the door only", () => {

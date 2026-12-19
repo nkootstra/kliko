@@ -80,7 +80,7 @@ const accept = (operation: string) =>
 ): Effect.Effect<HttpClientResponse.HttpClientResponse, UpstreamHttpError> =>
   response.status === 200 || isUnknownAddress(response)
     ? Effect.succeed(response)
-    : Effect.flatMap(Upstream.httpError(operation, response), Effect.fail)
+    : Upstream.failHttp(operation, response)
 
 /** What an attempt fetched: the page's HTML up to the end of its calendar, or the site's "unknown address". */
 type Fetched = Data.TaggedEnum<{

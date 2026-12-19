@@ -310,8 +310,8 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     served: [m("0718", "Vlissingen"), m("0687", "Middelburg")],
     // Middelburg's 2026 calendar is here; from 1 January 2027 it is on Middelburg's own host ("de huidige App
     // werkt niet meer na 1 januari 2027 voor adressen in Middelburg", https://www.middelburg.nl/afval, read
-    // 2026-12-14). Once the switch has passed, drop Middelburg from `served` and this handover, and list it under
-    // `excluded` again, pointing to https://afvalwijzer.middelburg.nl.
+    // 2026-12-14). The handover and the start below stay after the switch: they keep December 2026 this host's, never
+    // the new host's listing, and the nightly summary lists them as switched.
     handovers: [{ municipality: m("0687", "Middelburg"), lastDay: "2026-12-31", to: "Gemeente Middelburg", sameCollector: true }]
   }),
   own({
@@ -526,10 +526,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
       m("1674", "Roosendaal"),
       m("0840", "Rucphen"),
       m("0851", "Steenbergen"),
-      m("0873", "Woensdrecht")
+      m("0873", "Woensdrecht"),
+      // Admitted 18 December 2026, once Saver had published 2027 for every sampled home (VERIFICATION.md).
+      m("0879", "Zundert")
     ],
-    excluded: [
-      { municipality: m("0879", "Zundert"), reason: partlyPublished("Saver", "Zundert", "https://saver.nl") }
-    ]
+    excluded: []
   })
 ]

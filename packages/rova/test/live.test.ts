@@ -9,8 +9,9 @@
  * names for streams no rule covers.
  *
  * A municipality ROVA takes over on a known date (`Registry.starts`) is
- * sampled like any other, its days compared from the first day on, and the
- * test fails with "due" from the day after that day, so the entry comes out.
+ * sampled like any other, its days compared from the first day on. From the
+ * day after that day its line reports "switched" and does not fail: the entry
+ * stays, so days before the switch remain gaps, never "no pickups".
  *
  * An upcoming municipality (`Registry.upcoming`) is skipped until its date.
  * From then on it is sampled at ROVA and the test fails with "due", counts
@@ -38,6 +39,8 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
+import * as Withdrawn from "./withdrawn.ts"
+import { WITHDRAWN } from "./withdrawn.ts"
 import { GripLocation } from "../src/schemas/Wire.ts"
 
 const http = FetchHttpClient.layer
@@ -188,7 +191,7 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never response content: safe to count.
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.reason}: ${error.detail}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${error._tag}`
       return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
@@ -286,20 +289,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
-  it.live("dated starts: due once the first day has passed", () =>
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
-      const calendar = yield* Calendar.Calendar
       const today = yield* PlainDate.today()
-      const due = CoreTesting.startsDue(calendar.collectors, today)
-      // One reminder per start: its name, CBS code and day, due from the day after it (no line when there is none).
+      // One line per start: "not yet" until its first day, then "switched", never due. The entry stays, so a past
+      // day before it stays a gap (`Testing.startsPassed`).
       for (const start of Registry.registry.starts) {
-        PublicationWatch.remind({
-          watch: `ROVA starts in ${start.municipality.name} on ${start.firstDay}`,
-          code: start.municipality.code,
-          due: Reminders.startDue(start.firstDay, today)
-        })
+        const line = { watch: `ROVA starts in ${start.municipality.name} on ${start.firstDay}`, code: start.municipality.code }
+        if (Reminders.startPassed(start.firstDay, today)) PublicationWatch.switched(line)
+        else PublicationWatch.remind({ ...line, due: false })
       }
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
     }).pipe(Effect.provide(stack)), 30_000)
 })
 
@@ -361,6 +360,63 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"))
         ))
       assert.notInclude(outcomes, "found")
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA answers again", () => {
+  it.live.each(WITHDRAWN)("$municipality.name: due once ROVA answers its addresses again", (withdrawn) =>
+    Effect.gen(function*() {
+      const candidate: Registry.Registry = {
+        ...Registry.registry,
+        served: [withdrawn],
+        excluded: Arr.filter(Registry.registry.excluded, (x) => x.municipality.code !== withdrawn.municipality.code),
+        starts: [],
+        upcoming: []
+      }
+      const collector = toCollector(candidate, yield* Rova)
+      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.followRedirects(0))
+      // ROVA's refusal and an outage's 500 share the SDK's tag: ask again, raw, and judge the body (never logged).
+      const refusedRaw = (input: LiveSample.Sampled["input"]) =>
+        client.get("https://www.rova.nl/api/address", {
+          urlParams: { postalCode: input.postCode, housenumber: String(input.houseNumber), addition: `${input.houseLetter}${input.addition}`.toUpperCase() },
+          headers: { Accept: "application/json" }
+        }).pipe(
+          Effect.flatMap((response) =>
+            response.json.pipe(Effect.map((body) => Withdrawn.isRefusal(response.status, body)), Effect.orElseSucceed(() => false))),
+          Effect.timeout("20 seconds")
+        )
+      const counts = yield* PublicationWatch.probe({
+        area: { code: withdrawn.municipality.code },
+        homes: 4,
+        probe: (home) =>
+          Effect.orDie(Address.toQuery(home.input)).pipe(
+            Effect.flatMap(collector.findAddresses),
+            // Reduced to a word first: a success would otherwise print the address.
+            Effect.map((): Withdrawn.Seen => "found"),
+            Effect.catchTags({
+              AddressNotFound: () => Effect.succeed<Withdrawn.Seen>("notFound"),
+              CollectorUnavailable: (e) =>
+                e.detail === Withdrawn.REFUSAL_DETAIL
+                  ? Effect.flatMap(refusedRaw(home.input), (refused) =>
+                    refused ? Effect.succeed<Withdrawn.Seen>("refused") : Effect.fail(new Withdrawn.NotRovaRefusal()))
+                  : Effect.fail(e)
+            }),
+            Effect.map(Withdrawn.judge)
+          )
+      })
+      const verdict = PublicationWatch.verdict(counts)
+      PublicationWatch.report({ watch: `${withdrawn.municipality.name} refused by ROVA`, code: withdrawn.municipality.code, counts, verdict })
+      report({ code: withdrawn.municipality.code, watch: "withdrawn", tried: counts.asked, byTag: Withdrawn.byTag(counts) })
+      assert.strictEqual(
+        verdict,
+        "notYet",
+        PublicationWatch.message(
+          verdict,
+          counts,
+          `ROVA answers ${counts.published} of ${counts.asked} sampled ${withdrawn.municipality.name} homes again. ` +
+            "Verify at 30 samples, then move it back to served (see .github/live-check.md)"
+        )
+      )
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })
 

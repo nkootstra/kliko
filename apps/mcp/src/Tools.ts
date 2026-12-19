@@ -2,7 +2,7 @@
  * The MCP tool surface: names, parameters (each with a description, since a
  * model reads them), results and annotations. Handlers live in Handlers.ts.
  */
-import { PickupType, UnresolvedReason } from "@kliko/core"
+import { FailureReason, PickupType, UnresolvedReason } from "@kliko/core"
 import { Tool, Toolkit } from "effect/ai"
 import * as Schema from "effect/Schema"
 import { CurrentCaller } from "./Caller.ts"
@@ -100,10 +100,24 @@ const Source = Schema.optionalKey(
   described(Schema.String, "Where the data comes from, as the collector is credited. Mention it when you show the dates")
 )
 
+/**
+ * What kind of failure left Kliko without an answer (`FailureReason` in `@kliko/core`): present only where a
+ * collector or the address register could not answer. For programs reading the output (Kliko's own smoke test);
+ * `message` and `error` stay what to tell the resident.
+ */
+const Reason = Schema.optionalKey(described(
+  FailureReason,
+  "What kind of failure this is, for programs: timeout, network, rateLimited, upstreamError, refused, unreadable, " +
+    "noDays, notPublished, tooManyAddresses, switchedOff, outOfArea or waitedTooLong. Tell the resident what message " +
+    "or error says, not this"
+))
+
 const ToolGap = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
-  message: Schema.String
+  message: Schema.String,
+  /** Only on an `unavailable` gap. */
+  reason: Reason
 })
 export type ToolGap = typeof ToolGap.Type
 
@@ -159,7 +173,9 @@ export type ResolvedAddress = typeof ResolvedAddress.Type
 /** A tool failure the model can act on. Never contains upstream payloads. */
 export const ToolFailure = Schema.Struct({
   error: Schema.String,
-  hint: Schema.optionalKey(Schema.String)
+  hint: Schema.optionalKey(Schema.String),
+  /** Only when a collector or the address register could not answer (one kind, if several did). */
+  reason: Reason
 })
 export type ToolFailure = typeof ToolFailure.Type
 

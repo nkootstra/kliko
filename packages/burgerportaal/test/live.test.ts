@@ -35,6 +35,7 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
@@ -107,8 +108,6 @@ interface Tallies {
   readonly misses: Array<string>
 }
 
-const EMPTY = "calendar: no days are listed for this address"
-
 /** Units the portal shows and Kliko calls "not found", held in memory for the rows diagnostic below, never written. */
 const missedUnits: Array<{ readonly collector: string; readonly unit: Rows.Unit }> = []
 
@@ -169,7 +168,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       // owner's acceptance of 17 December 2026, counted apart and bounded per run (`faithful`).
       const answer: KlikoAnswer = listed._tag === "Success"
         ? (listed.success.length > 0 ? "days" : "noDays")
-        : listed.failure._tag === "CollectorUnavailable" && listed.failure.detail === EMPTY
+        : listed.failure._tag === "CollectorUnavailable" && listed.failure.reason === "noDays"
         ? "noDays"
         : "error"
       if (countsAsApiOnly(portal.unknownBecause, answer)) {
@@ -184,7 +183,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     if (listed._tag === "Failure") {
       const error = listed.failure
       // An address with no days at all is answered "unavailable" until the registry says it was proven.
-      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) {
+      if (error._tag === "CollectorUnavailable" && error.reason === "noDays") {
         unitList(portal, portal.days.length === 0)
         return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
       }
@@ -217,7 +216,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
+          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -248,7 +247,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
       const error = listed.failure
       // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
       // bounded with the other empty homes at the share the owner accepted (`emptyShare.ts`).
-      if (error._tag === "CollectorUnavailable" && error.detail === EMPTY) return "emptyUnreadable" satisfies Outcome
+      if (error._tag === "CollectorUnavailable" && error.reason === "noDays") return "emptyUnreadable" satisfies Outcome
       return yield* Effect.fail(error)
     }
     const pickups = listed.success
@@ -268,7 +267,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
-        error._tag === "CollectorUnavailable" ? `failed:${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
+        error._tag === "CollectorUnavailable" ? `failed:${error.reason}: ${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
       ))
   )
 
@@ -592,17 +591,30 @@ describe.runIf(LIVE)("live", () => {
         const entry = Registry.entries.find((e) => e.id === id)
         if (entry === undefined) return assert.fail("no such entry")
         const collector = toCollector(entry, yield* Burgerportaal)
-        const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
+        const timed = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
           LiveSample.someAddress({ code: c }).pipe(
             Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-            Effect.flatMap(collector.findAddresses),
-            // Reduced to a tag first: a surprise success would otherwise print the address.
-            Effect.map(() => "found"),
-            // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
-            Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
+            Effect.flatMap((query) =>
+              collector.findAddresses(query).pipe(
+                // Reduced to a tag first: a surprise success would otherwise print the address.
+                Effect.map(() => "found"),
+                // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
+                Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
+                Effect.timed
+              )),
             Effect.tap(() => Effect.sleep(PACE))
           ))
-        report({ code, stratum: "neighbour", refused: Arr.filter(outcomes, (o) => o === "refused").length, tried: outcomes.length })
+        const outcomes = Arr.map(timed, ([, verdict]) => verdict)
+        report({
+          code,
+          stratum: "neighbour",
+          collector: id,
+          refused: Arr.filter(outcomes, (o) => o === "refused").length,
+          tried: outcomes.length,
+          // Counts and fixed words only: each lookup's verdict other than "refused", and how long each lookup took.
+          verdicts: Arr.filter(outcomes, (o) => o !== "refused"),
+          ms: Arr.map(timed, ([took]) => Math.round(Duration.toMillis(took)))
+        })
         assert.deepStrictEqual(outcomes, ["refused", "refused", "refused", "refused"])
       }), 90_000)
 
@@ -629,12 +641,11 @@ describe.runIf(LIVE)("live", () => {
 
 // Outside the stack: a reminder needs neither the key nor an account, so it is listed even when nothing is served.
 describe.runIf(LIVE)("live: dated starts", () => {
-  it.live("dated starts: due once the first day has passed", () =>
+  it.live("dated starts: listed, and kept once the first day has passed", () =>
     Effect.gen(function*() {
       const reminders = startReminders(Registry.entries, yield* PlainDate.today())
-      // One line per start in the summary: its organisation, municipality and day, due from the day after it.
-      Arr.forEach(reminders, (r) => PublicationWatch.remind({ watch: r.watch, code: r.code, due: r.due }))
-      const due = Arr.map(Arr.filter(reminders, (r) => r.due), (r) => r.watch)
-      assert.deepStrictEqual(due, [], `due: drop these starts entries and run bun run coverage: ${Arr.join(due, ", ")}`)
+      // One line per start in the summary: "not yet" until its first day, "switched" after, never due (see starts.ts).
+      Arr.forEach(reminders, (r) =>
+        r.passed ? PublicationWatch.switched({ watch: r.watch, code: r.code }) : PublicationWatch.remind({ watch: r.watch, code: r.code, due: false }))
     }))
 })

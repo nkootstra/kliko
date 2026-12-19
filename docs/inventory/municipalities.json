@@ -721,16 +721,17 @@
    "code": "0299",
    "name": "Zevenaar",
    "population": 46029,
-   "cluster": "afvalwijzer.net (Reinigingsdienst De Liemers)",
-   "collector": "Reinigingsdienst De Liemers",
-   "platform": "unknown: known on montferland.afvalwijzer.net, but 0 days for every checked home (2026 and 2027)",
-   "calendar": "https://www.zevenaar.nl",
-   "publication": "unknown",
-   "blocker": "no readable source: zevenaar.nl answers 403; Montferland's public afvalwijzer has no Zevenaar calendar",
-   "nextAction": "find Zevenaar's own calendar source",
+   "cluster": "MijnAfvalwijzer",
+   "collector": "Reinigingsdienst De Liemers (Uitvoeringsbesluit 2021, article 2)",
+   "platform": "MijnAfvalwijzer (the site answers Zevenaar's addresses; montferland.afvalwijzer.net knows them with no day; zevenaar.nl answers 403)",
+   "calendar": "https://www.mijnafvalwijzer.nl",
+   "publication": "2027 published for every sampled home (checked 18 Dec)",
+   "blocker": "none",
+   "nextAction": "none: served (nightly live check)",
    "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://organisaties.overheid.nl/24966015/Gemeenschappelijke_regeling_Reinigingsdienst_De_Liemers/"
+   "checked": "2026-12-18",
+   "source": "https://lokaleregelgeving.overheid.nl/CVDR661814",
+   "klikoPlatform": "MijnAfvalwijzer"
   },
   {
    "code": "0301",
@@ -1886,11 +1887,9 @@
    "collector": "Saver",
    "platform": "Opzet (saver.nl)",
    "calendar": "https://www.zundert.nl/afval-en-milieustraat",
-   "publication": "partly (12 Dec)",
-   "blocker": "2027 for some addresses only",
-   "nextAction": "recheck (wave 6 stream 5)",
+   "publication": "2027 for every sampled home (18 Dec)",
    "evidence": "verified",
-   "checked": "2026-12-14",
+   "checked": "2026-12-18",
    "source": "https://www.zundert.nl/afval-en-milieustraat",
    "klikoPlatform": "Opzet"
   },
@@ -2098,7 +2097,16 @@
   {
    "code": "1586",
    "name": "Oost Gelre",
-   "population": 29925
+   "population": 29925,
+   "cluster": "ROVA (left out: its address API refuses the addresses)",
+   "collector": "ROVA",
+   "platform": "ROVA",
+   "calendar": "https://www.rova.nl/inzamelkalender",
+   "blocker": "since 18 December 2026 ROVA's /api/address answers adres_niet_in_werkgebied for its addresses, while /api/municipalities still lists Oost-Gelre",
+   "nextAction": "the ROVA live watch fails with due once a sampled home resolves again; then verify at 30 and serve it",
+   "evidence": "verified",
+   "checked": "2026-12-18",
+   "klikoPlatform": "ROVA"
   },
   {
    "code": "1598",

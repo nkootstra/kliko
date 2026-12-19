@@ -13,8 +13,8 @@ import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
 import { CollectorUnavailable, InFlight } from "../src/index.ts"
 
-const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "switched off by the test" })
-const late = new CollectorUnavailable({ collector: "Fake Collector", transient: true, detail: "waited too long" })
+const down = new CollectorUnavailable({ collector: "Fake Collector", transient: true, reason: "network", detail: "switched off by the test" })
+const late = new CollectorUnavailable({ collector: "Fake Collector", transient: true, reason: "waitedTooLong", detail: "waited too long" })
 /** What every caller here brings: `late` at the deadline. */
 const opts = { expired: () => late }
 

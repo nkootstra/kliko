@@ -89,4 +89,4 @@ These are notes from live calls made in December 2026.
 
 ## Caching
 
-Caching lives in `@kliko/core`, so it works the same for every collector: provide `ResponseCache.layer({ secret })` instead of `ResponseCache.layerNone`, over any `KeyValueStore`. See the [core README](../core/README.md) for lifetimes, outage handling and how entries are sealed.
+Caching lives in `@kliko/core`, so it works the same for every collector: provide `ResponseCache.layer({ secret })` instead of `ResponseCache.layerNone`, over any `KeyValueStore`. See the [core README](../core/README.md) for lifetimes, outage handling and how entries are sealed. Every Ximmio collector sets `emptyScheduleFresh` to five minutes (`EMPTY_SCHEDULE_FRESH`): an empty calendar can be an outage that looks like a success, so the cache believes it only briefly and never serves it stale (see [`VERIFICATION.md`](VERIFICATION.md)).
