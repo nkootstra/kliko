@@ -102,14 +102,15 @@ const API_KEY = /Amsterdam (refused the|wants an) API key|\bAPI key (refused|req
 
 /** A failure outcome's kind: a typed reason, a fixed word, an HTTP status or a known error tag, never the outcome's text. */
 export const failureKind = (outcome: string): string => {
-  const text = outcome.replace(/^(failed|flaky):/, "").replace(/^stopped: ?/, "")
+  // An SDK's `; issue: …` after the detail (`LiveOutcome`) says where an answer broke: never read for a kind, a status
+  // or the API key, so the kinds stay what the reason and the detail say.
+  const text = outcome.replace(/; issue: .*$/s, "").replace(/^(failed|flaky):/, "").replace(/^stopped: ?/, "")
   if (/^oracle\b/.test(text)) return "oracle"
   if (API_KEY.test(text)) return "API key"
   // `<reason>: <detail>`: the reason, and the detail's HTTP status when it has one (a refusal by 403 differs from one by 404).
-  // An SDK's `; issue: …` after the detail (`LiveOutcome`) says where an answer broke, never a status: not read here.
   const reason = text.match(/^([a-zA-Z]+): /)?.[1]
   if (reason !== undefined && isReason(reason)) {
-    const status = text.replace(/; issue: .*$/s, "").match(/\bHTTP ([1-5]\d\d)(?!\d)/)?.[1]
+    const status = text.match(/\bHTTP ([1-5]\d\d)(?!\d)/)?.[1]
     return status === undefined ? reason : `${reason} HTTP ${status}`
   }
   if (outcome.startsWith("stopped:")) return /^timeout\b/.test(text) ? "stopped: timeout" : "stopped"
