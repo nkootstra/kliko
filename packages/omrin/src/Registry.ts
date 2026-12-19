@@ -48,29 +48,33 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   verifiedAt: VERIFIED,
   // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland").
   served: [
+    m("0059", "Achtkarspelen"),
     m("0072", "Harlingen"),
+    m("0074", "Heerenveen"),
     m("0080", "Leeuwarden"),
+    m("0085", "Ooststellingwerf"),
+    m("0098", "Weststellingwerf"),
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
     m("0302", "Nunspeet"),
     m("0765", "Pekela"),
+    m("1949", "Waadhoeke"),
     m("1950", "Westerwolde"),
     m("1979", "Eemsdelta")
   ],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
-    unproven("0059", "Achtkarspelen"),
     unproven("0060", "Ameland"),
-    unproven("0074", "Heerenveen"),
-    unproven("0085", "Ooststellingwerf"),
     unproven("0086", "Opsterland"),
     unproven("0088", "Schiermonnikoog"),
     unproven("0093", "Terschelling"),
-    unproven("0098", "Weststellingwerf"),
     unproven("0230", "Elburg"),
     unproven("0243", "Harderwijk"),
-    unproven("0737", "Tytsjerksteradiel"),
-    unproven("1949", "Waadhoeke"),
+    {
+      municipality: m("0737", "Tytsjerksteradiel"),
+      reason:
+        "Kliko's live check could not read Omrin's calendar page for 56 of 90 sampled addresses on 19 December 2026, and on 18 December 2 of 5 sampled units had no printable calendar; Kliko leaves it out until a fresh check passes. See https://www.omrin.nl/zelf-regelen/afvalkalender."
+    },
     unproven("1966", "Het Hogeland")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
