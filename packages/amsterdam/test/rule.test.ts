@@ -332,3 +332,74 @@ describe("dated notices on grof afval and rolcontainers (19 December 2026)", () 
     assert.strictEqual(tagOf(readAs(rule)), "Unresolved(dated notice)")
   })
 })
+
+describe("a notice whose window is over (the owner's decision of 19 December 2026)", () => {
+  const BAGS = "Op 25 en 26 december en 1 januari halen we geen afvalzakken op."
+  const GROF = "Op 25 en 26 december en 1 januari halen we geen grof afval op. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten."
+  const ROLCONTAINERS = "Op 25 en 26 december en 1 januari legen we geen rolcontainers."
+  const TREES = "Breng uw kerstboom van 28 december tot en met 17 januari naar een Inleverplek in de buurt. Of naar een Recyclepunt. Op 1 januari halen we geen kerstbomen op."
+  const notice = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+    fraction: "GFT",
+    route: "ROLCONTAIN",
+    interval: "1",
+    frequency: "",
+    days: "vrijdag",
+    putOut: "Tussen 06.00 en 07.30 uur",
+    noticeFrom: "2026-12-16T00:00:00",
+    noticeUntil: "2027-01-01T00:00:00",
+    ...fields
+  })
+  const readOn = (rule: Testing.FakeRule, today: string) => Rule.read(row(rule), d(today))
+  /** The days a reading gives, seen on `today`, over a range that spans the notice's named days. */
+  const datesOn = (rule: Testing.FakeRule, today: string) => {
+    const reading = readOn(rule, today)
+    return Rule.Reading.$is("Dated")(reading)
+      ? Rule.datesOf(reading, { from: d("2026-12-18"), to: d("2027-01-08") }, KNOWN_2026)
+      : []
+  }
+  const ALL_FRIDAYS = [d("2026-12-18"), d("2026-12-25"), d("2027-01-01"), d("2027-01-08")]
+
+  it("the Christmas-tree notice leaves GFT out through 17 January, and from 18 January it is read as its schedule", () => {
+    const trees = notice({ notice: TREES, noticeUntil: "2027-01-17T00:00:00" })
+    assert.strictEqual(tagOf(readOn(trees, "2027-01-17")), "Unresolved(dated notice)")
+    assert.strictEqual(tagOf(readOn(trees, "2027-01-18")), "Dated(Weekly)")
+    assert.deepStrictEqual(datesOn(trees, "2027-01-18"), ALL_FRIDAYS)
+  })
+
+  it("a notice Kliko does not read, with or without its own window, is no notice once its window is over", () => {
+    const unknown = notice({ notice: "Op 2 januari halen we geen GFT op." })
+    assert.strictEqual(tagOf(readOn(unknown, "2027-01-01")), "Unresolved(dated notice)")
+    assert.strictEqual(tagOf(readOn(unknown, "2027-01-02")), "Dated(Weekly)")
+    // Only the end of a window is needed to see it is over.
+    assert.strictEqual(tagOf(readOn(notice({ notice: TREES, noticeFrom: "", noticeUntil: "2027-01-17T00:00:00" }), "2027-01-18")), "Dated(Weekly)")
+  })
+
+  it.each([
+    ["bags", notice({ fraction: "Rest", route: "ZAKKENRT", notice: BAGS })],
+    ["rolcontainers", notice({ notice: ROLCONTAINERS })]
+  ] as const)("the notice on %s skips its days through its last day, and none the day after", (_, rule) => {
+    assert.deepStrictEqual(datesOn(rule, "2027-01-01"), [d("2026-12-18"), d("2027-01-08")])
+    assert.deepStrictEqual(datesOn(rule, "2027-01-02"), ALL_FRIDAYS)
+  })
+
+  it("the grof afval notice is read through its last day, and the day after grof afval keeps only its own holidays", () => {
+    const grof = notice({ fraction: "GA", route: "GROFVAST", notice: GROF })
+    assert.strictEqual(tagOf(readOn(grof, "2027-01-01")), "Dated(Weekly)")
+    assert.strictEqual(tagOf(readOn(grof, "2027-01-02")), "Dated(Weekly)")
+    // Without the window, 25 December and 1 January are still skipped: grof afval is never collected on them.
+    assert.deepStrictEqual(datesOn(grof, "2027-01-02"), [d("2026-12-18"), d("2027-01-08")])
+  })
+
+  it.each([
+    ["an end written another way", notice({ notice: TREES, noticeUntil: "17-01-2027" })],
+    ["a start written another way", notice({ notice: TREES, noticeFrom: "16-12-2026", noticeUntil: "2027-01-17T00:00:00" })],
+    ["a start after the end", notice({ notice: TREES, noticeFrom: "2027-02-01T00:00:00", noticeUntil: "2027-01-17T00:00:00" })]
+  ] as const)("a window with %s stays refused, however long ago it ends", (_, rule) => {
+    assert.strictEqual(tagOf(readOn(rule, "2027-06-01")), "Unresolved(dated notice)")
+  })
+
+  it("a window that has not started is still a notice", () => {
+    const later = notice({ notice: TREES, noticeFrom: "2027-12-28T00:00:00", noticeUntil: "2028-01-17T00:00:00" })
+    assert.strictEqual(tagOf(readOn(later, "2027-01-18")), "Unresolved(dated notice)")
+  })
+})

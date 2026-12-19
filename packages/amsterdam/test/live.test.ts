@@ -239,9 +239,16 @@ const oracle = (row: RawRow, today: string): Oracle => {
     ? "PAPER"
     : null
   if (type === null) return { kind: "undatable" }
-  const notice = text(row.afvalwijzerAfvalkalenderMelding)
-  const windowFrom = text(row.afvalwijzerAfvalkalenderVan)
-  const windowTo = text(row.afvalwijzerAfvalkalenderTot)
+  // A notice whose window ended before today is gone: its row is read as if it had no notice, no window
+  // (the owner's decision of 19 December 2026).
+  // A start written another way, or after the end, keeps the notice (undatable below).
+  const lastDay = text(row.afvalwijzerAfvalkalenderTot).match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
+  const firstDay = text(row.afvalwijzerAfvalkalenderVan).match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
+  const gone = lastDay !== undefined && lastDay < today &&
+    (text(row.afvalwijzerAfvalkalenderVan) === "" || (firstDay !== undefined && firstDay <= lastDay))
+  const notice = gone ? "" : text(row.afvalwijzerAfvalkalenderMelding)
+  const windowFrom = gone ? "" : text(row.afvalwijzerAfvalkalenderVan)
+  const windowTo = gone ? "" : text(row.afvalwijzerAfvalkalenderTot)
   // A dated notice: read only these sentences, each on its own route types: "Op <days> halen we geen
   // afvalzakken op." (bag routes), "… halen we geen grof afval op. Zet uw grof afval op de eerstvolgende
   // ophaaldag weer buiten." (grof afval), "… legen we geen rolcontainers." (rolcontainers). The days are
