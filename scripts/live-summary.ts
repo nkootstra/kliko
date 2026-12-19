@@ -177,6 +177,20 @@ export const summarise = (
     out.push("## Known to the data API only (accepted, at most 1 in 30)", "", ...apiOnly.map((r) =>
       `- ${scrub(String(r["entry"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}, CBS ${String(r["code"] ?? "")}: ${count(r, "apiOnly")} of ${count(r, "tried")}${Array.isArray(r["apiOnlyVerdicts"]) && r["apiOnlyVerdicts"].length > 0 ? ` (${r["apiOnlyVerdicts"].map((v) => scrub(String(v))).join("; ")})` : ""}`), "")
   }
+  // Homes ROVA's GRIP refused (packages/rova/test/gripDiagnostic.ts): whether each one's calendar has days, read once.
+  // A diagnostic: those homes failed or were flaky all the same, so this section never passes or fails a run.
+  const gripOf = (r: Record<string, unknown>) => {
+    const g = r["gripRefused"]
+    const n = (k: string) => (typeof g === "object" && g !== null && k in g && typeof Reflect.get(g, k) === "number" ? Number(Reflect.get(g, k)) : 0)
+    return { published: n("published"), unpublished: n("unpublished"), unread: n("unread") }
+  }
+  const gripRefused = reports.filter((r) => { const g = gripOf(r); return g.published + g.unpublished + g.unread > 0 })
+  if (gripRefused.length > 0) {
+    out.push("## Homes GRIP refused, by their calendar (a diagnostic, never a verdict)", "", ...gripRefused.map((r) => {
+      const g = gripOf(r)
+      return `- ${scrub(String(r["entry"] ?? "?"))}, CBS ${String(r["code"] ?? "")}: ${g.published + g.unpublished + g.unread} refused: ${g.published} published, ${g.unpublished} unpublished, ${g.unread} unread`
+    }), "")
+  }
   // Publication watches and reminders (PublicationWatch.report/remind): what a person must look at, by verdict.
   // The name is the test's own fixed wording ("GAD 2027"), so its year stays; a postcode-like run still goes.
   const watches = reports.filter((r) => typeof r["watch"] === "string")

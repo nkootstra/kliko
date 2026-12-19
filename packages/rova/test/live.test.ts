@@ -154,7 +154,7 @@ const refusedCalendar = (at: Calendar.Located, today: PlainDate.PlainDate) =>
     })
     const body = yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
     return GripDiagnostic.calendarSeen(response.status, body)
-  }).pipe(Effect.timeout("20 seconds"))
+  }).pipe(Effect.timeout("10 seconds"))
 
 const RawMunicipality = Schema.Struct({ id: Schema.Int, name: Schema.String })
 
@@ -250,7 +250,7 @@ const sample = (code: string, samples: number) =>
       // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
       daysBeforeStart: early.length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // Homes GRIP refused, by whether ROVA published their calendar (a diagnostic: their lookups failed all the same).
+      // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
       gripRefused: GripDiagnostic.tally(homes)
     }
   })

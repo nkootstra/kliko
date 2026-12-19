@@ -1,10 +1,11 @@
 /**
- * A diagnostic for the live test, approved on 19 December 2026: when ROVA's GRIP endpoint refuses a home its
- * address endpoint knows (the SDK's `addressGone` on `grip:`), read that home's calendar for the year the
+ * A diagnostic for the live test, approved on 19 December 2026: when ROVA's GRIP endpoint refuses a home (the
+ * SDK's `addressGone` on `grip:`, whether or not ROVA's address endpoint still knows it), read that home's calendar for the year the
  * next-year rule judges, once, and count whether ROVA has published any day for it. It tells "a home ROVA knows but
  * has not published" from "a published home GRIP refuses" (see VERIFICATION.md, "GRIP refusing homes ROVA knows").
  *
- * It never changes a verdict: the home's lookup fails exactly as before, with the same error. At most one request
+ * It never changes a verdict: the home's lookup fails exactly as before, with the same error (a home refused once
+ * and answered on the retry is still `flaky:`, and still counted here). At most one request
  * per refused home, the test's retry included (`Slot`). Only the count is kept: never the answer, the address or an
  * upstream id.
  */

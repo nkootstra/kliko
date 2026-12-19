@@ -3,10 +3,13 @@
  * and never turns the home's failure into anything else.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { CollectorUnavailable, PlainDate } from "@kliko/core"
+import { Address, CollectorUnavailable, PlainDate } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
 import { readFileSync } from "node:fs"
+import { Registry, Retry, Rova, Testing, toCollector } from "../src/index.ts"
 import * as GripDiagnostic from "./gripDiagnostic.ts"
 
 const refused = new CollectorUnavailable({
@@ -31,6 +34,23 @@ describe("what it counts", () => {
     assert.strictEqual(GripDiagnostic.diagnosticYear(PlainDate.PlainDate.make("2026-12-19")), 2027)
     assert.strictEqual(GripDiagnostic.diagnosticYear(PlainDate.PlainDate.make("2027-01-04")), 2027)
   })
+
+  it.effect("runs for the error the SDK gives when GRIP refuses a home, as the live test sees it", () =>
+    Effect.gen(function*() {
+      const collector = toCollector(Registry.registry, yield* Rova)
+      const error = yield* Effect.flip(collector.schedules({
+        addressId: Address.AddressId.make("0000ZZ:1:"),
+        from: PlainDate.PlainDate.make("2026-12-14"),
+        to: PlainDate.PlainDate.make("2027-01-31")
+      }))
+      assert.isTrue(error._tag === "CollectorUnavailable" && GripDiagnostic.isGripRefusal(error))
+    }).pipe(Effect.provide(Rova.layerWith({}).pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, HttpClient.make((request, url) =>
+        url.pathname === "/api/my-rova/grip/location"
+          ? Effect.succeed(Testing.jsonResponse(request, 500, { error: "Invalid address", code: "ADDRESS_INVALID" }))
+          : Testing.respond(Testing.defaultRova)(request, url)))),
+      Layer.provide(Retry.layer(Retry.noRetries))
+    ))))
 
   it("runs only for GRIP's refusal, never for another failure", () => {
     assert.isTrue(GripDiagnostic.isGripRefusal(refused))
