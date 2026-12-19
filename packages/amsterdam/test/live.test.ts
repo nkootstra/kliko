@@ -242,10 +242,16 @@ const oracle = (row: RawRow, today: string): Oracle => {
   const notice = text(row.afvalwijzerAfvalkalenderMelding)
   const windowFrom = text(row.afvalwijzerAfvalkalenderVan)
   const windowTo = text(row.afvalwijzerAfvalkalenderTot)
-  // A dated notice: read only "Op <days> halen we geen afvalzakken op.", its days named in Dutch
-  // ("25 en 26 december en 1 januari"), each skipped where it falls in the row's own window.
-  const noBags = notice.match(/^Op (.+) halen we geen afvalzakken op\.$/)
-  const named = (noBags?.[1] ?? "").split(/ en | |, /).reduce<{ days: Array<string>; pending: Array<number> } | null>(
+  // A dated notice: read only these sentences, each on its own route types: "Op <days> halen we geen
+  // afvalzakken op." (bag routes), "… halen we geen grof afval op. Zet uw grof afval op de eerstvolgende
+  // ophaaldag weer buiten." (grof afval), "… legen we geen rolcontainers." (rolcontainers). The days are
+  // named in Dutch ("25 en 26 december en 1 januari"), each skipped where it falls in the row's own window.
+  const noCollection = (["ZAKKENRT", "ZAKWITROOD", "ZAKKENROOD", "ZAKKENRT24"].includes(route)
+    ? notice.match(/^Op (.+) halen we geen afvalzakken op\.$/)
+    : null) ??
+    (route === "GROFVAST" ? notice.match(/^Op (.+) halen we geen grof afval op\. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten\.$/) : null) ??
+    (route === "ROLCONTAIN" ? notice.match(/^Op (.+) legen we geen rolcontainers\.$/) : null)
+  const named = (noCollection?.[1] ?? "").split(/ en | |, /).reduce<{ days: Array<string>; pending: Array<number> } | null>(
     (acc, word) => {
       if (acc === null) return null
       if (/^\d{1,2}$/.test(word)) return { days: acc.days, pending: [...acc.pending, Number(word)] }
@@ -257,7 +263,7 @@ const oracle = (row: RawRow, today: string): Oracle => {
   )
   const windowDay = (value: string) => value.match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
   const [skipFrom, skipTo] = [windowDay(windowFrom), windowDay(windowTo)]
-  const skipDays = windowFrom === "" && windowTo === "" ? [] : noBags !== null && named !== null && named.pending.length === 0 &&
+  const skipDays = windowFrom === "" && windowTo === "" ? [] : noCollection !== null && named !== null && named.pending.length === 0 &&
       skipFrom !== undefined && skipTo !== undefined
     ? named.days.flatMap((monthDay) =>
       [Number(skipFrom.slice(0, 4)), Number(skipTo.slice(0, 4))].filter((y, i, all) => all.indexOf(y) === i)

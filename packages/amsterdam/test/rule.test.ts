@@ -284,3 +284,47 @@ describe("a dated notice (December 2026: no bags on 25 and 26 December and 1 Jan
     assert.strictEqual(tagOf(readAs(rule)), "Unresolved(dated notice)")
   })
 })
+
+describe("dated notices on grof afval and rolcontainers (19 December 2026)", () => {
+  const GROF = "Op 25 en 26 december en 1 januari halen we geen grof afval op. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten."
+  const ROLCONTAINERS = "Op 25 en 26 december en  1 januari legen we geen rolcontainers. "
+  const TREES = "Breng uw kerstboom van 28 december tot en met 17 januari naar een Inleverplek in de buurt. Of naar een Recyclepunt. Op 1 januari halen we geen kerstbomen op."
+  const row = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+    fraction: "GFT",
+    route: "ROLCONTAIN",
+    interval: "1",
+    frequency: "",
+    days: "vrijdag",
+    putOut: "Tussen 06.00 en 07.30 uur",
+    notice: ROLCONTAINERS,
+    noticeFrom: "2026-12-16T00:00:00",
+    noticeUntil: "2027-01-01T00:00:00",
+    ...fields
+  })
+  const datesIn = (rule: Testing.FakeRule, from: string, to: string) => {
+    const reading = readAs(rule)
+    return Rule.Reading.$is("Dated")(reading) ? Rule.datesOf(reading, { from: d(from), to: d(to) }, KNOWN_2026) : []
+  }
+
+  it.each(["GFT", "Rest", "Papier"] as const)("a %s rolcontainer keeps its schedule without the days the notice names", (fraction) => {
+    assert.strictEqual(tagOf(readAs(row({ fraction }))), "Dated(Weekly)")
+    // Fridays: 25 December 2026 and 1 January 2027 are skipped, 8 January is collected.
+    assert.deepStrictEqual(datesIn(row({ fraction }), "2026-12-18", "2027-01-08"), [d("2026-12-18"), d("2027-01-08")])
+  })
+
+  it("grof afval keeps its schedule without the days the notice names, and adds no day", () => {
+    const grof = row({ fraction: "GA", route: "GROFVAST", days: "zaterdag", notice: GROF })
+    assert.strictEqual(tagOf(readAs(grof)), "Dated(Weekly)")
+    // Saturday 26 December 2026 is skipped; nothing is moved to another day.
+    assert.deepStrictEqual(datesIn(grof, "2026-12-19", "2027-01-02"), [d("2026-12-19"), d("2027-01-02")])
+  })
+
+  it.each([
+    ["the rolcontainer notice on a bag route", row({ fraction: "Rest", route: "ZAKKENRT" })],
+    ["the grof afval notice on a rolcontainer", row({ notice: GROF })],
+    ["the bag notice on a rolcontainer", row({ notice: "Op 25 en 26 december en 1 januari halen we geen afvalzakken op." })],
+    ["the Christmas-tree notice on a GFT rolcontainer (it does not say whether GFT is collected)", row({ notice: TREES, noticeUntil: "2027-01-17T00:00:00" })]
+  ] as const)("refuses %s", (_, rule) => {
+    assert.strictEqual(tagOf(readAs(rule)), "Unresolved(dated notice)")
+  })
+})

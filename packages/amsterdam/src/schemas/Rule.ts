@@ -151,18 +151,39 @@ const INFORMATIONAL_NOTICES: ReadonlyArray<string> = ["gebruik 1 rolcontainer vo
 /**
  * Dated notices seen in the table (`afvalwijzerAfvalkalenderMelding` with
  * `afvalwijzerAfvalkalenderVan`/`Tot` set), by their exact text (lower-cased,
- * spaces folded), with the days they name as month-day. Such a row is read as
- * its usual schedule without those days, and only when each named day falls
- * exactly once in the row's own [Van, Tot] window: no year is assumed, and a
- * named day outside the window is never skipped. Any other dated notice is
- * unresolved.
+ * spaces folded), with the days they name as month-day and the route types
+ * they are read on. Such a row is read as its usual schedule without those
+ * days, and only when each named day falls exactly once in the row's own
+ * [Van, Tot] window: no year is assumed, and a named day outside the window is
+ * never skipped. Any other dated notice, or a known one on another route type,
+ * is unresolved.
  *
- * December 2026: every residual-waste bag route (`ZAKKENRT`, `ZAKKENRT24`,
- * `ZAKWITROOD`; 53,085 home rows) carries "Op 25 en 26 december en 1 januari
- * halen we geen afvalzakken op." from 2026-12-16 to 2027-01-01.
+ * December 2026, each from 2026-12-16 to 2027-01-01 (home rows, 19 December):
+ * - every residual-waste bag route (`ZAKKENRT`, `ZAKKENRT24`, `ZAKWITROOD`;
+ *   53,085 home rows on 18 December): "Op 25 en 26 december en 1 januari
+ *   halen we geen afvalzakken op.";
+ * - grof afval (`GROFVAST`, 80,794): "Op 25 en 26 december en 1 januari halen
+ *   we geen grof afval op. Zet uw grof afval op de eerstvolgende ophaaldag weer
+ *   buiten." (the next day is its usual one: nothing is added);
+ * - rolcontainers (`ROLCONTAIN`: GFT 5,481, Rest 2,591, Papier 7,909): "Op 25
+ *   en 26 december en 1 januari legen we geen rolcontainers."
+ * GFT rolcontainers in another 3,282 home rows carry a Christmas-tree notice
+ * ("… Op 1 januari halen we geen kerstbomen op.", to 2027-01-17) that does not
+ * say whether GFT is collected on 1 January: it stays unresolved.
  */
-const DATED_NOTICES: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "op 25 en 26 december en 1 januari halen we geen afvalzakken op.": ["12-25", "12-26", "01-01"]
+const DATED_NOTICES: Readonly<Record<string, { readonly days: ReadonlyArray<string>; readonly routes: ReadonlyArray<string> }>> = {
+  "op 25 en 26 december en 1 januari halen we geen afvalzakken op.": {
+    days: ["12-25", "12-26", "01-01"],
+    routes: ["ZAKKENRT", "ZAKKENRT24", "ZAKWITROOD", "ZAKKENROOD"]
+  },
+  "op 25 en 26 december en 1 januari halen we geen grof afval op. zet uw grof afval op de eerstvolgende ophaaldag weer buiten.": {
+    days: ["12-25", "12-26", "01-01"],
+    routes: ["GROFVAST"]
+  },
+  "op 25 en 26 december en 1 januari legen we geen rolcontainers.": {
+    days: ["12-25", "12-26", "01-01"],
+    routes: ["ROLCONTAIN"]
+  }
 }
 
 /** A notice's window day, written `2026-12-16T00:00:00`; anything else is `None`. */
@@ -180,8 +201,9 @@ const windowDay = (text: string | null): Option.Option<PlainDate.PlainDate> => {
  * the notice is not one Kliko reads (see `DATED_NOTICES`).
  */
 export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate.PlainDate>> => {
-  const named = DATED_NOTICES[(clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()]
-  if (named === undefined) return Option.none()
+  const notice = DATED_NOTICES[(clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()]
+  if (notice === undefined || !notice.routes.includes(clean(row.afvalwijzerBasisroutetypeCode) ?? "")) return Option.none()
+  const named = notice.days
   return Option.flatMap(
     Option.all([windowDay(row.afvalwijzerAfvalkalenderVan), windowDay(row.afvalwijzerAfvalkalenderTot)]),
     ([from, to]) => {
