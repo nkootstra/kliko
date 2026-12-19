@@ -377,16 +377,25 @@ describe("a notice whose window is over (the owner's decision of 19 December 202
   it.each([
     ["bags", notice({ fraction: "Rest", route: "ZAKKENRT", notice: BAGS })],
     ["rolcontainers", notice({ notice: ROLCONTAINERS })]
-  ] as const)("the notice on %s skips its days through its last day, and none the day after", (_, rule) => {
+  ] as const)("the notice on %s still skips its days after its window, when they can still be asked about", (_, rule) => {
     assert.deepStrictEqual(datesOn(rule, "2027-01-01"), [d("2026-12-18"), d("2027-01-08")])
-    assert.deepStrictEqual(datesOn(rule, "2027-01-02"), ALL_FRIDAYS)
+    // 25 December and 1 January stay no collection: "were bags collected on 1 January?" is still no.
+    assert.deepStrictEqual(datesOn(rule, "2027-01-02"), [d("2026-12-18"), d("2027-01-08")])
+    assert.deepStrictEqual(datesOn(rule, "2027-02-01"), [d("2026-12-18"), d("2027-01-08")])
+  })
+
+  it("a known notice whose window no longer holds its days is no notice once the window is over", () => {
+    // Refused while it applies (a named day is outside the window); the usual schedule once it is over.
+    const short = notice({ notice: ROLCONTAINERS, noticeUntil: "2026-12-31T00:00:00" })
+    assert.strictEqual(tagOf(readOn(short, "2026-12-31")), "Unresolved(dated notice)")
+    assert.deepStrictEqual(datesOn(short, "2027-01-01"), ALL_FRIDAYS)
   })
 
   it("the grof afval notice is read through its last day, and the day after grof afval keeps only its own holidays", () => {
     const grof = notice({ fraction: "GA", route: "GROFVAST", notice: GROF })
     assert.strictEqual(tagOf(readOn(grof, "2027-01-01")), "Dated(Weekly)")
     assert.strictEqual(tagOf(readOn(grof, "2027-01-02")), "Dated(Weekly)")
-    // Without the window, 25 December and 1 January are still skipped: grof afval is never collected on them.
+    // 25 December and 1 January stay skipped: by the notice, and by grof afval's own holidays.
     assert.deepStrictEqual(datesOn(grof, "2027-01-02"), [d("2026-12-18"), d("2027-01-08")])
   })
 

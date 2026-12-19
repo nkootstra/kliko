@@ -239,16 +239,16 @@ const oracle = (row: RawRow, today: string): Oracle => {
     ? "PAPER"
     : null
   if (type === null) return { kind: "undatable" }
-  // A notice whose window ended before today is gone: its row is read as if it had no notice, no window
-  // (the owner's decision of 19 December 2026).
-  // A start written another way, or after the end, keeps the notice (undatable below).
+  // A notice whose window ended before today no longer makes the row undatable (the owner's decision of
+  // 19 December 2026); a sentence read below still skips its (past) days. A start written another way, or
+  // after the end, keeps the notice (undatable below).
   const lastDay = text(row.afvalwijzerAfvalkalenderTot).match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
   const firstDay = text(row.afvalwijzerAfvalkalenderVan).match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
   const gone = lastDay !== undefined && lastDay < today &&
     (text(row.afvalwijzerAfvalkalenderVan) === "" || (firstDay !== undefined && firstDay <= lastDay))
-  const notice = gone ? "" : text(row.afvalwijzerAfvalkalenderMelding)
-  const windowFrom = gone ? "" : text(row.afvalwijzerAfvalkalenderVan)
-  const windowTo = gone ? "" : text(row.afvalwijzerAfvalkalenderTot)
+  const notice = text(row.afvalwijzerAfvalkalenderMelding)
+  const windowFrom = text(row.afvalwijzerAfvalkalenderVan)
+  const windowTo = text(row.afvalwijzerAfvalkalenderTot)
   // A dated notice: read only these sentences, each on its own route types: "Op <days> halen we geen
   // afvalzakken op." (bag routes), "… halen we geen grof afval op. Zet uw grof afval op de eerstvolgende
   // ophaaldag weer buiten." (grof afval), "… legen we geen rolcontainers." (rolcontainers). The days are
@@ -270,14 +270,16 @@ const oracle = (row: RawRow, today: string): Oracle => {
   )
   const windowDay = (value: string) => value.match(/^(\d{4}-\d{2}-\d{2})T00:00:00$/)?.[1]
   const [skipFrom, skipTo] = [windowDay(windowFrom), windowDay(windowTo)]
-  const skipDays = windowFrom === "" && windowTo === "" ? [] : noCollection !== null && named !== null && named.pending.length === 0 &&
+  const noticeDays = windowFrom === "" && windowTo === "" ? [] : noCollection !== null && named !== null && named.pending.length === 0 &&
       skipFrom !== undefined && skipTo !== undefined
     ? named.days.flatMap((monthDay) =>
       [Number(skipFrom.slice(0, 4)), Number(skipTo.slice(0, 4))].filter((y, i, all) => all.indexOf(y) === i)
         .map((y) => `${y}-${monthDay}`).filter((date) => date >= skipFrom && date <= skipTo))
     : null
-  if (skipDays === null || (skipDays.length > 0 && skipDays.length !== (named?.days.length ?? -1))) return { kind: "undatable" }
-  if (skipDays.length === 0 && notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
+  const readable = noticeDays !== null && (noticeDays.length === 0 || noticeDays.length === (named?.days.length ?? -1))
+  if (!gone && !readable) return { kind: "undatable" }
+  const skipDays = readable ? noticeDays : []
+  if (!gone && skipDays.length === 0 && notice !== "" && notice !== "Gebruik 1 rolcontainer voor restafval.") return { kind: "undatable" }
   const putOut = text(row.afvalwijzerBuitenzettenVanafTot).toLowerCase()
   const days = text(row.afvalwijzerOphaaldagen2).toLowerCase().split(/[\s,]+/).filter((d) => d !== "").map((d) => DAYS[d])
   if (days.length === 0 || days.some((d) => d === undefined)) return { kind: "undatable" }
