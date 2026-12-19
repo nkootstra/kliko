@@ -61,6 +61,12 @@ describe("the result page", () => {
     assert.deepStrictEqual(Result.map(read(html((h) => h.replace(/<a id="trash-calender-download"[^\n]*/g, ""))), (p) => p.echo), Result.succeed(Option.none()))
   })
 
+  it("refuses a link whose percent-escape is malformed, without throwing", () => {
+    const malformed = html((h) => h.replace(/zipCode=[^&]*&amp;/, "zipCode=%E0%A4%A&amp;"))
+    assert.notStrictEqual(malformed, html(), "the link was changed")
+    assert.deepStrictEqual(read(malformed), Result.fail("a download link not in the expected form"))
+  })
+
   it("reads Omrin's exact unknown-address page as unknown: an empty tab list and no text in the section", () => {
     const page = Result.getOrThrow(read(Testing.resultPage(Testing.defaultHomes, Option.some({ ...sent, houseNumber: "99" }))))
     assert.deepStrictEqual(page.years, [])
