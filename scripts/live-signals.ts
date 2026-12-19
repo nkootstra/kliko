@@ -186,6 +186,16 @@ const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
     })
 }
 
+/**
+ * Homes that answered with a schedule: what is left of the sample once failed lookups, homes not found,
+ * homes with no kerbside schedule and real addresses the calendar does not list (`NotListed`, which its
+ * live test checks against the collector's own answer) are taken out. Only these can show that next year
+ * is not published: an area whose every home is one of the others (Terneuzen's units, mostly unlisted or
+ * without kerbside days) says nothing about publication. `notListedButShown` is a bug, not taken out.
+ */
+const withSchedule = (r: Report, tried: number, missed: number, failed: number): number =>
+  tried - failed - missed - num(r, "noSchedule") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
+
 /** Areas where nearly every sampled home has no schedule, is not found, or has nothing next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const out: Array<Signal & { entry: string }> = []
@@ -201,7 +211,7 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
     } else if (nearlyAll(missed, tried)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
-    } else if (next !== undefined && next === 0 && tried >= 5 && failed < tried) {
+    } else if (next !== undefined && next === 0 && tried >= 5 && withSchedule(r, tried, missed, failed) > 0) {
       out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${tried} homes with days next year` })
     }
   }
