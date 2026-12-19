@@ -20,7 +20,7 @@ import { AddressRegister, type Interface as RegisterInterface, type RegisteredAd
 import type { CollectorInfo, Located } from "./Calendar.ts"
 import type * as Collector from "./Collector.ts"
 import { confirmUnlisted, notFoundFor, type ScheduleQuery, type WasteCollector, windowOf } from "./Collector.ts"
-import { CollectorUnavailable, LocatorUnavailable } from "./errors.ts"
+import { CollectorUnavailable, type FailureReason, LocatorUnavailable, transientOf } from "./errors.ts"
 import { type Interface as LocatorInterface, Locator } from "./Locator.ts"
 import * as Municipality from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
@@ -38,8 +38,8 @@ export const testMunicipality: Municipality.Municipality = Municipality.make("99
 export interface FakeCollector extends WasteCollector {
   /** How often each operation reached this collector. */
   readonly calls: Effect.Effect<{ readonly findAddresses: number; readonly schedules: number }>
-  /** While down, every call fails with a transient `CollectorUnavailable`. */
-  readonly setDown: (down: boolean) => Effect.Effect<void>
+  /** While down, every call fails with a `CollectorUnavailable` of `reason` (default `network`, transient). */
+  readonly setDown: (down: boolean, reason?: FailureReason) => Effect.Effect<void>
   /** Publishes a new calendar, as a collector does when it moves a day for a holiday. */
   readonly setEntries: (entries: ReadonlyArray<FakeEntry>) => Effect.Effect<void>
 }
@@ -81,6 +81,9 @@ export const testAddress = (id: string, houseNumber: string, houseLetter: string
 
 const withoutGrey = Arr.filter(sampleSchedules, (schedule) => !PickupType.equals(schedule.type, PickupType.Grey))
 
+/** A fake that is down fails with `reason` (`network` unless the test names another), transient as the reason is. */
+const downAs = (reason: FailureReason) => ({ reason, transient: Option.getOrElse(transientOf(reason), () => true) })
+
 /** `0000ZZ 1` with the full sample schedule, and three units at `0000ZZ 2`: `2A-1`, `2A-2` and `2B-1`. */
 export const sampleEntries: Arr.NonEmptyReadonlyArray<FakeEntry> = [
   { address: testAddress("1000000001", "1", null, null), schedules: sampleSchedules },
@@ -121,13 +124,14 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   const coverage = options.coverage ?? { served: [testMunicipality], excluded: [] }
   const entries = yield* Ref.make(options.entries ?? sampleEntries)
   const counts = yield* Ref.make({ findAddresses: 0, schedules: 0 })
-  const down = yield* Ref.make(false)
+  const down = yield* Ref.make(Option.none<FailureReason>())
 
   const guard = (operation: "findAddresses" | "schedules") =>
     Effect.gen(function*() {
       yield* Ref.update(counts, (c) => ({ ...c, [operation]: c[operation] + 1 }))
-      if (yield* Ref.get(down)) {
-        return yield* new CollectorUnavailable({ collector: name, transient: true, reason: "network", detail: "switched off by the test" })
+      const reason = yield* Ref.get(down)
+      if (Option.isSome(reason)) {
+        return yield* new CollectorUnavailable({ collector: name, ...downAs(reason.value), detail: "switched off by the test" })
       }
     })
 
@@ -155,7 +159,7 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
         )
       }),
     calls: Ref.get(counts),
-    setDown: (value) => Ref.set(down, value),
+    setDown: (value, reason = "network") => Ref.set(down, value ? Option.some(reason) : Option.none()),
     setEntries: (value) => Ref.set(entries, value)
   }
   return collector
@@ -167,8 +171,8 @@ export const sampleAddressId: AddressId = Address.fields.id.make("1000000001")
 export interface FakeLocator extends LocatorInterface {
   /** How often the register was asked. */
   readonly calls: Effect.Effect<number>
-  /** While down, every lookup fails with a transient `LocatorUnavailable`. */
-  readonly setDown: (down: boolean) => Effect.Effect<void>
+  /** While down, every lookup fails with a `LocatorUnavailable` of `reason` (default `network`, transient). */
+  readonly setDown: (down: boolean, reason?: FailureReason) => Effect.Effect<void>
 }
 
 /**
@@ -179,19 +183,20 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
   postCodes: Readonly<Record<string, ReadonlyArray<Municipality.Municipality>>> = { "0000ZZ": [testMunicipality] }
 ) {
   const calls = yield* Ref.make(0)
-  const down = yield* Ref.make(false)
+  const down = yield* Ref.make(Option.none<FailureReason>())
   const locator: FakeLocator = {
     name: "fake-register",
     municipalities: (postCode) =>
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
-        if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
+        const reason = yield* Ref.get(down)
+        if (Option.isSome(reason)) {
+          return yield* new LocatorUnavailable({ locator: "fake-register", ...downAs(reason.value), detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
     calls: Ref.get(calls),
-    setDown: (value) => Ref.set(down, value)
+    setDown: (value, reason = "network") => Ref.set(down, value ? Option.some(reason) : Option.none())
   }
   return locator
 })
@@ -204,8 +209,8 @@ export const layerLocator = (
 export interface FakeRegister extends RegisterInterface {
   /** How often the register was asked. */
   readonly calls: Effect.Effect<number>
-  /** While down, every lookup fails with a transient `LocatorUnavailable`. */
-  readonly setDown: (down: boolean) => Effect.Effect<void>
+  /** While down, every lookup fails with a `LocatorUnavailable` of `reason` (default `network`, transient). */
+  readonly setDown: (down: boolean, reason?: FailureReason) => Effect.Effect<void>
 }
 
 /** `Teststraat` in `Testdorp` ({@link testMunicipality}), under `0000ZZ`: the default {@link makeRegister} lists numbers 1 to 4, `2A` and `4A-2`. */
@@ -226,19 +231,20 @@ export const makeRegister = Effect.fn("Testing.makeRegister")(function*(
   postCodes: Readonly<Record<string, ReadonlyArray<RegisteredAddress>>> = { "0000ZZ": testAddresses }
 ) {
   const calls = yield* Ref.make(0)
-  const down = yield* Ref.make(false)
+  const down = yield* Ref.make(Option.none<FailureReason>())
   const register: FakeRegister = {
     name: "fake-register",
     addresses: (postCode) =>
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
-        if (yield* Ref.get(down)) {
-          return yield* new LocatorUnavailable({ locator: "fake-register", transient: true, reason: "network", detail: "switched off by the test" })
+        const reason = yield* Ref.get(down)
+        if (Option.isSome(reason)) {
+          return yield* new LocatorUnavailable({ locator: "fake-register", ...downAs(reason.value), detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
       }),
     calls: Ref.get(calls),
-    setDown: (value) => Ref.set(down, value)
+    setDown: (value, reason = "network") => Ref.set(down, value ? Option.some(reason) : Option.none())
   }
   return register
 })

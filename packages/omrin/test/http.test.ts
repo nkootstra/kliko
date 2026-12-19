@@ -299,6 +299,9 @@ describe("an answer Kliko cannot trust is an error, never not found or no pickup
   it.effect("a home the lookup no longer knows when its calendar is asked for", () =>
     Effect.gen(function*() {
       assert.strictEqual(yield* outcome(when(isLookup, { status: 204 })), "unavailable:false")
+      const { layer } = yield* site(when(isLookup, { status: 204 }))
+      const error = yield* Effect.flip(Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...january })).pipe(Effect.provide(layer)))
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "addressGone")
     }))
 
   it.effect("a result page past the size cap is unreadable, never days, even when it is a valid calendar", () =>

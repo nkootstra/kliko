@@ -46,7 +46,7 @@ export const calendar = (sessions: Sessions) =>
     const unit = yield* unitFromId(query.addressId)
     const session = yield* sessions
     // Asked only about an address the site knew: if it no longer does, or names another unit, that is not "no pickups".
-    if ((yield* session.signIn(yield* session.form, unit)) === "Unknown") return yield* decode("the site no longer knows this address")
+    if ((yield* session.signIn(yield* session.form, unit)) === "Unknown") return yield* Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "the site no longer knows this address", reason: "addressGone" }))
     const first = yield* session.calendarPage
     if (Option.isNone(yield* named("calendar", first, unit))) return yield* decode("the site names another address")
     const tabs = yield* Option.match(yearTabs(first), { onNone: () => decode("the calendar page has no year tabs"), onSome: Effect.succeed })

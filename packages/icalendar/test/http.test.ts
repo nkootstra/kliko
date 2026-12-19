@@ -202,7 +202,9 @@ describe("the result page", () => {
   it.effect("a page that no longer knows an address it once did is an error, never 'no pickups'", () =>
     Effect.gen(function*() {
       const unknown = { text: "Found", status: 302, headers: { location: "/afval/afvalkalender/0000ZZ/1?module=GemeenteGarbage&command=Default" } }
-      assert.isTrue((yield* outcome([unknown])).result.startsWith("unavailable(lasting): calendar: unreadable response"))
+      const { result } = yield* outcome([unknown])
+      assert.isTrue(result.startsWith("unavailable(lasting): calendar: unreadable response"), result)
+      assert.include(result, "\"reason\":\"addressGone\"")
     }))
 })
 

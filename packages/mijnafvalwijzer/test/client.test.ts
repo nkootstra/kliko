@@ -111,6 +111,7 @@ describe("schedules", () => {
       const error = yield* Effect.flip(collector.schedules({ addressId: id("/nl/0000ZZ/7/"), ...range("2026-12-01", "2027-12-31") }))
       assert.strictEqual(error._tag, "CollectorUnavailable")
       assert.isFalse(error.transient)
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "addressGone")
     }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
 
   it.effect("refuses an address id it did not make", () =>

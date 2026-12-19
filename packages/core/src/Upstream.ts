@@ -76,7 +76,13 @@ export class UpstreamHttpError extends Schema.TaggedError<UpstreamHttpError>()("
  */
 export class UpstreamDecodeError extends Schema.TaggedError<UpstreamDecodeError>()("UpstreamDecodeError", {
   operation: Schema.String,
-  issue: Schema.String
+  issue: Schema.String,
+  /**
+   * What the SDK knows an answer it cannot use means, when it is not a change of the upstream's format: the address
+   * is in another municipality (`outOfArea`), or the upstream no longer knows an address it found before
+   * (`addressGone`). Absent: `unreadable`. Counted as an unreadable attempt like any decode failure; never retried.
+   */
+  reason: Schema.optionalKey(Schema.Literals(["outOfArea", "addressGone"]))
 }) {
   override get message(): string {
     return `${this.operation} returned a response the SDK could not read: ${this.issue}`
@@ -507,13 +513,13 @@ export const attemptOutcome = (error: unknown): CallEvents.AttemptOutcome =>
  * network failure as such, HTTP 429 `rateLimited`, 5xx or 408
  * `upstreamError`, any other 3xx or 4xx `refused`, and an answer the SDK could
  * not read (or a 2xx it did not expect, as {@link attemptOutcome} counts it)
- * `unreadable`.
+ * `unreadable`, unless the SDK knows what it means (`UpstreamDecodeError.reason`).
  */
 export const reasonOf = (error: UpstreamError): FailureReason =>
   Match.valueTags(error, {
     TransportError: (e): FailureReason => e.reason,
     UpstreamHttpError: (e) => reasonOfStatus(e.status),
-    UpstreamDecodeError: (): FailureReason => "unreadable"
+    UpstreamDecodeError: (e): FailureReason => e.reason ?? "unreadable"
   })
 
 /** {@link reasonOf} an HTTP status the SDK did not expect, for a client that does not build an {@link UpstreamHttpError}. */

@@ -20,7 +20,8 @@ export {
   LocatorUnavailable,
   NotCovered,
   NotListed,
-  type ResolveError
+  type ResolveError,
+  transientOf
 } from "./errors.ts"
 export * as InFlight from "./InFlight.ts"
 export * as Inventory from "./Inventory.ts"

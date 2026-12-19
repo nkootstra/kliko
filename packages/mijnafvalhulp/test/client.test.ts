@@ -226,12 +226,18 @@ describe("schedules", () => {
         const error = yield* Effect.flip(c.schedules({ addressId: id(addressId), ...range("2027-01-01", "2027-01-31") }))
         assert.strictEqual(error._tag, "CollectorUnavailable")
       }
+      const gone = yield* Effect.flip(c.schedules({ addressId: id("0000ZZ:9:"), ...range("2027-01-01", "2027-01-31") }))
+      assert.strictEqual(gone._tag === "CollectorUnavailable" ? gone.reason : gone._tag, "addressGone")
+      // A postcode Afvalhulp no longer serves (the fake has no home under 0000ZY): the address is gone too.
+      const unserved = yield* Effect.flip(c.schedules({ addressId: id("0000ZY:1:"), ...range("2027-01-01", "2027-01-31") }))
+      assert.deepStrictEqual(unserved._tag === "CollectorUnavailable" ? [unserved.reason, unserved.transient] : unserved._tag, ["addressGone", false])
     }).pipe(Effect.provide(MijnAfvalhulp.layerTest())))
 
   it.effect("a calendar page of another municipality is unavailable", () =>
     Effect.gen(function*() {
       const error = yield* Effect.flip((yield* collector).schedules({ addressId: id("0000ZZ:5:"), ...range("2027-01-01", "2027-01-31") }))
       assert.strictEqual(error._tag, "CollectorUnavailable")
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "outOfArea")
     }).pipe(Effect.provide(MijnAfvalhulp.layerTest())))
 
   it.effect("keeps two households apart when asked about at once", () =>

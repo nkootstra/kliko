@@ -126,6 +126,7 @@ describe("schedules", () => {
     Effect.gen(function*() {
       const error = yield* Effect.flip((yield* collector).schedules({ addressId: id("0000ZZ:9:"), ...range("2027-01-01", "2027-01-31") }))
       assert.strictEqual(error._tag, "CollectorUnavailable")
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "addressGone")
     }).pipe(Effect.provide(Circulus.layerTest())))
 
   it.effect("keeps two households apart when asked about at once", () =>

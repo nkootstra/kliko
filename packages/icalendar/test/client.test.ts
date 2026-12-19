@@ -92,11 +92,11 @@ describe("findAddresses", () => {
   it.effect("a register outage is a transient CollectorUnavailable, never 'not found'", () =>
     Effect.gen(function*() {
       const { layer, register } = yield* counted()
-      yield* register.setDown(true)
+      yield* register.setDown(true, "rateLimited")
       const c = yield* borsele.pipe(Effect.provide(layer))
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 })))
       assert.deepStrictEqual([error._tag, error._tag === "CollectorUnavailable" && error.transient], ["CollectorUnavailable", true])
-      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "network", "the register's reason passes through")
+      assert.strictEqual(error._tag === "CollectorUnavailable" ? error.reason : error._tag, "rateLimited", "the register's reason passes through")
     }))
 })
 

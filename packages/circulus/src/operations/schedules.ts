@@ -69,7 +69,7 @@ export const schedules = (sessions: Sessions) =>
     const session = yield* sessions
     // Found before, so a home Circulus no longer knows is not "no pickups": the calendar can't be read.
     if (Option.isNone(yield* enter(session, key))) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Circulus no longer knows this address" })
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "Circulus no longer knows this address", reason: "addressGone" })
     }
     // Every later year the range touches, asked in the same session: published or not.
     const thisYear = Number((yield* PlainDate.today()).slice(0, 4))
