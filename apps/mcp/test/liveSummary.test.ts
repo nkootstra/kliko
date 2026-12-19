@@ -4,7 +4,7 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { failuresChanged, summarise } from "../../../scripts/live-summary.ts"
+import { changeKey, failuresChanged, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -353,5 +353,37 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
     assert.include(table, "differs: # missing, # extra")
     assert.include(table, "failed:HTTP #", "a number that is no HTTP status goes")
     assert.notMatch(table, /Teststraat 12|4290|0000ZZ|HTTP 999/)
+  })
+})
+
+describe("live summary: a -t pattern per failing test", () => {
+  // As vitest names an Opzet test inside its host block (fake deployment and CBS code).
+  const nested = {
+    ancestorTitles: ["live: every served municipality", "testdeploy"],
+    title: "{ id: 'testdeploy', name: 'Test', …(3) }: { code: '9999', name: 'Testdorp' }",
+    fullName: "live: every served municipality testdeploy { id: 'testdeploy', name: 'Test', …(3) }: { code: '9999', name: 'Testdorp' }"
+  }
+  // vitest's own full name for `-t`: describe names joined with " > " (createTaskName).
+  const vitestName = [...nested.ancestorTitles, nested.title].join(" > ")
+
+  it("matches the name vitest matches -t against, where the printed name does not, and prints no digit", () => {
+    const pattern = rerunPattern(nested)
+    assert.isTrue(new RegExp(pattern).test(vitestName))
+    assert.isFalse(new RegExp(nested.fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(vitestName), "the space-joined name matches nothing")
+    assert.notMatch(pattern, /\d/)
+    assert.isFalse(new RegExp(pattern).test(vitestName.replace("Testdorp", "Elders")), "another municipality is not matched")
+  })
+
+  it("pastes inside double quotes: no $, backtick, quote or backslash a shell would read", () => {
+    const pattern = rerunPattern({ title: "a $b `c` \"d\" e\\f", fullName: "" })
+    assert.notMatch(pattern.replace(/\\[^$`"\\]/g, ""), /[$`"\\]/)
+    assert.isTrue(new RegExp(pattern).test("a $b `c` \"d\" e\\f"))
+  })
+
+  it("lists one rerun command per failing test in a block the issue's comparison never reads", () => {
+    const failing = { testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ ...nested, status: "failed" }] }] }
+    const { markdown } = summarise(failing, [], 123, 6)
+    assert.include(markdown, `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=6 KLIKO_LIVE_SEED=123 bunx vitest run --project opzet packages/opzet/test/live.test.ts -t "${rerunPattern(nested)}"`)
+    assert.strictEqual(changeKey(markdown), changeKey(markdown.replace(/<details><summary>Rerun[\s\S]*?<\/details>\n/, "")))
   })
 })
