@@ -70,7 +70,11 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     unproven("0093", "Terschelling"),
     unproven("0230", "Elburg"),
     unproven("0243", "Harderwijk"),
-    unproven("0737", "Tytsjerksteradiel"),
+    {
+      municipality: m("0737", "Tytsjerksteradiel"),
+      reason:
+        "Kliko's live check could not read Omrin's calendar page for 56 of 90 sampled addresses on 19 December 2026, and on 18 December 2 of 5 sampled units had no printable calendar; Kliko leaves it out until a fresh check passes. See https://www.omrin.nl/zelf-regelen/afvalkalender."
+    },
     unproven("1966", "Het Hogeland")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
