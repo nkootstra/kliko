@@ -36,7 +36,11 @@ const PDOK_HOST = "api.pdok.nl"
 type Respond = (request: HttpClientRequest.HttpClientRequest, url: URL) => Effect.Effect<HttpClientResponse.HttpClientResponse>
 
 const ximmioHosts = new Set(Tenant.tenants.map((tenant) => new URL(tenant.host).host))
-const ximmio: Respond = XimmioTesting.respond([XimmioTesting.defaultData])
+// Every registered tenant holds the fake's addresses: an unknown company code (164) is an outage for a registered
+// tenant and retried, so a tenant the fake did not hold would only spend the check's time on backoff.
+const ximmio: Respond = XimmioTesting.respond(
+  Tenant.tenants.map((tenant) => ({ ...XimmioTesting.defaultData, host: tenant.host, companyCode: tenant.companyCode }))
+)
 const others: ReadonlyArray<Respond> = [
   OpzetTesting.respond([OpzetTesting.defaultData]),
   MijnAfvalwijzerTesting.respond(MijnAfvalwijzerTesting.defaultSite),

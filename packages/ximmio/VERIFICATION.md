@@ -199,6 +199,21 @@ On 18 December 2026, from about 11:51 to 11:55, every Meerlanden home sampled ca
 
 Ximmio uses that same empty answer for homes without kerbside bins, so nothing can tell the two apart. Kliko would answer "no kerbside pickups scheduled", and the cache would keep that answer. The owner therefore decided that an empty Ximmio calendar (no pickup at all) is cached for five minutes (`EMPTY_SCHEDULE_FRESH`, set on every Ximmio collector as `emptyScheduleFresh`) and never served stale during an outage. A calendar with any date keeps the usual 12 hours. Five minutes is of the order of the window seen: a wrong answer outlives an outage by at most five minutes, and a flat's real empty answer costs one request per address per five minutes asked.
 
+## Code 164 for a registered tenant is an outage (owner's decision, 19 December 2026)
+
+From 18 to 19 December 2026 the nightly runs failed every lookup at Avri (all 8 municipalities), Waardlanden (4) and Almere (1) with `CollectorUnavailable`, on and off, with no code change in between. On 19 December one seeded rerun per tenant (2 homes per municipality) and targeted probes (2 homes each, counts only) found:
+
+- Every refusal was Ximmio's code 164, "the company code is unknown", inside an HTTP 200 reply: no 429, no 5xx and no timeout.
+- Avri answered 164 on every call, to the address lookup and the calendar, on both Ximmio hosts.
+- Almere changed from one call to the next: one address was found and its calendar then refused with 164.
+- Waardlanden answered normally at that moment (4 of 4 tests passed).
+- Twente Milieu, on the same host, answered normally at the same time.
+- Avri's own calendar page still embedded the company code in the registry.
+
+Until then the SDK read 164 as an answer, meant for a wrong code in the registry: not transient, never retried. So during such an outage Kliko answered with an error instead of the calendar the cache had kept.
+
+The owner decided that for a tenant in the registry, code 164 counts as transient. A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
+
 ## Left out
 
 | Municipality | Tenant | Why |

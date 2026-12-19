@@ -72,7 +72,7 @@ These are notes from live calls made in December 2026.
   - 102: missing parameter
   - 103: invalid date
   - 163: malformed body
-  - 164: unknown company code
+  - 164: unknown company code. For a tenant in the registry, Ximmio has sent this for hours on and off, from one call to the next, while the code stayed on the tenant's own site. So the SDK treats it as an outage (the owner's decision, 19 December 2026): it is retried like an HTTP 503 and reported as transient (reason `upstreamError`), so the cache may serve its stale answer. A retired code still shows up, because the nightly live test fails on it. The other codes are answers. See `VERIFICATION.md`.
 - **`messageCode` is 107 on success and on "not found" alike**, and `total` is always 0. An empty `dataList` from `FetchAdress` becomes `AddressNotFound`.
 - **Postcodes must be compact.** A postcode with a space is "not found", so the SDK normalizes `1234 ab` to `1234AB` before sending it.
 - **The house letter is a prefix filter.** Asking for house number 12 returns the house and every unit (`12A-1`, `12B-3`, …). `Calendar.resolve` in `@kliko/core` picks the exact match. If several units match and none exactly, it fails with `AmbiguousAddress` and lists them.
@@ -85,7 +85,7 @@ These are notes from live calls made in December 2026.
 - `Ximmio.layer` needs an `HttpClient`. It reads `XIMMIO_USER_AGENT` and `XIMMIO_REQUEST_TIMEOUT` through `Config`, falling back to defaults.
 - `Ximmio.layerWith(options)` takes fixed options instead.
 - `Ximmio.layerTest(...data)` runs the real SDK against an in-memory Ximmio (`Testing.ts`) holding these tenants. The default is Twente Milieu with the postcode `0000ZZ`, which no real address has.
-- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. Every call goes through `Upstream.send`, as in every other SDK. The default is three jittered retries, starting at 250 ms, never sooner than the `Retry-After` Ximmio sent; a timed-out attempt is retried once at most (`Upstream.budgeted`). Only transient failures are retried: network errors, timeouts, 5xx, 408 and 429; and not when `Retry-After` asks for more than 3 seconds (`Upstream.MAX_RETRY_AFTER`), which fails at once as transient. A `status: false` reply is never retried.
+- `Retry.layer(policy)`, provided under the SDK layer, replaces the retry policy. Every call goes through `Upstream.send`, as in every other SDK. The default is three jittered retries, starting at 250 ms, never sooner than the `Retry-After` Ximmio sent; a timed-out attempt is retried once at most (`Upstream.budgeted`). Only transient failures are retried: network errors, timeouts, 5xx, 408 and 429; and not when `Retry-After` asks for more than 3 seconds (`Upstream.MAX_RETRY_AFTER`), which fails at once as transient. A `status: false` reply is never retried, except code 164 (see above).
 
 ## Caching
 

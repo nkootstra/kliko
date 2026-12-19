@@ -36,16 +36,30 @@ export class UpstreamRejected extends Schema.TaggedError<UpstreamRejected>()("Up
 /** Failures of any upstream call. */
 export type UpstreamError = Upstream.UpstreamError | UpstreamRejected
 
+/** Ximmio's "the company code is unknown". */
+export const UNKNOWN_COMPANY = 164
+
+/**
+ * Whether a `status: false` reply is Ximmio's outage rather than an answer: only
+ * 164, "the company code is unknown", for a tenant in the registry (the owner's
+ * decision, 19 December 2026). Ximmio has answered 164 for live tenants for hours,
+ * on and off from one call to the next, while their codes stayed on their own
+ * sites and other tenants on the same host answered. A code that was really
+ * retired still shows: the nightly live test fails on it. Every other rejection
+ * (a missing parameter, a bad date, a malformed body) is an answer.
+ */
+const isOutage = (error: UpstreamRejected): boolean => error.messageCode === UNKNOWN_COMPANY
+
 /**
  * Failures worth retrying: the next attempt may succeed (`Upstream.isTransient`);
- * a `status: false` reply never is.
+ * a `status: false` reply is only when it is an outage (`isOutage`: code 164).
  */
 export const isTransient = (error: UpstreamError): boolean =>
   Match.valueTags(error, {
     TransportError: Upstream.isTransient,
     UpstreamHttpError: Upstream.isTransient,
     UpstreamDecodeError: Upstream.isTransient,
-    UpstreamRejected: () => false
+    UpstreamRejected: isOutage
   })
 
 /** How long upstream asked to wait (`Upstream.retryAfter`); a `status: false` reply asks nothing. */
@@ -59,14 +73,16 @@ export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duratio
 
 /**
  * Whether to retry now (`Upstream.isRetryable`): transient, and upstream did not
- * ask to wait longer than a request can take. A `status: false` reply never is.
+ * ask to wait longer than a request can take. A `status: false` reply only when
+ * it is an outage (code 164), within the same policy and budget as an HTTP 503:
+ * Ximmio has answered a tenant on one call and refused it on the next.
  */
 export const isRetryable = (error: UpstreamError): boolean =>
   Match.valueTags(error, {
     TransportError: Upstream.isRetryable,
     UpstreamHttpError: Upstream.isRetryable,
     UpstreamDecodeError: Upstream.isRetryable,
-    UpstreamRejected: () => false
+    UpstreamRejected: isOutage
   })
 
 /** Readable meaning of an upstream `messageCode` with `status: false`. */
