@@ -554,7 +554,8 @@ export const reasonOfStatus = (status: number): FailureReason =>
  * A shared failure as the `CollectorUnavailable` a `WasteCollector` answers
  * with: transient when asking again may help, and a detail that names the
  * operation and what went wrong, never a body, URL or address. `unreadable`
- * is how a response the SDK could not read is described.
+ * is how a response the SDK could not read is described; its `issue` is kept
+ * apart, for the live check only.
  */
 export const toUnavailable = (
   collector: string,
@@ -569,6 +570,11 @@ export const toUnavailable = (
       TransportError: (e) => `${e.operation}: ${e.reason}`,
       UpstreamHttpError: (e) => `${e.operation}: HTTP ${e.status}`,
       UpstreamDecodeError: (e) => `${e.operation}: ${unreadable}`
+    }),
+    ...Match.valueTags(error, {
+      TransportError: () => ({}),
+      UpstreamHttpError: () => ({}),
+      UpstreamDecodeError: (e) => ({ issue: e.issue })
     })
   })
 

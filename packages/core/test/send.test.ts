@@ -313,6 +313,19 @@ describe("Upstream.toUnavailable", () => {
       assert.strictEqual(Upstream.toUnavailable("Test", decode, "unreadable page").detail, "x: unreadable page")
     }))
 
+  it.effect("keeps a decode failure's issue apart from the detail, for the live check; no other failure has one", () =>
+    Effect.sync(() => {
+      const decode = Upstream.toUnavailable("Test", new Upstream.UpstreamDecodeError({ operation: "x", issue: "the page lists no year" }))
+      assert.deepStrictEqual([decode.detail, decode.issue], ["x: unreadable response", "the page lists no year"])
+      assert.notInclude(decode.message, "lists no year")
+      const gone = Upstream.toUnavailable("Test", new Upstream.UpstreamDecodeError({ operation: "x", issue: "gone", reason: "addressGone" }))
+      assert.deepStrictEqual([gone.reason, gone.issue], ["addressGone", "gone"])
+      const network = Upstream.toUnavailable("Test", new Upstream.TransportError({ operation: "x", reason: "timeout", detail: "d" }))
+      const http = Upstream.toUnavailable("Test", new Upstream.UpstreamHttpError({ operation: "x", status: 503, retryAfterSeconds: null }))
+      assert.isFalse("issue" in network)
+      assert.isFalse("issue" in http)
+    }))
+
   it.effect("carries what kind of failure it was, so no consumer reads it from the detail", () =>
     Effect.sync(() => {
       const reason = (error: Upstream.UpstreamError) => Upstream.toUnavailable("Test", error).reason
