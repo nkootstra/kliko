@@ -120,3 +120,19 @@ In all four: no home had pickups this year but none next year, no home Kliko ans
 Dated but left as "check with your collector" (`Unknown`, compared day by day with the PDF all the same): Grofvuil and Klein chemisch afval in Eemsdelta (the chemical note books a pickup at home and names no truck, so it is no `MOBILE_DROP_OFF`; Kliko lists the days under Omrin's name and never as a bin to put out); Snoeiafval and Grofvuil in Het Hogeland. Pekela and Westerwolde dated no stream outside the mapped ones.
 
 Runs on 17 and 18 December before #198 or before #245 do not count (all four passed on the code of their day; the trial runs are recorded above). Omrin's neighbours: see "Who the municipalities belong to".
+
+### Admission: Gelderland
+
+Run on 18 December 2026, one 30-home run per municipality, on the same code as "Admission: Groningen" (main at e58a4d6). Columns as there; "No bin" is again a home sent to a shared container, the only reason found.
+
+| Municipality | Drawn (units) | Compared | Same days as the PDF | Next year | This year only | No bin | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Elburg (0230) | 38 (10) | 30 | 30 | 29 | 0 | 1 | 1, 7 | 0 | 0 | served |
+| Ermelo (0233) | 47 (13) | 30 | 30 | 30 | 0 | 0 | 6, 11 | 0 | 0 | served |
+| Oldebroek (0269) | 36 (6) | 30 | 30 | 30 | 0 | 0 | 2, 4 | 0 | 0 | served |
+| Nunspeet (0302) | 37 (8) | 30 | 30 | 28 | 0 | 2 | 3, 4 | 0 | 0 | served |
+
+In all four: no home had pickups this year but none next year, `emptyInKlikoOnly` 0, `pdfFindsKlikoMisses` 0 and `pdfRefusesFound` 0. Finding an address took 457 to 539 ms at the median and at most 1,259 ms. Dated but left as "check with your collector" (`Unknown`, compared with the PDF all the same) in all four: Grofvuil, Textiel, and Takken en snoeiafval.
+
+- **Elburg** failed its first run on 18 December (on 37a3675): 2 of 30 homes differed from the PDF, 54 days each under another key. Those homes list "Oud papier en karton" twice a year, once dated with a drop-off note ("Breng … naar …") and once undated at a shared container (see "Notes and put-out"). #245 made the SDK read a drop-off as `Unknown`, never a bin, and the oracle name a PDF day from its title's dated blocks; the run above is on that code. None of its 30 homes had such a block this time.
+- **Harderwijk** (0243) stays under `excluded`: in its run of 18 December (on 37a3675; 32 drawn, 5 units, 30 compared, all 30 the same as the PDF), 3 of 30 homes had pickups in 2026 and none dated in 2027. The rule allows none, so it is rechecked with the live test in January 2027.
