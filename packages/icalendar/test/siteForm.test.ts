@@ -155,6 +155,11 @@ describe("the live test wires the form checks in", () => {
     }
   })
 
+  it("sample computes the control by asking the form about a home Kliko found, never a fixed value", () => {
+    assert.match(declaration("sample"), /const control: Control = found === undefined[\s\S]*?: yield\* formKnows\(form, found\.input\)\.pipe\(/)
+    assert.match(declaration("sample"), /formControl: \[control\]/)
+  })
+
   it("classify checks every found unit with a letter or addition against the oracle's own page", () => {
     assert.match(
       declaration("classify"),
