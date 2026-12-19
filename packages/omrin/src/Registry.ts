@@ -34,7 +34,7 @@ export interface Registry extends Schema.Schema.Type<typeof Registry> {}
 
 const m = (code: string, name: string) => ({ code, name })
 
-export const VERIFIED = "2026-12-17"
+export const VERIFIED = "2026-12-19"
 
 /** Why a municipality Omrin collects in is not answered yet. */
 export const NOT_YET_PROVEN = "Omrin collects here, but Kliko's live check has not proven its calendar yet"
@@ -46,8 +46,14 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   name: "Omrin",
   website: "https://www.omrin.nl/zelf-regelen/afvalkalender",
   verifiedAt: VERIFIED,
-  // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland").
-  served: [m("0072", "Harlingen"), m("0080", "Leeuwarden")],
+  // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland" and "Admission: Groningen").
+  served: [
+    m("0072", "Harlingen"),
+    m("0080", "Leeuwarden"),
+    m("0765", "Pekela"),
+    m("1950", "Westerwolde"),
+    m("1979", "Eemsdelta")
+  ],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
     unproven("0059", "Achtkarspelen"),
@@ -64,11 +70,8 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     unproven("0269", "Oldebroek"),
     unproven("0302", "Nunspeet"),
     unproven("0737", "Tytsjerksteradiel"),
-    unproven("0765", "Pekela"),
     unproven("1949", "Waadhoeke"),
-    unproven("1950", "Westerwolde"),
-    unproven("1966", "Het Hogeland"),
-    unproven("1979", "Eemsdelta")
+    unproven("1966", "Het Hogeland")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
   sources: [

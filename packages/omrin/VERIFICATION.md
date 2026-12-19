@@ -26,6 +26,8 @@ Taken from PDOK samples: random addresses per municipality, asked of Omrin's loo
 | Omrin's | the 20 in `excluded` (see the README) | 83 of 100 addresses known. The 17 unknown were 10 units with a letter or addition and 7 plain numbers, in municipalities whose other addresses Omrin knew (PDOK lists non-residential addresses too) |
 | Not Omrin's | Dantumadiel (1891), Noardeast-Fryslân (1970), Smallingerland (0090), Súdwest-Fryslân (1900), De Fryske Marren (1940), Vlieland (0096), Groningen (0014), Midden-Groningen (1952), Westerkwartier (1969), Oldambt (1895), Veendam (0047), Stadskanaal (0037) | 0 of 60 known |
 
+Nunspeet (0302) was added on 17 December 2026: its own site sends residents to Omrin's calendar, and it is listed under `excluded` until its admission run. The live test's neighbour check (4 random addresses each, all "not found") covers Súdwest-Fryslân, Smallingerland, Noardeast-Fryslân and Vlieland, and since 18 December 2026 Groningen, Midden-Groningen, Oldambt and Stadskanaal around the Groningen municipalities and Putten (0273) and Hattem (0244) around the Gelderland ones: 4 of 4 not found in each, in each of three runs on 18 December 2026 and once more on 19 December 2026 (run head 46cf86e, seed 300344390).
+
 None of the 20 was served or left out by another collector in Kliko when this was written; the production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
 
 ## The rule
@@ -68,6 +70,7 @@ The note (tooltip) of every stream was read for 2 random homes per municipality,
 - **Chemisch afval** means three things: a truck at a stop (Leeuwarden, Tytsjerksteradiel), a booked pickup at home (Harlingen, Ooststellingwerf, Opsterland; Eemsdelta's "Klein chemisch afval"), or a recycling centre (Ameland, Elburg, Ermelo, Oldebroek). Only the first is `MOBILE_DROP_OFF`.
 - **Shared containers.** Restafval, GFT afval or Oud papier en karton with "kan in de dichtstbijzijnde verzamelvoorziening" (or "verzamelcontainer") in Ameland, Leeuwarden, Terschelling, Pekela and Eemsdelta. A follow-up count of 15 homes in those five found no day on any such stream.
 - **Drop-offs** (Elburg, 18 December 2026, found by the admission run): 2 of 30 homes list "Oud papier en karton" twice a year, once with 52 days and the note "Breng oud papier en karton op de aangegeven datum naar … waar een container van … staat" (names masked when it was read), and once with no day and a shared-container note. Nothing is collected at the door, so a stream whose note tells residents to bring it somewhere ("Breng … naar") is `Unknown`, in the SDK and, written apart, in the oracle, unless the note also has a put-out sentence ("Zet … aan de weg."), which keeps it a bin with that rule (the team lead's decision, 18 December 2026); each block is read by its own note, and the oracle names a PDF day only from its title's dated blocks.
+- **Drop-off check where Omrin is served or about to be** (18 December 2026, on main at e58a4d6, 30 random addresses each, Omrin's result page only, counts only): dated "Oud papier en karton" blocks with a "Breng … naar" note: 0 of 34 in Leeuwarden, 0 of 46 in Achtkarspelen, 0 of 44 in Heerenveen, 0 of 52 in Ooststellingwerf, 0 of 28 in Weststellingwerf and 0 of 32 in Waadhoeke (one block per home and year). Harlingen dated no stream under that name for any of the 30 (21 had a calendar), so the check says nothing about paper there under another name.
 - **Restafvalcontainers** (Eemsdelta): "Zet de grijze container op de aangegeven datum voor 7.00 uur aan de weg": a grey bin at the door, dated.
 
 ### Suffixes
@@ -101,3 +104,22 @@ Run on 17 December 2026. "Drawn" counts every random PDOK address asked; "compar
 | Leeuwarden (0080) | 37 (11) | 30 | 30 | 22 | 8 | 3, 4 | 0 | 0 | served |
 
 In both: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0, and `emptyOnBoth` 0), no address the PDF knows was "not found" in Kliko, and every plain address Kliko found was known to the PDF. Dated but left as "check with your collector": Grofvuil, Snoeiafval, Elektrische apparaten and Chemisch afval (its note names no truck) in Harlingen; BEST-tas and Grofvuil aanmelden in Leeuwarden. These two runs predate the count of why a home has no bin (`noScheduleWhy`); the runs that follow report it.
+
+### Admission: Groningen
+
+Run on 19 December 2026, one 30-home run per municipality, each judged on its own, on main at 3a3a97c (its `packages/omrin/src` equal to a696427's; it includes #198, Omrin's exact unknown-address page is "not found", #245, a drop-off note is never a bin and the oracle names PDF days from each title's dated blocks, and #261, the shared upstream helpers) plus this admission's two live-test commits (the neighbour list with Nunspeet as a candidate, and `findMs`): run head 46cf86e. Each run's seed (`KLIKO_LIVE_SEED`) is given so it can be replayed. Columns as in "Admission: Friesland"; "No bin" here is a home whose bin streams send it to a shared container ("verzamelvoorziening"), the only reason found.
+
+| Municipality | Seed | Drawn (units) | Compared | Same days as the PDF | Next year | No bin | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pekela (0765) | 659984267 | 34 (5) | 30 | 30 | 28 | 2 | 1, 3 | 0 | 0 | served |
+| Westerwolde (1950) | 414455714 | 36 (6) | 30 | 30 | 30 | 0 | 1, 5 | 0 | 0 | served |
+| Het Hogeland (1966) | 80393945 | 33 (4) | 30 | 30 | 28 | 2 | 1, 1 | 1 | 0 | left out: 1 of 4 drawn units had no PDF |
+| Eemsdelta (1979) | 762798257 | 35 (5) | 30 | 30 | 30 | 0 | 3, 1 | 1 | 0 | served |
+
+In the three served: no home had pickups this year but none next year, no home Kliko answered "no kerbside pickups" had a day in the PDF (`emptyInKlikoOnly` 0; `emptyOnBoth` 2 in Pekela), no address the PDF knows was "not found" in Kliko (`pdfFindsKlikoMisses` 0), and every plain address Kliko found was known to the PDF (`pdfRefusesFound` 0). Eemsdelta's one unit without a PDF (`oracleUnavailable`: the page had a calendar, the PDF answered `400`) is 1 of 5 drawn units, at the 1 in 5 the rule allows (it fails only above it); it was not compared and does not count toward the 30. Finding an address took 511 to 633 ms at the median and at most 1,994 ms per municipality.
+
+**Het Hogeland** stays under `excluded`: every compared home matched the PDF, but 1 of its 4 drawn units had no PDF, above the 1 in 5 the rule allows (`at most 1 in 5 drawn units has no PDF: expected 1 to be at most 0.8`). Its run of 18 December on c9181fd had 2 of 10. It needs a fresh run; no tolerance is added.
+
+Dated but left as "check with your collector" (`Unknown`, compared day by day with the PDF all the same): Grofvuil and Klein chemisch afval in Eemsdelta (the chemical note books a pickup at home and names no truck, so it is no `MOBILE_DROP_OFF`; Kliko lists the days under Omrin's name and never as a bin to put out); Snoeiafval and Grofvuil in Het Hogeland. Pekela and Westerwolde dated no stream outside the mapped ones.
+
+Runs of 17 and 18 December, before #245 or on c9181fd before #261 (their seeds not recorded), do not count; on c9181fd all four had passed, Het Hogeland with 2 of 10 units without a PDF. Omrin's neighbours: see "Who the municipalities belong to" (seed of the neighbour run on 46cf86e: 300344390, 4 of 4 not found in each of the 10).
