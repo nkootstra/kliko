@@ -34,7 +34,7 @@ import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as Cor
 import { Pdok } from "@kliko/pdok"
 import { LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
-import * as Option from "effect/Option"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Cookies from "effect/http/Cookies"
@@ -43,6 +43,8 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { constants, inflateRawSync } from "node:zlib"
@@ -378,6 +380,8 @@ interface Tallies {
   readonly seen: Array<string>
   readonly fidelity: Array<string>
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
+  /** Milliseconds each address Kliko found took to find (lookup, form and result page): timing only. */
+  readonly findMs: Array<number>
   readonly noScheduleWhy: Array<NoScheduleWhy>
 }
 
@@ -405,7 +409,9 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
+    const started = yield* Clock.currentTimeMillis
     const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    if (resolved._tag === "Success") tallies.findMs.push((yield* Clock.currentTimeMillis) - started)
     if (resolved._tag === "Failure") {
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
@@ -462,6 +468,12 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       ))
   )
 
+/** Count, median and slowest of some durations in milliseconds: no address, timing only. */
+const msSummary = (ms: ReadonlyArray<number>) => {
+  const sorted = Arr.sort(ms, Order.Number)
+  return { n: sorted.length, p50: sorted[Math.floor(sorted.length / 2)] ?? 0, max: sorted[sorted.length - 1] ?? 0 }
+}
+
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
 /** The wait after each home (about thirteen requests): about one request a second on average. */
@@ -482,7 +494,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], empty: [], noScheduleWhy: [], findMs: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -520,6 +532,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(tallies.seen),
       samePdfDays: Arr.filter(tallies.fidelity, (f) => f === "same").length,
+      findMs: msSummary(tallies.findMs),
       differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
     }
   })
@@ -564,7 +577,15 @@ const NEIGHBOURS = [
   { code: "1900", name: "Súdwest-Fryslân" },
   { code: "0090", name: "Smallingerland" },
   { code: "1970", name: "Noardeast-Fryslân" },
-  { code: "0096", name: "Vlieland" }
+  { code: "0096", name: "Vlieland" },
+  // Around Omrin's Groningen municipalities.
+  { code: "0014", name: "Groningen" },
+  { code: "1952", name: "Midden-Groningen" },
+  { code: "1895", name: "Oldambt" },
+  { code: "0037", name: "Stadskanaal" },
+  // Around Omrin's Gelderland municipalities.
+  { code: "0273", name: "Putten" },
+  { code: "0244", name: "Hattem" }
 ]
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach Omrin", () => {
