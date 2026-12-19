@@ -80,7 +80,7 @@ export class UpstreamDecodeError extends Schema.TaggedError<UpstreamDecodeError>
   /**
    * What the SDK knows an answer it cannot use means, when it is not a change of the upstream's format: the address
    * is in another municipality (`outOfArea`), or the upstream no longer knows an address it found before
-   * (`addressGone`). Absent: `unreadable`. Counted and retried like any decode failure.
+   * (`addressGone`). Absent: `unreadable`. Counted as an unreadable attempt like any decode failure; never retried.
    */
   reason: Schema.optionalKey(Schema.Literals(["outOfArea", "addressGone"]))
 }) {

@@ -190,7 +190,7 @@ export const makeLocator = Effect.fn("Testing.makeLocator")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         const reason = yield* Ref.get(down)
-      if (Option.isSome(reason)) {
+        if (Option.isSome(reason)) {
           return yield* new LocatorUnavailable({ locator: "fake-register", ...downAs(reason.value), detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
@@ -238,7 +238,7 @@ export const makeRegister = Effect.fn("Testing.makeRegister")(function*(
       Effect.gen(function*() {
         yield* Ref.update(calls, (n) => n + 1)
         const reason = yield* Ref.get(down)
-      if (Option.isSome(reason)) {
+        if (Option.isSome(reason)) {
           return yield* new LocatorUnavailable({ locator: "fake-register", ...downAs(reason.value), detail: "switched off by the test" })
         }
         return postCodes[postCode] ?? []
