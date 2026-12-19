@@ -351,7 +351,7 @@ const instructionOf = (row: RuleRow): string =>
     "; "
   )
 
-/** What a row means for the calendar. `today` decides which year a day-month list is for. */
+/** What a row means for the calendar. `today` decides which year a day-month list is for, and whether a notice is over. */
 export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   const fraction = clean(row.afvalwijzerFractieCode) ?? "(none)"
   const route = clean(row.afvalwijzerBasisroutetypeCode)
@@ -363,10 +363,23 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
   const kerbside = KERBSIDE[`${fraction}|${route}`]
   if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type", type: undefined })
-  const dated = clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null
-  const skips = dated ? noticeSkips(row) : Option.some<ReadonlyArray<PlainDate.PlainDate>>([])
+  // A notice whose window ended before today no longer leaves the schedule out, even while Amsterdam still
+  // lists it: the row reads as its normal schedule again (the owner's decision of 19 December 2026). A notice
+  // Kliko reads keeps its skipped days, which are past by then but can still be asked about.
+  // Only a window Kliko can read is over: its start, when set, is a day on or before its end.
+  const over = Option.exists(windowDay(row.afvalwijzerAfvalkalenderTot), (to) =>
+    to < today &&
+    (clean(row.afvalwijzerAfvalkalenderVan) === null ||
+      Option.exists(windowDay(row.afvalwijzerAfvalkalenderVan), (from) => from <= to)))
+  const dated = !over &&
+    (clean(row.afvalwijzerAfvalkalenderVan) !== null || clean(row.afvalwijzerAfvalkalenderTot) !== null)
+  const skips = over
+    ? Option.some(Option.getOrElse(noticeSkips(row), (): ReadonlyArray<PlainDate.PlainDate> => []))
+    : dated
+    ? noticeSkips(row)
+    : Option.some<ReadonlyArray<PlainDate.PlainDate>>([])
   if (Option.isNone(skips)) return Reading.Unresolved({ fraction, reason: "dated notice", type: kerbside.type })
-  const notice = clean(row.afvalwijzerAfvalkalenderMelding)
+  const notice = over ? null : clean(row.afvalwijzerAfvalkalenderMelding)
   if (!dated && notice !== null && !INFORMATIONAL_NOTICES.includes(notice.toLowerCase())) {
     return Reading.Unresolved({ fraction, reason: "notice", type: kerbside.type })
   }
