@@ -49,12 +49,14 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   // Admitted by the live test at 30 compared homes each (counts in `VERIFICATION.md`, "Admission: Friesland", "Admission: Groningen" and "Admission: Gelderland").
   served: [
     m("0059", "Achtkarspelen"),
+    m("0060", "Ameland"),
     m("0072", "Harlingen"),
     m("0074", "Heerenveen"),
     m("0080", "Leeuwarden"),
     m("0085", "Ooststellingwerf"),
     m("0086", "Opsterland"),
     m("0098", "Weststellingwerf"),
+    m("0230", "Elburg"),
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
     m("0302", "Nunspeet"),
@@ -65,10 +67,16 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   ],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
   excluded: [
-    unproven("0060", "Ameland"),
-    unproven("0088", "Schiermonnikoog"),
-    unproven("0093", "Terschelling"),
-    unproven("0230", "Elburg"),
+    {
+      municipality: m("0088", "Schiermonnikoog"),
+      reason:
+        "Omrin's calendar lists no kerbside collection for sampled homes on Schiermonnikoog (30 of 30 on 19 December 2026, and Omrin's printable calendar agrees), so Kliko cannot answer for it. See https://www.omrin.nl/zelf-regelen/afvalkalender."
+    },
+    {
+      municipality: m("0093", "Terschelling"),
+      reason:
+        "Omrin has not dated 2027 for every Terschelling home yet (7 of 30 sampled homes on 19 December 2026); Kliko leaves it out until it has, and rechecks in January 2027. See https://www.omrin.nl/zelf-regelen/afvalkalender."
+    },
     unproven("0243", "Harderwijk"),
     {
       municipality: m("0737", "Tytsjerksteradiel"),

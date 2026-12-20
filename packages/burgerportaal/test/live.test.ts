@@ -33,7 +33,7 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -216,7 +216,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
+          ? LiveOutcome.failed(error) satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -267,7 +267,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
-        error._tag === "CollectorUnavailable" ? `failed:${error.reason}: ${error.detail}` satisfies Outcome : `failed:${error._tag}` satisfies Outcome
+        error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) satisfies Outcome : `failed:${error._tag}` satisfies Outcome
       ))
   )
 

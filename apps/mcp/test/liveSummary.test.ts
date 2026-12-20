@@ -346,6 +346,17 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
     assert.include(table, "failed:Testcollector calendar: HTTP 404")
   })
 
+  it("keeps the SDK's issue after the detail, so failures of one kind can be told apart, numbers scrubbed", () => {
+    const table = failures([
+      "failed:unreadable: result: unreadable response; issue: the page lists no year for a known address",
+      "failed:unreadable: result: unreadable response; issue: the page names another address than was sent",
+      "failed:unreadable: calendar: unreadable response; issue: line 12 is not a code and its days"
+    ])
+    assert.include(table, "failed:unreadable: result: unreadable response; issue: the page lists no year for a known address")
+    assert.include(table, "failed:unreadable: result: unreadable response; issue: the page names another address than was sent")
+    assert.include(table, "issue: line # is not a code and its days")
+  })
+
   it("still scrubs every other number, and a postcode, even right after HTTP", () => {
     const table = failures(["failed:Teststraat 12 HTTP 4290", "failed:HTTP 0000ZZ", "differs: 2 missing, 1 extra", "failed:HTTP 999"])
     assert.include(table, "failed:Teststraat # HTTP #")
@@ -374,10 +385,18 @@ describe("live summary: a -t pattern per failing test", () => {
     assert.isFalse(new RegExp(pattern).test(vitestName.replace("Testdorp", "Elders")), "another municipality is not matched")
   })
 
-  it("pastes inside double quotes: no $, backtick, quote or backslash a shell would read", () => {
-    const pattern = rerunPattern({ title: "a $b `c` \"d\" e\\f", fullName: "" })
-    assert.notMatch(pattern.replace(/\\[^$`"\\]/g, ""), /[$`"\\]/)
-    assert.isTrue(new RegExp(pattern).test("a $b `c` \"d\" e\\f"))
+  it("pastes inside double quotes: no $, backtick, quote, backslash or ! a shell would read", () => {
+    const pattern = rerunPattern({ title: "a $b `c` \"d\" e\\f g! !!", fullName: "" })
+    assert.notMatch(pattern.replace(/\\[^$`"\\!]/g, ""), /[$`"\\!]/)
+    assert.isTrue(new RegExp(pattern).test("a $b `c` \"d\" e\\f g! !!"))
+  })
+
+  it("prints no digit for a title with an HTTP status, which scrub keeps, and still matches it", () => {
+    const title = "Testdorp answers HTTP 503 at 4 homes"
+    const pattern = rerunPattern({ title, fullName: "" })
+    assert.notMatch(pattern, /\d/)
+    assert.isTrue(new RegExp(pattern).test(title))
+    assert.isTrue(new RegExp(pattern).test("Testdorp answers HTTP 429 at 12 homes"))
   })
 
   it("lists one rerun command per failing test in a block the issue's comparison never reads", () => {

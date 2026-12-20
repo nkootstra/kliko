@@ -47,6 +47,8 @@ describe("Testing.retryFailedOnce", () => {
         (yield* run(["failed:refused: page: HTTP 403", "failed:refused: page: HTTP 403"])).outcome,
         "failed:refused: page: HTTP 403"
       )
+      const issue = "failed:unreadable: result: unreadable response; issue: the page lists no year for a known address"
+      assert.strictEqual((yield* run([issue, "nextYear"])).outcome, `flaky:${issue.slice("failed:".length)}`)
     }))
 
   it.effect("asks only once when the first answer is good", () =>

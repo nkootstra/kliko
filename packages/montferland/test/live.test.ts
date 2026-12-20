@@ -33,7 +33,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
 import * as Duration from "effect/Duration"
@@ -315,7 +315,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
+          ? LiveOutcome.failed(error) satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome
@@ -380,7 +380,7 @@ const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
               : error._tag === "CollectorUnavailable" && error.reason === "notPublished"
               ? "none"
               : error._tag === "CollectorUnavailable"
-              ? `failed:${error.reason}: ${error.detail}`
+              ? LiveOutcome.failed(error)
               : `failed:${error._tag}`
           ))
       ))

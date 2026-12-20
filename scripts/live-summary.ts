@@ -76,13 +76,17 @@ export const scrub = (text: string) =>
  * `describe` names joined by " > ", not by spaces as `fullName` has them, so the printed name alone
  * matches nothing where tests are nested (Opzet's host blocks). Built from the scrubbed names: each
  * masked number becomes `\d+`, regex characters are escaped, and the characters a shell reads inside
- * double quotes (`$`, a backtick, `"`, a backslash) become `.`, so the pattern pastes as `-t "<pattern>"`.
+ * double quotes (`$`, a backtick, `"`, a backslash, and `!`, which interactive bash and zsh expand even
+ * there and even escaped) become `.`, so the pattern pastes as `-t "<pattern>"`. An HTTP status, which
+ * `scrub` keeps, is masked as well, so the pattern holds no digit.
  */
 export const rerunPattern = (assertion: Pick<Assertion, "fullName" | "ancestorTitles" | "title">): string =>
   (assertion.title === undefined ? [assertion.fullName] : [...(assertion.ancestorTitles ?? []), assertion.title])
     .map((name) =>
       scrub(name)
-        .replace(/[.*+?^${}()|[\]\\"`]/g, (ch) => ("$`\"\\".includes(ch) ? "." : `\\${ch}`))
+        // `scrub` keeps an HTTP status; masked here too, so the pattern holds no digit whatever a title says.
+        .replace(/\bHTTP [1-5]\d\d(?!\d)/g, "HTTP #")
+        .replace(/[.*+?^${}()|[\]\\"`!]/g, (ch) => ("$`\"\\!".includes(ch) ? "." : `\\${ch}`))
         .replace(/#/g, "\\d+"))
     .join(" > ")
 
