@@ -236,7 +236,7 @@ Beesel's own calendar page (https://www.beesel.nl/inwoners/afval-en-milieu/afval
 | Failed lookups | 0 | 0 |
 | Unmapped dated types | 3 (no rules yet) | 1, known: `gkbp\|Oud ijzer` |
 
-In each run, 4 of the 26 plain addresses were not found (8 of 52 in total). That is more than in the other admissions of 20 December (0 to 2 of each 30). These are the class described under "Why some plain addresses are not found". Kliko answers them "not found", never "no pickups".
+In each run, 4 of the 26 plain addresses were not found (8 of 52 in total). That is more than in the other admissions of 20 December (0 to 2 of each 30). These are the class described under "Why some plain addresses are not found". Kliko answers them "not found", never "no pickups". The site does not know them either. The served test was rerun once at seed 588779337, with the same draws and counts. Each address Kliko did not find was then asked of the site directly, without the SDK, by the live test's own oracle (`siteAnswer`, every spelling of a letter and addition). All 4 plain addresses and both units came back as the site's own "unknown address" page, and none showed a calendar (counts only).
 
 **The dated types.** The page's own waste guide (each stream's entry, read 20 December 2026) says how each one works:
 
