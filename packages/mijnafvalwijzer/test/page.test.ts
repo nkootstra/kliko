@@ -109,6 +109,8 @@ describe("PageFromHtml", () => {
   fails("fails on a date outside any entry it can read", () =>
     page(entries).replace("href=\"#waste-papier\"", "href=\"#other-papier\""), /not in the expected form/)
   fails("fails without a heading", () => page(entries).replace(/<title>[\s\S]*<\/title>/, ""), /no heading/)
+  fails("fails on a heading that names no town on a page with no calendar", () =>
+    page([]).replace("0000ZZ TESTDORP", "0000ZZ"), /names no town and the page has no calendar/)
   fails("fails on a heading in another form", () =>
     page(entries).replace("De Afvalwijzer - Teststraat 1 0000ZZ", "Afvalkalender"), /heading is not in the expected form/)
 })
