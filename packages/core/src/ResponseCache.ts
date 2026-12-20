@@ -208,16 +208,15 @@ interface Lookup {
 }
 
 /** Records how `lookup` was answered, for the current call's log line (nothing outside one). */
-const noted = (lookup: Lookup, outcome: CallEvents.Outcome) => CallEvents.record({ ...lookup, outcome })
+const noted = (lookup: Lookup, outcome: Exclude<CallEvents.Outcome, "fail">) => CallEvents.record({ ...lookup, outcome })
 
 /** Records how `lookup` was answered and how long it waited on upstream since `start` (Clock milliseconds). */
-const timed = (lookup: Lookup, outcome: CallEvents.Outcome, start: number) => timedAs(lookup, { outcome }, start)
+const timed = (lookup: Lookup, outcome: Exclude<CallEvents.Outcome, "fail">, start: number) => timedAs(lookup, { outcome }, start)
 
-/** How a lookup ended, with a failure's reason (the enum alone). */
-interface Ended {
-  readonly outcome: CallEvents.Outcome
-  readonly reason?: FailureReason
-}
+/** How a lookup ended: a `fail` always with its reason (the enum alone), any other outcome without one. */
+type Ended =
+  | { readonly outcome: Exclude<CallEvents.Outcome, "fail"> }
+  | { readonly outcome: "fail"; readonly reason: FailureReason }
 
 /** {@link timed} for a lookup that failed ({@link failedAs}), its reason recorded with it. */
 const timedAs = (lookup: Lookup, ended: Ended, start: number) => Effect.flatMap(Clock.currentTimeMillis, (end) => CallEvents.record({ ...lookup, ...ended, ms: end - start }))
