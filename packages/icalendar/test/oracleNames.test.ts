@@ -187,4 +187,19 @@ describe("a picture whose own year gives it no meaning takes another year's", ()
       assert.sameMembers([...result.days], ["2026-12-30|PAPER", "2027-01-05|GREEN", "2028-01-04|GREEN"], order.join(","))
     }
   })
+
+  it("takes the earlier year's meaning when two years are as near, whatever the PDF order", () => {
+    // 2026 names the picture paper, 2028 green (each by the page's own listing), 2027 nothing: 2027 is read as 2026.
+    const page: ReadonlyArray<Stream> = [
+      { name: "papierinzameling", days: ["2026-12-30"] },
+      { name: "groene container", days: ["2028-01-04"] }
+    ]
+    const pdfs = [pdf(2026, ["2026-12-30"]), pdf(2027, ["2027-01-05"]), pdf(2028, ["2028-01-04"])]
+    const orders = [[0, 1, 2], [1, 0, 2], [2, 1, 0], [0, 2, 1], [1, 2, 0], [2, 0, 1]]
+    for (const order of orders) {
+      const result = nameDays(order.map((i) => pdfs[i]!), page, [], "2026-12-19", "2028-12-31")
+      if (!result.ok) throw new Error(result.reason)
+      assert.sameMembers([...result.days], ["2026-12-30|PAPER", "2027-01-05|PAPER", "2028-01-04|GREEN"], order.join(","))
+    }
+  })
 })
