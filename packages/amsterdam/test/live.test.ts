@@ -29,9 +29,9 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/amsterdam.jsonl ...   # counts per stratum, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -440,7 +440,7 @@ const classify = (sampled: LiveSample.Sampled, tally: Tally) =>
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording or an error tag, never response content: safe to count.
       const detail = typeof error === "object" && error !== null && "_tag" in error
-        ? (error._tag === "CollectorUnavailable" && "detail" in error && "reason" in error ? `${String(error.reason)}: ${String(error.detail)}` : String(error._tag))
+        ? (error instanceof CollectorUnavailable ? LiveOutcome.describe(error) : String(error._tag))
         : "error"
       return Effect.succeed(`failed:${detail}` satisfies Outcome)
     })

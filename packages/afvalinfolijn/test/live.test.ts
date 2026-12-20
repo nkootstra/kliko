@@ -27,9 +27,9 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/afvalinfolijn.jsonl ...     # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -279,7 +279,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     Effect.catch((error): Effect.Effect<Outcome> => {
       if (typeof error !== "object" || error === null || !("_tag" in error)) return Effect.succeed("failed:untagged" satisfies Outcome)
       // Our own fixed wording, never response content: safe to count.
-      if (error._tag === "CollectorUnavailable" && "detail" in error && "reason" in error) return Effect.succeed(`failed:${String(error.reason)}: ${String(error.detail)}` satisfies Outcome)
+      if (error instanceof CollectorUnavailable) return Effect.succeed(LiveOutcome.failed(error) satisfies Outcome)
       if (error._tag === "OracleError" && "what" in error) return Effect.succeed(`failed:oracle ${String(error.what)}` satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${String(error._tag)}`

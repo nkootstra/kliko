@@ -112,7 +112,7 @@ describe("refuses", () => {
     ["an event without a start", calendar(...event("SUMMARY:x")), "line 3: an event has no DTSTART"],
     ["an event with two starts", calendar(...event("DTSTART:20270111", "DTSTART:20270112", "SUMMARY:x")), "line 3: an event has more than one DTSTART"],
     ["an event with two names", calendar(...event("DTSTART:20270111", "SUMMARY:x", "SUMMARY:y")), "line 3: an event has more than one SUMMARY"],
-    ["an event never closed", ["BEGIN:VCALENDAR", ...event("DTSTART:20270111").slice(0, 2), "END:VCALENDAR"].join("\r\n"), "line 4: END:VCALENDAR does not close what is open"],
+    ["an event never closed", ["BEGIN:VCALENDAR", ...event("DTSTART:20270111").slice(0, 2), "END:VCALENDAR"].join("\r\n"), "line 4: an END does not close what is open"],
     ["a calendar never closed", ["BEGIN:VCALENDAR", ...event("DTSTART:20270111", "SUMMARY:x")].join("\r\n"), "the calendar does not end"],
     ["an event outside a calendar", event("DTSTART:20270111", "SUMMARY:x").join("\r\n"), "line 1: the file is not a VCALENDAR"],
     ["an event inside an event", calendar(...event("DTSTART:20270111", "SUMMARY:x", "BEGIN:VEVENT")), "line 6: a VEVENT outside the calendar's top level"],
