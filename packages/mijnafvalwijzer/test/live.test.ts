@@ -94,7 +94,8 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "tuinafval|Grof Tuinafval", // Zoeterwoude: collected only after registering
   "reinigencontainers|Bladafval", // Zoeterwoude: collected only after registering
   "papiercont|Papiercontainer", // Leudal: no guide entry
-  "restgft|GFE" // no guide entry
+  "restgft|GFE", // no guide entry
+  "gkbp|Oud ijzer" // Beesel: at the door once a year in some villages, after registering elsewhere, brought in October
 ]
 
 /**

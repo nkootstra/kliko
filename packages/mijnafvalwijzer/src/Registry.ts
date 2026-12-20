@@ -148,6 +148,22 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     sources: ["https://www.baarle-nassau.nl/ophaaldagenafval"]
   }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
+  // https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender links MijnAfvalwijzer as the municipality's calendar,
+  // "de Afvalwijzer van RD Maasland" (read 2026-12-20). The page's own waste guide (checked 2026-12-20): chemical
+  // waste is brought on set days, 15.30 to 18.30, to the Markt in Beesel ("KCA Beesel") or the Kerkplein in Offenbeek
+  // ("KCA Offenbeek"), as in Horst aan de Maas and Zoeterwoude. "Oud ijzer" stays "check with your collector": clubs
+  // collect it at the door once a year in some villages, homes outside them only after registering, and in October it
+  // is brought somewhere instead (VERIFICATION.md).
+  entry({
+    id: "beesel",
+    name: "Gemeente Beesel",
+    website: "https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender",
+    verifiedAt: "2026-12-20",
+    served: [m("0889", "Beesel")],
+    excluded: [],
+    types: { "kga|kca beesel": "MOBILE_DROP_OFF", "kca|kca offenbeek": "MOBILE_DROP_OFF" },
+    sources: ["https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender"]
+  }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
   // https://www.bladel.nl/afvalwijzer links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
   entry({

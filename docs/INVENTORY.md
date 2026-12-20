@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 285 | 14,692,488 |
+| admitted | 286 | 14,706,028 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 43 | 2,384,672 |
+| sdk-not-admitted | 42 | 2,371,132 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -23,7 +23,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 12 | 464,203 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
+| MijnAfvalwijzer | 11 | 450,663 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
@@ -282,7 +282,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0880 | Wormerland | 16,343 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0882 | Landgraaf | 36,628 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0888 | Beek (L.) | 16,089 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0889 | Beesel | 13,540 | sdk-not-admitted |  |  | RD Maasland | MijnAfvalwijzer | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |  | not announced on the municipality's pages (17 Dec) | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |
+| 0889 | Beesel | 13,540 | admitted | Gemeente Beesel (MijnAfvalwijzer) |  | RD Maasland | MijnAfvalwijzer | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender |
 | 0893 | Bergen (L.) | 13,047 | admitted | Gemeente Bergen (L) (Afvalinfolijn) |  |  | Afvalinfolijn (bergen.afvalinfolijn.nl, GSD), the current calendar | https://www.bergen.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergen.nl/afvalkalender |
 | 0899 | Brunssum | 27,546 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0907 | Gennep | 18,010 | future-dated | Dar (Opzet), from 2027-01-01 |  | Remondis -> Dar (2027-01-01) | Afvalinfolijn (gennep.afvalinfolijn.nl, GSD) for Remondis's 2026 calendar; Dar's Opzet calendar from 2027 | https://www.gennep.nl/afvalkalender | 2027-01-01: Dar collects every stream (gennep.nl, dar.nl) |  |  |  | 2026-12-17 (verified) | https://www.gennep.nl/afvalkalender https://www.gennep.nl/dar-regelt-vanaf-2027-uw-afvalinzameling https://www.dar.nl/nieuws/hi-gennep-wij-zijn-dar/ |
