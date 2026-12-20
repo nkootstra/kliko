@@ -295,7 +295,12 @@ describe("Goes", () => {
 
   describe("an empty calendar (the owner's decision of 20 December 2026 for units with a letter and an addition)", () => {
     const empty = { "2026": [], "2027": [] }
-    const site = (homes: Readonly<Record<string, typeof empty>>, noDatesList: ReadonlyArray<string>) => ({ ...Testing.defaultSite, goes: homes, noDatesList })
+    // The register also lists 5-1, a unit with an addition only (2A, with a letter only, is in the default one).
+    const fiveOne: AddressRegister.RegisteredAddress = {
+      houseNumber: "5", houseLetter: "", addition: "1", street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("0664")
+    }
+    const site = (homes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<Testing.FakeEntry>>>>>, noDatesList: ReadonlyArray<string>) =>
+      ({ ...Testing.defaultSite, goes: homes, noDatesList, register: { "0000ZZ": [...CoreTesting.testAddresses, fiveOne] } })
     const schedulesOf = (s: Testing.FakeSite, input: Address.AddressInput) =>
       Effect.gen(function*() {
         const { layer } = yield* counted(s)
@@ -321,6 +326,23 @@ describe("Goes", () => {
       Effect.gen(function*() {
         const result = yield* schedulesOf(site({ "0000ZZ/1": empty }, ["0000ZZ/1"]), { postCode: "0000ZZ", houseNumber: 1 })
         assert.isTrue(Result.isSuccess(result) && result.success.length === 0)
+      }))
+
+    it.effect("a unit with an addition only, or a letter only, is still 'no kerbside pickups'", () =>
+      Effect.gen(function*() {
+        const additionOnly = yield* schedulesOf(site({ "0000ZZ/5-1": empty }, ["0000ZZ/5-1"]), { postCode: "0000ZZ", houseNumber: 5, addition: "1" })
+        assert.isTrue(Result.isSuccess(additionOnly) && additionOnly.success.length === 0, "5-1")
+        const letterOnly = yield* schedulesOf(site({ "0000ZZ/2A": empty }, ["0000ZZ/2A"]), { postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" })
+        assert.isTrue(Result.isSuccess(letterOnly) && letterOnly.success.length === 0, "2A")
+      }))
+
+    it.effect("a unit with a letter and an addition with one empty year and days in the other shows those days, never no_days_published", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": { "2026": [], "2027": Testing.goesYearOf(2027) } }, ["0000ZZ/4A2"]), lettered)
+        assert.isTrue(Result.isSuccess(result))
+        if (!Result.isSuccess(result)) return
+        assert.isTrue(result.success.length > 0)
+        assert.isTrue(result.success.every((schedule) => schedule.unresolved === undefined && schedule.dates.length > 0))
       }))
 
     it.effect("a unit with a letter and an addition whose page lists collections beside an empty file is still unavailable", () =>
