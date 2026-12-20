@@ -15,10 +15,14 @@
  *   dates the minicontainers of homes at street level; residual waste and
  *   flats go to underground containers it does not date.
  *
- * Both are listed only to say why Kliko does not answer there yet: no
- * municipality is served until its live test admits it (30 random homes, see
- * `VERIFICATION.md`), and both calendars leave real addresses out (an
- * owner's decision on `unlisted` is pending).
+ * Both calendars leave real addresses out, so both are served as `unlisted`
+ * (the owner's decision of 20 December 2026, after the live test admitted
+ * them, see `VERIFICATION.md`): a real address the portal does not know is
+ * `NotListed` with the municipality's reasons, a unit is `NotListed` with
+ * its `unitReason` (Kliko asks the portal by house number alone and cannot
+ * tell from its answer which unit it is; never that the calendar leaves units
+ * out, the team lead's wording of 20 December 2026), and a known address with no day is a collection Kliko cannot
+ * date (`noDaysPublished`).
  *
  * The calendar route takes the house number only, and how it reads a letter
  * or addition is undocumented: a unit with a letter or addition is never
@@ -26,10 +30,7 @@
  * `findAddresses`). Kliko Groep's answer
  * names no municipality, so routing is PDOK's. Each entry has its own stream
  * table (`codes`, see `schemas/PickupType.ts`) and the municipality's own
- * put-out rule per stream, quoted as published (`putOut`). `unlisted` names a
- * served municipality whose calendar lists some addresses only (the owner's
- * decision, none yet): a real address the portal does not know is `NotListed`
- * there.
+ * put-out rule per stream, quoted as published (`putOut`).
  *
  * Decoded with {@link Registry} when this module loads, so a typo fails at
  * startup and in the tests, never per request.
@@ -68,6 +69,11 @@ export const Entry = Schema.Struct({
   excluded: Schema.Array(Municipality.Exclusion),
   /** Served municipalities whose calendar lists some addresses only (the owner's decision). */
   unlisted: Schema.Array(Municipality.Unlisted),
+  /**
+   * The portal's words for a known address with no day at all: answered as one collection Kliko cannot date
+   * (`no_days_published`, "check with your collector"), never "no pickups" (the owner's decision of 20 December 2026).
+   */
+  noDaysPublished: Schema.NonEmptyString,
   /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
   attribution: Schema.NonEmptyString,
   /** What each of this portal's stream codes means, matched exactly. */
@@ -101,14 +107,21 @@ const raw = [
     portal: { host: "https://cp-oudeijsselstreek.klikocontainermanager.com", clientId: "454" },
     website: "https://www.oude-ijsselstreek.nl/afvalportaal",
     verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
+    served: [m("1509", "Oude IJsselstreek")],
+    excluded: [],
+    unlisted: [{
       municipality: m("1509", "Oude IJsselstreek"),
-      reason: "The Gemeente Oude IJsselstreek's calendar in Kliko Groep's residents' portal does not know some real addresses " +
-        "(11 of 90 sampled homes, checked 2026-12-20; flats have no containers of their own), and Kliko would answer them as not found. " +
-        "See https://www.oude-ijsselstreek.nl/afvalportaal."
+      listed: "addresses in Kliko Groep's own address list",
+      reason: "The Gemeente Oude IJsselstreek's waste calendar (the Afvalportaal, by Kliko Groep) does not know this address. " +
+        "Some homes are not on it, such as flats without containers of their own. " +
+        "Look the address up at oude-ijsselstreek.nl/afvalportaal or in the Afvalportaal app, or ask the Gemeente Oude IJsselstreek.",
+      note: "The Gemeente Oude IJsselstreek's calendar does not know every real address: some homes, such as flats without " +
+        "containers of their own, are not on it.",
+      unitReason: "Kliko does not answer for a house number with a letter or addition in Oude IJsselstreek: the Afvalportaal " +
+      "(by Kliko Groep) is asked by house number alone, and Kliko cannot tell from its answer which unit it is. " +
+      "Look the address up at oude-ijsselstreek.nl/afvalportaal or in the Afvalportaal app, or ask the Gemeente Oude IJsselstreek.",
     }],
-    unlisted: [],
+    noDaysPublished: "Afvalportaal Oude IJsselstreek (Kliko Groep): geen ophaaldagen voor dit adres",
     attribution: credit("Oude IJsselstreek", "cp-oudeijsselstreek.klikocontainermanager.com"),
     // The standard set of containers at the door, from oude-ijsselstreek.nl/huishoudelijke-afvalinzameling (2026-12-20).
     codes: {
@@ -131,14 +144,21 @@ const raw = [
     portal: { host: "https://cp-maassluis.klikocontainermanager.com", clientId: "505" },
     website: "https://www.maassluis.nl/afval-app",
     verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
+    served: [m("0556", "Maassluis")],
+    excluded: [],
+    unlisted: [{
       municipality: m("0556", "Maassluis"),
-      reason: "The Gemeente Maassluis's calendar in Kliko Groep's residents' portal dates the minicontainers of homes at street level only " +
-        "(27 of 90 sampled homes had no day in it, checked 2026-12-20), and not residual waste, which goes to underground containers. " +
-        "See https://www.maassluis.nl/afval-app."
+      listed: "the minicontainers of homes at street level",
+      reason: "The Gemeente Maassluis's waste calendar (the Afval-app Maassluis, by Kliko Groep) does not know this address. " +
+        "It dates the minicontainers of homes at street level only; flats, and residual waste in most neighbourhoods, use " +
+        "underground containers it does not date (maassluis.nl/aanbiedplaatsen). Look the address up in the Afval-app Maassluis, or ask the Gemeente Maassluis.",
+      note: "The Gemeente Maassluis's calendar dates only the minicontainers of homes at street level: where residual waste " +
+        "goes to an underground container (most neighbourhoods), it is not listed, and is still collected.",
+      unitReason: "Kliko does not answer for a house number with a letter or addition in Maassluis: the Afval-app Maassluis " +
+      "(by Kliko Groep) is asked by house number alone, and Kliko cannot tell from its answer which unit it is. " +
+      "Look the address up in the Afval-app Maassluis, or ask the Gemeente Maassluis.",
     }],
-    unlisted: [],
+    noDaysPublished: "Afval-app Maassluis (Kliko Groep): geen ophaaldagen voor dit adres",
     attribution: credit("Maassluis", "cp-maassluis.klikocontainermanager.com"),
     // The minicontainers of homes at street level ("laagbouwwoningen"), from maassluis.nl/afval-app (2026-12-20):
     // "groente-, fruit-, tuinafval en etensresten (gft+e) plastic, metalen verpakkingen en drinkpakken (pmd) oud
@@ -146,18 +166,24 @@ const raw = [
     codes: {
       GFT: "GREEN",
       PMD: "PACKAGES",
-      OPK: "PAPER" // the minicontainer with the blue lid (maassluis.nl/afval-oud-papier-en-karton)
+      OPK: "PAPER", // the minicontainer with the blue lid (maassluis.nl/afval-oud-papier-en-karton)
+      // The grey minicontainer for residual waste, still emptied where a neighbourhood has not moved to underground
+      // containers: "Vanaf dat moment worden ook wijk voor wijk de minicontainers voor restafval opgehaald"
+      // (maassluis.nl/minder-rest, 2026-12-20). Dated by the portal for some homes (live run, 20 December 2026).
+      Rest: "GREY"
     },
     putOut: {
       GFT: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" },
       PMD: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" },
-      OPK: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" }
+      OPK: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" },
+      Rest: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" }
     },
     sources: [
       "https://www.maassluis.nl/afval-app",
       "https://www.maassluis.nl/afval-huishoudelijk-afval",
       "https://www.maassluis.nl/aanbiedplaatsen",
       "https://www.maassluis.nl/afval-oud-papier-en-karton",
+      "https://www.maassluis.nl/minder-rest",
       "https://cp-maassluis.klikocontainermanager.com"
     ]
   }

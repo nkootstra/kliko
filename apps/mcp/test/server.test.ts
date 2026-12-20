@@ -944,15 +944,48 @@ describe("MCP server", () => {
       assert.include(text(drimmelen), "not published its 2027 calendar in Straatbeeld")
     }).pipe(Effect.scoped))
 
-  it.effect("says Kliko leaves Oude IJsselstreek and Maassluis out until Kliko Groep's calendars are admitted", () =>
+  it.effect("answers for Oude IJsselstreek and Maassluis homes on Kliko Groep, crediting it, with each calendar's note", () =>
     Effect.gen(function*() {
       yield* at("2026-12-20T18:00:00Z")
       const client = yield* connect(yield* serve())
-      const oij = yield* call(client, "get_next_pickup", { postcode: "0192ZZ", house_number: 1 })
-      assert.include(text(oij), "Gemeente Oude IJsselstreek collects in Oude IJsselstreek, but Kliko does not answer for it")
-      const maassluis = yield* call(client, "get_next_pickup", { postcode: "0193ZZ", house_number: 1 })
-      assert.include(text(maassluis), "Gemeente Maassluis collects in Maassluis, but Kliko does not answer for it")
-      assert.include(text(maassluis), "homes at street level only")
+      for (const [postcode, note] of [["0192ZZ", "does not know every real address"], ["0193ZZ", "homes at street level"]] as const) {
+        const next = (yield* call(client, "get_next_pickup", { postcode, house_number: 1 })).structuredContent as {
+          next: unknown
+          partial_calendar?: string
+          source?: string
+        }
+        assert.isNotNull(next.next, postcode)
+        assert.include(next.partial_calendar ?? "", note)
+        assert.include(next.source ?? "", "Kliko Groep")
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("a real Oude IJsselstreek address Kliko Groep does not know, and a unit, are told so, never not found", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-20T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const unknown = yield* call(client, "get_next_pickup", { postcode: "0192ZZ", house_number: 3 })
+      assert.isTrue(unknown.isError)
+      assert.include(text(unknown), "0192ZZ 3 is an address in Oude IJsselstreek")
+      assert.include(text(unknown), "does not know this address")
+      assert.notInclude(text(unknown), "No address found")
+      const unit = yield* call(client, "get_next_pickup", { postcode: "0192ZZ", house_number: 2, house_letter: "A" })
+      assert.isTrue(unit.isError)
+      assert.include(text(unit), "0192ZZ 2A is an address in Oude IJsselstreek, but Kliko does not answer for this unit")
+      assert.include(text(unit), "cannot tell from its answer which unit it is")
+      assert.notInclude(text(unit), "does not know this address")
+      assert.notInclude(text(unit), "does not list it")
+      assert.include(text(yield* call(client, "lookup_address", { postcode: "0192ZZ", house_number: 9 })), "No address found for 0192ZZ 9")
+    }).pipe(Effect.scoped))
+
+  it.effect("an Oude IJsselstreek address Kliko Groep knows with no day is 'check with your collector', never no pickups", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-20T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const result = yield* call(client, "get_pickup_calendar", { postcode: "0192ZZ", house_number: 2 })
+      assert.isNotTrue(result.isError)
+      assert.include(text(result), "no_days_published")
+      assert.include(text(result), "Afvalportaal Oude IJsselstreek (Kliko Groep): geen ophaaldagen voor dit adres")
     }).pipe(Effect.scoped))
 
   it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out tonight with Bergen (L)'s text", () =>

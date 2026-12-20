@@ -22,7 +22,7 @@ const collector = Effect.map(Effect.service(KlikoGroep), (api) => toCollector(ou
 const flat = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType; readonly dates: ReadonlyArray<string> }>) =>
   Arr.map(schedules, (s) => ({ type: PickupType.key(s.type), dates: [...s.dates] }))
 
-/** Maassluis as it would be if served with only some addresses listed (the owner's decision, not taken). */
+/** Maassluis, `unlisted` (the owner's decision of 20 December 2026), in the fake register's test municipality. */
 const partly = {
   ...maassluis,
   served: [CoreTesting.testMunicipality],
@@ -31,9 +31,11 @@ const partly = {
     municipality: CoreTesting.testMunicipality,
     listed: "homes with their own containers only",
     reason: "This home is not in the Gemeente Testgemeente's calendar. Ask the municipality.",
-    note: "The calendar lists homes with their own containers only."
+    note: "The calendar lists homes with their own containers only.",
+    unitReason: "Kliko cannot tell from the Gemeente Testgemeente's answer which unit it is."
   }]
 }
+const unitReason = "Kliko cannot tell from the Gemeente Testgemeente's answer which unit it is."
 
 describe("findAddresses", () => {
   it.effect("finds a plain address the register lists and the portal knows, with the register's street and town", () =>
@@ -93,6 +95,20 @@ describe("findAddresses", () => {
           return (yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input }))))._tag
         }))
       assert.deepStrictEqual(outcomes, ["NotListed", "NotListed", "AddressNotFound"])
+    }).pipe(Effect.provide(KlikoGroep.layerTest())))
+
+  it.effect("an unknown address gets the municipality's reason, a unit the unit reason: Kliko cannot tell the unit apart", () =>
+    Effect.gen(function*() {
+      const c = toCollector(partly, yield* KlikoGroep)
+      const reasonFor = (input: Omit<Address.AddressInput, "postCode">) =>
+        Effect.gen(function*() {
+          const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+          return error._tag === "NotListed" ? error.reason : error._tag
+        })
+      assert.strictEqual(yield* reasonFor({ houseNumber: 2 }), "This home is not in the Gemeente Testgemeente's calendar. Ask the municipality.")
+      for (const input of [{ houseNumber: 2, houseLetter: "A" }, { houseNumber: 4, houseLetter: "A", addition: "2" }]) {
+        assert.strictEqual(yield* reasonFor(input), unitReason, JSON.stringify(input))
+      }
     }).pipe(Effect.provide(KlikoGroep.layerTest())))
 })
 
@@ -167,12 +183,13 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per registry entry, each only listed as left out until its live test admits it, each crediting Kliko Groep", () =>
+  it.effect("one per registry entry, each serving its municipality as unlisted, each crediting Kliko Groep", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["klikogroep-oude-ijsselstreek", "klikogroep-maassluis"])
-      assert.deepStrictEqual(Arr.map(all, (c) => c.coverage.served.length), [0, 0])
-      assert.deepStrictEqual(Arr.map(all, (c) => Arr.map(c.coverage.excluded, (e) => e.municipality.code)), [["1509"], ["0556"]])
+      assert.deepStrictEqual(Arr.map(all, (c) => Arr.map(c.coverage.served, (m) => m.code)), [["1509"], ["0556"]])
+      assert.deepStrictEqual(Arr.map(all, (c) => Arr.map(c.coverage.unlisted ?? [], (u) => u.municipality.code)), [["1509"], ["0556"]])
+      assert.deepStrictEqual(Arr.map(all, (c) => c.coverage.excluded.length), [0, 0])
       for (const c of all) assert.match(c.attribution ?? "", /Kliko Groep/)
     }).pipe(Effect.provide(KlikoGroep.layerTest())))
 })

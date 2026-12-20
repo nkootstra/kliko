@@ -68,6 +68,30 @@ describe("NotListed", () => {
       assert.notInclude(error.message.toLowerCase(), "no pickups")
     }))
 
+  it.effect("with a unit reason, a real unit gets it, through the Calendar too; a plain address keeps the reason", () =>
+    Effect.gen(function*() {
+      const unitReason = "Testgemeente's calendar is asked by house number alone; Kliko cannot tell which unit it is."
+      const register = yield* Testing.makeRegister()
+      const withUnits = { ...unlisted, unitReason }
+      const fake = yield* Testing.makeFake({ coverage: { ...partialCoverage, unlisted: [withUnits] }, register })
+      const calendar = yield* calendarOver(fake)
+      const reasonOf = (houseNumber: number, houseLetter?: string, addition?: string) =>
+        Effect.map(
+          Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber, houseLetter, addition })),
+          (error) => (error._tag === "NotListed" ? error.reason : error._tag)
+        )
+      assert.strictEqual(yield* reasonOf(4, "A", "2"), unitReason)
+      const unit = yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      // The calendar may list the unit: the lead never says it does not.
+      assert.strictEqual(unit._tag === "NotListed" ? unit.lead : unit._tag, "0000ZZ 4A-2 is an address in Testgemeente, but Kliko does not answer for this unit from Fake Collector's calendar.")
+      assert.strictEqual(yield* reasonOf(3), unlisted.reason)
+      // Without a unit reason, a unit gets the reason like any other address.
+      const plainFake = yield* Testing.makeFake({ coverage: partialCoverage, register })
+      const plainCalendar = yield* calendarOver(plainFake)
+      const error = yield* Effect.flip(plainCalendar.resolve({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      assert.strictEqual(error._tag === "NotListed" ? error.reason : error._tag, unlisted.reason)
+    }))
+
   it.effect("an address the register does not have stays not found", () =>
     Effect.gen(function*() {
       const { fake } = yield* partialFake

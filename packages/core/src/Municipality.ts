@@ -69,6 +69,12 @@ export const Unlisted = Schema.Struct({
   /** For a real address the calendar does not list: the collector's own reasons, and where to look instead. */
   reason: Schema.NonEmptyString,
   /**
+   * For a real unit (a letter or an addition) where Kliko never asks the collector for one, because its answer
+   * cannot tell units apart: why Kliko does not answer, in place of `reason`. Never says the calendar leaves the
+   * unit out. Absent: a unit gets `reason` like any other address.
+   */
+  unitReason: Schema.optionalKey(Schema.NonEmptyString),
+  /**
    * With every answer for a listed address there: what the calendar leaves
    * out (a stream that goes to a neighbourhood container, say), so a type it
    * does not list is never read as "not collected".
