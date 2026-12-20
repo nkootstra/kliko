@@ -52,7 +52,8 @@ export type Named =
  *   carries the picture on every listed day); anything else fails.
  * A stream only partly drawn with a picture (a grey day that also shows the GFT icon) never names it.
  * A picture is named per PDF: a day takes the meaning its own PDF's year gives the picture, and only where that
- * year gives none, another year's (a next year's PDF is read with the names learned from this year's). One year
+ * year gives none, the nearest other year's that does (an earlier one first at the same distance: a next year's PDF
+ * is read with the names learned from this year's), whatever order the PDFs come in. One year
  * never renames another's days: Goes draws a home's green container and the shared GFT container with one picture,
  * and a home moved to the shared container has one meaning in next year's PDF and two in this year's.
  * Where some picture is not named by one meaning, nothing can name its days past the page's last
@@ -68,7 +69,6 @@ export const nameDays = (
 ): Named => {
   type Meaning = { readonly single: string } | { readonly multi: ReadonlyArray<Stream> }
   const byYear = new Map<number, Map<string, Meaning>>()
-  const carried = new Map<string, Meaning>()
   const lastListed = streams.flatMap((st) => st.days).reduce((a, b) => (a > b ? a : b), from)
   const cancelledOnly = new Set<string>()
   for (const pdf of pdfs) {
@@ -88,13 +88,17 @@ export const nameDays = (
         : meanings.size > 1
         ? { multi: streams.filter((s) => covering.some((c) => c.name === s.name)) }
         : undefined
-      if (meaning !== undefined) {
-        ofYear.set(picture, meaning)
-        carried.set(picture, meaning)
-      }
+      if (meaning !== undefined) ofYear.set(picture, meaning)
     }
   }
-  const meaningOf = (year: number, picture: string) => byYear.get(year)?.get(picture) ?? carried.get(picture)
+  // Another year's meaning, where a year gives none: the nearest year that gives one, an earlier year before a later
+  // one at the same distance (a next year's PDF is read with this year's names). By year, never by PDF order.
+  const carried = (year: number, picture: string): Meaning | undefined =>
+    [...byYear.keys()]
+      .filter((other) => other !== year && byYear.get(other)?.has(picture) === true)
+      .sort((a, b) => Math.abs(a - year) - Math.abs(b - year) || a - b)
+      .map((other) => byYear.get(other)?.get(picture))[0]
+  const meaningOf = (year: number, picture: string) => byYear.get(year)?.get(picture) ?? carried(year, picture)
   const singleOf = (year: number, picture: string) => {
     const meaning = meaningOf(year, picture)
     return meaning !== undefined && "single" in meaning ? meaning.single : undefined

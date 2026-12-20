@@ -159,3 +159,32 @@ describe("a picture whose meaning changes between this year's PDF and next year'
     assert.strictEqual(CoreTesting.compareDays(result.days, [...shown, "2027-01-07|GREEN"]), "differs:0 missing, 1 extra")
   })
 })
+
+describe("a picture whose own year gives it no meaning takes another year's", () => {
+  // The page lists paper only in the last days of 2026, so next year's PDF alone cannot name the paper picture.
+  const lastPaper = ["2026-12-23", "2026-12-30"]
+  const nextPaper = ["2027-01-06", "2027-01-13"]
+  const listing: ReadonlyArray<Stream> = [{ name: "papierinzameling", days: lastPaper }]
+  const pdf = (year: number, days: ReadonlyArray<string>, picture = "paper"): Pdf => ({ year, days: days.map((date) => ({ date, picture })) })
+
+  it("names next year's days with this year's meaning (the carry-forward)", () => {
+    const result = nameDays([pdf(2026, lastPaper), pdf(2027, nextPaper)], listing, [], "2026-12-19", "2027-01-31")
+    if (!result.ok) throw new Error(result.reason)
+    assert.sameMembers([...result.days], [...lastPaper, ...nextPaper].map((d) => `${d}|PAPER`))
+  })
+
+  it("takes the nearest year's meaning, whatever order three or more PDFs come in", () => {
+    // 2026 names the picture paper, 2027 green (each by the page's own listing), 2028 nothing: 2028 is read as 2027.
+    const page: ReadonlyArray<Stream> = [
+      { name: "papierinzameling", days: ["2026-12-30"] },
+      { name: "groene container", days: ["2027-01-05"] }
+    ]
+    const pdfs = [pdf(2026, ["2026-12-30"]), pdf(2027, ["2027-01-05"]), pdf(2028, ["2028-01-04"])]
+    const orders = [[0, 1, 2], [1, 0, 2], [2, 1, 0], [0, 2, 1], [1, 2, 0], [2, 0, 1]]
+    for (const order of orders) {
+      const result = nameDays(order.map((i) => pdfs[i]!), page, [], "2026-12-19", "2028-12-31")
+      if (!result.ok) throw new Error(result.reason)
+      assert.sameMembers([...result.days], ["2026-12-30|PAPER", "2027-01-05|GREEN", "2028-01-04|GREEN"], order.join(","))
+    }
+  })
+})
