@@ -236,20 +236,34 @@ describe("schedules", () => {
 })
 
 describe("Goes", () => {
-  it.effect("finds a unit with an addition as Goes knows it (4A-2), and never answers it with another unit", () =>
+  it.effect("finds a unit with a letter and an addition at the page Goes's own form gives it (4A2), and never answers it with another unit", () =>
     Effect.gen(function*() {
       const { layer, asked } = yield* counted()
       const c = yield* goes.pipe(Effect.provide(layer))
       const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
       assert.deepStrictEqual([unit.id, unit.houseLetter, unit.addition], ["0000ZZ:4:A:2", "A", "2"])
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html"])
       // 4: in the register, unknown to Goes (its redirect to errorGarbageAddress). 4A: not in the register. 2A: unknown to Goes.
       for (const input of [{ houseNumber: 4 }, { houseNumber: 4, houseLetter: "A" }, { houseNumber: 2, houseLetter: "A" }]) {
         const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
         assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
       }
-      // Only the unit itself was ever asked for: 4A-2, then 4 and 2A on their own behalf; 4A is not in the register.
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html", "/0000ZZ-4.html", "/0000ZZ-2A.html"])
+      // Only the unit itself was ever asked for: 4A2, then 4 and 2A on their own behalf; 4A is not in the register.
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html", "/0000ZZ-4.html", "/0000ZZ-2A.html"])
+    }))
+
+  it.effect("reads a lettered unit with an addition from its form's page (4A2), never from the hyphen page Goes also answers (4A-2)", () =>
+    Effect.gen(function*() {
+      // Live Goes answers both spellings (19 December 2026); its form sends residents to 4A2. Here the hyphen page
+      // has other days (2027 only), so reading it would show another calendar.
+      const site = { ...Testing.defaultSite, goes: { ...Testing.defaultSite.goes, "0000ZZ/4A-2": { "2027": Testing.goesYearOf(2027) } } }
+      const { layer, asked } = yield* counted(site)
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      const days = yield* c.schedules({ addressId: unit.id, ...range("2026-12-01", "2026-12-31") })
+      assert.isAbove(days.length, 0, "the form's page has 2026 days; the hyphen page has none")
+      assert.notInclude([...(yield* asked)], "/0000ZZ-4A-2.html")
+      assert.isTrue((yield* asked).every((path) => !path.includes("4A-2")))
     }))
 
   it.effect("a unit Goes does not know is not found, never answered with its bare number's days, and the bare number is not asked", () =>
@@ -260,12 +274,12 @@ describe("Goes", () => {
       const c = yield* goes.pipe(Effect.provide(layer))
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
       assert.strictEqual(error._tag, "AddressNotFound")
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html"])
     }))
 
   it.effect("a page that links another unit's files, not this unit's, is never this unit's calendar", () =>
     Effect.gen(function*() {
-      // Goes's page for 4A-2 that links only 4's files.
+      // Goes's page for 4A2 that links only 4's files.
       const client = HttpClient.make((request) =>
         Effect.succeed(HttpClientResponse.fromWeb(request, new Response(Testing.goesPage("0000ZZ", "4", ["2026", "2027"]), { status: 200 }))))
       const register = yield* CoreTesting.makeRegister(Testing.defaultSite.register)

@@ -165,7 +165,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 A Goes address is answered only if:
 
 - PDOK's register lists exactly that unit, with the same number, letter and addition;
-- Goes's result page for exactly that unit (`/{postcode}-{number}{letter}[-{addition}].html`) answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
+- Goes's result page for exactly that unit, at the path Goes's own form sends residents to (`/{postcode}-{number}{letter}.html`, an addition after a hyphen without a letter, `-12-3`, and right after a letter, `-12A3`), answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
 - only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error;
 - **a day of another year in a file** is kept only when that year's own file, linked by the page, lists the same day and stream; it is then shown once, from its own year's file. Otherwise the answer is an error (the owner's decision, 15 December 2026; Borsele keeps refusing any such day). Probes: 1 of 47 random homes had one (its 2026 file listed a 2027 paper day that its 2027 file lists too); in the live runs before this rule, 1 of 26, 2 of 53 and 2 of 27 Goes homes failed on it;
 - **an empty file for a linked year** is "no kerbside pickups" only when the page has no list of next collections either (`class="garbage-dates-list"`), so page and file agree; an empty file beside a page that lists collections is an error.
@@ -216,6 +216,25 @@ Run 50268129770 (`KLIKO_LIVE_SEED=489372504`) failed the units test: "Goes answe
 The test confirmed each "not found" against Goes's result page at the path Kliko itself builds, so it would have agreed with Kliko on a wrong spelling. So Goes's own address form was asked too (counts only). Each of the 6 units, typed three ways (`12-3`, `12 3`, `123`), got the form's "Dit adres kan niet gevonden worden": 18 of 18. Their bare numbers were known for 5 of 6. The 6 units had 6 different postcodes. At about half of all units unknown, 6 of 6 happens about once in 80 nights. Goes's calendar does not know these units; this is not a fault of Kliko's.
 
 **The owner's decision of 18 December 2026: a units sample where none resolves is rechecked.** The live test draws 30 fresh units and judges on those alone; it fails only if none of them resolves either. The guards hold on both samples: no lookup fails, no unit is answered elsewhere or with days other than its own PDFs show. Offline, `test/outcome.test.ts` ("Goes's units with an addition") holds the rule; failing at once on a first sample, or passing a recheck where none resolves, each failed it. At the failing seed (`KLIKO_LIVE_SEED=489372504`) the test now passes: the first 6 units, 0 resolved, so a recheck: 30 fresh units, 19 resolved, 19 of 19 with the same days as their PDFs, 11 not found, 0 failed, 0 different.
+
+### Units with a letter and an addition (19 December 2026)
+
+After #263 the live test asks Goes's own form, for every unit it compares, which page the form sends residents to. At seed 552775197 one unit with a letter and an addition was sent to `12A3` (number, letter and addition run together), while Kliko read `12A-3`. Goes answers both with a 200.
+
+Probe at a fresh seed (731942), 30 random units with a letter and an addition (PDOK lists 224 in Goes), counts only:
+- 21 not found;
+- 9 found. The form sent all 9 to `12A3`, never `12A-3` (typed with a space; the unit at 552775197 went to the same page typed with a space and with a dash).
+- All 9 have an empty calendar on both spellings: no listed collections and no PDF days. Days cannot tell the two pages apart, so this is not proof that they are one unit.
+
+The lead's decision: Kliko reads the page the form gives residents, `12A3`, for a unit with both a letter and an addition. Units with only a letter (`12A`) or only an addition (`12-3`) are unchanged. The live test now also checks that the form's page is the page Kliko reads (the SDK's own path); this check comes with the existing one, that it is the page the oracle reads. No tolerance was added.
+
+With the change (and #281's oracle fix):
+- seed 552775197: 6 units, 5 found, 5 of 5 with the same days, 1 not found, 0 failed;
+- seed 731942, letter and addition only: 30 drawn, 9 found, 9 of 9 the same (all with no pickups), 21 not found, 0 failed.
+
+Offline, `test/client.test.ts` reads `4A2` and never `4A-2`, even when the fake answers `4A-2` with other days. Reverting the spelling failed 5 tests. `cacheRevision` is 2, so answers stored under the old path are never read again.
+
+Every unit with a letter and an addition that Goes knows had no pickups. Whether Kliko should answer such a unit as "no pickups" is a separate question, for the owner.
 
 ### Put-out rules
 
