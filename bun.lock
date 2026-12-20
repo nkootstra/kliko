@@ -177,6 +177,22 @@
         "effect": "4.2.1",
       },
     },
+    "packages/klikogroep": {
+      "name": "@kliko/klikogroep",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@kliko/core": "workspace:*",
+        "@kliko/pdok": "workspace:*",
+        "@types/node": "26.6.12",
+        "effect": "4.2.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@kliko/core": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
     "packages/mijnafvalhulp": {
       "name": "@kliko/mijnafvalhulp",
       "version": "0.1.0",
@@ -486,6 +502,8 @@
     "@kliko/icalendar": ["@kliko/icalendar@workspace:packages/icalendar"],
 
     "@kliko/irado": ["@kliko/irado@workspace:packages/irado"],
+
+    "@kliko/klikogroep": ["@kliko/klikogroep@workspace:packages/klikogroep"],
 
     "@kliko/mcp": ["@kliko/mcp@workspace:apps/mcp"],
 
