@@ -232,4 +232,14 @@ describe("collectors", () => {
       assert.deepStrictEqual(maashorst.coverage.served, [])
       assert.deepStrictEqual(Arr.map(maashorst.coverage.excluded, (e) => e.municipality.code), ["1991"])
     }).pipe(Effect.provide(DeAfvalApp.layerTest())))
+
+  // The owner's decision of 13 December 2026 (VERIFICATION.md): every answer credits DeAfvalApp, Certus.biz and the collector.
+  it.effect("the credit shown with every answer names DeAfvalApp, Certus.biz and the collector", () =>
+    Effect.gen(function*() {
+      const all = yield* collectors
+      assert.deepStrictEqual(
+        Arr.map(all, (c) => [c.id, ["DeAfvalApp", "Certus.biz", c.name].every((part) => (c.attribution ?? "").includes(part))]),
+        Arr.map(all, (c) => [c.id, true])
+      )
+    }).pipe(Effect.provide(DeAfvalApp.layerTest())))
 })

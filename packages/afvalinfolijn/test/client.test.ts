@@ -209,4 +209,17 @@ describe("collectors", () => {
         assert.include(c.attribution, "not affiliated")
       }
     }).pipe(Effect.provide(Afvalinfolijn.layerTest())))
+
+  // The owner's decision of 14 December 2026 (VERIFICATION.md): every answer credits the municipality's own
+  // Afvalinfolijn or Afvalinzicht, by name, and GSD ICT-Services.
+  it.effect("the credit shown with every answer names the municipality's own app: Afvalinfolijn or Afvalinzicht", () =>
+    Effect.gen(function*() {
+      const list = yield* collectors
+      const app = (credit: string) => credit.includes("Afvalinzicht") ? "Afvalinzicht" : credit.includes("Afvalinfolijn") ? "Afvalinfolijn" : "none"
+      assert.deepStrictEqual(Arr.map(list, (c) => [c.id, app(c.attribution ?? "")]), [
+        ["bergenlimburg", "Afvalinfolijn"],
+        ["oosterhout", "Afvalinzicht"],
+        ["landsmeer", "Afvalinfolijn"]
+      ])
+    }).pipe(Effect.provide(Afvalinfolijn.layerTest())))
 })
