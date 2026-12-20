@@ -1,0 +1,36 @@
+name: What your collector told you
+description: Kliko told you to check with your collector. Share what they said, without your address.
+title: "What the collector said: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. **Do not post your address**: no postcode, no street, no house number, no letter or addition.
+        Kliko only needs the municipality, the kind of address, and what the collector told you.
+  - type: input
+    id: municipality
+    attributes:
+      label: Municipality
+      description: The municipality only, for example Goes.
+      placeholder: Goes
+    validations:
+      required: true
+  - type: dropdown
+    id: shape
+    attributes:
+      label: Kind of address
+      description: The shape of the house number only, never the number itself.
+      options:
+        - A house number with a letter and an addition (like 12A-3)
+        - A house number with an addition only (like 12-3)
+        - A house number with a letter only (like 12A)
+        - A plain house number (like 12)
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What the collector told you
+      description: For example whether the waste is collected at the door, from a shared container, or not at all, and on which days. Leave out anything that names your address.
+    validations:
+      required: true

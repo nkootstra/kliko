@@ -236,6 +236,30 @@ Offline, `test/client.test.ts` reads `4A2` and never `4A-2`, even when the fake 
 
 Every unit with a letter and an addition that Goes knows had no pickups. Whether Kliko should answer such a unit as "no pickups" is a separate question, for the owner.
 
+### Units with a letter and an addition and an empty calendar: the owner's decision of 20 December 2026
+
+All 9 found units with a letter and an addition (of 30 random ones; 21 not found) have an empty calendar on both spellings. Kliko cannot tell "nothing collected at the door" from "not published for this unit". **The owner's decision:** such a unit is answered "check with your collector", never "no kerbside pickups".
+
+How it is answered:
+- The registry's `noDaysPublished` names Goes's calendar.
+- The SDK returns one collection it cannot date, with the reason `no_days_published` (a new value of `@kliko/core`'s `UnresolvedReason`, usable by any collector). Its name is "Afvalkalender Goes (afvalkalender.goes.nl): geen ophaaldagen voor dit adres".
+- The MCP answer tells the resident that the collector's own calendar publishes no collection days for the address, and never to say nothing is collected. It tells them to check with the collector and to share what the collector said, without their address, on Kliko's issues page.
+- `.github/ISSUE_TEMPLATE/what-the-collector-said.yml` asks for the municipality, the kind of address and what the collector said. It has no address field.
+
+What triggers it: a unit with both a letter and an addition, a page without its list of next collections, and every linked file in the range empty. The years read are those of the asked range only. A question about one year whose file is empty is answered `no_days_published` even if the next linked year has days. This is intended: it fails safe ("check with your collector", never "no pickups"), and asking over both years shows the days. A unit with a letter and an addition that has days, an empty file beside a page that lists collections (still unavailable), and every other address are unchanged. A plain home with an empty calendar is still "no kerbside pickups".
+
+Tests:
+- `apps/mcp/test/server.test.ts` checks all four tools over the MCP client.
+- `test/client.test.ts` checks the SDK.
+- Breaking it once each way failed the MCP test: switching the rule off ("no pickups" for the unit), and widening it to every shape (the plain home became "check with your collector").
+- Each part of the rule is pinned by an SDK test, each broken once:
+  - dropping the letter condition fails (a `12-3` unit with an empty calendar stays "no pickups");
+  - dropping the addition condition fails (a `12A` unit likewise);
+  - "every file empty" relaxed to "some file empty" fails (a unit with one empty year and days in the other shows its days);
+  - dropping the page condition fails (a page that lists collections beside an empty file stays unavailable).
+
+`cacheRevision` is 3, so a stored "no pickups" for such a unit is never read again.
+
 ### Put-out rules
 
 Goes (`goes.nl/ophaaldagen-afval-en-ledigingen-digid`, 14 December 2026): "U mag uw container op zijn vroegst de avond voor de dag van lediging aanbieden, vanaf 22.00 uur. De container moet uiterlijk om 07.00 uur 's ochtends op de aanbiedplaats staan."

@@ -314,14 +314,17 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
 /**
  * The in-memory Borsele and Goes calendar sites: at Borsele a home at
  * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2` (its page `4A2`), each with 2026
- * and 2027 published. Both postcodes hold Teststraat, Testdorp in the
- * national register, which the SDK checks every address against.
+ * and 2027 published. At `0042ZZ` (Goes) the homes 1 and 4A-2 have empty calendars and pages without a list of
+ * next collections (4A-2 is "check with your collector", 1 is "no kerbside pickups"). Every postcode holds
+ * Teststraat, Testdorp in the national register, which the SDK checks every address against.
  */
 const goesYears = { "2026": ICalendarTesting.goesYearOf(2026), "2027": ICalendarTesting.goesYearOf(2027) }
+const emptyYears = { "2026": [], "2027": [] }
 export const icalendarSite: ICalendarTesting.FakeSite = {
   homes: { "0040ZZ/1": ICalendarTesting.published(2026, 2027) },
-  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A2": goesYears },
-  register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses }
+  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A2": goesYears, "0042ZZ/1": emptyYears, "0042ZZ/4A2": emptyYears },
+  noDatesList: ["0042ZZ/1", "0042ZZ/4A2"],
+  register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses, "0042ZZ": Testing.testAddresses }
 }
 
 /**
@@ -343,7 +346,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0183ZZ` in Oost Gelre (left out at ROVA since 18 December 2026),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
- * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
+ * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
  * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February).
  */
 export const register = {
@@ -377,6 +380,7 @@ export const register = {
   "0071ZZ": [Municipality.make("0321", "Houten")],
   "0040ZZ": [Municipality.make("0654", "Borsele")],
   "0041ZZ": [Municipality.make("0664", "Goes")],
+  "0042ZZ": [Municipality.make("0664", "Goes")],
   "0181ZZ": [Municipality.make("0824", "Oisterwijk")],
   "0182ZZ": [Municipality.make("0855", "Tilburg")],
   "0190ZZ": [Municipality.make("1955", "Montferland")],

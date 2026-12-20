@@ -75,7 +75,14 @@ export const Sitebox = Schema.Struct({
    * file agree there is nothing to collect; an empty file beside a page that lists collections is an error.
    * Null: an empty file is always an error.
    */
-  datesList: Schema.NullOr(Schema.NonEmptyString)
+  datesList: Schema.NullOr(Schema.NonEmptyString),
+  /**
+   * A unit with both a letter and an addition whose page has no list of next collections and whose linked files
+   * list no day: answered as one collection Kliko cannot date (`no_days_published`) under these words, so the
+   * resident is told to check with the collector, never "no kerbside pickups". Absent: such a unit is "no kerbside
+   * pickups", as any other address with an empty calendar.
+   */
+  noDaysPublished: Schema.optionalKey(Schema.NonEmptyString)
 })
 export interface Sitebox extends Schema.Schema.Type<typeof Sitebox> {}
 
@@ -210,7 +217,11 @@ const raw = [
       // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
       outOfYear: "confirmedByNeighbour",
       // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.
-      datesList: 'class="garbage-dates-list"'
+      datesList: 'class="garbage-dates-list"',
+      // The owner's decision of 20 December 2026: every unit with a letter and an addition Goes knows had an empty
+      // calendar on both spellings (9 of 9 found among 30 random ones; 21 not found), so Kliko cannot tell "nothing
+      // collected at the door" from "not published for this unit". Such a unit is "check with your collector".
+      noDaysPublished: "Afvalkalender Goes (afvalkalender.goes.nl): geen ophaaldagen voor dit adres"
     },
     labels: {
       // The result page: "Groene container", "GFT-afval".

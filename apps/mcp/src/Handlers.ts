@@ -51,6 +51,9 @@ export const toToolPickup = (pickup: UpcomingPickup): ToolPickup => {
   }
 }
 
+export const ISSUES_URL = "https://github.com/nkootstra/kliko/issues"
+const atIssues = `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number)`
+
 /** What the model should tell the resident about a collection Kliko cannot date, by reason. */
 export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], string>> = {
   start_date_unknown:
@@ -61,7 +64,11 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "It is collected: check the collector's own calendar for the days.",
   not_published:
     "The collector lists this collection, but has not published its days yet, so Kliko cannot give them. " +
-    "It is collected: tell the resident its days are not published yet and to check with the municipality."
+    "It is collected: tell the resident its days are not published yet and to check with the municipality.",
+  no_days_published:
+    "The collector's own calendar has a page for this address but publishes no collection days for it, so Kliko " +
+    "does not know whether or how it is collected: never say nothing is collected. Tell the resident to check with " +
+    `the collector, and that they can share what the collector told them, without their address, at ${atIssues}.`
 }
 
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
@@ -173,8 +180,6 @@ const noData = "Kliko has no data for these days"
  * Where users report a home Kliko cannot answer for, or ask for a municipality. One place, for every message that
  * points there; the issues are public, so the model is told never to post the address.
  */
-export const ISSUES_URL = "https://github.com/nkootstra/kliko/issues"
-const atIssues = `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number)`
 
 /** A collector that cannot answer for this address for longer than a short outage: retrying will not help. */
 const unreadable = (collector: string) => `Kliko cannot read ${collector}'s calendar for this address`
