@@ -2320,7 +2320,7 @@
    "platform": "Straatbeeld",
    "calendar": "https://drimmelen.nl/afval/afvalkalender",
    "publication": "not yet: 1 of 1 home drawn from PDOK lists 2026 days only (20 December 2026)",
-   "blocker": "2027 not published in Straatbeeld; permission settled (the owner's decision of 14 December 2026, confirmed on 20 December by the Home Assistant precedent; no terms published)",
+   "blocker": "2027 not published in Straatbeeld; permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published)",
    "nextAction": "wait for 2027; @kliko/straatbeeld's nightly watch fails with \"due\" once a sampled home lists it, then admit at 30 homes (#59)",
    "evidence": "verified",
    "checked": "2026-12-20",
