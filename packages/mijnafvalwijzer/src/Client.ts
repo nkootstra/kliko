@@ -3,7 +3,7 @@
  * failure typed; and `collectors`, one `WasteCollector` per registry entry,
  * for `@kliko/core`'s `Calendar`.
  */
-import { type Address, AddressRegister, Collector, type CollectorUnavailable, type PickupSchedule, Testing, Upstream } from "@kliko/core"
+import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, type Municipality, type PickupSchedule, Testing, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -14,7 +14,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { layer as configLayer, layerConfig, MijnAfvalwijzerConfig, type Options } from "./Config.ts"
 import { type UpstreamError } from "./errors.ts"
-import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
+import { findAddresses, type FindAddressesError, type FindOptions } from "./operations/findAddresses.ts"
 import { makeReader, type Reader } from "./operations/request.ts"
 import { schedules, type SchedulesError } from "./operations/schedules.ts"
 import { Entry, entries } from "./Registry.ts"
@@ -25,7 +25,8 @@ import { type FakeSite, fakeHttpClient } from "./Testing.ts"
 export interface EntryApi {
   /** The address the query names, exactly as typed, if the site knows it. */
   readonly findAddresses: (
-    query: Address.AddressQuery
+    query: Address.AddressQuery,
+    options?: FindOptions
   ) => Effect.Effect<Arr.NonEmptyReadonlyArray<Address.Address>, FindAddressesError>
   /** The address's pickups in a date range, as far as the page publishes them. */
   readonly schedules: (query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<PickupSchedule>, SchedulesError>
@@ -92,7 +93,7 @@ export const make: Effect.Effect<
     const cached: Reader = pages.get
     return MijnAfvalwijzer.of({
       forEntry: (entry) => ({
-        findAddresses: findAddresses(cached),
+        findAddresses: findAddresses(cached, register),
         schedules: schedules(cached, entry.types)
       }),
       register
@@ -123,14 +124,35 @@ export const cacheRevision = 1
  * register: the exact unit is `NotListed`, one the register lacks stays "not
  * found", and a register outage is an outage (`Collector.confirmUnlisted`).
  * An entry serves one municipality, so its one `unlisted` entry is the one.
+ * There the register is read once per lookup, for this and for the guard on
+ * the joined spelling (`A2`). Everywhere a register outage on that guard is an
+ * outage, never "not found".
  */
 export const toCollector = (entry: Entry, api: EntryApi, register: AddressRegister.Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
-  const confirm = Option.map(
-    Arr.head(entry.unlisted ?? []),
-    (unlisted) => Collector.confirmUnlisted({ collector: entry.name, unlisted, register })
-  )
+  const registerDown = (down: LocatorUnavailable) =>
+    Effect.fail(
+      new CollectorUnavailable({
+        collector: entry.name,
+        transient: down.transient,
+        reason: down.reason,
+        detail: `address register: ${down.detail}`
+      })
+    )
+  const confirmed = (unlisted: Municipality.Unlisted, query: Address.AddressQuery) =>
+    Effect.gen(function*() {
+      // One register read per lookup, shared by the spelling guard and NotListed, and only if either asks.
+      const listed = yield* Effect.cached(register.addresses(query.postCode))
+      const once: AddressRegister.Interface = {
+        name: register.name,
+        addresses: (postCode) => postCode === query.postCode ? listed : register.addresses(postCode)
+      }
+      const find = api.findAddresses(query, { register: once }).pipe(
+        Effect.catchTags({ ...upstream, LocatorUnavailable: registerDown })
+      )
+      return yield* Collector.confirmUnlisted({ collector: entry.name, unlisted, register: once })(query)(find)
+    })
   return {
     id: entry.id,
     cacheVersion: Collector.cacheVersion(cacheRevision, Entry, entry),
@@ -140,10 +162,11 @@ export const toCollector = (entry: Entry, api: EntryApi, register: AddressRegist
       excluded: entry.excluded,
       ...(entry.unlisted === undefined ? {} : { unlisted: entry.unlisted })
     },
-    findAddresses: (query) => {
-      const find = api.findAddresses(query).pipe(Effect.catchTags(upstream))
-      return Option.match(confirm, { onNone: () => find, onSome: (check) => check(query)(find) })
-    },
+    findAddresses: (query) =>
+      Option.match(Arr.head(entry.unlisted ?? []), {
+        onNone: () => api.findAddresses(query).pipe(Effect.catchTags({ ...upstream, LocatorUnavailable: registerDown })),
+        onSome: (unlisted) => confirmed(unlisted, query)
+      }),
     schedules: (query) =>
       api.schedules(query).pipe(
         Effect.catchTags({

@@ -2,9 +2,10 @@
  * Rotterdam, admitted for homes with their own bins only (the owner's decision,
  * see VERIFICATION.md), over the real Calendar and the in-memory site and
  * register. `0150ZZ` lies in Rotterdam: the site has a calendar for number 1;
- * the register lists 1, 2, 3A-1 and 4. `0151ZZ` lies in Eindhoven (Cure),
+ * the register lists 1, 2, 3A-1, 4, 6B-12 (the site knows it as `6/B12`), and 7B-12
+ * beside 7 with addition B12 (the site has `7/B12`). `0151ZZ` lies in Eindhoven (Cure),
  * whose calendar lists every address: the register lists 5 there, the site
- * nothing.
+ * only 8C-3, as `8/C3`.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { AddressRegister, Calendar, LocatorUnavailable, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
@@ -30,9 +31,18 @@ const site: Testing.FakeSite = {
     street: "Teststraat",
     town: "TESTDORP",
     entries: Arr.filter(Testing.defaultEntries, (e) => e.code === "restafval" || e.code === "papier")
-  }
+  },
+  // The site knows 6B-12 by its joined spelling only.
+  "/nl/0150ZZ/6/B12": { street: "Teststraat", town: "TESTDORP", entries: Testing.defaultEntries },
+  // 7/B12 is both 7B-12 and 7 with addition B12, which the register lists side by side.
+  "/nl/0150ZZ/7/B12": { street: "Teststraat", town: "TESTDORP", entries: Testing.defaultEntries },
+  // Elsewhere (Eindhoven) a unit the site knows by its joined spelling only.
+  "/nl/0151ZZ/8/C3": { street: "Teststraat", town: "TESTDORP", entries: Testing.defaultEntries }
 }
-const register = { "0150ZZ": [at("1"), at("2"), at("3", "A", "1"), at("4")], "0151ZZ": [at("5", "", "", eindhoven.code)] }
+const register = {
+  "0150ZZ": [at("1"), at("2"), at("3", "A", "1"), at("4"), at("6", "B", "12"), at("7", "B", "12"), at("7", "", "B12")],
+  "0151ZZ": [at("5", "", "", eindhoven.code)]
+}
 
 const stack = (sdk: Layer.Layer<MijnAfvalwijzer>) =>
   Calendar.layer(collectors).pipe(
@@ -81,6 +91,11 @@ describe("Rotterdam: homes with their own bins only", () => {
       assert.include(unlisted.reason, "wijkcontainers")
     }).pipe(Effect.provide(stack(MijnAfvalwijzer.layerTest(site, register)))))
 
+  it.effect("a home the site knows as B12, not B-12, gets its days, never NotListed", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* tagOf("0150ZZ", 6, "B", "12"), "found:rotterdam")
+    }).pipe(Effect.provide(stack(MijnAfvalwijzer.layerTest(site, register)))))
+
   /** The SDK over the fake site, with a register the test can switch off and count. */
   const withRegister = Effect.gen(function*() {
     const fake = yield* CoreTesting.makeRegister(register)
@@ -99,6 +114,40 @@ describe("Rotterdam: homes with their own bins only", () => {
       yield* fake.setDown(true)
       assert.strictEqual(yield* tagOf("0151ZZ", 5).pipe(Effect.provide(stack(sdk))), "AddressNotFound")
       assert.strictEqual(yield* fake.calls, 0)
+    }))
+
+  it.effect("the joined spelling is not asked where the register has a unit whose addition alone is spelled the same", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(
+        [yield* tagOf("0150ZZ", 7, "B", "12"), yield* tagOf("0150ZZ", 7, undefined, "B12")],
+        ["NotListed", "found:rotterdam"],
+        "7/B12 is the page of 7 with addition B12; 7B-12, which the site does not know as B-12, is not listed"
+      )
+    }).pipe(Effect.provide(stack(MijnAfvalwijzer.layerTest(site, register)))))
+
+  it.effect("the register is read once per lookup, for the spelling guard and NotListed together", () =>
+    Effect.gen(function*() {
+      const { fake, sdk } = yield* withRegister
+      assert.strictEqual(yield* tagOf("0150ZZ", 6, "B", "12").pipe(Effect.provide(stack(sdk))), "found:rotterdam")
+      assert.strictEqual(yield* fake.calls, 1)
+      assert.strictEqual(yield* tagOf("0150ZZ", 3, "A", "1").pipe(Effect.provide(stack(sdk))), "NotListed")
+      assert.strictEqual(yield* fake.calls, 2, "3A-1: one read, for the guard and NotListed both")
+    }))
+
+  it.effect("a register outage on the spelling guard is an outage, never found, not found or not listed", () =>
+    Effect.gen(function*() {
+      const { fake, sdk } = yield* withRegister
+      yield* fake.setDown(true)
+      assert.strictEqual(yield* tagOf("0150ZZ", 6, "B", "12").pipe(Effect.provide(stack(sdk))), "CollectorUnavailable")
+    }))
+
+  it.effect("elsewhere the joined spelling is guarded by the register too, and a plain miss never asks it", () =>
+    Effect.gen(function*() {
+      const { fake, sdk } = yield* withRegister
+      assert.match(yield* tagOf("0151ZZ", 8, "C", "3").pipe(Effect.provide(stack(sdk))), /^found:/)
+      assert.strictEqual(yield* fake.calls, 1)
+      yield* fake.setDown(true)
+      assert.strictEqual(yield* tagOf("0151ZZ", 8, "C", "3").pipe(Effect.provide(stack(sdk))), "CollectorUnavailable")
     }))
 
   it.effect("a register outage is an outage, never not found or not listed", () =>
