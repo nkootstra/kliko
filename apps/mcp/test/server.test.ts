@@ -952,7 +952,7 @@ describe("MCP server", () => {
       assert.include(text(oij), "Gemeente Oude IJsselstreek collects in Oude IJsselstreek, but Kliko does not answer for it")
       const maassluis = yield* call(client, "get_next_pickup", { postcode: "0193ZZ", house_number: 1 })
       assert.include(text(maassluis), "Gemeente Maassluis collects in Maassluis, but Kliko does not answer for it")
-      assert.include(text(maassluis), "lists some homes only")
+      assert.include(text(maassluis), "homes at street level only")
     }).pipe(Effect.scoped))
 
   it.effect("answers for a Bergen (L) home on Afvalinfolijn, credits GSD and the municipality, and puts GFT out tonight with Bergen (L)'s text", () =>

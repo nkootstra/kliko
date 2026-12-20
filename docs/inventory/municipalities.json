@@ -1350,15 +1350,15 @@
    "name": "Maassluis",
    "population": 37528,
    "cluster": "Kliko Groep Container Manager",
-   "collector": "unknown",
+   "collector": "Gemeente Maassluis (Stadsbedrijf empties the minicontainers)",
    "platform": "Kliko Groep Container Manager",
    "calendar": "https://www.maassluis.nl/afval-app",
-   "publication": "not visible",
-   "blocker": "PROHIBITED: the Bewonersportaal's own terms (\"Algemene voorwaarden & privacybeleid\", served in the portal's app bundle bundle.564c255d92cd.js, the same at Maassluis's and Oude IJsselstreek's portals; read 20 December 2026) say: \"Het is niet toegestaan om [...] de werking of beveiliging van het Bewonersportaal te verstoren of te omzeilen, of geautomatiseerd gegevens uit het Bewonersportaal op te halen.\" Not on Irado either: Irado answered 2 of 2 Maassluis homes drawn from PDOK with {\"valid\":false} (20 December 2026)",
-   "nextAction": "none unless Kliko Groep permits",
+   "publication": "2026 and 2027 for homes at street level (20 of 30 sampled homes dated; 20 December)",
+   "blocker": "Kliko Groep's residents' portal terms forbid automated retrieval (\"geautomatiseerd gegevens uit het Bewonersportaal op te halen\"; bundle.564c255d92cd.js, read 20 December 2026); proceeding is the owner's decision of 20 December 2026 (packages/klikogroep/VERIFICATION.md). The calendar dates the minicontainers of homes at street level only: 10 of 30 sampled homes known with no day, 0 and 4 of 30 unknown in two runs; residual waste goes to underground containers. Not on Irado either (2 of 2 homes {\"valid\":false})",
+   "nextAction": "the owner's decision on unlisted, then a 30-home admission run",
    "evidence": "verified",
    "checked": "2026-12-20",
-   "source": "https://www.maassluis.nl/afval-app https://cp-maassluis.klikocontainermanager.com/"
+   "source": "https://www.maassluis.nl/afval-app https://www.maassluis.nl/aanbiedplaatsen https://cp-maassluis.klikocontainermanager.com/"
   },
   {
    "code": "0569",
@@ -2062,15 +2062,15 @@
    "name": "Oude IJsselstreek",
    "population": 39632,
    "cluster": "Kliko Groep Container Manager",
-   "collector": "unknown",
+   "collector": "Remondis, for the Gemeente Oude IJsselstreek",
    "platform": "Kliko Groep Container Manager",
    "calendar": "https://www.oude-ijsselstreek.nl/afvalportaal",
-   "publication": "not visible",
-   "blocker": "PROHIBITED: the Bewonersportaal's own terms (\"Algemene voorwaarden & privacybeleid\", served in the portal's app bundle bundle.564c255d92cd.js, the same at Maassluis's and Oude IJsselstreek's portals; read 20 December 2026) say: \"Het is niet toegestaan om [...] de werking of beveiliging van het Bewonersportaal te verstoren of te omzeilen, of geautomatiseerd gegevens uit het Bewonersportaal op te halen.\" The calendar route Home Assistant's afvalwijzer integration reads needs no login (from its code; not probed)",
-   "nextAction": "none unless Kliko Groep permits",
+   "publication": "2026 and 2027 (26 of 30 sampled homes, twice; 20 December)",
+   "blocker": "Kliko Groep's residents' portal terms forbid automated retrieval (\"geautomatiseerd gegevens uit het Bewonersportaal op te halen\"; bundle.564c255d92cd.js, read 20 December 2026); proceeding is the owner's decision of 20 December 2026 (packages/klikogroep/VERIFICATION.md). The calendar does not know some real addresses: 3 and 4 of 30 sampled plain homes unknown in two runs, 1 of 60 known with no day (flats have no containers of their own)",
+   "nextAction": "the owner's decision on unlisted, then a 30-home admission run",
    "evidence": "verified",
    "checked": "2026-12-20",
-   "source": "https://www.oude-ijsselstreek.nl/afvalportaal https://cp-oudeijsselstreek.klikocontainermanager.com/"
+   "source": "https://www.oude-ijsselstreek.nl/afvalportaal https://www.oude-ijsselstreek.nl/huishoudelijke-afvalinzameling https://cp-oudeijsselstreek.klikocontainermanager.com/"
   },
   {
    "code": "1525",

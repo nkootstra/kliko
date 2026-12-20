@@ -17,7 +17,8 @@
  *
  * Both are listed only to say why Kliko does not answer there yet: no
  * municipality is served until its live test admits it (30 random homes, see
- * `VERIFICATION.md`).
+ * `VERIFICATION.md`), and both calendars leave real addresses out (an
+ * owner's decision on `unlisted` is pending).
  *
  * The calendar route takes the house number only, and how it reads a letter
  * or addition is undocumented: a unit with a letter or addition is never
@@ -103,8 +104,9 @@ const raw = [
     served: [],
     excluded: [{
       municipality: m("1509", "Oude IJsselstreek"),
-      reason: "Kliko has not yet checked the Gemeente Oude IJsselstreek's calendar in Kliko Groep's residents' portal against 30 random homes. " +
-        "See https://cp-oudeijsselstreek.klikocontainermanager.com."
+      reason: "The Gemeente Oude IJsselstreek's calendar in Kliko Groep's residents' portal does not know some real addresses " +
+        "(4 of 30 sampled homes, checked 2026-12-20; flats have no containers of their own), and Kliko would answer them as not found. " +
+        "See https://www.oude-ijsselstreek.nl/afvalportaal."
     }],
     unlisted: [],
     attribution: credit("Oude IJsselstreek", "cp-oudeijsselstreek.klikocontainermanager.com"),
@@ -132,8 +134,9 @@ const raw = [
     served: [],
     excluded: [{
       municipality: m("0556", "Maassluis"),
-      reason: "The Gemeente Maassluis's calendar in Kliko Groep's residents' portal lists some homes only (3 of 7 sampled, checked 2026-12-20), " +
-        "so Kliko cannot tell a home it leaves out from an address that does not exist. See https://cp-maassluis.klikocontainermanager.com."
+      reason: "The Gemeente Maassluis's calendar in Kliko Groep's residents' portal dates the minicontainers of homes at street level only " +
+        "(10 of 30 sampled homes had no day in it, checked 2026-12-20), and not residual waste, which goes to underground containers. " +
+        "See https://www.maassluis.nl/afval-app."
     }],
     unlisted: [],
     attribution: credit("Maassluis", "cp-maassluis.klikocontainermanager.com"),

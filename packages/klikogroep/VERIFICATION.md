@@ -1,0 +1,79 @@
+# Verification
+
+How the Kliko Groep collectors were checked against the live portals. Counts only: no address, upstream response, cookie or token was recorded.
+
+## Access: the owner's decision
+
+| | |
+| --- | --- |
+| Terms | The residents' portal's own terms ("Algemene voorwaarden & privacybeleid", served in the portal's bundle `bundle.564c255d92cd.js`, the same at both portals; read 20 December 2026 at `cp-maassluis.klikocontainermanager.com`): "Het is niet toegestaan om [...] de werking of beveiliging van het Bewonersportaal te verstoren of te omzeilen, of geautomatiseerd gegevens uit het Bewonersportaal op te halen." |
+| Classification | **Restricted by the provider**: the terms forbid automated retrieval from the portal. |
+| Decision | **The owner's decision (20 December 2026): proceed despite the terms**, on the precedent of the Home Assistant afvalwijzer integration (`xirixiz/homeassistant-afvalwijzer`, MIT, `collector/klikogroep.py`), which reads the same calendar route without a login. Recorded the way Omrin's, DeAfvalApp's and Area's decisions are. Kliko Groep has not given permission. |
+| How Kliko proceeds | Only the address it was asked about, one request per uncached question (the lookup's answer is kept 30 seconds for the calendar that follows), then Kliko's encrypted cache; an honest user agent (`kliko-klikogroep/0.1.0 (+https://github.com/nkootstra/kliko)`); no browser imitation; Kliko Groep and the municipality credited on every answer. **The collectors come out if Kliko Groep objects** (`KLIKO_DISABLED_PROVIDERS=klikogroep` pauses them at once). |
+| What the decision does not cover | Bypassing authentication or access controls. None is bypassed: the route needs no login, key, token or signed request, and none is taken from the portal, its bundle or an app. |
+
+**The route and why it is not an access control.** `GET /MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}` answers without a session. It is not in the portal's bundle; it is the JSON sibling of the calendar subscription link the portal itself builds for residents (`download.php?see=1&r=MyKliko/wasteCalendarICS/{clientId}/{zipCode}/{streetNumber}/{lang}`), keyed the same way (client id, postcode, number) and also meant to be opened without a session by calendar apps. The portal's pages sit behind an address "login" (`MyKliko/loginWithAddress`: Oude IJsselstreek's page says one enters "door in te loggen met uw postcode, huisnummer en huisnummertoevoeging"), which is the address itself, with no secret; those pages then call `MyKliko/getMyWasteCalendar` with a session token. Kliko uses neither. The client ids (454, 505) are the ones the Home Assistant integration lists (`const/const.py`), and each answered only on its own portal.
+
+## Feasibility (20 December 2026)
+
+Minimal, paced requests (one in flight, 1 to 2 seconds apart), Kliko's own user agent, addresses drawn from PDOK and held in memory only:
+
+- calendar route: 2 homes per portal, then a made-up house number, `0000ZZ`, and the other portal's client id: 200 calendars, and the 412 above for each of the rest;
+- the Maassluis portal's page and bundle (2 requests), for the terms and the routes it calls;
+- a survey of 5 more homes per portal for stream codes and empty calendars, and 1 request per portal to the calendar subscription link (412 for a home the JSON route knew, both `nl` and `NL`);
+- a units probe: 5 lettered and 5 added units per portal, each asked as `12A` or `12-1` and as `12` (counts of outcome classes only).
+
+No 401, 403, 429 or block page was seen.
+
+## Addresses: the national register, and units
+
+The route takes one house-number segment. How it reads a letter or addition written into it is undocumented and not consistent (units probe, 20 December 2026):
+
+| Portal | Units | Same days as the bare number | Unit known, bare number unknown | Unit unknown, bare number known | Both known, other days | Both unknown |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Oude IJsselstreek | 5 lettered (`12A`) | 4 | 1 | 0 | 0 | 0 |
+| Oude IJsselstreek | 5 added (`12-1`) | 0 | 0 | 0 | 0 | 5 |
+| Maassluis | 5 lettered | 2 | 1 | 0 | 0 | 2 |
+| Maassluis | 5 added | 0 | 0 | 3 | 1 | 1 |
+
+An earlier single lettered home got its bare number's days, which first suggested the letter is ignored; the probe shows it is not. So the SDK checks every address against the national register (PDOK, by postcode only), accepts only the exact unit, and never asks for, or answers, a unit with a letter or addition: such a unit is "not found" (or `NotListed` where a served municipality is `unlisted`), never its bare number's days.
+
+## How it was checked
+
+The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) samples random plain addresses per municipality from PDOK, asks the full stack (PDOK locator, the collectors with their municipality promoted to served), and compares every home with Kliko Groep's own answer, read by its own oracle: a request built from PDOK's address (not Kliko's id), its own reading of the JSON, its own stream table and its own reading of how far a calendar runs, sharing no code with the SDK. There is no second public source: the portal's calendar subscription link answered 412 for a home the JSON route knew, and the portal's own calendar sits behind its address login, which Kliko does not use. A units stratum checks that every sampled unit with a letter or addition is refused; a neighbours check that 4 homes in each of two neighbouring municipalities are unknown to the portal.
+
+### Random addresses (20 December 2026)
+
+Two runs of 30 plain addresses per municipality (`KLIKO_LIVE_SAMPLES=30`):
+
+| Municipality | Run | Next year's days | Same days as Kliko Groep | Unknown to the portal (412) | Known, no day | Units refused | Failed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Oude IJsselstreek | a | 26 | 26 of 26 | 3 | 1 | 30 of 30 | 0 |
+| Oude IJsselstreek | b | 26 | 26 of 26 | 4 | 0 | (not run) | 0 |
+| Maassluis | a | 18 | (oracle lacked `OPK`) | 4 | 8 | 30 of 30 | 0 |
+| Maassluis | b | 20 | 20 of 20 | 0 | 10 | (not run) | 0 |
+
+Run a's Maassluis comparison is void: the oracle's own table lacked `OPK`, so each home's paper days differed by name only (13 or 15 missing and as many extra); fixed before run b. Last days: 21 to 31 December 2027 in Oude IJsselstreek, 27 to 30 December 2027 in Maassluis. No stream code beyond the tables. Neighbours: 16 of 16 homes in Doetinchem, Aalten, Vlaardingen and Westland unknown.
+
+### Why neither is served
+
+- **Oude IJsselstreek**: 7 of 60 sampled real plain addresses are unknown to the portal, and Kliko would answer them "not found"; 1 of 60 is known with no day. The municipality says flats have no containers of their own. Admission rules allow no such share without the owner's decision.
+- **Maassluis**: its calendar dates the minicontainers of homes at street level only (18 and 20 of 30 with days); residual waste and flats use underground containers, which it does not date (maassluis.nl/aanbiedplaatsen, maassluis.nl/afval-huishoudelijk-afval).
+
+Both wait on the owner's decision on `unlisted`: a real address the portal does not know, or a unit, would be `NotListed` with the municipality's reasons, and every answer would carry a note on what the calendar leaves out. The SDK already supports it (`Collector.confirmUnlisted`); serving is then a registry change plus a fresh 30-home run. A known address with no day stays unavailable (`noDays`) unless the owner decides otherwise.
+
+### Breaking the rules once
+
+Each guard was broken once and its test failed: accepting any 412 as "not found" (`test/http.test.ts`, "only Kliko Groep's exact 412 answer is not found"), answering a unit from its bare number (`test/client.test.ts`, units), and reading an empty calendar as no pickups (`test/http.test.ts`, "no day at all is unavailable").
+
+## Waste types
+
+From the municipalities' own pages (20 December 2026): Oude IJsselstreek's standard set of containers at the door (oude-ijsselstreek.nl/huishoudelijke-afvalinzameling): `rest` grey lid, `gft+e` green lid, `pbd` orange lid, `papier` blue lid. Maassluis's minicontainers (maassluis.nl/afval-app): `GFT` gft+e, `PMD` pmd, `OPK` oud papier en karton (blue lid, maassluis.nl/afval-oud-papier-en-karton).
+
+## Put-out rules
+
+Maassluis (maassluis.nl/afval-huishoudelijk-afval, 20 December 2026): "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten." `EveningBefore`, earliest 20:00. Oude IJsselstreek: none published.
+
+## Workers
+
+`bun run test:workerd` runs both collectors inside workerd against the in-memory portals (`Testing.respond`), with no network.

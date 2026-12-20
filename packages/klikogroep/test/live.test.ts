@@ -7,7 +7,8 @@
  * run time and asks the full stack (PDOK locator, the Kliko Groep collectors)
  * about them. A municipality left out is asked through the same stack with
  * its entry promoted to served, so the test proves exactly what serving it
- * would show.
+ * would show; it is compared with the oracle every night but judged for
+ * admission only once it is served.
  *
  * Every sampled home's calendar is compared with Kliko Groep's own answer for
  * it, read by this file's own oracle: a request built from PDOK's address (not
@@ -62,8 +63,9 @@ const PLAIN = "*:* -huisletter:[* TO *] -huisnummertoevoeging:[* TO *]"
 const sdk = KlikoGroep.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
 
 /**
- * Municipalities whose calendar lists some homes only: sampled and compared, but not judged for admission, and the
- * outage alarm does not apply (most homes are unknown there). Maassluis: 3 of 7 homes known (20 December 2026).
+ * Municipalities whose calendar dates some homes only, where the outage alarm does not apply. Maassluis: its
+ * calendar dates the minicontainers of homes at street level; 10 of 30 sampled homes had an empty calendar and 4 of
+ * another 30 were unknown (20 December 2026).
  */
 const PARTIAL: ReadonlyArray<string> = ["0556"]
 
@@ -103,7 +105,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
 /** Kliko Groep's stream codes as Kliko names them: the oracle's own table, not the SDK's. Case matters. */
 const ORACLE_KEYS: Record<string, Record<string, string>> = {
   "klikogroep-oude-ijsselstreek": { rest: "GREY", "gft+e": "GREEN", pbd: "PACKAGES", papier: "PAPER" },
-  "klikogroep-maassluis": { GFT: "GREEN", PMD: "PACKAGES" }
+  "klikogroep-maassluis": { GFT: "GREEN", PMD: "PACKAGES", OPK: "PAPER" }
 }
 
 /** The oracle's own copy of each portal's host and client id. */
@@ -275,17 +277,23 @@ const listed = Arr.flatMap(Registry.entries, (entry) =>
   Arr.map([...entry.served, ...Arr.map(entry.excluded, (x) => x.municipality)], (municipality) => ({
     collector: entry.id,
     municipality,
+    served: Arr.some(entry.served, (m) => m.code === municipality.code),
+    unlisted: Arr.some(entry.unlisted, (u) => u.municipality.code === municipality.code),
     partial: Arr.contains(PARTIAL, municipality.code)
   })))
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every municipality in the registry", () => {
-  it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, partial }) =>
+  it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, served, unlisted, partial }) =>
     Effect.gen(function*() {
       const tally = yield* sample(collector, { code: municipality.code, filter: PLAIN }, yield* LiveSample.samplesWanted)
-      report({ code: municipality.code, partial, ...tally })
+      report({ code: municipality.code, served, partial, ...tally })
       faithful(tally)
-      if (partial) return
-      assert.isFalse(outage(tally), "outage: Kliko Groep does not know more than half of the sampled homes (a changed client id or an outage)")
+      if (!partial) {
+        assert.isFalse(outage(tally), "outage: Kliko Groep does not know more than half of the sampled homes (a changed client id or an outage)")
+      }
+      // Left out until admitted (an owner's decision is pending, see VERIFICATION.md): compared, not judged for admission.
+      if (!served) return
+      assert.strictEqual(tally.missed, unlisted ? tally.missed : 0, "every real plain address resolves, unless the municipality is unlisted")
       assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
       assert.strictEqual(tally.noSchedule + tally.noDays, 0, "every resolved address has a bin at the door")
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
