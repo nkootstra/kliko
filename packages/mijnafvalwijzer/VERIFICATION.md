@@ -236,7 +236,19 @@ Beesel's own calendar page (https://www.beesel.nl/inwoners/afval-en-milieu/afval
 | Failed lookups | 0 | 0 |
 | Unmapped dated types | 3 (no rules yet) | 1, known: `gkbp\|Oud ijzer` |
 
-In each run, 4 of the 26 plain addresses were not found (8 of 52 in total). That is more than in the other admissions of 20 December (0 to 2 of each 30). These are the class described under "Why some plain addresses are not found". Kliko answers them "not found", never "no pickups". The site does not know them either. The served test was rerun once at seed 588779337, with the same draws and counts. Each address Kliko did not find was then asked of the site directly, without the SDK, by the live test's own oracle (`siteAnswer`, every spelling of a letter and addition). All 4 plain addresses and both units came back as the site's own "unknown address" page, and none showed a calendar (counts only).
+In each run, 4 of the 26 plain addresses were not found (8 of 52 in total). That is more than in the other admissions of 20 December (0 to 2 of each 30). Kliko answers them "not found", never "no pickups". Each of the 8 was checked once more, at its run's seed (the same draws and counts; the survey's on main, without Beesel's entry), recording only counts:
+
+- **The site.** The live test's own oracle (`siteAnswer`, without the SDK, every spelling) asked the site about each one. The site knows none of them: all 8 came back as its own "unknown address" page, as did the served run's 2 units.
+- **BAG.** BAG (PDOK's BAG OGC API, by postcode and number) gave each one's status and use:
+
+| BAG status and use | Count |
+| --- | --- |
+| In use, lodging (logiesfunctie) | 6 |
+| In use, industry and shop | 1 |
+| Not built yet ("gevormd"), with a second record marked "ten onrechte opgevoerd", both homes | 1 |
+| A home in use | 0 |
+
+These are counts of draws: the two runs may have drawn the same address, which was not recorded.
 
 **The dated types.** The page's own waste guide (each stream's entry, read 20 December 2026) says how each one works:
 
