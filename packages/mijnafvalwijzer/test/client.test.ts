@@ -33,6 +33,14 @@ describe("findAddresses", () => {
       })
     }).pipe(Effect.provide(MijnAfvalwijzer.layerTest())))
 
+  it.effect("a page whose heading names no town gives the address with a blank town, never a guessed one", () =>
+    Effect.gen(function*() {
+      const api = (yield* MijnAfvalwijzer).forEntry(cure)
+      const [address] = yield* api.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7 }))
+      assert.strictEqual(address.city, "")
+      assert.strictEqual(address.street, "Teststraat")
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest({ "/nl/0000ZZ/7/": { street: "Teststraat", town: "", entries: [] } }))))
+
   it.effect("asks for exactly the letter typed, and never drops it to find a calendar", () =>
     Effect.gen(function*() {
       const api = (yield* MijnAfvalwijzer).forEntry(cure)
