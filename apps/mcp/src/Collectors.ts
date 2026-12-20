@@ -108,7 +108,7 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * exist, and iCalendar for every address, since a municipality's calendar
  * file can't tell a real address from a made-up one either, Straatbeeld,
  * which keeps one calendar per postcode, and Kliko Groep, which keys its
- * calendar by house number and cannot tell units apart. BurgerPortaal
+ * calendar by house number and reads a letter or addition in an undocumented way. BurgerPortaal
  * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
  * withdrawn, so its municipalities are answered as not covered.
  */

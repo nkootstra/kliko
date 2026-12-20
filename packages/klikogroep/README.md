@@ -2,7 +2,7 @@
 
 An Effect-native SDK for the waste calendar in [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals ("Bewonersportaal"), and the `WasteCollector`s on it for `@kliko/core`. Kliko Groep makes waste containers and the software that manages them. Some municipalities run their residents' waste calendar on its portal, each on its own host: Oude IJsselstreek ([oude-ijsselstreek.nl/afvalportaal](https://www.oude-ijsselstreek.nl/afvalportaal), the Afvalportaal app) and Maassluis ([maassluis.nl/afval-app](https://www.maassluis.nl/afval-app), the Afval-app Maassluis).
 
-**Both are left out for now.** Each calendar leaves out real addresses: Oude IJsselstreek's does not know 4 of 30 sampled homes, and Maassluis's dates only the minicontainers of homes at street level (20 of 30). Kliko serves them only after the owner decides how to answer those addresses (`unlisted`, see below and `VERIFICATION.md`). The nightly live check compares sampled homes in both with Kliko Groep's answer every night.
+**Both are left out for now.** Each calendar leaves out real addresses: Oude IJsselstreek's does not know 11 of 90 sampled homes, and Maassluis's dates only the minicontainers of homes at street level (56 of 90 had days). Kliko serves them only after the owner decides how to answer those addresses (`unlisted`, see below and `VERIFICATION.md`). The nightly live check compares sampled homes in both with Kliko Groep's answer every night.
 
 ```ts
 import { KlikoGroep, Registry } from "@kliko/klikogroep"
@@ -24,8 +24,8 @@ The Worker never calls this directly. `collectors` is registered in `apps/mcp/sr
 
 | Collector (id) | Municipality | Portal (client id) | Calendar residents use | Status |
 | --- | --- | --- | --- | --- |
-| Gemeente Oude IJsselstreek (`klikogroep-oude-ijsselstreek`) | Oude IJsselstreek (1509) | `cp-oudeijsselstreek.klikocontainermanager.com` (454) | the Afvalportaal website and app | left out: 4 of 30 homes unknown |
-| Gemeente Maassluis (`klikogroep-maassluis`) | Maassluis (0556) | `cp-maassluis.klikocontainermanager.com` (505) | the Afval-app Maassluis | left out: 20 of 30 homes dated |
+| Gemeente Oude IJsselstreek (`klikogroep-oude-ijsselstreek`) | Oude IJsselstreek (1509) | `cp-oudeijsselstreek.klikocontainermanager.com` (454) | the Afvalportaal website and app | left out: 11 of 90 homes unknown |
+| Gemeente Maassluis (`klikogroep-maassluis`) | Maassluis (0556) | `cp-maassluis.klikocontainermanager.com` (505) | the Afval-app Maassluis | left out: 56 of 90 homes dated |
 
 Remondis collects in Oude IJsselstreek for the municipality; in Maassluis the municipality's Stadsbedrijf empties the minicontainers. The collectors are named after the municipalities, whose calendars these are.
 
@@ -38,14 +38,14 @@ Each portal has its own host and Kliko Groep's own client id for it, pinned toge
 | `GET https://cp-<portal>.klikocontainermanager.com/MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}` | `200 { calendar: { "2026-12-21": { "rest": { isException: false }, … }, … }, translations: [] }`: the address's days |
 | | `412 {"attribute":"jsonInput","error":"invalidValue","messageImportant":false,"message":null}`: an unknown address, a made-up number, or another client's id |
 
-The route needs no login, key, token or cookie. It is the JSON sibling of the calendar subscription link the residents' portal itself builds for a resident (`download.php?see=1&r=MyKliko/wasteCalendarICS/{clientId}/{zipCode}/{streetNumber}/{lang}`), which is keyed the same way and also asked without a session. The portal's own pages, behind its address "login" (`MyKliko/loginWithAddress`, a postcode and number, no secret), call `MyKliko/getMyWasteCalendar` with a session token: the SDK uses neither. The route is the one the Home Assistant afvalwijzer integration reads; its code was a reference only, nothing was copied.
+The route needs no login, key, token or cookie. It is not in the portal's bundle: it is the route the Home Assistant afvalwijzer integration reads (its code was a reference only, nothing was copied). It is keyed like the calendar subscription link the portal builds for a logged-in resident (`download.php?see=1&r=MyKliko/wasteCalendarICS/{clientId}/{zipCode}/{streetNumber}/{lang}`), which answered 412 for a home the JSON route knew, the one time it was tried (Oude IJsselstreek, `nl` and `NL`). The portal's own pages, behind its address "login" (`MyKliko/loginWithAddress`, a postcode and number, no secret; Oude IJsselstreek's page calls it "inloggen met uw postcode, huisnummer en huisnummertoevoeging"), call `MyKliko/getMyWasteCalendar` with a session token: the SDK uses neither.
 
 **What the live site does** (observed in Oude IJsselstreek and Maassluis, December 2026):
 
 - **The whole current year and the next.** Every sampled home with days listed all of 2026 and 2027, ending between 21 and 31 December 2027, past days included.
 - **Days are keyed by `YYYY-MM-DD`**, each an object of the portal's own stream codes: `rest`, `gft+e`, `pbd`, `papier` in Oude IJsselstreek; `GFT`, `PMD`, `OPK` in Maassluis. Each carries `isException`, a day moved from the usual one. `translations` was empty in every answer.
-- **Unknown addresses get a 412** with the exact body above, and so do a made-up house number (`99999`) and the other portal's client id. A changed client id would therefore look like every home being unknown; the live test raises an outage when more than half of at least four plain homes are.
-- **Some real addresses are unknown or have no days.** Oude IJsselstreek: 4 of 30, then 3 of 30 sampled plain homes unknown; 1 of 60 known with no day. Maassluis: 0 of 30, then 4 of 30 unknown; 10 of 30, then 8 of 30 known with no day. Both municipalities say flats have no containers of their own; in Maassluis residual waste and flats go to underground containers, which the calendar does not date.
+- **Unknown addresses get a 412** with the exact body above, and so do a made-up house number (`99999`) and the other portal's client id. It held: none of 7 unknown homes was known when asked again 30 seconds later. A changed client id would therefore look like every home being unknown; the live test raises an outage when more than half of at least four plain homes are.
+- **Some real addresses are unknown or have no days.** Over three runs of 30 sampled plain homes, Oude IJsselstreek: 11 of 90 unknown, 3 of 90 known with no day. Maassluis: 7 of 90 unknown, 27 of 90 known with no day. Both municipalities say flats have no containers of their own; in Maassluis residual waste and flats go to underground containers, which the calendar does not date.
 - **Letters and additions are read in an undocumented way.** The route takes one house-number segment. A lettered number (`12A`) was sometimes known where its bare number was not (2 of 10 units), and a number with its addition after a dash (`12-1`) sometimes had other days than the bare number (1 of 10). The portal models a letter and addition (`streetNumberAddition`) but builds its own calendar link from the postcode and number alone.
 - **Neighbours are unknown**: 16 of 16 homes in Doetinchem, Aalten, Vlaardingen and Westland got the 412.
 - No key, cookie or login is needed. No rate limit is published or signalled.

@@ -3,9 +3,11 @@
  *
  * Each portal answers like the live one (December 2026): one calendar per
  * postcode and house number, keyed by day and stream code, the whole current
- * year and the next; a letter written after the number is ignored, as the live
- * route ignores it; an address it does not know, or another client's id, gets
- * a 412 with Kliko Groep's exact answer. The register lists the addresses
+ * year and the next; an address it does not know, or another client's id,
+ * gets a 412 with Kliko Groep's exact answer. The SDK never sends a letter or
+ * addition (the live route reads them in an undocumented way), so the fake
+ * reads only the number's leading digits, which lets a test catch an SDK that
+ * sends one. The register lists the addresses
  * under each postcode, as PDOK does. Addresses are on the fake postcode
  * `0000ZZ` (real postcodes start at 1000), in Teststraat, Testdorp.
  */
@@ -92,7 +94,7 @@ export const NOT_FOUND_BODY: unknown = { attribute: "jsonInput", error: "invalid
 const json = (request: HttpClientRequest.HttpClientRequest, status: number, body: unknown) =>
   HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }))
 
-/** `/MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}`; the number's leading digits only, as the live route reads it. */
+/** `/MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}`; the number's leading digits only (see above). */
 const ROUTE = new RegExp(`^${CALENDAR_PATH}/(\\d+)/([0-9A-Z]{6})/(\\d+)[^/]*$`)
 
 const portalOf = (origin: string): Option.Option<string> =>

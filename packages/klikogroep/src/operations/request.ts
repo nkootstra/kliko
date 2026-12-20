@@ -6,7 +6,7 @@
  * every request goes to the portal's fixed host with the SDK's headers,
  * redirects are never followed, and the client's own tracing is off (its
  * spans would record the URL, whose path is the address). No cookie, token or
- * browser header is sent: the route answers without a session. The SDK's span
+ * browser header is sent: the route answers without one. The SDK's span
  * and errors record no URL.
  *
  * A response is accepted only as a 200 with the calendar's JSON, or a 412

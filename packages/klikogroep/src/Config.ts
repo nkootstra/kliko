@@ -14,9 +14,9 @@ import * as Layer from "effect/Layer"
 export const VERSION = "0.1.0"
 
 /**
- * The calendar route on a portal's host, followed by `/{clientId}/{postcode}/{number}`. It is the JSON sibling of
- * the calendar subscription link (`MyKliko/wasteCalendarICS/…`) the residents' portal itself builds, keyed the same
- * way and asked without a session (see the README).
+ * The calendar route on a portal's host, followed by `/{clientId}/{postcode}/{number}`. It is not in the portal's
+ * bundle: it is the route the Home Assistant afvalwijzer integration reads, keyed like the calendar subscription link
+ * (`MyKliko/wasteCalendarICS/…`) the portal builds for a logged-in resident (see the README).
  */
 export const CALENDAR_PATH = "/MyKliko/wasteCalendarJSON"
 

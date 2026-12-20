@@ -10,9 +10,9 @@ How the Kliko Groep collectors were checked against the live portals. Counts onl
 | Classification | **Restricted by the provider**: the terms forbid automated retrieval from the portal. |
 | Decision | **The owner's decision (20 December 2026): proceed despite the terms**, on the precedent of the Home Assistant afvalwijzer integration (`xirixiz/homeassistant-afvalwijzer`, MIT, `collector/klikogroep.py`), which reads the same calendar route without a login. Recorded the way Omrin's, DeAfvalApp's and Area's decisions are. Kliko Groep has not given permission. |
 | How Kliko proceeds | Only the address it was asked about, one request per uncached question (the lookup's answer is kept 30 seconds for the calendar that follows), then Kliko's encrypted cache; an honest user agent (`kliko-klikogroep/0.1.0 (+https://github.com/nkootstra/kliko)`); no browser imitation; Kliko Groep and the municipality credited on every answer. **The collectors come out if Kliko Groep objects** (`KLIKO_DISABLED_PROVIDERS=klikogroep` pauses them at once). |
-| What the decision does not cover | Bypassing authentication or access controls. None is bypassed: the route needs no login, key, token or signed request, and none is taken from the portal, its bundle or an app. |
+| What the decision does not cover | Bypassing authentication or access controls. Kliko's reading, for the team lead to confirm: none is bypassed. The route needs no login, key, token or signed request, and none is taken from the portal, its bundle or an app. But the portal's own pages sit behind an address "login" (see below), and the route is not one the portal's bundle calls. |
 
-**The route and why it is not an access control.** `GET /MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}` answers without a session. It is not in the portal's bundle; it is the JSON sibling of the calendar subscription link the portal itself builds for residents (`download.php?see=1&r=MyKliko/wasteCalendarICS/{clientId}/{zipCode}/{streetNumber}/{lang}`), keyed the same way (client id, postcode, number) and also meant to be opened without a session by calendar apps. The portal's pages sit behind an address "login" (`MyKliko/loginWithAddress`: Oude IJsselstreek's page says one enters "door in te loggen met uw postcode, huisnummer en huisnummertoevoeging"), which is the address itself, with no secret; those pages then call `MyKliko/getMyWasteCalendar` with a session token. Kliko uses neither. The client ids (454, 505) are the ones the Home Assistant integration lists (`const/const.py`), and each answered only on its own portal.
+**The route, and what is known about it.** `GET /MyKliko/wasteCalendarJSON/{clientId}/{postcode}/{number}` answers without a session. It is not in the portal's bundle; its only source is the Home Assistant integration. It is keyed like the calendar subscription link the bundle builds from a logged-in resident's details (`download.php?see=1&r=MyKliko/wasteCalendarICS/{clientId}/{zipCode}/{streetNumber}/{lang}`), but that link, asked without a session, answered 412 for a home the JSON route knew (tried once, at Oude IJsselstreek, with `nl` and `NL`), so it is not evidence that the portal means its calendar to be read without a session. The portal's pages sit behind an address "login" (`MyKliko/loginWithAddress`: Oude IJsselstreek's page says one enters "door in te loggen met uw postcode, huisnummer en huisnummertoevoeging"), which is the address itself, with no secret; those pages then call `MyKliko/getMyWasteCalendar` with a session token. Kliko uses neither. The client ids (454, 505) are the ones the Home Assistant integration lists (`const/const.py`), and each answered only on its own portal.
 
 ## Feasibility (20 December 2026)
 
@@ -20,7 +20,7 @@ Minimal, paced requests (one in flight, 1 to 2 seconds apart), Kliko's own user 
 
 - calendar route: 2 homes per portal, then a made-up house number, `0000ZZ`, and the other portal's client id: 200 calendars, and the 412 above for each of the rest;
 - the Maassluis portal's page and bundle (2 requests), for the terms and the routes it calls;
-- a survey of 5 more homes per portal for stream codes and empty calendars, and 1 request per portal to the calendar subscription link (412 for a home the JSON route knew, both `nl` and `NL`);
+- a survey of 5 more homes per portal for stream codes and empty calendars, and the calendar subscription link asked for one Oude IJsselstreek home the JSON route knew, with `nl` and `NL` (412 both times; Maassluis's was not tried, its only home with a 200 in that survey had an empty calendar);
 - a units probe: 5 lettered and 5 added units per portal, each asked as `12A` or `12-1` and as `12` (counts of outcome classes only).
 
 No 401, 403, 429 or block page was seen.
@@ -44,23 +44,27 @@ The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) samples random plain address
 
 ### Random addresses (20 December 2026)
 
-Two runs of 30 plain addresses per municipality (`KLIKO_LIVE_SAMPLES=30`):
+Three runs of 30 plain addresses per municipality (`KLIKO_LIVE_SAMPLES=30`); from run c on, every address Kliko Groep did not know was asked again 30 seconds later:
 
 | Municipality | Run | Next year's days | Same days as Kliko Groep | Unknown to the portal (412) | Known, no day | Units refused | Failed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Oude IJsselstreek | a | 26 | 26 of 26 | 3 | 1 | 30 of 30 | 0 |
 | Oude IJsselstreek | b | 26 | 26 of 26 | 4 | 0 | (not run) | 0 |
+| Oude IJsselstreek | c | 24 | 24 of 24 | 4 (all still unknown 30 s later) | 2 | (not run) | 0 |
 | Maassluis | a | 18 | (oracle lacked `OPK`) | 4 | 8 | 30 of 30 | 0 |
 | Maassluis | b | 20 | 20 of 20 | 0 | 10 | (not run) | 0 |
+| Maassluis | c | 18 | 18 of 18 | 3 (all still unknown 30 s later) | 9 | (not run) | 0 |
 
 Run a's Maassluis comparison is void: the oracle's own table lacked `OPK`, so each home's paper days differed by name only (13 or 15 missing and as many extra); fixed before run b. Last days: 21 to 31 December 2027 in Oude IJsselstreek, 27 to 30 December 2027 in Maassluis. No stream code beyond the tables. Neighbours: 16 of 16 homes in Doetinchem, Aalten, Vlaardingen and Westland unknown.
 
 ### Why neither is served
 
-- **Oude IJsselstreek**: 7 of 60 sampled real plain addresses are unknown to the portal, and Kliko would answer them "not found"; 1 of 60 is known with no day. The municipality says flats have no containers of their own. Admission rules allow no such share without the owner's decision.
-- **Maassluis**: its calendar dates the minicontainers of homes at street level only (18 and 20 of 30 with days); residual waste and flats use underground containers, which it does not date (maassluis.nl/aanbiedplaatsen, maassluis.nl/afval-huishoudelijk-afval).
+- **Oude IJsselstreek**: 11 of 90 sampled real plain addresses are unknown to the portal, and Kliko would answer them "not found"; 3 of 90 are known with no day. The municipality says flats have no containers of their own. Admission rules allow no such share without the owner's decision.
+- **Maassluis**: its calendar dates the minicontainers of homes at street level only (56 of 90 with days, 27 known with no day, 7 unknown); residual waste and flats use underground containers, which it does not date (maassluis.nl/aanbiedplaatsen, maassluis.nl/afval-huishoudelijk-afval).
 
-Both wait on the owner's decision on `unlisted`: a real address the portal does not know, or a unit, would be `NotListed` with the municipality's reasons, and every answer would carry a note on what the calendar leaves out. The SDK already supports it (`Collector.confirmUnlisted`); serving is then a registry change plus a fresh 30-home run. A known address with no day stays unavailable (`noDays`) unless the owner decides otherwise.
+Both wait on the owner's decision on `unlisted`: a real address the portal does not know, or a unit, would be `NotListed` with the municipality's reasons, and every answer would carry a note on what the calendar leaves out. The SDK already supports it (`Collector.confirmUnlisted`); serving is then a registry change plus a fresh 30-home run. A known address with no day stays unavailable (`noDays`) unless the owner decides otherwise. A unit is refused by Kliko's choice, not because the calendar leaves it out (4 of 5 lettered Oude IJsselstreek units had their bare number's days), so a `NotListed` reason must not say the calendar does not list units.
+
+**Nightly cost.** While both are left out, the nightly check still samples them (the full stack with both promoted): per municipality `KLIKO_LIVE_SAMPLES` plain homes (2 requests each, 3 for an unknown one), as many units (none asked), 4 homes in each of two neighbours (1 each) and one made-up number: about 20 requests per portal at the default of 4 samples, paced 2 seconds apart.
 
 ### Breaking the rules once
 

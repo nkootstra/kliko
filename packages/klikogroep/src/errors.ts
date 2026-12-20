@@ -22,8 +22,8 @@ export class NotPublished extends Schema.TaggedError<NotPublished>()("NotPublish
 }) {}
 
 /**
- * Kliko Groep knows the address but lists no day at all (10 of 30 sampled
- * homes in Maassluis, 1 of 60 in Oude IJsselstreek, December 2026; most likely
+ * Kliko Groep knows the address but lists no day at all (27 of 90 sampled
+ * homes in Maassluis, 3 of 90 in Oude IJsselstreek, December 2026; most likely
  * flats, which use underground containers). Whether that means no bin at the
  * door or a calendar not filled in is not proven, so it is never "no pickups":
  * answered as unavailable, not transient.

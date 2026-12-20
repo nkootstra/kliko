@@ -105,7 +105,7 @@ const raw = [
     excluded: [{
       municipality: m("1509", "Oude IJsselstreek"),
       reason: "The Gemeente Oude IJsselstreek's calendar in Kliko Groep's residents' portal does not know some real addresses " +
-        "(4 of 30 sampled homes, checked 2026-12-20; flats have no containers of their own), and Kliko would answer them as not found. " +
+        "(11 of 90 sampled homes, checked 2026-12-20; flats have no containers of their own), and Kliko would answer them as not found. " +
         "See https://www.oude-ijsselstreek.nl/afvalportaal."
     }],
     unlisted: [],
@@ -135,7 +135,7 @@ const raw = [
     excluded: [{
       municipality: m("0556", "Maassluis"),
       reason: "The Gemeente Maassluis's calendar in Kliko Groep's residents' portal dates the minicontainers of homes at street level only " +
-        "(10 of 30 sampled homes had no day in it, checked 2026-12-20), and not residual waste, which goes to underground containers. " +
+        "(27 of 90 sampled homes had no day in it, checked 2026-12-20), and not residual waste, which goes to underground containers. " +
         "See https://www.maassluis.nl/afval-app."
     }],
     unlisted: [],
