@@ -185,6 +185,21 @@ Bladel's own calendar page (https://www.bladel.nl/afvalwijzer) links MijnAfvalwi
 | Not found, with a letter or addition | 0 | 1 |
 | Resolved at another collector | 0 | 0 |
 | Homes showing exactly the page's days | 30 of 30 | 28 of 28 |
+
+## Admitted 20 December 2026: Alphen-Chaam (1723)
+
+Alphen-Chaam's own calendar page (https://www.alphen-chaam.nl/ophaaldagenafval) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 1 of 6 homes with 2027, 1 plain address and 4 units with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1723`), and the served live test with the entry, filtered to Alphen-Chaam. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (12 with a letter or addition) | 30 (10 with a letter or addition) |
+| Regular pickups after January 2027 | 22 | 25 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 1 | 0 |
+| Not found, with a letter or addition | 7 | 5 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 22 of 22 | 25 of 25 |
 | Failed lookups, unmapped dated types | 0, 0 | 0, 0 |
 
 ## Admitted 18 December 2026: Zevenaar (0299)

@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 283 | 14,674,585 |
+| admitted | 284 | 14,685,132 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 45 | 2,402,575 |
+| sdk-not-admitted | 44 | 2,392,028 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -23,7 +23,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 14 | 482,106 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
+| MijnAfvalwijzer | 13 | 471,559 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
@@ -335,7 +335,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1714 | Sluis | 23,357 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1719 | Drimmelen | 28,646 | unsupported-platform |  |  | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | not visible | PERMISSION_REQUIRED: app-only API (wave 1; draft PR #59) | wait for 2027 and permission | 2026-12-17 (verified) | https://drimmelen.nl/afval/afvalkalender |
 | 1721 | Bernheze | 33,375 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1723 | Alphen-Chaam | 10,547 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.alphen-chaam.nl/ophaaldagenafval |  | not announced on the municipality's pages (17 Dec) | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.alphen-chaam.nl/ophaaldagenafval |
+| 1723 | Alphen-Chaam | 10,547 | admitted | Gemeente Alphen-Chaam (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.alphen-chaam.nl/ophaaldagenafval |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.alphen-chaam.nl/ophaaldagenafval |
 | 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.bergeijk.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergeijk.nl/afvalkalender |
 | 1728 | Bladel | 21,184 | admitted | Gemeente Bladel (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.bladel.nl/afvalwijzer |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.bladel.nl/afvalwijzer |
 | 1729 | Gulpen-Wittem | 13,880 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
