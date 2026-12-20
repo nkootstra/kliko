@@ -124,6 +124,17 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     sources: ["https://www.cure-afvalbeheer.nl", HOST]
   }),
   municipality({ id: "aaenhunze", code: "1680", name: "Aa en Hunze", verifiedAt: "2026-12-17" }),
+  // https://www.alphen-chaam.nl/ophaaldagenafval links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "alphenchaam",
+    name: "Gemeente Alphen-Chaam",
+    website: "https://www.alphen-chaam.nl/ophaaldagenafval",
+    verifiedAt: "2026-12-20",
+    served: [m("1723", "Alphen-Chaam")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.alphen-chaam.nl/ophaaldagenafval"]
+  }),
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
