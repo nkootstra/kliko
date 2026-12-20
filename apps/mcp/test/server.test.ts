@@ -1031,6 +1031,51 @@ describe("MCP server", () => {
       assert.isTrue((yield* call(client, "lookup_address", { postcode: "0041ZZ", house_number: 2, house_letter: "A" })).isError)
     }).pipe(Effect.scoped))
 
+  it.effect("a Goes unit with a letter and an addition and an empty calendar is 'check with your collector', with the issues page; other shapes unchanged", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T18:00:00Z")
+      const client = yield* connect(yield* serve())
+      const unresolved = (answer: { readonly structuredContent?: unknown }) =>
+        (answer.structuredContent as { unresolved_schedules?: Array<{ type: string; reason: string; message: string }> }).unresolved_schedules
+      const pickupsOf = (answer: { readonly structuredContent?: unknown }) =>
+        (answer.structuredContent as { pickups?: Array<unknown> }).pickups ?? []
+      const tools = (address: Record<string, unknown>) => [
+        ["get_upcoming_pickups", { ...address, days: 30 }],
+        ["get_pickups_on_date", { ...address, date: "2027-01-11" }],
+        ["get_next_pickup", address],
+        ["get_bins_to_put_out", address]
+      ] as const
+      // The owner's decision of 20 December 2026: Kliko cannot tell "nothing collected" from "not published".
+      const lettered = { postcode: "0042ZZ", house_number: 4, house_letter: "A", addition: "2" }
+      for (const [tool, args] of tools(lettered)) {
+        const answer = yield* call(client, tool, args)
+        assert.isFalse(answer.isError ?? false, tool)
+        const [only, ...rest] = unresolved(answer) ?? []
+        assert.deepStrictEqual(rest, [], tool)
+        assert.strictEqual(only?.reason, "no_days_published", tool)
+        assert.include(only?.type ?? "", "afvalkalender.goes.nl", tool)
+        assert.include(only?.message ?? "", "publishes no collection days for it", tool)
+        assert.include(only?.message ?? "", "never say nothing is collected", tool)
+        assert.include(only?.message ?? "", "check with the collector", tool)
+        assert.include(only?.message ?? "", "without their address", tool)
+        assert.include(only?.message ?? "", "https://github.com/nkootstra/kliko/issues", tool)
+        assert.deepStrictEqual(pickupsOf(answer), [], tool)
+      }
+      // A plain home with an empty calendar stays "no kerbside pickups"; a lettered unit with days keeps its days.
+      for (const [tool, args] of tools({ postcode: "0042ZZ", house_number: 1 })) {
+        const answer = yield* call(client, tool, args)
+        assert.isFalse(answer.isError ?? false, tool)
+        assert.isUndefined(unresolved(answer), tool)
+      }
+      for (const [tool, args] of tools({ postcode: "0041ZZ", house_number: 4, house_letter: "A", addition: "2" })) {
+        const answer = yield* call(client, tool, args)
+        assert.isFalse(answer.isError ?? false, tool)
+        assert.isUndefined(unresolved(answer), tool)
+      }
+      const days = yield* call(client, "get_upcoming_pickups", { postcode: "0041ZZ", house_number: 4, house_letter: "A", addition: "2", days: 30 })
+      assert.isAbove(pickupsOf(days).length, 0)
+    }).pipe(Effect.scoped))
+
   it.effect("puts the bin out the evening before a ROVA collection", () =>
     Effect.gen(function*() {
       yield* at("2027-01-10T18:00:00Z")

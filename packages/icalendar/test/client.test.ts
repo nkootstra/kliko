@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 import { collectors, ICalendar, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -291,6 +292,43 @@ describe("Goes", () => {
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
       assert.strictEqual(error._tag, "CollectorUnavailable")
     }))
+
+  describe("an empty calendar (the owner's decision of 20 December 2026 for units with a letter and an addition)", () => {
+    const empty = { "2026": [], "2027": [] }
+    const site = (homes: Readonly<Record<string, typeof empty>>, noDatesList: ReadonlyArray<string>) => ({ ...Testing.defaultSite, goes: homes, noDatesList })
+    const schedulesOf = (s: Testing.FakeSite, input: Address.AddressInput) =>
+      Effect.gen(function*() {
+        const { layer } = yield* counted(s)
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const [unit] = yield* c.findAddresses(yield* query(input))
+        return yield* Effect.result(c.schedules({ addressId: unit.id, ...range("2026-12-01", "2027-12-31") }))
+      })
+    const lettered = { postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }
+
+    it.effect("a unit with a letter and an addition is one collection Kliko cannot date, naming Goes's calendar, never 'no pickups'", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": empty }, ["0000ZZ/4A2"]), lettered)
+        assert.isTrue(Result.isSuccess(result))
+        if (!Result.isSuccess(result)) return
+        assert.strictEqual(result.success.length, 1)
+        const [only] = result.success
+        assert.strictEqual(only?.unresolved, "no_days_published")
+        assert.deepStrictEqual(only?.dates, [])
+        assert.include(PickupType.key(only!.type), "afvalkalender.goes.nl")
+      }))
+
+    it.effect("a plain home is still 'no kerbside pickups'", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/1": empty }, ["0000ZZ/1"]), { postCode: "0000ZZ", houseNumber: 1 })
+        assert.isTrue(Result.isSuccess(result) && result.success.length === 0)
+      }))
+
+    it.effect("a unit with a letter and an addition whose page lists collections beside an empty file is still unavailable", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": empty }, []), lettered)
+        assert.isTrue(Result.isFailure(result) && result.failure._tag === "CollectorUnavailable")
+      }))
+  })
 
   describe("a day of another year in a file (the owner's decision: kept only when that year's own file lists it too)", () => {
     const extra = (date: string) => ({ date, summary: "Papierinzameling" })

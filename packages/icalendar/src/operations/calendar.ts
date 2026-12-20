@@ -36,6 +36,16 @@ export interface Entry {
 
 export type CalendarError = InvalidParameters | UpstreamError
 
+/**
+ * What the files list for the address in the range, and whether the source publishes no day at all for it where
+ * Kliko may not read that as "no kerbside pickups" (`Sitebox.noDaysPublished`): a unit with both a letter and an
+ * addition, a page without its list of next collections, and every linked file in the range empty.
+ */
+export interface Listing {
+  readonly entries: ReadonlyArray<Entry>
+  readonly noDaysPublished: boolean
+}
+
 const yearOf = (date: PlainDate.PlainDate) => PlainDate.toParts(date).year
 
 const decodeError = (issue: string) => new UpstreamDecodeError({ operation: "calendar", issue })
@@ -78,7 +88,7 @@ const yearEntries = (
  * day and name once, in date order. Days not published are absent.
  */
 export const calendar = (source: Sitebox, request: Requester) =>
-  Effect.fn("ICalendar.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<ReadonlyArray<Entry>, CalendarError> {
+  Effect.fn("ICalendar.calendar")(function*(query: Collector.ScheduleQuery): Effect.fn.Return<Listing, CalendarError> {
     yield* Effect.annotateCurrentSpan({ from: query.from, to: query.to })
     if (query.from > query.to) {
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
@@ -92,6 +102,9 @@ export const calendar = (source: Sitebox, request: Requester) =>
     const read = (wanted: ReadonlyArray<number>) =>
       Effect.forEach(wanted, (year) => Effect.map(request.ics("calendar", key, year), (events) => ({ year, events })))
     const first = yield* read(years)
+    const noDaysPublished = source.noDaysPublished !== undefined && key.houseLetter !== "" && key.addition !== "" &&
+      page.noKerbside && Arr.isReadonlyArrayNonEmpty(first) && Arr.every(first, ({ events }) => events.length === 0)
+    if (noDaysPublished) return { entries: [], noDaysPublished }
     // A source that accepts confirmed out-of-year events also reads the neighbouring year's file, when the page links it.
     const neighbours = source.outOfYear === "refused" ? [] : Arr.dedupe(Arr.filter(
       Arr.flatMap(first, ({ events, year }) => Arr.map(Arr.filter(events, (event) => yearOf(event.date) !== year), (event) => yearOf(event.date))),
@@ -100,8 +113,9 @@ export const calendar = (source: Sitebox, request: Requester) =>
     const files = Record.fromEntries(Arr.map([...first, ...(yield* read(neighbours))], ({ events, year }) => [String(year), events]))
     const listed = Arr.flatten(yield* Effect.forEach(years, (year) => yearEntries(source, page.noKerbside, files, year)))
     const inRange = Arr.filter(listed, (entry) => entry.date >= query.from && entry.date <= query.to)
-    return Arr.sort(
+    const entries = Arr.sort(
       Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.summary.toLowerCase() === b.summary.toLowerCase()),
       Order.mapInput(PlainDate.Order, (entry: Entry) => entry.date)
     )
+    return { entries, noDaysPublished: false }
   })

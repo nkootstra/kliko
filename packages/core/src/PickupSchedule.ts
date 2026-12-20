@@ -35,11 +35,16 @@ export interface PutOut extends Schema.Schema.Type<typeof PutOut> {}
  *   start week the collector does not publish;
  * - `rule_not_understood`: a rule Kliko cannot read reliably;
  * - `not_published`: the collector lists the collection, but has not
- *   published its days yet (a new calendar without them).
+ *   published its days yet (a new calendar without them);
+ * - `no_days_published`: the collector's own calendar knows the address but
+ *   publishes no collection days for it, and Kliko does not know whether or
+ *   how it is collected (so never "no pickups"). The schedule's type names the
+ *   collector's calendar (an `Unknown` with the collector's own words).
  *
- * Kliko never guesses dates for any: the collection exists, its days are unknown.
+ * Kliko never guesses dates for any. For the first three the collection exists and its days are unknown; for
+ * `no_days_published` Kliko knows neither.
  */
-export const UnresolvedReason = Schema.Literals(["start_date_unknown", "rule_not_understood", "not_published"])
+export const UnresolvedReason = Schema.Literals(["start_date_unknown", "rule_not_understood", "not_published", "no_days_published"])
 export type UnresolvedReason = typeof UnresolvedReason.Type
 
 /**
