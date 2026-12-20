@@ -1165,13 +1165,13 @@
    "population": 14033,
    "cluster": "Texel (own collection, platform unknown)",
    "collector": "Gemeente Texel",
-   "platform": "unknown: from 21 December the personal calendar is on texel.nl's own calendar page; texel.nl links no GSD portal (texel.afvalinfolijn.nl is a lead only)",
+   "platform": "unknown: from 21 December the personal calendar is on texel.nl's own calendar page; texel.nl links no GSD portal (texel.afvalinfolijn.nl is a lead only); GSD's API (api.afvalinfolijn.nl) knew 0 of 2 Texel homes drawn from PDOK on 20 December 2026 (ResponseCode 00, no address rows)",
    "calendar": "https://www.texel.nl/afvalkalender-en-ophaalroute/",
    "publication": "2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December",
    "blocker": "platform of the personal calendar unknown until 21 December",
    "nextAction": "after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch \"Texel on GSD's platform\" turns due if it is GSD's",
    "evidence": "hypothesis",
-   "checked": "2026-12-17",
+   "checked": "2026-12-20",
    "source": "https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ https://www.texel.nl/afvalkalender-en-ophaalroute/",
    "klikoPlatform": "Opzet",
    "transition": "2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app"
@@ -1354,11 +1354,11 @@
    "platform": "Kliko Groep Container Manager",
    "calendar": "https://www.maassluis.nl/afval-app",
    "publication": "not visible",
-   "blocker": "PROHIBITED by Kliko Groep's terms (wave 1)",
+   "blocker": "PROHIBITED: the Bewonersportaal's own terms (\"Algemene voorwaarden & privacybeleid\", served in the portal's app bundle bundle.564c255d92cd.js, the same at Maassluis's and Oude IJsselstreek's portals; read 20 December 2026) say: \"Het is niet toegestaan om [...] de werking of beveiliging van het Bewonersportaal te verstoren of te omzeilen, of geautomatiseerd gegevens uit het Bewonersportaal op te halen.\" Not on Irado either: Irado answered 2 of 2 Maassluis homes drawn from PDOK with {\"valid\":false} (20 December 2026)",
    "nextAction": "none unless Kliko Groep permits",
    "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://www.maassluis.nl/afval-app"
+   "checked": "2026-12-20",
+   "source": "https://www.maassluis.nl/afval-app https://cp-maassluis.klikocontainermanager.com/"
   },
   {
    "code": "0569",
@@ -2066,11 +2066,11 @@
    "platform": "Kliko Groep Container Manager",
    "calendar": "https://www.oude-ijsselstreek.nl/afvalportaal",
    "publication": "not visible",
-   "blocker": "login; PROHIBITED by Kliko Groep's terms (wave 1)",
+   "blocker": "PROHIBITED: the Bewonersportaal's own terms (\"Algemene voorwaarden & privacybeleid\", served in the portal's app bundle bundle.564c255d92cd.js, the same at Maassluis's and Oude IJsselstreek's portals; read 20 December 2026) say: \"Het is niet toegestaan om [...] de werking of beveiliging van het Bewonersportaal te verstoren of te omzeilen, of geautomatiseerd gegevens uit het Bewonersportaal op te halen.\" The calendar route Home Assistant's afvalwijzer integration reads needs no login (from its code; not probed)",
    "nextAction": "none unless Kliko Groep permits",
    "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://www.oude-ijsselstreek.nl/afvalportaal"
+   "checked": "2026-12-20",
+   "source": "https://www.oude-ijsselstreek.nl/afvalportaal https://cp-oudeijsselstreek.klikocontainermanager.com/"
   },
   {
    "code": "1525",
@@ -2319,12 +2319,12 @@
    "collector": "unknown",
    "platform": "Straatbeeld",
    "calendar": "https://drimmelen.nl/afval/afvalkalender",
-   "publication": "not visible",
-   "blocker": "PERMISSION_REQUIRED: app-only API (wave 1; draft PR #59)",
-   "nextAction": "wait for 2027 and permission",
+   "publication": "not yet: 1 of 1 home drawn from PDOK lists 2026 days only (20 December 2026)",
+   "blocker": "2027 not published in Straatbeeld; permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published)",
+   "nextAction": "wait for 2027; @kliko/straatbeeld's nightly watch fails with \"due\" once a sampled home lists it, then admit at 30 homes (#59)",
    "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://drimmelen.nl/afval/afvalkalender"
+   "checked": "2026-12-20",
+   "source": "https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online"
   },
   {
    "code": "1721",
