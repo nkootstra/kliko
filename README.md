@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **Fifteen platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for Achtkarspelen, Ameland, Harlingen, Heerenveen, Leeuwarden, Ooststellingwerf, Opsterland, Weststellingwerf, Waadhoeke, Pekela, Westerwolde, Eemsdelta, Elburg, Ermelo, Oldebroek and Nunspeet, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries RMN's municipalities, Assen, Tilburg and Goirle, Breda, Altena and Moerdijk, and Barendrecht, Ridderkerk and Albrandswaard, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **Fifteen platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for 22 municipalities, [Circulus](https://www.circulus.nl) its own for 13, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries Helmond, Land van Cuijk and Boekel, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for Achtkarspelen, Ameland, Harlingen, Heerenveen, Leeuwarden, Ooststellingwerf, Opsterland, Weststellingwerf, Tytsjerksteradiel, Waadhoeke, Pekela, Westerwolde, Eemsdelta, Elburg, Ermelo, Oldebroek and Nunspeet, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries RMN's municipalities, Assen, Tilburg and Goirle, Breda, Altena and Moerdijk, and Barendrecht, Ridderkerk and Albrandswaard, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -81,16 +81,16 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 288 municipalities through 104 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 39, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19.
+Kliko answers for 289 municipalities through 104 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 39, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 281 |
+| Answers today, for every address | 282 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 21 |
+| Left out, with the reason | 20 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -331,6 +331,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Tilburg | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
 | Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Twenterand | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Tytsjerksteradiel | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
 | Uithoorn | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Urk | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
@@ -407,7 +408,6 @@ Left out, though the collector uses the same system:
 | Schiermonnikoog | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin's calendar lists no kerbside collection for sampled homes on Schiermonnikoog (30 of 30 on 19 December 2026, and Omrin's printable calendar agrees), so Kliko cannot answer for it. See https://www.omrin.nl/zelf-regelen/afvalkalender. |
 | Terschelling | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin has not dated 2027 for every Terschelling home yet (7 of 30 sampled homes on 19 December 2026); Kliko leaves it out until it has, and rechecks in January 2027. See https://www.omrin.nl/zelf-regelen/afvalkalender. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
-| Tytsjerksteradiel | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Kliko's live check could not read Omrin's calendar page for 56 of 90 sampled addresses on 19 December 2026, and on 18 December 2 of 5 sampled units had no printable calendar; Kliko leaves it out until a fresh check passes. See https://www.omrin.nl/zelf-regelen/afvalkalender. |
 | Utrecht | [Gemeente Utrecht](https://21burgerportaal.mendixcloud.com/p/utrecht/landing/) | 3 of 56 sampled homes list days this year only, above the 1 in 30 allowed, and empty calendars would be answered "unavailable"; the owner's decision is pending |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. |
 | Wijk bij Duurstede | [PreZero](https://inzamelwijzer.prezero.nl) | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). |
