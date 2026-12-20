@@ -27,6 +27,7 @@ import {
   type Collector,
   CollectorUnavailable,
   InFlight,
+  Locator,
   PlainDate,
   ResponseCache,
   SealedStore,
@@ -150,6 +151,46 @@ describe("CallEvents", () => {
       }))
       assert.include(outcomes(far.events), "fake:schedule:uncached")
       assert.include(outcomes(down.events), "fake:schedule:fail")
+    }))
+
+  it.effect("a fail records its reason, the enum value alone, at every site: a lookup, a range past the window, the locator", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T08:00:00Z")
+      const fails = (events: ReadonlyArray<CallEvents.Event>) =>
+        events.filter((e) => e.outcome === "fail").map((e) => `${e.source}:${e.kind}:${e.reason}`)
+
+      // A cached lookup, the collector down from the start: its address lookup fails.
+      const cold = yield* Testing.makeFake()
+      yield* cold.setDown(true, "unreadable")
+      const lookup = yield* cached(cold, collected(call))
+      assert.deepStrictEqual(fails(lookup.events), ["fake:address:unreadable"])
+      assert.deepStrictEqual(CallEvents.failures(lookup.events), { unreadable: 1 })
+
+      // A range past the cached window, sent to the collector unasked while it is down.
+      const fake = yield* Testing.makeFake()
+      const farOff = collected(Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        return yield* calendar.on(home, PlainDate.PlainDate.make("2028-06-01"))
+      }))
+      const far = yield* cached(fake, Effect.andThen(Effect.andThen(farOff, fake.setDown(true, "notPublished")), farOff))
+      assert.deepStrictEqual(fails(far.events), ["fake:schedule:notPublished"])
+      assert.deepStrictEqual(CallEvents.failures(far.events), { notPublished: 1 })
+
+      // The locator down: no collector is asked.
+      const locator = yield* Testing.makeLocator()
+      yield* locator.setDown(true, "tooManyAddresses")
+      const located = yield* collected(call).pipe(
+        Effect.provide(
+          Calendar.layerOf(yield* Testing.makeFake()).pipe(
+            Layer.provide(ResponseCache.layer({ secret })),
+            Layer.provide(Layer.succeed(Locator.Locator, locator)),
+            Layer.provide(KVS.layerMemory)
+          )
+        )
+      )
+      assert.deepStrictEqual(fails(located.events), ["fake-register:municipality:tooManyAddresses"])
+      assert.deepStrictEqual(CallEvents.failures(located.events), { tooManyAddresses: 1 })
     }))
 
   it.effect("never records a key, postcode, number or address id", () =>
