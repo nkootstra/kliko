@@ -21,7 +21,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -171,8 +171,8 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
       if (error._tag === "CollectorUnavailable") {
         // The SDK's own wording of where the answer broke: fixed text, never response content.
         return Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
-          Effect.map(() => `failed:${error.reason}: ${error.detail}`),
-          Effect.catch((e) => Effect.succeed(`failed:${error.reason}: ${error.detail} (${"issue" in e ? e.issue : e._tag})`)),
+          Effect.map(() => LiveOutcome.failed(error)),
+          Effect.catch((e) => Effect.succeed(`${LiveOutcome.failed(error)} (${"issue" in e ? e.issue : e._tag})`)),
           Effect.map((o): Outcome => `failed:${o.slice("failed:".length)}`)
         )
       }

@@ -32,7 +32,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -511,21 +511,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     const at = resolved.success
     if (at.collector.id !== "omrin") return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
-      // Says where Omrin's answer broke (the SDK's own fixed wording, never content), asked once more of the SDK.
-      Effect.catchTag("CollectorUnavailable", (unavailable) =>
-        Effect.flatMap(
-          Effect.result(Effect.flatMap(Effect.service(Omrin), (api) => api.schedules({ addressId: at.address.id, from: today, to }))),
-          (again) =>
-            Effect.fail(
-              new OracleError({
-                what: `sdk ${unavailable.detail}: ${
-                  again._tag === "Success" ? "answered when asked again" : "issue" in again.failure ? again.failure.issue : again.failure._tag
-                }`
-              })
-            )
-        ))
-    )
+    // A failure is Kliko's, not the oracle's: it carries where Omrin's answer broke (`issue`) to `LiveOutcome` below.
+    const pickups = yield* calendar.pickups(at, { from: today, to })
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
     // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
@@ -560,7 +547,7 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       Effect.succeed(
         // Our own fixed wording, never response content: safe to count.
         error._tag === "CollectorUnavailable"
-          ? `failed:${error.reason}: ${error.detail}` satisfies Outcome
+          ? LiveOutcome.failed(error) satisfies Outcome
           : error._tag === "OracleError"
           ? `failed:oracle ${error.what}` satisfies Outcome
           : `failed:${error._tag}` satisfies Outcome

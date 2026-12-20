@@ -142,7 +142,13 @@ export class CollectorUnavailable extends Schema.TaggedError<CollectorUnavailabl
   transient: Schema.Boolean,
   /** What kind of failure: consumers branch on this, never on `detail`. */
   reason: FailureReason,
-  detail: Schema.String
+  detail: Schema.String,
+  /**
+   * What the SDK found wrong with an answer it could not read (`UpstreamDecodeError.issue`): its own fixed wording,
+   * or a schema path of declared fields, never a value. Only the live check prints it, to tell such failures
+   * apart; it is not in `detail`, `message`, a tool's answer, a log line or the cache.
+   */
+  issue: Schema.optionalKey(Schema.String)
 }) {
   override get message(): string {
     return `${this.collector} could not answer: ${this.detail}`
