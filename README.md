@@ -90,7 +90,7 @@ Kliko answers for 293 municipalities through 108 collectors on 15 platforms (Xim
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 20 |
+| Left out, with the reason | 21 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -397,6 +397,7 @@ Left out, though the collector uses the same system:
 | --- | --- | --- |
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |
+| Drimmelen | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Drimmelen has not published its 2027 calendar in Straatbeeld yet (checked 2026-12-20). See https://drimmelen.afvalkalender.straatbeeld.online. |
 | Edam-Volendam | [Gemeente Edam-Volendam](https://www.edam-volendam.nl/afvalkalender) | Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender. |
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |

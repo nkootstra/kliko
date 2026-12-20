@@ -22,6 +22,7 @@ import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin, Testing as OmrinTesting } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland, Testing as MontferlandTesting } from "@kliko/montferland"
+import { Straatbeeld, Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
 import { Testing as XimmioTesting, Ximmio } from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
@@ -127,7 +128,11 @@ const sdks = (seed: number) => {
       Layer.provide(site(ICalendarTesting.fakeHttpClient(icalendarSite))),
       Layer.provide(ICalendarTesting.fakeRegister(icalendarSite))
     ),
-    Montferland.layerWith({}).pipe(Layer.provide(site(MontferlandTesting.fakeHttpClient())))
+    Montferland.layerWith({}).pipe(Layer.provide(site(MontferlandTesting.fakeHttpClient()))),
+    Straatbeeld.layerWith({}).pipe(
+      Layer.provide(site(StraatbeeldTesting.fakeHttpClient())),
+      Layer.provide(StraatbeeldTesting.fakeRegister())
+    )
   )
 }
 

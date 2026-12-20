@@ -15,8 +15,8 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | admitted | 286 | 14,706,028 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 42 | 2,371,132 |
-| unsupported-platform | 5 | 158,472 |
+| sdk-not-admitted | 43 | 2,399,778 |
+| unsupported-platform | 4 | 129,826 |
 | unknown | 0 | 0 |
 
 ### Not served, by cluster
@@ -38,7 +38,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
 | ROVA (left out: its address API refuses the addresses) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
-| Straatbeeld | 1 | 28,646 | Drimmelen (unsupported-platform) |
+| Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
@@ -333,7 +333,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1709 | Moerdijk | 38,672 | admitted | Gemeente Breda (BurgerPortaal) |  | Gemeente Breda (Afvalservice Breda) | BurgerPortaal | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |  | 2027 published (checked 17 Dec); no sampled home empty, 3 of 30 with Christmas-tree days only | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |
 | 1711 | Echt-Susteren | 32,506 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1714 | Sluis | 23,357 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1719 | Drimmelen | 28,646 | unsupported-platform |  |  | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | not yet: 1 of 1 home drawn from PDOK lists 2026 days only (20 December 2026) | 2027 not published in Straatbeeld; permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published) | wait for 2027; @kliko/straatbeeld's nightly watch fails with "due" once a sampled home lists it, then admit at 30 homes (#59) | 2026-12-20 (verified) | https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online |
+| 1719 | Drimmelen | 28,646 | sdk-not-admitted | Gemeente Drimmelen (Straatbeeld), left out | Drimmelen has not published its 2027 calendar in Straatbeeld yet (checked 2026-12-20). See https://drimmelen.afvalkalender.straatbeeld.online. | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | not yet: 1 of 1 home drawn from PDOK lists 2026 days only (20 December 2026) | 2027 not published in Straatbeeld; permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published) | wait for 2027; @kliko/straatbeeld's nightly watch fails with "due" once a sampled home lists it, then admit at 30 homes (#59) | 2026-12-20 (verified) | https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online |
 | 1721 | Bernheze | 33,375 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1723 | Alphen-Chaam | 10,547 | admitted | Gemeente Alphen-Chaam (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.alphen-chaam.nl/ophaaldagenafval |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.alphen-chaam.nl/ophaaldagenafval |
 | 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.bergeijk.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergeijk.nl/afvalkalender |

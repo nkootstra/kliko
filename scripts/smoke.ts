@@ -19,8 +19,9 @@ const samples = Number(process.argv[3] ?? "1")
 
 /**
  * One municipality per platform, each served on that platform; Montferland (its afvalwijzer) is left out
- * while its 2027 paper overview is incomplete (expected in the last week of January 2027), so until it is
- * served it is expected to be refused (`EXPECTED_ON`).
+ * while its 2027 paper overview is incomplete (expected in the last week of January 2027), and Drimmelen
+ * (Straatbeeld) until Straatbeeld lists its 2027, so until each is served it is expected to be refused
+ * (`EXPECTED_ON`).
  */
 export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0141", "Ximmio"],
@@ -41,7 +42,8 @@ export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]>
   ["0080", "Omrin"],
   // Moerdijk: no empty calendar among 120 homes at admission, so its "cannot read" is never accepted (`ACCEPTED`).
   ["1709", "BurgerPortaal"],
-  ["1955", "Montferland afvalwijzer"]
+  ["1955", "Montferland afvalwijzer"],
+  ["1719", "Straatbeeld"]
 ]
 
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
@@ -124,12 +126,13 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
 const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
 
 /**
- * Refusals expected on one platform only: Montferland is listed as left out at its afvalwijzer, so it is
- * refused as "Kliko does not answer for …" (with or without the collector named; the text is cut at " for ").
+ * Refusals expected on these platforms only: Montferland is listed as left out at its afvalwijzer, and Drimmelen
+ * at Straatbeeld, so each is refused as "Kliko does not answer for …" (with or without the collector named; the text is cut at " for ").
  * Anywhere else that refusal is a failure.
  */
 export const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
-  "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
+  "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/],
+  Straatbeeld: [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
 }
 
 /** The tools asked after a lookup succeeds, in order; the three pickup tools come first. */

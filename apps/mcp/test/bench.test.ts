@@ -36,6 +36,7 @@ import { Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Rova, Testing as RovaTesting } from "@kliko/rova"
+import { Straatbeeld, Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
 import { Testing as XimmioTesting, Ximmio } from "@kliko/ximmio"
 import { Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import * as Clock from "effect/Clock"
@@ -242,7 +243,11 @@ const makeRig = (options: { readonly latency: Latency; readonly realCrypto?: boo
         Layer.provide(timed("icalendar", ICalendarTesting.fakeHttpClient(icalendarSite))),
         Layer.provide(timedRegister(ICalendarTesting.fakeRegister(icalendarSite)))
       ),
-      Montferland.layerWith({}).pipe(Layer.provide(timed("montferland", MontferlandTesting.fakeHttpClient())))
+      Montferland.layerWith({}).pipe(Layer.provide(timed("montferland", MontferlandTesting.fakeHttpClient()))),
+      Straatbeeld.layerWith({}).pipe(
+        Layer.provide(timed("straatbeeld", StraatbeeldTesting.fakeHttpClient())),
+        Layer.provide(timedRegister(StraatbeeldTesting.fakeRegister()))
+      )
     )
 
     // A KV whose contents can be dropped (a cold cache) without rebuilding anything else.
