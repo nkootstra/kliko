@@ -22,6 +22,7 @@ import { Rd4Config } from "@kliko/rd4"
 import { ReinisConfig } from "@kliko/reinis"
 import { RovaConfig } from "@kliko/rova"
 import { StraatbeeldConfig } from "@kliko/straatbeeld"
+import { KlikoGroepConfig } from "@kliko/klikogroep"
 import { XimmioConfig } from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Duration from "effect/Duration"
@@ -47,6 +48,7 @@ const defaults: ReadonlyArray<readonly [string, Duration.Duration]> = [
   ["reinis", ReinisConfig.DEFAULT_REQUEST_TIMEOUT],
   ["rova", RovaConfig.DEFAULT_REQUEST_TIMEOUT],
   ["straatbeeld", StraatbeeldConfig.DEFAULT_REQUEST_TIMEOUT],
+  ["klikogroep", KlikoGroepConfig.DEFAULT_REQUEST_TIMEOUT],
   ["ximmio", XimmioConfig.DEFAULT_REQUEST_TIMEOUT],
   // PDOK reads no setting (its options are code), but its timeout keeps to the same bounds.
   ["pdok", Pdok.defaults.requestTimeout]
@@ -86,6 +88,7 @@ const settings = [
   ["REINIS", builder(ReinisConfig.layerConfig)],
   ["ROVA", builder(RovaConfig.layerConfig)],
   ["STRAATBEELD", builder(StraatbeeldConfig.layerConfig)],
+  ["KLIKOGROEP", builder(KlikoGroepConfig.layerConfig)],
   ["XIMMIO", builder(XimmioConfig.layerConfig)]
 ] as const
 

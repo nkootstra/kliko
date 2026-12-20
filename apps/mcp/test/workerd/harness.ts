@@ -38,6 +38,7 @@ import * as Rd4 from "@kliko/rd4"
 import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Straatbeeld from "@kliko/straatbeeld"
+import * as KlikoGroep from "@kliko/klikogroep"
 import * as Ximmio from "@kliko/ximmio"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Context from "effect/Context"
@@ -203,6 +204,11 @@ const platforms: ReadonlyArray<Effect.Effect<Result>> = [
     "Straatbeeld",
     Straatbeeld.collectors,
     Straatbeeld.Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
+  ),
+  platform(
+    "Kliko Groep",
+    KlikoGroep.collectors,
+    KlikoGroep.KlikoGroep.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))
   ),
   check(
     "Montferland: a PDF whose glyph map inflates past the cap fails, with workerd's DecompressionStream",

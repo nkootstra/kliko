@@ -21,6 +21,7 @@ updates:
       - "/packages/icalendar"
       - "/packages/montferland"
       - "/packages/straatbeeld"
+      - "/packages/klikogroep"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:

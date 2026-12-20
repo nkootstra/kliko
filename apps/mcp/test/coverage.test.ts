@@ -17,6 +17,7 @@ import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
 import { Straatbeeld } from "@kliko/straatbeeld"
+import { KlikoGroep } from "@kliko/klikogroep"
 import { Circulus } from "@kliko/circulus"
 import { Calendar, CoverageReport, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import { MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
@@ -32,7 +33,7 @@ import * as Collectors from "../src/Collectors.ts"
 
 
 const production = Calendar.layer(Collectors.all).pipe(
-  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest(), Amsterdam.layerTest(), Rd4.layerTest(), DeAfvalApp.layerTest(), Afvalinfolijn.layerTest(), Irado.layerTest(), Reinis.layerTest(), Burgerportaal.layerTest(), Omrin.layerTest(), MijnAfvalhulp.layerTest(), ICalendar.layerTest(), Montferland.layerTest(), Straatbeeld.layerTest())),
+  Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest(), Amsterdam.layerTest(), Rd4.layerTest(), DeAfvalApp.layerTest(), Afvalinfolijn.layerTest(), Irado.layerTest(), Reinis.layerTest(), Burgerportaal.layerTest(), Omrin.layerTest(), MijnAfvalhulp.layerTest(), ICalendar.layerTest(), Montferland.layerTest(), Straatbeeld.layerTest(), KlikoGroep.layerTest())),
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Testing.layerLocator())
 )
