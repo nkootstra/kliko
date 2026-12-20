@@ -21,6 +21,7 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { CALENDAR_PATH, type Options } from "../Config.ts"
 import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
@@ -58,9 +59,12 @@ const known = (operation: string, body: unknown): Effect.Effect<Answer, Upstream
     Effect.map((entries) => Answer.Known({ entries }))
   )
 
+const isNotFound = Schema.decodeUnknownOption(NotFound, { onExcessProperty: "error" })
+
 /** A 412 is "not found" only with Kliko Groep's exact answer; any other 412 is an HTTP error, never "not found". */
 const refused = (operation: string, response: HttpClientResponse.HttpClientResponse, body: unknown): Effect.Effect<Answer, UpstreamError> =>
-  Schema.is(NotFound)(body) ? Effect.succeed(Answer.Unknown()) : Upstream.failHttp(operation, response)
+  // Exactly Kliko Groep's body: `Schema.is` would ignore an extra field, so decode with excess properties refused.
+  Option.isSome(isNotFound(body)) ? Effect.succeed(Answer.Unknown()) : Upstream.failHttp(operation, response)
 
 /** The answer of a 200 or a 412 with Kliko Groep's JSON; anything else fails. */
 const answer = (operation: string) => (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Answer, UpstreamError> => {

@@ -119,6 +119,8 @@ describe("answers", () => {
       assert.strictEqual((yield* outcome([notFound])).result, "AddressNotFound")
       const other = yield* outcome([{ json: { attribute: "zipCode", error: "invalidValue", messageImportant: false, message: null }, status: 412 }])
       assert.isTrue(other.result.startsWith("unavailable(lasting): address: HTTP 412"), other.result)
+      const extra = yield* outcome([{ json: { attribute: "jsonInput", error: "invalidValue", messageImportant: false, message: null, hint: "x" }, status: 412 }])
+      assert.isTrue(extra.result.startsWith("unavailable(lasting): address: HTTP 412"), extra.result)
       const page = yield* outcome([{ text: JSON.stringify(Testing.NOT_FOUND_BODY), status: 412 }])
       assert.isTrue(page.result.startsWith("unavailable(lasting): address: HTTP 412"), page.result)
     }))
