@@ -14,9 +14,17 @@
  * `KLIKO_LIVE_POSTCODE`, `KLIKO_LIVE_HOUSE_NUMBER`, `KLIKO_LIVE_HOUSE_LETTER`.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import {
+  Address,
+  Calendar,
+  CollectorUnavailable,
+  PickupType,
+  PlainDate,
+  ResponseCache,
+  Testing as CoreTesting
+} from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
@@ -50,7 +58,7 @@ type Outcome =
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
-  | `failed:${string}` // anything else, by error tag, twice in a row
+  | `failed:${string}` // anything else, twice in a row: a collector's failure by reason and detail, others by error tag
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /**
@@ -120,7 +128,9 @@ const classify = (
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
-      const failed: Outcome = `failed:${error._tag}`
+      // A collector's failure carries its reason and detail (`upstreamError: fetchAddress: rejected (code 164, …)`),
+      // never an address, so the night's line says which code Ximmio sent (see `.github/live-check.md`).
+      const failed: Outcome = error instanceof CollectorUnavailable ? LiveOutcome.failed(error) : `failed:${error._tag}`
       return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
     })
   )
