@@ -136,6 +136,17 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     sources: ["https://www.alphen-chaam.nl/ophaaldagenafval"]
   }),
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
+  // https://www.baarle-nassau.nl/ophaaldagenafval links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "baarlenassau",
+    name: "Gemeente Baarle-Nassau",
+    website: "https://www.baarle-nassau.nl/ophaaldagenafval",
+    verifiedAt: "2026-12-20",
+    served: [m("0744", "Baarle-Nassau")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.baarle-nassau.nl/ophaaldagenafval"]
+  }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
   // https://www.bladel.nl/afvalwijzer links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).

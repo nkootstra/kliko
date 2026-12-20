@@ -81,11 +81,11 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 291 municipalities through 106 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 41, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20.
+Kliko answers for 292 municipalities through 107 collectors on 15 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 42, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 284 |
+| Answers today, for every address | 285 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 3 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
@@ -118,6 +118,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
 | Assen | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal |
 | Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Baarle-Nassau | [Gemeente Baarle-Nassau](https://www.baarle-nassau.nl/ophaaldagenafval) | MijnAfvalwijzer |
 | Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
 | Barendrecht | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
 | Beek | [RWM](https://rwm.nl) | Opzet |
