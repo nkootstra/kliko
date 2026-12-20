@@ -385,10 +385,18 @@ describe("live summary: a -t pattern per failing test", () => {
     assert.isFalse(new RegExp(pattern).test(vitestName.replace("Testdorp", "Elders")), "another municipality is not matched")
   })
 
-  it("pastes inside double quotes: no $, backtick, quote or backslash a shell would read", () => {
-    const pattern = rerunPattern({ title: "a $b `c` \"d\" e\\f", fullName: "" })
-    assert.notMatch(pattern.replace(/\\[^$`"\\]/g, ""), /[$`"\\]/)
-    assert.isTrue(new RegExp(pattern).test("a $b `c` \"d\" e\\f"))
+  it("pastes inside double quotes: no $, backtick, quote, backslash or ! a shell would read", () => {
+    const pattern = rerunPattern({ title: "a $b `c` \"d\" e\\f g! !!", fullName: "" })
+    assert.notMatch(pattern.replace(/\\[^$`"\\!]/g, ""), /[$`"\\!]/)
+    assert.isTrue(new RegExp(pattern).test("a $b `c` \"d\" e\\f g! !!"))
+  })
+
+  it("prints no digit for a title with an HTTP status, which scrub keeps, and still matches it", () => {
+    const title = "Testdorp answers HTTP 503 at 4 homes"
+    const pattern = rerunPattern({ title, fullName: "" })
+    assert.notMatch(pattern, /\d/)
+    assert.isTrue(new RegExp(pattern).test(title))
+    assert.isTrue(new RegExp(pattern).test("Testdorp answers HTTP 429 at 12 homes"))
   })
 
   it("lists one rerun command per failing test in a block the issue's comparison never reads", () => {
