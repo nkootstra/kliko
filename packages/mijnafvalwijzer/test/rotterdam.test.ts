@@ -2,7 +2,7 @@
  * Rotterdam, admitted for homes with their own bins only (the owner's decision,
  * see VERIFICATION.md), over the real Calendar and the in-memory site and
  * register. `0150ZZ` lies in Rotterdam: the site has a calendar for number 1;
- * the register lists 1, 2, 3A-1 and 4. `0151ZZ` lies in Eindhoven (Cure),
+ * the register lists 1, 2, 3A-1, 4 and 6B-12 (the site knows it as `6/B12`). `0151ZZ` lies in Eindhoven (Cure),
  * whose calendar lists every address: the register lists 5 there, the site
  * nothing.
  */
@@ -30,9 +30,14 @@ const site: Testing.FakeSite = {
     street: "Teststraat",
     town: "TESTDORP",
     entries: Arr.filter(Testing.defaultEntries, (e) => e.code === "restafval" || e.code === "papier")
-  }
+  },
+  // The site knows 6B-12 by its joined spelling only.
+  "/nl/0150ZZ/6/B12": { street: "Teststraat", town: "TESTDORP", entries: Testing.defaultEntries }
 }
-const register = { "0150ZZ": [at("1"), at("2"), at("3", "A", "1"), at("4")], "0151ZZ": [at("5", "", "", eindhoven.code)] }
+const register = {
+  "0150ZZ": [at("1"), at("2"), at("3", "A", "1"), at("4"), at("6", "B", "12")],
+  "0151ZZ": [at("5", "", "", eindhoven.code)]
+}
 
 const stack = (sdk: Layer.Layer<MijnAfvalwijzer>) =>
   Calendar.layer(collectors).pipe(
@@ -79,6 +84,11 @@ describe("Rotterdam: homes with their own bins only", () => {
       const error = yield* Effect.flip(calendar.resolve({ postCode: "0150ZZ", houseNumber: 2 }))
       assert.strictEqual(error._tag === "NotListed" ? error.reason : "", unlisted.reason)
       assert.include(unlisted.reason, "wijkcontainers")
+    }).pipe(Effect.provide(stack(MijnAfvalwijzer.layerTest(site, register)))))
+
+  it.effect("a home the site knows as B12, not B-12, gets its days, never NotListed", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* tagOf("0150ZZ", 6, "B", "12"), "found:rotterdam")
     }).pipe(Effect.provide(stack(MijnAfvalwijzer.layerTest(site, register)))))
 
   /** The SDK over the fake site, with a register the test can switch off and count. */
