@@ -228,4 +228,15 @@ describe("collectors", () => {
       ])
       for (const c of list) assert.include(c.attribution, "not affiliated")
     }).pipe(Effect.provide(Rd4.layerTest())))
+
+  // The owner's decision of 13 December 2026 (VERIFICATION.md): use the API as Rd4's own site does, and credit Rd4 on every answer.
+  it.effect("the credit shown with every answer names Rd4, for each of its three collectors", () =>
+    Effect.gen(function*() {
+      const list = yield* collectors
+      assert.deepStrictEqual(Arr.map(list, (c) => [c.id, /\bRd4\b/.test(c.attribution ?? "")]), [
+        ["rd4", true],
+        ["maastricht", true],
+        ["geulenmaas", true]
+      ])
+    }).pipe(Effect.provide(Rd4.layerTest())))
 })
