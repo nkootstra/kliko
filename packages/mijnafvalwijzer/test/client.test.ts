@@ -3,7 +3,7 @@
  * an address, with letters and additions, and across the turn of the year.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PickupType, PlainDate } from "@kliko/core"
+import { Address, type AddressRegister, Municipality, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -63,9 +63,9 @@ describe("findAddresses", () => {
     }))
 
   const unknown = { text: "", status: 302, headers: { location: "https://www.mijnafvalwijzer.nl/error" } }
-  const urlsFor = (replies: ReadonlyArray<Reply>, input: Address.AddressInput) =>
+  const urlsFor = (replies: ReadonlyArray<Reply>, input: Address.AddressInput, register?: AddressRegister.Interface) =>
     Effect.gen(function*() {
-      const { layer, seen } = yield* scripted(replies, Retry.noRetries)
+      const { layer, seen } = yield* scripted(replies, Retry.noRetries, register)
       const outcome = yield* Effect.gen(function*() {
         const collector = toCollector(cure, (yield* MijnAfvalwijzer).forEntry(cure), (yield* MijnAfvalwijzer).register)
         return yield* collector.findAddresses(yield* query(input)).pipe(
@@ -102,6 +102,49 @@ describe("findAddresses", () => {
       const first = yield* urlsFor([{ text: "", status: 503 }, { page: testPage, path: "/nl/0000ZZ/5/A2" }], unit)
       assert.strictEqual(first.outcome, "CollectorUnavailable(transient)")
       assert.deepStrictEqual(first.urls, ["/nl/0000ZZ/5/A-2"])
+    }))
+
+  const listing = (houseLetter: string, addition: string): AddressRegister.RegisteredAddress => ({
+    houseNumber: "5",
+    houseLetter,
+    addition,
+    street: "Teststraat",
+    city: "Testdorp",
+    municipality: Municipality.make("0772", "Eindhoven").code
+  })
+
+  it.effect("A2 is never asked where the register has number 5 with addition A2 as well as 5A-2: not found", () =>
+    Effect.gen(function*() {
+      const register = yield* CoreTesting.makeRegister({ "0000ZZ": [listing("A", "2"), listing("", "A2")] })
+      const { outcome, urls } = yield* urlsFor([unknown, { page: testPage, path: "/nl/0000ZZ/5/A2" }], unit, register)
+      assert.strictEqual(outcome, "AddressNotFound")
+      assert.deepStrictEqual(urls, ["/nl/0000ZZ/5/A-2"], "no A2 request")
+    }))
+
+  it.effect("a register outage on the way to A2 is unavailable, never not found or an unguarded A2", () =>
+    Effect.gen(function*() {
+      const register = yield* CoreTesting.makeRegister({ "0000ZZ": [listing("A", "2")] })
+      yield* register.setDown(true)
+      const { outcome, urls } = yield* urlsFor([unknown, { page: testPage, path: "/nl/0000ZZ/5/A2" }], unit, register)
+      assert.strictEqual(outcome, "CollectorUnavailable(transient)")
+      assert.deepStrictEqual(urls, ["/nl/0000ZZ/5/A-2"])
+    }))
+
+  it.effect("with only 5A-2 in the register, A2 is asked and found, after one register read", () =>
+    Effect.gen(function*() {
+      const register = yield* CoreTesting.makeRegister({ "0000ZZ": [listing("A", "2")] })
+      const { outcome, urls } = yield* urlsFor([unknown, { page: testPage, path: "/nl/0000ZZ/5/A2" }], unit, register)
+      assert.strictEqual(outcome, "found /nl/0000ZZ/5/A2 A/2")
+      assert.deepStrictEqual(urls, ["/nl/0000ZZ/5/A-2", "/nl/0000ZZ/5/A2"])
+      assert.strictEqual(yield* register.calls, 1)
+    }))
+
+  it.effect("the register is never read when the site knows A-2, or for a unit with one spelling", () =>
+    Effect.gen(function*() {
+      const register = yield* CoreTesting.makeRegister({})
+      yield* urlsFor([{ page: testPage, path: "/nl/0000ZZ/5/A-2" }], unit, register)
+      yield* urlsFor([unknown], { postCode: "0000ZZ", houseNumber: 5, houseLetter: "A" }, register)
+      assert.strictEqual(yield* register.calls, 0)
     }))
 
   it.effect.each([

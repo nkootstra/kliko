@@ -8,7 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import type * as Retry from "../src/Retry.ts"
-import { Testing as CoreTesting } from "@kliko/core"
+import { AddressRegister, Testing as CoreTesting } from "@kliko/core"
 import { MijnAfvalwijzer, Retry as RetryModule, Testing } from "../src/index.ts"
 
 export type Reply =
@@ -29,7 +29,7 @@ export interface Seen {
  * An `HttpClient` that replies with `replies[n]` to the n-th request (the last
  * one repeats) and records what each request looked like.
  */
-export const scripted = (replies: ReadonlyArray<Reply>, policy?: Retry.Policy) =>
+export const scripted = (replies: ReadonlyArray<Reply>, policy?: Retry.Policy, register?: AddressRegister.Interface) =>
   Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
     const client = HttpClient.make((request: HttpClientRequest.HttpClientRequest, url, _signal, fiber) =>
@@ -62,7 +62,7 @@ export const scripted = (replies: ReadonlyArray<Reply>, policy?: Retry.Policy) =
     )
     const sdk = MijnAfvalwijzer.layerWith({}).pipe(
       Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-      Layer.provide(CoreTesting.layerRegister({}))
+      Layer.provide(register === undefined ? CoreTesting.layerRegister({}) : Layer.succeed(AddressRegister.AddressRegister, register))
     )
     const layer = policy === undefined ? sdk : sdk.pipe(Layer.provide(RetryModule.layer(policy)))
     return { layer, seen: Ref.get(seen) }
