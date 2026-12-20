@@ -239,8 +239,10 @@ Tenants whose codes answer 164 on every host but that have not visibly moved (fi
 | Request | ACV | Area | Avri, Almere, Twente Milieu (controls) |
 | --- | --- | --- | --- |
 | JSON (Kliko's), `wasteapi` | 164 (2 of 2) | 164 (2 of 2) | 107 (16 of 16) |
-| Form (the integrations'), `wasteapi` | refused (1 of 1) | refused (1 of 1) | accepted (2 of 2) |
+| Form (the integrations'), `wasteapi` | refused (2 of 2), the code read once: 164 | refused (2 of 2), the code read once: 164 | accepted (3 of 3), Avri's code read once: 107 |
 | JSON, `wasteprod2api`, `wasteapi2`, `twentemilieuapi` | 164 (3 of 3) | 164 (3 of 3) | Avri: 107 on `twentemilieuapi`, 164 on the other two (its usual host) |
+
+"Refused" is `status: false`. The first form request per tenant was read only that far (its 312 bytes are the size of every 164 answer); a second, later that day, read the code itself: 164 for ACV and Area, 107 for Avri.
 
 Of the other Ximmio tenants in those integrations that Kliko does not serve, BAR and Meppel answer 164 on both hosts (they moved). Westland's code still answers on `wasteprod2api.ximmio.com`, but Westland moved to HVC and Ximmio holds stale addresses (see the table above).
 
