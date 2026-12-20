@@ -53,7 +53,7 @@ The route needs no login, key, token or cookie. It is not in the portal's bundle
 **Addresses.** The SDK first asks the national register (PDOK's `AddressRegister`, by postcode only) for the exact unit: the same number, letter and addition, none dropped or added. Then:
 
 - anything the register does not list exactly is "not found", and Kliko Groep is asked nothing;
-- a unit with a letter or addition is "not found" without asking Kliko Groep: never its bare number's days;
+- a unit with a letter or addition is "not found" without asking Kliko Groep: never its bare number's days (14.1% of Oude IJsselstreek's addresses in PDOK, 11.0% of Maassluis's);
 - a plain address the register lists is asked once, by postcode and number. Kliko Groep's exact 412 is "not found", never "no pickups";
 - where a served municipality is `unlisted` (the owner's decision; none yet), a real address of the last two kinds is `NotListed`, with the municipality's reasons, instead of "not found";
 - the street and town come from the register.

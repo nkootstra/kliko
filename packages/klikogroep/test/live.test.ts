@@ -307,7 +307,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
     Effect.gen(function*() {
       const area = { code: municipality.code, filter: "(huisletter:[* TO *] OR huisnummertoevoeging:[* TO *])" }
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
-      report({ code: municipality.code, stratum: "units", ...tally })
+      // How many residents a unit answer reaches: PDOK's counts of units and of all addresses, counts only.
+      const units = yield* LiveSample.available(area)
+      const addresses = yield* LiveSample.available({ code: municipality.code })
+      report({ code: municipality.code, stratum: "units", units, addresses, ...tally })
       faithful(tally)
       assert.strictEqual(tally.unitRefused, tally.tried, "every unit with a letter or addition is refused")
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
