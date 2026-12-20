@@ -19,7 +19,7 @@ import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
 import { Straatbeeld } from "@kliko/straatbeeld"
-import { KlikoGroep } from "@kliko/klikogroep"
+import { KlikoGroep, Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -308,6 +308,20 @@ export const afvalhulpHomes: MijnAfvalhulpTesting.FakeAfvalhulp = [
   { postCode: "0018ZZ", houseNumber: 3, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT, days: MijnAfvalhulpTesting.defaultDays, acceptsAnySuffix: true }
 ]
 
+/**
+ * The in-memory Kliko Groep portals: in Oude IJsselstreek a home at `0192ZZ 1` with days, `0192ZZ 2` known with no
+ * day, and `0192ZZ 3` real but unknown to the portal; in Maassluis a home at `0193ZZ 1`. The register holds
+ * Teststraat, Testdorp under each postcode, in its own municipality.
+ */
+const inMunicipality = (code: string) => Testing.testAddresses.map((a) => ({ ...a, municipality: Municipality.make(code, "x").code }))
+export const klikogroepHomes: KlikoGroepTesting.FakeKlikoGroep = {
+  calendars: {
+    "454": { "0192ZZ:1": KlikoGroepTesting.defaultEntries, "0192ZZ:2": [] },
+    "505": { "0193ZZ:1": KlikoGroepTesting.maassluisEntries }
+  },
+  register: { "0192ZZ": inMunicipality("1509"), "0193ZZ": inMunicipality("0556") }
+}
+
 /** A real Terneuzen home (in the register) that Afvalhulp does not list: `0018ZZ 4`. */
 export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
   { postCode: "0018ZZ", houseNumber: 4, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT }
@@ -351,7 +365,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
  * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
  * `0191ZZ` in Drimmelen (Straatbeeld, left out until its next year is published),
- * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both left out until admitted).
+ * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both served as unlisted).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -434,7 +448,7 @@ export const calendarWith = (options: {
         ICalendar.layerTest(icalendarSite),
         Montferland.layerTest(),
         Straatbeeld.layerTest(),
-        KlikoGroep.layerTest()
+        KlikoGroep.layerTest(klikogroepHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

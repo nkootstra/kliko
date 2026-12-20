@@ -8,7 +8,7 @@
  * address.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PlainDate } from "@kliko/core"
+import { Address, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -231,11 +231,21 @@ describe("calendar", () => {
     })
   const on = (...days: ReadonlyArray<string>) => calendarWith(Object.fromEntries(days.map((d) => [d, { rest: { isException: false } }])))
 
-  it.effect("no day at all is unavailable, never 'no pickups'", () =>
+  it.effect("no day at all is one collection Kliko cannot date (no_days_published), never 'no pickups'", () =>
     Effect.gen(function*() {
-      const noDays = "unavailable(lasting, noDays): calendar: Kliko Groep lists no day for this address"
-      assert.strictEqual(yield* daysWith(calendarWith([])), noDays)
-      assert.strictEqual(yield* daysWith(calendarWith({})), noDays)
+      yield* TestClock.setTime(DEC_14)
+      for (const empty of [[], {}]) {
+        const { layer } = yield* scripted([calendarWith(empty)])
+        const schedules = yield* Effect.gen(function*() {
+          const collector = toCollector(oudeIJsselstreek, yield* KlikoGroep)
+          const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+          return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") })
+        }).pipe(Effect.provide(layer))
+        assert.deepStrictEqual(
+          Arr.map(schedules, (s) => [PickupType.key(s.type), s.dates.length, s.unresolved]),
+          [[PickupType.key(PickupType.PickupType.cases.Unknown.make({ text: oudeIJsselstreek.noDaysPublished })), 0, "no_days_published"]]
+        )
+      }
     }))
 
   it.effect("past days only is not published, never 'no pickups'", () =>

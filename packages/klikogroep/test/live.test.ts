@@ -3,18 +3,24 @@
  * the canary for upstream drift. Skipped unless `KLIKO_LIVE=1`.
  *
  * For every municipality in the registry, served or left out until its live
- * test admits it (both, December 2026), it picks random addresses from PDOK at
- * run time and asks the full stack (PDOK locator, the Kliko Groep collectors)
- * about them. A municipality left out is asked through the same stack with
- * its entry promoted to served, so the test proves exactly what serving it
- * would show; it is compared with the oracle every night but judged for
- * admission only once it is served.
+ * test admits it, it picks random addresses from PDOK at run time and asks the
+ * full stack (PDOK locator, the Kliko Groep collectors) about them. A
+ * municipality left out is asked through the same stack with its entry
+ * promoted to served, so the test proves exactly what serving it would show;
+ * it is compared with the oracle every night but judged for admission only
+ * once it is served. Both are served as `unlisted` (the owner's decision of
+ * 20 December 2026): a real address Kliko Groep does not know must be
+ * `NotListed` (its 412 confirmed again 30 seconds later), a unit `NotListed`
+ * with the unit reason, and a known address with no day one collection Kliko
+ * cannot date (`no_days_published`), the oracle agreeing.
  *
  * Every sampled home's calendar is compared with Kliko Groep's own answer for
  * it, read by this file's own oracle: a request built from PDOK's address (not
  * Kliko's id), its own reading of the JSON, its own stream table and its own
- * reading of how far a calendar runs, sharing no code with the SDK. There is
- * no second public source to compare with: the residents' portal's own
+ * reading of how far a calendar runs, sharing no code with the SDK (as
+ * Straatbeeld's oracle is built). It reads the same route, so it proves Kliko
+ * shows what Kliko Groep answers. There is no second public source to compare
+ * with: the residents' portal's own
  * calendar file link (`MyKliko/wasteCalendarICS/…`) answered 412 for a home
  * the calendar route knew (December 2026), and the portal's own calendar
  * needs a login, which Kliko does not use.
@@ -24,13 +30,13 @@
  * lettered number sometimes known where the bare number is not, a number with
  * its addition after a dash sometimes with other days). So Kliko never
  * answers a unit with a letter or addition (see `findAddresses`), and the
- * units stratum checks that every sampled unit is refused, asking the portal
- * nothing for it.
+ * units stratum checks that every sampled unit is `NotListed` with the unit
+ * reason, asking the portal nothing for it, and reports the share of units.
  *
  * An outage alarm (`outage.ts`): Kliko Groep's "unknown address" answer is the
  * same for a wrong client id, so a changed id would look like every home being
- * unknown. Where the calendar lists every home, more than half of at least
- * four plain addresses unknown fails the run.
+ * unknown. More than half of at least four plain addresses unknown fails the
+ * run, in both municipalities.
  *
  * Addresses and responses are never written down or logged: only counts are,
  * and the codes of streams no rule covers.
@@ -84,11 +90,13 @@ type Outcome =
   | "nextYear" // resolved at the expected collector; regular pickups after January next year
   | "thisYearOnly" // resolved; pickups, but none next calendar year
   | "noSchedule" // resolved; no regular pickup in the window
-  | "noDays" // resolved; Kliko Groep lists no day for it (Kliko answers unavailable), and the oracle agrees
+  | "noDays" // resolved; Kliko Groep lists no day for it (Kliko: one collection it cannot date), and the oracle agrees
   | "elsewhere" // resolved at another collector
-  | "missed" // a plain address Kliko does not find, and Kliko Groep does not know either, asked again after 30 s
+  | "missed" // a plain address Kliko answers NotListed, and Kliko Groep does not know either, asked again after 30 s
   | "missedFlipped" // a plain address Kliko Groep did not know, then knew 30 s later: its 412 is not a stable "unknown"
-  | "unitRefused" // a unit with a letter or addition, which Kliko never answers
+  | "notFoundReal" // a plain address PDOK sampled that Kliko answers "not found": it should be NotListed or found
+  | "unitRefused" // a unit with a letter or addition, NotListed with the unit reason (Kliko never answers one)
+  | "unitNotFound" // a unit PDOK sampled that Kliko answers "not found" or NotListed with another reason
   | "oracleFindsKlikoMisses" // a plain address Kliko does not find, but Kliko Groep has a calendar for
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
@@ -99,7 +107,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
 /** Kliko Groep's stream codes as Kliko names them: the oracle's own table, not the SDK's. Case matters. */
 const ORACLE_KEYS: Record<string, Record<string, string>> = {
   "klikogroep-oude-ijsselstreek": { rest: "GREY", "gft+e": "GREEN", pbd: "PACKAGES", papier: "PAPER" },
-  "klikogroep-maassluis": { GFT: "GREEN", PMD: "PACKAGES", OPK: "PAPER" }
+  "klikogroep-maassluis": { GFT: "GREEN", PMD: "PACKAGES", OPK: "PAPER", Rest: "GREY" }
 }
 
 /** The oracle's own copy of each portal's host and client id. */
@@ -171,9 +179,13 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "NotListed") return yield* Effect.fail(error)
       // Kliko never answers a unit (see `findAddresses`), and asks the portal nothing for it.
-      if (sampled.hasSuffix) return "unitRefused" satisfies Outcome
+      if (sampled.hasSuffix) {
+        const entry = Arr.findFirst(Registry.entries, (e) => e.id === collectorId)
+        return (error._tag === "NotListed" && Option.exists(entry, (e) => Arr.some(e.unlisted, (u) => u.unitReason === error.reason)) ? "unitRefused" : "unitNotFound") satisfies Outcome
+      }
       const site = yield* oracleDays(collectorId, postCode, String(houseNumber))
       if (site !== null) return "oracleFindsKlikoMisses" satisfies Outcome
+      if (error._tag === "AddressNotFound") return "notFoundReal" satisfies Outcome
       // Kliko Groep's 412 is read as "not found" only if it holds: ask once more after 30 seconds.
       yield* Effect.sleep(RECHECK)
       const again = yield* oracleDays(collectorId, postCode, String(houseNumber))
@@ -183,18 +195,14 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     if (sampled.hasSuffix) return yield* new OracleError({ what: "Kliko answered a unit" })
     const to = PlainDate.addDays(today, 400)
-    const listed = yield* Effect.result(calendar.pickups(at, { from: today, to }))
+    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const noDaysPublished = Arr.some(yield* calendar.unresolved(at, { from: today, to }), (u) => u.reason === "no_days_published")
     const site = yield* oracleDays(collectorId, postCode, String(houseNumber))
     if (site === null) return yield* new OracleError({ what: "Kliko Groep does not know an address Kliko found" })
-    if (listed._tag === "Failure") {
-      const error = listed.failure
-      // Our own fixed wording (Client.toUnavailable): Kliko Groep lists no day for the address.
-      if (error._tag === "CollectorUnavailable" && error.reason === "noDays") {
-        return site.length === 0 ? "noDays" satisfies Outcome : yield* new OracleError({ what: "Kliko says no days, but Kliko Groep lists days" })
-      }
-      return yield* Effect.fail(error)
+    if (noDaysPublished) {
+      if (site.length !== 0) return yield* new OracleError({ what: "Kliko says no days are published, but Kliko Groep lists days" })
+      return pickups.length === 0 ? "noDays" satisfies Outcome : yield* new OracleError({ what: "pickups beside no_days_published" })
     }
-    const pickups = listed.success
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const end = oracleEnd(site)
     const expected = site.filter((d) => d.slice(0, 10) >= today && d.slice(0, 10) <= to && d.slice(0, 10) <= end)
@@ -246,7 +254,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       missed: count(outcomes, "missed"),
       missedPlain: Arr.filter(plain, ([, o]) => o === "missed").length,
       missedFlipped: count(outcomes, "missedFlipped"),
+      notFoundReal: count(outcomes, "notFoundReal"),
       unitRefused: count(outcomes, "unitRefused"),
+      unitNotFound: count(outcomes, "unitNotFound"),
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
@@ -272,8 +282,19 @@ const faithful = (tally: Tally) => {
   assert.strictEqual(tally.oracleFindsKlikoMisses, 0, "no plain address Kliko Groep has a calendar for is 'not found' in Kliko")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.missedFlipped, 0, "Kliko Groep's 'unknown' holds: no address it did not know was known 30 seconds later")
+  assert.strictEqual(tally.notFoundReal, 0, "every real plain address is found or NotListed, never 'not found'")
+  assert.strictEqual(tally.unitNotFound, 0, "every real unit is NotListed with the unit reason")
   // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Kliko Groep dates is mapped or known")
+}
+
+/** The admission rules for a served municipality, beyond `faithful`: on the first sample and on a recheck alike. */
+const admitted = (tally: Tally, unlisted: boolean) => {
+  assert.strictEqual(tally.missed, unlisted ? tally.missed : 0, "every real plain address resolves, unless the municipality is unlisted")
+  assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  // A known address with no day is "check with your collector" (no_days_published, the owner's decision of
+  // 20 December 2026), counted apart; one with neither days nor that note is a failure.
+  assert.strictEqual(tally.noSchedule, 0, "every resolved address has days, or no_days_published")
 }
 
 const listed = Arr.flatMap(Registry.entries, (entry) =>
@@ -287,21 +308,29 @@ const listed = Arr.flatMap(Registry.entries, (entry) =>
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every municipality in the registry", () => {
   it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, served, unlisted }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(collector, { code: municipality.code, filter: PLAIN }, yield* LiveSample.samplesWanted)
+      const area = { code: municipality.code, filter: PLAIN }
+      const samples = yield* LiveSample.samplesWanted
+      const tally = yield* sample(collector, area, samples)
       report({ code: municipality.code, served, ...tally })
       faithful(tally)
       assert.isFalse(outage(tally), "outage: Kliko Groep does not know more than half of the sampled homes (a changed client id or an outage)")
-      assert.isAbove(tally.sameDaysAsKlikoGroep, 0, "at least one sampled home was compared with Kliko Groep's days")
-      // Left out until admitted (an owner's decision is pending, see VERIFICATION.md): compared, not judged for admission.
+      // Left out until admitted: compared, not judged for admission.
       if (!served) return
-      assert.strictEqual(tally.missed, unlisted ? tally.missed : 0, "every real plain address resolves, unless the municipality is unlisted")
-      assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
-      assert.strictEqual(tally.noSchedule + tally.noDays, 0, "every resolved address has a bin at the door")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+      admitted(tally, unlisted)
+      // A few nightly homes can all lack days by luck (a quarter of Maassluis's homes have none): recheck at 30,
+      // judged by every rule again.
+      const judged = tally.nextYear === 0 && samples < 30 ? yield* sample(collector, area, 30) : tally
+      if (judged !== tally) {
+        report({ code: municipality.code, served, stratum: "recheck", ...judged })
+        faithful(judged)
+        assert.isFalse(outage(judged), "outage: Kliko Groep does not know more than half of the sampled homes (a changed client id or an outage)")
+        admitted(judged, unlisted)
+      }
+      assert.isAbove(judged.nextYear, 0, "random addresses here resolve with next year's pickups")
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES + 30))
 })
 
-/** Units with a letter or addition: never answered. */
+/** Units with a letter or addition: never answered, NotListed with the unit reason. */
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
   it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality }) =>
     Effect.gen(function*() {
@@ -312,7 +341,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       const addresses = yield* LiveSample.available({ code: municipality.code })
       report({ code: municipality.code, stratum: "units", units, addresses, ...tally })
       faithful(tally)
-      assert.strictEqual(tally.unitRefused, tally.tried, "every unit with a letter or addition is refused")
+      assert.strictEqual(tally.unitRefused, tally.tried, "every unit with a letter or addition is NotListed with the unit reason")
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 
@@ -344,7 +373,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Kliko Groep's own answ
   it.live("a house number the register does not list is AddressNotFound, and the portal's 412 is its exact unknown answer", () =>
     Effect.gen(function*() {
       const entry = Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === "klikogroep-oude-ijsselstreek"))
-      const promoted = toCollector({ ...entry, served: Arr.map(entry.excluded, (x) => x.municipality), excluded: [] }, yield* KlikoGroep)
+      const promoted = toCollector(entry, yield* KlikoGroep)
       const sampled = yield* LiveSample.someAddress({ code: "1509" })
       const kliko = yield* Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, houseNumber: "99999" })).pipe(
         Effect.flatMap(promoted.findAddresses),

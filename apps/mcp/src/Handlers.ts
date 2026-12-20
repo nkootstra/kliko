@@ -385,7 +385,7 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
       // A real address: never "not found" (no typo to fix) and never "no pickups" (Kliko does not know how it is collected).
       NotListed: (e) =>
         failure(
-          `${e.query} is an address in ${e.municipality}, but ${e.collector}'s calendar does not list it. ${e.reason}`,
+          `${e.lead} ${e.reason}`,
           "The address exists, so don't ask the user to check it, and never say nothing is collected there: Kliko does " +
             "not know how its waste is collected. Tell the user as the message says. If the user thinks Kliko should " +
             `answer for this home, they can report it at ${atIssues}.`

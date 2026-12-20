@@ -12,14 +12,15 @@
  * other days than the bare number; see `VERIFICATION.md`). So the SDK never
  * asks for a unit, and never answers one with its bare number's days:
  *
- * - The address is checked against the national register (the BAG, through
- *   the `AddressRegister`), asked by postcode alone, and must be listed
- *   exactly: the same number, letter and addition, none dropped or added.
- *   Anything else is `AddressNotFound`, and the portal is not asked.
  * - A unit with a letter or addition is `AddressNotFound` without asking the
- *   portal. Where a served municipality lists some addresses only
- *   (`unlisted`), the collector turns that into `NotListed`, with the
- *   municipality's reasons (see `Client.ts`).
+ *   portal or the register. Where a served municipality is `unlisted` (the
+ *   owner's decision of 20 December 2026), the collector checks the unit
+ *   against the register and turns that into `NotListed` with its unit reason
+ *   (see `Client.ts`).
+ * - A plain address is checked against the national register (the BAG,
+ *   through the `AddressRegister`), asked by postcode alone, and must be
+ *   listed exactly: the same number, none dropped or added. Anything else is
+ *   `AddressNotFound`, and the portal is not asked.
  * - A plain address is asked once, by postcode and number: Kliko Groep's
  *   "unknown address" answer is `AddressNotFound`, never "no pickups".
  *
@@ -45,18 +46,22 @@ export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 /** The address an id names, refusing anything the SDK did not build. */
 export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
+/** Whether the query names a unit: a house number with a letter or an addition. */
+export const isUnit = (query: Address.AddressQuery): boolean =>
+  (query.houseLetter !== undefined && query.houseLetter !== "") || (query.addition !== undefined && query.addition !== "")
+
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
 
 /** The address the query names, if the register lists exactly that address, it has no letter or addition, and the portal knows it. */
 export const findAddresses = (portal: Portal, request: Requester, answers: Answers, register: AddressRegister.Interface) =>
   Effect.fn("KlikoGroep.findAddresses")(function*(query: Address.AddressQuery): Effect.fn.Return<Address.Address, FindAddressesError> {
+    // Kliko Groep keys its calendar by number and reads a letter or addition in an undocumented way.
+    if (isUnit(query)) return yield* Collector.notFoundFor(query)
     const listed = yield* register.addresses(query.postCode)
     const found = yield* Option.match(AddressRegister.exactMatch(listed, query), {
       onNone: () => Effect.fail(Collector.notFoundFor(query)),
       onSome: Effect.succeed
     })
-    // Kliko Groep keys its calendar by number: a unit would get its bare number's days.
-    if (found.houseLetter !== "" || found.addition !== "") return yield* Collector.notFoundFor(query)
     const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber }
     const answered = yield* request("address", key)
     // The calendar that follows asks for the same URL: it reads this answer instead of asking again.

@@ -18,9 +18,10 @@ const [oudeIJsselstreek] = Registry.entries
 const maassluis = Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === "klikogroep-maassluis"))
 
 describe("registry", () => {
-  it("lists each municipality once, and each collector id once; none is served before its live test admits it", () => {
-    assert.deepStrictEqual(served, [])
-    assert.deepStrictEqual(excluded, ["1509", "0556"])
+  it("lists each municipality once, and each collector id once; both served as unlisted, admitted by their live test", () => {
+    assert.deepStrictEqual(served, ["1509", "0556"])
+    assert.deepStrictEqual(excluded, [])
+    assert.deepStrictEqual(Arr.flatMap(Registry.entries, (e) => Arr.map(e.unlisted, (u) => u.municipality.code)), ["1509", "0556"])
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
   })
@@ -52,8 +53,19 @@ describe("registry", () => {
   it("is the coverage list, entry for entry", () => {
     assert.deepStrictEqual(
       Arr.map(Coverage.entries, (e) => [e.platform, e.name, e.served.length, e.excluded.length]),
-      [["Kliko Groep", "Gemeente Oude IJsselstreek", 0, 1], ["Kliko Groep", "Gemeente Maassluis", 0, 1]]
+      [["Kliko Groep", "Gemeente Oude IJsselstreek", 1, 0], ["Kliko Groep", "Gemeente Maassluis", 1, 0]]
     )
+  })
+
+  it("a unit's reason says Kliko cannot tell the unit apart, never that the calendar leaves units out", () => {
+    for (const e of Registry.entries) {
+      for (const u of e.unlisted) {
+        const unitReason = u.unitReason ?? ""
+        assert.include(unitReason, "cannot tell from its answer which unit it is", e.id)
+        assert.notMatch(unitReason, /does not (list|know)|not on it|leaves? out/, e.id)
+        assert.include(unitReason, e.name, e.id)
+      }
+    }
   })
 
   it("credits Kliko Groep and the municipality on every answer", () => {
@@ -77,7 +89,7 @@ describe("registry", () => {
 describe("stream tables", () => {
   it("cover every stream seen in the live calendars (December 2026), case included", () => {
     assert.deepStrictEqual(Record.keys(oudeIJsselstreek.codes), ["rest", "gft+e", "pbd", "papier"])
-    assert.deepStrictEqual(Record.keys(maassluis.codes), ["GFT", "PMD", "OPK"])
+    assert.deepStrictEqual(Record.keys(maassluis.codes), ["GFT", "PMD", "OPK", "Rest"])
     assert.strictEqual(PickupType.key(Option.getOrThrow(KlikoGroepPickupType.fromCode(oudeIJsselstreek.codes, "pbd"))), "PACKAGES")
     assert.strictEqual(PickupType.key(Option.getOrThrow(KlikoGroepPickupType.fromCode(maassluis.codes, "gft"))), "gft")
   })
@@ -91,7 +103,7 @@ describe("stream tables", () => {
 
 describe("put-out rules per type", () => {
   it("quotes Maassluis's own text, from 20.00 the evening before; claims none for Oude IJsselstreek, which publishes none", () => {
-    assert.deepStrictEqual(Record.keys(maassluis.putOut), ["GFT", "PMD", "OPK"])
+    assert.deepStrictEqual(Record.keys(maassluis.putOut), ["GFT", "PMD", "OPK", "Rest"])
     for (const rule of Record.values(maassluis.putOut)) {
       assert.strictEqual(rule.from, "EveningBefore")
       assert.strictEqual(rule.earliest, "20:00")

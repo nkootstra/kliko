@@ -14,6 +14,7 @@ import {
   PickupSchedule,
   PickupType,
   PlainDate,
+  unresolvedSchedule,
   Upstream
 } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -26,7 +27,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { KlikoGroepConfig, layer as configLayer, layerConfig, type Options } from "./Config.ts"
-import type { NoDays, NotPublished, UpstreamError } from "./errors.ts"
+import type { NotPublished, UpstreamError } from "./errors.ts"
 import { makeAnswers } from "./operations/answers.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
@@ -120,13 +121,13 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
 /**
  * What a consumer of `@kliko/core` sees when Kliko Groep or the register
  * fails, or a calendar cannot be answered from: whether asking again may
- * help, and a reason without response content. An outage, an empty calendar
- * or a run-out one is never reported as "not found" or "no pickups".
+ * help, and a reason without response content. An outage or a run-out
+ * calendar is never reported as "not found" or "no pickups" (an empty one is
+ * `no_days_published`, see `toCollector`).
  */
-export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable | NotPublished | NoDays): CollectorUnavailable =>
+export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable | NotPublished): CollectorUnavailable =>
   Match.valueTags(error, {
     NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, reason: "notPublished", detail: `${e.operation}: no day from today is published yet` }),
-    NoDays: (e) => new CollectorUnavailable({ collector, transient: false, reason: "noDays", detail: `${e.operation}: Kliko Groep lists no day for this address` }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
@@ -139,24 +140,27 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
 /**
  * A registry entry as a `WasteCollector`. Kliko Groep names no municipality:
  * the `Calendar` routes an address here only when PDOK puts it in a
  * municipality this entry serves, and the national register confirms the
  * exact address exists. Where the entry names its municipality in `unlisted`
- * (the owner's decision), an address the register places there that the
- * portal does not answer for (unknown to it, or a unit) is `NotListed`, never
- * "not found".
+ * (the owner's decision of 20 December 2026), an address the register places
+ * there that the portal does not know is `NotListed` with the municipality's
+ * reasons, and a unit with a letter or addition `NotListed` with its
+ * `unitReason`; never "not found". A known address with no day at all is one
+ * collection Kliko cannot date (`no_days_published`), never "no pickups".
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
   const deployment = api.deployment(entry)
-  const unavailable = (e: UpstreamError | LocatorUnavailable | NotPublished | NoDays) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError | LocatorUnavailable | NotPublished) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   const unlisted = (query: Address.AddressQuery) => <A>(find: Effect.Effect<A, AddressNotFound | CollectorUnavailable>) =>
     Arr.match(entry.unlisted, {
       onEmpty: () => find,
+      // A unit gets the entry's `unitReason` (Collector.notListedFor): Kliko never asks for one.
       onNonEmpty: ([first]) => Collector.confirmUnlisted({ collector: entry.name, unlisted: first, register: api.register })(query)(find)
     })
   return {
@@ -172,6 +176,9 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
     schedules: (query) =>
       deployment.calendar(query).pipe(
         Effect.map((list) => toSchedules(entry, list)),
+        // Kliko Groep knows the address but lists no day: never "no pickups", "check with your collector".
+        Effect.catchTag("NoDays", () =>
+          Effect.succeed([unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: entry.noDaysPublished }), "no_days_published")])),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
           return Arr.isReadonlyArrayNonEmpty(unknown)
@@ -183,7 +190,6 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
         Effect.catchTags({
           ...upstream,
           NotPublished: unavailable,
-          NoDays: unavailable,
           // The Calendar checks the range and passes ids this collector made, so this would be a bug.
           InvalidParameters: (e) => Effect.die(e)
         })

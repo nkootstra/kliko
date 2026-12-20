@@ -26,7 +26,8 @@ export class NotPublished extends Schema.TaggedError<NotPublished>()("NotPublish
  * homes in Maassluis, 3 of 90 in Oude IJsselstreek, December 2026; most likely
  * flats, which use underground containers). Whether that means no bin at the
  * door or a calendar not filled in is not proven, so it is never "no pickups":
- * answered as unavailable, not transient.
+ * the collector answers it as one collection Kliko cannot date
+ * (`no_days_published`, the owner's decision of 20 December 2026).
  */
 export class NoDays extends Schema.TaggedError<NoDays>()("NoDays", {
   operation: Schema.String
