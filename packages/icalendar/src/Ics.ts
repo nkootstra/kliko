@@ -216,7 +216,7 @@ const begin = (state: State, line: Line, component: string): State => {
 }
 
 const end = (state: State, line: Line, component: string): State => {
-  if (Arr.last(state.stack).pipe(Option.getOrUndefined) !== component) return fail(state, line.number, `END:${component} does not close what is open`)
+  if (Arr.last(state.stack).pipe(Option.getOrUndefined) !== component) return fail(state, line.number, "an END does not close what is open")
   const stack = Arr.dropRight(state.stack, 1)
   const draft = state.draft
   if (component === "VEVENT" && draft !== null) {

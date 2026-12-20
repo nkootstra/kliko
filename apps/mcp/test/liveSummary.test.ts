@@ -346,6 +346,17 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
     assert.include(table, "failed:Testcollector calendar: HTTP 404")
   })
 
+  it("keeps the SDK's issue after the detail, so failures of one kind can be told apart, numbers scrubbed", () => {
+    const table = failures([
+      "failed:unreadable: result: unreadable response; issue: the page lists no year for a known address",
+      "failed:unreadable: result: unreadable response; issue: the page names another address than was sent",
+      "failed:unreadable: calendar: unreadable response; issue: line 12 is not a code and its days"
+    ])
+    assert.include(table, "failed:unreadable: result: unreadable response; issue: the page lists no year for a known address")
+    assert.include(table, "failed:unreadable: result: unreadable response; issue: the page names another address than was sent")
+    assert.include(table, "issue: line # is not a code and its days")
+  })
+
   it("still scrubs every other number, and a postcode, even right after HTTP", () => {
     const table = failures(["failed:Teststraat 12 HTTP 4290", "failed:HTTP 0000ZZ", "differs: 2 missing, 1 extra", "failed:HTTP 999"])
     assert.include(table, "failed:Teststraat # HTTP #")

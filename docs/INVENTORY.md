@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 279 | 14,592,556 |
+| admitted | 280 | 14,616,674 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 49 | 2,484,604 |
+| sdk-not-admitted | 48 | 2,460,486 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -25,7 +25,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | --- | ---: | ---: | --- |
 | MijnAfvalwijzer | 15 | 503,290 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Alphen-Chaam (sdk-not-admitted), Bladel (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
-| Omrin | 7 | 165,815 | Ameland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Elburg (sdk-not-admitted), Harderwijk (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
+| Omrin | 6 | 141,697 | Ameland (sdk-not-admitted), Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
@@ -104,7 +104,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0225 | Druten | 20,110 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0226 | Duiven | 24,832 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0228 | Ede | 126,409 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | Ximmio answers ACV's company code with 164 (packages/ximmio/README.md) | find a readable source for ACV's calendar (ask ACV, or a signed module endpoint the owner approves); no other route (17 Dec): ede.nl links only ACV's calendar (acv-afvalkalender.nl and acv-groep.nl, both Ximmio's calendar module) and the ACV app; no calendar file, per-address page or platform Kliko reads | 2026-12-17 (verified) | https://www.acv-groep.nl/ https://www.ede.nl/aanvragen-en-regelen/afval |
-| 0230 | Elburg | 24,118 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | drop-off paper streams needed the live test's per-home drop-off reading (#266) | serve in the follow-up after the Gelderland admission (passed on a696427, 19 Dec) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
+| 0230 | Elburg | 24,118 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0232 | Epe | 33,914 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0233 | Ermelo | 28,412 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0243 | Harderwijk | 51,059 | sdk-not-admitted | Omrin (Omrin), left out | Omrin collects here, but Kliko's live check has not proven its calendar yet | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 not dated for 3 of 30 sampled homes (18 Dec) | 2027 not published for every home | recheck with the Omrin live test in January 2027 | 2026-12-18 (verified) | packages/omrin/src/Registry.ts |
