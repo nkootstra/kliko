@@ -22,8 +22,11 @@
  * `waitUntil`, and its requests after that moment are in no log line: the
  * leader's line was written when it ended, and the waiters count none.
  *
- * Privacy: an event holds a collector id or locator name, a kind and an
- * outcome, and an attempt only how it ended: never a cache key, postcode,
+ * A `fail` event also holds its reason ({@link FailureReason}), the enum
+ * value alone, so a call's line can count its failures by kind ({@link failures}).
+ *
+ * Privacy: an event holds a collector id or locator name, a kind, an
+ * outcome and a failure's reason, and an attempt only how it ended: never a cache key, postcode,
  * address, address id, URL, status text or error detail.
  *
  * Outside {@link collect} nothing is recorded: {@link record} is a no-op, so
@@ -36,6 +39,7 @@ import type * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import { FailureReason } from "./errors.ts"
 
 /** What kind of entry a lookup was for. */
 export const Kind = Schema.Literals(["address", "schedule", "municipality"])
@@ -52,7 +56,14 @@ export type Outcome = typeof Outcome.Type
  * `waitUntil` (`ResponseCache`'s `defer`), so there they are not in the time, unless `waitUntil` is unavailable and
  * the write runs inline.
  */
-export const Event = Schema.Struct({ source: Schema.String, kind: Kind, outcome: Outcome, ms: Schema.optionalKey(Schema.Number) })
+export const Event = Schema.Struct({
+  source: Schema.String,
+  kind: Kind,
+  outcome: Outcome,
+  ms: Schema.optionalKey(Schema.Number),
+  /** Why a `fail` failed: the enum value alone, never the error's detail or issue. */
+  reason: Schema.optionalKey(FailureReason)
+})
 export type Event = typeof Event.Type
 
 /** How one request to upstream ended. */
@@ -68,6 +79,16 @@ export const noAttempts: Attempts = { ok: 0, timeout: 0, network: 0, http3xx: 0,
 /** How many requests in all. */
 export const total = (attempts: Attempts): number =>
   Arr.reduce(AttemptOutcome.literals, 0, (sum, outcome) => sum + attempts[outcome])
+
+/** A call's failed lookups (`fail`), counted by reason: only the reasons that occurred, each key an enum value. */
+export type Failures = { readonly [K in FailureReason]?: number }
+
+/** How many of `events` failed for each reason, keyed by {@link FailureReason}'s own literals only. */
+export const failures = (events: ReadonlyArray<Event>): Failures =>
+  Arr.reduce(FailureReason.literals, {}, (counts: Failures, reason) => {
+    const n = Arr.filter(events, (e) => e.outcome === "fail" && e.reason === reason).length
+    return n === 0 ? counts : { ...counts, [reason]: n }
+  })
 
 /** What one call has collected so far: its events in order, and its requests to upstream by outcome. */
 interface Collected {
