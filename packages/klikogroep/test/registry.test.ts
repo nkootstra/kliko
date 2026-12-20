@@ -77,7 +77,7 @@ describe("registry", () => {
 describe("stream tables", () => {
   it("cover every stream seen in the live calendars (December 2026), case included", () => {
     assert.deepStrictEqual(Record.keys(oudeIJsselstreek.codes), ["rest", "gft+e", "pbd", "papier"])
-    assert.deepStrictEqual(Record.keys(maassluis.codes), ["GFT", "PMD"])
+    assert.deepStrictEqual(Record.keys(maassluis.codes), ["GFT", "PMD", "OPK"])
     assert.strictEqual(PickupType.key(Option.getOrThrow(KlikoGroepPickupType.fromCode(oudeIJsselstreek.codes, "pbd"))), "PACKAGES")
     assert.strictEqual(PickupType.key(Option.getOrThrow(KlikoGroepPickupType.fromCode(maassluis.codes, "gft"))), "gft")
   })
@@ -90,6 +90,17 @@ describe("stream tables", () => {
 })
 
 describe("put-out rules per type", () => {
+  it("quotes Maassluis's own text, from 20.00 the evening before; claims none for Oude IJsselstreek, which publishes none", () => {
+    assert.deepStrictEqual(Record.keys(maassluis.putOut), ["GFT", "PMD", "OPK"])
+    for (const rule of Record.values(maassluis.putOut)) {
+      assert.strictEqual(rule.from, "EveningBefore")
+      assert.strictEqual(rule.earliest, "20:00")
+      assert.include(rule.instruction, "vanaf 20.00 uur")
+      assert.include(rule.instruction, "voor 7.00 uur")
+    }
+    assert.deepStrictEqual(oudeIJsselstreek.putOut, {})
+  })
+
   it("never lets two streams of one type carry different rules (the schedule takes the first stream's)", () => {
     for (const entry of Registry.entries) {
       const byType = Arr.groupBy(Record.toEntries(entry.codes), ([, rule]) => JSON.stringify(rule))

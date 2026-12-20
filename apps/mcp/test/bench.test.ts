@@ -37,6 +37,7 @@ import { Rd4, Testing as Rd4Testing } from "@kliko/rd4"
 import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Rova, Testing as RovaTesting } from "@kliko/rova"
 import { Straatbeeld, Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
+import { KlikoGroep, Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Testing as XimmioTesting, Ximmio } from "@kliko/ximmio"
 import { Testing as AfvalinfolijnTesting } from "@kliko/afvalinfolijn"
 import * as Clock from "effect/Clock"
@@ -247,6 +248,10 @@ const makeRig = (options: { readonly latency: Latency; readonly realCrypto?: boo
       Straatbeeld.layerWith({}).pipe(
         Layer.provide(timed("straatbeeld", StraatbeeldTesting.fakeHttpClient())),
         Layer.provide(timedRegister(StraatbeeldTesting.fakeRegister()))
+      ),
+      KlikoGroep.layerWith({}).pipe(
+        Layer.provide(timed("klikogroep", KlikoGroepTesting.fakeHttpClient())),
+        Layer.provide(timedRegister(KlikoGroepTesting.fakeRegister()))
       )
     )
 

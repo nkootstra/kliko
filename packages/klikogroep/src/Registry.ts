@@ -12,15 +12,17 @@
  *
  * - `klikogroep-oude-ijsselstreek`: the Gemeente Oude IJsselstreek's portal.
  * - `klikogroep-maassluis`: the Gemeente Maassluis's portal. Its calendar
- *   lists some homes only (3 of 7 sampled in December 2026).
+ *   dates the minicontainers of homes at street level; residual waste and
+ *   flats go to underground containers it does not date.
  *
  * Both are listed only to say why Kliko does not answer there yet: no
  * municipality is served until its live test admits it (30 random homes, see
  * `VERIFICATION.md`).
  *
- * The calendar takes the house number only: Kliko Groep keys its calendar per
- * postcode and number, and a unit with a letter or addition is never answered
- * with its bare number's days (see `findAddresses`). Kliko Groep's answer
+ * The calendar route takes the house number only, and how it reads a letter
+ * or addition is undocumented: a unit with a letter or addition is never
+ * asked for, and never answered with its bare number's days (see
+ * `findAddresses`). Kliko Groep's answer
  * names no municipality, so routing is PDOK's. Each entry has its own stream
  * table (`codes`, see `schemas/PickupType.ts`) and the municipality's own
  * put-out rule per stream, quoted as published (`putOut`). `unlisted` names a
@@ -83,6 +85,10 @@ const m = (code: string, name: string) => ({ code, name })
 
 export const VERIFIED = "2026-12-20"
 
+/** Maassluis's rule for every minicontainer, from maassluis.nl/afval-huishoudelijk-afval (2026-12-20). */
+const MAASSLUIS = "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. " +
+  "Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten."
+
 const credit = (municipality: string, host: string) =>
   `Calendar from the Gemeente ${municipality}'s Kliko Groep residents' portal (${host}, Kliko Container Manager by Kliko Groep), read by Kliko. ` +
   `Kliko is not affiliated with Kliko Groep or the municipality.`
@@ -92,7 +98,7 @@ const raw = [
     id: "klikogroep-oude-ijsselstreek",
     name: "Gemeente Oude IJsselstreek",
     portal: { host: "https://cp-oudeijsselstreek.klikocontainermanager.com", clientId: "454" },
-    website: "https://cp-oudeijsselstreek.klikocontainermanager.com",
+    website: "https://www.oude-ijsselstreek.nl/afvalportaal",
     verifiedAt: VERIFIED,
     served: [],
     excluded: [{
@@ -102,14 +108,18 @@ const raw = [
     }],
     unlisted: [],
     attribution: credit("Oude IJsselstreek", "cp-oudeijsselstreek.klikocontainermanager.com"),
+    // The standard set of containers at the door, from oude-ijsselstreek.nl/huishoudelijke-afvalinzameling (2026-12-20).
     codes: {
-      rest: "GREY",
-      "gft+e": "GREEN",
-      pbd: "PACKAGES", // plastic, blik en drinkpakken
-      papier: "PAPER"
+      rest: "GREY", // "Een 140L container met grijze deksel voor het restafval."
+      "gft+e": "GREEN", // "Een 240L container met groene deksel voor groente-, fruit- en tuinafval + etensresten (gft+e)."
+      pbd: "PACKAGES", // "Een 240L container met oranje deksel voor plastic verpakkingen, blik en drinkpakken (pbd)."
+      papier: "PAPER" // "Een 240L container met blauwe deksel voor papier en karton."
     },
+    // None: the municipality's pages give no time or evening to put the containers out.
     putOut: {},
     sources: [
+      "https://www.oude-ijsselstreek.nl/afvalportaal",
+      "https://www.oude-ijsselstreek.nl/huishoudelijke-afvalinzameling",
       "https://cp-oudeijsselstreek.klikocontainermanager.com"
     ]
   },
@@ -117,7 +127,7 @@ const raw = [
     id: "klikogroep-maassluis",
     name: "Gemeente Maassluis",
     portal: { host: "https://cp-maassluis.klikocontainermanager.com", clientId: "505" },
-    website: "https://cp-maassluis.klikocontainermanager.com",
+    website: "https://www.maassluis.nl/afval-app",
     verifiedAt: VERIFIED,
     served: [],
     excluded: [{
@@ -127,12 +137,24 @@ const raw = [
     }],
     unlisted: [],
     attribution: credit("Maassluis", "cp-maassluis.klikocontainermanager.com"),
+    // The minicontainers of homes at street level ("laagbouwwoningen"), from maassluis.nl/afval-app (2026-12-20):
+    // "groente-, fruit-, tuinafval en etensresten (gft+e) plastic, metalen verpakkingen en drinkpakken (pmd) oud
+    // papier en karton (opk)". Residual waste goes to underground containers, which the calendar does not date.
     codes: {
       GFT: "GREEN",
-      PMD: "PACKAGES"
+      PMD: "PACKAGES",
+      OPK: "PAPER" // the minicontainer with the blue lid (maassluis.nl/afval-oud-papier-en-karton)
     },
-    putOut: {},
+    putOut: {
+      GFT: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" },
+      PMD: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" },
+      OPK: { from: "EveningBefore", instruction: MAASSLUIS, earliest: "20:00" }
+    },
     sources: [
+      "https://www.maassluis.nl/afval-app",
+      "https://www.maassluis.nl/afval-huishoudelijk-afval",
+      "https://www.maassluis.nl/aanbiedplaatsen",
+      "https://www.maassluis.nl/afval-oud-papier-en-karton",
       "https://cp-maassluis.klikocontainermanager.com"
     ]
   }

@@ -19,6 +19,7 @@ import { Coverage as OmrinCoverage } from "../packages/omrin/src/index.ts"
 import { Coverage as MijnAfvalhulpCoverage } from "../packages/mijnafvalhulp/src/index.ts"
 import { Coverage as MontferlandCoverage } from "../packages/montferland/src/index.ts"
 import { Coverage as StraatbeeldCoverage } from "../packages/straatbeeld/src/index.ts"
+import { Coverage as KlikoGroepCoverage } from "../packages/klikogroep/src/index.ts"
 import { Coverage as RovaCoverage } from "../packages/rova/src/index.ts"
 import { Coverage as XimmioCoverage } from "../packages/ximmio/src/index.ts"
 
@@ -39,5 +40,6 @@ export const entries: ReadonlyArray<CoverageReport.Entry> = [
   ...MijnAfvalhulpCoverage.entries,
   ...ICalendarCoverage.entries,
   ...MontferlandCoverage.entries,
-  ...StraatbeeldCoverage.entries
+  ...StraatbeeldCoverage.entries,
+  ...KlikoGroepCoverage.entries
 ]

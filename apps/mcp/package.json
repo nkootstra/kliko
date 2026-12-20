@@ -23,6 +23,7 @@
     "@kliko/icalendar": "workspace:*",
     "@kliko/montferland": "workspace:*",
     "@kliko/straatbeeld": "workspace:*",
+    "@kliko/klikogroep": "workspace:*",
     "@kliko/omrin": "workspace:*",
     "@kliko/mijnafvalhulp": "workspace:*",
     "@kliko/rd4": "workspace:*",

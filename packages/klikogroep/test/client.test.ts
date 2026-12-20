@@ -152,13 +152,17 @@ describe("schedules", () => {
     const got = toSchedules(maassluis, [
       { date: PlainDate.PlainDate.make("2027-01-04"), code: "GFT" },
       { date: PlainDate.PlainDate.make("2027-01-05"), code: "PMD" },
-      { date: PlainDate.PlainDate.make("2027-01-06"), code: "rest" }
+      { date: PlainDate.PlainDate.make("2027-01-06"), code: "rest" },
+      { date: PlainDate.PlainDate.make("2027-01-07"), code: "OPK" }
     ])
     assert.deepStrictEqual(flat(got), [
       { type: "GREEN", dates: ["2027-01-04"] },
       { type: "PACKAGES", dates: ["2027-01-05"] },
+      { type: "PAPER", dates: ["2027-01-07"] },
       { type: "rest", dates: ["2027-01-06"] }
     ])
+    for (const schedule of Arr.filter(got, (s) => PickupType.isKerbside(s.type))) assert.strictEqual(schedule.putOut?.earliest, "20:00")
+    assert.isUndefined(Arr.findFirst(got, (s) => PickupType.key(s.type) === "rest").pipe(Option.getOrThrow).putOut)
   })
 })
 

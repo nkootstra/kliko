@@ -22,6 +22,7 @@ import * as Rd4 from "@kliko/rd4"
 import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Straatbeeld from "@kliko/straatbeeld"
+import * as KlikoGroep from "@kliko/klikogroep"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
@@ -49,6 +50,7 @@ type Sdks =
   | ICalendar.ICalendar
   | Montferland.Montferland
   | Straatbeeld.Straatbeeld
+  | KlikoGroep.KlikoGroep
 
 /**
  * Every collector of every platform, for `Calendar.layer`. Those of a
@@ -83,7 +85,8 @@ export const enabled = (
       Effect.map(MijnAfvalhulp.collectors, tagged("mijnafvalhulp")),
       Effect.map(ICalendar.collectors, tagged("icalendar")),
       Effect.map(Montferland.collectors, tagged("montferland")),
-      Effect.map(Straatbeeld.collectors, tagged("straatbeeld"))
+      Effect.map(Straatbeeld.collectors, tagged("straatbeeld")),
+      Effect.map(KlikoGroep.collectors, tagged("klikogroep"))
     ]),
     ([ximmio, ...others]) =>
       Arr.map(
@@ -103,8 +106,9 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * register, asked by postcode alone; so does Afvalhulp, only for an address
  * it does not list, to tell a real one (not listed) from one that does not
  * exist, and iCalendar for every address, since a municipality's calendar
- * file can't tell a real address from a made-up one either, and Straatbeeld,
- * which keeps one calendar per postcode. BurgerPortaal
+ * file can't tell a real address from a made-up one either, Straatbeeld,
+ * which keeps one calendar per postcode, and Kliko Groep, which keys its
+ * calendar by house number and cannot tell units apart. BurgerPortaal
  * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
  * withdrawn, so its municipalities are answered as not covered.
  */
@@ -128,7 +132,8 @@ export const sdks: Layer.Layer<
   | MijnAfvalhulp.MijnAfvalhulp
   | ICalendar.ICalendar
   | Montferland.Montferland
-  | Straatbeeld.Straatbeeld,
+  | Straatbeeld.Straatbeeld
+  | KlikoGroep.KlikoGroep,
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
@@ -148,5 +153,6 @@ export const sdks: Layer.Layer<
   MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(register)),
   ICalendar.ICalendar.layer.pipe(Layer.provide(register)),
   Montferland.Montferland.layer,
-  Straatbeeld.Straatbeeld.layer.pipe(Layer.provide(register))
+  Straatbeeld.Straatbeeld.layer.pipe(Layer.provide(register)),
+  KlikoGroep.KlikoGroep.layer.pipe(Layer.provide(register))
 )

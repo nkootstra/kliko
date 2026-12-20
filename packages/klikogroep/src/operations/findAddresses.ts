@@ -2,13 +2,15 @@
  * The address lookup, over the calendar route: Kliko Groep has no separate
  * check, so its calendar answer is the check.
  *
- * The route takes a postcode and a house number only, and Kliko Groep keys its
- * calendar that way: the residents' portal models a letter and addition
- * (`streetNumberAddition`) but builds its own calendar link from the postcode
- * and number alone, and a lettered number written into the route got exactly
- * its bare number's days (1 of 1 homes, Oude IJsselstreek, December 2026). So
- * Kliko Groep cannot tell the units under one number apart, and the SDK never
- * answers a unit with its bare number's days:
+ * The route takes a postcode and one house-number segment, and Kliko Groep
+ * keys its calendar that way: the residents' portal models a letter and
+ * addition (`streetNumberAddition`) but builds its own calendar link from the
+ * postcode and number alone. How the route reads a letter or addition written
+ * into the number segment is undocumented and not consistent with the bare
+ * number (December 2026: a lettered number was sometimes known where its bare
+ * number was not, and a number with its addition after a dash sometimes had
+ * other days than the bare number; see `VERIFICATION.md`). So the SDK never
+ * asks for a unit, and never answers one with its bare number's days:
  *
  * - The address is checked against the national register (the BAG, through
  *   the `AddressRegister`), asked by postcode alone, and must be listed
