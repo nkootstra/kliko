@@ -16,8 +16,9 @@
  * The page is what says the address is known and which years are
  * published; the file never does (see `operations/findAddresses.ts`). In the
  * paths, `{postcode}` is `0000ZZ`, `{house}` the number and letter (`12A`),
- * `{year}` four digits. A site that takes additions writes them after a
- * hyphen (`12A-3`).
+ * `{year}` four digits. A site that takes additions writes them as its own
+ * address form sends residents: after a hyphen (`12-3`), and right after a
+ * letter (`12A3`).
  *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
@@ -57,9 +58,11 @@ export const Sitebox = Schema.Struct({
   }),
   /**
    * How the site takes an addition: `refused` (its form takes a number and letter only, so an
-   * address with one is "not found" without asking), or `hyphen` (`{house}` is `12A-3`).
+   * address with one is "not found" without asking), or `hyphenUnlessLettered` (`{house}` is `12-3`,
+   * and `12A3` with a letter: the page the site's own form sends residents to; Goes also answers
+   * `12A-3`, a page its form never shows).
    */
-  additions: Schema.Literals(["refused", "hyphen"]),
+  additions: Schema.Literals(["refused", "hyphenUnlessLettered"]),
   /**
    * An event dated outside its file's year: `refused` (the whole answer is an error), or
    * `confirmedByNeighbour` (kept only when that year's own file, linked by the page, lists the same day
@@ -201,7 +204,9 @@ const raw = [
       icsPath: "/{year}/{postcode}-{house}.ics",
       // Observed 2026-12-14: `Location: /?errorGarbageAddress=true`.
       unknown: { pathname: "/", param: "errorGarbageAddress", value: "true" },
-      additions: "hyphen",
+      // Observed 2026-12-19: Goes's own form sends every unit with a letter and an addition to `12A3`
+      // (10 of 10 resolved units), and a unit with an addition only to `12-3`.
+      additions: "hyphenUnlessLettered",
       // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
       outOfYear: "confirmedByNeighbour",
       // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.

@@ -313,14 +313,14 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
 
 /**
  * The in-memory Borsele and Goes calendar sites: at Borsele a home at
- * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2`, each with 2026
+ * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2` (its page `4A2`), each with 2026
  * and 2027 published. Both postcodes hold Teststraat, Testdorp in the
  * national register, which the SDK checks every address against.
  */
 const goesYears = { "2026": ICalendarTesting.goesYearOf(2026), "2027": ICalendarTesting.goesYearOf(2027) }
 export const icalendarSite: ICalendarTesting.FakeSite = {
   homes: { "0040ZZ/1": ICalendarTesting.published(2026, 2027) },
-  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A-2": goesYears },
+  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A2": goesYears },
   register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses }
 }
 

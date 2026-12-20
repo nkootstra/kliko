@@ -7,7 +7,7 @@
  * `command=Default`. A calendar file is a 200 for any address and year, empty
  * when the site has nothing for it. Goes's differs where the live one does:
  * pages at `/{postcode}-{house}.html` and files at `/{year}/{postcode}-{house}.ics`,
- * an addition after a hyphen (`4A-2`), an unknown address redirected to
+ * an addition after a hyphen (`4-2`) or right after a letter (`4A2`), an unknown address redirected to
  * `/?errorGarbageAddress=true`, and a file it has nothing for redirected to
  * its home page. The register lists the addresses under
  * each postcode, as PDOK does. Every address is on the fake postcode `0000ZZ`
@@ -38,7 +38,7 @@ export interface FakeEntry {
 export interface FakeSite {
   /** What the site knows, by `postcode/house` (`0000ZZ/2A`), then by year: that year's collections. */
   readonly homes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
-  /** What Goes's site knows, the same way (`0000ZZ/4A-2`). */
+  /** What Goes's site knows, the same way (`0000ZZ/4A2`). */
   readonly goes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
   /** Goes homes (`0000ZZ/1`) whose page lists no next collections, as Goes's does for a home without kerbside collection. */
   readonly noDatesList?: ReadonlyArray<string>
@@ -81,7 +81,7 @@ export const goesYearOf = (year: number): ReadonlyArray<FakeEntry> => {
  * The default: at Borsele, Teststraat 1 and 2A have 2026 and 2027; 3 is a
  * new home with only 2027. Teststraat 2 and 4 are in the register but
  * Borsele's site does not know them; 4A-2 has an addition. At Goes,
- * Teststraat 1 and 4A-2 have 2026 and 2027 (with the Christmas tree); Goes
+ * Teststraat 1 and 4A-2 (its page `4A2`) have 2026 and 2027 (with the Christmas tree); Goes
  * does not know the others.
  */
 export const defaultSite: FakeSite = {
@@ -92,7 +92,7 @@ export const defaultSite: FakeSite = {
   },
   goes: {
     "0000ZZ/1": { "2026": goesYearOf(2026), "2027": goesYearOf(2027) },
-    "0000ZZ/4A-2": { "2026": goesYearOf(2026), "2027": goesYearOf(2027) }
+    "0000ZZ/4A2": { "2026": goesYearOf(2026), "2027": goesYearOf(2027) }
   },
   register: { "0000ZZ": CoreTesting.testAddresses }
 }
@@ -151,8 +151,8 @@ const response = (request: HttpClientRequest.HttpClientRequest, status: number, 
 const PAGE = /^\/afval\/afvalkalender\/(\d{4}[A-Z]{2})\/(\d+[A-Z]?)$/
 const ICS = /^\/afval\/afvalkalender\/(\d{4})\/(\d{4}[A-Z]{2})-(\d+[A-Z]?)\.ics$/
 
-const GOES_PAGE = /^\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-[A-Z0-9]+)?)\.html$/
-const GOES_ICS = /^\/(\d{4})\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-[A-Z0-9]+)?)\.ics$/
+const GOES_PAGE = /^\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-?[A-Z0-9]+)?)\.html$/
+const GOES_ICS = /^\/(\d{4})\/(\d{4}[A-Z]{2})-(\d+[A-Z]?(?:-?[A-Z0-9]+)?)\.ics$/
 
 const html = { "content-type": "text/html; charset=UTF-8" }
 

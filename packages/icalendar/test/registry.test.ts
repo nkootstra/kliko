@@ -104,10 +104,14 @@ describe("Borsele's paths", () => {
 describe("Goes's paths", () => {
   const source = Option.getOrThrow(Option.fromNullishOr(entry("goes").source))
 
-  it("build the page and file URLs the site's own links use, an addition after a hyphen", () => {
+  it("build the page and file URLs the site's own form sends residents to: an addition after a hyphen, or right after a letter", () => {
     assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "" }), "/0000ZZ-12A.html")
     assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "", addition: "3" }), "/0000ZZ-12-3.html")
-    assert.strictEqual(Page.icsPath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "3" }, 2027), "/2027/0000ZZ-12A-3.ics")
+    assert.strictEqual(Page.icsPath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "", addition: "3" }, 2027), "/2027/0000ZZ-12-3.ics")
+    // A letter and an addition run together (19 December 2026: Goes's form sends every such unit there), never `12A-3`.
+    assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "3" }), "/0000ZZ-12A3.html")
+    assert.strictEqual(Page.icsPath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "3" }, 2027), "/2027/0000ZZ-12A3.ics")
+    assert.strictEqual(Page.pagePath(source, { postCode: "0000ZZ", houseNumber: "12", houseLetter: "A", addition: "BS" }), "/0000ZZ-12ABS.html")
   })
 
   it.effect("read exactly this unit's links: the bare number's or another unit's don't count", () =>

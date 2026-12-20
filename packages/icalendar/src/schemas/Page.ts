@@ -30,13 +30,16 @@ export interface Key {
   readonly houseNumber: string
   /** `""` when the address has none; uppercase. */
   readonly houseLetter: string
-  /** `""` when the address has none; uppercase. Only for a source whose `additions` is `hyphen`. */
+  /** `""` when the address has none; uppercase. Only for a source that takes additions (`hyphenUnlessLettered`). */
   readonly addition: string
 }
 
-/** The `{house}` part of the paths: number, letter, and `-addition` when there is one (`12A-3`). */
+/**
+ * The `{house}` part of the paths, as the site's own form sends residents: number and letter (`12A`), an
+ * addition after a hyphen (`12-3`), and right after a letter (`12A3`, never `12A-3`).
+ */
 export const house = (key: Key): string =>
-  `${key.houseNumber}${key.houseLetter}${key.addition === "" ? "" : `-${key.addition}`}`
+  `${key.houseNumber}${key.houseLetter}${key.addition === "" ? "" : key.houseLetter === "" ? `-${key.addition}` : key.addition}`
 
 /** The most text the SDK reads of a result page; Borsele's is about 64 kB. */
 export const MAX_PAGE_BYTES = 512 * 1024
