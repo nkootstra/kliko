@@ -147,8 +147,12 @@ export const Page = Schema.Struct({
 })
 export interface Page extends Schema.Schema.Type<typeof Page> {}
 
-/** `De Afvalwijzer - Teststraat 1 0000 ZZ TESTDORP`, with or without the space in the postcode. */
-const TITLE = /^De Afvalwijzer\s*-\s*(.+?) (\d{1,5})\S* (\d{4}) ?([A-Z]{2}) (.+)$/
+/**
+ * `De Afvalwijzer - Teststraat 1 0000 ZZ TESTDORP`, with or without the space in the postcode. Some pages name no
+ * town (`De Afvalwijzer - Teststraat 1 0000ZZ`, seen in Tynaarlo on 20 December 2026): the town is then blank,
+ * never guessed.
+ */
+const TITLE = /^De Afvalwijzer\s*-\s*(.+?) (\d{1,5})\S* (\d{4}) ?([A-Z]{2})(?: (.+))?$/
 
 /** The heading's parts, if the title has the expected form. */
 export const readHeading = (title: string): Option.Option<Heading> =>
