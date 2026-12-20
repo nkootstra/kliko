@@ -60,6 +60,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
     m("0302", "Nunspeet"),
+    m("0737", "Tytsjerksteradiel"),
     m("0765", "Pekela"),
     m("1949", "Waadhoeke"),
     m("1950", "Westerwolde"),
@@ -78,11 +79,6 @@ export const registry: Registry = Schema.decodeSync(Registry)({
         "Omrin has not dated 2027 for every Terschelling home yet (7 of 30 sampled homes on 19 December 2026); Kliko leaves it out until it has, and rechecks in January 2027. See https://www.omrin.nl/zelf-regelen/afvalkalender."
     },
     unproven("0243", "Harderwijk"),
-    {
-      municipality: m("0737", "Tytsjerksteradiel"),
-      reason:
-        "Kliko's live check could not read Omrin's calendar page for 56 of 90 sampled addresses on 19 December 2026, and on 18 December 2 of 5 sampled units had no printable calendar; Kliko leaves it out until a fresh check passes. See https://www.omrin.nl/zelf-regelen/afvalkalender."
-    },
     unproven("1966", "Het Hogeland")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",

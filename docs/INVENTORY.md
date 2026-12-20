@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 281 | 14,620,510 |
+| admitted | 282 | 14,653,401 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 47 | 2,456,650 |
+| sdk-not-admitted | 46 | 2,423,759 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -27,8 +27,8 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
-| Omrin | 5 | 137,861 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted), Tytsjerksteradiel (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
+| Omrin | 4 | 104,970 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted), Het Hogeland (sdk-not-admitted) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | Kliko Groep Container Manager | 2 | 77,160 | Maassluis (unsupported-platform), Oude IJsselstreek (unsupported-platform) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
@@ -238,7 +238,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.veere.nl/afvalkalender |
 | 0718 | Vlissingen | 45,984 | admitted | Gemeenten Middelburg en Vlissingen (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 0736 | De Ronde Venen | 45,460 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0737 | Tytsjerksteradiel | 32,891 | sdk-not-admitted | Omrin (Omrin), left out | Kliko's live check could not read Omrin's calendar page for 56 of 90 sampled addresses on 19 December 2026, and on 18 December 2 of 5 sampled units had no printable calendar; Kliko leaves it out until a fresh check passes. See https://www.omrin.nl/zelf-regelen/afvalkalender. | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | its 19 Dec admission run could not read 56 of 90 Omrin result pages; on 18 Dec 2 of 5 drawn units had no PDF | a fresh Omrin admission run, judged on its own | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
+| 0737 | Tytsjerksteradiel | 32,891 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | packages/omrin/src/Registry.ts |
 | 0743 | Asten | 17,618 | admitted | Blink (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0744 | Baarle-Nassau | 7,356 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.baarle-nassau.nl/ophaaldagenafval |  | not announced on the municipality's pages (17 Dec) | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.baarle-nassau.nl/ophaaldagenafval |
 | 0748 | Bergen op Zoom | 71,055 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
