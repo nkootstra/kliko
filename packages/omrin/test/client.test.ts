@@ -204,4 +204,11 @@ describe("the Calendar over Omrin", () => {
       assert.strictEqual(omrin.id, "omrin")
       assert.deepStrictEqual(omrin.coverage.served, Registry.registry.served)
     }).pipe(Effect.provide(Omrin.layerTest())))
+
+  // The owner's decision of 16 December 2026: proceed under Omrin's terms, crediting Omrin on every answer (README).
+  it.effect("the credit shown with every answer names Omrin and omrin.nl", () =>
+    Effect.gen(function*() {
+      const [omrin] = yield* collectors
+      assert.include(omrin.attribution ?? "", "Omrin (omrin.nl)")
+    }).pipe(Effect.provide(Omrin.layerTest())))
 })
