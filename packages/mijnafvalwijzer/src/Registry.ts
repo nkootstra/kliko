@@ -127,6 +127,17 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
+  // https://www.bladel.nl/afvalwijzer links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "bladel",
+    name: "Gemeente Bladel",
+    website: "https://www.bladel.nl/afvalwijzer",
+    verifiedAt: "2026-12-20",
+    served: [m("1728", "Bladel")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.bladel.nl/afvalwijzer"]
+  }),
   municipality({ id: "dijkenwaard", code: "1980", name: "Dijk en Waard", website: "https://www.dijkenwaard.nl/afval/afvalwijzer" }),
   municipality({ id: "dongen", code: "0766", name: "Dongen" }),
   municipality({ id: "dronten", code: "0303", name: "Dronten" }),

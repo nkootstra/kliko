@@ -171,6 +171,22 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+## Admitted 20 December 2026: Bladel (1728)
+
+Bladel's own calendar page (https://www.bladel.nl/afvalwijzer) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 5 of 6 homes with 2027 and 1 unit with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1728`), and the served live test with the entry, filtered to Bladel. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (5 with a letter or addition) | 30 (6 with a letter or addition) |
+| Regular pickups after January 2027 | 30 | 28 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 0 | 1 |
+| Not found, with a letter or addition | 0 | 1 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 30 of 30 | 28 of 28 |
+| Failed lookups, unmapped dated types | 0, 0 | 0, 0 |
+
 ## Admitted 18 December 2026: Zevenaar (0299)
 
 Zevenaar was thought to have no readable calendar: Montferland's afvalwijzer (`montferland.afvalwijzer.net`, the same collector's other calendar) knows its addresses but lists no day (`packages/montferland/VERIFICATION.md`), and zevenaar.nl answered 403 (left unread). The site was never surveyed for 0299 until a public waste-data record (https://bri-tool.herokuapp.com/waste_collection/collections/3735) named mijnafvalwijzer.nl as Zevenaar's source. A 4-home candidate survey on 18 December found 4 of 4 homes with 2027.

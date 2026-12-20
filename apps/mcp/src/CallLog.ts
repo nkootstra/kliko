@@ -1,12 +1,14 @@
 /**
  * One log line per tool call, for Workers logs: the tool, who called (owner
  * or guest), how it ended, how long it took, how the cache answered each
- * lookup it made (`CallEvents`: collector or locator, kind, outcome), and its
+ * lookup it made (`CallEvents`: collector or locator, kind, outcome), its
+ * failed lookups counted by reason (`failures`: `FailureReason` values only,
+ * those that occurred), and its
  * requests to upstream, counted by how each ended (`upstream`: retries
  * included, the fetches other requests shared counted once, where made).
  *
  * Privacy: never the arguments (they hold the postcode and number), the
- * guest's client key, a cache key, an address id or an error's detail. The
+ * guest's client key, a cache key, an address id, an error's detail or its issue. The
  * tool name is the server's own, never the caller's text. A call to a tool
  * the server lacks never reaches the middleware, so it gets no line; should
  * one ever arrive, `toolName` logs it as "unknown".
@@ -57,6 +59,7 @@ export const logged = <A, E, R>(
           toolError: isToolError(exit),
           code: codeOf(exit),
           ms: end - start,
+          failures: CallEvents.failures(events),
           lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}${e.ms === undefined ? "" : ` ${e.ms}ms`}`),
           upstream: { requests: CallEvents.total(attempts), ...attempts }
         }))))
