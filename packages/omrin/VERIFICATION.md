@@ -77,6 +77,8 @@ The note (tooltip) of every stream was read for 2 random homes per municipality,
 
 0 of 28 made-up units (a real number with a letter or addition its building does not have, in Leeuwarden, Heerenveen, Eemsdelta and Weststellingwerf) fell back to the bare number: the lookup answered `204` and the form an empty page every time.
 
+Blank suffixes (Nunspeet, 20 December 2026): 2 of 10 homes drawn at the nightly seed 1011988650 failed with "the page names another address than was sent", twice in the live test and once more in a lookup-only pass. A diagnostic pass that printed fixed labels only found the same at both: no letter or addition asked; postcode and number echoed the same; the lookup's suffix was blanks alone, and the page's links named no addition. The SDK now takes a suffix of blanks and none as the same home (`sameAddition` in `findAddresses.ts`); a letter or addition must still be echoed exactly.
+
 ### Years not dated yet
 
 On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland, 4 of 4 in Schiermonnikoog and 1 of 4 in Westerwolde. On 19 December, in the islands' admission runs ("Admission: Friesland"), Ameland dated 2027 for every home with a bin, Terschelling had not for 7 of 30 homes, and no sampled Schiermonnikoog home had a bin stream at all. Kliko shows those homes' calendars through 2026 only and never "no pickups" for 2027; under the rule above those municipalities cannot be admitted until the days appear.
