@@ -326,8 +326,8 @@ describe("live summary: homes ROVA's GRIP refused", () => {
     ]
     const { markdown } = summarise(results("failed"), reports)
     const listed = markdown.split("## Homes GRIP refused, by their calendar (a diagnostic, never a verdict)")[1]?.split("\n## ")[0] ?? ""
-    assert.include(listed, "- rova, CBS 9999: 1 refused: 0 published, 1 unpublished, 0 unread")
-    assert.notInclude(listed, "CBS 9998")
+    // The whole section, line by line: any field beyond the counts (a detail, a label) fails here.
+    assert.deepStrictEqual(listed.split("\n").filter((l) => l !== ""), ["- rova, CBS 9999: 1 refused: 0 published, 1 unpublished, 0 unread"])
     assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Homes GRIP refused")
     const other = [{ ...reports[0], gripRefused: { published: 1, unpublished: 0, unread: 0 } }, reports[1] ?? {}]
     assert.isFalse(failuresChanged(markdown, summarise(results("failed"), other).markdown), "counts that move are no change for the issue")
