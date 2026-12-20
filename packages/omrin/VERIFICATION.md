@@ -152,7 +152,7 @@ The islands, each run once on 19 December 2026 with a random seed (`KLIKO_LIVE_S
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tytsjerksteradiel (0737) | 527844701 | 38 (9) | 30 | 30 | 30 | 0 | 0 | 0 | 0, 8 | 0 | 0 | served |
 
-8 of the 9 drawn units were not found. Each was not found in Omrin's printable calendar either (an address the PDF knows but Kliko does not is `pdfFindsKlikoMisses`, here 0), so they count as Omrin's, not Kliko's; the rule sets no limit on units Omrin does not know. That is more than the other served municipalities' 64 of 107 drawn units (60%), but close to the highest of them: Ameland 12 of 14, Westerwolde 5 of 6, Heerenveen 4 of 5, Ooststellingwerf 7 of 9. No plain home was not found (0 of 29).
+8 of the 9 drawn units were not found. Each was not found in Omrin's printable calendar either (an address the PDF knows but Kliko does not is `pdfFindsKlikoMisses`, here 0), so they count as Omrin's, not Kliko's; the rule sets no limit on units Omrin does not know. That is more than the 16 other served municipalities' 76 of 124 drawn units (61%, Elburg included), but close to the highest of them: Ameland 12 of 14, Westerwolde 5 of 6, Heerenveen 4 of 5, Ooststellingwerf 7 of 9. No plain home was not found (0 of 29).
 
 No result page was unreadable (`failed` and `flaky` empty), `emptyInKlikoOnly`, `pdfFindsKlikoMisses` and `pdfRefusesFound` were 0, and no stream was dated outside the mapped ones. Finding an address took 407 ms at the median and at most 569 ms.
 
