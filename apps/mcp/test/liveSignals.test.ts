@@ -149,7 +149,7 @@ describe("near-total rows", () => {
 
   it("names an area with nothing next year (Amsterdam's bags, 18 December 2026)", () => {
     const text = lines([{ entry: "amsterdam", code: "9903", stratum: "bags", tried: 6, dated: 0, failed: [], differentDays: [], unresolved: { "dated notice": 6 } }])
-    assert.include(text, "- [publication] amsterdam: bags, CBS 9903: none of 6 homes with days next year")
+    assert.include(text, "- [publication] amsterdam: bags, CBS 9903: none of 6 homes with a schedule have days next year")
   })
 
   it("says nothing about publication when every home is without a schedule or not listed (Terneuzen's units, 19 December 2026)", () => {
@@ -166,9 +166,9 @@ describe("near-total rows", () => {
       row({ entry: "mijnafvalwijzer", code: "9905", nextYear: 0, noSchedule: 2, notListed: 3, thisYearOnly: 1 }),
       row({ entry: "mijnafvalwijzer", code: "9907", nextYear: 0, noSchedule: 3, notListedButShown: 3 })
     ])
-    assert.include(text, "- [publication] mijnafvalhulp: units with an addition, CBS 9904: none of 6 homes with days next year")
-    assert.include(text, "- [publication] mijnafvalwijzer, CBS 9905: none of 6 homes with days next year")
-    assert.include(text, "- [publication] mijnafvalwijzer, CBS 9907: none of 6 homes with days next year")
+    assert.include(text, "- [publication] mijnafvalhulp: units with an addition, CBS 9904: none of 3 homes with a schedule have days next year")
+    assert.include(text, "- [publication] mijnafvalwijzer, CBS 9905: none of 1 homes with a schedule have days next year")
+    assert.include(text, "- [publication] mijnafvalwijzer, CBS 9907: none of 3 homes with a schedule have days next year")
   })
 
   it("stays quiet on an ordinary night: half the homes without a schedule is flats with containers", () => {

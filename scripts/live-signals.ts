@@ -212,7 +212,7 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
     } else if (nearlyAll(missed, tried)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
     } else if (next !== undefined && next === 0 && tried >= 5 && withSchedule(r, tried, missed, failed) > 0) {
-      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${tried} homes with days next year` })
+      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${withSchedule(r, tried, missed, failed)} homes with a schedule have days next year` })
     }
   }
   // Two or more areas of one entry on the same night: likely the whole entry, not one municipality.
