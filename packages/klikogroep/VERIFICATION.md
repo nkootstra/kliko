@@ -42,9 +42,9 @@ An earlier single lettered home got its bare number's days, which first suggeste
 
 ## How it was checked
 
-The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) samples random plain addresses per municipality from PDOK, asks the full stack (PDOK locator, the collectors with their municipality promoted to served), and compares every home with Kliko Groep's own answer, read by its own oracle: a request built from PDOK's address (not Kliko's id), its own reading of the JSON, its own stream table and its own reading of how far a calendar runs, sharing no code with the SDK. The oracle is built the way Straatbeeld's is: its own raw fetch and its own parser, no code shared with the SDK, the answer held in memory only. It reads the same route as the SDK, so it proves Kliko shows what Kliko Groep answers, not that the answer is right. The team lead suggested the portal's session-less calendar subscription link (`wasteCalendarICS`) as the oracle; it cannot be one, because it answered 412 for a home the JSON route knew, and the portal's own calendar sits behind its address login, which Kliko does not use. A units stratum checks that every sampled unit with a letter or addition is refused; a neighbours check that 4 homes in each of two neighbouring municipalities are unknown to the portal.
+The live test (`test/live.test.ts`, `KLIKO_LIVE=1`) samples random plain addresses per municipality from PDOK, asks the full stack (PDOK locator, the collectors with their municipality promoted to served), and compares every home with Kliko Groep's own answer, read by its own oracle: a request built from PDOK's address (not Kliko's id), its own reading of the JSON, its own stream table and its own reading of how far a calendar runs, sharing no code with the SDK. The oracle is built the way Straatbeeld's is: its own raw fetch and its own parser, no code shared with the SDK, the answer held in memory only. It reads the same route as the SDK, so it proves Kliko shows what Kliko Groep answers, not that the answer is right. The team lead suggested the portal's session-less calendar subscription link (`wasteCalendarICS`) as the oracle; it cannot be one, because it answered 412 for a home the JSON route knew, and the portal's own calendar sits behind its address login, which Kliko does not use. A units stratum checks that every sampled unit with a letter or addition is NotListed with the unit reason, the portal asked nothing; a neighbours check that 4 homes in each of two neighbouring municipalities are unknown to the portal.
 
-### Random addresses (20 December 2026)
+### Random addresses before the decision (20 December 2026)
 
 Three runs of 30 plain addresses per municipality (`KLIKO_LIVE_SAMPLES=30`); from run c on, every address Kliko Groep did not know was asked again 30 seconds later:
 
@@ -59,26 +59,49 @@ Three runs of 30 plain addresses per municipality (`KLIKO_LIVE_SAMPLES=30`); fro
 
 Run a's Maassluis comparison is void: the oracle's own table lacked `OPK`, so each home's paper days differed by name only (13 or 15 missing and as many extra); fixed before run b. Last days: 21 to 31 December 2027 in Oude IJsselstreek, 27 to 30 December 2027 in Maassluis. No stream code beyond the tables. Neighbours: 16 of 16 homes in Doetinchem, Aalten, Vlaardingen and Westland unknown.
 
-### Why neither is served
+### The owner's decision of 20 December 2026: unlisted, and no day as "check with your collector"
 
-- **Oude IJsselstreek**: 11 of 90 sampled real plain addresses are unknown to the portal, and Kliko would answer them "not found"; 3 of 90 are known with no day. The municipality says flats have no containers of their own. Admission rules allow no such share without the owner's decision.
-- **Maassluis**: its calendar dates the minicontainers of homes at street level only (56 of 90 with days, 27 known with no day, 7 unknown); residual waste and flats use underground containers, which it does not date (maassluis.nl/aanbiedplaatsen, maassluis.nl/afval-huishoudelijk-afval).
+The first runs left both out: Oude IJsselstreek's calendar did not know 11 of 90 sampled real plain addresses, which Kliko would have answered "not found", and Maassluis's dates the minicontainers of homes at street level only (56 of 90 with days, 27 known with no day, 7 unknown; residual waste and flats use underground containers, maassluis.nl/aanbiedplaatsen). The owner decided on 20 December 2026 ("Yeah sure add the these", through the team lead) to serve both:
 
-Both wait on the owner's decision on `unlisted`: a real address the portal does not know, or a unit, would be `NotListed` with the municipality's reasons, and every answer would carry a note on what the calendar leaves out. The SDK already supports it (`Collector.confirmUnlisted`); serving is then a registry change plus a fresh 30-home run. A known address with no day stays unavailable (`noDays`) unless the owner decides otherwise. A unit is refused by Kliko's choice, not because the calendar leaves it out (4 of 5 lettered Oude IJsselstreek units had their bare number's days), so a `NotListed` reason must say that Kliko cannot tell from Kliko Groep's answer which unit it is, never that the calendar leaves units out (the team lead, 20 December 2026).
+- **`unlisted`**, as Rotterdam and Terneuzen: a real address Kliko Groep does not know (an exact match in PDOK's register in that municipality, `Collector.confirmUnlisted`) is `NotListed` with a reason pointing residents to the municipality's own calendar, never "not found"; every listed address carries the calendar's note as `partial_calendar`.
+- **Units**: every real unit with a letter or addition is `NotListed` too, with its own reason (`Unlisted.unitReason`, new in `@kliko/core`): Kliko asks the portal by house number alone and cannot tell from its answer which unit it is. The answer never says the calendar leaves units out (it may list them: 5 of 5 sampled lettered units in Oude IJsselstreek were known to the portal), and its first sentence says Kliko does not answer for the unit (`NotListed.unit`), not that the calendar does not list it (the team lead's wording).
+- **A known address with no day** is one collection Kliko cannot date (`no_days_published`, under the portal's own words), "check with your collector" with Kliko's issues link, as for Goes (#288); never "no pickups", no longer "unavailable".
 
-**Nightly cost.** While both are left out, the nightly check still samples them (the full stack with both promoted): per municipality `KLIKO_LIVE_SAMPLES` plain homes (2 requests each, 3 for an unknown one), as many units (none asked), 4 homes in each of two neighbours (1 each) and one made-up number: about 20 requests per portal at the default of 4 samples, paced 2 seconds apart.
+The same upstream answer now gives another result (an empty calendar, an unknown address, a unit), so `cacheRevision` is 2.
+
+### Admission (20 December 2026)
+
+A fresh run of 30 random homes per municipality, its seed drawn from `/dev/urandom`, judged alone, under the rules for an unlisted municipality: every home with days must equal the oracle, every address Kliko Groep does not know must be `NotListed` with its 412 confirmed by the oracle again 30 seconds later and the exact address in PDOK, every unit `NotListed` with the unit reason, and no lookup may fail.
+
+The first fresh run (seed 828478555) failed and was not judged: Maassluis's portal dated a stream the table lacked (`Rest`, the grey minicontainer for residual waste still emptied in neighbourhoods not yet moved to underground containers, maassluis.nl/minder-rest; now `GREY`, with Maassluis's put-out rule), and every unit came back `NotListed` with the municipality's reason, because the `Calendar` rebuilds `NotListed` from the registry (now `Unlisted.unitReason`, read by `notListedFor`). Its counts otherwise: Oude IJsselstreek 26 next year (26 same days), 2 confirmed unknown, 2 no day; Maassluis 20 (20 same), 3 unknown, 7 no day.
+
+The admission run (seed 3460566634), after both fixes:
+
+| Municipality | Plain homes | Next year's days | Same days as Kliko Groep | Unknown, NotListed (412 held 30 s later) | Known, no day (`no_days_published`, the oracle agreeing) | Not found | Failed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Oude IJsselstreek | 30 | 29 | 29 of 29 | 0 | 1 | 0 | 0 |
+| Maassluis | 30 | 22 | 22 of 22 | 2 | 6 | 0 | 0 |
+
+| Municipality | Units sampled | NotListed with the unit reason | Units in PDOK (all address kinds) |
+| --- | ---: | ---: | ---: |
+| Oude IJsselstreek | 30 | 30 | 2,765 of 19,577 (14.1%) |
+| Maassluis | 30 | 30 | 2,037 of 18,552 (11.0%) |
+
+No stream code beyond the tables, none answered elsewhere, no 412 flipped. Last days 21 to 31 December 2027 (Oude IJsselstreek), 27 to 30 December 2027 (Maassluis). Neighbours: 16 of 16 homes in Doetinchem, Aalten, Vlaardingen and Westland unknown to the portals. Both moved to `served`, `unlisted`.
+
+**Nightly cost.** Per municipality `KLIKO_LIVE_SAMPLES` plain homes (2 requests each, 3 for an unknown one), as many units (none asked), 4 homes in each of two neighbours (1 each) and one made-up number: about 20 requests per portal at the default of 4 samples, paced 2 seconds apart.
 
 ### Breaking the rules once
 
-Each guard was broken once and its test failed: accepting any 412 as "not found" (`test/http.test.ts`, "only Kliko Groep's exact 412 answer is not found"), answering a unit from its bare number (`test/client.test.ts`, units), and reading an empty calendar as no pickups (`test/http.test.ts`, "no day at all is unavailable").
+Each guard was broken once and its test failed: accepting any 412 as "not found" (`test/http.test.ts`, "only Kliko Groep's exact 412 answer is not found"), answering a unit from its bare number (`test/client.test.ts`, units), reading an empty calendar as no pickups (`test/http.test.ts`, "no day at all is one collection Kliko cannot date"), and a unit given the municipality's reason (`packages/core/test/notListed.test.ts`, "with a unit reason").
 
 ## Waste types
 
-From the municipalities' own pages (20 December 2026): Oude IJsselstreek's standard set of containers at the door (oude-ijsselstreek.nl/huishoudelijke-afvalinzameling): `rest` grey lid, `gft+e` green lid, `pbd` orange lid, `papier` blue lid. Maassluis's minicontainers (maassluis.nl/afval-app): `GFT` gft+e, `PMD` pmd, `OPK` oud papier en karton (blue lid, maassluis.nl/afval-oud-papier-en-karton).
+From the municipalities' own pages (20 December 2026): Oude IJsselstreek's standard set of containers at the door (oude-ijsselstreek.nl/huishoudelijke-afvalinzameling): `rest` grey lid, `gft+e` green lid, `pbd` orange lid, `papier` blue lid. Maassluis's minicontainers (maassluis.nl/afval-app): `GFT` gft+e, `PMD` pmd, `OPK` oud papier en karton (blue lid, maassluis.nl/afval-oud-papier-en-karton), `Rest` the grey minicontainer for residual waste where a neighbourhood still has one (maassluis.nl/minder-rest: "wijk voor wijk de minicontainers voor restafval opgehaald"; first dated in the admission's first run).
 
 ## Put-out rules
 
-Maassluis (maassluis.nl/afval-huishoudelijk-afval, 20 December 2026): "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten." `EveningBefore`, earliest 20:00. Oude IJsselstreek: none published.
+Maassluis (maassluis.nl/afval-huishoudelijk-afval, 20 December 2026): "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten." `EveningBefore`, earliest 20:00, for every minicontainer, `Rest` included. Oude IJsselstreek: none published.
 
 ## Workers
 

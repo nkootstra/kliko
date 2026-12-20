@@ -2,7 +2,7 @@
 
 An Effect-native SDK for the waste calendar in [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals ("Bewonersportaal"), and the `WasteCollector`s on it for `@kliko/core`. Kliko Groep makes waste containers and the software that manages them. Some municipalities run their residents' waste calendar on its portal, each on its own host: Oude IJsselstreek ([oude-ijsselstreek.nl/afvalportaal](https://www.oude-ijsselstreek.nl/afvalportaal), the Afvalportaal app) and Maassluis ([maassluis.nl/afval-app](https://www.maassluis.nl/afval-app), the Afval-app Maassluis).
 
-**Both are left out for now.** Each calendar leaves out real addresses: Oude IJsselstreek's does not know 11 of 90 sampled homes, and Maassluis's dates only the minicontainers of homes at street level (56 of 90 had days). Kliko serves them only after the owner decides how to answer those addresses (`unlisted`, see below and `VERIFICATION.md`). The nightly live check compares sampled homes in both with Kliko Groep's answer every night.
+**Both are served for the homes their calendars list** (`unlisted`, the owner's decision of 20 December 2026; admitted by a fresh 30-home run each, see `VERIFICATION.md`). Each calendar leaves out real addresses: Oude IJsselstreek's did not know 11 of 90 sampled homes in the first runs, and Maassluis's dates only the minicontainers of homes at street level. A real address the portal does not know, and every unit with a letter or addition, is told so with where to look instead (`NotListed`), never "not found"; every answer for a listed address carries the calendar's note (`partial_calendar`).
 
 ```ts
 import { KlikoGroep, Registry } from "@kliko/klikogroep"
@@ -18,14 +18,14 @@ const program = Effect.gen(function*() {
 )
 ```
 
-The Worker never calls this directly. `collectors` is registered in `apps/mcp/src/Collectors.ts`, and the `Calendar` sends an address here only when PDOK puts it in a municipality a Kliko Groep entry serves. For now that is none.
+The Worker never calls this directly. `collectors` is registered in `apps/mcp/src/Collectors.ts`, and the `Calendar` sends an address here only when PDOK puts it in a municipality a Kliko Groep entry serves: Oude IJsselstreek and Maassluis.
 
 ## Collectors
 
 | Collector (id) | Municipality | Portal (client id) | Calendar residents use | Status |
 | --- | --- | --- | --- | --- |
-| Gemeente Oude IJsselstreek (`klikogroep-oude-ijsselstreek`) | Oude IJsselstreek (1509) | `cp-oudeijsselstreek.klikocontainermanager.com` (454) | the Afvalportaal website and app | left out: 11 of 90 homes unknown |
-| Gemeente Maassluis (`klikogroep-maassluis`) | Maassluis (0556) | `cp-maassluis.klikocontainermanager.com` (505) | the Afval-app Maassluis | left out: 56 of 90 homes dated |
+| Gemeente Oude IJsselstreek (`klikogroep-oude-ijsselstreek`) | Oude IJsselstreek (1509) | `cp-oudeijsselstreek.klikocontainermanager.com` (454) | the Afvalportaal website and app | served, `unlisted` |
+| Gemeente Maassluis (`klikogroep-maassluis`) | Maassluis (0556) | `cp-maassluis.klikocontainermanager.com` (505) | the Afval-app Maassluis | served, `unlisted` |
 
 Remondis collects in Oude IJsselstreek for the municipality; in Maassluis the municipality's Stadsbedrijf empties the minicontainers. The collectors are named after the municipalities, whose calendars these are.
 
@@ -53,12 +53,11 @@ The route needs no login, key, token or cookie. It is not in the portal's bundle
 **Addresses.** The SDK first asks the national register (PDOK's `AddressRegister`, by postcode only) for the exact unit: the same number, letter and addition, none dropped or added. Then:
 
 - anything the register does not list exactly is "not found", and Kliko Groep is asked nothing;
-- a unit with a letter or addition is "not found" without asking Kliko Groep: never its bare number's days (14.1% of Oude IJsselstreek's addresses in PDOK, 11.0% of Maassluis's);
-- a plain address the register lists is asked once, by postcode and number. Kliko Groep's exact 412 is "not found", never "no pickups";
-- where a served municipality is `unlisted` (the owner's decision; none yet), a real address of the last two kinds is `NotListed`, with the municipality's reasons, instead of "not found";
+- a unit with a letter or addition is never asked for and never answered with its bare number's days. In both municipalities a real unit is `NotListed` with the entry's unit reason (`Unlisted.unitReason`): Kliko asks the portal by house number alone and cannot tell from its answer which unit it is, so the answer never says the calendar leaves the unit out (14.1% of Oude IJsselstreek's addresses in PDOK, 11.0% of Maassluis's);
+- a plain address the register lists is asked once, by postcode and number. Kliko Groep's exact 412 is, in both municipalities, `NotListed` with the municipality's reasons and where to look instead, never "not found" or "no pickups";
 - the street and town come from the register.
 
-**No day is never "no pickups".** A known address with an empty calendar is unavailable (`noDays`: "Kliko Groep lists no day for this address"), and one with no day from today is unavailable as not published. Days are shown only through 31 December of the last year with December days, so a year listed only at its start is never shown as a year with fewer pickups.
+**No day is never "no pickups".** A known address with an empty calendar is one collection Kliko cannot date (`no_days_published`, under the portal's words, e.g. "Afvalportaal Oude IJsselstreek (Kliko Groep): geen ophaaldagen voor dit adres"): the resident is told to check with the collector, with Kliko's issues link, as for Goes (the owner's decision of 20 December 2026). One with no day from today is unavailable as not published. Days are shown only through 31 December of the last year with December days, so a year listed only at its start is never shown as a year with fewer pickups.
 
 **The SDK fails closed.** Anything else is an upstream error, so an outage, a block page or a changed format is never read as "not found" or "no pickups". That covers another status, another 412, a redirect, a page that is not JSON, a non-empty list where the calendar goes, a day key that is not a real `YYYY-MM-DD` date, a day without a stream, and a stream without its flag.
 
@@ -85,11 +84,12 @@ The residents' portal's own terms ("Algemene voorwaarden & privacybeleid", in th
 | Maassluis | `GFT` | groente-, fruit-, tuinafval en etensresten (gft+e), minicontainer | `GREEN` |
 | Maassluis | `PMD` | plastic, metalen verpakkingen en drinkpakken (pmd), minicontainer | `PACKAGES` |
 | Maassluis | `OPK` | oud papier en karton (opk), the minicontainer with the blue lid | `PAPER` |
+| Maassluis | `Rest` | the grey minicontainer for residual waste, still emptied where a neighbourhood has not moved to underground containers ("wijk voor wijk de minicontainers voor restafval opgehaald", maassluis.nl/minder-rest) | `GREY` |
 
 Codes are matched exactly, case included. Any other code is `Unknown` under its own name ("check with your collector"), never a bin to put out. The live test fails on one it has not seen.
 
 ## Put-out rules
 
-Maassluis: "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten." ([maassluis.nl/afval-huishoudelijk-afval](https://www.maassluis.nl/afval-huishoudelijk-afval)): `EveningBefore`, earliest 20:00, quoted for every minicontainer.
+Maassluis: "U mag de minicontainer op de avond voor de ophaaldag vanaf 20.00 uur buiten zetten. Op de dag dat de minicontainer wordt geleegd dient u deze voor 7.00 uur 's ochtends buiten te zetten." ([maassluis.nl/afval-huishoudelijk-afval](https://www.maassluis.nl/afval-huishoudelijk-afval)): `EveningBefore`, earliest 20:00, quoted for every minicontainer (`Rest` included).
 
 Oude IJsselstreek publishes no time or evening on its pages, so Kliko gives none.
