@@ -114,7 +114,7 @@ describe("Borsele: a real address its calendar does not list", () => {
     register: { "0000ZZ": [inBorsele("1"), inBorsele("5"), inBorsele("4", "A", "2"), inBorsele("6", "", "", "0664")] }
   }
 
-  it.effect("is NotListed with Borsele's reason, which names its own calendar site", () =>
+  it.effect("is NotListed with Borsele's reason, which names its own calendar site and sends the resident to the Gemeente Borsele", () =>
     Effect.gen(function*() {
       const { layer } = yield* counted(site)
       const c = yield* borsele.pipe(Effect.provide(layer))
@@ -127,6 +127,8 @@ describe("Borsele: a real address its calendar does not list", () => {
           // Never a hint that the bare number's calendar is this unit's.
           assert.include(error.reason, "is another address's, and may not be this home's")
           assert.notMatch(error.reason, /look .* up/i)
+          // The owner's decision of 18 December 2026: the reason sends the resident to the Gemeente Borsele.
+          assert.include(error.reason, "Ask the Gemeente Borsele how this address is collected.")
         }
       }
       // A known address is still answered as itself.
