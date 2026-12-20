@@ -12,8 +12,8 @@
  *
  * - `klikogroep-oude-ijsselstreek`: the Gemeente Oude IJsselstreek's portal.
  * - `klikogroep-maassluis`: the Gemeente Maassluis's portal. Its calendar
- *   dates the minicontainers of homes at street level; residual waste and
- *   flats go to underground containers it does not date.
+ *   dates the minicontainers of homes at street level; flats, and residual
+ *   waste where a neighbourhood has an underground container, are not dated.
  *
  * Both calendars leave real addresses out, so both are served as `unlisted`
  * (the owner's decision of 20 December 2026, after the live test admitted
@@ -150,10 +150,10 @@ const raw = [
       municipality: m("0556", "Maassluis"),
       listed: "the minicontainers of homes at street level",
       reason: "The Gemeente Maassluis's waste calendar (the Afval-app Maassluis, by Kliko Groep) does not know this address. " +
-        "It dates the minicontainers of homes at street level only; flats, and residual waste in most neighbourhoods, use " +
-        "underground containers it does not date (maassluis.nl/aanbiedplaatsen). Look the address up in the Afval-app Maassluis, or ask the Gemeente Maassluis.",
+        "It dates the minicontainers of homes at street level only; flats, and residual waste where a home has no grey " +
+        "minicontainer, use underground containers it does not date (maassluis.nl/aanbiedplaatsen). Look the address up in the Afval-app Maassluis, or ask the Gemeente Maassluis.",
       note: "The Gemeente Maassluis's calendar dates only the minicontainers of homes at street level: where residual waste " +
-        "goes to an underground container (most neighbourhoods), it is not listed, and is still collected.",
+        "goes to an underground container, it is not listed, and is still collected.",
       unitReason: "Kliko does not answer for a house number with a letter or addition in Maassluis: the Afval-app Maassluis " +
       "(by Kliko Groep) is asked by house number alone, and Kliko cannot tell from its answer which unit it is. " +
       "Look the address up in the Afval-app Maassluis, or ask the Gemeente Maassluis.",
@@ -167,9 +167,10 @@ const raw = [
       GFT: "GREEN",
       PMD: "PACKAGES",
       OPK: "PAPER", // the minicontainer with the blue lid (maassluis.nl/afval-oud-papier-en-karton)
-      // The grey minicontainer for residual waste, still emptied where a neighbourhood has not moved to underground
-      // containers: "Vanaf dat moment worden ook wijk voor wijk de minicontainers voor restafval opgehaald"
-      // (maassluis.nl/minder-rest, 2026-12-20). Dated by the portal for some homes (live run, 20 December 2026).
+      // The grey minicontainer for residual waste, where a home still has one: "Woont u in een laagbouwwoning dan
+      // gebruikt u voor de inzameling van afval minicontainers voor gft+e, pmd rest- en gft-afval"
+      // (maassluis.nl/afval-huishoudelijk-afval, 2026-12-20). A probe found it at 1 of 35 known homes, every 7 to
+      // 15 days through December 2027: a regular emptying, not a removal day.
       Rest: "GREY"
     },
     putOut: {

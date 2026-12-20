@@ -43,7 +43,7 @@ The route needs no login, key, token or cookie. It is not in the portal's bundle
 **What the live site does** (observed in Oude IJsselstreek and Maassluis, December 2026):
 
 - **The whole current year and the next.** Every sampled home with days listed all of 2026 and 2027, ending between 21 and 31 December 2027, past days included.
-- **Days are keyed by `YYYY-MM-DD`**, each an object of the portal's own stream codes: `rest`, `gft+e`, `pbd`, `papier` in Oude IJsselstreek; `GFT`, `PMD`, `OPK` in Maassluis. Each carries `isException`, a day moved from the usual one. `translations` was empty in every answer.
+- **Days are keyed by `YYYY-MM-DD`**, each an object of the portal's own stream codes: `rest`, `gft+e`, `pbd`, `papier` in Oude IJsselstreek; `GFT`, `PMD`, `OPK` and, at a few homes, `Rest` in Maassluis. Each carries `isException`, a day moved from the usual one. `translations` was empty in every answer.
 - **Unknown addresses get a 412** with the exact body above, and so do a made-up house number (`99999`) and the other portal's client id. It held: none of 7 unknown homes was known when asked again 30 seconds later. A changed client id would therefore look like every home being unknown; the live test raises an outage when more than half of at least four plain homes are.
 - **Some real addresses are unknown or have no days.** Over three runs of 30 sampled plain homes, Oude IJsselstreek: 11 of 90 unknown, 3 of 90 known with no day. Maassluis: 7 of 90 unknown, 27 of 90 known with no day. Both municipalities say flats have no containers of their own; in Maassluis residual waste and flats go to underground containers, which the calendar does not date.
 - **Letters and additions are read in an undocumented way.** The route takes one house-number segment. A lettered number (`12A`) was sometimes known where its bare number was not (2 of 10 units), and a number with its addition after a dash (`12-1`) sometimes had other days than the bare number (1 of 10). The portal models a letter and addition (`streetNumberAddition`) but builds its own calendar link from the postcode and number alone.
@@ -84,7 +84,7 @@ The residents' portal's own terms ("Algemene voorwaarden & privacybeleid", in th
 | Maassluis | `GFT` | groente-, fruit-, tuinafval en etensresten (gft+e), minicontainer | `GREEN` |
 | Maassluis | `PMD` | plastic, metalen verpakkingen en drinkpakken (pmd), minicontainer | `PACKAGES` |
 | Maassluis | `OPK` | oud papier en karton (opk), the minicontainer with the blue lid | `PAPER` |
-| Maassluis | `Rest` | the grey minicontainer for residual waste, still emptied where a neighbourhood has not moved to underground containers ("wijk voor wijk de minicontainers voor restafval opgehaald", maassluis.nl/minder-rest) | `GREY` |
+| Maassluis | `Rest` | the grey minicontainer for residual waste, where a home still has one ("minicontainers voor gft+e, pmd rest- en gft-afval", maassluis.nl/afval-huishoudelijk-afval; 1 of 35 known homes in a probe, every 7 to 15 days) | `GREY` |
 
 Codes are matched exactly, case included. Any other code is `Unknown` under its own name ("check with your collector"), never a bin to put out. The live test fails on one it has not seen.
 

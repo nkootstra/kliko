@@ -73,7 +73,7 @@ The same upstream answer now gives another result (an empty calendar, an unknown
 
 A fresh run of 30 random homes per municipality, its seed drawn from `/dev/urandom`, judged alone, under the rules for an unlisted municipality: every home with days must equal the oracle, every address Kliko Groep does not know must be `NotListed` with its 412 confirmed by the oracle again 30 seconds later and the exact address in PDOK, every unit `NotListed` with the unit reason, and no lookup may fail.
 
-The first fresh run (seed 828478555) failed and was not judged: Maassluis's portal dated a stream the table lacked (`Rest`, the grey minicontainer for residual waste still emptied in neighbourhoods not yet moved to underground containers, maassluis.nl/minder-rest; now `GREY`, with Maassluis's put-out rule), and every unit came back `NotListed` with the municipality's reason, because the `Calendar` rebuilds `NotListed` from the registry (now `Unlisted.unitReason`, read by `notListedFor`). Its counts otherwise: Oude IJsselstreek 26 next year (26 same days), 2 confirmed unknown, 2 no day; Maassluis 20 (20 same), 3 unknown, 7 no day.
+The first fresh run (seed 828478555) failed and was not judged: Maassluis's portal dated a stream the table lacked (`Rest`, the grey minicontainer for residual waste where a home still has one, maassluis.nl/afval-huishoudelijk-afval; a probe found it at 1 of 35 known homes, dated every 7 to 15 days through December 2027, a regular emptying rather than a removal day; now `GREY`, with Maassluis's put-out rule), and every unit came back `NotListed` with the municipality's reason, because the `Calendar` rebuilds `NotListed` from the registry (now `Unlisted.unitReason`, read by `notListedFor`). Its counts otherwise: Oude IJsselstreek 26 next year (26 same days), 2 confirmed unknown, 2 no day; Maassluis 20 (20 same), 3 unknown, 7 no day.
 
 The admission run (seed 3460566634), after both fixes:
 
@@ -97,7 +97,7 @@ Each guard was broken once and its test failed: accepting any 412 as "not found"
 
 ## Waste types
 
-From the municipalities' own pages (20 December 2026): Oude IJsselstreek's standard set of containers at the door (oude-ijsselstreek.nl/huishoudelijke-afvalinzameling): `rest` grey lid, `gft+e` green lid, `pbd` orange lid, `papier` blue lid. Maassluis's minicontainers (maassluis.nl/afval-app): `GFT` gft+e, `PMD` pmd, `OPK` oud papier en karton (blue lid, maassluis.nl/afval-oud-papier-en-karton), `Rest` the grey minicontainer for residual waste where a neighbourhood still has one (maassluis.nl/minder-rest: "wijk voor wijk de minicontainers voor restafval opgehaald"; first dated in the admission's first run).
+From the municipalities' own pages (20 December 2026): Oude IJsselstreek's standard set of containers at the door (oude-ijsselstreek.nl/huishoudelijke-afvalinzameling): `rest` grey lid, `gft+e` green lid, `pbd` orange lid, `papier` blue lid. Maassluis's minicontainers (maassluis.nl/afval-app): `GFT` gft+e, `PMD` pmd, `OPK` oud papier en karton (blue lid, maassluis.nl/afval-oud-papier-en-karton), `Rest` the grey minicontainer for residual waste where a home still has one (maassluis.nl/afval-huishoudelijk-afval: "minicontainers voor gft+e, pmd rest- en gft-afval"; first seen in the admission's first run, then at 1 of 35 known homes in a probe, every 7 to 15 days).
 
 ## Put-out rules
 

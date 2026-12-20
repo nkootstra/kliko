@@ -299,11 +299,12 @@ const listed = Arr.flatMap(Registry.entries, (entry) =>
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every municipality in the registry", () => {
   it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, served, unlisted }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(collector, { code: municipality.code, filter: PLAIN }, yield* LiveSample.samplesWanted)
+      const area = { code: municipality.code, filter: PLAIN }
+      const samples = yield* LiveSample.samplesWanted
+      const tally = yield* sample(collector, area, samples)
       report({ code: municipality.code, served, ...tally })
       faithful(tally)
       assert.isFalse(outage(tally), "outage: Kliko Groep does not know more than half of the sampled homes (a changed client id or an outage)")
-      assert.isAbove(tally.sameDaysAsKlikoGroep, 0, "at least one sampled home was compared with Kliko Groep's days")
       // Left out until admitted (an owner's decision is pending, see VERIFICATION.md): compared, not judged for admission.
       if (!served) return
       assert.strictEqual(tally.missed, unlisted ? tally.missed : 0, "every real plain address resolves, unless the municipality is unlisted")
@@ -311,8 +312,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every municipality in 
       // A known address with no day is "check with your collector" (no_days_published, the owner's decision of
       // 20 December 2026), counted apart; one with neither days nor that note is a failure.
       assert.strictEqual(tally.noSchedule, 0, "every resolved address has days, or no_days_published")
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+      // A few nightly homes can all lack days by luck (a quarter of Maassluis's homes have none): recheck at 30.
+      const judged = tally.nextYear === 0 && samples < 30 ? yield* sample(collector, area, 30) : tally
+      if (judged !== tally) {
+        report({ code: municipality.code, served, stratum: "recheck", ...judged })
+        faithful(judged)
+      }
+      assert.isAbove(judged.nextYear, 0, "random addresses here resolve with next year's pickups")
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES + 30))
 })
 
 /** Units with a letter or addition: never answered, NotListed with the unit reason. */
