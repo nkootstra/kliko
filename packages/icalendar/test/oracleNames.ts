@@ -51,6 +51,10 @@ export type Named =
  * - none: a day is named by the one stream the page lists on it (or by several, when each of them
  *   carries the picture on every listed day); anything else fails.
  * A stream only partly drawn with a picture (a grey day that also shows the GFT icon) never names it.
+ * A picture is named per PDF: a day takes the meaning its own PDF's year gives the picture, and only where that
+ * year gives none, another year's (a next year's PDF is read with the names learned from this year's). One year
+ * never renames another's days: Goes draws a home's green container and the shared GFT container with one picture,
+ * and a home moved to the shared container has one meaning in next year's PDF and two in this year's.
  * Where some picture is not named by one meaning, nothing can name its days past the page's last
  * listed day, so the comparison stops there (`until`).
  * A picture on the page's struck-out days only marks a moved collection's old day: not a collection.
@@ -62,11 +66,14 @@ export const nameDays = (
   from: string,
   to: string
 ): Named => {
-  const names = new Map<string, string>()
-  const multi = new Map<string, ReadonlyArray<Stream>>()
+  type Meaning = { readonly single: string } | { readonly multi: ReadonlyArray<Stream> }
+  const byYear = new Map<number, Map<string, Meaning>>()
+  const carried = new Map<string, Meaning>()
   const lastListed = streams.flatMap((st) => st.days).reduce((a, b) => (a > b ? a : b), from)
   const cancelledOnly = new Set<string>()
   for (const pdf of pdfs) {
+    const ofYear = byYear.get(pdf.year) ?? new Map<string, Meaning>()
+    byYear.set(pdf.year, ofYear)
     for (const picture of new Set(pdf.days.map((d) => d.picture))) {
       const own = pdf.days.filter((d) => d.picture === picture).map((d) => d.date)
       const listedSpan = own.filter((day) => day >= from && day <= lastListed)
@@ -76,17 +83,26 @@ export const nameDays = (
         .filter((s) => s.days.length > 0 && s.days.every((day) => own.includes(day)))
       const meanings = new Set(covering.map((s) => keyOf(s.name)))
       const [first] = covering
-      if (meanings.size === 1 && first !== undefined) {
-        names.set(picture, first.name)
-        multi.delete(picture)
-      } else if (meanings.size > 1) {
-        multi.set(picture, streams.filter((s) => covering.some((c) => c.name === s.name)))
-        names.delete(picture)
+      const meaning: Meaning | undefined = meanings.size === 1 && first !== undefined
+        ? { single: first.name }
+        : meanings.size > 1
+        ? { multi: streams.filter((s) => covering.some((c) => c.name === s.name)) }
+        : undefined
+      if (meaning !== undefined) {
+        ofYear.set(picture, meaning)
+        carried.set(picture, meaning)
       }
     }
   }
+  const meaningOf = (year: number, picture: string) => byYear.get(year)?.get(picture) ?? carried.get(picture)
+  const singleOf = (year: number, picture: string) => {
+    const meaning = meaningOf(year, picture)
+    return meaning !== undefined && "single" in meaning ? meaning.single : undefined
+  }
   const inRange = pdfs.flatMap((pdf) =>
-    pdf.days.filter((d) => d.date >= from && d.date <= to && !(cancelledOnly.has(d.picture) && !names.has(d.picture) && !multi.has(d.picture)))
+    pdf.days
+      .filter((d) => d.date >= from && d.date <= to && !(cancelledOnly.has(d.picture) && meaningOf(pdf.year, d.picture) === undefined))
+      .map((d) => ({ ...d, year: pdf.year }))
   )
   const pictureDays = (picture: string) => pdfs.flatMap((pdf) => pdf.days.filter((d) => d.picture === picture).map((d) => d.date))
   // Counts only, for the failure: how the picture's days relate to the page's streams.
@@ -99,16 +115,17 @@ export const nameDays = (
     return `${own.length} days, ${own.filter((day) => cancelled.includes(day)).length} struck out, ` +
       `${pdfs.length} pdfs, ${streams.length} streams; most shared: ${top.map((t) => `${t.name} ${t.shared} of ${t.listed}`).join(", ")}`
   }
-  const shared = new Set(inRange.filter((d) => !names.has(d.picture)).map((d) => d.picture))
+  const shared = new Set(inRange.filter((d) => singleOf(d.year, d.picture) === undefined).map((d) => d.picture))
   const until = shared.size > 0 && lastListed < to ? lastListed : to
   const named: Array<string> = []
   for (const d of inRange.filter((day) => day.date <= until)) {
-    const name = names.get(d.picture)
+    const name = singleOf(d.year, d.picture)
     if (name !== undefined) {
       named.push(`${d.date}|${keyOf(name)}`)
       continue
     }
-    const sharing = multi.get(d.picture)
+    const meaning = meaningOf(d.year, d.picture)
+    const sharing = meaning !== undefined && "multi" in meaning ? meaning.multi : undefined
     if (sharing !== undefined) {
       const keys = [...new Set(sharing.filter((st) => st.days.includes(d.date)).map((st) => keyOf(st.name)))]
       if (keys.length === 0) return { ok: false, reason: `pdf: an icon of a shared picture on a day none of its streams lists (${shape(d.picture)})` }

@@ -24,7 +24,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -286,14 +286,14 @@ const classify = (
           const later = yield* issue
           // Afvalhulp's other page both times: a home without a calendar, judged by the allowance.
           if (isNoCalendar({ now, later })) return `noCalendar:${shape}` satisfies Outcome
-          return `failed:${error.reason}: ${error.detail} [${shape}; now: ${now}; 30 s later: ${later}]` satisfies Outcome
+          return `${LiveOutcome.failed(error)} [${shape}; now: ${now}; 30 s later: ${later}]` satisfies Outcome
         })
       }
       if (error._tag === "CollectorUnavailable") {
         // The SDK's own wording of where the answer broke: fixed text, never response content.
         return Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
-          Effect.map(() => `failed:${error.reason}: ${error.detail}`),
-          Effect.catch((e) => Effect.succeed(`failed:${error.reason}: ${error.detail} (${"issue" in e ? e.issue : e._tag})`)),
+          Effect.map(() => LiveOutcome.failed(error)),
+          Effect.catch((e) => Effect.succeed(`${LiveOutcome.failed(error)} (${"issue" in e ? e.issue : e._tag})`)),
           Effect.map((o): Outcome => `failed:${o.slice("failed:".length)}`)
         )
       }

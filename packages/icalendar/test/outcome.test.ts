@@ -49,6 +49,10 @@ describe("upstream302: the failure's reason before the detail is read alike", ()
     assert.isFalse(isUpstream302(`failed:unreadable: ${detail}`))
     assert.isFalse(isUpstream302(`flaky:refused: ${detail}`))
   })
+
+  it("an SDK's issue after the detail is never taken for a 302", () => {
+    assert.isFalse(isUpstream302("failed:unreadable: calendar: unreadable response; issue: the result page links no calendar file for the address (kliko by year: 2026 HTTP 302); site now: page 200, files: 2026 HTTP 302"))
+  })
 })
 
 describe("withinOneIn: at most 1 in n homes", () => {

@@ -103,17 +103,18 @@ const decode = (text: string): string =>
 
 const LINK = /href="\/api\/CalendarPdf\?([^"]*)"/g
 
+/** A percent-encoded value, or none when its escapes are malformed (`decodeURIComponent` would throw). */
+const uriDecoded = Option.liftThrowable(decodeURIComponent)
+
 /** The address one download link names, or none if it is not in the known form. */
 const echoOf = (query: string): Option.Option<Echo> => {
   const match = /^zipCode=([^&]*)&amp;houseNumber=(\d{1,5})(?:&amp;addition=([^&]*))?&amp;year=\d{4}$/.exec(query)
   if (match === null) return Option.none()
   const [, zipCode, houseNumber, addition] = match
   if (zipCode === undefined || houseNumber === undefined) return Option.none()
-  return Option.some({
-    zipCode: decodeURIComponent(zipCode),
-    houseNumber,
-    addition: addition === undefined ? "" : decodeURIComponent(addition)
-  })
+  return Option.all({ zipCode: uriDecoded(zipCode), addition: addition === undefined ? Option.some("") : uriDecoded(addition) }).pipe(
+    Option.map(({ addition, zipCode }) => ({ zipCode, houseNumber, addition }))
+  )
 }
 
 const sameEcho = (a: Echo, b: Echo): boolean =>

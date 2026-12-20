@@ -26,7 +26,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -191,7 +191,7 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never response content: safe to count.
-      if (error._tag === "CollectorUnavailable") return Effect.succeed(`failed:${error.reason}: ${error.detail}` satisfies Outcome)
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(LiveOutcome.failed(error) satisfies Outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${error._tag}`
       return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
