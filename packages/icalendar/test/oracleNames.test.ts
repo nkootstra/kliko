@@ -146,6 +146,13 @@ describe("a picture whose meaning changes between this year's PDF and next year'
     assert.sameMembers([...backward.days], [...forward.days])
   })
 
+  it("still fails a this-year day Kliko names by next year's meaning (the green day shown as the shared container)", () => {
+    const result = nameDays([ofYear(2026), ofYear(2027)], moved, [], from, to)
+    if (!result.ok) throw new Error(result.reason)
+    const wrongYear = shown.map((d) => (d === "2026-12-28|GREEN" ? "2026-12-28|GFT Verzamelcontainer" : d))
+    assert.strictEqual(CoreTesting.compareDays(result.days, wrongYear), "differs:1 missing, 1 extra")
+  })
+
   it("still catches a green day Kliko shows in next year, where the page lists none", () => {
     const result = nameDays([ofYear(2026), ofYear(2027)], moved, [], from, to)
     if (!result.ok) throw new Error(result.reason)
