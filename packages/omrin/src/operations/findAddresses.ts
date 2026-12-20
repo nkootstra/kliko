@@ -74,6 +74,16 @@ export const townCase = (town: string): string =>
 /** The postcode as compared: without spaces, in capitals. */
 const compact = (postCode: string): string => postCode.replace(/\s+/g, "").toUpperCase()
 
+/**
+ * Whether the page echoes the suffix that was sent: exactly, or none for a
+ * suffix of blanks alone. Omrin's lookup writes some homes without a letter or
+ * addition with blanks as their suffix (Nunspeet, December 2026), the form
+ * sends them back as Omrin wrote them, and the page's links name no addition:
+ * the same home, as `readSuffix` already reads it. Nothing else is spelled
+ * alike: a letter or addition must be echoed exactly.
+ */
+const sameAddition = (echoed: string, sent: string): boolean => echoed === sent || (echoed.trim() === "" && sent.trim() === "")
+
 /** An address in a session: what the lookup said, and the result page. */
 export interface Entered {
   readonly lookup: Lookup
@@ -129,7 +139,7 @@ export const enterOnce: (session: Session, key: Key) => Effect.Effect<Entry, Ups
   const echo = calendar.echo
   // Two different pages, told apart in fixed words: one with no download link at all, and one whose links name another address.
   if (Option.isNone(echo)) return yield* new UpstreamDecodeError({ operation: "result", issue: "the page has no download links" })
-  if (compact(echo.value.zipCode) !== key.postCode || echo.value.houseNumber !== key.houseNumber || echo.value.addition !== addition) {
+  if (compact(echo.value.zipCode) !== key.postCode || echo.value.houseNumber !== key.houseNumber || !sameAddition(echo.value.addition, addition)) {
     return yield* new UpstreamDecodeError({ operation: "result", issue: "the page names another address than was sent" })
   }
   // Omrin's own "unknown address" page: its calendar does not know the address, whatever the lookup said.

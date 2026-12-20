@@ -287,6 +287,58 @@ describe("an answer Kliko cannot trust is an error, never not found or no pickup
       assert.strictEqual(yield* issue(page(sent, (h) => h.replace(/houseNumber=1&/g, "houseNumber=11&"))), "the page names another address than was sent")
     }))
 
+  describe("a suffix of blanks", () => {
+    // Omrin's lookup writes some homes without a letter or addition with blanks as their suffix (Nunspeet, December 2026).
+    const blankHome: Testing.FakeHome = {
+      postCode: "0000ZZ",
+      houseNumber: 1,
+      blankSuffix: "    ",
+      street: "Teststraat",
+      city: "TESTDORP",
+      years: { "2027": { "Biobak": ["2027-01-05"] } }
+    }
+    /** What finding `input` gives over the fake site with `homes` and `override`: the ids found, or the issue in fixed words. */
+    const find = (input: Address.AddressInput, homes: Testing.FakeOmrin, override: Parameters<typeof site>[0] = () => Option.none()) =>
+      Effect.gen(function*() {
+        const { layer } = yield* site(override, homes)
+        return yield* Effect.provide(
+          Effect.flatMap(query(input), (q) => Effect.flatMap(Effect.service(Omrin), (api) => api.findAddresses(q))).pipe(
+            Effect.map((found) => `found ${found.id}`),
+            Effect.catchTag("UpstreamDecodeError", (e) => Effect.succeed(e.issue))
+          ),
+          layer
+        )
+      })
+
+    it.effect("is the home with none: found, and its calendar read, though the page echoes no addition", () =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* find({ postCode: "0000ZZ", houseNumber: 1 }, [blankHome]), "found 0000ZZ:1::")
+        const { layer } = yield* site(() => Option.none(), [blankHome])
+        const got = yield* Effect.provide(Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...january })), layer)
+        assert.deepStrictEqual(Arr.map(got, (s) => [...s.dates]), [["2027-01-05"]])
+      }))
+
+    it.effect("matches no addition alone: a page echoing a letter or addition for it names another address", () =>
+      Effect.gen(function*() {
+        const sent = { zipCode: "0000ZZ", houseNumber: "1", addition: "" }
+        const withLetter = Testing.resultPage([blankHome], Option.some(sent)).replace(/&amp;year=/g, "&amp;addition=A&amp;year=")
+        assert.strictEqual(
+          yield* find({ postCode: "0000ZZ", houseNumber: 1 }, [blankHome], when(isResult, { status: 200, body: withLetter })),
+          "the page names another address than was sent"
+        )
+      }))
+
+    it.effect("never stands for a letter: a unit's page that echoes no addition names another address", () =>
+      Effect.gen(function*() {
+        const bare = page({ zipCode: "0000ZZ", houseNumber: "2", addition: "A" }, (h) => h.replace(/&amp;addition=[^&]*/g, ""))
+        assert.notStrictEqual(bare, page({ zipCode: "0000ZZ", houseNumber: "2", addition: "A" }))
+        assert.strictEqual(
+          yield* find({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }, Testing.defaultHomes, when(isResult, { status: 200, body: bare })),
+          "the page names another address than was sent"
+        )
+      }))
+  })
+
   it.effect("a result page for another unit at the number than was sent", () =>
     Effect.gen(function*() {
       // The form sent `A   1`; this page has a calendar, but its links echo another addition: never the unit's days.

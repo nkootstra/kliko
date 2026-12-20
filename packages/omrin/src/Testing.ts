@@ -40,6 +40,8 @@ export interface FakeHome {
   readonly notes?: Readonly<Record<string, string>>
   /** Known to the lookup, but the form gives Omrin's "unknown address" page (seen in Eemsdelta and Heerenveen). */
   readonly calendarUnknown?: boolean
+  /** For a home with no letter or addition: the blanks the lookup writes as its suffix, which the result page echoes as none (seen in Nunspeet). */
+  readonly blankSuffix?: string
 }
 
 /** Omrin's notes per stream, in its own wording and HTML (December 2026). A stream not listed has no tooltip. */
@@ -192,7 +194,7 @@ const lookup = (homes: ReadonlyArray<FakeHome>, request: HttpClientRequest.HttpC
           id: 1,
           street: h.street,
           houseNr: h.houseNumber,
-          houseNrAddition: omrinSuffix(h),
+          houseNrAddition: h.blankSuffix ?? omrinSuffix(h),
           zipcode: h.postCode,
           city: h.city
         }),
@@ -261,7 +263,9 @@ const block = (year: string, name: string, days: ReadonlyArray<string>, moved: R
   }\n${desktopTable(days)}\n</div>\n</div>`
 
 /** The result page for what a session holds: years for a home Omrin knows, none otherwise. */
-export const resultPage = (homes: ReadonlyArray<FakeHome>, sent: Option.Option<Sent>): string => {
+export const resultPage = (homes: ReadonlyArray<FakeHome>, form: Option.Option<Sent>): string => {
+  // Omrin takes a suffix of blanks as none, and echoes none.
+  const sent = Option.map(form, (s) => s.addition.trim() === "" ? { ...s, addition: "" } : s)
   const home = Option.flatMap(sent, (s) =>
     Arr.findFirst(homes, (h) =>
       `${h.postCode.slice(0, 4)} ${h.postCode.slice(4)}` === `${s.zipCode.slice(0, 4)} ${s.zipCode.slice(4).trim()}` &&
