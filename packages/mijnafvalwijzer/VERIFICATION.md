@@ -200,7 +200,24 @@ Alphen-Chaam's own calendar page (https://www.alphen-chaam.nl/ophaaldagenafval) 
 | Not found, with a letter or addition | 7 | 5 |
 | Resolved at another collector | 0 | 0 |
 | Homes showing exactly the page's days | 22 of 22 | 25 of 25 |
+
+## Admitted 20 December 2026: Baarle-Nassau (0744)
+
+Baarle-Nassau's own calendar page (https://www.baarle-nassau.nl/ophaaldagenafval) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 4 of 6 homes with 2027, 2 units with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=0744`), and the served live test with the entry, filtered to Baarle-Nassau. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (12 with a letter or addition) | 30 (14 with a letter or addition) |
+| Regular pickups after January 2027 | 18 | 22 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 1 | 0 |
+| Not found, with a letter or addition | 11 | 8 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 18 of 18 | 22 of 22 |
 | Failed lookups, unmapped dated types | 0, 0 | 0, 0 |
+
+At the survey's seed (89884740), rerun once with the same draws, the live test's own oracle (`siteAnswer`, without the SDK, every spelling) got the site's "unknown address" page for all 11 units and the 1 plain address Kliko did not find: the site does not list them under any spelling, so this is no spelling gap (counts only).
 
 ## Admitted 18 December 2026: Zevenaar (0299)
 

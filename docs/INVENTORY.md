@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 284 | 14,685,132 |
+| admitted | 285 | 14,692,488 |
 | partial | 3 | 755,964 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 44 | 2,392,028 |
+| sdk-not-admitted | 43 | 2,384,672 |
 | unsupported-platform | 5 | 158,472 |
 | unknown | 0 | 0 |
 
@@ -23,7 +23,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 13 | 471,559 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Baarle-Nassau (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
+| MijnAfvalwijzer | 12 | 464,203 | Veendam (sdk-not-admitted), Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Beesel (sdk-not-admitted), Roermond (sdk-not-admitted), Lansingerland (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
@@ -240,7 +240,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0736 | De Ronde Venen | 45,460 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0737 | Tytsjerksteradiel | 32,891 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | packages/omrin/src/Registry.ts |
 | 0743 | Asten | 17,618 | admitted | Blink (Ximmio) |  |  |  |  |  |  |  |  |  |  |
-| 0744 | Baarle-Nassau | 7,356 | sdk-not-admitted |  |  | unknown | MijnAfvalwijzer | https://www.baarle-nassau.nl/ophaaldagenafval |  | not announced on the municipality's pages (17 Dec) | not in the MijnAfvalwijzer registry | survey with KLIKO_LIVE_CODES; admit once next year is out | 2026-12-17 (verified) | https://www.baarle-nassau.nl/ophaaldagenafval |
+| 0744 | Baarle-Nassau | 7,356 | admitted | Gemeente Baarle-Nassau (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.baarle-nassau.nl/ophaaldagenafval |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.baarle-nassau.nl/ophaaldagenafval |
 | 0748 | Bergen op Zoom | 71,055 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0753 | Best | 31,850 | future-dated | Gemeente Best (Opzet), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
 | 0755 | Boekel | 11,893 | admitted | Gemeente Boekel (DeAfvalApp) |  |  |  |  |  |  |  |  |  |  |
