@@ -55,6 +55,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     m("0085", "Ooststellingwerf"),
     m("0086", "Opsterland"),
     m("0098", "Weststellingwerf"),
+    m("0230", "Elburg"),
     m("0233", "Ermelo"),
     m("0269", "Oldebroek"),
     m("0302", "Nunspeet"),
@@ -68,7 +69,6 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     unproven("0060", "Ameland"),
     unproven("0088", "Schiermonnikoog"),
     unproven("0093", "Terschelling"),
-    unproven("0230", "Elburg"),
     unproven("0243", "Harderwijk"),
     {
       municipality: m("0737", "Tytsjerksteradiel"),
