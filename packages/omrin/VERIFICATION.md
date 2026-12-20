@@ -79,7 +79,7 @@ The note (tooltip) of every stream was read for 2 random homes per municipality,
 
 ### Years not dated yet
 
-On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland, 4 of 4 in Schiermonnikoog and 1 of 4 in Westerwolde. Kliko shows those homes' calendars through 2026 only and never "no pickups" for 2027; under the rule above those municipalities cannot be admitted until the days appear.
+On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland, 4 of 4 in Schiermonnikoog and 1 of 4 in Westerwolde. On 19 December, in the islands' admission runs ("Admission: Friesland"), Ameland dated 2027 for every home with a bin, Terschelling had not for 7 of 30 homes, and no sampled Schiermonnikoog home had a bin stream at all. Kliko shows those homes' calendars through 2026 only and never "no pickups" for 2027; under the rule above those municipalities cannot be admitted until the days appear.
 
 A year with no day while another year has days is "not published"; a page with no day in any year is a home without kerbside days (Kliko lists no pickup and `calendar_known_until` is null), as for Heerenveen's one home that was empty in both Kliko and the PDF (`emptyOnBoth` 1 in its admission run). The live test counts the first as no 2027 (`thisYearOnly`, which fails admission) and the second as `emptyOnBoth`, which passes only when the PDF lists no day either.
 
@@ -134,8 +134,20 @@ Opsterland (0086), admitted on its own: its run of 18 December found `Biobak op 
 
 As in the five: no home had pickups this year but none next year, `emptyInKlikoOnly` 0, `pdfFindsKlikoMisses` 0 and `pdfRefusesFound` 0. Dated but left as "check with your collector": Grofvuil en elektrische apparaten, Snoeiafval, Chemisch afval (its note naming no truck) and Biobak op afroep.
 
+The islands, each run once on 19 December 2026 with a random seed (`KLIKO_LIVE_SEED`, from `/dev/urandom`) and judged on its own, on `main` at 463f8918 with Opsterland's registry entry (the Omrin code as served; #272, merged after, changes only fixed error texts, the team lead's ruling). No result page was unreadable in any of the three (`failed` and `flaky` empty). None of the three dated a stream outside the mapped ones and `KNOWN_UNMAPPED`, and none has a ferry-day or other island-only round.
+
+| Municipality | Seed | Drawn (units) | Compared | Same days as the PDF | Next year | This year only | No bin: shared container, undated, no bin stream | Empty in both | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ameland (0060) | 4009748242 | 44 (14) | 30 | 30 | 18 | 0 | 12: 11, 0, 1 | 12 | 2, 12 | 0 | 0 | served |
+| Schiermonnikoog (0088) | 4254157528 | 36 (8) | 30 | 30 | 0 | 0 | 30: 0, 0, 30 | 30 | 3, 3 | 0 | 0 | left out: no home has next year's pickups |
+| Terschelling (0093) | 1968917334 | 40 (18) | 30 | 30 | 22 | 7 | 1: 0, 0, 1 | 1 | 2, 7 | 1 | 0 | left out: 7 homes with no day in 2027 |
+
+**Ameland** is served. 12 of its 30 compared homes have no bin at the door: 11 whose bin streams send them to a shared container ("verzamelvoorziening") and 1 with no bin stream at all. Each of the 12 lists no day in Omrin's PDF either, so Kliko answers them with no pickups (`calendar_known_until` null), as the PDF does. That share is higher than in the mainland runs (0 to 4 of 30), as holiday homes and flats on the island would explain; every rule holds (`emptyInKlikoOnly` 0, `pdfFindsKlikoMisses` 0, `pdfRefusesFound` 0), and the other 18 homes have days in 2027. On 15 December 2 of 5 of its homes had no day in 2027; on 19 December none had.
+
 Not served yet in Friesland:
 
+- Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar.
+- Terschelling (0093): 2027 is not dated for 7 of 30 homes (pickups in 2026, none in 2027); the rule allows none. Rechecked in January 2027. One drawn unit of 18 had no PDF (within 1 in 5).
 - Tytsjerksteradiel (0737): its run on 18 December failed the rule for units (2 of 5 drawn units had no PDF, above 1 in 5). Its run of 19 December (seed 1) failed too: 56 of 90 drawn addresses could not be read from Omrin's result page ("result: unreadable response", each twice in a row), so only 20 homes were compared (all 20 the same as the PDF; 1 of 17 drawn units with no PDF). Omrin's other runs just before and after that window (13:32 to 13:39 and 13:56 to 14:16, under the same lock, never at the same time) read every page, and a 3-home run an hour later did too. It stays out until a fresh run, judged on its own, passes.
 
 ### Admission: Groningen
