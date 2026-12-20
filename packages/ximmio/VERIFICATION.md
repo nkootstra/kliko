@@ -227,14 +227,26 @@ The owner decided that for a tenant in the registry, code 164 counts as transien
 
 Tenants that moved, whose codes answer 164 on every host: BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
 
-Tenants whose codes answer 164 on every host (2026-12-11) but that have not visibly moved:
+Tenants whose codes answer 164 on every host but that have not visibly moved (first seen 2026-12-11; rechecked 2026-12-20):
 
-- **ACV**, which refuses unsigned requests. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) still loads the Ximmio module with ACV's company code on `wasteapi.ximmio.com` (seen 2026-12-14). On 2026-12-15, the day ACV published its 2027 calendar, one more unsigned address lookup (postcode 0000ZZ) got a response of the same size as the 164 answer (inferred; messageCode not read). ACV serves Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal and Wageningen, and from 1 January 2027 Wijk bij Duurstede ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1)) and Utrechtse Heuvelrug, where Remondis collects until then ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar), seen 2026-12-14).
-- **Area Reiniging.** Its calendar page (`area-afval.nl/afvalkalender`) still calls `wasteapi.ximmio.com` with Area's company code, with no key header in its script (seen 2026-12-15). Why the code answers 164 was not established: no request was sent to check, so Area is not described as refusing unsigned requests.
+- **ACV**: its code is refused to unsigned requests. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) sets ACV's company code inline and loads Ximmio's calendar module (`modules.ximmio.com`, version 3.8.6), which sends it to `wasteapi.ximmio.com`. The module signs every request: an `X-Api-Key` header and an `X-Api-Hash`, an MD5 over the body, that key and a secret built into the module (read 2026-12-20). The same code unsigned is answered 164 on every host, which is consistent with Ximmio requiring the signature for ACV. This was not tested: Kliko does not reproduce a signature or key taken from a page. acv-groep.nl publishes no reuse terms (its sitemap and footer link only `/cookies`; checked 2026-12-20). ACV serves Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal and Wageningen, and from 1 January 2027 Wijk bij Duurstede ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1)) and Utrechtse Heuvelrug, where Remondis collects until then ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar), seen 2026-12-14). Classified as technically inaccessible (access control).
+- **Area Reiniging**: its calendar page (`area-afval.nl/afvalkalender`) still sends Area's company code to `wasteapi.ximmio.com` as an unsigned form post, with no key (its script, read 2026-12-20). The same request from Kliko is answered 164 on every host; why was not established. Area serves Coevorden, Emmen, Hoogeveen and De Wolden, and Borger-Odoorn from 1 January 2027.
+  - **Terms: `PERMISSION_REQUIRED`.** The [disclaimer](https://www.area-afval.nl/disclaimer) (re-read 2026-12-20), under "Intellectueel eigendom": "Zonder uitdrukkelijke schriftelijke toestemming van N.V. Area Reiniging is het níet toegestaan tekst, fotomateriaal of andere materialen op deze website opnieuw te gebruiken." Area has not given permission.
+  - **The owner's decision (20 December 2026): proceed, as the Home Assistant integrations do** ("If home assistant can use it, so can we"), as with Omrin and DeAfvalApp. If Area is added, Kliko asks only about the address a person asked about, with its own user agent, and **the collector comes out if Area objects**. Area is therefore blocked only by the 164. Once its code answers on a host (`status: true`, 107 for `0000ZZ`), it becomes a registry entry after the usual live admission. Until then it is rechecked by hand with one `0000ZZ` lookup per host.
 
-Kliko does not sign requests or take keys from an app or page, so neither is covered.
+**The Home Assistant integrations do not reach them either** (2026-12-20). homeassistant-afvalwijzer (7b5ddbc), hacs_waste_collection_schedule (84a9b93) and GarbageCalendar (463fa9b) send unsigned form posts to `/api/FetchAdress` and `/api/GetCalendar`, with no key or signature header. afvalwijzer and hacs use the same ACV and Area codes on `wasteapi.ximmio.com`; GarbageCalendar takes the code from its user. The only differences from Kliko are the encoding (form, not JSON) and a `community` field in `GetCalendar`; neither touches the company code. The live check, all `FetchAdress` for `0000ZZ`, one request at a time 2 seconds apart, counts only:
 
-The host `wasteapi.2go-mobile.com` has an expired TLS certificate and is not used.
+| Request | ACV | Area | Avri, Almere, Twente Milieu (controls) |
+| --- | --- | --- | --- |
+| JSON (Kliko's), `wasteapi` | 164 (2 of 2) | 164 (2 of 2) | 107 (16 of 16) |
+| Form (the integrations'), `wasteapi` | refused (1 of 1) | refused (1 of 1) | accepted (2 of 2) |
+| JSON, `wasteprod2api`, `wasteapi2`, `twentemilieuapi` | 164 (3 of 3) | 164 (3 of 3) | Avri: 107 on `twentemilieuapi`, 164 on the other two (its usual host) |
+
+Of the other Ximmio tenants in those integrations that Kliko does not serve, BAR and Meppel answer 164 on both hosts (they moved). Westland's code still answers on `wasteprod2api.ximmio.com`, but Westland moved to HVC and Ximmio holds stale addresses (see the table above).
+
+Kliko does not sign requests or take keys from an app or page, so neither ACV nor Area is covered.
+
+The hosts `wasteapi.2go-mobile.com` (an alias of `wasteapi.ximmio.com`, expired TLS certificate) and `wasteprodapi.ximmio.com` (named in Area's script, self-signed certificate) are not used. No Ximmio host has an IPv6 address.
 
 ## Repeating it
 
