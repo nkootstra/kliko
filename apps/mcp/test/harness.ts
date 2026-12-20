@@ -18,6 +18,7 @@ import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
+import { Straatbeeld } from "@kliko/straatbeeld"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -347,7 +348,8 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
- * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February).
+ * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
+ * `0191ZZ` in Drimmelen (Straatbeeld, left out until its next year is published).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -384,6 +386,7 @@ export const register = {
   "0181ZZ": [Municipality.make("0824", "Oisterwijk")],
   "0182ZZ": [Municipality.make("0855", "Tilburg")],
   "0190ZZ": [Municipality.make("1955", "Montferland")],
+  "0191ZZ": [Municipality.make("1719", "Drimmelen")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -391,7 +394,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp and Borsele's site,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp, Borsele's site, Montferland's afvalwijzer and Straatbeeld,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
@@ -425,7 +428,8 @@ export const calendarWith = (options: {
         Omrin.layerTest(),
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
         ICalendar.layerTest(icalendarSite),
-        Montferland.layerTest()
+        Montferland.layerTest(),
+        Straatbeeld.layerTest()
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

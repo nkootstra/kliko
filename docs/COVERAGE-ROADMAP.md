@@ -25,7 +25,7 @@ Where Kliko's next municipalities come from, ranked by how many each step unlock
 | 10 | Leusden | 1 | ROVA answering for it from 1 January | Registry entry | PR #84 waits |
 | 11 | Kliko Groep Container Manager | 2 | Kliko Groep's permission (its terms prohibit reuse) | Permission | Blocked: PROHIBITED |
 | 12 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | Montferland: 2027's paper published past February (its afvalwijzer is public, with written permission; `@kliko/montferland` is built and watches it nightly). Zevenaar, the same collector, is served through MijnAfvalwijzer since 18 December | Publication | Waiting |
-| 13 | Straatbeeld | 1 | Permission for the app-only API, and 2027 | Permission | Blocked (draft PR #59) |
+| 13 | Straatbeeld | 1 | Drimmelen publishing 2027 in Straatbeeld (permission settled: the owner's decision of 14 December, confirmed on 20 December by the Home Assistant precedent; no terms published) | Publication | Waiting: `@kliko/straatbeeld` (#59) lists Drimmelen as left out and its nightly watch fails with "due" once a home lists 2027 (2026 only on 20 December) |
 
 ## The road to 300, in order
 
@@ -36,7 +36,7 @@ Ranked by what can be admitted soonest under rules that already exist: no new to
 3. **1 January, net +1** → 295: De Bilt and Leusden join (ROVA; both `upcoming` today, Leusden through #84), Wijdemeren leaves (#158; its homes stay answered as Hilversum's).
 4. **Dated publication, 3** → 298: Roermond (MijnAfvalwijzer, 2027 announced by 28 December), Edam-Volendam (iCalendar, 1 January), Sint-Michielsgestel (Afvalstoffendienst from 1 January).
 
-That is two short. They come from whichever lands first: the waits the nightly check turns "due" (Nissewaard, Maashorst, Veere, Landsmeer), a MijnAfvalwijzer survey, or Oost Gelre once ROVA answers for its addresses again (its watch fails when it does). Utrecht and Groningen wait on the owner's decision first; Montferland counts only from February, and after that decision: the owner's, on how to answer the about 1 in 6 real addresses its afvalwijzer refuses.
+That is two short. They come from whichever lands first: the waits the nightly check turns "due" (Nissewaard, Maashorst, Veere, Landsmeer, Drimmelen), a MijnAfvalwijzer survey, or Oost Gelre once ROVA answers for its addresses again (its watch fails when it does). Utrecht and Groningen wait on the owner's decision first; Montferland counts only from February, and after that decision: the owner's, on how to answer the about 1 in 6 real addresses its afvalwijzer refuses.
 
 The MijnAfvalwijzer surveys, each a registry line once 2027 is out: Lansingerland, Barneveld, Doetinchem, Boxtel, Veendam, Leiderdorp, Oegstgeest and Lopik.
 
@@ -44,7 +44,7 @@ Owner decisions first: Utrecht (its 2026-only homes), Groningen (its share of tr
 
 Needs investigation first: Leiden (organisation id not published), Oost Gelre (ROVA's address API refuses its addresses since 18 December, while ROVA still lists it), Capelle aan den IJssel (Irado lists no pickups), Tynaarlo (units not found), Texel (platform from 21 December).
 
-Not on the road: ACV (8) and Area (5), whose Ximmio codes answer 164 to unsigned requests (#168; Area's terms are settled by the owner's decision of 20 December); Kliko Groep (2), Straatbeeld (1); Weert, Vlieland and Haaksbergen, which publish no per-address calendar Kliko can read.
+Not on the road: ACV (8) and Area (5), whose Ximmio codes answer 164 to unsigned requests (#168; Area's terms are settled by the owner's decision of 20 December); Kliko Groep (2); Weert, Vlieland and Haaksbergen, which publish no per-address calendar Kliko can read.
 
 **300 is a first-half figure.** Arnhem (about 171,000 people) is served through PreZero only until 2027-06-30; from 1 July ROVA collects there, and Arnhem counts again only once ROVA's calendar for it is admitted (its `upcoming` entry in `packages/rova/src/Registry.ts`, whose nightly watch fails with "due" from that day). Without that admission the count drops by one on 1 July.
 

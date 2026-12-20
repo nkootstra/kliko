@@ -20,6 +20,7 @@ updates:
       - "/packages/mijnafvalhulp"
       - "/packages/icalendar"
       - "/packages/montferland"
+      - "/packages/straatbeeld"
       - "/packages/opzet"
       - "/packages/ximmio"
     schedule:
