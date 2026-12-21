@@ -73,6 +73,7 @@ describe("a unit Ximmio splits otherwise", () => {
     Effect.gen(function*() {
       const sdk = Ximmio.layerTestWith({ "0000ZZ": listed([["", ""], ["A", ""]]) }, data([home("7", undefined, undefined), home("8", undefined, "A")]))
       assert.deepStrictEqual(yield* ask(sdk, { houseLetter: "A" }), { id: "8", letter: "A", addition: null, days: PAPER_DAYS })
+      assert.deepStrictEqual(yield* ask(sdk, { houseLetter: "a" }), { id: "8", letter: "A", addition: null, days: PAPER_DAYS })
     }))
 
   it.effect("addition A1 in the register, letter A and addition 1 at Ximmio: the unit", () =>
