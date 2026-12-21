@@ -3,7 +3,7 @@
  * the calendar questions live in `@kliko/core` and are tested there.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address } from "@kliko/core"
+import { Address, Testing as CoreTesting } from "@kliko/core"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -61,6 +61,7 @@ describe("configuration", () => {
         Effect.provide(
           Ximmio.layer.pipe(
             Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+            Layer.provide(CoreTesting.layerRegister({})),
             Layer.provide(
               ConfigProvider.layer(
                 ConfigProvider.fromUnknown({ XIMMIO_USER_AGENT: "custom-agent/1" })
@@ -79,6 +80,7 @@ describe("configuration", () => {
         Effect.provide(
           Ximmio.layer.pipe(
             Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+            Layer.provide(CoreTesting.layerRegister({})),
             Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({})))
           )
         )
@@ -96,6 +98,7 @@ describe("configuration", () => {
           Effect.provide(
             Ximmio.layer.pipe(
               Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+              Layer.provide(CoreTesting.layerRegister({})),
               Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ XIMMIO_REQUEST_TIMEOUT: "nope" })))
             )
           )

@@ -29,15 +29,21 @@ const pdok = (total: number) =>
 
 class ProbeFailed extends Schema.TaggedError<ProbeFailed>()("ProbeFailed", { what: Schema.String }) {}
 
-/** Runs a watch of `judgements.length` homes; each probe answers the next judgement, or fails on "fail". */
-const run = (judgements: ReadonlyArray<PublicationWatch.Judgement | "fail">, total = 1) =>
+/**
+ * Runs a watch that wants `homes` homes judged (all of `judgements` by default); each probe answers the next
+ * judgement, or fails on "fail". `calls` counts the probes made.
+ */
+const calls = { count: 0 }
+const run = (judgements: ReadonlyArray<PublicationWatch.Judgement | "fail">, total = 1, homes = judgements.length) =>
   Effect.gen(function*() {
     const queue = [...judgements]
+    calls.count = 0
     return yield* PublicationWatch.probe({
       area: { code: "9999" },
-      homes: judgements.length,
+      homes,
       pace: "0 millis",
       probe: () => {
+        calls.count++
         const next = queue.shift()
         return next === "fail" || next === undefined
           ? Effect.fail(new ProbeFailed({ what: "Teststraat 1, 0000ZZ Testdorp" }))
@@ -174,27 +180,45 @@ describe("PublicationWatch.recheckIfDue", () => {
 })
 
 describe("PublicationWatch.probe", () => {
-  it.effect("counts each home's judgement", () =>
+  it.effect("counts each home's judgement, and stops once enough homes are judged", () =>
     Effect.gen(function*() {
-      const found = yield* run(["notYet", "unjudged", "notYet", "notYet"])
+      const found = yield* run(["notYet", "unjudged", "notYet", "notYet", "notYet"], 1, 3)
       assert.deepStrictEqual(found, counts({ asked: 4, notYet: 3, unjudged: 1 }))
       assert.strictEqual(PublicationWatch.verdict(found), "notYet")
+      assert.strictEqual(calls.count, 4, "no fifth home: three were judged")
     }))
 
-  it.effect("keeps a failed probe as its tag alone, never its message", () =>
+  it.effect("draws past homes with nothing to judge until enough are judged, a published one among them", () =>
     Effect.gen(function*() {
-      const found = yield* run(["notYet", "fail"])
-      assert.deepStrictEqual(found.failed, ["ProbeFailed"])
+      const found = yield* run(["unjudged", "unjudged", "unjudged", "unjudged", "published", "unjudged", "notYet", "notYet"], 1, 2)
+      assert.deepStrictEqual(found, counts({ asked: 7, published: 1, notYet: 1, unjudged: 5 }))
+      assert.strictEqual(PublicationWatch.verdict(found), "due")
+    }))
+
+  it.effect("could not judge only after its draws ran out: five per home wanted", () =>
+    Effect.gen(function*() {
+      const found = yield* run(Arr.makeBy(30, (): PublicationWatch.Judgement => "unjudged"), 1, 4)
+      assert.strictEqual(calls.count, 4 * PublicationWatch.DRAWS_PER_HOME)
+      assert.deepStrictEqual(found, counts({ asked: 20, unjudged: 20 }))
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+      assert.include(PublicationWatch.message("unjudged", found, "unused"), "0 of 20 homes had a calendar to judge")
+    }))
+
+  it.effect("keeps a failed probe as its tag alone, never its message, and asks no more homes after it", () =>
+    Effect.gen(function*() {
+      const found = yield* run(["notYet", "fail", "notYet", "notYet"])
+      assert.deepStrictEqual(found, counts({ asked: 2, notYet: 1, failed: ["ProbeFailed"] }))
+      assert.strictEqual(calls.count, 2)
       assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
       const message = PublicationWatch.message(PublicationWatch.verdict(found), found, "unused")
       assert.notInclude(message, "0000ZZ")
       assert.include(message, "could not judge")
     }))
 
-  it.effect("a municipality PDOK has no address for cannot be judged", () =>
+  it.effect("a municipality PDOK has no address for cannot be judged, and is asked once", () =>
     Effect.gen(function*() {
       const found = yield* run(["notYet", "notYet"], 0)
-      assert.deepStrictEqual(found, counts({ asked: 2, failed: ["SampleFailed", "SampleFailed"] }))
+      assert.deepStrictEqual(found, counts({ asked: 1, failed: ["SampleFailed"] }))
       assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
     }))
 })

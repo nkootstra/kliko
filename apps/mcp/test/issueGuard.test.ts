@@ -101,7 +101,7 @@ const breaking = (seed: number) => (client: HttpClient.HttpClient) =>
 const sdks = (seed: number) => {
   const site = breaking(seed)
   return Layer.mergeAll(
-    Ximmio.layerWith({}).pipe(Layer.provide(site(XimmioTesting.fakeHttpClient()))),
+    Ximmio.layerWith({}).pipe(Layer.provide(site(XimmioTesting.fakeHttpClient())), Layer.provide(Testing.layerRegister({}))),
     Opzet.layerWith({}).pipe(
       Layer.provide(site(OpzetTesting.fakeHttpClient(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData)))
     ),

@@ -39,7 +39,7 @@ import { collectors, Tenant, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
 
 const http = FetchHttpClient.layer
-const sdk = Ximmio.layer.pipe(Layer.provide(http))
+const sdk = Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
 const stack = Calendar.layer(collectors).pipe(
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(Pdok.layer().pipe(Layer.provide(http))),

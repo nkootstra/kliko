@@ -95,7 +95,12 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = [
   "reinigencontainers|Bladafval", // Zoeterwoude: collected only after registering
   "papiercont|Papiercontainer", // Leudal: no guide entry
   "restgft|GFE", // no guide entry
-  "gkbp|Oud ijzer" // Beesel: at the door once a year in some villages, after registering elsewhere, brought in October
+  "gkbp|Oud ijzer", // Beesel: at the door once a year in some villages, after registering elsewhere, brought in October
+  // Waalwijk, new in December 2026 (checked 2026-12-21 in the page's own waste guide, its "Medisch afval" entry): an extra
+  // container granted only on written request with a doctor's statement, for households with much medical waste (home
+  // dialysis, stoma care); incontinence material goes to a nappy container. No type matches, and most homes have no such
+  // container, so it is never shown as a bin.
+  "md|Medisch afval"
 ]
 
 /**
