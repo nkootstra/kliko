@@ -47,25 +47,29 @@ const valueOf = (row: SurveyRow, field: string): string | undefined => {
 /**
  * Every value of each field in `fields` (null left out, as `[isnull]=false` did), and every waste type
  * with each route type (`"GFT on ROLCONTAIN"`), each with the first row that holds it, in reading order.
+ * Fed a page at a time (`add`), it keeps only each value's first row and the ids read, never every row.
  */
-export const distinctValues = (
-  rows: ReadonlyArray<SurveyRow>,
-  fields: ReadonlyArray<string>,
-  pair: { readonly route: string; readonly fraction: string }
-): ReadonlyArray<Found> => {
+export const distinct = (fields: ReadonlyArray<string>, pair: { readonly route: string; readonly fraction: string }) => {
   const found = new Map<string, Found>()
+  const ids: Array<string> = []
   const keep = (what: string, value: string, row: SurveyRow) => {
     const key = `${what}\u0000${value}`
     if (!found.has(key)) found.set(key, { what, value, row })
   }
-  for (const row of rows) {
-    for (const field of fields) {
-      const value = valueOf(row, field)
-      if (value !== undefined) keep(field, value, row)
-    }
-    const route = valueOf(row, pair.route)
-    const fraction = valueOf(row, pair.fraction)
-    if (route !== undefined && fraction !== undefined) keep("route and waste type", `${fraction} on ${route}`, row)
+  return {
+    add: (rows: ReadonlyArray<SurveyRow>): void => {
+      for (const row of rows) {
+        ids.push(String(row["id"]))
+        for (const field of fields) {
+          const value = valueOf(row, field)
+          if (value !== undefined) keep(field, value, row)
+        }
+        const route = valueOf(row, pair.route)
+        const fraction = valueOf(row, pair.fraction)
+        if (route !== undefined && fraction !== undefined) keep("route and waste type", `${fraction} on ${route}`, row)
+      }
+    },
+    ids: (): ReadonlyArray<string> => ids,
+    values: (): ReadonlyArray<Found> => [...found.values()]
   }
-  return [...found.values()]
 }

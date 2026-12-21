@@ -3,6 +3,7 @@
  * in what it read, so no value has to be sent back to Amsterdam.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
 import * as Survey from "./survey.ts"
 
 describe("the weekly survey's pages", () => {
@@ -34,8 +35,11 @@ describe("the weekly survey's values", () => {
   ]
 
   it("finds each value once, with the first row that holds it, markup and all, and never a null", () => {
-    const found = Survey.distinctValues(rows, ["route", "notice"], pair)
-    assert.deepStrictEqual(found.map((f) => [f.what, f.value, f.row["id"]]), [
+    const survey = Survey.distinct(["route", "notice"], pair)
+    survey.add(rows.slice(0, 2))
+    survey.add(rows.slice(2))
+    assert.deepStrictEqual(survey.ids(), ["1", "2", "3", "4"], "every id read, across pages")
+    assert.deepStrictEqual(survey.values().map((f) => [f.what, f.value, f.row["id"]]), [
       ["route", "ROLCONTAIN", "1"],
       ["route and waste type", "GFT on ROLCONTAIN", "1"],
       ["notice", "Op 1 januari <a href=\"https://example.org/\">kerstbomen</a>.", "2"],
@@ -44,5 +48,43 @@ describe("the weekly survey's values", () => {
       ["notice", "", "4"],
       ["route and waste type", "Rest on ROLCONTAIN", "4"]
     ])
+  })
+})
+
+/**
+ * The live survey itself (live.test.ts) runs only on Mondays with KLIKO_LIVE: its source is pinned here, so
+ * the rules it keeps fail offline when broken.
+ */
+describe("the live survey's source", () => {
+  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+  const start = source.indexOf("every rule value in the whole table")
+  const end = source.indexOf("Amsterdam's own app still reads the table")
+  const survey = source.slice(start, end).replace(/\s+/g, " ")
+  const squashed = source.replace(/\s+/g, " ")
+
+  it("is found", () => {
+    assert.isAbove(start, -1)
+    assert.isAbove(end, start)
+  })
+
+  it("asks only for the id and rule fields: never an address field or Waar", () => {
+    assert.include(
+      squashed,
+      'const SURVEY_FIELDS: ReadonlyArray<string> = [ "id", ...Object.keys(RuleRow.fields).filter((field) => !(field in AddressFields) && field !== "afvalwijzerWaar") ]'
+    )
+    assert.include(survey, '["_fields", SURVEY_FIELDS.join(",")]')
+    assert.strictEqual(survey.split("_fields").length - 1, 1, "one _fields, the survey's own")
+  })
+
+  it("fails unless every home row was read exactly once", () => {
+    assert.include(survey, "assert.deepStrictEqual( Survey.completeness({ atStart, atEnd: atEnd.count }, survey.ids()), [],")
+  })
+
+  it("never sends a value back to Amsterdam", () => {
+    assert.notInclude(survey, "[not]")
+    assert.notInclude(survey, "[like]")
+    assert.notInclude(survey, "[in]")
+    // The only parameters it sends: the homes filter, the order, the page, its fields and the count.
+    assert.include(survey, '...HOMES_WITH_DAYS, ["_sort", "id"], ["_pageSize", String(SURVEY_PAGE_SIZE)], ["page", String(number)], ["_fields", SURVEY_FIELDS.join(",")], ...(count ? [["_count", "true"] as const] : []) ]')
   })
 })

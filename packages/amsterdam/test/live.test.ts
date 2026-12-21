@@ -657,15 +657,17 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
       assert.isAbove(atStart, 0, "the table lists homes")
       const pages = Survey.pagesFor(atStart, SURVEY_PAGE_SIZE)
       assert.isNumber(pages, String(pages))
-      const rows: Array<Survey.SurveyRow> = [...first._embedded.afvalwijzer]
+      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" })
+      survey.add(first._embedded.afvalwijzer)
+      // With one page, the first page's count is also the last page's.
       const atEnd = { count: atStart }
       for (let number = 2; number <= Number(pages); number++) {
         const page = yield* pageOf(number, number === Number(pages))
-        rows.push(...page._embedded.afvalwijzer)
+        survey.add(page._embedded.afvalwijzer)
         if (number === Number(pages)) atEnd.count = page.page.totalElements ?? 0
       }
       assert.deepStrictEqual(
-        Survey.completeness({ atStart, atEnd: atEnd.count }, rows.map((r) => String(r["id"]))),
+        Survey.completeness({ atStart, atEnd: atEnd.count }, survey.ids()),
         [],
         "every home row read exactly once"
       )
@@ -680,7 +682,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
           }))
       // `value` goes only into the local failure message (CI discards it); a notice's text could name a place.
       const outcomes: Array<{ readonly what: string; readonly value: string; readonly reading: string }> = []
-      for (const found of Survey.distinctValues(rows, SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" })) {
+      for (const found of survey.values()) {
         const shown = found.what === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(found.value)
         outcomes.push({ what: found.what, value: shown, reading: yield* readingOf(found.row) })
       }
@@ -690,7 +692,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         code: "0363",
         stratum: "weekly survey",
         values: outcomes.length,
-        rows: rows.length,
+        rows: survey.ids().length,
         requests: requests.count,
         readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),
         // Field and Kliko's fixed reason only: shown in the public summary.
