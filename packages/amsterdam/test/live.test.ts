@@ -44,7 +44,8 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
-import { RULE_FIELDS, RuleRow } from "../src/schemas/Wire.ts"
+import { AddressFields, RuleRow } from "../src/schemas/Wire.ts"
+import * as Survey from "./survey.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 /** The weekly checks (the whole-table survey, Amsterdam's app code): the nightly job sets this once a week. */
@@ -588,10 +589,32 @@ const SURVEYED: ReadonlyArray<string> = [
 ]
 const HOMES_WITH_DAYS: ReadonlyArray<readonly [string, string]> = [["gebruiksdoelWoonfunctie", "true"], ["afvalwijzerOphaaldagen2[isnull]", "false"]]
 
-const ValuesPage = Schema.Struct({
-  _embedded: Schema.Struct({ afvalwijzer: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) })
+/**
+ * What the survey reads of each home row: its id (to check every row is read once) and the rule fields
+ * Rule.read takes, never the address fields or `Waar` (which can name streets and numbers).
+ */
+const SURVEY_FIELDS: ReadonlyArray<string> = [
+  "id",
+  ...Object.keys(RuleRow.fields).filter((field) => !(field in AddressFields) && field !== "afvalwijzerWaar")
+]
+/** The address fields of a survey row, blank: Rule.read reads none of them, nor `Waar` but for its instruction text. */
+const BLANK_ADDRESS = {
+  bagNummeraanduidingId: "",
+  straatnaam: null,
+  huisnummer: 0,
+  huisletter: null,
+  huisnummertoevoeging: null,
+  postcode: null,
+  woonplaatsnaam: null,
+  gebruiksdoelWoonfunctie: true,
+  afvalwijzerWaar: null
+}
+/** Rows per survey page: about 585,000 home rows in December 2026 fit in 59 of Amsterdam's 100 pages. */
+const SURVEY_PAGE_SIZE = 10_000
+const SurveyPage = Schema.Struct({
+  _embedded: Schema.Struct({ afvalwijzer: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) }),
+  page: Schema.Struct({ totalElements: Schema.optionalKey(Schema.Number) })
 })
-const RulePage = Schema.Struct({ _embedded: Schema.Struct({ afvalwijzer: Schema.Array(RuleRow) }) })
 
 /**
  * The files of the Amsterdam App backend (github.com/Amsterdam/aapp_api_services, MPL-2.0) that decide how
@@ -610,54 +633,58 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
   it.live("every rule value in the whole table, among homes, is one Kliko reads or knowingly leaves out", () =>
     Effect.gen(function*() {
       const client = yield* raw
-      const get = <S extends Schema.Top>(schema: S, params: ReadonlyArray<readonly [string, string]>) =>
-        Effect.flatMap(client.get(TABLE, { urlParams: params }), HttpClientResponse.schemaBodyJson(schema))
       const today = yield* PlainDate.today()
       const requests = { count: 0 }
-      // Every value of a field, a page at a time: each page leaves out the values already seen.
-      const valuesOf = (field: string, within: ReadonlyArray<readonly [string, string]>) =>
-        Effect.gen(function*() {
-          const seen: Array<string> = []
-          for (let page = 0; page < 30; page++) {
-            requests.count++
-            const rows = (yield* get(ValuesPage, [
+      // Every home row once, in numbered pages ordered by id. No value is ever sent back as a filter (see survey.ts).
+      const pageOf = (number: number, count: boolean) => {
+        requests.count++
+        return Effect.flatMap(
+          client.get(TABLE, {
+            urlParams: [
               ...HOMES_WITH_DAYS,
-              ...within,
-              [`${field}[isnull]`, "false"],
-              ["_pageSize", "1000"],
-              ["_fields", field],
-              ...seen.map((v): readonly [string, string] => [`${field}[not]`, v])
-            ]))._embedded.afvalwijzer
-            const fresh = Arr.dedupe(rows.map((r) => String(r[field])))
-            if (fresh.length === 0) return seen
-            seen.push(...fresh)
-          }
-          return yield* Effect.die(new Error(`${field}: more values than the survey reads`))
-        })
-      // One home's row with that value, read by the SDK: its reading, or the reason it is left out.
-      const readingOf = (filters: ReadonlyArray<readonly [string, string]>) =>
-        Effect.gen(function*() {
-          requests.count++
-          const [row] = (yield* get(RulePage, [...HOMES_WITH_DAYS, ...filters, ["_pageSize", "1"], ["_fields", RULE_FIELDS]]))._embedded.afvalwijzer
-          return row === undefined ? "none" : Rule.Reading.$match(Rule.read(row, today), {
+              ["_sort", "id"],
+              ["_pageSize", String(SURVEY_PAGE_SIZE)],
+              ["page", String(number)],
+              ["_fields", SURVEY_FIELDS.join(",")],
+              ...(count ? [["_count", "true"] as const] : [])
+            ]
+          }),
+          HttpClientResponse.schemaBodyJson(SurveyPage)
+        )
+      }
+      const first = yield* pageOf(1, true)
+      const atStart = first.page.totalElements ?? 0
+      assert.isAbove(atStart, 0, "the table lists homes")
+      const pages = Survey.pagesFor(atStart, SURVEY_PAGE_SIZE)
+      assert.isNumber(pages, String(pages))
+      const survey = Survey.distinct(SURVEYED, { route: "afvalwijzerBasisroutetypeCode", fraction: "afvalwijzerFractieCode" })
+      survey.add(first._embedded.afvalwijzer)
+      // With one page, the first page's count is also the last page's.
+      const atEnd = { count: atStart }
+      for (let number = 2; number <= Number(pages); number++) {
+        const page = yield* pageOf(number, number === Number(pages))
+        survey.add(page._embedded.afvalwijzer)
+        if (number === Number(pages)) atEnd.count = page.page.totalElements ?? 0
+      }
+      assert.deepStrictEqual(
+        Survey.completeness({ atStart, atEnd: atEnd.count }, survey.ids()),
+        [],
+        "every home row read exactly once"
+      )
+      // Each value's first row, read by the SDK: its reading, or the reason it is left out. The row holds rule
+      // fields only; the address fields Rule.read never looks at are blank.
+      const readingOf = (row: Survey.SurveyRow) =>
+        Effect.map(Schema.decodeUnknownEffect(RuleRow)({ ...BLANK_ADDRESS, ...row }), (decoded) =>
+          Rule.Reading.$match(Rule.read(decoded, today), {
             NoPickup: () => "no pickup",
             Dated: () => "dated",
             Unresolved: ({ reason }) => `unresolved: ${reason}`
-          })
-        })
+          }))
       // `value` goes only into the local failure message (CI discards it); a notice's text could name a place.
       const outcomes: Array<{ readonly what: string; readonly value: string; readonly reading: string }> = []
-      for (const field of SURVEYED) {
-        for (const value of yield* valuesOf(field, [])) {
-          const shown = field === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(value)
-          outcomes.push({ what: field, value: shown, reading: yield* readingOf([[field, value]]) })
-        }
-      }
-      // Waste type and route type together: a known route with a new waste type is a new shape.
-      for (const route of yield* valuesOf("afvalwijzerBasisroutetypeCode", [])) {
-        for (const fraction of yield* valuesOf("afvalwijzerFractieCode", [["afvalwijzerBasisroutetypeCode", route]])) {
-          outcomes.push({ what: "route and waste type", value: JSON.stringify(`${fraction} on ${route}`), reading: yield* readingOf([["afvalwijzerBasisroutetypeCode", route], ["afvalwijzerFractieCode", fraction]]) })
-        }
+      for (const found of survey.values()) {
+        const shown = found.what === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(found.value)
+        outcomes.push({ what: found.what, value: shown, reading: yield* readingOf(found.row) })
       }
       const unknown = outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12)))
       // Counts and fixed reasons only: the example rows are homes, never logged.
@@ -665,6 +692,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         code: "0363",
         stratum: "weekly survey",
         values: outcomes.length,
+        rows: survey.ids().length,
         requests: requests.count,
         readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),
         // Field and Kliko's fixed reason only: shown in the public summary.
