@@ -48,13 +48,16 @@ const withReplies = <A, E>(
  * The full path a consumer takes: Twente Milieu's collector under an uncached
  * `Calendar`, with `0000ZZ` placed in a municipality Twente Milieu serves.
  */
+/** No address register: these lookups never reach the field-split guard. */
+const noRegister = { name: "none", addresses: () => Effect.succeed([]) }
+
 const resolve = (input: Address.AddressInput) => (api: TenantApi) =>
   Effect.gen(function*() {
     const calendar = yield* Effect.service(Calendar.Calendar)
     return (yield* calendar.resolve(input)).address
   }).pipe(
     Effect.provide(
-      Calendar.layerOf(toCollector(twente, api)).pipe(
+      Calendar.layerOf(toCollector(twente, api, noRegister)).pipe(
         Layer.provide(ResponseCache.layerNone),
         Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [twente.served[0]] }))
       )
@@ -515,7 +518,7 @@ describe("the WasteCollector adapter", () => {
         return { first, again, asked: (yield* requests).length - before }
       }).pipe(
         Effect.provide(
-          Calendar.layerOf(toCollector(twente, yield* Effect.provide(twenteApi, layer.pipe(Layer.provide(Retry.layer(Retry.noRetries))))))
+          Calendar.layerOf(toCollector(twente, yield* Effect.provide(twenteApi, layer.pipe(Layer.provide(Retry.layer(Retry.noRetries)))), noRegister))
             .pipe(
               Layer.provide(ResponseCache.layer({ secret: Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234")) })),
               Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [twente.served[0]] })),

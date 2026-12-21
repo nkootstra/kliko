@@ -150,7 +150,7 @@ const montferlandServing = Effect.map(Effect.service(Montferland.Montferland), (
 ])
 
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
-  platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(fetchLayer))),
+  platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))),
   platform("Opzet", Opzet.collectors, Opzet.Opzet.layer.pipe(Layer.provide(fetchLayer))),
   platform("MijnAfvalwijzer", MijnAfvalwijzer.collectors, MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))),
   platform("ROVA", Rova.collectors, Rova.Rova.layer.pipe(Layer.provide(fetchLayer))),

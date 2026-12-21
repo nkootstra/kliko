@@ -213,7 +213,7 @@ const makeRig = (options: { readonly latency: Latency; readonly realCrypto?: boo
     )
 
     const sdks = Layer.mergeAll(
-      Ximmio.layerWith({}).pipe(Layer.provide(timed("ximmio", XimmioTesting.fakeHttpClient()))),
+      Ximmio.layerWith({}).pipe(Layer.provide(timed("ximmio", XimmioTesting.fakeHttpClient())), Layer.provide(Testing.layerRegister({}))),
       Opzet.layerWith({}).pipe(
         Layer.provide(timed("opzet", OpzetTesting.fakeHttpClient(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData)))
       ),

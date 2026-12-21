@@ -108,7 +108,8 @@ export const all: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollect
  * exist, and iCalendar for every address, since a municipality's calendar
  * file can't tell a real address from a made-up one either, Straatbeeld,
  * which keeps one calendar per postcode, and Kliko Groep, which keys its
- * calendar by house number and reads a letter or addition in an undocumented way. BurgerPortaal
+ * calendar by house number and reads a letter or addition in an undocumented way, and Ximmio, only before
+ * taking a unit whose letter and addition it writes in other fields than the register. BurgerPortaal
  * needs an API key (`BURGERPORTAAL_API_KEY`); without one its collectors are
  * withdrawn, so its municipalities are answered as not covered.
  */
@@ -137,7 +138,7 @@ export const sdks: Layer.Layer<
   Config.ConfigError,
   HttpClient.HttpClient
 > = Layer.mergeAll(
-  Ximmio.Ximmio.layer,
+  Ximmio.Ximmio.layer.pipe(Layer.provide(register)),
   Opzet.Opzet.layer,
   MijnAfvalwijzer.MijnAfvalwijzer.layer.pipe(Layer.provide(register)),
   Rova.Rova.layer,
