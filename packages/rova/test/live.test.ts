@@ -38,6 +38,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, toCollector } from "../src/index.ts"
+import * as GripDiagnostic from "./gripDiagnostic.ts"
 import * as Reminders from "./reminders.ts"
 import * as Withdrawn from "./withdrawn.ts"
 import { WITHDRAWN } from "./withdrawn.ts"
@@ -139,6 +140,22 @@ const gripAnswer = (at: Calendar.Located) =>
     return gripShape(grip.status, grip.headers["content-type"] ?? "", body, address.status)
   }).pipe(Effect.orElseSucceed(() => "no answer"))
 
+/**
+ * The diagnostic's one request for a home GRIP refused: its calendar for the year the next-year rule judges, counted
+ * by {@link GripDiagnostic.calendarSeen}. The answer is never kept or logged.
+ */
+const refusedCalendar = (at: Calendar.Located, today: PlainDate.PlainDate) =>
+  Effect.gen(function*() {
+    const [postalCode = "", houseNumber = "", addition = ""] = at.address.id.split(":")
+    const client = yield* HttpClient.HttpClient
+    const response = yield* client.get("https://www.rova.nl/api/waste-calendar/year", {
+      urlParams: { postalcode: postalCode, houseNumber, addition, year: String(GripDiagnostic.diagnosticYear(today)) },
+      headers: { Accept: "application/json" }
+    })
+    const body = yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
+    return GripDiagnostic.calendarSeen(response.status, body)
+  }).pipe(Effect.timeout("10 seconds"))
+
 const RawMunicipality = Schema.Struct({ id: Schema.Int, name: Schema.String })
 
 /** Letters only, lower case: ROVA writes "Oost-Gelre" where the CBS writes "Oost Gelre". */
@@ -154,7 +171,7 @@ const listedAtRova = Effect.gen(function*() {
   return Arr.map(listed, (m) => nameKey(m.name))
 }).pipe(Effect.timeout("30 seconds"))
 
-const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>) =>
+const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, early: Array<number>, home: GripDiagnostic.Slot) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -168,7 +185,13 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     const pickups = yield* calendar.pickups(at, { from, to }).pipe(
       Effect.catchTag("CollectorUnavailable", (error) =>
         error.detail.startsWith("grip:")
-          ? Effect.flatMap(gripAnswer(at), (shape) => Effect.fail(new CollectorUnavailable({ ...error, detail: `${error.detail} (${shape})` })))
+          ? Effect.flatMap(gripAnswer(at), (shape) => {
+            const named = new CollectorUnavailable({ ...error, detail: `${error.detail} (${shape})` })
+            // A refused home: count whether ROVA published its calendar, then fail exactly as before (a diagnostic, never a verdict).
+            return GripDiagnostic.isGripRefusal(error)
+              ? GripDiagnostic.recordThenFail(named, home, refusedCalendar(at, today))
+              : Effect.fail(named)
+          })
           : Effect.fail(error))
     )
     const published = yield* publishedDays(at, today, to)
@@ -207,7 +230,9 @@ const sample = (code: string, samples: number) =>
     const fidelity: Array<string> = []
     const early: Array<number> = []
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early)), { concurrency: 2 })
+    const homes = Arr.map(sampled, () => GripDiagnostic.slot())
+    const outcomes = yield* Effect.forEach(sampled, (s, i) =>
+      CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, homes[i] ?? GripDiagnostic.slot())), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -224,7 +249,9 @@ const sample = (code: string, samples: number) =>
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
       daysBeforeStart: early.length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same")
+      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+      // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
+      gripRefused: GripDiagnostic.tally(homes)
     }
   })
 

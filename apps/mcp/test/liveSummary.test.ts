@@ -318,6 +318,22 @@ describe("live summary: homes known to the data API only", () => {
   })
 })
 
+describe("live summary: homes ROVA's GRIP refused", () => {
+  it("lists each municipality's published, unpublished and unread counts, none without a refusal, and never in the issue's comparison", () => {
+    const reports = [
+      { entry: "rova", code: "9999", tried: 6, nextYear: 5, failed: ["failed:addressGone: grip: x"], gripRefused: { published: 0, unpublished: 1, unread: 0 } },
+      { entry: "rova", code: "9998", tried: 6, nextYear: 6, gripRefused: { published: 0, unpublished: 0, unread: 0 } }
+    ]
+    const { markdown } = summarise(results("failed"), reports)
+    const listed = markdown.split("## Homes GRIP refused, by their calendar (a diagnostic, never a verdict)")[1]?.split("\n## ")[0] ?? ""
+    // The whole section, line by line: any field beyond the counts (a detail, a label) fails here.
+    assert.deepStrictEqual(listed.split("\n").filter((l) => l !== ""), ["- rova, CBS 9999: 1 refused: 0 published, 1 unpublished, 0 unread"])
+    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Homes GRIP refused")
+    const other = [{ ...reports[0], gripRefused: { published: 1, unpublished: 0, unread: 0 } }, reports[1] ?? {}]
+    assert.isFalse(failuresChanged(markdown, summarise(results("failed"), other).markdown), "counts that move are no change for the issue")
+  })
+})
+
 describe("live summary: an upstream's HTTP status survives the scrub", () => {
   const failures = (failed: ReadonlyArray<string>) => {
     const { markdown } = summarise(results("failed"), [{ entry: "test", code: "9999", tried: 4, nextYear: 1, failed }])
