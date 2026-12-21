@@ -1,0 +1,71 @@
+/**
+ * The weekly survey's bookkeeping, apart from the network so it can be tested offline.
+ *
+ * The survey reads every home row of Amsterdam's table once, in numbered pages ordered by `id`, and finds
+ * each rule value in what it read. It never sends a value back to Amsterdam: a value echoed as a filter
+ * (`field[not]=value`) can be refused by Amsterdam's firewall (a notice with an HTML link drew HTTP 403 on
+ * 21 December 2026), and a free-text value is not a safe query parameter.
+ */
+
+/** Amsterdam refuses pages past 100 (see `fromTable` in the live test). */
+export const MAX_PAGES = 100
+
+/** How many pages of `size` hold `total` rows, or the problem when Amsterdam would refuse the last of them. */
+export const pagesFor = (total: number, size: number): number | string => {
+  const pages = Math.ceil(total / size)
+  return pages > MAX_PAGES ? `${total} rows need ${pages} pages of ${size}; Amsterdam serves ${MAX_PAGES}` : pages
+}
+
+/**
+ * What is wrong with a pass that should have read each of `total` rows once: rows left out, read twice, or
+ * a table that changed under the pass (its count at the end differs). Empty when every row was read once.
+ */
+export const completeness = (counted: { readonly atStart: number; readonly atEnd: number }, ids: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const distinct = new Set(ids).size
+  return [
+    ...(counted.atEnd === counted.atStart ? [] : [`the table changed during the survey: ${counted.atStart} rows, then ${counted.atEnd}`]),
+    ...(ids.length === counted.atStart ? [] : [`read ${ids.length} rows of ${counted.atStart}`]),
+    ...(distinct === ids.length ? [] : [`${ids.length - distinct} rows read twice`])
+  ]
+}
+
+/** A row as the survey reads it: its fields, each a string or null. */
+export type SurveyRow = Readonly<Record<string, unknown>>
+
+/** A value of a surveyed field, with the first row that holds it. */
+export interface Found {
+  readonly what: string
+  readonly value: string
+  readonly row: SurveyRow
+}
+
+const valueOf = (row: SurveyRow, field: string): string | undefined => {
+  const value = row[field]
+  return value === null || value === undefined ? undefined : String(value)
+}
+
+/**
+ * Every value of each field in `fields` (null left out, as `[isnull]=false` did), and every waste type
+ * with each route type (`"GFT on ROLCONTAIN"`), each with the first row that holds it, in reading order.
+ */
+export const distinctValues = (
+  rows: ReadonlyArray<SurveyRow>,
+  fields: ReadonlyArray<string>,
+  pair: { readonly route: string; readonly fraction: string }
+): ReadonlyArray<Found> => {
+  const found = new Map<string, Found>()
+  const keep = (what: string, value: string, row: SurveyRow) => {
+    const key = `${what}\u0000${value}`
+    if (!found.has(key)) found.set(key, { what, value, row })
+  }
+  for (const row of rows) {
+    for (const field of fields) {
+      const value = valueOf(row, field)
+      if (value !== undefined) keep(field, value, row)
+    }
+    const route = valueOf(row, pair.route)
+    const fraction = valueOf(row, pair.fraction)
+    if (route !== undefined && fraction !== undefined) keep("route and waste type", `${fraction} on ${route}`, row)
+  }
+  return [...found.values()]
+}
