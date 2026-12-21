@@ -34,7 +34,7 @@
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "workerd": "1.20261216.1"
+    "workerd": "1.20261217.1"
   },
   "patchedDependencies": {
     "effect@4.2.1": "patches/effect@4.2.1.patch"
