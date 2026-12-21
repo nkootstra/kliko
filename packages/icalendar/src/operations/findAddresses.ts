@@ -16,15 +16,20 @@
  * only and refused every addition tried, so there an address with one is
  * "not found" without asking anyone (the owner's decision, see
  * `VERIFICATION.md`). Goes's site knows units at the page its own form
- * sends residents to (`12-3`, and `12A3` with a letter), and its result page
- * decides as for any other address.
+ * sends residents to (`12-3`, `12A3` with a letter, `12B101` for an addition
+ * that starts with a letter), and its result page decides as for any other
+ * address. That spelling can name two units (`12` with addition `A3`, and
+ * `12A` with addition `3`): when the register lists another unit with the
+ * same spelling, the page could be that household's, so the unit is "not
+ * found", never either one's days.
  */
 import { Address, AddressKey, AddressRegister, type AddressNotFound, Collector, type InvalidParameters, type LocatorUnavailable } from "@kliko/core"
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { UpstreamError } from "../errors.ts"
 import type { Sitebox } from "../Registry.ts"
-import type { Key } from "../schemas/Page.ts"
+import { house, type Key } from "../schemas/Page.ts"
 import type { Requester } from "./request.ts"
 
 /** An address id: postcode, number, letter and addition, `0000ZZ:4:A:2`. The SDK builds them and accepts only those. */
@@ -54,6 +59,12 @@ export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> =>
     onSome: Effect.succeed
   })
 
+/** Whether the register lists another unit whose page the site spells the same as this unit's (`house`). */
+export const spellingIsShared = (listed: ReadonlyArray<AddressRegister.RegisteredAddress>, key: Key): boolean =>
+  Arr.some(listed, (a) =>
+    !(a.houseNumber === key.houseNumber && a.houseLetter === key.houseLetter && a.addition === key.addition) &&
+    house({ postCode: key.postCode, houseNumber: a.houseNumber, houseLetter: a.houseLetter, addition: a.addition }) === house(key))
+
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
 
 /** The address the query names, if the register lists exactly that unit and the municipality's result page knows it. */
@@ -66,6 +77,7 @@ export const findAddresses = (source: Sitebox, request: Requester, register: Add
       onSome: Effect.succeed
     })
     const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter, addition: found.addition }
+    if (source.additions === "hyphenBetweenDigits" && spellingIsShared(listed, key)) return yield* Collector.notFoundFor(query)
     const page = yield* request.page("address", key)
     if (!page.known) return yield* Collector.notFoundFor(query)
     return {

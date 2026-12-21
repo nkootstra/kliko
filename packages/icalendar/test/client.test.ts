@@ -295,6 +295,52 @@ describe("Goes", () => {
       assert.strictEqual(error._tag, "CollectorUnavailable")
     }))
 
+  describe("an addition that starts with a letter, and units the site spells alike (21 December 2026)", () => {
+    const unit = (houseNumber: string, houseLetter: string, addition: string): AddressRegister.RegisteredAddress => ({
+      houseNumber, houseLetter, addition, street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("0664")
+    })
+    // 7 with addition B1 (Goes's form sends it to 7B1); 8 with C3 and 8C with 3 (both spelled 8C3); 9 with D and 9D (both 9D).
+    const register = { "0000ZZ": [...CoreTesting.testAddresses, unit("7", "", "B1"), unit("8", "", "C3"), unit("8", "C", "3"), unit("9", "", "D"), unit("9", "D", "")] }
+    const year = { "2026": Testing.goesYearOf(2026), "2027": Testing.goesYearOf(2027) }
+    const site: Testing.FakeSite = {
+      ...Testing.defaultSite,
+      // Live Goes answers both spellings of such a unit; here the hyphen page has other days (2027 only).
+      goes: { ...Testing.defaultSite.goes, "0000ZZ/7B1": year, "0000ZZ/7-B1": { "2027": Testing.goesYearOf(2027) }, "0000ZZ/8C3": year, "0000ZZ/9D": year },
+      register
+    }
+
+    it.effect("reads it from the page Goes's own form gives it (7B1), never from the hyphen page Goes also answers (7-B1)", () =>
+      Effect.gen(function*() {
+        const { layer, asked } = yield* counted(site)
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const [found] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 7, addition: "B1" }))
+        assert.deepStrictEqual([found.id, found.houseLetter, found.addition], ["0000ZZ:7::B1", null, "B1"])
+        const days = yield* c.schedules({ addressId: found.id, ...range("2026-12-01", "2026-12-31") })
+        assert.isAbove(days.length, 0, "the form's page has 2026 days; the hyphen page has none")
+        assert.isTrue((yield* asked).every((path) => !path.includes("7-B1")))
+      }))
+
+    it.effect("two units the site spells alike are both not found, and their shared page is never asked", () =>
+      Effect.gen(function*() {
+        const { layer, asked } = yield* counted(site)
+        const c = yield* goes.pipe(Effect.provide(layer))
+        for (const input of [{ houseNumber: 8, addition: "C3" }, { houseNumber: 8, houseLetter: "C", addition: "3" }, { houseNumber: 9, addition: "D" }, { houseNumber: 9, houseLetter: "D" }]) {
+          const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
+          assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
+        }
+        assert.deepStrictEqual(yield* asked, [])
+      }))
+
+    it.effect("Borsele, which never takes an addition, still finds a lettered home beside a unit with that letter as its addition", () =>
+      Effect.gen(function*() {
+        const beside = { ...Testing.defaultSite, register: { "0000ZZ": [...CoreTesting.testAddresses, unit("2", "", "A")] } }
+        const { layer } = yield* counted(beside)
+        const c = yield* borsele.pipe(Effect.provide(layer))
+        const [found] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))
+        assert.strictEqual(found.id, "0000ZZ:2:A:")
+      }))
+  })
+
   describe("an empty calendar (the owner's decision of 20 December 2026 for units with a letter and an addition)", () => {
     const empty = { "2026": [], "2027": [] }
     // The register also lists 5-1, a unit with an addition only (2A, with a letter only, is in the default one).
