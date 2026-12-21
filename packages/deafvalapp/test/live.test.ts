@@ -308,15 +308,17 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
 /** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
 const MAASHORST_MISSING_YEAR = 2027
 
+/** The Maashorst watch's plan: its homes and pace, also its test's time limit (`PublicationWatch.testTimeout`). */
+const MAASHORST_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds" }
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbours", () => {
   it.live("Maashorst: not due until DeAfvalApp lists its next calendar", () =>
     Effect.gen(function*() {
       const days = (s: LiveSample.Sampled) =>
         rawDayCount({ postCode: s.input.postCode, houseNumber: s.input.houseNumber, extension: `${s.input.houseLetter}${s.input.addition}` })
       const counts = yield* PublicationWatch.probe({
+        ...MAASHORST_WATCH,
         area: { code: "1991" },
-        homes: 4,
-        pace: "2 seconds",
         probe: (s) =>
           // See Watches.maashorst: only a home with days is judged; past days keep homes judged across the year turn.
           Effect.map(days(s), (r) => Watches.maashorst(r.days, MAASHORST_MISSING_YEAR))
@@ -328,7 +330,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbou
         "notYet",
         PublicationWatch.message(verdict, counts, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`)
       )
-    }).pipe(Effect.provide(http)), 120_000)
+    }).pipe(Effect.provide(http)), PublicationWatch.testTimeout(MAASHORST_WATCH))
 
   /** Neighbours on other platforms: DeAfvalApp's data service lists nothing for them. */
   const NEIGHBOURS = [{ code: "1652", name: "Gemert-Bakel" }, { code: "1771", name: "Geldrop-Mierlo" }]

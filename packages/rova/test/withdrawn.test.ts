@@ -84,6 +84,11 @@ describe("the live watch's wiring", () => {
     assert.include(squashed, 'assert.strictEqual( verdict, "notYet",')
   })
 
+  it("runs the watch on its plan, and takes its time limit from the same plan", () => {
+    assert.include(squashed, "...WITHDRAWN_WATCH,")
+    assert.include(squashed, "PublicationWatch.testTimeout(WITHDRAWN_WATCH))")
+  })
+
   it("counts a unit ROVA does not know as unjudged, never as refused", () => {
     assert.include(squashed, 'AddressNotFound: () => Effect.succeed<Withdrawn.Seen>("notFound")')
   })

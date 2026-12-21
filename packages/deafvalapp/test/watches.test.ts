@@ -4,6 +4,7 @@
  * same on either side of "now" (TestClock); an empty answer is its "unknown
  * address" and is never judged.
  */
+import { readFileSync } from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -38,5 +39,18 @@ describe("Maashorst's watch", () => {
 
   it("an empty answer is never judged, before or after the turn", () => {
     assert.strictEqual(Watches.maashorst([], 2027), "unjudged")
+  })
+})
+
+/**
+ * The live watches can't run offline: their source is pinned here, so each takes its time limit from the plan it
+ * draws on (`PublicationWatch.testTimeout`), never a number of its own.
+ */
+describe("the live watches' time limits", () => {
+  const squashed = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+
+  it("Maashorst draws on its plan and takes its limit from it", () => {
+    assert.include(squashed, "...MAASHORST_WATCH, area: { code: \"1991\" },")
+    assert.include(squashed, "PublicationWatch.testTimeout(MAASHORST_WATCH))")
   })
 })

@@ -3,6 +3,7 @@
  * GSD's window runs from today, so the fake answers list only days from
  * "now" (TestClock) on: on 2 January a Landsmeer home without 2027 lists none.
  */
+import { readFileSync } from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { PlainDate } from "@kliko/core"
 import { PublicationWatch } from "@kliko/pdok/testing"
@@ -74,5 +75,20 @@ describe("Texel's watch", () => {
     const empty = counts(Arr.makeBy(4, () => Watches.texel([])))
     assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(empty, counts([Watches.knownControl([7]), Watches.knownControl([])]))), "notYet")
     assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(empty, counts([Watches.knownControl([]), Watches.knownControl([])]))), "unjudged")
+  })
+})
+
+/**
+ * The live watches can't run offline: their source is pinned here, so each takes its time limit from the plan it
+ * draws on (`PublicationWatch.testTimeout`), never a number of its own.
+ */
+describe("the live watches' time limits", () => {
+  const squashed = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+
+  it("Texel and Landsmeer each draw a control and a watch on their plans, and take their limit from both", () => {
+    assert.strictEqual(squashed.split("...CONTROL,").length - 1, 2)
+    assert.strictEqual(squashed.split("...WATCH,").length - 1, 2)
+    assert.strictEqual(squashed.split("PublicationWatch.testTimeout(CONTROL, WATCH))").length - 1, 2)
+    assert.notInclude(squashed, "homes: 2, pace: \"2 seconds\", probe")
   })
 })

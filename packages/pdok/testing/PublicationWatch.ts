@@ -114,26 +114,56 @@ type Probed = { readonly judged: Judgement } | { readonly failed: string }
 export const DRAWS_PER_HOME = 5
 
 /**
+ * How long one draw may take, the PDOK draw and the probe together: the 10 seconds Kliko gives one upstream
+ * request by default (`Upstream.clientConfig`). Measured draws took 0.4 to 1.8 seconds (21 December 2026). A
+ * draw that runs past it fails as `TimeoutError`, which ends the watch like any failure, so a watch's time is
+ * bounded ({@link worstCase}).
+ */
+export const DRAW_TIMEOUT: Duration.Duration = Duration.seconds(10)
+
+/** What a watch is asked to do, as {@link probe} takes it, without the probe itself. */
+export interface Plan {
+  readonly homes: number
+  readonly pace?: Duration.Input
+  readonly maxDraws?: number
+}
+
+const PACE: Duration.Input = "1 second"
+
+/** The most draws a watch makes. */
+export const maxDrawsOf = (plan: Plan): number => plan.maxDraws ?? DRAWS_PER_HOME * plan.homes
+
+/** The longest a watch can take: every draw at its time limit, each followed by its pace. */
+export const worstCase = (plan: Plan): Duration.Duration =>
+  Duration.times(Duration.sum(DRAW_TIMEOUT, Duration.fromInputUnsafe(plan.pace ?? PACE)), maxDrawsOf(plan))
+
+/**
+ * A live test's time limit, in milliseconds, for the watches it runs one after another: their worst cases
+ * together, and 10 seconds for the rest of the test (a report line, an assertion).
+ */
+export const testTimeout = (...plans: ReadonlyArray<Plan>): number =>
+  Arr.reduce(plans, 10_000, (ms, plan) => ms + Duration.toMillis(worstCase(plan)))
+
+/**
  * Draws random homes in `area`, one at a time with `pace` between them, and judges each with `probe`, until
  * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
  * for four). A home with nothing to judge (no calendar, a unit the collector does not know) draws another, so
  * a watch "could not judge" only after its draws ran out. A failed probe counts as a failure, by its tag; a
- * failed draw too (as `SampleFailed`), so a watch that drew nothing fails. The first failure ends the watch: it
+ * failed draw too (as `SampleFailed`), and a draw past `DRAW_TIMEOUT` (as `TimeoutError`), so a watch that drew
+ * nothing fails. The first failure ends the watch: it
  * cannot be "not yet" any more, and an outage is not asked again and again.
  */
-export const probe = <E, R>(options: {
+export const probe = <E, R>(options: Plan & {
   readonly area: LiveSample.Area
-  readonly homes: number
   readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
-  readonly pace?: Duration.Input
-  readonly maxDraws?: number
 }): Effect.Effect<Counts, never, R | HttpClient.HttpClient> => {
-  const maxDraws = options.maxDraws ?? DRAWS_PER_HOME * options.homes
+  const maxDraws = maxDrawsOf(options)
   const one = LiveSample.someAddress(options.area).pipe(
     Effect.flatMap(options.probe),
+    Effect.timeout(DRAW_TIMEOUT),
     Effect.map((judged): Probed => ({ judged })),
     Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
-    Effect.tap(() => Effect.sleep(options.pace ?? "1 second"))
+    Effect.tap(() => Effect.sleep(options.pace ?? PACE))
   )
   const judged = (drawn: ReadonlyArray<Probed>) =>
     Arr.filter(drawn, (p) => "judged" in p && p.judged !== "unjudged").length

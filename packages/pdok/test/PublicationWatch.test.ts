@@ -8,11 +8,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
 import { LiveSample, PublicationWatch } from "../testing/index.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
@@ -221,6 +224,36 @@ describe("PublicationWatch.probe", () => {
       assert.deepStrictEqual(found, counts({ asked: 1, failed: ["SampleFailed"] }))
       assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
     }))
+})
+
+describe("PublicationWatch's time limits", () => {
+  it.effect("a draw that runs past its limit fails as TimeoutError and ends the watch", () =>
+    Effect.gen(function*() {
+      const fiber = yield* Effect.forkChild(
+        PublicationWatch.probe({
+          area: { code: "9999" },
+          homes: 4,
+          pace: "0 millis",
+          probe: () => Effect.never
+        }).pipe(Effect.provideService(HttpClient.HttpClient, pdok(1)))
+      )
+      yield* TestClock.adjust(PublicationWatch.DRAW_TIMEOUT)
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 1, failed: ["TimeoutError"] }))
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+    }))
+
+  it("a watch's worst case is every draw at its limit, each with its pace", () => {
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds" })), 20 * 12_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds" })), 10 * 12_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4 })), 20 * 11_000, "the default pace, 1 second")
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 6 })), 6 * 11_000)
+  })
+
+  it("a test's limit covers its watches one after another, and 10 seconds more", () => {
+    assert.strictEqual(PublicationWatch.testTimeout({ homes: 2, pace: "2 seconds" }, { homes: 4, pace: "2 seconds" }), 10_000 + 120_000 + 240_000)
+    assert.strictEqual(PublicationWatch.testTimeout({ homes: 4 }), 10_000 + 220_000)
+  })
 })
 
 describe("PublicationWatch.report", () => {

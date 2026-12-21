@@ -390,6 +390,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })
 
+/** The withdrawn watch's plan: its homes (pace as PublicationWatch's), also its test's time limit (`PublicationWatch.testTimeout`). */
+const WITHDRAWN_WATCH: PublicationWatch.Plan = { homes: 4 }
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA answers again", () => {
   it.live.each(WITHDRAWN)("$municipality.name: due once ROVA answers its addresses again", (withdrawn) =>
     Effect.gen(function*() {
@@ -413,8 +416,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
           Effect.timeout("20 seconds")
         )
       const counts = yield* PublicationWatch.probe({
+        ...WITHDRAWN_WATCH,
         area: { code: withdrawn.municipality.code },
-        homes: 4,
         probe: (home) =>
           Effect.orDie(Address.toQuery(home.input)).pipe(
             Effect.flatMap(collector.findAddresses),
@@ -444,7 +447,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
             "Verify at 30 samples, then move it back to served (see .github/live-check.md)"
         )
       )
-    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), PublicationWatch.testTimeout(WITHDRAWN_WATCH))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: ROVA's own answers", () => {
