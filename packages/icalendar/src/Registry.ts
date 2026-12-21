@@ -58,11 +58,11 @@ export const Sitebox = Schema.Struct({
   }),
   /**
    * How the site takes an addition: `refused` (its form takes a number and letter only, so an
-   * address with one is "not found" without asking), or `hyphenUnlessLettered` (`{house}` is `12-3`,
-   * and `12A3` with a letter: the page the site's own form sends residents to; Goes also answers
-   * `12A-3`, a page its form never shows).
+   * address with one is "not found" without asking), or `hyphenBetweenDigits` (`{house}` joins number,
+   * letter and addition with a hyphen only between two digits: `12-3`, `12A3`, `12B101`, the page the
+   * site's own form sends residents to; Goes also answers `12A-3` and `12-B101`, pages its form never shows).
    */
-  additions: Schema.Literals(["refused", "hyphenUnlessLettered"]),
+  additions: Schema.Literals(["refused", "hyphenBetweenDigits"]),
   /**
    * An event dated outside its file's year: `refused` (the whole answer is an error), or
    * `confirmedByNeighbour` (kept only when that year's own file, linked by the page, lists the same day
@@ -213,7 +213,7 @@ const raw = [
       unknown: { pathname: "/", param: "errorGarbageAddress", value: "true" },
       // Observed 2026-12-19: Goes's own form sends every unit with a letter and an addition to `12A3`
       // (10 of 10 resolved units), and a unit with an addition only to `12-3`.
-      additions: "hyphenUnlessLettered",
+      additions: "hyphenBetweenDigits",
       // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
       outOfYear: "confirmedByNeighbour",
       // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.

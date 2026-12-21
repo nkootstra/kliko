@@ -109,8 +109,9 @@ const SITES: Record<string, OracleSite> = {
     page: (postCode, house) => `/${postCode}-${house}.html`,
     pdf: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.pdf`,
     ics: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.ics`,
-    // As Goes's own form sends residents (observed 19 December 2026): `12-3`, and `12A3` with a letter.
-    addition: (house, addition) => (/[A-Z]$/.test(house) ? `${house}${addition}` : `${house}-${addition}`),
+    // As Goes's own form sends residents (observed 19 and 21 December 2026): joined, with a hyphen only between two
+    // digits: `12-3`, `12A3` with a letter, `12B101` for an addition that starts with a letter.
+    addition: (house, addition) => (/\d$/.test(house) && /^\d/.test(addition) ? `${house}-${addition}` : `${house}${addition}`),
     datesList: true
   }
 }
