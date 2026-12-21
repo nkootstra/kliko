@@ -110,30 +110,43 @@ export const tagOf = (error: unknown): string =>
 /** One home's judgement, or the failure's tag alone. */
 type Probed = { readonly judged: Judgement } | { readonly failed: string }
 
+/** How many draws a watch makes at most, per home it wants judged: a few homes without a calendar do not stop it. */
+export const DRAWS_PER_HOME = 5
+
 /**
- * Asks `homes` random homes in `area`, one at a time with `pace` between them,
- * and judges each with `probe`. A failed probe counts as a failure, by its tag;
- * a failed draw too (as `SampleFailed`), so a watch that drew nothing fails.
+ * Draws random homes in `area`, one at a time with `pace` between them, and judges each with `probe`, until
+ * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
+ * for four). A home with nothing to judge (no calendar, a unit the collector does not know) draws another, so
+ * a watch "could not judge" only after its draws ran out. A failed probe counts as a failure, by its tag; a
+ * failed draw too (as `SampleFailed`), so a watch that drew nothing fails. The first failure ends the watch: it
+ * cannot be "not yet" any more, and an outage is not asked again and again.
  */
 export const probe = <E, R>(options: {
   readonly area: LiveSample.Area
   readonly homes: number
   readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
   readonly pace?: Duration.Input
-}): Effect.Effect<Counts, never, R | HttpClient.HttpClient> =>
-  Effect.gen(function*() {
-    const drawn = yield* Effect.forEach(Arr.makeBy(options.homes, () => options.area), (area) =>
-      LiveSample.someAddress(area).pipe(
-        Effect.flatMap(options.probe),
-        Effect.map((judged): Probed => ({ judged })),
-        Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
-        Effect.tap(() => Effect.sleep(options.pace ?? "1 second"))
-      ))
-    return tally(
+  readonly maxDraws?: number
+}): Effect.Effect<Counts, never, R | HttpClient.HttpClient> => {
+  const maxDraws = options.maxDraws ?? DRAWS_PER_HOME * options.homes
+  const one = LiveSample.someAddress(options.area).pipe(
+    Effect.flatMap(options.probe),
+    Effect.map((judged): Probed => ({ judged })),
+    Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
+    Effect.tap(() => Effect.sleep(options.pace ?? "1 second"))
+  )
+  const judged = (drawn: ReadonlyArray<Probed>) =>
+    Arr.filter(drawn, (p) => "judged" in p && p.judged !== "unjudged").length
+  const more = (drawn: ReadonlyArray<Probed>): Effect.Effect<ReadonlyArray<Probed>, never, R | HttpClient.HttpClient> =>
+    judged(drawn) >= options.homes || drawn.length >= maxDraws || Arr.some(drawn, (p) => "failed" in p)
+      ? Effect.succeed(drawn)
+      : Effect.flatMap(one, (p) => more([...drawn, p]))
+  return Effect.map(more([]), (drawn) =>
+    tally(
       Arr.flatMap(drawn, (p) => ("judged" in p ? [p.judged] : [])),
       Arr.flatMap(drawn, (p) => ("failed" in p ? [p.failed] : []))
-    )
-  })
+    ))
+}
 
 /**
  * Counts only: one report line for the nightly summary's "Publication watches"
