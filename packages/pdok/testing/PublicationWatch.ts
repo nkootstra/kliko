@@ -19,6 +19,7 @@ import * as Arr from "effect/Array"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
+import * as Pdok from "../src/Pdok.ts"
 import * as LiveSample from "./LiveSample.ts"
 
 /**
@@ -114,16 +115,38 @@ type Probed = { readonly judged: Judgement } | { readonly failed: string }
 export const DRAWS_PER_HOME = 5
 
 /**
- * How long one draw may take, the PDOK draw and the probe together: the 10 seconds Kliko gives one upstream
- * request by default (`Upstream.clientConfig`). Measured draws took 0.4 to 1.8 seconds (21 December 2026). A
- * draw that runs past it fails as `TimeoutError`, which ends the watch like any failure, so a watch's time is
- * bounded ({@link worstCase}).
+ * The longest one `Upstream.send` can take with a per-attempt timeout `timeout`: under 3 × `timeout`. Its first
+ * attempt fails by `timeout` at the latest; `Upstream.budgeted` starts a retry only while the retry's start is less
+ * than `timeout` after that failure; and the last retry runs `timeout` at most. So a lookup that succeeds on its
+ * retry always ends within it.
  */
-export const DRAW_TIMEOUT: Duration.Duration = Duration.seconds(10)
+export const sendBound = (timeout: Duration.Input): Duration.Duration => Duration.times(Duration.fromInputUnsafe(timeout), 3)
 
-/** What a watch is asked to do, as {@link probe} takes it, without the probe itself. */
+/**
+ * What one request a probe sends raw (outside any SDK: no timeout, no retry of its own) is allowed: the 10 seconds
+ * Kliko gives one attempt by default (every SDK's `DEFAULT_REQUEST_TIMEOUT`). A stated allowance, not a derived
+ * bound: such a request has no budget of its own.
+ */
+export const RAW_REQUEST: Duration.Duration = Duration.seconds(10)
+
+/** A probe's time limit for `count` raw requests, one after another ({@link RAW_REQUEST} each). */
+export const rawRequests = (count: number): Duration.Duration => Duration.times(RAW_REQUEST, count)
+
+/**
+ * What one PDOK draw (`LiveSample.someAddress`) is allowed: up to 4 tries (it retries 3 times) of 2 requests,
+ * each PDOK's own per-request timeout (`Pdok.defaults.requestTimeout`, 5 s). A stated allowance: the sampler's
+ * requests carry no timeout of their own.
+ */
+export const PDOK_DRAW: Duration.Duration = Duration.times(Pdok.defaults.requestTimeout, 4 * 2)
+
+/**
+ * What a watch is asked to do, as {@link probe} takes it, without the probe itself. `probeTimeout` is what one
+ * probe may take: its requests' bounds added up ({@link sendBound} for a lookup through an SDK, {@link rawRequests}
+ * for raw ones), so a probe that succeeds within its requests' own budgets, retries included, never times out.
+ */
 export interface Plan {
   readonly homes: number
+  readonly probeTimeout: Duration.Duration
   readonly pace?: Duration.Input
   readonly maxDraws?: number
 }
@@ -133,9 +156,9 @@ const PACE: Duration.Input = "1 second"
 /** The most draws a watch makes. */
 export const maxDrawsOf = (plan: Plan): number => plan.maxDraws ?? DRAWS_PER_HOME * plan.homes
 
-/** The longest a watch can take: every draw at its time limit, each followed by its pace. */
+/** The longest a watch can take: every draw at its limits (the PDOK draw and the probe), each followed by its pace. */
 export const worstCase = (plan: Plan): Duration.Duration =>
-  Duration.times(Duration.sum(DRAW_TIMEOUT, Duration.fromInputUnsafe(plan.pace ?? PACE)), maxDrawsOf(plan))
+  Duration.times(Duration.sum(Duration.sum(PDOK_DRAW, plan.probeTimeout), Duration.fromInputUnsafe(plan.pace ?? PACE)), maxDrawsOf(plan))
 
 /**
  * A live test's time limit, in milliseconds, for the watches it runs one after another: their worst cases
@@ -149,7 +172,8 @@ export const testTimeout = (...plans: ReadonlyArray<Plan>): number =>
  * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
  * for four). A home with nothing to judge (no calendar, a unit the collector does not know) draws another, so
  * a watch "could not judge" only after its draws ran out. A failed probe counts as a failure, by its tag; a
- * failed draw too (as `SampleFailed`), and a draw past `DRAW_TIMEOUT` (as `TimeoutError`), so a watch that drew
+ * failed draw too (as `SampleFailed`), and a PDOK draw past `PDOK_DRAW` or a probe past the plan's `probeTimeout`
+ * (as `TimeoutError`), so a watch that drew
  * nothing fails. The first failure ends the watch: it
  * cannot be "not yet" any more, and an outage is not asked again and again.
  */
@@ -159,8 +183,8 @@ export const probe = <E, R>(options: Plan & {
 }): Effect.Effect<Counts, never, R | HttpClient.HttpClient> => {
   const maxDraws = maxDrawsOf(options)
   const one = LiveSample.someAddress(options.area).pipe(
-    Effect.flatMap(options.probe),
-    Effect.timeout(DRAW_TIMEOUT),
+    Effect.timeout(PDOK_DRAW),
+    Effect.flatMap((home) => Effect.timeout(options.probe(home), options.probeTimeout)),
     Effect.map((judged): Probed => ({ judged })),
     Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
     Effect.tap(() => Effect.sleep(options.pace ?? PACE))

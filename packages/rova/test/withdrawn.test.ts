@@ -87,6 +87,9 @@ describe("the live watch's wiring", () => {
   it("runs the watch on its plan, and takes its time limit from the same plan", () => {
     assert.include(squashed, "...WITHDRAWN_WATCH,")
     assert.include(squashed, "PublicationWatch.testTimeout(WITHDRAWN_WATCH))")
+    assert.include(source.replace(/\s+/g, " "), "probeTimeout: Duration.sum(PublicationWatch.sendBound(RovaConfig.DEFAULT_REQUEST_TIMEOUT), RovaConfig.DEFAULT_REQUEST_TIMEOUT)")
+    // The raw re-ask is one attempt at ROVA's own request timeout, which the probe's limit counts.
+    assert.include(squashed, "Effect.timeout(RovaConfig.DEFAULT_REQUEST_TIMEOUT)")
   })
 
   it("counts a unit ROVA does not know as unjudged, never as refused", () => {

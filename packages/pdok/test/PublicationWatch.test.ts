@@ -45,6 +45,7 @@ const run = (judgements: ReadonlyArray<PublicationWatch.Judgement | "fail">, tot
       area: { code: "9999" },
       homes,
       pace: "0 millis",
+      probeTimeout: PublicationWatch.rawRequests(1),
       probe: () => {
         calls.count++
         const next = queue.shift()
@@ -227,32 +228,54 @@ describe("PublicationWatch.probe", () => {
 })
 
 describe("PublicationWatch's time limits", () => {
-  it.effect("a draw that runs past its limit fails as TimeoutError and ends the watch", () =>
+  const watchOf = (probe: () => Effect.Effect<PublicationWatch.Judgement>) =>
+    PublicationWatch.probe({ area: { code: "9999" }, homes: 4, pace: "0 millis", probeTimeout: Duration.seconds(30), probe }).pipe(
+      Effect.provideService(HttpClient.HttpClient, pdok(1))
+    )
+
+  it.effect("a probe that runs past its plan's limit fails as TimeoutError and ends the watch", () =>
     Effect.gen(function*() {
-      const fiber = yield* Effect.forkChild(
-        PublicationWatch.probe({
-          area: { code: "9999" },
-          homes: 4,
-          pace: "0 millis",
-          probe: () => Effect.never
-        }).pipe(Effect.provideService(HttpClient.HttpClient, pdok(1)))
-      )
-      yield* TestClock.adjust(PublicationWatch.DRAW_TIMEOUT)
+      const fiber = yield* Effect.forkChild(watchOf(() => Effect.never))
+      yield* TestClock.adjust("30 seconds")
       const found = yield* Fiber.join(fiber)
       assert.deepStrictEqual(found, counts({ asked: 1, failed: ["TimeoutError"] }))
       assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
     }))
 
-  it("a watch's worst case is every draw at its limit, each with its pace", () => {
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds" })), 20 * 12_000)
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds" })), 10 * 12_000)
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4 })), 20 * 11_000, "the default pace, 1 second")
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 6 })), 6 * 11_000)
+  it.effect("a probe that succeeds within its limit, after its own retry, is judged", () =>
+    Effect.gen(function*() {
+      // As an SDK lookup whose first attempt hangs to its 10 s timeout and whose retry answers 9 s later.
+      const fiber = yield* Effect.forkChild(watchOf(() => Effect.as(Effect.sleep("29 seconds"), "notYet")))
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 4, notYet: 4 }))
+    }))
+
+  it("an SDK lookup ends within three of its attempts' timeouts: the first, a retry window, the last", () => {
+    assert.strictEqual(Duration.toMillis(PublicationWatch.sendBound("10 seconds")), 30_000)
+  })
+
+  it("a PDOK draw may take four tries of two requests at PDOK's own request timeout", () => {
+    assert.strictEqual(Duration.toMillis(PublicationWatch.PDOK_DRAW), 4 * 2 * 5_000)
+  })
+
+  it("a watch's worst case is every draw at its limits, each with its pace", () => {
+    const raw = PublicationWatch.rawRequests(1)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 20 * (40_000 + 10_000 + 2_000))
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds", probeTimeout: raw })), 10 * 52_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, probeTimeout: raw })), 20 * 51_000, "the default pace, 1 second")
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 6, probeTimeout: raw })), 6 * 51_000)
   })
 
   it("a test's limit covers its watches one after another, and 10 seconds more", () => {
-    assert.strictEqual(PublicationWatch.testTimeout({ homes: 2, pace: "2 seconds" }, { homes: 4, pace: "2 seconds" }), 10_000 + 120_000 + 240_000)
-    assert.strictEqual(PublicationWatch.testTimeout({ homes: 4 }), 10_000 + 220_000)
+    const raw = PublicationWatch.rawRequests(2)
+    assert.strictEqual(
+      PublicationWatch.testTimeout({ homes: 2, pace: "2 seconds", probeTimeout: raw }, { homes: 4, pace: "2 seconds", probeTimeout: raw }),
+      10_000 + 10 * 62_000 + 20 * 62_000
+    )
   })
 })
 

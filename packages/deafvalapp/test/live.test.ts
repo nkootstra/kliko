@@ -308,8 +308,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
 /** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
 const MAASHORST_MISSING_YEAR = 2027
 
-/** The Maashorst watch's plan: its homes and pace, also its test's time limit (`PublicationWatch.testTimeout`). */
-const MAASHORST_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds" }
+/** The Maashorst watch's plan (its probe, `rawDayCount`, sends one raw request), also its test's time limit (`PublicationWatch.testTimeout`). */
+const MAASHORST_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbours", () => {
   it.live("Maashorst: not due until DeAfvalApp lists its next calendar", () =>

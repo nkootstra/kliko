@@ -86,9 +86,20 @@ describe("the live watches' time limits", () => {
   const squashed = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
 
   it("Texel and Landsmeer each draw a control and a watch on their plans, and take their limit from both", () => {
-    assert.strictEqual(squashed.split("...CONTROL,").length - 1, 2)
-    assert.strictEqual(squashed.split("...WATCH,").length - 1, 2)
-    assert.strictEqual(squashed.split("PublicationWatch.testTimeout(CONTROL, WATCH))").length - 1, 2)
-    assert.notInclude(squashed, "homes: 2, pace: \"2 seconds\", probe")
+    for (const plan of ["TEXEL_CONTROL", "TEXEL_WATCH", "LANDSMEER_CONTROL", "LANDSMEER_WATCH"]) {
+      assert.strictEqual(squashed.split(`...${plan},`).length - 1, 1, plan)
+    }
+    assert.include(squashed, "PublicationWatch.testTimeout(TEXEL_CONTROL, TEXEL_WATCH))")
+    assert.include(squashed, "PublicationWatch.testTimeout(LANDSMEER_CONTROL, LANDSMEER_WATCH))")
+  })
+
+  it("each probe's time limit counts its raw requests: one to find who knows a home, two for its December days", () => {
+    assert.include(squashed, 'const TEXEL_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }')
+    assert.include(squashed, 'const TEXEL_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }')
+    assert.include(squashed, 'const LANDSMEER_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }')
+    assert.include(squashed, 'const LANDSMEER_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }')
+    // decemberDays: one request for the address, one for its days.
+    const december = squashed.slice(squashed.indexOf("const decemberDays ="), squashed.indexOf("interface", squashed.indexOf("const decemberDays =")))
+    assert.strictEqual(december.split("yield* ask(").length - 1, 2)
   })
 })

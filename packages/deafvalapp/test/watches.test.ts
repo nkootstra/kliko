@@ -52,5 +52,6 @@ describe("the live watches' time limits", () => {
   it("Maashorst draws on its plan and takes its limit from it", () => {
     assert.include(squashed, "...MAASHORST_WATCH, area: { code: \"1991\" },")
     assert.include(squashed, "PublicationWatch.testTimeout(MAASHORST_WATCH))")
+    assert.include(squashed, 'const MAASHORST_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }')
   })
 })
