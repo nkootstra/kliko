@@ -124,9 +124,58 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     sources: ["https://www.cure-afvalbeheer.nl", HOST]
   }),
   municipality({ id: "aaenhunze", code: "1680", name: "Aa en Hunze", verifiedAt: "2026-12-17" }),
+  // https://www.alphen-chaam.nl/ophaaldagenafval links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "alphenchaam",
+    name: "Gemeente Alphen-Chaam",
+    website: "https://www.alphen-chaam.nl/ophaaldagenafval",
+    verifiedAt: "2026-12-20",
+    served: [m("1723", "Alphen-Chaam")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.alphen-chaam.nl/ophaaldagenafval"]
+  }),
   municipality({ id: "amstelveen", code: "0362", name: "Amstelveen" }),
+  // https://www.baarle-nassau.nl/ophaaldagenafval links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "baarlenassau",
+    name: "Gemeente Baarle-Nassau",
+    website: "https://www.baarle-nassau.nl/ophaaldagenafval",
+    verifiedAt: "2026-12-20",
+    served: [m("0744", "Baarle-Nassau")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.baarle-nassau.nl/ophaaldagenafval"]
+  }),
   notYetPublished({ id: "barneveld", code: "0203", name: "Barneveld" }),
+  // https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender links MijnAfvalwijzer as the municipality's calendar,
+  // "de Afvalwijzer van RD Maasland" (read 2026-12-20). The page's own waste guide (checked 2026-12-20): chemical
+  // waste is brought on set days, 15.30 to 18.30, to the Markt in Beesel ("KCA Beesel") or the Kerkplein in Offenbeek
+  // ("KCA Offenbeek"), as in Horst aan de Maas and Zoeterwoude. "Oud ijzer" stays "check with your collector": clubs
+  // collect it at the door once a year in some villages, homes outside them only after registering, and in October it
+  // is brought somewhere instead (VERIFICATION.md).
+  entry({
+    id: "beesel",
+    name: "Gemeente Beesel",
+    website: "https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender",
+    verifiedAt: "2026-12-20",
+    served: [m("0889", "Beesel")],
+    excluded: [],
+    types: { "kga|kca beesel": "MOBILE_DROP_OFF", "kca|kca offenbeek": "MOBILE_DROP_OFF" },
+    sources: ["https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender"]
+  }),
   municipality({ id: "bergeijk", code: "1724", name: "Bergeijk" }),
+  // https://www.bladel.nl/afvalwijzer links MijnAfvalwijzer as the municipality's calendar (read 2026-12-20).
+  entry({
+    id: "bladel",
+    name: "Gemeente Bladel",
+    website: "https://www.bladel.nl/afvalwijzer",
+    verifiedAt: "2026-12-20",
+    served: [m("1728", "Bladel")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.bladel.nl/afvalwijzer"]
+  }),
   municipality({ id: "dijkenwaard", code: "1980", name: "Dijk en Waard", website: "https://www.dijkenwaard.nl/afval/afvalwijzer" }),
   municipality({ id: "dongen", code: "0766", name: "Dongen" }),
   municipality({ id: "dronten", code: "0303", name: "Dronten" }),

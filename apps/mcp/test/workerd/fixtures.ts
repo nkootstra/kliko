@@ -24,6 +24,8 @@ import { Testing as OpzetTesting } from "@kliko/opzet"
 import { Testing as Rd4Testing } from "@kliko/rd4"
 import { Testing as ReinisTesting } from "@kliko/reinis"
 import { Testing as RovaTesting } from "@kliko/rova"
+import { Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
+import { Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Tenant, Testing as XimmioTesting } from "@kliko/ximmio"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -56,7 +58,9 @@ const others: ReadonlyArray<Respond> = [
   OmrinTesting.respond(OmrinTesting.defaultHomes),
   MijnAfvalhulpTesting.respond(MijnAfvalhulpTesting.defaultHomes),
   ICalendarTesting.respond(ICalendarTesting.defaultSite),
-  MontferlandTesting.respond(MontferlandTesting.defaultMontferland)
+  MontferlandTesting.respond(MontferlandTesting.defaultMontferland),
+  StraatbeeldTesting.respond(StraatbeeldTesting.defaultStraatbeeld),
+  KlikoGroepTesting.respond(KlikoGroepTesting.defaultKlikoGroep)
 ]
 
 /** PDOK's Locatieserver for 0000ZZ: the municipality, or the addresses under it, as the live service shapes them. */

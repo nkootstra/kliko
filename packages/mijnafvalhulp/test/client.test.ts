@@ -271,4 +271,12 @@ describe("collectors", () => {
       assert.deepStrictEqual(Arr.map(c.coverage.served, (m) => `${m.code} ${m.name}`), ["0715 Terneuzen"])
       assert.match(c.attribution ?? "", /Afvalhulp.*OMS.*Gemeente Terneuzen/)
     }).pipe(Effect.provide(MijnAfvalhulp.layerTest())))
+
+  // The owner's decision of 14 December 2026 (VERIFICATION.md): every answer credits Afvalhulp, OMS and SSI Schäfer,
+  // and the Gemeente Terneuzen.
+  it.effect("the credit shown with every answer names SSI Schäfer too", () =>
+    Effect.gen(function*() {
+      const [c] = yield* collectors
+      assert.include(c.attribution ?? "", "SSI Schäfer")
+    }).pipe(Effect.provide(MijnAfvalhulp.layerTest())))
 })

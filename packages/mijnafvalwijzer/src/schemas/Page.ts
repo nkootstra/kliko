@@ -147,8 +147,12 @@ export const Page = Schema.Struct({
 })
 export interface Page extends Schema.Schema.Type<typeof Page> {}
 
-/** `De Afvalwijzer - Teststraat 1 0000 ZZ TESTDORP`, with or without the space in the postcode. */
-const TITLE = /^De Afvalwijzer\s*-\s*(.+?) (\d{1,5})\S* (\d{4}) ?([A-Z]{2}) (.+)$/
+/**
+ * `De Afvalwijzer - Teststraat 1 0000 ZZ TESTDORP`, with or without the space in the postcode. Some pages name no
+ * town (`De Afvalwijzer - Teststraat 1 0000ZZ`, seen in Tynaarlo on 20 December 2026): the town is then blank,
+ * never guessed, and the page is read only if it has a calendar (see `extract`).
+ */
+const TITLE = /^De Afvalwijzer\s*-\s*(.+?) (\d{1,5})\S* (\d{4}) ?([A-Z]{2})(?: (.+))?$/
 
 /** The heading's parts, if the title has the expected form. */
 export const readHeading = (title: string): Option.Option<Heading> =>
@@ -212,7 +216,13 @@ const extract = (html: string, options: SchemaAST.ParseOptions) =>
         }
       })
     })
-    return { heading, entries: Arr.flatten(entries) }
+    const all = Arr.flatten(entries)
+    // A heading that names no town is read only with a calendar: a page like that with no day at all is no proof
+    // that the address has no kerbside pickups (Tynaarlo, the decision of 17 December 2026), so it stays unreadable.
+    if (heading.city === "" && all.length === 0) {
+      return yield* Effect.fail(invalid("the page heading names no town and the page has no calendar", undefined, options))
+    }
+    return { heading, entries: all }
   })
 
 /** A page's HTML decoded to a {@link Page}. Decode only. */

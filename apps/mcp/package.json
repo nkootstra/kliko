@@ -22,6 +22,8 @@
     "@kliko/reinis": "workspace:*",
     "@kliko/icalendar": "workspace:*",
     "@kliko/montferland": "workspace:*",
+    "@kliko/straatbeeld": "workspace:*",
+    "@kliko/klikogroep": "workspace:*",
     "@kliko/omrin": "workspace:*",
     "@kliko/mijnafvalhulp": "workspace:*",
     "@kliko/rd4": "workspace:*",
@@ -33,7 +35,7 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261211.1",
+    "@cloudflare/workers-types": "5.20261216.1",
     "@effect/vitest": "4.2.1",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"

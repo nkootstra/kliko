@@ -33,6 +33,9 @@ export class AddressNotFound extends Schema.TaggedError<AddressNotFound>()("Addr
  * own explanation (neighbourhood containers with no fixed days, a business),
  * and Kliko does not know which applies. Never "not found" (the address
  * exists) and never "no pickups" (Kliko does not know how it is collected).
+ * With `unit`, the address is a unit Kliko never asks the collector for
+ * (`Unlisted.unitReason`): the calendar may well list it, so the message never
+ * says it does not.
  */
 export class NotListed extends Schema.TaggedError<NotListed>()("NotListed", {
   postCode: Schema.String,
@@ -43,7 +46,9 @@ export class NotListed extends Schema.TaggedError<NotListed>()("NotListed", {
   municipality: Schema.String,
   /** The collector's display name. */
   collector: Schema.String,
-  reason: Schema.String
+  reason: Schema.String,
+  /** A unit Kliko does not ask the collector for, with the collector's `unitReason`. */
+  unit: Schema.optionalKey(Schema.Boolean)
 }) {
   /** `0000ZZ 1A-2`: the query as a person would write it. */
   get query(): string {
@@ -52,8 +57,19 @@ export class NotListed extends Schema.TaggedError<NotListed>()("NotListed", {
     return `${this.postCode} ${this.houseNumber}${letter}${addition}`
   }
 
+  private get clause(): string {
+    return this.unit === true
+      ? `${this.query} is an address in ${this.municipality}, but Kliko does not answer for this unit from ${this.collector}'s calendar`
+      : `${this.query} is an address in ${this.municipality}, but ${this.collector}'s calendar does not list it`
+  }
+
+  /** The first sentence a person reads: the calendar does not list it, or, for a unit, that Kliko does not answer for it. */
+  get lead(): string {
+    return `${this.clause}.`
+  }
+
   override get message(): string {
-    return `${this.query} is an address in ${this.municipality}, but ${this.collector}'s calendar does not list it: ${this.reason}`
+    return `${this.clause}: ${this.reason}`
   }
 }
 

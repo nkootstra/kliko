@@ -65,7 +65,7 @@ describe("the not-found confirmation asks the site's own form, never the SDK's p
       // The SDK's own path and house spelling for this unit appear nowhere in what the oracle sent.
       const sdkPath = Page.pagePath(sourceOf(collector), { postCode: "0040ZZ", houseNumber: "12", houseLetter: "A", addition: "3" })
       assert.notInclude(first?.url ?? "", sdkPath)
-      assert.notInclude(first?.body ?? "", encodeURIComponent("12A-3"))
+      assert.notInclude(first?.body ?? "", encodeURIComponent(Page.house({ postCode: "0040ZZ", houseNumber: "12", houseLetter: "A", addition: "3" })))
     }))
 
   it.effect("a redirect to a page that answers 200 is known; the page is followed on the site's host only", () =>
@@ -164,6 +164,13 @@ describe("the live test wires the form checks in", () => {
     assert.match(
       declaration("classify"),
       /if \(sampled\.hasSuffix\) \{[\s\S]*?if \(!samePage\(answer, site\.page\(postCode, house\)\)\) return "failed:/
+    )
+  })
+
+  it("classify also checks that the form's page is the page Kliko reads (the SDK's own path for the unit)", () => {
+    assert.match(
+      declaration("classify"),
+      /if \(sampled\.hasSuffix\) \{[\s\S]*?if \(source === null \|\| !samePage\(answer, Page\.pagePath\(source, key\)\)\) return "failed:/
     )
   })
 })

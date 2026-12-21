@@ -4,7 +4,7 @@
  * every failure typed; and `collectors`, one `WasteCollector` per registry
  * entry for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type AddressNotFound, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, type AddressNotFound, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, unresolvedSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -16,7 +16,7 @@ import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { ICalendarConfig, layer as configLayer, layerConfig, type Options } from "./Config.ts"
 import type { UpstreamError } from "./errors.ts"
-import { calendar, type CalendarError, type Entry } from "./operations/calendar.ts"
+import { calendar, type CalendarError, type Entry, type Listing } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makePages } from "./operations/pages.ts"
 import { makeRequester } from "./operations/request.ts"
@@ -29,7 +29,7 @@ export interface Interface {
   /** The address the query names, exactly as typed, if the national register lists that unit and the source's result page knows it. */
   readonly findAddresses: (source: Sitebox, query: Address.AddressQuery) => Effect.Effect<Address.Address, FindAddressesError>
   /** The collections the source's calendar files list for the address in a date range, as far as it has published them. */
-  readonly calendar: (source: Sitebox, query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Entry>, CalendarError>
+  readonly calendar: (source: Sitebox, query: Collector.ScheduleQuery) => Effect.Effect<Listing, CalendarError>
   /**
    * The national address register, asked again only when the source does not know an address in a
    * municipality of the entry's `unlisted` (see {@link toCollector}).
@@ -114,7 +114,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 3
 
 /**
  * A registry entry as a `WasteCollector`. The site names no municipality:
@@ -155,7 +155,11 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
       ),
     schedules: (query) =>
       api.calendar(source, query).pipe(
-        Effect.map((list) => toSchedules(entry, list)),
+        Effect.map((listing) =>
+          listing.noDaysPublished && source.noDaysPublished !== undefined
+            ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: source.noDaysPublished }), "no_days_published")]
+            : toSchedules(entry, listing.entries)
+        ),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
           return Arr.isReadonlyArrayNonEmpty(unknown)

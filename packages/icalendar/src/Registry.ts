@@ -16,8 +16,9 @@
  * The page is what says the address is known and which years are
  * published; the file never does (see `operations/findAddresses.ts`). In the
  * paths, `{postcode}` is `0000ZZ`, `{house}` the number and letter (`12A`),
- * `{year}` four digits. A site that takes additions writes them after a
- * hyphen (`12A-3`).
+ * `{year}` four digits. A site that takes additions writes them as its own
+ * address form sends residents: after a hyphen (`12-3`), and right after a
+ * letter (`12A3`).
  *
  * A municipality is listed under `served` only after the live test proved it
  * (see `VERIFICATION.md`). Decoded with {@link Registry} when this module
@@ -57,9 +58,11 @@ export const Sitebox = Schema.Struct({
   }),
   /**
    * How the site takes an addition: `refused` (its form takes a number and letter only, so an
-   * address with one is "not found" without asking), or `hyphen` (`{house}` is `12A-3`).
+   * address with one is "not found" without asking), or `hyphenUnlessLettered` (`{house}` is `12-3`,
+   * and `12A3` with a letter: the page the site's own form sends residents to; Goes also answers
+   * `12A-3`, a page its form never shows).
    */
-  additions: Schema.Literals(["refused", "hyphen"]),
+  additions: Schema.Literals(["refused", "hyphenUnlessLettered"]),
   /**
    * An event dated outside its file's year: `refused` (the whole answer is an error), or
    * `confirmedByNeighbour` (kept only when that year's own file, linked by the page, lists the same day
@@ -72,7 +75,14 @@ export const Sitebox = Schema.Struct({
    * file agree there is nothing to collect; an empty file beside a page that lists collections is an error.
    * Null: an empty file is always an error.
    */
-  datesList: Schema.NullOr(Schema.NonEmptyString)
+  datesList: Schema.NullOr(Schema.NonEmptyString),
+  /**
+   * A unit with both a letter and an addition whose page has no list of next collections and whose linked files
+   * list no day: answered as one collection Kliko cannot date (`no_days_published`) under these words, so the
+   * resident is told to check with the collector, never "no kerbside pickups". Absent: such a unit is "no kerbside
+   * pickups", as any other address with an empty calendar.
+   */
+  noDaysPublished: Schema.optionalKey(Schema.NonEmptyString)
 })
 export interface Sitebox extends Schema.Schema.Type<typeof Sitebox> {}
 
@@ -201,11 +211,17 @@ const raw = [
       icsPath: "/{year}/{postcode}-{house}.ics",
       // Observed 2026-12-14: `Location: /?errorGarbageAddress=true`.
       unknown: { pathname: "/", param: "errorGarbageAddress", value: "true" },
-      additions: "hyphen",
+      // Observed 2026-12-19: Goes's own form sends every unit with a letter and an addition to `12A3`
+      // (10 of 10 resolved units), and a unit with an addition only to `12-3`.
+      additions: "hyphenUnlessLettered",
       // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
       outOfYear: "confirmedByNeighbour",
       // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.
-      datesList: 'class="garbage-dates-list"'
+      datesList: 'class="garbage-dates-list"',
+      // The owner's decision of 20 December 2026: every unit with a letter and an addition Goes knows had an empty
+      // calendar on both spellings (9 of 9 found among 30 random ones; 21 not found), so Kliko cannot tell "nothing
+      // collected at the door" from "not published for this unit". Such a unit is "check with your collector".
+      noDaysPublished: "Afvalkalender Goes (afvalkalender.goes.nl): geen ophaaldagen voor dit adres"
     },
     labels: {
       // The result page: "Groene container", "GFT-afval".

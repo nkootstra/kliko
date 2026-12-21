@@ -81,7 +81,9 @@ const ToolUnresolved = Schema.Struct({
     UnresolvedReason,
     "start_date_unknown: a recurring schedule whose start week the collector does not publish; " +
       "rule_not_understood: a rule Kliko cannot read reliably; " +
-      "not_published: the collector lists the collection but has not published its days yet"
+      "not_published: the collector lists the collection but has not published its days yet; " +
+      "no_days_published: the collector's own calendar knows the address but publishes no collection days for it, " +
+      "so Kliko does not know whether or how it is collected (never say nothing is collected)"
   ),
   message: Schema.String
 })

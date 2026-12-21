@@ -274,17 +274,26 @@ export const notFoundFor = (query: AddressQuery): AddressNotFound =>
     ...(query.addition === undefined ? {} : { addition: query.addition })
   })
 
-/** The `NotListed` for a query: the collector's reasons for a municipality where its calendar lists only some addresses. */
-export const notListedFor = (query: AddressQuery, collector: string, unlisted: Unlisted): NotListed =>
-  new NotListed({
+const isUnit = (query: AddressQuery): boolean =>
+  (query.houseLetter !== undefined && query.houseLetter !== "") || (query.addition !== undefined && query.addition !== "")
+
+/**
+ * The `NotListed` for a query: the collector's reasons for a municipality where its calendar lists only some
+ * addresses, or for a unit its `unitReason` where it has one.
+ */
+export const notListedFor = (query: AddressQuery, collector: string, unlisted: Unlisted): NotListed => {
+  const asUnit = isUnit(query) && unlisted.unitReason !== undefined
+  return new NotListed({
     postCode: query.postCode,
     houseNumber: query.houseNumber,
     ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
     ...(query.addition === undefined ? {} : { addition: query.addition }),
     municipality: unlisted.municipality.name,
     collector,
-    reason: unlisted.reason
+    reason: asUnit && unlisted.unitReason !== undefined ? unlisted.unitReason : unlisted.reason,
+    ...(asUnit ? { unit: true } : {})
   })
+}
 
 /**
  * For a collector whose calendar lists only some addresses in a municipality

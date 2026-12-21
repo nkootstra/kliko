@@ -5,18 +5,19 @@
  * never the address, the arguments or the guest's IP.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { CallEvents } from "@kliko/core"
+import { CallEvents, Calendar, FailureReason, ResponseCache, Testing } from "@kliko/core"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as References from "effect/References"
 import * as Tracer from "effect/Tracer"
 import { TestClock } from "effect/testing"
 import { logged, toolName } from "../src/CallLog.ts"
 import { GuestLimiter } from "../src/Server.ts"
-import { connect, OWNER_TOKEN, serve } from "./harness.ts"
+import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 
@@ -100,6 +101,40 @@ describe("one log line per tool call", () => {
       }
     }).pipe(Effect.scoped))
 
+  it.effect("counts a call's failed lookups by reason, the enum alone, and adds nothing else to the line", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      // What the line held before failures were counted: one key more now, and only that one.
+      const before = ["tool", "caller", "ending", "toolError", "code", "ms", "lookups", "upstream"]
+      yield* Effect.forEach(FailureReason.literals, (reason) =>
+        Effect.gen(function*() {
+          const log = capturing()
+          const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+          yield* fake.setDown(true, reason)
+          const calendar = Calendar.layerOf(fake).pipe(
+            Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+            Layer.provide(KeyValueStore.layerMemory),
+            Layer.provide(Testing.layerLocator())
+          )
+          yield* Effect.gen(function*() {
+            const client = yield* connect(yield* serve({ calendar }), { token: OWNER_TOKEN })
+            const answer = yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number: 1 })
+            assert.isTrue(answer.isError, reason)
+          }).pipe(Effect.provide(log.layer), Effect.scoped)
+          const [line, ...rest] = callLines(log.lines)
+          assert.deepStrictEqual(rest, [], "exactly one line")
+          // The message is the logged values: the text, then the fields.
+          const fields: Record<string, unknown> = JSON.parse(line!)[1][1]
+          assert.deepStrictEqual(Object.keys(fields).sort(), [...before, "failures"].sort(), reason)
+          const failed = (fields["lookups"] as ReadonlyArray<string>).filter((l) => l.includes(" fail")).length
+          assert.isAbove(failed, 0, `${reason}: a lookup failed`)
+          assert.deepStrictEqual(fields["failures"], { [reason]: failed }, reason)
+          for (const secret of ["switched off by the test", "Fake Afval", "0000ZZ", "could not answer"]) {
+            assert.notInclude(line, secret, reason)
+          }
+        }))
+    }))
+
   it.effect("logs a call the rate limit refuses, as failed with its code, without the address or IP", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
@@ -154,6 +189,23 @@ describe("CallLog", () => {
       const [busy, quiet] = callLines(log.lines)
       assert.include(busy, "\"upstream\":{\"requests\":3,\"ok\":1,\"timeout\":1,\"network\":0,\"http3xx\":0,\"http4xx\":0,\"http5xx\":0,\"unreadable\":1,\"interrupted\":0}")
       assert.include(quiet, "\"upstream\":{\"requests\":0,")
+    }))
+
+  it.effect("counts failed lookups only, each under its own reason, and none when nothing failed", () =>
+    Effect.gen(function*() {
+      const log = capturing()
+      const lookups = Effect.all([
+        CallEvents.record({ source: "a", kind: "address", outcome: "fail", reason: "timeout", ms: 1 }),
+        CallEvents.record({ source: "b", kind: "schedule", outcome: "fail", reason: "timeout", ms: 1 }),
+        CallEvents.record({ source: "c", kind: "municipality", outcome: "fail", reason: "unreadable", ms: 1 }),
+        CallEvents.record({ source: "d", kind: "schedule", outcome: "stale", ms: 1 }),
+        CallEvents.record({ source: "e", kind: "address", outcome: "miss", ms: 1 })
+      ])
+      yield* logged(lookups, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
+      yield* logged(Effect.void, { tool: "get_next_pickup", caller: "owner" }).pipe(Effect.provide(log.layer))
+      const [busy, quiet] = callLines(log.lines)
+      assert.include(busy, "\"failures\":{\"timeout\":2,\"unreadable\":1}")
+      assert.include(quiet, "\"failures\":{}")
     }))
 
   it("logs a tool name the server knows, and never the caller's own text", () => {

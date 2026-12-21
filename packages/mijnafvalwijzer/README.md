@@ -80,7 +80,7 @@ Every other entry lists every address, so a redirect to `/error` stays `AddressN
 - Each date appears twice: in the year sections and in a month grid outside them.
 - Some municipalities trim this year's past dates; others show the whole year.
 - An address without kerbside pickups (container homes) gets its normal page, heading included, with the whole calendar block left out: no year sections, no month grid, and no notice saying so. Such a page can run past the read cap before its first waste-guide anchor, so it is read to the cap.
-- The heading names the town in capitals (some show the municipality instead), and never the letter or addition.
+- The heading names the town in capitals (some show the municipality instead), and never the letter or addition. Some name no town at all (a Tynaarlo home, 20 December 2026): the address then has a blank town, never a guessed one, and such a page is read only when it has a calendar. One with no day at all stays unreadable, never "no kerbside pickups" (Tynaarlo, the decision of 17 December 2026).
 
 ## Layers
 

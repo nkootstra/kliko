@@ -18,6 +18,8 @@ import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
+import { Straatbeeld } from "@kliko/straatbeeld"
+import { KlikoGroep, Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
 import * as Context from "effect/Context"
@@ -306,6 +308,20 @@ export const afvalhulpHomes: MijnAfvalhulpTesting.FakeAfvalhulp = [
   { postCode: "0018ZZ", houseNumber: 3, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT, days: MijnAfvalhulpTesting.defaultDays, acceptsAnySuffix: true }
 ]
 
+/**
+ * The in-memory Kliko Groep portals: in Oude IJsselstreek a home at `0192ZZ 1` with days, `0192ZZ 2` known with no
+ * day, and `0192ZZ 3` real but unknown to the portal; in Maassluis a home at `0193ZZ 1`. The register holds
+ * Teststraat, Testdorp under each postcode, in its own municipality.
+ */
+const inMunicipality = (code: string) => Testing.testAddresses.map((a) => ({ ...a, municipality: Municipality.make(code, "x").code }))
+export const klikogroepHomes: KlikoGroepTesting.FakeKlikoGroep = {
+  calendars: {
+    "454": { "0192ZZ:1": KlikoGroepTesting.defaultEntries, "0192ZZ:2": [] },
+    "505": { "0193ZZ:1": KlikoGroepTesting.maassluisEntries }
+  },
+  register: { "0192ZZ": inMunicipality("1509"), "0193ZZ": inMunicipality("0556") }
+}
+
 /** A real Terneuzen home (in the register) that Afvalhulp does not list: `0018ZZ 4`. */
 export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
   { postCode: "0018ZZ", houseNumber: 4, street: "Teststraat", town: "Testdorp", tenant: MijnAfvalhulpTesting.TENANT }
@@ -313,15 +329,18 @@ export const afvalhulpRegisterOnly: MijnAfvalhulpTesting.FakeAfvalhulp = [
 
 /**
  * The in-memory Borsele and Goes calendar sites: at Borsele a home at
- * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2`, each with 2026
- * and 2027 published. Both postcodes hold Teststraat, Testdorp in the
- * national register, which the SDK checks every address against.
+ * `0040ZZ 1`, at Goes homes at `0041ZZ 1` and `0041ZZ 4A-2` (its page `4A2`), each with 2026
+ * and 2027 published. At `0042ZZ` (Goes) the homes 1 and 4A-2 have empty calendars and pages without a list of
+ * next collections (4A-2 is "check with your collector", 1 is "no kerbside pickups"). Every postcode holds
+ * Teststraat, Testdorp in the national register, which the SDK checks every address against.
  */
 const goesYears = { "2026": ICalendarTesting.goesYearOf(2026), "2027": ICalendarTesting.goesYearOf(2027) }
+const emptyYears = { "2026": [], "2027": [] }
 export const icalendarSite: ICalendarTesting.FakeSite = {
   homes: { "0040ZZ/1": ICalendarTesting.published(2026, 2027) },
-  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A-2": goesYears },
-  register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses }
+  goes: { "0041ZZ/1": goesYears, "0041ZZ/4A2": goesYears, "0042ZZ/1": emptyYears, "0042ZZ/4A2": emptyYears },
+  noDatesList: ["0042ZZ/1", "0042ZZ/4A2"],
+  register: { "0040ZZ": Testing.testAddresses, "0041ZZ": Testing.testAddresses, "0042ZZ": Testing.testAddresses }
 }
 
 /**
@@ -343,8 +362,10 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0183ZZ` in Oost Gelre (left out at ROVA since 18 December 2026),
  * `0070ZZ` in Nieuwegein (RMN, on BurgerPortaal) and `0071ZZ` in Houten (RMN from 1 January 2027; PreZero, outside
  * Kliko, until then),
- * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` in Goes (its own calendar files),
- * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February).
+ * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
+ * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
+ * `0191ZZ` in Drimmelen (Straatbeeld, left out until its next year is published),
+ * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both served as unlisted).
  */
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
@@ -377,9 +398,13 @@ export const register = {
   "0071ZZ": [Municipality.make("0321", "Houten")],
   "0040ZZ": [Municipality.make("0654", "Borsele")],
   "0041ZZ": [Municipality.make("0664", "Goes")],
+  "0042ZZ": [Municipality.make("0664", "Goes")],
   "0181ZZ": [Municipality.make("0824", "Oisterwijk")],
   "0182ZZ": [Municipality.make("0855", "Tilburg")],
   "0190ZZ": [Municipality.make("1955", "Montferland")],
+  "0191ZZ": [Municipality.make("1719", "Drimmelen")],
+  "0192ZZ": [Municipality.make("1509", "Oude IJsselstreek")],
+  "0193ZZ": [Municipality.make("0556", "Maassluis")],
   "0002ZZ": [Municipality.make("0158", "Haaksbergen")],
   "0003ZZ": [Municipality.make("9996", "Nergenshuizen")]
 }
@@ -387,7 +412,7 @@ export const register = {
 /**
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
- * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp and Borsele's site,
+ * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp, Borsele's site, Montferland's afvalwijzer, Straatbeeld and Kliko Groep,
  * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
@@ -421,7 +446,9 @@ export const calendarWith = (options: {
         Omrin.layerTest(),
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
         ICalendar.layerTest(icalendarSite),
-        Montferland.layerTest()
+        Montferland.layerTest(),
+        Straatbeeld.layerTest(),
+        KlikoGroep.layerTest(klikogroepHomes)
       )
     ),
     Layer.provide(Testing.layerLocator(register)),

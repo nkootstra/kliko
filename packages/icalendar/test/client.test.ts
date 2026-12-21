@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 import { collectors, ICalendar, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -113,7 +114,7 @@ describe("Borsele: a real address its calendar does not list", () => {
     register: { "0000ZZ": [inBorsele("1"), inBorsele("5"), inBorsele("4", "A", "2"), inBorsele("6", "", "", "0664")] }
   }
 
-  it.effect("is NotListed with Borsele's reason, which names its own calendar site", () =>
+  it.effect("is NotListed with Borsele's reason, which names its own calendar site and sends the resident to the Gemeente Borsele", () =>
     Effect.gen(function*() {
       const { layer } = yield* counted(site)
       const c = yield* borsele.pipe(Effect.provide(layer))
@@ -126,6 +127,8 @@ describe("Borsele: a real address its calendar does not list", () => {
           // Never a hint that the bare number's calendar is this unit's.
           assert.include(error.reason, "is another address's, and may not be this home's")
           assert.notMatch(error.reason, /look .* up/i)
+          // The owner's decision of 18 December 2026: the reason sends the resident to the Gemeente Borsele.
+          assert.include(error.reason, "Ask the Gemeente Borsele how this address is collected.")
         }
       }
       // A known address is still answered as itself.
@@ -236,20 +239,34 @@ describe("schedules", () => {
 })
 
 describe("Goes", () => {
-  it.effect("finds a unit with an addition as Goes knows it (4A-2), and never answers it with another unit", () =>
+  it.effect("finds a unit with a letter and an addition at the page Goes's own form gives it (4A2), and never answers it with another unit", () =>
     Effect.gen(function*() {
       const { layer, asked } = yield* counted()
       const c = yield* goes.pipe(Effect.provide(layer))
       const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
       assert.deepStrictEqual([unit.id, unit.houseLetter, unit.addition], ["0000ZZ:4:A:2", "A", "2"])
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html"])
       // 4: in the register, unknown to Goes (its redirect to errorGarbageAddress). 4A: not in the register. 2A: unknown to Goes.
       for (const input of [{ houseNumber: 4 }, { houseNumber: 4, houseLetter: "A" }, { houseNumber: 2, houseLetter: "A" }]) {
         const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", ...input })))
         assert.strictEqual(error._tag, "AddressNotFound", JSON.stringify(input))
       }
-      // Only the unit itself was ever asked for: 4A-2, then 4 and 2A on their own behalf; 4A is not in the register.
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html", "/0000ZZ-4.html", "/0000ZZ-2A.html"])
+      // Only the unit itself was ever asked for: 4A2, then 4 and 2A on their own behalf; 4A is not in the register.
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html", "/0000ZZ-4.html", "/0000ZZ-2A.html"])
+    }))
+
+  it.effect("reads a lettered unit with an addition from its form's page (4A2), never from the hyphen page Goes also answers (4A-2)", () =>
+    Effect.gen(function*() {
+      // Live Goes answers both spellings (19 December 2026); its form sends residents to 4A2. Here the hyphen page
+      // has other days (2027 only), so reading it would show another calendar.
+      const site = { ...Testing.defaultSite, goes: { ...Testing.defaultSite.goes, "0000ZZ/4A-2": { "2027": Testing.goesYearOf(2027) } } }
+      const { layer, asked } = yield* counted(site)
+      const c = yield* goes.pipe(Effect.provide(layer))
+      const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }))
+      const days = yield* c.schedules({ addressId: unit.id, ...range("2026-12-01", "2026-12-31") })
+      assert.isAbove(days.length, 0, "the form's page has 2026 days; the hyphen page has none")
+      assert.notInclude([...(yield* asked)], "/0000ZZ-4A-2.html")
+      assert.isTrue((yield* asked).every((path) => !path.includes("4A-2")))
     }))
 
   it.effect("a unit Goes does not know is not found, never answered with its bare number's days, and the bare number is not asked", () =>
@@ -260,12 +277,12 @@ describe("Goes", () => {
       const c = yield* goes.pipe(Effect.provide(layer))
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
       assert.strictEqual(error._tag, "AddressNotFound")
-      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A-2.html"])
+      assert.deepStrictEqual(yield* asked, ["/0000ZZ-4A2.html"])
     }))
 
   it.effect("a page that links another unit's files, not this unit's, is never this unit's calendar", () =>
     Effect.gen(function*() {
-      // Goes's page for 4A-2 that links only 4's files.
+      // Goes's page for 4A2 that links only 4's files.
       const client = HttpClient.make((request) =>
         Effect.succeed(HttpClientResponse.fromWeb(request, new Response(Testing.goesPage("0000ZZ", "4", ["2026", "2027"]), { status: 200 }))))
       const register = yield* CoreTesting.makeRegister(Testing.defaultSite.register)
@@ -277,6 +294,65 @@ describe("Goes", () => {
       const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" })))
       assert.strictEqual(error._tag, "CollectorUnavailable")
     }))
+
+  describe("an empty calendar (the owner's decision of 20 December 2026 for units with a letter and an addition)", () => {
+    const empty = { "2026": [], "2027": [] }
+    // The register also lists 5-1, a unit with an addition only (2A, with a letter only, is in the default one).
+    const fiveOne: AddressRegister.RegisteredAddress = {
+      houseNumber: "5", houseLetter: "", addition: "1", street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("0664")
+    }
+    const site = (homes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<Testing.FakeEntry>>>>>, noDatesList: ReadonlyArray<string>) =>
+      ({ ...Testing.defaultSite, goes: homes, noDatesList, register: { "0000ZZ": [...CoreTesting.testAddresses, fiveOne] } })
+    const schedulesOf = (s: Testing.FakeSite, input: Address.AddressInput) =>
+      Effect.gen(function*() {
+        const { layer } = yield* counted(s)
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const [unit] = yield* c.findAddresses(yield* query(input))
+        return yield* Effect.result(c.schedules({ addressId: unit.id, ...range("2026-12-01", "2027-12-31") }))
+      })
+    const lettered = { postCode: "0000ZZ", houseNumber: 4, houseLetter: "A", addition: "2" }
+
+    it.effect("a unit with a letter and an addition is one collection Kliko cannot date, naming Goes's calendar, never 'no pickups'", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": empty }, ["0000ZZ/4A2"]), lettered)
+        assert.isTrue(Result.isSuccess(result))
+        if (!Result.isSuccess(result)) return
+        assert.strictEqual(result.success.length, 1)
+        const [only] = result.success
+        assert.strictEqual(only?.unresolved, "no_days_published")
+        assert.deepStrictEqual(only?.dates, [])
+        assert.include(PickupType.key(only!.type), "afvalkalender.goes.nl")
+      }))
+
+    it.effect("a plain home is still 'no kerbside pickups'", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/1": empty }, ["0000ZZ/1"]), { postCode: "0000ZZ", houseNumber: 1 })
+        assert.isTrue(Result.isSuccess(result) && result.success.length === 0)
+      }))
+
+    it.effect("a unit with an addition only, or a letter only, is still 'no kerbside pickups'", () =>
+      Effect.gen(function*() {
+        const additionOnly = yield* schedulesOf(site({ "0000ZZ/5-1": empty }, ["0000ZZ/5-1"]), { postCode: "0000ZZ", houseNumber: 5, addition: "1" })
+        assert.isTrue(Result.isSuccess(additionOnly) && additionOnly.success.length === 0, "5-1")
+        const letterOnly = yield* schedulesOf(site({ "0000ZZ/2A": empty }, ["0000ZZ/2A"]), { postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" })
+        assert.isTrue(Result.isSuccess(letterOnly) && letterOnly.success.length === 0, "2A")
+      }))
+
+    it.effect("a unit with a letter and an addition with one empty year and days in the other shows those days, never no_days_published", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": { "2026": [], "2027": Testing.goesYearOf(2027) } }, ["0000ZZ/4A2"]), lettered)
+        assert.isTrue(Result.isSuccess(result))
+        if (!Result.isSuccess(result)) return
+        assert.isTrue(result.success.length > 0)
+        assert.isTrue(result.success.every((schedule) => schedule.unresolved === undefined && schedule.dates.length > 0))
+      }))
+
+    it.effect("a unit with a letter and an addition whose page lists collections beside an empty file is still unavailable", () =>
+      Effect.gen(function*() {
+        const result = yield* schedulesOf(site({ "0000ZZ/4A2": empty }, []), lettered)
+        assert.isTrue(Result.isFailure(result) && result.failure._tag === "CollectorUnavailable")
+      }))
+  })
 
   describe("a day of another year in a file (the owner's decision: kept only when that year's own file lists it too)", () => {
     const extra = (date: string) => ({ date, summary: "Papierinzameling" })

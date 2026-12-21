@@ -103,6 +103,8 @@ describe("the tenant registry", () => {
         )
       )
       assert.include(avriAnswer.attribution ?? "", "Avri")
+      // The owner's decision of 14 December 2026: the credit names Avri's website too, which a Ximmio answer otherwise does not.
+      assert.include(avriAnswer.attribution ?? "", "avri.nl")
       const rules = Arr.dedupe(Arr.map(avriAnswer.pickups, (p) => `${PickupType.key(p.type)}:${p.putOut?.earliest ?? "none"}`))
       assert.deepStrictEqual(Arr.sort(rules, Order.String), [
         "GREEN:18:00",

@@ -40,7 +40,7 @@ import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
-import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
+import { collectors, ICalendar, Page, Registry, toCollector } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
 import { isUpstream302, unitsVerdict, unknownProblems, withinOneIn } from "./outcome.ts"
 import { RECHECKS, recheckDue } from "./rechecks.ts"
@@ -109,7 +109,8 @@ const SITES: Record<string, OracleSite> = {
     page: (postCode, house) => `/${postCode}-${house}.html`,
     pdf: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.pdf`,
     ics: (postCode, house) => `/(\\d{4})/${postCode}-${house}\\.ics`,
-    addition: (house, addition) => `${house}-${addition}`,
+    // As Goes's own form sends residents (observed 19 December 2026): `12-3`, and `12A3` with a letter.
+    addition: (house, addition) => (/[A-Z]$/.test(house) ? `${house}${addition}` : `${house}-${addition}`),
     datesList: true
   }
 }
@@ -336,6 +337,10 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
       const { postCode, house } = houseOf(site, sampled.input)
       const answer = yield* formAnswer(form, sampled.input).pipe(Effect.mapError((e) => new OracleError({ reason: e.reason })))
       if (!samePage(answer, site.page(postCode, house))) return "failed:the site's own form sends the unit to another page" satisfies Outcome
+      // And Kliko reads that same page: the SDK's own path for the unit, never a page the form does not show residents.
+      const source = entryOf(collectorId).source
+      const key = { postCode, houseNumber: String(sampled.input.houseNumber), houseLetter: (sampled.input.houseLetter ?? "").toUpperCase(), addition: (sampled.input.addition ?? "").toUpperCase() }
+      if (source === null || !samePage(answer, Page.pagePath(source, key))) return "failed:the site's own form sends the unit to a page other than Kliko's" satisfies Outcome
     }
     // Where the oracle can name days only as far as the page lists them, Kliko's days are compared as far.
     const shown = Arr.dedupe(Arr.map(Arr.filter(pickups, (p) => p.date <= published.until), (p) => `${p.date}|${PickupType.key(p.type)}`))

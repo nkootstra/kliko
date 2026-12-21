@@ -15,8 +15,9 @@
  * Additions follow the source. Borsele's form takes a number and letter
  * only and refused every addition tried, so there an address with one is
  * "not found" without asking anyone (the owner's decision, see
- * `VERIFICATION.md`). Goes's site knows units by `12A-3`, and its result
- * page decides as for any other address.
+ * `VERIFICATION.md`). Goes's site knows units at the page its own form
+ * sends residents to (`12-3`, and `12A3` with a letter), and its result page
+ * decides as for any other address.
  */
 import { Address, AddressKey, AddressRegister, type AddressNotFound, Collector, type InvalidParameters, type LocatorUnavailable } from "@kliko/core"
 import * as Effect from "effect/Effect"

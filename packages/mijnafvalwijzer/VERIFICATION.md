@@ -171,6 +171,90 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+## Admitted 20 December 2026: Bladel (1728)
+
+Bladel's own calendar page (https://www.bladel.nl/afvalwijzer) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 5 of 6 homes with 2027 and 1 unit with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1728`), and the served live test with the entry, filtered to Bladel. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (5 with a letter or addition) | 30 (6 with a letter or addition) |
+| Regular pickups after January 2027 | 30 | 28 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 0 | 1 |
+| Not found, with a letter or addition | 0 | 1 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 30 of 30 | 28 of 28 |
+
+## Admitted 20 December 2026: Alphen-Chaam (1723)
+
+Alphen-Chaam's own calendar page (https://www.alphen-chaam.nl/ophaaldagenafval) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 1 of 6 homes with 2027, 1 plain address and 4 units with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1723`), and the served live test with the entry, filtered to Alphen-Chaam. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (12 with a letter or addition) | 30 (10 with a letter or addition) |
+| Regular pickups after January 2027 | 22 | 25 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 1 | 0 |
+| Not found, with a letter or addition | 7 | 5 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 22 of 22 | 25 of 25 |
+
+## Admitted 20 December 2026: Baarle-Nassau (0744)
+
+Baarle-Nassau's own calendar page (https://www.baarle-nassau.nl/ophaaldagenafval) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 4 of 6 homes with 2027, 2 units with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=0744`), and the served live test with the entry, filtered to Baarle-Nassau. Every dated type is covered by the shared rules.
+
+| | Survey (seed 89884740) | Served test (seed 797990560) |
+| --- | --- | --- |
+| Addresses tried | 30 (12 with a letter or addition) | 30 (14 with a letter or addition) |
+| Regular pickups after January 2027 | 18 | 22 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 1 | 0 |
+| Not found, with a letter or addition | 11 | 8 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 18 of 18 | 22 of 22 |
+| Failed lookups, unmapped dated types | 0, 0 | 0, 0 |
+
+At the survey's seed (89884740), rerun once with the same draws, the live test's own oracle (`siteAnswer`, without the SDK, every spelling) got the site's "unknown address" page for all 11 units and the 1 plain address Kliko did not find: the site does not list them under any spelling, so this is no spelling gap (counts only).
+
+## Admitted 20 December 2026: Beesel (0889)
+
+Beesel's own calendar page (https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender) sends residents to "de Afvalwijzer van RD Maasland" on MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) put Beesel forward. Two fresh runs of 30 addresses, each judged alone, then followed: the candidate survey (`KLIKO_LIVE_CODES=0889`, seed 89884740) and the served live test with the entry, filtered to Beesel (seed 588779337). The survey failed only on three dated types no rule covered. Every other rule passed in both runs.
+
+| | Survey (seed 89884740) | Served test (seed 588779337) |
+| --- | --- | --- |
+| Addresses tried | 30 (4 with a letter or addition) | 30 (4 with a letter or addition) |
+| Regular pickups after January 2027 | 26 | 24 |
+| Pickups in 2026 but none in 2027 | 0 | 0 |
+| No regular pickups (no kerbside collection) | 0 | 0 |
+| Not found, no letter or addition | 4 | 4 |
+| Not found, with a letter or addition | 0 | 2 |
+| Resolved at another collector | 0 | 0 |
+| Homes showing exactly the page's days | 26 of 26 | 24 of 24 |
+| Failed lookups | 0 | 0 |
+| Unmapped dated types | 3 (no rules yet) | 1, known: `gkbp\|Oud ijzer` |
+
+In each run, 4 of the 26 plain addresses were not found (8 of 52 in total). That is more than in the other admissions of 20 December (0 to 2 of each 30). Kliko answers them "not found", never "no pickups". Each of the 8 was checked once more, at its run's seed (the same draws and counts; the survey's on main, without Beesel's entry), recording only counts:
+
+- **The site.** The live test's own oracle (`siteAnswer`, without the SDK, every spelling) asked the site about each one. The site knows none of them: all 8 came back as its own "unknown address" page, as did the served run's 2 units.
+- **BAG.** BAG (PDOK's BAG OGC API, by postcode and number) gave each one's status and use:
+
+| BAG status and use | Count |
+| --- | --- |
+| In use, lodging (logiesfunctie) | 6 |
+| In use, industry and shop | 1 |
+| Not built yet ("gevormd"), with a second record marked "ten onrechte opgevoerd", both homes | 1 |
+| A home in use | 0 |
+
+These are counts of draws: the two runs may have drawn the same address, which was not recorded.
+
+**The dated types.** The page's own waste guide (each stream's entry, read 20 December 2026) says how each one works:
+
+- `kga|KCA Beesel` and `kca|KCA Offenbeek`: chemical waste. Residents bring it "verschillende keren per jaar tussen 15.30 en 18.30 uur" to the Markt in Beesel (KCA Beesel) or the Kerkplein in Offenbeek (KCA Offenbeek), on the dated days. Nothing is collected at the door. Both are mapped to `MOBILE_DROP_OFF` in Beesel's entry, the meaning already used for Horst aan de Maas (`kca|kca / dorp`, handed in at the village) and Zoeterwoude (`kca|klein chemisch afval`, handed in on set Wednesdays). The guide names a place and hours, not a truck. The type's wording ("bring your waste to the truck") is taken as that hand-in point, as for the other two municipalities.
+- `gkbp|Oud ijzer`: scrap metal. Local clubs collect it at the door once a year in the villages of Reuver and Offenbeek, and in Beesel. Homes in the outlying area take part only after registering. In October, Beesel's residents bring it to a drop-off point instead. One dated label therefore covers a door-to-door round, a round by registration and a drop-off. It is knowingly left as "check with your collector" (`Unknown` with the label, shown as RD Maasland names it), like Horst aan de Maas's `metaal|Metaal`, and is listed in the live test's known unmapped pairs.
+
 ## Admitted 18 December 2026: Zevenaar (0299)
 
 Zevenaar was thought to have no readable calendar: Montferland's afvalwijzer (`montferland.afvalwijzer.net`, the same collector's other calendar) knows its addresses but lists no day (`packages/montferland/VERIFICATION.md`), and zevenaar.nl answered 403 (left unread). The site was never surveyed for 0299 until a public waste-data record (https://bri-tool.herokuapp.com/waste_collection/collections/3735) named mijnafvalwijzer.nl as Zevenaar's source. A 4-home candidate survey on 18 December found 4 of 4 homes with 2027.

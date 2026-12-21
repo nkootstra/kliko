@@ -165,7 +165,7 @@ Kliko records this as `SameDay` for all three containers, with no earliest time,
 A Goes address is answered only if:
 
 - PDOK's register lists exactly that unit, with the same number, letter and addition;
-- Goes's result page for exactly that unit (`/{postcode}-{number}{letter}[-{addition}].html`) answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
+- Goes's result page for exactly that unit, at the path Goes's own form sends residents to (`/{postcode}-{number}{letter}.html`, an addition after a hyphen without a letter, `-12-3`, and right after a letter, `-12A3`), answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
 - only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error;
 - **a day of another year in a file** is kept only when that year's own file, linked by the page, lists the same day and stream; it is then shown once, from its own year's file. Otherwise the answer is an error (the owner's decision, 15 December 2026; Borsele keeps refusing any such day). Probes: 1 of 47 random homes had one (its 2026 file listed a 2027 paper day that its 2027 file lists too); in the live runs before this rule, 1 of 26, 2 of 53 and 2 of 27 Goes homes failed on it;
 - **an empty file for a linked year** is "no kerbside pickups" only when the page has no list of next collections either (`class="garbage-dates-list"`), so page and file agree; an empty file beside a page that lists collections is an error.
@@ -182,7 +182,7 @@ The same oracle as Borsele's: Goes's printable calendar, the per-year PDF its re
 - Every "not found" is checked with the site's own address form (`test/siteForm.ts`), the unit typed as a resident types it (`12A 3`), never the page path the SDK builds: if the form knows it, the run fails. Until 18 December 2026 the check asked the result page at the SDK's own path, which would have agreed with a wrong spelling; on 18 December, counts only, the form gave its "not found" error for every unit the page did not know (8 of 8, three spellings each) and redirected every unit the page knew to its page (6 of 6, with a dash or a space), at Borsele as well (plain, letter and addition). The 8 were the 6 units of the failing nightly of 18 December (`KLIKO_LIVE_SEED=489372504`) and the 2 units the page did not know among 8 random units drawn with another seed; the 6 the page knew were the other 6 of those 8.
 - Page and files must agree both ways: every home whose files list days has the list of next collections (`class="garbage-dates-list"`), and no home with that list has only empty files. A template change that drops the list fails the run instead of turning homes into "no pickups". Breaking it once (an oracle that never finds the list) failed 2 of 2 Goes homes with days ("Kliko shows collections, the page lists none").
 - Goes draws a home's green container and the shared GFT container with one picture. Each day of a picture that streams with different meanings share is named by exactly the streams the page lists on that day; a day none of them lists fails. Named after the longer stream instead (the first version), green days read as GFT: 3 of 28 resolved units with an addition differed (1 missing and 27 extra, twice; 2 and 2 once), and in each Kliko's extra days all carried the picture and were listed on the page as "groene container". The naming is a pure function (`test/oracleNames.ts`) tested offline: the old rule and a widened one (every shared stream on every day) each failed 5 of 7 tests, and a green day Kliko invents (on a GFT day, or on a day without the picture) or drops is caught.
-- One year's meaning never renames another year's days (19 December 2026). A Goes unit moved to the shared GFT container shows its green container's last day and the shared container's days with one picture in the 2026 PDF (two meanings), and only the shared container's in the 2027 PDF (one meaning). The oracle kept the last PDF's meaning for every year, so the 2026 green day read as GFT. That failed the units test of run 50436741226 (19 December, seed 115596358: 1 of 4 resolved units differed, "1 missing, 1 extra"). Its rerun at the seed had the same counts. Run 50469573549 the same day failed with the same verdict (1 of 5); it was not rerun. On that one date the result page itself lists "groene container" and Kliko shows GREEN: Kliko was right. With the fix, the same seed gave 4 of 4 resolved units with the same days. Tested offline: the old rule fails 3 of 3 new tests, the first with the nightly's "1 missing, 1 extra", and the PDF order no longer matters.
+- One year's meaning never renames another year's days (19 December 2026). A Goes unit moved to the shared GFT container shows its green container's last day and the shared container's days with one picture in the 2026 PDF (two meanings), and only the shared container's in the 2027 PDF (one meaning). The oracle kept the last PDF's meaning for every year, so the 2026 green day read as GFT. That failed the units test of run 50436741226 (19 December, seed 115596358: 1 of 4 resolved units differed, "1 missing, 1 extra"). Its rerun at the seed had the same counts. Run 50469573549 the same day failed with the same verdict (1 of 5); it was not rerun. On that one date the result page itself lists "groene container" and Kliko shows GREEN: Kliko was right. With the fix, the same seed gave 4 of 4 resolved units with the same days. Tested offline: the old rule fails 4 of 4 new tests, the first with the nightly's "1 missing, 1 extra", and the PDF order no longer matters. Where a picture's own year gives it no meaning, it takes the nearest other year's (an earlier one first), whatever order the PDFs come in; a test pins this fallback with three PDFs in every order, and removing it, or letting the last PDF win, fails it.
 
 Since 18 December 2026, each live sample also asks the form about one home Kliko found, which it must know (so a changed form that refuses everything cannot confirm every "not found"), and for every unit with a letter or addition that Kliko found, the form must send the resident to exactly the page the oracle reads that unit's days from. On 18 December, counts only, that held at both sites: at Goes 5 of 5 units with an addition, at Borsele 6 of 6 random units with a letter (the form writes the letter as the oracle does). The live test's source is pinned offline (`test/siteForm.test.ts`), so removing either check fails there.
 
@@ -216,6 +216,49 @@ Run 50268129770 (`KLIKO_LIVE_SEED=489372504`) failed the units test: "Goes answe
 The test confirmed each "not found" against Goes's result page at the path Kliko itself builds, so it would have agreed with Kliko on a wrong spelling. So Goes's own address form was asked too (counts only). Each of the 6 units, typed three ways (`12-3`, `12 3`, `123`), got the form's "Dit adres kan niet gevonden worden": 18 of 18. Their bare numbers were known for 5 of 6. The 6 units had 6 different postcodes. At about half of all units unknown, 6 of 6 happens about once in 80 nights. Goes's calendar does not know these units; this is not a fault of Kliko's.
 
 **The owner's decision of 18 December 2026: a units sample where none resolves is rechecked.** The live test draws 30 fresh units and judges on those alone; it fails only if none of them resolves either. The guards hold on both samples: no lookup fails, no unit is answered elsewhere or with days other than its own PDFs show. Offline, `test/outcome.test.ts` ("Goes's units with an addition") holds the rule; failing at once on a first sample, or passing a recheck where none resolves, each failed it. At the failing seed (`KLIKO_LIVE_SEED=489372504`) the test now passes: the first 6 units, 0 resolved, so a recheck: 30 fresh units, 19 resolved, 19 of 19 with the same days as their PDFs, 11 not found, 0 failed, 0 different.
+
+### Units with a letter and an addition (19 December 2026)
+
+After #263 the live test asks Goes's own form, for every unit it compares, which page the form sends residents to. At seed 552775197 one unit with a letter and an addition was sent to `12A3` (number, letter and addition run together), while Kliko read `12A-3`. Goes answers both with a 200.
+
+Probe at a fresh seed (731942), 30 random units with a letter and an addition (PDOK lists 224 in Goes), counts only:
+- 21 not found;
+- 9 found. The form sent all 9 to `12A3`, never `12A-3` (typed with a space; the unit at 552775197 went to the same page typed with a space and with a dash).
+- All 9 have an empty calendar on both spellings: no listed collections and no PDF days. Days cannot tell the two pages apart, so this is not proof that they are one unit.
+
+The lead's decision: Kliko reads the page the form gives residents, `12A3`, for a unit with both a letter and an addition. Units with only a letter (`12A`) or only an addition (`12-3`) are unchanged. The live test now also checks that the form's page is the page Kliko reads (the SDK's own path); this check comes with the existing one, that it is the page the oracle reads. No tolerance was added.
+
+With the change (and #281's oracle fix):
+- seed 552775197: 6 units, 5 found, 5 of 5 with the same days, 1 not found, 0 failed;
+- seed 731942, letter and addition only: 30 drawn, 9 found, 9 of 9 the same (all with no pickups), 21 not found, 0 failed.
+
+Offline, `test/client.test.ts` reads `4A2` and never `4A-2`, even when the fake answers `4A-2` with other days. Reverting the spelling failed 5 tests. `cacheRevision` is 2, so answers stored under the old path are never read again.
+
+Every unit with a letter and an addition that Goes knows had no pickups. Whether Kliko should answer such a unit as "no pickups" is a separate question, for the owner.
+
+### Units with a letter and an addition and an empty calendar: the owner's decision of 20 December 2026
+
+All 9 found units with a letter and an addition (of 30 random ones; 21 not found) have an empty calendar on both spellings. Kliko cannot tell "nothing collected at the door" from "not published for this unit". **The owner's decision:** such a unit is answered "check with your collector", never "no kerbside pickups".
+
+How it is answered:
+- The registry's `noDaysPublished` names Goes's calendar.
+- The SDK returns one collection it cannot date, with the reason `no_days_published` (a new value of `@kliko/core`'s `UnresolvedReason`, usable by any collector). Its name is "Afvalkalender Goes (afvalkalender.goes.nl): geen ophaaldagen voor dit adres".
+- The MCP answer tells the resident that the collector's own calendar publishes no collection days for the address, and never to say nothing is collected. It tells them to check with the collector and to share what the collector said, without their address, on Kliko's issues page.
+- `.github/ISSUE_TEMPLATE/what-the-collector-said.yml` asks for the municipality, the kind of address and what the collector said. It has no address field.
+
+What triggers it: a unit with both a letter and an addition, a page without its list of next collections, and every linked file in the range empty. The years read are those of the asked range only. A question about one year whose file is empty is answered `no_days_published` even if the next linked year has days. This is intended: it fails safe ("check with your collector", never "no pickups"), and asking over both years shows the days. A unit with a letter and an addition that has days, an empty file beside a page that lists collections (still unavailable), and every other address are unchanged. A plain home with an empty calendar is still "no kerbside pickups".
+
+Tests:
+- `apps/mcp/test/server.test.ts` checks all four tools over the MCP client.
+- `test/client.test.ts` checks the SDK.
+- Breaking it once each way failed the MCP test: switching the rule off ("no pickups" for the unit), and widening it to every shape (the plain home became "check with your collector").
+- Each part of the rule is pinned by an SDK test, each broken once:
+  - dropping the letter condition fails (a `12-3` unit with an empty calendar stays "no pickups");
+  - dropping the addition condition fails (a `12A` unit likewise);
+  - "every file empty" relaxed to "some file empty" fails (a unit with one empty year and days in the other shows its days);
+  - dropping the page condition fails (a page that lists collections beside an empty file stays unavailable).
+
+`cacheRevision` is 3, so a stored "no pickups" for such a unit is never read again.
 
 ### Put-out rules
 

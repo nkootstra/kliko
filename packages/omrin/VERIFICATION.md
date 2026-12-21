@@ -146,11 +146,20 @@ The islands, each run once on 19 December 2026 with a random seed (`KLIKO_LIVE_S
 
 **Ameland** is served. 12 of its 30 compared homes have no bin at the door: 11 whose bin streams send them to a shared container ("verzamelvoorziening") and 1 with no bin stream at all. Each of the 12 lists no day in Omrin's PDF either, so Kliko answers them with no pickups (`calendar_known_until` null), as the PDF does. That share is higher than in the mainland runs (0 to 4 of 30), as holiday homes and flats on the island would explain; every rule holds (`emptyInKlikoOnly` 0, `pdfFindsKlikoMisses` 0, `pdfRefusesFound` 0), and the other 18 homes have days in 2027. On 15 December 2 of 5 of its homes had no day in 2027; on 19 December none had.
 
+**Tytsjerksteradiel** (0737) is served from its run of 20 December 2026, on `main` at b6d627c5, which includes #284. Before #284, 56 of 90 drawn addresses were unreadable on 19 December, and 5 of 9 in a capped pre-check that afternoon (seed 2455654414); both runs recorded only "unreadable response". The cause was most likely the blank-suffix echo #284 fixed (Omrin's lookup writes a suffix of blanks for some homes without one, while the result page's links name no addition): on #284's code the same 9 draws of the pre-check gave 0 unavailable, against 5 before (6 found, 3 not found). On 18 December 2 of 5 drawn units had no PDF, above the 1 in 5 allowed. None of those runs counts; the run of 20 December, with a random seed, counts alone.
+
+| Municipality | Seed | Drawn (units) | Compared | Same days as the PDF | Next year | This year only | No bin | Empty in both | Not found: plain, unit | PDF unavailable | Failed | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tytsjerksteradiel (0737) | 527844701 | 38 (9) | 30 | 30 | 30 | 0 | 0 | 0 | 0, 8 | 0 | 0 | served |
+
+8 of the 9 drawn units were not found. Each was not found in Omrin's printable calendar either (an address the PDF knows but Kliko does not is `pdfFindsKlikoMisses`, here 0), so they count as Omrin's, not Kliko's; the rule sets no limit on units Omrin does not know. That is more than the 16 other served municipalities' 76 of 124 drawn units (61%, Elburg included), but close to the highest of them: Ameland 12 of 14, Westerwolde 5 of 6, Heerenveen 4 of 5, Ooststellingwerf 7 of 9. No plain home was not found (0 of 29).
+
+No result page was unreadable (`failed` and `flaky` empty), `emptyInKlikoOnly`, `pdfFindsKlikoMisses` and `pdfRefusesFound` were 0, and no stream was dated outside the mapped ones. Finding an address took 407 ms at the median and at most 569 ms.
+
 Not served yet in Friesland:
 
 - Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar.
 - Terschelling (0093): 2027 is not dated for 7 of 30 homes (pickups in 2026, none in 2027); the rule allows none. Rechecked in January 2027. One drawn unit of 18 had no PDF (within 1 in 5).
-- Tytsjerksteradiel (0737): its run on 18 December failed the rule for units (2 of 5 drawn units had no PDF, above 1 in 5). Its run of 19 December (seed 1) failed too: 56 of 90 drawn addresses could not be read from Omrin's result page ("result: unreadable response", each twice in a row), so only 20 homes were compared (all 20 the same as the PDF; 1 of 17 drawn units with no PDF). Omrin's other runs just before and after that window (13:32 to 13:39 and 13:56 to 14:16, under the same lock, never at the same time) read every page, and a 3-home run an hour later did too. It stays out until a fresh run, judged on its own, passes.
 
 ### Admission: Groningen
 

@@ -67,7 +67,7 @@ import { Address, type AddressQuery } from "./Address.ts"
 import * as CallEvents from "./CallEvents.ts"
 import * as InFlight from "./InFlight.ts"
 import { notFoundFor, type ScheduleQuery, type WasteCollector } from "./Collector.ts"
-import { type AddressNotFound, CollectorUnavailable, LocatorUnavailable, type NotListed } from "./errors.ts"
+import { type AddressNotFound, CollectorUnavailable, type FailureReason, LocatorUnavailable, type NotListed } from "./errors.ts"
 import type * as Locator from "./Locator.ts"
 import { Municipality } from "./Municipality.ts"
 import type { PostCode } from "./PostCode.ts"
@@ -208,11 +208,18 @@ interface Lookup {
 }
 
 /** Records how `lookup` was answered, for the current call's log line (nothing outside one). */
-const noted = (lookup: Lookup, outcome: CallEvents.Outcome) => CallEvents.record({ ...lookup, outcome })
+const noted = (lookup: Lookup, outcome: Exclude<CallEvents.Outcome, "fail">) => CallEvents.record({ ...lookup, outcome })
 
 /** Records how `lookup` was answered and how long it waited on upstream since `start` (Clock milliseconds). */
-const timed = (lookup: Lookup, outcome: CallEvents.Outcome, start: number) =>
-  Effect.flatMap(Clock.currentTimeMillis, (end) => CallEvents.record({ ...lookup, outcome, ms: end - start }))
+const timed = (lookup: Lookup, outcome: Exclude<CallEvents.Outcome, "fail">, start: number) => timedAs(lookup, { outcome }, start)
+
+/** How a lookup ended: a `fail` always with its reason (the enum alone), any other outcome without one. */
+type Ended =
+  | { readonly outcome: Exclude<CallEvents.Outcome, "fail"> }
+  | { readonly outcome: "fail"; readonly reason: FailureReason }
+
+/** {@link timed} for a lookup that failed ({@link failedAs}), its reason recorded with it. */
+const timedAs = (lookup: Lookup, ended: Ended, start: number) => Effect.flatMap(Clock.currentTimeMillis, (end) => CallEvents.record({ ...lookup, ...ended, ms: end - start }))
 
 /**
  * Where the schedule window ends: `windowDays` after the first of this month, cut back to the end of next year
@@ -295,7 +302,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           })
           // An answer ("not found", "not listed") is a miss like any other; an unavailable collector is a failure.
           return yield* Option.match(usable, {
-            onNone: () => Effect.andThen(timed(lookup, failedAs(error), start), Effect.fail(error)),
+            onNone: () => Effect.andThen(timedAs(lookup, failedAs(error), start), Effect.fail(error)),
             onSome: (value) =>
               Effect.as(
                 Effect.andThen(timed(lookup, "stale", start), Effect.logWarning("ResponseCache: collector failed, serving a stale entry")),
@@ -402,7 +409,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       if (query.from < from || query.to > to) {
         const start = yield* Clock.currentTimeMillis
         return yield* Effect.tap(collector.schedules(query), () => timed(lookup, "uncached", start)).pipe(
-          Effect.tapError((error) => timed(lookup, failedAs(error), start))
+          Effect.tapError((error) => timedAs(lookup, failedAs(error), start))
         )
       }
 
@@ -540,14 +547,14 @@ const isOutage = (error: AddressNotFound | NotListed | CollectorUnavailable | Lo
 /**
  * How a lookup that failed is recorded (`CallEvents`): an answer ("not found",
  * "not listed") is a `miss`; an unavailable collector or locator is a `fail`,
- * transient or not.
+ * transient or not, with its reason (the enum alone, never its detail or issue).
  */
-const failedAs = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): CallEvents.Outcome =>
+const failedAs = (error: AddressNotFound | NotListed | CollectorUnavailable | LocatorUnavailable): Ended =>
   Match.valueTags(error, {
-    AddressNotFound: (): CallEvents.Outcome => "miss",
-    NotListed: (): CallEvents.Outcome => "miss",
-    CollectorUnavailable: (): CallEvents.Outcome => "fail",
-    LocatorUnavailable: (): CallEvents.Outcome => "fail"
+    AddressNotFound: (): Ended => ({ outcome: "miss" }),
+    NotListed: (): Ended => ({ outcome: "miss" }),
+    CollectorUnavailable: ({ reason }): Ended => ({ outcome: "fail", reason }),
+    LocatorUnavailable: ({ reason }): Ended => ({ outcome: "fail", reason })
   })
 
 /** No caching: every question goes to the collector. */

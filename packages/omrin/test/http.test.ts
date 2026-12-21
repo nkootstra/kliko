@@ -161,6 +161,11 @@ describe("a whole operation has a deadline", () => {
       return { early, done: yield* Fiber.join(fiber) }
     })
 
+  // The owner's decision of 18 December 2026 (VERIFICATION.md): a whole find or calendar read ends as an outage after 25 s.
+  it("is 25 seconds", () => {
+    assert.isTrue(Duration.equals(OPERATION_DEADLINE, Duration.seconds(25)), Duration.format(OPERATION_DEADLINE))
+  })
+
   it.effect("finding an address ends as a transient outage at the deadline, never later and never not found", () =>
     Effect.gen(function*() {
       const { early, done } = yield* run((c) => Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses))

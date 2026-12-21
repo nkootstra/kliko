@@ -64,6 +64,19 @@ describe("fromEntry", () => {
     assert.strictEqual(key("plastic", "PMD"), "PMD")
   })
 
+  it("reads Beesel's chemical-waste days as brought to a hand-in point, and leaves its scrap metal unverified", () => {
+    const beesel = Registry.entries.find((entry) => entry.id === "beesel")
+    assert.isDefined(beesel, "Beesel is a registry entry")
+    const own = beesel?.types ?? {}
+    assert.strictEqual(key("kga", "KCA Beesel", own), "MOBILE_DROP_OFF")
+    assert.strictEqual(key("kca", "KCA Offenbeek", own), "MOBILE_DROP_OFF")
+    // Only Beesel's own rules say so.
+    assert.strictEqual(key("kga", "KCA Beesel"), "KCA Beesel")
+    // At the door in some villages, by registration elsewhere, brought in October: never a bin, never left out.
+    const scrap = Option.getOrThrow(MawPickupType.fromEntry({ code: "gkbp", label: "Oud ijzer" }, own))
+    assert.deepStrictEqual([PickupType.key(scrap), PickupType.isUnverified(scrap)], ["Oud ijzer", true])
+  })
+
   it("leaves Meierijstad's new rounds unverified: never a bin, never left out", () => {
     const meierijstad = Registry.entries.find((entry) => entry.id === "meierijstad")
     assert.isDefined(meierijstad, "Meierijstad is a registry entry")

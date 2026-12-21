@@ -62,18 +62,18 @@ Observed in December 2026, with random addresses and counts only:
 
 Observed in December 2026, with random addresses and counts only:
 
-- **Paths:** the result page is `/{postcode}-{house}.html` and a file `/{year}/{postcode}-{house}.ics`, where `{house}` is the number and letter (`12A`) and an addition after a hyphen (`12-3`, `12A-3`). The form (`POST /`, one house-number field) redirects to the same path.
+- **Paths:** the result page is `/{postcode}-{house}.html` and a file `/{year}/{postcode}-{house}.ics`, where `{house}` is the number and letter (`12A`), an addition after a hyphen (`12-3`), and an addition right after a letter (`12A3`). The form (`POST /`, one house-number field) redirects to the same path. Goes also answers `12A-3` for such a unit, a page its form never shows residents; Kliko reads `12A3` (19 December 2026).
 - **Unknown:** an address, letter or addition Goes does not know is redirected to `/?errorGarbageAddress=true`. Of 15 random units with an addition, 9 were known as `12-3` and 6 were not (2 of those had a letter as well). For 8 of the 9 known, Goes did not know the bare number, so dropping the addition would not have worked anyway. Of 4 units with a letter, 3 were known as `12A`.
 - **The calendar file:** a year Goes has not published, or an unknown address, is a 302 to the home page, never an empty calendar. Past years are kept (2025: 64 events in a sampled home).
 - **Names:** "Grijze container", "Groene container", "Papierinzameling" and "Kerstboom" (one Christmas-tree day in January, on a GFT day). Some flats have "GFT Verzamelcontainer" instead: a shared GFT container, emptied on its own days, which residents never put out. Kliko leaves it unmapped on purpose, so it is shown under its own name as "check with your collector", never as a bin to put out. Moved days ("Datum vervalt, nieuwe datum" on the page) are already moved in the file.
-- **Homes without kerbside collection** (flats with a shared container and a waste pass): the page is a 200 with files for each year, the files list no days, and the page has no list of next collections (`class="garbage-dates-list"`). Only when page and file agree like that does Kliko answer "no pickups at the door"; an empty file beside a page that lists collections is an error.
+- **Homes without kerbside collection** (flats with a shared container and a waste pass): the page is a 200 with files for each year, the files list no days, and the page has no list of next collections (`class="garbage-dates-list"`). Only when page and file agree like that does Kliko answer "no pickups at the door"; an empty file beside a page that lists collections is an error. A unit with both a letter and an addition is the exception (the owner's decision of 20 December 2026, `noDaysPublished` in the registry): every such unit Goes knows had an empty calendar (9 of 9 found among 30 random ones), so Kliko cannot tell "nothing at the door" from "not published for this unit". It answers one collection it cannot date (`no_days_published`), named "Afvalkalender Goes (afvalkalender.goes.nl): geen ophaaldagen voor dit adres": check with the collector, and share what they said, without your address, on Kliko's issues page (an issue template asks for the municipality, the kind of address and what the collector said, never the address). A unit with a letter and an addition that has days, and every other address, is unchanged.
 - `robots.txt` holds only a sitemap line.
 
 ## Addresses
 
 `findAddresses` handles an address in four steps:
 
-1. At Borsele, an address with an addition is never asked of the site (the owner's decision); see the last step. Goes takes the addition (`12A-3`).
+1. At Borsele, an address with an addition is never asked of the site (the owner's decision); see the last step. Goes takes the addition (`12-3`, and `12A3` with a letter).
 2. PDOK's address register, asked by postcode only, must list exactly the unit asked for: the same number and letter, neither dropped nor added. The register also gives the street and town, which the site does not name.
 3. The municipality's result page must know the unit.
 4. A redirect from the page means "not found". Any other non-200 answer, or a 200 page that links no calendar file for the address, means the collector is unavailable, never "not found".

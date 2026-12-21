@@ -56,6 +56,18 @@ describe("PageFromHtml", () => {
       assert.strictEqual(heading.city, "Den Testdorp")
     }))
 
+  it.effect("a heading that names no town reads with a blank town, never a guessed one", () =>
+    Effect.gen(function*() {
+      const plain = yield* decode(page(entries).replace("0000ZZ TESTDORP", "0000ZZ"))
+      assert.deepStrictEqual(plain.heading, { street: "Teststraat", houseNumber: "1", postCode: "0000ZZ", city: "" })
+      const spaced = yield* decode(page(entries).replace("0000ZZ TESTDORP", "0000 ZZ"))
+      assert.strictEqual(spaced.heading.postCode, "0000ZZ")
+      assert.strictEqual(spaced.heading.city, "")
+      // Initials and a title in the street stay part of the street.
+      const initials = yield* decode(page(entries).replace("Teststraat 1 0000ZZ TESTDORP", "Mr. T.T. Teststraat 1 0000ZZ"))
+      assert.deepStrictEqual(initials.heading, { street: "Mr. T.T. Teststraat", houseNumber: "1", postCode: "0000ZZ", city: "" })
+    }))
+
   it.effect("survives cosmetic changes: attribute order, quotes, extra classes and attributes", () =>
     Effect.gen(function*() {
       const html = page(entries)
@@ -97,6 +109,8 @@ describe("PageFromHtml", () => {
   fails("fails on a date outside any entry it can read", () =>
     page(entries).replace("href=\"#waste-papier\"", "href=\"#other-papier\""), /not in the expected form/)
   fails("fails without a heading", () => page(entries).replace(/<title>[\s\S]*<\/title>/, ""), /no heading/)
+  fails("fails on a heading that names no town on a page with no calendar", () =>
+    page([]).replace("0000ZZ TESTDORP", "0000ZZ"), /names no town and the page has no calendar/)
   fails("fails on a heading in another form", () =>
     page(entries).replace("De Afvalwijzer - Teststraat 1 0000ZZ", "Afvalkalender"), /heading is not in the expected form/)
 })
