@@ -3,7 +3,7 @@
  * upstream failure typed; and `collectors`, one `WasteCollector` per tenant in
  * the registry, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, Upstream } from "@kliko/core"
+import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, type PickupSchedule, PickupType, Testing, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -38,32 +38,46 @@ export interface TenantApi {
 
 export interface Interface {
   readonly forTenant: (target: Target) => TenantApi
+  /**
+   * The national address register, asked by postcode only, for the guard on a
+   * unit whose letter and addition Ximmio splits otherwise (see `toCollector`).
+   */
+  readonly register: AddressRegister.Interface
 }
 
 export class Ximmio extends Context.Service<Ximmio, Interface>()("@kliko/ximmio/Ximmio") {
-  /** Live: needs an `HttpClient`; options from `Config` (`XIMMIO_*`) with defaults. */
-  static get layer(): Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient> {
+  /** Live: needs an `HttpClient` and the `AddressRegister`; options from `Config` (`XIMMIO_*`) with defaults. */
+  static get layer(): Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient | AddressRegister.AddressRegister> {
     return layer
   }
   /** Live with fixed options merged over the defaults. */
-  static layerWith(options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient> {
+  static layerWith(options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient | AddressRegister.AddressRegister> {
     return layerWith(options)
   }
-  /** The real SDK over an in-memory Ximmio with these tenants' data (see `Testing.ts`). */
+  /** The real SDK over an in-memory Ximmio with these tenants' data (see `Testing.ts`) and an empty address register. */
   static layerTest(...data: ReadonlyArray<FakeData>): Layer.Layer<Ximmio> {
     return layerTest(...data)
   }
+  /** As {@link layerTest}, over an in-memory address register with these postcodes. */
+  static layerTestWith(
+    register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>,
+    ...data: ReadonlyArray<FakeData>
+  ): Layer.Layer<Ximmio> {
+    return layerTestWith(register, ...data)
+  }
 }
 
-export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | XimmioConfig> = Effect.gen(function*() {
+export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | XimmioConfig | AddressRegister.AddressRegister> = Effect.gen(function*() {
   const client = yield* HttpClient.HttpClient
   const options = yield* XimmioConfig
+  const register = yield* AddressRegister.AddressRegister
   const caller = makeCaller(client, options, yield* Retry.Retry)
   return Ximmio.of({
     forTenant: (target) => ({
       fetchAddress: fetchAddress(caller, target),
       getCalendar: getCalendar(caller, target)
-    })
+    }),
+    register
   })
 })
 
@@ -115,10 +129,66 @@ export const EMPTY_SCHEDULE_FRESH = Duration.minutes(5)
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
-/** One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry. */
-export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteCollector => {
+/** A letter and an addition joined, letters and digits only, upper case: `A`, `1` and `A1` all read `A1`. */
+const joined = (letter: string | null | undefined, addition: string | null | undefined): string =>
+  `${letter ?? ""}${addition ?? ""}`.replace(/[^0-9A-Za-z]/g, "").toUpperCase()
+
+/**
+ * The unit a query names when Ximmio writes its letter and addition in other
+ * fields than the register: a letter in the addition field (`A` as addition,
+ * no letter), or an addition split into a letter and digits (`A1` as letter
+ * `A`, addition `1`). Taken only when exactly one row at the number reads the
+ * same joined, and only when the register lists no other unit at that number
+ * that reads the same joined under another split (letter `A` and addition `A`
+ * are two homes, and Ximmio's row could be the other one). Nothing taken is
+ * none; a register outage is an outage, never a guess. The row is returned
+ * under the query's own letter and addition, so the `Calendar` selects it.
+ */
+const splitOtherwise = (
+  tenant: Tenant,
+  api: TenantApi,
+  register: AddressRegister.Interface,
+  query: Address.AddressQuery,
+  rows: ReadonlyArray<Address.Address>
+): Effect.Effect<Option.Option<Address.Address>, FetchAddressError | CollectorUnavailable> =>
+  Effect.gen(function*() {
+    const wanted = joined(query.houseLetter, query.addition)
+    // Asked with a letter, Ximmio lists only the rows with that letter: the units at the number are asked again without it.
+    const all = query.houseLetter === undefined
+      ? rows
+      : yield* api.fetchAddress({ postCode: query.postCode, houseNumber: query.houseNumber }).pipe(
+        Effect.catchTag("AddressNotFound", () => Effect.succeed<ReadonlyArray<Address.Address>>([]))
+      )
+    const same = Arr.filter(all, (row) => joined(row.houseLetter, row.addition) === wanted)
+    const [only, ...more] = same
+    if (only === undefined || more.length > 0) return Option.none()
+    const listed = yield* register.addresses(query.postCode).pipe(
+      Effect.mapError((down: LocatorUnavailable) =>
+        new CollectorUnavailable({
+          collector: tenant.name,
+          transient: down.transient,
+          reason: down.reason,
+          detail: `address register: ${down.detail}`
+        })
+      )
+    )
+    const otherSplit = Arr.some(listed, (a) =>
+      a.houseNumber === query.houseNumber &&
+      joined(a.houseLetter, a.addition) === wanted &&
+      !(a.houseLetter === (query.houseLetter ?? "") && a.addition === (query.addition ?? "")))
+    return otherSplit
+      ? Option.none()
+      : Option.some({ ...only, houseLetter: query.houseLetter ?? null, addition: query.addition ?? null })
+  })
+
+/**
+ * One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry.
+ * An address is Ximmio's rows as they are, unless they hold no unit the query names (`Collector.selectAddress`)
+ * and the query has a letter or addition: then the unit Ximmio splits otherwise, if any (`splitOtherwise`).
+ */
+export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressRegister.Interface): Collector.WasteCollector => {
   const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(tenant.name, e))
   const upstream = {
     TransportError: unavailable,
@@ -133,7 +203,23 @@ export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteColl
     coverage: { served: tenant.served, excluded: tenant.excluded },
     ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
     emptyScheduleFresh: EMPTY_SCHEDULE_FRESH,
-    findAddresses: (query) => api.fetchAddress(query).pipe(Effect.catchTags(upstream)),
+    findAddresses: (query) => {
+      const strict = api.fetchAddress(query)
+      if (query.houseLetter === undefined && query.addition === undefined) return strict.pipe(Effect.catchTags(upstream))
+      return Effect.gen(function*() {
+        const rows = yield* strict.pipe(
+          Effect.catchTag("AddressNotFound", () => Effect.succeed<ReadonlyArray<Address.Address>>([]))
+        )
+        const selected = Arr.isReadonlyArrayNonEmpty(rows)
+          ? yield* Effect.option(Collector.selectAddress(query, rows))
+          : Option.none()
+        if (Option.isSome(selected) && Arr.isReadonlyArrayNonEmpty(rows)) return rows
+        const other = yield* splitOtherwise(tenant, api, register, query, rows)
+        if (Option.isSome(other)) return Arr.of(other.value)
+        if (Arr.isReadonlyArrayNonEmpty(rows)) return rows
+        return yield* Collector.notFoundFor(query)
+      }).pipe(Effect.catchTags(upstream))
+    },
     schedules: (query) =>
       api.getCalendar(query).pipe(
         Effect.map(Arr.map(withPutOut(tenant))),
@@ -150,18 +236,26 @@ export const toCollector = (tenant: Tenant, api: TenantApi): Collector.WasteColl
 export const collectorsFor = (
   list: Arr.NonEmptyReadonlyArray<Tenant>
 ): Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Ximmio> =>
-  Effect.map(Effect.service(Ximmio), (sdk) => Arr.map(list, (tenant) => toCollector(tenant, sdk.forTenant(tenant))))
+  Effect.map(Effect.service(Ximmio), (sdk) => Arr.map(list, (tenant) => toCollector(tenant, sdk.forTenant(tenant), sdk.register)))
 
 /** Every tenant in the registry, as collectors for `Calendar.layer`. */
 export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, Ximmio> =
   collectorsFor(tenants)
 
-export const layer: Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient> = Layer.effect(Ximmio, make).pipe(
+export const layer: Layer.Layer<Ximmio, Config.ConfigError, HttpClient.HttpClient | AddressRegister.AddressRegister> = Layer.effect(Ximmio, make).pipe(
   Layer.provide(layerConfig)
 )
 
-export const layerWith = (options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient> =>
+export const layerWith = (options: Partial<Options>): Layer.Layer<Ximmio, never, HttpClient.HttpClient | AddressRegister.AddressRegister> =>
   Layer.effect(Ximmio, make).pipe(Layer.provide(configLayer(options)))
 
-export const layerTest = (...data: ReadonlyArray<FakeData>): Layer.Layer<Ximmio> =>
-  layerWith({}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(...data))))
+export const layerTestWith = (
+  register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>,
+  ...data: ReadonlyArray<FakeData>
+): Layer.Layer<Ximmio> =>
+  layerWith({}).pipe(
+    Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttpClient(...data))),
+    Layer.provide(Testing.layerRegister(register))
+  )
+
+export const layerTest = (...data: ReadonlyArray<FakeData>): Layer.Layer<Ximmio> => layerTestWith({}, ...data)

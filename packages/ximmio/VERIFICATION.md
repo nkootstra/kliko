@@ -214,6 +214,26 @@ Until then the SDK read 164 as an answer, meant for a wrong code in the registry
 
 The owner decided that for a tenant in the registry, code 164 counts as transient. A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
 
+## A unit written in other fields than the register (21 December 2026)
+
+A not-found audit on 20 and 21 December 2026 drew 30 random PDOK addresses in each of the 51 served municipalities (1,530 in all). For every address Kliko answered "not found" or "ambiguous" (193), it listed Ximmio's rows under the postcode and number without the SDK. Ximmio knew 2 of those units, each under another split of the same letters:
+
+- Noordwijk (Meerlanden): PDOK has no letter and an addition of a letter and digits; Ximmio has the letter and the digits in two fields.
+- Culemborg (Avri): PDOK has a letter and no addition; Ximmio has no letter and that letter as the addition.
+
+`Collector.selectAddress` compares letter with letter and addition with addition, so both homes were "not found" while Ximmio had a calendar for each. The other 191 were not on Ximmio's list in any spelling. Most are plain numbers with no rows at all, likely non-residential addresses.
+
+The SDK now takes such a unit only when exactly one row reads the same joined, and only when PDOK's register lists no other unit at the number that reads the same under another split (see the README). `cacheRevision` is 2, because a lookup that was "not found" can now be an address.
+
+The live recheck reran the audit seed for those two municipalities: 30 homes each, with the same draws as the audit.
+
+| Municipality | Resolved before | Resolved after | Ximmio still knowing a not-found unit | Resolved homes with exactly Ximmio's days |
+| --- | ---: | ---: | ---: | ---: |
+| Noordwijk | 22 | 23 | 0 | 23 of 23 |
+| Culemborg | 26 | 27 | 0 | 27 of 27 |
+
+"Ximmio's days" are the days its raw calendar publishes, read without the SDK.
+
 ## Left out
 
 | Municipality | Tenant | Why |
