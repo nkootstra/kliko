@@ -16,6 +16,7 @@
  * judgement, and a failure only as its error's tag.
  */
 import * as Arr from "effect/Array"
+import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
@@ -156,9 +157,16 @@ const PACE: Duration.Input = "1 second"
 /** The most draws a watch makes. */
 export const maxDrawsOf = (plan: Plan): number => plan.maxDraws ?? DRAWS_PER_HOME * plan.homes
 
-/** The longest a watch can take: every draw at its limits (the PDOK draw and the probe), each followed by its pace. */
-export const worstCase = (plan: Plan): Duration.Duration =>
-  Duration.times(Duration.sum(Duration.sum(PDOK_DRAW, plan.probeTimeout), Duration.fromInputUnsafe(plan.pace ?? PACE)), maxDrawsOf(plan))
+/** One draw at its limits: the PDOK draw, the probe, and the pace after it. */
+export const drawLimit = (plan: Plan): Duration.Duration =>
+  Duration.sum(Duration.sum(PDOK_DRAW, plan.probeTimeout), Duration.fromInputUnsafe(plan.pace ?? PACE))
+
+/**
+ * The longest a watch can take: the time its wanted homes would take with every draw at its limits. A watch starts
+ * a draw only while that draw, at its limits, would end within this, so its first `homes` draws always run, and the
+ * draws past them (for homes left unjudged) share what the first ones left unused, up to `maxDrawsOf` in all.
+ */
+export const worstCase = (plan: Plan): Duration.Duration => Duration.times(drawLimit(plan), plan.homes)
 
 /**
  * A live test's time limit, in milliseconds, for the watches it runs one after another: their worst cases
@@ -170,8 +178,9 @@ export const testTimeout = (...plans: ReadonlyArray<Plan>): number =>
 /**
  * Draws random homes in `area`, one at a time with `pace` between them, and judges each with `probe`, until
  * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
- * for four). A home with nothing to judge (no calendar, a unit the collector does not know) draws another, so
- * a watch "could not judge" only after its draws ran out. A failed probe counts as a failure, by its tag; a
+ * for four), and only while the next draw, at its limits, would end within the watch's time (`worstCase`). A home
+ * with nothing to judge (no calendar, a unit the collector does not know) draws another, so a watch "could not
+ * judge" only after its draws or its time ran out. A failed probe counts as a failure, by its tag; a
  * failed draw too (as `SampleFailed`), and a PDOK draw past `PDOK_DRAW` or a probe past the plan's `probeTimeout`
  * (as `TimeoutError`), so a watch that drew
  * nothing fails. The first failure ends the watch: it
@@ -182,6 +191,8 @@ export const probe = <E, R>(options: Plan & {
   readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
 }): Effect.Effect<Counts, never, R | HttpClient.HttpClient> => {
   const maxDraws = maxDrawsOf(options)
+  const limit = Duration.toMillis(drawLimit(options))
+  const budget = Duration.toMillis(worstCase(options))
   const one = LiveSample.someAddress(options.area).pipe(
     Effect.timeout(PDOK_DRAW),
     Effect.flatMap((home) => Effect.timeout(options.probe(home), options.probeTimeout)),
@@ -191,11 +202,12 @@ export const probe = <E, R>(options: Plan & {
   )
   const judged = (drawn: ReadonlyArray<Probed>) =>
     Arr.filter(drawn, (p) => "judged" in p && p.judged !== "unjudged").length
-  const more = (drawn: ReadonlyArray<Probed>): Effect.Effect<ReadonlyArray<Probed>, never, R | HttpClient.HttpClient> =>
+  const more = (start: number, drawn: ReadonlyArray<Probed>): Effect.Effect<ReadonlyArray<Probed>, never, R | HttpClient.HttpClient> =>
     judged(drawn) >= options.homes || drawn.length >= maxDraws || Arr.some(drawn, (p) => "failed" in p)
       ? Effect.succeed(drawn)
-      : Effect.flatMap(one, (p) => more([...drawn, p]))
-  return Effect.map(more([]), (drawn) =>
+      : Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        now - start + limit > budget ? Effect.succeed(drawn) : Effect.flatMap(one, (p) => more(start, [...drawn, p])))
+  return Effect.map(Effect.flatMap(Clock.currentTimeMillis, (start) => more(start, [])), (drawn) =>
     tally(
       Arr.flatMap(drawn, (p) => ("judged" in p ? [p.judged] : [])),
       Arr.flatMap(drawn, (p) => ("failed" in p ? [p.failed] : []))

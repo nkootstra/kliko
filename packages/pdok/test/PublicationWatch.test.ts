@@ -262,19 +262,45 @@ describe("PublicationWatch's time limits", () => {
     assert.strictEqual(Duration.toMillis(PublicationWatch.PDOK_DRAW), 4 * 2 * 5_000)
   })
 
-  it("a watch's worst case is every draw at its limits, each with its pace", () => {
+  it("one draw's limit is the PDOK draw, the probe and the pace", () => {
     const raw = PublicationWatch.rawRequests(1)
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 20 * (40_000 + 10_000 + 2_000))
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds", probeTimeout: raw })), 10 * 52_000)
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, probeTimeout: raw })), 20 * 51_000, "the default pace, 1 second")
-    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 6, probeTimeout: raw })), 6 * 51_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.drawLimit({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 40_000 + 10_000 + 2_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.drawLimit({ homes: 4, probeTimeout: raw })), 51_000, "the default pace, 1 second")
   })
+
+  it("a watch's worst case is its wanted homes' draws at their limits, however many draws it may make", () => {
+    const raw = PublicationWatch.rawRequests(1)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 4 * 52_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds", probeTimeout: raw })), 2 * 52_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 40, probeTimeout: raw })), 4 * 51_000)
+  })
+
+  it.effect("a watch draws past its wanted homes only while the next draw at its limits ends within its time", () =>
+    Effect.gen(function*() {
+      // Two homes wanted, a draw's limit 70 s (PDOK 40 s, probe 30 s, no pace): 140 s in all. Each probe takes
+      // 30 s and judges nothing: draws start at 0, 30 and 60 s (60 + 70 <= 140), and none at 90 s (90 + 70 > 140).
+      const fiber = yield* Effect.forkChild(
+        PublicationWatch.probe({
+          area: { code: "9999" },
+          homes: 2,
+          pace: "0 millis",
+          probeTimeout: Duration.seconds(30),
+          probe: () => Effect.as(Effect.sleep("30 seconds"), "unjudged")
+        }).pipe(Effect.provideService(HttpClient.HttpClient, pdok(1)))
+      )
+      yield* TestClock.adjust("30 seconds")
+      yield* TestClock.adjust("30 seconds")
+      yield* TestClock.adjust("30 seconds")
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 3, unjudged: 3 }))
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+    }))
 
   it("a test's limit covers its watches one after another, and 10 seconds more", () => {
     const raw = PublicationWatch.rawRequests(2)
     assert.strictEqual(
       PublicationWatch.testTimeout({ homes: 2, pace: "2 seconds", probeTimeout: raw }, { homes: 4, pace: "2 seconds", probeTimeout: raw }),
-      10_000 + 10 * 62_000 + 20 * 62_000
+      10_000 + 2 * 62_000 + 4 * 62_000
     )
   })
 })
