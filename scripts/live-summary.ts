@@ -53,7 +53,7 @@ export const timings = (results: Results): ReadonlyArray<{ readonly package: str
 
 /**
  * The run's own span: from the earliest live test file's start to the latest one's end, in minutes; the number
- * to compare with the job's 90 minutes. Undefined when no live test file carries times.
+ * to compare with the job's 120 minutes. Undefined when no live test file carries times.
  */
 export const span = (results: Results): number | undefined => {
   const files = timed(results)
@@ -265,12 +265,12 @@ export const summarise = (
     }
     out.push("", "</details>")
   }
-  // Wall time per package, for the nightly time budget (one job, 90 minutes): which package sets the run's length.
+  // Wall time per package, for the nightly time budget (one job, 120 minutes): which package sets the run's length.
   const times = timings(results)
   const runSpan = span(results)
   if (times.length > 0 && runSpan !== undefined) {
     out.push("", "## Time per package", "", "Wall time of each package's live tests, in minutes. Vitest runs as many test files at a time as the runner has CPUs, less one (its default), so the run lasts at least the slowest package and at least its share of their total; a slow package also delays the ones queued behind it.", "")
-    out.push(`Run span: ${runSpan.toFixed(1)} minutes, from the first live test file's start to the last one's end; compare this with the job's 90-minute limit.`, "")
+    out.push(`Run span: ${runSpan.toFixed(1)} minutes, from the first live test file's start to the last one's end; compare this with the job's 120-minute limit.`, "")
     out.push("| Package | Minutes |", "| --- | --- |", ...times.map((t) => `| ${t.package} | ${t.minutes.toFixed(1)} |`))
   }
   return { markdown: out.join("\n"), passed: failed.length === 0 && ran.length > 0 }

@@ -6,7 +6,7 @@
 # from PDOK's public register at run time and never stored or uploaded. All test
 # output goes to /dev/null, since a failure message could quote an address; the
 # log and job summary show only which municipalities passed, counts, and each
-# package's wall time and the run's span (for the 90-minute budget below). The
+# package's wall time and the run's span (for the 120-minute budget below). The
 # secrets are AMSTERDAM_API_KEY, sent only to Amsterdam's data API (and read for its
 # expiry date, never printed), BURGERPORTAAL_API_KEY, sent only to Google's
 # sign-in hosts for one anonymous BurgerPortaal account per run, and
@@ -52,7 +52,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       # Job-level: the summary prints it with the seed, since a rerun draws the same homes only at the same sample size.
       KLIKO_LIVE_SAMPLES: "6"

@@ -238,7 +238,7 @@ describe("live summary: time per package", () => {
     // Three files: two side by side from minute 0, one queued at minute 20; the run spans 0 to 45.
     const { markdown } = summarise({ testResults: [at("opzet", 0, 30), at("rova", 0, 20), at("irado", 20, 25)] }, [])
     const lines = markdown.split("\n").filter((l) => l.startsWith("Run span:"))
-    assert.deepStrictEqual(lines, ["Run span: 45.0 minutes, from the first live test file's start to the last one's end; compare this with the job's 90-minute limit."])
+    assert.deepStrictEqual(lines, ["Run span: 45.0 minutes, from the first live test file's start to the last one's end; compare this with the job's 120-minute limit."])
     assert.isTrue(markdown.indexOf("Run span:") > markdown.indexOf("## Time per package"))
   })
 
