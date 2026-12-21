@@ -7,7 +7,7 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
-import type { Collector } from "@kliko/core"
+import { type Collector, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { collectorsFor, Tenant, Testing, Ximmio } from "../src/index.ts"
 
@@ -58,7 +58,10 @@ export const scripted = (replies: ReadonlyArray<Reply>, options: Parameters<type
         return response
       })
     )
-    const layer = Ximmio.layerWith(options).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+    const layer = Ximmio.layerWith(options).pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+      Layer.provide(CoreTesting.layerRegister({}))
+    )
     return { layer, requests: Ref.get(requests) }
   })
 
