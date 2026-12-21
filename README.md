@@ -86,16 +86,16 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 295 municipalities through 110 collectors on 16 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 43, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20.
+Kliko answers for 298 municipalities through 112 collectors on 16 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 3, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 286 |
+| Answers today, for every address | 289 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 21 |
+| Left out, with the reason | 20 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -216,6 +216,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Helmond | [Blink](https://www.deafvalapp.nl/calendar/kalender_start.jsp) | DeAfvalApp |
 | Hendrik-Ido-Ambacht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Hengelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Het Hogeland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Heumen | [Dar](https://afvalkalender.dar.nl) | Opzet |
 | Heusden | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
 | Hillegom | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
@@ -241,6 +242,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Land van Cuijk | [Gemeente Land van Cuijk](https://www.gemeentelandvancuijk.nl/deafvalapp) | DeAfvalApp |
 | Landgraaf | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Lansingerland | [REMONDIS](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Laren | [GAD](https://inzamelkalender.gad.nl) | Opzet |
 | Leeuwarden | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
 | Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
@@ -349,6 +351,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Vaals | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Valkenburg aan de Geul | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
 | Valkenswaard | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
+| Veendam | [Gemeente Veendam](https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling) | MijnAfvalwijzer |
 | Veldhoven | [Gemeente Veldhoven](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Velsen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) | Ximmio |
@@ -409,7 +412,6 @@ Left out, though the collector uses the same system:
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu shows the Haaksbergen calendar only in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |
 | Harderwijk | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
-| Het Hogeland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
 | Landsmeer | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. |
 | Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
 | Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. |
