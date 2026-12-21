@@ -705,4 +705,18 @@ The 3 homes without days at 07:41 came in a run of different homes, where neithe
 
 **Team-lead's decision (18 December 2026).** Nijkerk is not admitted until BurgerPortaal's 2027 data is consistent between runs, and neither the oracle nor the acceptance changes on these counts.
 
-The live report now gives every compared home's verdict and weekday as counts (`byWeekday`, e.g. "same Fri"). The 30 random homes are rechecked on Monday 21 December 2026, at a quiet hour, with a fixed seed that is recorded here. Empty plain homes stay a failure, and their count is reported.
+### Recheck on 21 December 2026
+
+**Nijkerk stays excluded.** The live test failed. The first run used seed `21261221`, with 5 seconds between homes. It sampled 30 homes, 7 with a letter or addition. The test enabled Nijkerk in a local working copy only.
+
+| Fixed weekday | Matches the printed calendar with the 31 August cut | Extra GFT day in week 35 |
+| --- | ---: | ---: |
+| Monday | 9 | 0 |
+| Tuesday | 4 | 0 |
+| Wednesday | 0 | 5 |
+| Thursday | 0 | 4 |
+| Friday | 7 | 0 |
+
+One home had no schedule and could not be compared. The report does not say whether it was a plain address or a unit. The data API returned 89 HTTP 200 responses, one 204 and one 429. Requests stopped at the first 429. The second run with the same seed did not start, so consistency between runs remains unproven.
+
+In this sample, the data API listed GFT on 1 and 2 September and omitted it on 3 September. Keep the 31 August cut and the admission rules unchanged.
