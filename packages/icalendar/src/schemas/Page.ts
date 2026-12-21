@@ -30,16 +30,23 @@ export interface Key {
   readonly houseNumber: string
   /** `""` when the address has none; uppercase. */
   readonly houseLetter: string
-  /** `""` when the address has none; uppercase. Only for a source that takes additions (`hyphenUnlessLettered`). */
+  /** `""` when the address has none; uppercase. Only for a source that takes additions (`hyphenBetweenDigits`). */
   readonly addition: string
 }
 
+const DIGIT = /^\d$/
+
 /**
- * The `{house}` part of the paths, as the site's own form sends residents: number and letter (`12A`), an
- * addition after a hyphen (`12-3`), and right after a letter (`12A3`, never `12A-3`).
+ * The `{house}` part of the paths, as the site's own form sends residents: number, letter and addition joined,
+ * with a hyphen only between two digits: `12A`, `12-3`, `12A3` (never `12A-3`), and `12B101` for an addition
+ * that starts with a letter (never `12-B101`). Two units can share a spelling (`12` with addition `A3`, and `12A`
+ * with addition `3`); the address lookup refuses such a unit.
  */
-export const house = (key: Key): string =>
-  `${key.houseNumber}${key.houseLetter}${key.addition === "" ? "" : key.houseLetter === "" ? `-${key.addition}` : key.addition}`
+export const house = (key: Key): string => {
+  const base = `${key.houseNumber}${key.houseLetter}`
+  if (key.addition === "") return base
+  return DIGIT.test(base.slice(-1)) && DIGIT.test(key.addition.slice(0, 1)) ? `${base}-${key.addition}` : `${base}${key.addition}`
+}
 
 /** The most text the SDK reads of a result page; Borsele's is about 64 kB. */
 export const MAX_PAGE_BYTES = 512 * 1024

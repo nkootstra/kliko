@@ -276,3 +276,18 @@ Kliko records this as `EveningBefore` with the earliest time 22:00 for the grey,
 | Kerstboom | TREE |
 | GFT Verzamelcontainer | not mapped: shown under its own name as "check with your collector" (a shared container residents never put out) |
 
+### Units whose addition starts with a letter (21 December 2026)
+
+The nightly run of 21 December 2026 (seed 955131081) failed "Goes's units with an addition": Goes's own form sent one unit to a page other than the one Kliko and the oracle read. The seeded rerun failed the same way (6 units: 2 found, 2 of 2 with the same days, 3 not found, 1 failure). A shape-only probe showed why: the unit has no house letter and an addition that starts with a letter (letter and digits). Kliko read `12-B101`; the form, typed with a space, sends residents to `12B101`. The form-page check came in on 20 December, so this was its first meeting with that shape; before then the oracle compared the hyphen page, which gives the same days.
+
+Probes, counts only:
+- The failing unit's two spellings: both known, 54 days each in the window, all 54 the same, the same last day. This is one unit only.
+- PDOK alone (Goes, every page read): 2056 units with an addition, 1861 with a letter, 3691 distinct units. 231 have no letter and an addition that starts with a letter (229 a letter and digits, 2 a single letter), at only 7 house numbers. No two distinct units at one postcode and number share a joined spelling (number, letter and addition run together): 0 groups, 0 involving such a unit.
+
+The lead's decision: Kliko reads the page the form gives residents, number, letter and addition joined with a hyphen only between two digits (`12-3`, `12A3`, `12B101`; the registry's `additions` is now `hyphenBetweenDigits`). Only units whose addition starts with a letter change. That spelling can name two units (`12` with addition `A3`, `12A` with `3`; `12` with addition `A`, and `12A`), so a unit whose spelling the register gives another unit too is "not found", and the shared page is never asked, as for MijnAfvalwijzer's joined spelling (#285). It applies to Goes only: Borsele never takes an addition. The live test's oracle spells the form's way too; the form-page check is unchanged. No tolerance was added.
+
+With the change, at seed 955131081: 6 units, 3 found, 3 of 3 with the same days as their PDFs (the letter-first unit among them), 3 not found, 0 failed, 0 different.
+
+Offline, `test/client.test.ts` reads `7B1` and never `7-B1`, even when the fake answers `7-B1` with other days; two units spelled alike (`8C3`, `9D`) are both not found and nothing is asked; Borsele still finds `2A` beside a unit `2` with addition `A`. Each broken once: the old spelling failed 3 tests (path, `7B1`, spelled alike), dropping the guard failed 1 (spelled alike), applying it to Borsele failed 1. The owner's decision of 20 December 2026 is unchanged: it covers units with both a letter and an addition, and a unit with only an addition that starts with a letter is not one; an empty calendar there stays "no kerbside pickups", as for `12-3`.
+
+`cacheRevision` is 4: the guard can turn an address stored as found into "not found", and the path changes for these units, so the same upstream answers can now give another result and answers stored under revision 3 are never read again.
