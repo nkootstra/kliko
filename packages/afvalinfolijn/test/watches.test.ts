@@ -3,6 +3,7 @@
  * GSD's window runs from today, so the fake answers list only days from
  * "now" (TestClock) on: on 2 January a Landsmeer home without 2027 lists none.
  */
+import { readFileSync } from "node:fs"
 import { assert, describe, it } from "@effect/vitest"
 import { PlainDate } from "@kliko/core"
 import { PublicationWatch } from "@kliko/pdok/testing"
@@ -74,5 +75,31 @@ describe("Texel's watch", () => {
     const empty = counts(Arr.makeBy(4, () => Watches.texel([])))
     assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(empty, counts([Watches.knownControl([7]), Watches.knownControl([])]))), "notYet")
     assert.strictEqual(PublicationWatch.verdict(PublicationWatch.controlled(empty, counts([Watches.knownControl([]), Watches.knownControl([])]))), "unjudged")
+  })
+})
+
+/**
+ * The live watches can't run offline: their source is pinned here, so each takes its time limit from the plan it
+ * draws on (`PublicationWatch.testTimeout`), never a number of its own.
+ */
+describe("the live watches' time limits", () => {
+  const squashed = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+
+  it("Texel and Landsmeer each draw a control and a watch on their plans, and take their limit from both", () => {
+    for (const plan of ["TEXEL_CONTROL", "TEXEL_WATCH", "LANDSMEER_CONTROL", "LANDSMEER_WATCH"]) {
+      assert.strictEqual(squashed.split(`...${plan},`).length - 1, 1, plan)
+    }
+    assert.include(squashed, "PublicationWatch.testTimeout(TEXEL_CONTROL, TEXEL_WATCH))")
+    assert.include(squashed, "PublicationWatch.testTimeout(LANDSMEER_CONTROL, LANDSMEER_WATCH))")
+  })
+
+  it("each probe's time limit counts its raw requests: one to find who knows a home, two for its December days", () => {
+    assert.include(squashed, 'const TEXEL_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }')
+    assert.include(squashed, 'const TEXEL_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }')
+    assert.include(squashed, 'const LANDSMEER_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }')
+    assert.include(squashed, 'const LANDSMEER_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }')
+    // decemberDays: one request for the address, one for its days.
+    const december = squashed.slice(squashed.indexOf("const decemberDays ="), squashed.indexOf("interface", squashed.indexOf("const decemberDays =")))
+    assert.strictEqual(december.split("yield* ask(").length - 1, 2)
   })
 })

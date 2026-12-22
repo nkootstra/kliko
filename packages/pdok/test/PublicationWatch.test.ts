@@ -8,11 +8,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import { TestClock } from "effect/testing"
 import { LiveSample, PublicationWatch } from "../testing/index.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
@@ -42,6 +45,7 @@ const run = (judgements: ReadonlyArray<PublicationWatch.Judgement | "fail">, tot
       area: { code: "9999" },
       homes,
       pace: "0 millis",
+      probeTimeout: PublicationWatch.rawRequests(1),
       probe: () => {
         calls.count++
         const next = queue.shift()
@@ -221,6 +225,84 @@ describe("PublicationWatch.probe", () => {
       assert.deepStrictEqual(found, counts({ asked: 1, failed: ["SampleFailed"] }))
       assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
     }))
+})
+
+describe("PublicationWatch's time limits", () => {
+  const watchOf = (probe: () => Effect.Effect<PublicationWatch.Judgement>) =>
+    PublicationWatch.probe({ area: { code: "9999" }, homes: 4, pace: "0 millis", probeTimeout: Duration.seconds(30), probe }).pipe(
+      Effect.provideService(HttpClient.HttpClient, pdok(1))
+    )
+
+  it.effect("a probe that runs past its plan's limit fails as TimeoutError and ends the watch", () =>
+    Effect.gen(function*() {
+      const fiber = yield* Effect.forkChild(watchOf(() => Effect.never))
+      yield* TestClock.adjust("30 seconds")
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 1, failed: ["TimeoutError"] }))
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+    }))
+
+  it.effect("a probe that succeeds within its limit, after its own retry, is judged", () =>
+    Effect.gen(function*() {
+      // As an SDK lookup whose first attempt hangs to its 10 s timeout and whose retry answers 9 s later.
+      const fiber = yield* Effect.forkChild(watchOf(() => Effect.as(Effect.sleep("29 seconds"), "notYet")))
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      yield* TestClock.adjust("29 seconds")
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 4, notYet: 4 }))
+    }))
+
+  it("an SDK lookup ends within three of its attempts' timeouts: the first, a retry window, the last", () => {
+    assert.strictEqual(Duration.toMillis(PublicationWatch.sendBound("10 seconds")), 30_000)
+  })
+
+  it("a PDOK draw may take four tries of two requests at PDOK's own request timeout", () => {
+    assert.strictEqual(Duration.toMillis(PublicationWatch.PDOK_DRAW), 4 * 2 * 5_000)
+  })
+
+  it("one draw's limit is the PDOK draw, the probe and the pace", () => {
+    const raw = PublicationWatch.rawRequests(1)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.drawLimit({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 40_000 + 10_000 + 2_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.drawLimit({ homes: 4, probeTimeout: raw })), 51_000, "the default pace, 1 second")
+  })
+
+  it("a watch's worst case is its wanted homes' draws at their limits, however many draws it may make", () => {
+    const raw = PublicationWatch.rawRequests(1)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, pace: "2 seconds", probeTimeout: raw })), 4 * 52_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 2, pace: "2 seconds", probeTimeout: raw })), 2 * 52_000)
+    assert.strictEqual(Duration.toMillis(PublicationWatch.worstCase({ homes: 4, maxDraws: 40, probeTimeout: raw })), 4 * 51_000)
+  })
+
+  it.effect("a watch draws past its wanted homes only while the next draw at its limits ends within its time", () =>
+    Effect.gen(function*() {
+      // Two homes wanted, a draw's limit 70 s (PDOK 40 s, probe 30 s, no pace): 140 s in all. Each probe takes
+      // 30 s and judges nothing: draws start at 0, 30 and 60 s (60 + 70 <= 140), and none at 90 s (90 + 70 > 140).
+      const fiber = yield* Effect.forkChild(
+        PublicationWatch.probe({
+          area: { code: "9999" },
+          homes: 2,
+          pace: "0 millis",
+          probeTimeout: Duration.seconds(30),
+          probe: () => Effect.as(Effect.sleep("30 seconds"), "unjudged")
+        }).pipe(Effect.provideService(HttpClient.HttpClient, pdok(1)))
+      )
+      yield* TestClock.adjust("30 seconds")
+      yield* TestClock.adjust("30 seconds")
+      yield* TestClock.adjust("30 seconds")
+      const found = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(found, counts({ asked: 3, unjudged: 3 }))
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+    }))
+
+  it("a test's limit covers its watches one after another, and 10 seconds more", () => {
+    const raw = PublicationWatch.rawRequests(2)
+    assert.strictEqual(
+      PublicationWatch.testTimeout({ homes: 2, pace: "2 seconds", probeTimeout: raw }, { homes: 4, pace: "2 seconds", probeTimeout: raw }),
+      10_000 + 2 * 62_000 + 4 * 62_000
+    )
+  })
 })
 
 describe("PublicationWatch.report", () => {
