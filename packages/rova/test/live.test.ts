@@ -28,6 +28,7 @@ import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, Respons
 import { Pdok } from "@kliko/pdok"
 import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
@@ -37,7 +38,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import { Registry, Rova, toCollector } from "../src/index.ts"
+import { Registry, Rova, RovaConfig, toCollector } from "../src/index.ts"
 import * as GripDiagnostic from "./gripDiagnostic.ts"
 import * as Reminders from "./reminders.ts"
 import * as Withdrawn from "./withdrawn.ts"
@@ -390,6 +391,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })
 
+/**
+ * The withdrawn watch's plan, also its test's time limit (`PublicationWatch.testTimeout`). Its probe asks the SDK
+ * (one `Upstream.send` at ROVA's request timeout, retries included) and, on ROVA's 500, asks again raw, one
+ * attempt at the same timeout.
+ */
+const WITHDRAWN_WATCH: PublicationWatch.Plan = {
+  homes: 4,
+  probeTimeout: Duration.sum(PublicationWatch.sendBound(RovaConfig.DEFAULT_REQUEST_TIMEOUT), RovaConfig.DEFAULT_REQUEST_TIMEOUT)
+}
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA answers again", () => {
   it.live.each(WITHDRAWN)("$municipality.name: due once ROVA answers its addresses again", (withdrawn) =>
     Effect.gen(function*() {
@@ -410,11 +421,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
         }).pipe(
           Effect.flatMap((response) =>
             response.json.pipe(Effect.map((body) => Withdrawn.isRefusal(response.status, body)), Effect.orElseSucceed(() => false))),
-          Effect.timeout("20 seconds")
+          Effect.timeout(RovaConfig.DEFAULT_REQUEST_TIMEOUT)
         )
       const counts = yield* PublicationWatch.probe({
+        ...WITHDRAWN_WATCH,
         area: { code: withdrawn.municipality.code },
-        homes: 4,
         probe: (home) =>
           Effect.orDie(Address.toQuery(home.input)).pipe(
             Effect.flatMap(collector.findAddresses),
@@ -444,7 +455,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out until ROVA an
             "Verify at 30 samples, then move it back to served (see .github/live-check.md)"
         )
       )
-    }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), PublicationWatch.testTimeout(WITHDRAWN_WATCH))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: ROVA's own answers", () => {

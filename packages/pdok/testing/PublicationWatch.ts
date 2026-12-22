@@ -16,9 +16,11 @@
  * judgement, and a failure only as its error's tag.
  */
 import * as Arr from "effect/Array"
+import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
+import * as Pdok from "../src/Pdok.ts"
 import * as LiveSample from "./LiveSample.ts"
 
 /**
@@ -114,34 +116,98 @@ type Probed = { readonly judged: Judgement } | { readonly failed: string }
 export const DRAWS_PER_HOME = 5
 
 /**
- * Draws random homes in `area`, one at a time with `pace` between them, and judges each with `probe`, until
- * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
- * for four). A home with nothing to judge (no calendar, a unit the collector does not know) draws another, so
- * a watch "could not judge" only after its draws ran out. A failed probe counts as a failure, by its tag; a
- * failed draw too (as `SampleFailed`), so a watch that drew nothing fails. The first failure ends the watch: it
- * cannot be "not yet" any more, and an outage is not asked again and again.
+ * The longest one `Upstream.send` can take with a per-attempt timeout `timeout`: under 3 × `timeout`. Its first
+ * attempt fails by `timeout` at the latest; `Upstream.budgeted` starts a retry only while the retry's start is less
+ * than `timeout` after that failure; and the last retry runs `timeout` at most. So a lookup that succeeds on its
+ * retry always ends within it.
  */
-export const probe = <E, R>(options: {
-  readonly area: LiveSample.Area
+export const sendBound = (timeout: Duration.Input): Duration.Duration => Duration.times(Duration.fromInputUnsafe(timeout), 3)
+
+/**
+ * What one request a probe sends raw (outside any SDK: no timeout, no retry of its own) is allowed: the 10 seconds
+ * Kliko gives one attempt by default (every SDK's `DEFAULT_REQUEST_TIMEOUT`). A stated allowance, not a derived
+ * bound: such a request has no budget of its own.
+ */
+export const RAW_REQUEST: Duration.Duration = Duration.seconds(10)
+
+/** A probe's time limit for `count` raw requests, one after another ({@link RAW_REQUEST} each). */
+export const rawRequests = (count: number): Duration.Duration => Duration.times(RAW_REQUEST, count)
+
+/**
+ * What one PDOK draw (`LiveSample.someAddress`) is allowed: up to 4 tries (it retries 3 times) of 2 requests,
+ * each PDOK's own per-request timeout (`Pdok.defaults.requestTimeout`, 5 s). A stated allowance: the sampler's
+ * requests carry no timeout of their own.
+ */
+export const PDOK_DRAW: Duration.Duration = Duration.times(Pdok.defaults.requestTimeout, 4 * 2)
+
+/**
+ * What a watch is asked to do, as {@link probe} takes it, without the probe itself. `probeTimeout` is what one
+ * probe may take: its requests' bounds added up ({@link sendBound} for a lookup through an SDK, {@link rawRequests}
+ * for raw ones), so a probe that succeeds within its requests' own budgets, retries included, never times out.
+ */
+export interface Plan {
   readonly homes: number
-  readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
+  readonly probeTimeout: Duration.Duration
   readonly pace?: Duration.Input
   readonly maxDraws?: number
+}
+
+const PACE: Duration.Input = "1 second"
+
+/** The most draws a watch makes. */
+export const maxDrawsOf = (plan: Plan): number => plan.maxDraws ?? DRAWS_PER_HOME * plan.homes
+
+/** One draw at its limits: the PDOK draw, the probe, and the pace after it. */
+export const drawLimit = (plan: Plan): Duration.Duration =>
+  Duration.sum(Duration.sum(PDOK_DRAW, plan.probeTimeout), Duration.fromInputUnsafe(plan.pace ?? PACE))
+
+/**
+ * The longest a watch can take: the time its wanted homes would take with every draw at its limits. A watch starts
+ * a draw only while that draw, at its limits, would end within this, so its first `homes` draws always run, and the
+ * draws past them (for homes left unjudged) share what the first ones left unused, up to `maxDrawsOf` in all.
+ */
+export const worstCase = (plan: Plan): Duration.Duration => Duration.times(drawLimit(plan), plan.homes)
+
+/**
+ * A live test's time limit, in milliseconds, for the watches it runs one after another: their worst cases
+ * together, and 10 seconds for the rest of the test (a report line, an assertion).
+ */
+export const testTimeout = (...plans: ReadonlyArray<Plan>): number =>
+  Arr.reduce(plans, 10_000, (ms, plan) => ms + Duration.toMillis(worstCase(plan)))
+
+/**
+ * Draws random homes in `area`, one at a time with `pace` between them, and judges each with `probe`, until
+ * `homes` homes are judged (published or not yet), at most `maxDraws` draws (`DRAWS_PER_HOME` per home: 20
+ * for four), and only while the next draw, at its limits, would end within the watch's time (`worstCase`). A home
+ * with nothing to judge (no calendar, a unit the collector does not know) draws another, so a watch "could not
+ * judge" only after its draws or its time ran out. A failed probe counts as a failure, by its tag; a
+ * failed draw too (as `SampleFailed`), and a PDOK draw past `PDOK_DRAW` or a probe past the plan's `probeTimeout`
+ * (as `TimeoutError`), so a watch that drew
+ * nothing fails. The first failure ends the watch: it
+ * cannot be "not yet" any more, and an outage is not asked again and again.
+ */
+export const probe = <E, R>(options: Plan & {
+  readonly area: LiveSample.Area
+  readonly probe: (home: LiveSample.Sampled) => Effect.Effect<Judgement, E, R>
 }): Effect.Effect<Counts, never, R | HttpClient.HttpClient> => {
-  const maxDraws = options.maxDraws ?? DRAWS_PER_HOME * options.homes
+  const maxDraws = maxDrawsOf(options)
+  const limit = Duration.toMillis(drawLimit(options))
+  const budget = Duration.toMillis(worstCase(options))
   const one = LiveSample.someAddress(options.area).pipe(
-    Effect.flatMap(options.probe),
+    Effect.timeout(PDOK_DRAW),
+    Effect.flatMap((home) => Effect.timeout(options.probe(home), options.probeTimeout)),
     Effect.map((judged): Probed => ({ judged })),
     Effect.catch((error) => Effect.succeed<Probed>({ failed: tagOf(error) })),
-    Effect.tap(() => Effect.sleep(options.pace ?? "1 second"))
+    Effect.tap(() => Effect.sleep(options.pace ?? PACE))
   )
   const judged = (drawn: ReadonlyArray<Probed>) =>
     Arr.filter(drawn, (p) => "judged" in p && p.judged !== "unjudged").length
-  const more = (drawn: ReadonlyArray<Probed>): Effect.Effect<ReadonlyArray<Probed>, never, R | HttpClient.HttpClient> =>
+  const more = (start: number, drawn: ReadonlyArray<Probed>): Effect.Effect<ReadonlyArray<Probed>, never, R | HttpClient.HttpClient> =>
     judged(drawn) >= options.homes || drawn.length >= maxDraws || Arr.some(drawn, (p) => "failed" in p)
       ? Effect.succeed(drawn)
-      : Effect.flatMap(one, (p) => more([...drawn, p]))
-  return Effect.map(more([]), (drawn) =>
+      : Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        now - start + limit > budget ? Effect.succeed(drawn) : Effect.flatMap(one, (p) => more(start, [...drawn, p])))
+  return Effect.map(Effect.flatMap(Clock.currentTimeMillis, (start) => more(start, [])), (drawn) =>
     tally(
       Arr.flatMap(drawn, (p) => ("judged" in p ? [p.judged] : [])),
       Arr.flatMap(drawn, (p) => ("failed" in p ? [p.failed] : []))

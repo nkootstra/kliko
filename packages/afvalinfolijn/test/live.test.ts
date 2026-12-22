@@ -384,20 +384,27 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
       assert.deepStrictEqual(Arr.filter(Arr.flatten(found), (id) => Arr.contains(OURS, id)), [])
     }).pipe(Effect.provide(http)), 90_000)
 
+  /**
+   * Each watch's plan: its homes, pace and probe time limit, also its test's time limit
+   * (`PublicationWatch.testTimeout`). `municipalitiesKnowing` sends one raw request, `decemberDays` two.
+   */
+  const TEXEL_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }
+  const TEXEL_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(1) }
+  const LANDSMEER_CONTROL: PublicationWatch.Plan = { homes: 2, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }
+  const LANDSMEER_WATCH: PublicationWatch.Plan = { homes: 4, pace: "2 seconds", probeTimeout: PublicationWatch.rawRequests(2) }
+
   it.live("Texel: not due until its addresses are on GSD's platform", () =>
     Effect.gen(function*() {
       // GSD's answer for an address it does not know is an empty list, so an empty answer is judged only
       // beside a control: GSD must know some home in Oosterhout, which it serves, in the same run.
       const control = yield* PublicationWatch.probe({
+        ...TEXEL_CONTROL,
         area: { code: "0826" },
-        homes: 2,
-        pace: "2 seconds",
         probe: (s) => Effect.map(municipalitiesKnowing(s.input), Watches.knownControl)
       })
       const counts = yield* PublicationWatch.probe({
+        ...TEXEL_WATCH,
         area: { code: "0448" },
-        homes: 4,
-        pace: "2 seconds",
         probe: (s) => Effect.map(municipalitiesKnowing(s.input), Watches.texel)
       })
       // Without the control, an empty answer judges nothing: the watch is due (a known Texel home) or could not judge.
@@ -412,7 +419,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
           ? PublicationWatch.message(verdict, judged, "Texel's addresses are now on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)")
           : `could not judge: GSD knew none of ${control.asked} sampled Oosterhout homes (the control), so an empty answer for Texel means nothing`
       )
-    }).pipe(Effect.provide(http)), 120_000)
+    }).pipe(Effect.provide(http)), PublicationWatch.testTimeout(TEXEL_CONTROL, TEXEL_WATCH))
 
   /** The first year Landsmeer's calendar lacks (December 2026: GSD lists only December 2026 days). */
   const LANDSMEER_MISSING_YEAR = 2027
@@ -421,16 +428,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
     Effect.gen(function*() {
       // The control: GSD lists days for an Oosterhout home in the same run, so its day service answers.
       const control = yield* PublicationWatch.probe({
+        ...LANDSMEER_CONTROL,
         area: { code: "0826" },
-        homes: 2,
-        pace: "2 seconds",
         probe: (s) => Effect.map(decemberDays(s.input, LANDSMEER_MISSING_YEAR), Watches.servedControl)
       })
       const counts = PublicationWatch.controlled(
         yield* PublicationWatch.probe({
+          ...LANDSMEER_WATCH,
           area: { code: "0415" },
-          homes: 4,
-          pace: "2 seconds",
           probe: (s) => Effect.map(decemberDays(s.input, LANDSMEER_MISSING_YEAR), Watches.landsmeer)
         }),
         control
@@ -442,5 +447,5 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and left ou
         "notYet",
         PublicationWatch.message(verdict, counts, `Landsmeer now lists December ${LANDSMEER_MISSING_YEAR} on GSD's platform. Prove it with this test and serve it (see .github/live-check.md)`)
       )
-    }).pipe(Effect.provide(http)), 120_000)
+    }).pipe(Effect.provide(http)), PublicationWatch.testTimeout(LANDSMEER_CONTROL, LANDSMEER_WATCH))
 })
