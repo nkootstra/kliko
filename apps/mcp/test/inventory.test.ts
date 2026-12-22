@@ -49,10 +49,8 @@ describe("inventory", () => {
       const total = Arr.reduce(Inventory.counts(all), 0, (sum, [, n]) => sum + n)
       assert.strictEqual(total, 342)
       // The README counts a collector's dated start as served; the inventory calls it future-dated.
-      const live = Arr.filter(entries, (e) => e.paused === undefined)
-      const servedByEntry = (code: string) => Arr.some(live, (e) => Arr.some(e.served, (m) => m.code === code))
       const served = Arr.filter(all, (r) =>
-        r.kliko.status === "admitted" || r.kliko.status === "partial" || (r.kliko.status === "future-dated" && servedByEntry(r.research.code))).length
+        r.kliko.status === "admitted" || r.kliko.status === "partial" || r.kliko.status === "future-dated").length
       assert.strictEqual(served, CoverageReport.municipalityCount(entries))
       // And the number the README states, so a README rendered from other entries cannot pass.
       const stated = /Kliko answers for (\d+) municipalities/.exec(read("README.md"))
@@ -83,7 +81,7 @@ describe("inventory", () => {
       assert.strictEqual(kliko([{ ...base, served: [amsterdam] }], research("0363")), "admitted")
       assert.strictEqual(kliko([{ ...base, served: [amsterdam], unlisted: [{ municipality: amsterdam, listed: "some" }] }], research("0363")), "partial")
       assert.strictEqual(kliko([{ ...base, served: [amsterdam], starts: [{ municipality: amsterdam, firstDay: "2027-01-04" }] }], research("0363")), "future-dated")
-      assert.strictEqual(kliko([{ ...base, served: [], upcoming: [{ municipality: amsterdam, from: "2027-01-01", until: "X" }] }], research("0363")), "future-dated")
+      assert.strictEqual(kliko([{ ...base, served: [], upcoming: [{ municipality: amsterdam, from: "2027-01-01", until: "X" }] }], research("0363")), "upcoming-unverified")
       assert.strictEqual(kliko([{ ...base, served: [amsterdam], paused: { since: "2026-12-16", reason: "r" } }], research("0363")), "sdk-not-admitted")
       assert.strictEqual(kliko([{ ...base, served: [], excluded: [{ municipality: zandvoort, reason: "r" }] }], research("0473")), "sdk-not-admitted")
       assert.strictEqual(kliko([], research("0473", { platform: "MijnAfvalwijzer", klikoPlatform: "MijnAfvalwijzer" })), "sdk-not-admitted")
@@ -93,10 +91,34 @@ describe("inventory", () => {
       assert.strictEqual(kliko([{ ...base, served: [], excluded: [{ municipality: zandvoort, reason: "r" }] }, { ...base, name: "D", served: [zandvoort] }], research("0473")), "admitted")
     }))
 
+  it.effect("counts municipal populations once across a handover and separates registered starts from announced moves", () =>
+    Effect.sync(() => {
+      const current = Municipality.make("0363", "Amsterdam")
+      const future = Municipality.make("0473", "Zandvoort")
+      const announced = Municipality.make("0599", "Rotterdam")
+      const unsupported = Municipality.make("0344", "Utrecht")
+      const base = { name: "Collector", website: "https://c.example", verifiedAt: "2026-12-12", excluded: [] }
+      const research = [current, future, announced, unsupported].map(({ code, name }, index) => ({ code, name, population: index + 1 }))
+      const registries = [
+        { ...base, platform: "Old", served: [current], unlisted: [{ municipality: current, listed: "some" }],
+          handovers: [{ municipality: current, lastDay: "2026-12-31", to: "Collector" }] },
+        { ...base, platform: "New", served: [current, future], starts: [current, future].map((municipality) => ({ municipality, firstDay: "2027-01-01" })),
+          upcoming: [{ municipality: announced, from: "2027-01-01", until: "Collector" }] }
+      ]
+      const page = Inventory.markdown(registries, { municipalities: "CBS", population: "CBS", rows: research })
+      assert.include(page, "| future-dated | 1 | 2 |")
+      assert.include(page, "| upcoming-unverified | 1 | 3 |")
+      assert.include(page, "| Without registered coverage or an announced move | 1 | 4 |")
+      assert.include(page, "| Old | partial | 1 | 1 |")
+      assert.include(page, "| New | future-dated | 1 | 2 |")
+      assert.include(page, "| New | upcoming-unverified | 1 | 3 |")
+      assert.notInclude(page, "| New | partial |")
+    }))
+
   it.effect("the generated status of Oisterwijk, Leusden and Rotterdam", () =>
     Effect.sync(() => {
       assert.strictEqual(statusOf("0824"), "future-dated", "BAT from 4 January 2027")
-      assert.strictEqual(statusOf("0327"), "future-dated", "announced move to ROVA")
+      assert.strictEqual(statusOf("0327"), "upcoming-unverified", "announced move to ROVA")
       assert.strictEqual(statusOf("0599"), "partial", "homes with their own bins only")
     }))
 })

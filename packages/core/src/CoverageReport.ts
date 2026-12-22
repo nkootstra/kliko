@@ -143,7 +143,7 @@ export interface Breakdown {
 
 /**
  * Each municipality the registries name, counted once, by the status the inventory gives it
- * (`Inventory.klikoOf`), with "future-dated" split into a recorded start and an announced move, and a platform
+ * (`Inventory.klikoOf`), with a platform
  * that knows it but serves it nowhere split into paused and left out.
  */
 export const breakdown = (entries: ReadonlyArray<Entry>): Breakdown => {
@@ -157,13 +157,14 @@ export const breakdown = (entries: ReadonlyArray<Entry>): Breakdown => {
   )
   const statuses = Arr.map(named, (m): keyof Breakdown => {
     const { status } = Inventory.klikoOf(entries, { code: m.code, name: m.name, population: 0 })
-    const servedBy = (paused: boolean) =>
-      Arr.some(entries, (e) => (e.paused !== undefined) === paused && Arr.some(e.served, (s) => s.code === m.code))
+    const servedByPaused = () =>
+      Arr.some(entries, (e) => e.paused !== undefined && Arr.some(e.served, (s) => s.code === m.code))
     return Match.value(status).pipe(
       Match.when("admitted", (): keyof Breakdown => "served"),
       Match.when("partial", (): keyof Breakdown => "partial"),
-      Match.when("future-dated", (): keyof Breakdown => servedBy(false) ? "fromDate" : "announced"),
-      Match.when("sdk-not-admitted", (): keyof Breakdown => servedBy(true) ? "paused" : "leftOut"),
+      Match.when("future-dated", (): keyof Breakdown => "fromDate"),
+      Match.when("upcoming-unverified", (): keyof Breakdown => "announced"),
+      Match.when("sdk-not-admitted", (): keyof Breakdown => servedByPaused() ? "paused" : "leftOut"),
       // A municipality a registry names always has a platform Kliko reads, so the inventory never calls it
       // either of these; if it ever did, it is not answered today: left out, never served.
       Match.when("unsupported-platform", (): keyof Breakdown => "leftOut"),

@@ -6,6 +6,10 @@ The section below is generated (`bun run inventory`). Kliko's columns come from 
 
 Research rules: official pages only (municipalities, collectors, municipal regulations, CBS), never an address sent anywhere, no calendar API called for this page. "verified" means read on the official page given as the source; "hypothesis" means inferred and still to confirm. Counts in "Next year's calendar" come from Kliko's own live surveys (counts only).
 
+Each population figure counts all CBS inhabitants in the municipalities in that row. For partial coverage, only addresses listed in the collector's calendar are covered. The inventory does not estimate how many inhabitants live at those addresses. The three statuses `sdk-not-admitted`, `unsupported-platform` and `unknown` make up the subtotal without registered coverage or an announced move.
+
+The generated totals reflect the registry entries as recorded. A registered first day is `future-dated` when no registry lists service without a start date. An announced move without a registered provider is `upcoming-unverified`. If another collector already serves the municipality, its coverage takes precedence in the totals. Each municipality goes in one provider platform row. The CBS inventory has no province field.
+
 <!-- inventory:start (generated from the provider registries and docs/inventory/municipalities.json; run `bun run inventory`) -->
 
 342 municipalities (CBS, Gebieden in Nederland 2026 (table 86247NED); on 1 January 2027 there are 341 (86438NED): Wijdemeren (1696) joins Hilversum (Stb. 2026, 208)), 18,202,147 inhabitants (CBS StatLine 37230ned, end of October 2026).
@@ -14,10 +18,41 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | --- | ---: | ---: |
 | admitted | 290 | 14,909,247 |
 | partial | 5 | 833,124 |
-| future-dated | 6 | 210,551 |
+| future-dated | 4 | 134,410 |
+| upcoming-unverified | 2 | 76,141 |
 | sdk-not-admitted | 39 | 2,196,559 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
+
+| Coverage subtotal | Municipalities | Inhabitants |
+| --- | ---: | ---: |
+| Without registered coverage or an announced move | 41 | 2,249,225 |
+
+### Registered coverage and announced moves, by provider platform
+
+| Provider platform | Kliko status | Municipalities | Inhabitants |
+| --- | --- | ---: | ---: |
+| Afvalhulp | partial | 1 | 56,060 |
+| Afvalinfolijn | admitted | 2 | 72,225 |
+| Amsterdam open data | admitted | 1 | 951,810 |
+| BurgerPortaal | admitted | 15 | 999,020 |
+| BurgerPortaal | future-dated | 2 | 84,550 |
+| Circulus | admitted | 13 | 573,689 |
+| DeAfvalApp | admitted | 4 | 263,214 |
+| Irado | admitted | 2 | 159,576 |
+| Kliko Groep | partial | 2 | 77,160 |
+| MijnAfvalwijzer | admitted | 46 | 2,084,787 |
+| MijnAfvalwijzer | partial | 1 | 676,562 |
+| Omrin | admitted | 18 | 631,202 |
+| Opzet | admitted | 102 | 5,318,174 |
+| Opzet | future-dated | 2 | 49,860 |
+| ROVA | admitted | 21 | 812,928 |
+| ROVA | upcoming-unverified | 2 | 76,141 |
+| Rd4 | admitted | 13 | 468,048 |
+| Reinis | admitted | 1 | 75,251 |
+| Ximmio | admitted | 51 | 2,458,623 |
+| iCalendar | admitted | 1 | 40,700 |
+| iCalendar | partial | 1 | 23,342 |
 
 ### Not served, by cluster
 
@@ -26,15 +61,16 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | MijnAfvalwijzer | 9 | 355,704 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
-| dated start in a registry | 5 | 178,191 | De Bilt (future-dated), Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
+| dated start in a registry | 4 | 134,410 | Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
 | Irado | 1 | 69,873 | Capelle aan den IJssel (sdk-not-admitted) |
+| unknown | 1 | 43,781 | De Bilt (upcoming-unverified) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
-| ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
+| ROVA (announced move) | 1 | 32,360 | Leusden (upcoming-unverified) |
 | ROVA (incomplete service) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
@@ -132,12 +168,12 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0303 | Dronten | 46,072 | admitted | Gemeente Dronten (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |  |  |  |  | 2026-12-17 (verified) | https://www.dronten.nl/direct-regelen/afval/afval-inzamelen/ophaaldagen-afval/ |
 | 0307 | Amersfoort | 164,064 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0308 | Baarn | 25,524 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
-| 0310 | De Bilt | 43,781 | future-dated | ROVA (ROVA), announced from 2027-01-01 | until then PreZero; not routed until verified |  |  |  |  |  |  |  |  |  |
+| 0310 | De Bilt | 43,781 | upcoming-unverified | ROVA (ROVA), announced from 2027-01-01 | until then PreZero; not routed until verified |  |  |  |  |  |  |  |  |  |
 | 0312 | Bunnik | 16,355 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0313 | Bunschoten | 23,048 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0317 | Eemnes | 10,133 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
 | 0321 | Houten | 51,084 | future-dated | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
-| 0327 | Leusden | 32,360 | future-dated | ROVA (ROVA), announced from 2027-01-01 | until then Remondis; not routed until verified | Remondis -> ROVA | MijnAfvalwijzer -> ROVA | https://www.leusden.nl/rova | 2027-01-01: ROVA collects | ROVA's 2027 calendar is out | ROVA answers for Leusden only from 1 January (PR #84) | recheck on or after 1 January (PR #84) | 2026-12-14 (verified) | https://www.leusden.nl/rova |
+| 0327 | Leusden | 32,360 | upcoming-unverified | ROVA (ROVA), announced from 2027-01-01 | until then Remondis; not routed until verified | Remondis -> ROVA | MijnAfvalwijzer -> ROVA | https://www.leusden.nl/rova | 2027-01-01: ROVA collects | ROVA's 2027 calendar is out | ROVA answers for Leusden only from 1 January (PR #84) | recheck on or after 1 January (PR #84) | 2026-12-14 (verified) | https://www.leusden.nl/rova |
 | 0331 | Lopik | 14,700 | sdk-not-admitted |  |  | own service (H) | MijnAfvalwijzer | https://www.lopik.nl/data-afvalinzameling |  | 0 of 22 sampled calendars with regular pickups reached 2027 (21 Dec) | 2027 dates missing | repeat the MijnAfvalwijzer survey after publication | 2026-12-21 (verified) | https://www.lopik.nl/data-afvalinzameling |
 | 0335 | Montfoort | 13,813 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0339 | Renswoude | 5,970 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | Ximmio answers ACV's company code with 164 to unsigned requests; the Home Assistant integrations' are refused too (status false, by size the same answer as 164); ACV's page uses Ximmio's signed module (20 Dec; packages/ximmio/VERIFICATION.md) | ask ACV or Ximmio for a key (Kliko does not reproduce the module's signature); no other route (17 Dec): renswoude.nl links only ACV's calendar (acv-afvalkalender.nl and acv-groep.nl, both Ximmio's calendar module) and the ACV app; no calendar file, per-address page or platform Kliko reads | 2026-12-17 (verified) | https://www.acv-groep.nl/ https://www.renswoude.nl/afvalinzameling |
