@@ -20,6 +20,10 @@
  * `NEIGHBOURS` (required: at least one municipality it does not collect for,
  * whose addresses must be not found or placed elsewhere); nothing else here.
  *
+ * Each completed sample reports operation counts and total milliseconds in `timing`. The draw excludes
+ * the unit stratum size check. Resolution includes PDOK, pickups include the second unit lookup, and the
+ * portal includes its own pacing. Attempts include retries. The outer three-second pauses are separate.
+ *
  * Addresses, ids, tokens, session cookies and responses are never written
  * down or logged: only counts are, and the names of streams no rule covers.
  *
@@ -47,6 +51,7 @@ import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
+import { sampleTiming } from "./sampleTiming.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 import * as Rows from "./rows.ts"
 import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
@@ -92,6 +97,7 @@ type Outcome =
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
 interface Tallies {
+  readonly timing: ReturnType<typeof sampleTiming>
   readonly seen: Array<string>
   readonly fidelity: Array<string>
   /** For a home without next year's calendar: its streams and the month of its last day, nothing more. */
@@ -120,7 +126,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const from = target.firstDay !== undefined && target.firstDay > today ? PlainDate.PlainDate.make(target.firstDay) : today
     const labels = ORACLE_LABELS[collectorId] ?? {}
     const oracle = (input: LiveSample.Sampled["input"]) =>
-      Effect.map(portalDays(slug, input, from), (c) => ({
+      Effect.map(tallies.timing.measure("portal", portalDays(slug, input, from)), (c) => ({
         known: c.known,
         unknownBecause: c.unknownBecause,
         viaUnitList: c.viaUnitList,
@@ -131,7 +137,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const unitList = (portal: { readonly viaUnitList: boolean }, agreed: boolean) => {
       if (portal.viaUnitList) tallies.unitList.push(agreed)
     }
-    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    const resolved = yield* Effect.result(tallies.timing.measure("resolve", calendar.resolve(sampled.input)))
     if (resolved._tag === "Failure") {
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
@@ -140,7 +146,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
       if (portal.known) {
         // Whether Kliko knows the bare number there: tells "BurgerPortaal lists other units" from "it lists none".
         const bare = sampled.hasSuffix
-          ? yield* Effect.result(calendar.resolve({ ...sampled.input, houseLetter: "", addition: "" })).pipe(
+          ? yield* Effect.result(tallies.timing.measure("resolve", calendar.resolve({ ...sampled.input, houseLetter: "", addition: "" }))).pipe(
             Effect.map((r) => r._tag === "Success" ? "Kliko finds the bare number" : `the bare number is ${r.failure._tag} too`)
           )
           : "plain"
@@ -155,7 +161,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const at = resolved.success
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const listed = yield* Effect.result(calendar.pickups(at, { from, to }))
+    const listed = yield* Effect.result(tallies.timing.measure("pickups", calendar.pickups(at, { from, to })))
     const portal = yield* oracle(sampled.input)
     if (!portal.known) {
       // Which path gave up, and whether the home is a unit; with no unit list, what Kliko tells the unit against
@@ -233,7 +239,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
-    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
+    const resolved = yield* Effect.result(tallies.timing.measure("resolve", calendar.resolve(sampled.input)))
     if (resolved._tag === "Failure") {
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
@@ -242,7 +248,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     const at = resolved.success
     if (at.collector.id !== target.collector) return "elsewhere" satisfies Outcome
     const window = { from: today, to: PlainDate.addDays(today, 400) }
-    const listed = yield* Effect.result(calendar.pickups(at, window))
+    const listed = yield* Effect.result(tallies.timing.measure("pickups", calendar.pickups(at, window)))
     if (listed._tag === "Failure") {
       const error = listed.failure
       // The printed calendar gives every home its days: none in Kliko is answered "unavailable", counted apart and
@@ -276,14 +282,15 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [] }
-    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const tallies: Tallies = { timing: sampleTiming(), seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [] }
+    const sampled = yield* tallies.timing.measure("draw", LiveSample.randomAddresses(area, samples))
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
       pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(attempt(s), PACE).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
+      timing: tallies.timing.totals,
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
