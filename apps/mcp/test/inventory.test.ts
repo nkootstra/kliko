@@ -9,6 +9,7 @@ import { CoverageReport, Inventory, Municipality } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import { provinceTotals, renderInventory } from "../../../scripts/inventory-provinces.ts"
 import { entries } from "../../../scripts/registries.ts"
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8")
@@ -24,13 +25,41 @@ describe("inventory", () => {
     Effect.sync(() => {
       const page = read("docs/INVENTORY.md")
       assert.include(page, Inventory.START, "the page has a generated section")
-      assert.strictEqual(Inventory.replaceIn(page, entries, file), page)
+      assert.include(page, "### Population by province")
+      assert.strictEqual(renderInventory(page, entries, file), page)
     }))
 
   it.effect("lists every one of the 342 municipalities of 2026 exactly once", () =>
     Effect.sync(() => {
       assert.strictEqual(file.rows.length, 342)
       assert.strictEqual(Arr.dedupe(codes).length, 342, "no CBS code twice")
+    }))
+
+  it.effect("assigns each municipality and its population to one province across the Wijdemeren merger", () =>
+    Effect.sync(() => {
+      const today = provinceTotals(Inventory.rows(entries, file))
+      assert.lengthOf(today, 12)
+      assert.strictEqual(today.reduce((sum, province) => sum + province.municipalities, 0), file.rows.length)
+      assert.strictEqual(today.reduce((sum, province) => sum + province.population, 0), 18_202_147)
+      const wijdemerenPopulation = file.rows.find((row) => row.code === "1696")?.population ?? 1
+      const merged = file.rows.filter((row) => row.code !== "1696").map((row) =>
+        row.code === "0402" && file.rows.length === 342 ? { ...row, population: row.population + wijdemerenPopulation } : row)
+      const before = [
+        ...merged.map((row) => row.code === "0402" ? { ...row, population: row.population - wijdemerenPopulation } : row),
+        { code: "1696", name: "Wijdemeren", population: wijdemerenPopulation }
+      ]
+      const current = provinceTotals(Inventory.rows(entries, { ...file, rows: before }))
+      assert.strictEqual(current.reduce((sum, province) => sum + province.municipalities, 0), 342)
+      const next = provinceTotals(Inventory.rows(entries, { ...file, rows: merged }))
+      assert.strictEqual(next.reduce((sum, province) => sum + province.municipalities, 0), 341)
+      assert.deepStrictEqual(next.map(({ name, population }) => [name, population]),
+        current.map(({ name, population }) => [name, population]))
+    }))
+
+  it.effect("fails province reporting if an unrelated municipality is missing", () =>
+    Effect.sync(() => {
+      const incomplete = { ...file, rows: file.rows.filter((row) => row.code !== "0402") }
+      assert.throws(() => provinceTotals(Inventory.rows(entries, incomplete)), "0402")
     }))
 
   it.effect("every municipality a registry names is in the list", () =>
