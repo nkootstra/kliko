@@ -47,3 +47,33 @@ describe("live maintenance JSON", () => {
     assert.strictEqual(maintenanceSnapshot(previous, summarise({}, []).markdown, "103").status, "incomplete")
   })
 })
+
+describe("incomplete live runs", () => {
+  const clean = results("passed", "")
+  const broken = { name: "/repo/packages/rova/test/live.test.ts", status: "failed", assertionResults: [], message: "private details" }
+
+  it.each([
+    { ...clean, testResults: [...clean.testResults, broken] },
+    { ...clean, success: false },
+    { ...clean, numFailedTestSuites: 1 },
+    { ...clean, numFailedTests: 1 },
+    { ...clean, vitestExit: 1 }
+  ])("cannot close an issue on passing assertions alone", (result) => {
+    const summary = summarise(result, [])
+    assert.isFalse(summary.passed)
+    assert.notInclude(summary.markdown, "private details")
+    assert.strictEqual(maintenanceSnapshot(previous, summary.markdown, "104").status, "incomplete")
+  })
+
+  it("reports ordinary failed assertions as failed rather than incomplete", () => {
+    const result = { ...results("failed", ""), success: false, numFailedTests: 1, numFailedTestSuites: 1, vitestExit: 1 }
+    assert.strictEqual(maintenanceSnapshot(previous, summarise(result, []).markdown, "104").status, "failed")
+  })
+
+  it("keeps actionable failures when a different suite fails to load", () => {
+    const result = { testResults: [...results("failed", "").testResults, broken] }
+    const snapshot = maintenanceSnapshot(previous, summarise(result, []).markdown, "104")
+    assert.strictEqual(snapshot.status, "incomplete")
+    assert.lengthOf(snapshot.tasks, 1)
+  })
+})

@@ -24,7 +24,7 @@ Tracking starts with the first report that includes the table. The workflow omit
 
 ### Maintenance snapshot
 
-The workflow keeps the `live-tasks` artifact for 30 days. It contains only `live-tasks.json`. Read it after a completed workflow run. A missing artifact or an `incomplete` status gives no evidence of recovery.
+The workflow keeps the `live-tasks` artifact for 30 days. It contains only `live-tasks.json`. Read it after a completed workflow run. A missing artifact or an `incomplete` status gives no evidence of recovery. A suite that fails to load or a runner failure without failed assertions keeps the issue open. An incomplete report can still contain known failures.
 
 - Version 1 has `version`, `run` (the latest GitHub run ID as a string), `status` (`passed`, `failed` or `incomplete`), optional numeric `seed` and `samples`, and `tasks`. A passing run has an empty list.
 - Each task has `id`, `firstRun`, `verdict`, `package` and `check`. The ID is the same verdict and scrubbed label as the issue table. A renamed check or changed verdict has a new ID. Use the repository, ID and first run to deduplicate a continuing report. Run timestamps come from GitHub.

@@ -24,12 +24,19 @@ interface Assertion {
 }
 /** One test file's results; `startTime` and `endTime` are vitest's (milliseconds since the epoch). */
 interface FileResult {
+  readonly status?: string
   readonly name: string
   readonly assertionResults: ReadonlyArray<Assertion>
   readonly startTime?: number
   readonly endTime?: number
 }
-export interface Results { readonly testResults?: ReadonlyArray<FileResult> }
+export interface Results {
+  readonly testResults?: ReadonlyArray<FileResult>
+  readonly success?: boolean
+  readonly numFailedTestSuites?: number
+  readonly numFailedTests?: number
+  readonly vitestExit?: number
+}
 
 /** The package a live test file belongs to, from its path. */
 const packageOf = (file: FileResult) => file.name.split("/packages/")[1]?.split("/")[0] ?? "?"
@@ -106,16 +113,21 @@ export const summarise = (
   nights: ReadonlyArray<NightCounts> = [],
   bar: Bar = barOn(today())
 ): { readonly markdown: string; readonly passed: boolean } => {
-  const tests = (results.testResults ?? [])
-    .filter((file) => file.name.endsWith("live.test.ts"))
-    .flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
+  const files = (results.testResults ?? []).filter((file) => file.name.endsWith("live.test.ts"))
+  const tests = files.flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
   const ran = tests.filter((t) => t.status === "passed" || t.status === "failed")
   const failed = ran.filter((t) => t.status === "failed")
+  // A suite can fail during collection without producing any failed assertion.
+  const incomplete = ran.length === 0 ||
+    files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
+    (results.numFailedTests ?? 0) > failed.length ||
+    (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))
+  const passed = !incomplete && failed.length === 0
 
   const count = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? String(r[k]) : "")
 
   const out: Array<string> = []
-  out.push(`# Live check: ${failed.length === 0 && ran.length > 0 ? "passed" : "FAILED"}`, "")
+  out.push(`# Live check: ${passed ? "passed" : incomplete ? "FAILED (incomplete)" : "FAILED"}`, "")
   const dueCount = failed.filter(isDue).length
   out.push(`${ran.length - failed.length} of ${ran.length} live tests passed${dueCount > 0 ? `; ${dueCount} of the ${failed.length} failing are due` : ""}. Counts only; no address is ever printed.`, "")
   // The run's seed, and nothing else about its homes: with it a failing home can be drawn again (see
@@ -273,7 +285,7 @@ export const summarise = (
     out.push(`Run span: ${runSpan.toFixed(1)} minutes, from the first live test file's start to the last one's end; compare this with the job's 120-minute limit.`, "")
     out.push("| Package | Minutes |", "| --- | --- |", ...times.map((t) => `| ${t.package} | ${t.minutes.toFixed(1)} |`))
   }
-  return { markdown: out.join("\n"), passed: failed.length === 0 && ran.length > 0 }
+  return { markdown: out.join("\n"), passed }
 }
 
 /**
@@ -312,7 +324,8 @@ export const maintenanceSnapshot = (before: string, summary: string, run: string
     const check = split < 0 ? label : label.slice(split + 2)
     return { id, firstRun: first.get(id) ?? run, verdict, package: split > 0 && /^[a-z0-9-]+$/.test(pkg) ? pkg : null, check }
   })
-  const status = summary.startsWith("# Live check: passed\n") ? "passed" : tasks.length ? "failed" : "incomplete"
+  const status = summary.startsWith("# Live check: passed\n") ? "passed"
+    : summary.startsWith("# Live check: FAILED\n") && tasks.length ? "failed" : "incomplete"
   return { version: 1, run, status, seed, samples, tasks }
 }
 
@@ -374,7 +387,8 @@ if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(proces
   // The last nights' counts (the workflow's `live-counts` artifacts), one JSON file each, in any folder under
   // KLIKO_LIVE_BASELINE. Missing, unreadable or of another version: left out, never a failure.
   const nights = loadNights(process.env["KLIKO_LIVE_BASELINE"])
-  const summary = summarise(results, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
+  const run = { ...results, vitestExit: Number(process.env["KLIKO_VITEST_EXIT"] ?? 0) }
+  const summary = summarise(run, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
   // Tonight's counts, scrubbed, for the next nights' baseline: only what the summary prints.
   const countsPath = process.env["KLIKO_LIVE_COUNTS"]
   if (countsPath !== undefined && countsPath !== "") writeFileSync(countsPath, `${JSON.stringify(nightCounts(reports, scrub, barOn(today())))}\n`)

@@ -83,7 +83,8 @@ jobs:
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
           bunx vitest run test/live.test.ts --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin --project montferland --project straatbeeld --project klikogroep \
-            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
+            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 && status=0 || status=$?
+          echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
       - name: Fetch the last nights' counts (baseline)
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
         # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
