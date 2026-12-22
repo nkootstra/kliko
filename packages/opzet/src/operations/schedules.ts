@@ -30,12 +30,13 @@ import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, unresolvedSchedule } from "@kliko/core"
-import type { UpstreamError } from "../errors.ts"
+import { UpstreamDecodeError, type UpstreamError } from "../errors.ts"
 import * as OpzetPickupType from "../schemas/PickupType.ts"
 import * as Wire from "../schemas/Wire.ts"
 import type { Caller } from "./request.ts"
 
 export interface ScheduleTarget {
+  readonly id: string
   readonly host: string
   /** This deployment's own icon mappings, over the shared ones. */
   readonly icons: OpzetPickupType.IconMapping
@@ -126,23 +127,42 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const address = `/rest/adressen/${encodeURIComponent(query.addressId)}`
-    const [streams, years] = yield* Effect.all([
+    const years = yearsOf(query.from, query.to)
+    const calendar = (year: number) =>
+      caller({ operation: "calendar", host: target.host, path: `${address}/kalender/${year}`, response: Wire.CalendarList })
+    const [streams, calendars] = yield* Effect.all([
       caller({ operation: "streams", host: target.host, path: `${address}/afvalstromen`, response: Wire.StreamList }),
-      Effect.forEach(
-        yearsOf(query.from, query.to),
-        (year) =>
-          caller({ operation: "calendar", host: target.host, path: `${address}/kalender/${year}`, response: Wire.CalendarList }),
-        { concurrency: "unbounded" }
-      )
+      Effect.forEach(years, calendar, { concurrency: "unbounded" })
     ], { concurrency: "unbounded" })
-    const raw = Arr.flatten(years)
+    const today = yield* PlainDate.today()
+    const current = PlainDate.toParts(today).year
+    const initial = Arr.flatten(calendars)
+    // Spaarnelanden sometimes returns [] for a published year. A stream's next day or
+    // a neighbouring calendar's overlap warrants one more read, never an inferred pickup.
+    const empty = target.id === "spaarnelanden"
+      ? Arr.filter(years, (year, i) => (year === current || year === current + 1) && calendars[i]?.length === 0)
+      : []
+    const next = empty.length === 0 ? [] : Arr.flatMap(streams, (stream) => {
+      const date = stream.ophaaldatum?.slice(0, 10)
+      return isPlainDate(date) && date >= today && date >= query.from && date <= query.to
+        ? [{ streamId: stream.id, date }]
+        : []
+    })
+    const recheck = Arr.filter(empty, (year) =>
+      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year) ||
+      Arr.some(initial, (e) => e.ophaaldatum >= today && e.ophaaldatum.startsWith(`${year}-`)))
+    const raw = recheck.length === 0 ? initial : [...initial, ...Arr.flatten(yield* Effect.forEach(recheck, calendar))]
     const entries = readEntries(raw)
+    if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) &&
+      !Arr.some(entries, (day) => day.streamId === e.streamId && day.date === e.date))) {
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "a stream's next day is missing after an empty calendar" })
+    }
     if (entries.length < raw.length) {
       // Visible, never fatal: one malformed day must not cost the rest of the calendar.
       yield* Effect.logWarning("opzet calendar entries with an unreadable date were skipped").pipe(
         Effect.annotateLogs({ host: target.host, skipped: raw.length - entries.length })
       )
     }
-    const since = PlainDate.firstOfYear(PlainDate.toParts(yield* PlainDate.today()).year)
+    const since = PlainDate.firstOfYear(current)
     return toSchedules(streams, entries, query, target.icons, target.titles, target.undated, since)
   })

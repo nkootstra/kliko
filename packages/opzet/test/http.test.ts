@@ -6,11 +6,13 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Address, PlainDate } from "@kliko/core"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
+import * as Result from "effect/Result"
 import { TestClock } from "effect/testing"
-import { type DeploymentApi, Retry, toCollector } from "../src/index.ts"
+import { Deployment, type DeploymentApi, Opzet, Retry, toCollector } from "../src/index.ts"
 import { hvc, hvcApi, type Reply, scripted } from "./helpers.ts"
 
 const withReplies = <A, E>(
@@ -254,5 +256,81 @@ describe("errors carry no address", () => {
       const seen = JSON.stringify(result) + result.message
       assert.notInclude(seen, "0000ZZ")
       assert.notInclude(seen, "Teststraat")
+    }))
+})
+
+describe("Spaarnelanden's intermittent empty year", () => {
+  const stream = { id: 1, title: "Papier", icon: "papier", ophaaldatum: "2026-12-28" }
+  const day = (ophaaldatum: string) => ({ afvalstroom_id: 1, ophaaldatum })
+  const read = (years: ReadonlyArray<ReadonlyArray<ReturnType<typeof day>>>, streams = [stream]) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T11:00:00Z")))
+      const deployment = Deployment.deployments.find((d) => d.id === "spaarnelanden")
+      assert.isDefined(deployment)
+      const { layer, urls } = yield* scripted([{ json: streams }, ...years.map((json) => ({ json }))])
+      const result = yield* Effect.gen(function*() {
+        const sdk = yield* Opzet
+        const collector = toCollector(deployment, sdk.forDeployment(deployment))
+        return yield* Effect.result(collector.schedules({
+          addressId: Address.AddressId.make("0000010000000001"),
+          from: PlainDate.PlainDate.make("2026-12-22"),
+          to: PlainDate.PlainDate.make("2028-01-26")
+        }))
+      }).pipe(Effect.provide(layer))
+      return { result, urls: yield* urls }
+    })
+
+  it.effect("leaves other deployments' unpublished years alone", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T11:00:00Z")))
+      const { urls } = yield* withReplies(
+        [{ json: [stream] }, { json: [day("2026-12-28"), day("2027-01-04")] }, { json: [] }],
+        schedulesFor("2026-12-22", "2027-12-31")
+      )
+      assert.lengthOf(urls, 3)
+    }))
+
+  it.effect("rechecks the empty year containing a stream's next day, never the unpublished third year", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [day("2027-01-04")], [], [day("2026-12-28")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04"])
+      assert.lengthOf(urls, 5)
+      assert.isTrue(urls[4]?.endsWith("/kalender/2026"))
+    }))
+
+  it.effect("rechecks an empty coming year when December's calendar spills into it", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[day("2026-12-28"), day("2027-01-04")], [], [], [day("2027-02-01")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-02-01"])
+      assert.lengthOf(urls, 5)
+      assert.isTrue(urls[4]?.endsWith("/kalender/2027"))
+    }))
+
+  it.effect("refuses a calendar that still contradicts a stream's next day after one recheck", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [day("2027-01-04")], [], []])
+      assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
+      assert.lengthOf(urls, 5)
+    }))
+
+  it.effect("does not mistake another stream on the same day for confirmation", () =>
+    Effect.gen(function*() {
+      const other = { ...day("2026-12-28"), afvalstroom_id: 2 }
+      const { result } = yield* read([[], [day("2027-01-04")], [], [other]])
+      assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
+    }))
+
+  it.effect("keeps a confirmed overlap without extending the published dates", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[day("2026-12-28"), day("2027-01-04")], [], [], []])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04"])
+      assert.lengthOf(urls, 5)
+    }))
+
+  it.effect("does not recheck an address without any dated stream or calendar", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [], []], [])
+      assert.deepStrictEqual(Result.getOrThrow(result), [])
+      assert.lengthOf(urls, 4)
     }))
 })
