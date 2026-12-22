@@ -124,14 +124,18 @@ jobs:
             [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
             exit 0
           fi
+          if [ -n "$issue" ]; then
+            gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
+          fi
           { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
+          # A failed setup may leave Bun unavailable. Still post the original failure.
+          bun scripts/live-summary.ts --tasks "$RUNNER_TEMP/before.md" "$summary" >> "$RUNNER_TEMP/body.md" || true
           gh label create live-check --color B60205 --description "The nightly live check is failing" --force >/dev/null
           if [ -z "$issue" ]; then
             gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
           else
             # A new comment only when the failures or a watch's verdict changed (scripts/live-summary.ts
             # --changed, counts left out), so a long outage stays one quiet issue.
-            gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
             changed=$(bun scripts/live-summary.ts --changed "$RUNNER_TEMP/before.md" "$summary" || echo changed)
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
             [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
