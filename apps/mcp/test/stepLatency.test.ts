@@ -1,6 +1,6 @@
 /**
  * `scripts/step-latency.ts`: the p50, p99 and max per collector and step that
- * the step deadlines are set from, read from `tool call` log lines in the
+ * can inform step deadlines, read from `tool call` log lines in the
  * shapes `wrangler tail --format json` and a Workers Logs export give them.
  * Every line here is made up: fake sources, no address.
  */
@@ -68,5 +68,27 @@ describe("step latency from the tool call lines", () => {
         { source: "fast", kind: "address", count: 2, outcomes: { miss: 1, shared: 1 }, p50: 3, p99: 5, max: 5 }
       ])
       assert.include(markdown(rows), "| slow | schedule | 100 | fail 1, miss 99 | 5000 | 9900 | 10000 |")
+    }))
+
+  it.effect("separates cold fetches from waits, failures, stale and uncached results", () =>
+    Effect.sync(() => {
+      const timed = timedLookups(line([
+        ...Array.from({ length: 100 }, (_, i) => `a schedule miss ${100 - i}ms`),
+        "a schedule shared 2ms", "a schedule fail 9000ms", "a schedule stale 5000ms",
+        "a schedule uncached 800ms", "a schedule hit", "a address miss 1ms", "b schedule miss 3ms"
+      ]))
+      const rows = report(timed, { byOutcome: true })
+      assert.deepStrictEqual(rows.map((r) => [r.source, r.kind, r.outcomes, r.p95, r.p99]), [
+        ["a", "schedule", { fail: 1 }, 9000, 9000],
+        ["a", "schedule", { stale: 1 }, 5000, 5000],
+        ["a", "schedule", { uncached: 1 }, 800, 800],
+        ["a", "schedule", { miss: 100 }, 95, 99],
+        ["b", "schedule", { miss: 1 }, 3, 3],
+        ["a", "schedule", { shared: 1 }, 2, 2],
+        ["a", "address", { miss: 1 }, 1, 1]
+      ])
+      assert.include(markdown(rows), "| a | schedule | 100 | miss 100 | 50 | 95 | 99 | 100 |")
+      assert.include(markdown(rows), "fewer than 100")
+      assert.notInclude(markdown(report(timed)), "p95")
     }))
 })

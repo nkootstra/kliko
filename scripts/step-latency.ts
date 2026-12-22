@@ -2,11 +2,12 @@
  * How long each collector's steps wait on upstream in production: p50, p99 and
  * max per collector (or locator) and step, from the Worker's `tool call` log
  * lines. Each lookup there reads `<source> <kind> <outcome>[ <ms>ms]`
- * (`apps/mcp/src/CallLog.ts`); a store hit has no time and is left out. The
- * step deadlines (`ResponseCache`'s `stepDeadline`) are set from these numbers.
+ * (`apps/mcp/src/CallLog.ts`); a store hit has no time and is left out.
+ * Use `--by-outcome` to separate results and include p95. With fewer than 100
+ * samples, nearest-rank p99 equals the maximum.
  *
  *   bunx wrangler tail <worker> --format json > tail.json   (then Ctrl-C)
- *   bun scripts/step-latency.ts tail.json [more files...] [--json]
+ *   bun scripts/step-latency.ts tail.json [more files...] [--by-outcome] [--json]
  *   bun scripts/step-latency.ts < export.json
  *
  * Input: `wrangler tail --format json` output (one pretty-printed event after
@@ -36,6 +37,7 @@ export interface Row {
   readonly count: number
   readonly outcomes: Readonly<Record<string, number>>
   readonly p50: number
+  readonly p95?: number
   readonly p99: number
   readonly max: number
 }
@@ -112,11 +114,13 @@ export const percentile = (sorted: ReadonlyArray<number>, p: number): number =>
   sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)] ?? 0
 
 /** One row per collector and step, slowest p99 first. */
-export const report = (timed: ReadonlyArray<Timed>): Array<Row> => {
+export const report = (timed: ReadonlyArray<Timed>, { byOutcome = false } = {}): Array<Row> => {
   const groups = new Map<string, Array<Timed>>()
   for (const t of timed) {
-    const key = `${t.source}\u0000${t.kind}`
-    groups.set(key, [...(groups.get(key) ?? []), t])
+    const key = `${t.source}\u0000${t.kind}\u0000${byOutcome ? t.outcome : ""}`
+    const group = groups.get(key)
+    if (group === undefined) groups.set(key, [t])
+    else group.push(t)
   }
   return [...groups.values()].map((all): Row => {
     const ms = all.map((t) => t.ms).sort((a, b) => a - b)
@@ -129,6 +133,7 @@ export const report = (timed: ReadonlyArray<Timed>): Array<Row> => {
       count: all.length,
       outcomes,
       p50: percentile(ms, 50),
+      ...(byOutcome ? { p95: percentile(ms, 95) } : {}),
       p99: percentile(ms, 99),
       max: ms[ms.length - 1] ?? 0
     }
@@ -136,26 +141,29 @@ export const report = (timed: ReadonlyArray<Timed>): Array<Row> => {
 }
 
 /** The report as a Markdown table. */
-export const markdown = (rows: ReadonlyArray<Row>): string =>
-  [
-    "| Source | Step | Timed lookups | Outcomes | p50 ms | p99 ms | max ms |",
-    "| --- | --- | ---: | --- | ---: | ---: | ---: |",
+export const markdown = (rows: ReadonlyArray<Row>, split = rows.some((r) => r.p95 !== undefined)): string => {
+  return [
+    `| Source | Step | Timed lookups | Outcomes | p50 ms |${split ? " p95 ms |" : ""} p99 ms | max ms |`,
+    `| --- | --- | ---: | --- | ---: |${split ? " ---: |" : ""} ---: | ---: |`,
     ...rows.map((r) =>
       `| ${r.source} | ${r.kind} | ${r.count} | ${
         Object.entries(r.outcomes).sort(([a], [b]) => a.localeCompare(b)).map(([o, n]) => `${o} ${n}`).join(", ")
-      } | ${r.p50} | ${r.p99} | ${r.max} |`
-    )
+      } | ${r.p50} |${split ? ` ${r.p95 ?? ""} |` : ""} ${r.p99} | ${r.max} |`
+    ),
+    ...(split ? ["", "With fewer than 100 timed lookups in a row, nearest-rank p99 equals the maximum."] : [])
   ].join("\n")
+}
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const files = args.filter((a) => !a.startsWith("--"))
   const texts = files.length > 0 ? files.map((f) => readFileSync(f, "utf8")) : [readFileSync(0, "utf8")]
   const timed = texts.flatMap((text) => jsonValues(text).flatMap(timedLookups))
-  const rows = report(timed)
+  const byOutcome = args.includes("--by-outcome")
+  const rows = report(timed, { byOutcome })
   if (args.includes("--json")) console.log(JSON.stringify(rows, null, 2))
   else {
     console.log(`${timed.length} timed lookups (store hits have no time and are left out).\n`)
-    console.log(markdown(rows))
+    console.log(markdown(rows, byOutcome))
   }
 }

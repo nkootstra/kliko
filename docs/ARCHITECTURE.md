@@ -162,6 +162,12 @@ Each collector checks addresses its own way:
 
 A national register lookup is not required for every provider. It costs a request and proves only that the address is valid. DeAfvalApp and iCalendar need it for every address, because their upstreams cannot tell "unknown address" from "no pickups" (iCalendar also asks the result page, which can, but names no street or town), and so does Straatbeeld, which answers any number under a postcode it knows, and Kliko Groep, whose reading of a letter or addition is undocumented; a collector with `unlisted` (MijnAfvalwijzer in Rotterdam, Afvalhulp in Terneuzen; Kliko Groep for a plain address) asks it only for an address the collector does not list (iCalendar in Borsele asks it a second time then). MijnAfvalwijzer (before asking a unit as `A2`) and Ximmio (before taking a unit it writes in other fields, a letter as addition or an addition split into letter and digits) ask it only to rule out another unit at the number that reads the same joined.
 
+### Measuring step latency
+
+`bun scripts/step-latency.ts --by-outcome < export.json` reports p50, p95, p99 and max in milliseconds for each source, step and outcome. Add `--json` for machine-readable rows. Without `--by-outcome`, the report keeps the original pooled p50, p99 and max.
+
+For deadline analysis, inspect `miss` and `uncached` separately. A `shared` time measures a wait for another request. A `fail` or `stale` time includes a failed load. Store hits carry no time. Check each sample count. With fewer than 100 observations, nearest-rank p99 equals the maximum. These measurements alone do not set a deadline.
+
 ## Upstream calls
 
 Every SDK keeps its own request lifecycle, because what an answer means differs per upstream:
