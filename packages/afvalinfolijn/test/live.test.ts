@@ -88,7 +88,8 @@ const SITES: Record<string, { readonly host: string; readonly labels: Record<str
       "Fijn huishoudelijk restafval": "GREY",
       "Groente, fruit en tuinafval": "GREEN",
       "Plastic, Blik en Drankenkartons": "PACKAGES",
-      Papier: "PAPER"
+      Papier: "PAPER",
+      Kerstbomen: "TREE"
     }
   }
 }

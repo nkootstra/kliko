@@ -71,6 +71,17 @@ describe("stream rules", () => {
     }
   })
 
+  it("maps Oosterhout's Kerstbomen to a kerbside Christmas tree collection", () => {
+    const entry = Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === "oosterhout"))
+    const type = Option.getOrThrow(AfvalinfolijnPickupType.fromName(entry.streams, "Kerstbomen"))
+    assert.strictEqual(PickupType.key(type), "TREE")
+    assert.deepStrictEqual(entry.putOut["Kerstbomen"], {
+      from: "SameDay",
+      instruction: "Leg uw kerstboom op de inzameldag vóór 07.30 uur aan de straat."
+    })
+    assert.isTrue(PickupType.isKerbside(type))
+  })
+
   it("show Bergen (L)'s KCA as a drop-off day at a stop, never a bin to put out", () => {
     const [bergen] = Registry.entries
     const type = Option.getOrThrow(AfvalinfolijnPickupType.fromName(bergen.streams, "KCA"))

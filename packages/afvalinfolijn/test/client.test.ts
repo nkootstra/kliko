@@ -187,7 +187,7 @@ describe("put-out rules", () => {
       for (const key of ["PACKAGES", "PAPER", "MOBILE_DROP_OFF"]) assert.isUndefined(putOutOf(got, key), key)
     }).pipe(Effect.provide(Afvalinfolijn.layerTest())))
 
-  it.effect("Oosterhout publishes no put-out rule: none is quoted", () =>
+  it.effect("Oosterhout has no put-out rule for the four regular streams", () =>
     Effect.gen(function*() {
       const got = yield* (yield* collector("oosterhout")).schedules({ addressId: id("57:2001"), ...range("2026-12-14", "2027-12-31") })
       assert.isTrue(Arr.every(got, (s) => s.putOut === undefined))

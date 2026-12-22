@@ -107,12 +107,16 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       "Fijn huishoudelijk restafval": "GREY",
       "Groente, fruit en tuinafval": "GREEN",
       "Plastic, Blik en Drankenkartons": "PACKAGES",
-      Papier: "PAPER"
+      Papier: "PAPER",
+      Kerstbomen: "TREE"
     },
-    putOut: {},
+    putOut: {
+      Kerstbomen: { from: "SameDay", instruction: "Leg uw kerstboom op de inzameldag vóór 07.30 uur aan de straat." }
+    },
     sources: [
       "https://www.oosterhout.nl/afval/ophaaldagen-afval",
-      "https://www.oosterhout.nl/afval/container"
+      "https://www.oosterhout.nl/afval/container",
+      "https://www.oosterhout.nl/nieuws/nieuwsberichten/nieuwsbericht/aangepaste-openingstijden-en-afvalinzameling-rond-de-feestdagen"
     ]
   },
   {
