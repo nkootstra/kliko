@@ -5,13 +5,21 @@
  * `MONTFERLAND_API_KEY` secret, or its second oracle (the Montferland app's next few collections) cannot be asked.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 
 const workflow = readFileSync(new URL("../../../.github/workflows/live.yml", import.meta.url), "utf8")
 /** The workflow's steps, each from its `- ` line to the next. */
 const steps = workflow.split(/\n(?=      - )/)
 
 describe("live.yml", () => {
+  it("runs only live.test.ts and includes each provider with a live suite once", () => {
+    const packages = new URL("../../../packages/", import.meta.url)
+    const providers = readdirSync(packages).filter((pkg) => existsSync(new URL(`${pkg}/test/live.test.ts`, packages)))
+    const command = steps.find((step) => step.includes("bunx vitest run")) ?? ""
+    assert.include(command, "bunx vitest run test/live.test.ts ")
+    assert.sameMembers(Array.from(command.matchAll(/--project (\w+)/g), ([, name]) => name), providers)
+  })
+
   it("passes BURGERPORTAAL_API_KEY to the step that runs the burgerportaal project", () => {
     const runs = steps.filter((step) => /--project burgerportaal\b/.test(step))
     assert.lengthOf(runs, 1, "one step runs BurgerPortaal's live test")
