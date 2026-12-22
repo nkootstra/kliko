@@ -198,6 +198,13 @@ Only Veendam and Lansingerland passed. Lopik, Oegstgeest and Boxtel had no regul
 
 [Gemeente Veendam](https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling) collects household waste and directs residents to MijnAfvalwijzer. [Lansingerland's route notice](https://persberichten.lansingerland.nl/persberichten/wijziging-routes-afvalinzameling/) names REMONDIS and directs residents to the same calendar.
 
+### Candidate labels checked on 22 December 2026
+
+- **Doetinchem (0222).** [Buha's GFT guide](https://www.buha.nl/gft-etensresten) defines the four materials in `gft|Groente, Fruit, Tuinafval en Etensresten`. [Buha's collection instructions](https://www.buha.nl/containers-bij-huis) identify the container at home. Use `GREEN` for this pair in a Doetinchem admission check.
+- **Boxtel (0757).** [Boxtel's PMD instructions](https://www.boxtel.nl/pmd) cover bags for plastic packaging, metal packaging and drink cartons. [The municipality links that home collection to MijnAfvalwijzer](https://www.boxtel.nl/persberichten/gemeente-verwijdert-de-bovengrondse-pmd-verzamelcontainers). The label `plastic|Plastic verpakkingsmateriaal` names only plastic. Confirm that the calendar still uses that label for the PMD round before applying `PACKAGES` in Boxtel.
+
+Neither pair changes the shared rules. The 21 December survey still fails the publication requirement in both municipalities. Once 2027 dates are available, repeat the live comparison with the proposed local rules. A candidate survey with `KLIKO_LIVE_CODES` alone uses only shared rules.
+
 ### Served checks for Veendam and Lansingerland
 
 A second run used the actual registry entries, seed `21122645` and 30 fresh addresses in each municipality. Both passed. Every compared page had regular pickups after January 2027. All dated types used the shared rules. No lookup failed or resolved at another collector.

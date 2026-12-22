@@ -476,11 +476,11 @@
    "platform": "MijnAfvalwijzer",
    "calendar": "https://www.doetinchem.nl/afval-en-milieu",
    "publication": "17 of 19 sampled calendars with regular pickups reached 2027 (21 Dec)",
-   "blocker": "two calendars missing 2027 and an unverified GFT label",
-   "nextAction": "verify the GFT label and resurvey after publication",
+   "blocker": "two calendars missing 2027",
+   "nextAction": "resurvey after publication with the local GFT+E rule (GREEN)",
    "evidence": "verified",
-   "checked": "2026-12-21",
-   "source": "https://www.doetinchem.nl/afval-en-milieu",
+   "checked": "2026-12-22",
+   "source": "https://www.buha.nl/gft-etensresten",
    "klikoPlatform": "MijnAfvalwijzer"
   },
   {
@@ -1621,11 +1621,11 @@
    "platform": "MijnAfvalwijzer",
    "calendar": "https://www.boxtel.nl/afval/afvalwijzer",
    "publication": "0 of 28 sampled calendars with regular pickups reached 2027 (21 Dec)",
-   "blocker": "2027 dates missing and an unverified plastic label",
-   "nextAction": "verify the plastic label and resurvey after publication",
+   "blocker": "2027 dates missing and the plastic label needs confirmation against the PMD round",
+   "nextAction": "check the PMD round in the calendar and resurvey after publication",
    "evidence": "verified",
-   "checked": "2026-12-21",
-   "source": "https://www.boxtel.nl/afval/afvalwijzer",
+   "checked": "2026-12-22",
+   "source": "https://www.boxtel.nl/pmd",
    "klikoPlatform": "MijnAfvalwijzer"
   },
   {
