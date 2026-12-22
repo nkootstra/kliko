@@ -49,19 +49,6 @@ jobs:
     concurrency:
       group: deploy-prod
       cancel-in-progress: false
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
-      KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
-      KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
-      KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
-      KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
-      KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
-      AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
-      BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
-      KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
-      KLIKO_COALESCE_LOADS: ${{ vars.KLIKO_COALESCE_LOADS }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -69,8 +56,23 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run deploy --stage prod --no-input --yes | tee deploy.log
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
+          KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
+          KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
+          KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
+          KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+          KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
+          AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+          BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
+          KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
+          KLIKO_COALESCE_LOADS: ${{ vars.KLIKO_COALESCE_LOADS }}
       - run: |
           echo "Deployed $(grep -oE "url: '[^']+'" deploy.log | tail -1)${KLIKO_DOMAIN:+, custom domain https://$KLIKO_DOMAIN}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
 
   preview:
     # Secrets are not passed to PRs from forks or to Dependabot's PRs, so only other same-repo PRs get a preview.
@@ -80,18 +82,6 @@ jobs:
     concurrency:
       group: preview-${{ github.event.number }}
       cancel-in-progress: true
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
-      KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
-      KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
-      KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
-      KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
-      AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
-      BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
-      KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
-      KLIKO_COALESCE_LOADS: ${{ vars.KLIKO_COALESCE_LOADS }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -99,5 +89,17 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run deploy --stage pr-${{ github.event.number }} --no-input --yes | tee deploy.log
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KLIKO_CACHE_SECRET: ${{ secrets.KLIKO_CACHE_SECRET }}
+          KLIKO_AUTH_TOKEN: ${{ secrets.KLIKO_AUTH_TOKEN }}
+          KLIKO_DEFAULT_POSTCODE: ${{ secrets.KLIKO_DEFAULT_POSTCODE }}
+          KLIKO_DEFAULT_HOUSE_NUMBER: ${{ secrets.KLIKO_DEFAULT_HOUSE_NUMBER }}
+          KLIKO_DEFAULT_HOUSE_LETTER: ${{ secrets.KLIKO_DEFAULT_HOUSE_LETTER }}
+          AMSTERDAM_API_KEY: ${{ secrets.AMSTERDAM_API_KEY }}
+          BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
+          KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
+          KLIKO_COALESCE_LOADS: ${{ vars.KLIKO_COALESCE_LOADS }}
       - run: |
           echo "Preview $(grep -oE "url: '[^']+'" deploy.log | tail -1)" >> "$GITHUB_STEP_SUMMARY"
