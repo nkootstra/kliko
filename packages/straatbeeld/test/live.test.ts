@@ -50,7 +50,7 @@ import * as Watches from "./watches.ts"
 const http = FetchHttpClient.layer
 const sdk = Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
 
-/** Left out only until next year is published: sampled as if served, and "due" once it is. */
+/** Keep the January cutoff for the admission runs with Drimmelen served locally. */
 const PENDING: ReadonlyArray<string> = ["1719"]
 
 /** Every entry with its pending municipalities served: what serving them would show. */
@@ -191,7 +191,8 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (regular.length === 0) return "noSchedule" satisfies Outcome
     tallies.lastDays.push(regular[regular.length - 1]?.date ?? "")
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    const threshold = Arr.contains(PENDING, at.municipality.code) ? Watches.drimmelenReach(reach) : reach
+    return (Arr.some(regular, (p) => p.date > threshold) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
@@ -279,11 +280,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
         // The watch judges this same sample: "not yet" only when a home had a calendar to judge and no lookup failed.
         const counts = Watches.drimmelen(tally)
         const verdict = PublicationWatch.verdict(counts)
-        PublicationWatch.report({ watch: `${municipality.name} next year`, code: municipality.code, counts, verdict })
+        PublicationWatch.report({ watch: `${municipality.name} 2027`, code: municipality.code, counts, verdict })
         assert.strictEqual(
           verdict,
           "notYet",
-          PublicationWatch.message(verdict, counts, `${municipality.name} now lists next year in Straatbeeld. Prove it at 30 samples and serve it (see .github/live-check.md)`)
+          PublicationWatch.message(verdict, counts, `${municipality.name} now lists pickups after January 2027 in Straatbeeld. Prove it at 30 samples and serve it (see .github/live-check.md)`)
         )
       }
       faithful(tally)

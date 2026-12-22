@@ -1,11 +1,19 @@
 /** The Drimmelen watch's judgement, from a live sample's counts alone. */
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate, Testing as CoreTesting } from "@kliko/core"
 import { PublicationWatch } from "@kliko/pdok/testing"
 import * as Watches from "./watches.ts"
 
 const verdictOf = (tally: Watches.Sampled) => PublicationWatch.verdict(Watches.drimmelen(tally))
 
 describe("Drimmelen's watch", () => {
+  it("still requires a pickup after January 2027 when the year turns", () => {
+    const reach = (today: string) => Watches.drimmelenReach(CoreTesting.reach(PlainDate.PlainDate.make(today)))
+    assert.strictEqual(reach("2026-12-31"), "2027-01-31")
+    assert.strictEqual(reach("2027-01-01"), "2027-01-31")
+    assert.strictEqual(reach("2027-01-18"), "2027-02-01")
+  })
+
   it("homes with this year only are not yet", () => {
     assert.strictEqual(verdictOf({ tried: 4, nextYear: 0, runOut: 0, thisYearOnly: 3, failed: [] }), "notYet")
   })
