@@ -11,12 +11,14 @@
 import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type { LocatorUnavailable } from "./errors.ts"
-import type { Municipality } from "./Municipality.ts"
+import type { Municipality, MunicipalityCode } from "./Municipality.ts"
 import type { PostCode } from "./PostCode.ts"
 
 export interface Interface {
   /** The register's display name, e.g. `PDOK`. Part of cache keys, so keep it stable. */
   readonly name: string
+  /** Cached postcode answers containing a retired code cannot route a request, even during outages. */
+  readonly retiredCodes?: ReadonlyArray<MunicipalityCode>
   /** The municipalities the postcode lies in. Empty when no address has this postcode. */
   readonly municipalities: (postCode: PostCode) => Effect.Effect<ReadonlyArray<Municipality>, LocatorUnavailable>
 }

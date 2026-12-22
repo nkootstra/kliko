@@ -524,7 +524,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
   const wrapLocator = (locator: Locator.Interface): Locator.Interface => {
     const municipalities = Effect.fn("ResponseCache.municipalities")(function*(postCode: PostCode) {
       const key = `locator:${locator.name}:${postCode}`
-      const cached = yield* read(key, MunicipalityJson)
+      const cached = Option.filter(
+        yield* read(key, MunicipalityJson),
+        (entry) => !Arr.some(entry.municipalities, (m) => locator.retiredCodes?.includes(m.code) === true)
+      )
       const hit = yield* Option.match(cached, {
         onNone: () => Effect.succeedNone,
         onSome: (entry) =>
@@ -558,7 +561,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           )
       )
     })
-    return { name: locator.name, municipalities }
+    return { name: locator.name, municipalities, retiredCodes: locator.retiredCodes ?? [] }
   }
 
   return ResponseCache.of({ wrap, wrapLocator })

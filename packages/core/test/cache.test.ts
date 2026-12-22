@@ -838,6 +838,29 @@ describe("ResponseCache for the locator", () => {
       assert.strictEqual(yield* locator.calls, 1)
     }).pipe(Effect.scoped))
 
+  it.effect("refetches a retired municipality immediately and reuses the replacement", () =>
+    Effect.gen(function*() {
+      const before = yield* Testing.makeLocator({ "0000ZZ": [elsewhere] })
+      const after = { ...yield* Testing.makeLocator(), retiredCodes: [elsewhere.code] }
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      yield* Effect.flip(withRegister(before, resolveHome, store))
+      yield* withRegister(after, resolveHome, store)
+      yield* withRegister(after, resolveHome, store)
+      assert.strictEqual(yield* after.calls, 1)
+    }).pipe(Effect.scoped))
+
+  it.effect("never routes on a retired municipality during a register outage", () =>
+    Effect.gen(function*() {
+      const before = yield* Testing.makeLocator()
+      const after = { ...yield* Testing.makeLocator(), retiredCodes: [Testing.testMunicipality.code] }
+      const store = yield* Layer.build(KVS.layerMemory).pipe(Effect.map((context) => Layer.succeedContext(context)))
+      yield* withRegister(before, resolveHome, store)
+      yield* TestClock.adjust("31 days")
+      yield* after.setDown(true)
+      const error = yield* Effect.flip(withRegister(after, resolveHome, store))
+      assert.strictEqual(error._tag, "LocatorUnavailable")
+    }).pipe(Effect.scoped))
+
   it.effect("bridges a register outage with the municipality it knew", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
