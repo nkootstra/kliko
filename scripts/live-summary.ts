@@ -11,6 +11,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { LiveSample } from "../packages/pdok/testing/index.ts"
 import { type Bar, barOn, contractSignals, type NightCounts, nightCounts, readNight, signalsSection } from "./live-signals.ts"
 
@@ -41,6 +42,15 @@ const packageOf = (file: FileResult) => file.name.split("/packages/")[1]?.split(
 const timed = (results: Results) =>
   (results.testResults ?? []).filter((file) =>
     file.name.endsWith("live.test.ts") && typeof file.startTime === "number" && typeof file.endTime === "number" && file.endTime >= file.startTime)
+
+const nonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const stageTiming = Schema.Struct({ calls: nonNegative, ms: nonNegative })
+const isSampleTiming = Schema.is(Schema.Struct({
+  draw: stageTiming,
+  resolve: stageTiming,
+  pickups: stageTiming,
+  portal: stageTiming
+}))
 
 const toMinutes = (ms: number) => Math.round(ms / 6_000) / 10
 
@@ -264,6 +274,17 @@ export const summarise = (
       out.push(`| ${String(r["draws"]).replace(/[^0-9]/g, "")} | ${scrub(String(r["filter"] ?? "")).replace(/\|/g, " / ")} | ${scrub(String(r["namespace"] ?? ""))} | ${String(r["holds"])} | ${String(r["drawn"])} |`)
     }
     out.push("", "</details>")
+  }
+  const samplesTimed = reports.filter((r) => r["entry"] === "burgerportaal").map((r) => r["timing"]).filter(isSampleTiming)
+  if (samplesTimed.length > 0) {
+    out.push("", "## BurgerPortaal sample timing", "",
+      "Completed samples only. Portal time includes its pacing. Outer pauses and neighbour checks are excluded.", "",
+      "| Stage | Operations | Total ms |", "| --- | ---: | ---: |")
+    for (const stage of ["draw", "resolve", "pickups", "portal"] as const) {
+      const calls = samplesTimed.reduce((n, t) => n + t[stage].calls, 0)
+      const ms = samplesTimed.reduce((n, t) => n + t[stage].ms, 0)
+      out.push(`| ${stage} | ${calls} | ${ms} |`)
+    }
   }
   // Wall time per package, for the nightly time budget (one job, 120 minutes): which package sets the run's length.
   const times = timings(results)
