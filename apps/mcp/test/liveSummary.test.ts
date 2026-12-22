@@ -4,7 +4,7 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { changeKey, failuresChanged, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
+import { changeKey, failuresChanged, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -420,5 +420,38 @@ describe("live summary: a -t pattern per failing test", () => {
     const { markdown } = summarise(failing, [], 123, 6)
     assert.include(markdown, `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=6 KLIKO_LIVE_SEED=123 bunx vitest run --project opzet packages/opzet/test/live.test.ts -t "${rerunPattern(nested)}"`)
     assert.strictEqual(changeKey(markdown), changeKey(markdown.replace(/<details><summary>Rerun[\s\S]*?<\/details>\n/, "")))
+  })
+})
+
+describe("live-check maintenance tasks", () => {
+  const failing = summarise(results("failed"), [], 42).markdown
+  const repeated = failing.replace("- opzet: live: Testdorp", "- opzet: live: Testdorp\n- opzet: live: Testdorp")
+  const due = failing.replace("## Failed", "## Failed\n### Due")
+  const previous = failing + maintenanceTasks("", failing, "101")
+
+  it("keeps the first run for a continuing failure without notifying on repeats", () => {
+    const tasks = maintenanceTasks(previous, repeated, "102")
+    assert.include(tasks, "Latest run: 102")
+    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp |").length, 2)
+    assert.isFalse(failuresChanged(previous, repeated + tasks))
+  })
+
+  it("starts a fresh task on a change of verdict and drops resolved tasks", () => {
+    const tasks = maintenanceTasks(previous, due, "102")
+    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp |")
+    assert.notInclude(tasks, "101")
+    assert.isTrue(failuresChanged(previous, due + tasks))
+    assert.strictEqual(maintenanceTasks(previous, summarise(results("passed"), []).markdown, "102"), "")
+  })
+
+  it("keeps the original report when the appendix would overflow the issue body", () => {
+    assert.isEmpty(maintenanceTasks(previous, failing.padEnd(65_400), "102"))
+  })
+
+  it("never republishes free text from the previous issue body or assertion details", () => {
+    const edited = previous.replace("| 101 |", "| private |")
+    const tasks = maintenanceTasks(edited, failing + "\n## Notes\n- private", "102")
+    assert.include(tasks, "| 102 | Failing | opzet: live: Testdorp |")
+    assert.notInclude(tasks, "private")
   })
 })

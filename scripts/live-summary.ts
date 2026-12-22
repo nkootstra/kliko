@@ -293,7 +293,30 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
     return state
   }, { section: "", group: "", out: [] })
   // Sorted: the order a run lists its failures in (due first since they were split) is no change.
-  return [...keyed.out].sort().join("\n")
+  return [...new Set(keyed.out)].sort().join("\n")
+}
+
+/** Only the previous run number can carry over from the editable issue body. */
+export const maintenanceTasks = (before: string, summary: string, run: string): string => {
+  const keys = changeKey(summary, false, true)
+  if (!keys || !/^\d+$/.test(run)) return ""
+  const first = new Map<string, string>()
+  for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing) \| .+) \|$/gm)) {
+    if (match[1] && match[2]) first.set(match[2], match[1])
+  }
+  const rows = keys.split("\n").map((key) => {
+    const task = key.replaceAll("|", " / ").replace(/^due - /, "Due | ").replace(/^- /, "Failing | ")
+    return `| ${first.get(task) ?? run} | ${task} |`
+  })
+  const appendix = [
+    "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict.`, "",
+    "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
+    "For Failing, replay the check with the seed above and compare the collector's answer. Add a failing regression test before fixing a defect.",
+    "Follow AGENTS.md and .github/live-check.md. Keep the existing verification rules and confirm the affected check passes.", "",
+    "| First run | Verdict | Package and check |", "| --- | --- | --- |", ...rows, ""
+  ].join("\n")
+  // Leave room for the workflow's run URL and brief in the issue body.
+  return summary.length + appendix.length > 65_000 ? "" : appendix
 }
 
 /** Whether the failures (or a watch's verdict) changed since the issue's last body; watches count only once that body has them. */
@@ -321,10 +344,10 @@ export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> 
   })
 }
 
-if (import.meta.main && process.argv[2] === "--changed") {
-  // bun scripts/live-summary.ts --changed <issue body> <summary>: prints "changed" or "same".
+if (import.meta.main && (process.argv[2] === "--tasks" || process.argv[2] === "--changed")) {
   const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
-  console.log(failuresChanged(before, after) ? "changed" : "same")
+  if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, process.env["GITHUB_RUN_ID"] ?? ""))
+  else console.log(failuresChanged(before, after) ? "changed" : "same")
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}

@@ -16,6 +16,12 @@ The summary's "Failed" section lists the tests whose message starts with "due" f
 
 "Time per package" is the run's only time measure, and the one to read for the job's 120-minute limit (`timeout-minutes` in `live.yml`): its "Run span" line is the run's own length (from the first live test file's start to the last one's end), the number to compare with the 120 minutes, and the table below it is each package's wall time in minutes, slowest first. Vitest runs as many test files at a time as the runner has CPUs, less one (its default), so the run lasts at least the slowest package and at least its share of their total (a third on three workers); a slow package also delays the ones queued behind it. A span near the limit, or a run that stops without a summary, means the budget is running out: find the slow packages here, then their tests' pacing, sample size and rechecks.
 
+### Maintenance tasks
+
+The issue lists each distinct failed check once by package, scrubbed test name and verdict (Due or Failing). The first run is the start of the current sequence of reports with that key. The latest run supplies the seed and evidence. A changed verdict starts a new task. A repeated check can have a different cause, so compare the current counts and Contract signals before acting. A passing check drops out.
+
+Tracking starts with the first report that includes the table. The workflow omits it if it cannot build the table or if the report and table exceed 65,000 characters. Tracking then restarts. Only the current issue holds this history. A task never grants permission to change admission rules or merge.
+
 ## Drawing a failing home again
 
 Every night's homes come from one seed, printed in the issue under "Run seed" (the seed only, never an address). Each package's live test draws its homes from the seed, the area (municipality, town or district) and the draw's place in that area, so a rerun with the same seed asks about the same homes, without anything recorded:
