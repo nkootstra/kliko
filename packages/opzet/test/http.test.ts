@@ -306,6 +306,31 @@ describe("Spaarnelanden's intermittent empty year", () => {
       assert.isTrue(urls[4]?.endsWith("/kalender/2027"))
     }))
 
+  it.effect("rechecks the coming year when only the current year's recheck shows an overlap", () =>
+    Effect.gen(function*() {
+      const overlap = [day("2026-12-28"), day("2027-01-04")]
+      const { result, urls } = yield* read([[], [], [], overlap, [...overlap, day("2027-02-01")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-02-01"])
+      assert.deepStrictEqual(urls.slice(4), [urls[1], urls[2]])
+    }))
+
+  it.effect("rechecks the current year when only the coming year's recheck shows an overlap", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read(
+        [[], [], [], [day("2026-12-28"), { ...day("2027-01-04"), afvalstroom_id: 2 }], [day("2026-12-23")]],
+        [{ ...stream, ophaaldatum: "" }, { ...stream, id: 2, ophaaldatum: "2027-01-04" }]
+      )
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-23", "2026-12-28", "2027-01-04"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2], urls[1]])
+    }))
+
+  it.effect("leaves an empty neighbour alone when the recheck reveals no overlap", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [], [], [day("2026-12-28")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28"])
+      assert.lengthOf(urls, 5)
+    }))
+
   it.effect("refuses a calendar that still contradicts a stream's next day after one recheck", () =>
     Effect.gen(function*() {
       const { result, urls } = yield* read([[], [day("2027-01-04")], [], []])

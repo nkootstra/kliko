@@ -148,10 +148,16 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         ? [{ streamId: stream.id, date }]
         : []
     })
+    const overlaps = (rows: ReadonlyArray<Wire.CalendarEntry>, year: number) =>
+      Arr.some(rows, (e) => e.ophaaldatum >= today && e.ophaaldatum.startsWith(`${year}-`))
     const recheck = Arr.filter(empty, (year) =>
-      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year) ||
-      Arr.some(initial, (e) => e.ophaaldatum >= today && e.ophaaldatum.startsWith(`${year}-`)))
-    const raw = recheck.length === 0 ? initial : [...initial, ...Arr.flatten(yield* Effect.forEach(recheck, calendar))]
+      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year) || overlaps(initial, year))
+    // When both years were empty, only the first recheck may reveal the other year's overlap.
+    const recovered = recheck.length === 0 ? [] : Arr.flatten(yield* Effect.forEach(recheck, calendar))
+    const neighbour = Arr.findFirst(empty, (year) => !Arr.contains(recheck, year) && overlaps(recovered, year))
+    const raw = Option.isSome(neighbour)
+      ? [...initial, ...recovered, ...yield* calendar(neighbour.value)]
+      : recovered.length === 0 ? initial : [...initial, ...recovered]
     const entries = readEntries(raw)
     if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) &&
       !Arr.some(entries, (day) => day.streamId === e.streamId && day.date === e.date))) {
