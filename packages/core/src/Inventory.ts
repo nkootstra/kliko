@@ -12,7 +12,8 @@
  * - `admitted`: a collector serves it today, its calendar lists every address.
  * - `partial`: served, but its calendar lists some addresses only (`unlisted`).
  * - `future-dated`: no collector serves it today, but one starts on a recorded date
- *   (`starts`), or a move to a served collector is announced (`upcoming`).
+ *   (`starts`).
+ * - `upcoming-unverified`: an announced move (`upcoming`) without a registered start.
  * - `sdk-not-admitted`: a platform Kliko reads knows it (left out, paused, or the
  *   research names that platform), but no live check has admitted it.
  * - `unsupported-platform`: its calendar runs on a platform Kliko does not read.
@@ -74,7 +75,7 @@ export interface File extends Schema.Schema.Type<typeof File> {}
 /** The data file, read from its JSON text. */
 export const FileFromJson = Schema.fromJsonString(File)
 
-export const Status = Schema.Literals(["admitted", "partial", "future-dated", "sdk-not-admitted", "unsupported-platform", "unknown"])
+export const Status = Schema.Literals(["admitted", "partial", "future-dated", "upcoming-unverified", "sdk-not-admitted", "unsupported-platform", "unknown"])
 export type Status = typeof Status.Type
 
 const STATUSES: ReadonlyArray<Status> = Status.literals
@@ -82,6 +83,7 @@ const STATUSES: ReadonlyArray<Status> = Status.literals
 /** What the registries say about one municipality: the generated columns. */
 export interface Kliko {
   readonly status: Status
+  readonly platform?: string
   /** Each collector that lists it, with its platform and how. */
   readonly collectors: ReadonlyArray<string>
   /** Why it is left out, or the dated change the registries record. */
@@ -116,8 +118,10 @@ export const klikoOf = (entries: ReadonlyArray<Entry>, research: Research): Klik
   ]
   const status: Status = Arr.isReadonlyArrayNonEmpty(current)
     ? Arr.some(current, (e) => Arr.some(e.unlisted ?? [], has(code))) ? "partial" : "admitted"
-    : Arr.isReadonlyArrayNonEmpty(live) || Arr.isReadonlyArrayNonEmpty(upcoming)
+    : Arr.isReadonlyArrayNonEmpty(live)
     ? "future-dated"
+    : Arr.isReadonlyArrayNonEmpty(upcoming)
+    ? "upcoming-unverified"
     : Arr.isReadonlyArrayNonEmpty(paused) || Arr.isReadonlyArrayNonEmpty(excluded) || research.klikoPlatform !== undefined
     ? "sdk-not-admitted"
     : research.platform !== undefined && research.platform !== "unknown"
@@ -132,7 +136,12 @@ export const klikoOf = (entries: ReadonlyArray<Entry>, research: Research): Klik
       ],
       " "
     )
-  return { status, collectors, note }
+  const platforms = Arr.dedupe(Arr.map(
+    Arr.isReadonlyArrayNonEmpty(current) ? current : Arr.isReadonlyArrayNonEmpty(live) ? live : Arr.map(upcoming, ({ e }) => e),
+    (e) => e.platform
+  ))
+  const platform = platforms.length > 1 ? "Multiple platforms" : platforms[0]
+  return { status, collectors, note, ...(platform === undefined ? {} : { platform }) }
 }
 
 /** Markdown table cell text: no pipes or line breaks. */
@@ -148,9 +157,18 @@ interface Row {
   readonly kliko: Kliko
 }
 
-/** The cluster a municipality Kliko does not serve belongs to: as the research groups it, else its dated start or nothing known. */
+/** The research cluster, with registry fallbacks for dated starts and announced moves. */
 const clusterOf = (row: Row): string =>
-  row.research.cluster ?? row.research.klikoPlatform ?? (row.kliko.status === "future-dated" ? "dated start in a registry" : "unknown")
+  row.research.cluster ?? row.research.klikoPlatform ?? (
+    row.kliko.status === "future-dated"
+      ? "dated start in a registry"
+      : row.kliko.status === "upcoming-unverified"
+      ? row.kliko.platform ?? "unknown"
+      : "unknown"
+  )
+
+const unsupported = (row: Row) =>
+  row.kliko.status === "sdk-not-admitted" || row.kliko.status === "unsupported-platform" || row.kliko.status === "unknown"
 
 const uncovered = (row: Row) => row.kliko.status !== "admitted" && row.kliko.status !== "partial"
 
@@ -194,6 +212,12 @@ export const clusters = (all: ReadonlyArray<Row>): ReadonlyArray<Cluster> =>
 export const markdown = (entries: ReadonlyArray<Entry>, file: File): string => {
   const all = rows(entries, file)
   const total = Arr.reduce(all, 0, (sum, row) => sum + row.research.population)
+  const unsupportedRows = Arr.filter(all, unsupported)
+  const unsupportedPopulation = Arr.reduce(unsupportedRows, 0, (sum, row) => sum + row.research.population)
+  const byPlatform = Arr.sort(
+    Record.toEntries(Arr.groupBy(Arr.filter(all, (row) => row.kliko.platform !== undefined), (row) => row.kliko.platform ?? "")),
+    Order.mapInput(Order.String, ([platform]: readonly [string, ReadonlyArray<Row>]) => platform)
+  )
   return [
     START,
     "",
@@ -202,6 +226,18 @@ export const markdown = (entries: ReadonlyArray<Entry>, file: File): string => {
     "| Kliko status | Municipalities | Inhabitants |",
     "| --- | ---: | ---: |",
     ...Arr.map(counts(all), ([status, n, people]) => `| ${status} | ${n} | ${thousands(people)} |`),
+    "",
+    "| Coverage subtotal | Municipalities | Inhabitants |",
+    "| --- | ---: | ---: |",
+    `| Without registered coverage or an announced move | ${unsupportedRows.length} | ${thousands(unsupportedPopulation)} |`,
+    "",
+    "### Registered coverage and announced moves, by provider platform",
+    "",
+    "| Provider platform | Kliko status | Municipalities | Inhabitants |",
+    "| --- | --- | ---: | ---: |",
+    ...Arr.flatMap(byPlatform, ([platform, members]) =>
+      Arr.map(Arr.filter(counts(members), ([, n]) => n > 0), ([status, n, people]) =>
+        `| ${cell(platform)} | ${status} | ${n} | ${thousands(people)} |`)),
     "",
     "### Not served, by cluster",
     "",
