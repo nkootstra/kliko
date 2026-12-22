@@ -152,6 +152,21 @@ describe("InFlight", () => {
       assert.strictEqual(yield* shared.size, 0)
     }))
 
+  it.effect("cancelling the detached fiber releases its key and wakes the leader and waiter", () =>
+    Effect.gen(function*() {
+      const detached = yield* Deferred.make<Fiber.Fiber<void>>()
+      const shared = yield* InFlight.make<number, CollectorUnavailable>({
+        detach: (load) => Effect.flatMap(Effect.forkDetach(load), (fiber) => Effect.asVoid(Deferred.succeed(detached, fiber)))
+      })
+      const starts = yield* Ref.make(0)
+      const load = Effect.flatMap(Ref.getAndUpdate(starts, (n) => n + 1), (n) => n === 0 ? Effect.never : Effect.succeed(42))
+      const fibers = yield* callers(2, shared.run("k", load, opts))
+      yield* Fiber.interrupt(yield* Deferred.await(detached))
+      assert.strictEqual(yield* shared.size, 0)
+      yield* TestClock.adjust("10 millis")
+      assert.deepStrictEqual(yield* Effect.forEach(fibers, Fiber.join), [42, 42])
+    }))
+
   it.effect("a load that never settles: a waiter gives up at its deadline with its transient error, drops the entry, never loads again", () =>
     Effect.gen(function*() {
       const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)

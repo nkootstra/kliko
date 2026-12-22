@@ -130,7 +130,8 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
     /** Hands the load off (`detach`), settling `entry` and dropping it from the map whatever its outcome. */
     const handOff = (key: string, entry: Deferred.Deferred<Exit.Exit<A, E>>, load: Effect.Effect<A, E>) =>
       settings.detach(
-        Effect.flatMap(Effect.exit(load), (exit) => Effect.andThen(release(key, entry), Deferred.succeed(entry, exit)))
+        Effect.uninterruptibleMask((restore) =>
+          Effect.flatMap(Effect.exit(restore(load)), (exit) => Effect.andThen(release(key, entry), Deferred.succeed(entry, exit))))
       )
 
     const follow = (
