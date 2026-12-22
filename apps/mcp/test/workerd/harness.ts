@@ -24,7 +24,7 @@ import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, InFlight, Municipality, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
+import { Address, type Collector, InFlight, Municipality, PickupSchedule, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as ICalendar from "@kliko/icalendar"
@@ -62,6 +62,7 @@ interface Result {
 
 const FAULT = "https://fault.kliko.test"
 const postCode = Schema.decodeUnknownSync(PostCode)("0000ZZ")
+const isSchedule = Schema.is(PickupSchedule)
 
 /** A case's outcome, never its data: a failure is reported by its tag. */
 const check = <A, E, R>(
@@ -119,19 +120,30 @@ const platform = <R>(
         Address.toQuery({ postCode: "0000ZZ", houseNumber: "2" })
       ])
       const today = yield* PlainDate.today()
+      const to = PlainDate.addDays(today, 365)
       const answered = yield* Effect.forEach(all, (collector) =>
         Effect.firstSuccessOf(queries.map((query) => collector.findAddresses(query))).pipe(
           Effect.flatMap((found) =>
-            collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })
+            collector.schedules({ addressId: found[0].id, from: today, to })
           ),
-          Effect.map((schedules) => schedules.length),
           Effect.result
         ))
-      const counts = answered.flatMap((r) => (r._tag === "Success" ? [r.success] : []))
+      const successes = answered.flatMap((r) => (r._tag === "Success" ? [r.success] : []))
+      const schedules = successes.flat()
+      const valid = schedules.every((schedule) =>
+        isSchedule(schedule) &&
+        (schedule.unresolved === undefined || schedule.dates.length === 0) &&
+        schedule.dates.every((date) => today <= date && date <= to)
+      )
       const failures = [...new Set(answered.flatMap((r) => (r._tag === "Failure" ? [r.failure._tag] : [])))]
-      return { collectors: all.length, answered: counts.length, schedules: counts.reduce((a, b) => a + b, 0), failures }
+      return { collectors: all.length, answered: successes.length, schedules: schedules.length, valid, failures }
     }).pipe(Effect.provide(layer)),
-    (r) => [r.answered > 0 && r.schedules > 0, `${r.collectors} collectors, ${r.answered} answered, ${r.schedules} schedules${r.failures.length === 0 ? "" : `; others: ${r.failures.join(", ")}`}`]
+    (r) => [
+      r.answered > 0 && r.schedules > 0 && r.valid,
+      `${r.collectors} collectors, ${r.answered} answered, ${r.schedules} schedules` +
+      (r.valid ? "" : "; invalid schedule") +
+      (r.failures.length === 0 ? "" : `; others: ${r.failures.join(", ")}`)
+    ]
   )
 
 const fetchLayer = FetchHttpClient.layer
