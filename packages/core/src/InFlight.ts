@@ -46,6 +46,7 @@
  */
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
+import * as Context from "effect/Context"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -102,16 +103,25 @@ interface Entry<A, E> {
   readonly since: number
 }
 
+const Current = Context.Reference<Effect.Effect<boolean>>("@kliko/core/InFlight/Current", {
+  defaultValue: () => Effect.succeed(true)
+})
+
+/** A retired load can answer its callers but must not publish over a replacement. */
+export const isCurrent = Effect.flatten(Current)
+
 /** In-flight loads of one kind (one value and error type). */
 export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlight<A, E>> =>
   Effect.map(Ref.make<Record.ReadonlyRecord<string, Entry<A, E>>>({}), (entries) => {
     const settings = { ...defaults, ...options }
     const deadline = Duration.toMillis(settings.deadline)
 
+    const owns = (all: Record.ReadonlyRecord<string, Entry<A, E>>, key: string, entry: Deferred.Deferred<Exit.Exit<A, E>>) =>
+      Option.exists(Record.get(all, key), (held) => held.settled === entry)
+
     /** Drops the entry for `key`, if it is still this one. */
     const release = (key: string, entry: Deferred.Deferred<Exit.Exit<A, E>>) =>
-      Ref.update(entries, (all) =>
-        Record.get(all, key).pipe(Option.filter((held) => held.settled === entry), Option.isSome) ? Record.remove(all, key) : all)
+      Ref.update(entries, (all) => owns(all, key, entry) ? Record.remove(all, key) : all)
 
     const own = (load: Effect.Effect<A, E>) => Effect.map(load, (value): Taken<A> => ({ value, shared: false }))
 
@@ -167,7 +177,8 @@ export const make = <A, E>(options: Partial<Options> = {}): Effect.Effect<InFlig
             })
           })
           if (Option.isSome(held)) return yield* restore(follow(key, held.value, load, options))
-          yield* handOff(key, mine, load)
+          const current = Effect.map(Ref.get(entries), (all) => owns(all, key, mine))
+          yield* handOff(key, mine, Effect.provideService(load, Current, current))
           return yield* restore(Effect.flatMap(Deferred.await(mine), (exit) => outcome(exit, load, () => true, false)))
         }))
 
