@@ -22,7 +22,7 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/irado.jsonl ...       # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -34,6 +34,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
+import * as TestClock from "effect/testing/TestClock"
 import { collectors, Irado, Registry, toCollector } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
@@ -268,6 +269,24 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with an addition
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 
+const checkNeighbour = (collector: Collector.WasteCollector, query: Address.AddressQuery) =>
+  Effect.gen(function*() {
+    const [address] = yield* collector.findAddresses(query)
+    // Irado keeps the lookup's calendar in memory for 30 seconds.
+    const from = yield* PlainDate.today()
+    const schedules = yield* collector.schedules({ addressId: address.id, from, to: PlainDate.addDays(from, 400) })
+    return schedules.length > 0 ? "found with dates" : "found without dates"
+  }).pipe(Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag)))
+
+it.effect("distinguishes a neighbour with an empty calendar from a dated one and a refusal", () =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(Date.UTC(2026, 11, 14, 9))
+    const collector = toCollector(Registry.entries[0], yield* Irado)
+    const outcomes = yield* Effect.forEach([1, 2, 3], (houseNumber) =>
+      Effect.flatMap(Address.toQuery({ postCode: "0000ZZ", houseNumber }), (query) => checkNeighbour(collector, query)))
+    assert.deepStrictEqual(outcomes, ["found with dates", "AddressNotFound", "found without dates"])
+  }).pipe(Effect.provide(Irado.layerTest())))
+
 /** Neighbours Irado does not collect for: its endpoint must not know their addresses. */
 const NEIGHBOURS = [{ code: "0599", name: "Rotterdam" }, { code: "0556", name: "Maassluis" }, { code: "1992", name: "Voorne aan Zee" }]
 
@@ -279,14 +298,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and Voorne 
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap(collector.findAddresses),
-          // Reduced to a tag first: a surprise success would otherwise print the address.
-          Effect.map(() => "found"),
-          Effect.catch((error) =>
-            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
+          Effect.flatMap((query) => checkNeighbour(collector, query)),
           Effect.tap(() => Effect.sleep("2 seconds"))
         ))
-      report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
+      report({
+        code,
+        stratum: "neighbour",
+        notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length,
+        tried: outcomes.length,
+        failed: Arr.filter(outcomes, (o) => o !== "AddressNotFound")
+      })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
 })
