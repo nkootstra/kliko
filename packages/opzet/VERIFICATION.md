@@ -561,3 +561,7 @@ Every home was compared day by day with Saver's own API, read without the SDK. T
 
 On 18 December 2026 Afvalstoffendienst listed "Restafval" and "Groente, Fruit en Tuinafval en etensresten" under the icon `blanco`, which no rule maps (2 random homes). Neither was dated then, so nothing is shown and nothing fails. The day Afvalstoffendienst dates them, the nightly check fails on "every dated stream is mapped or known" for its municipalities. Map them then, from each stream's own text; `blanco` carries no meaning of its own, so a rule by title (not by icon) may be needed.
 
+
+## Veere recheck on 22 December 2026
+
+Veere stays excluded. The ZRD candidate survey (seed `22122601`, 30 homes) matched all 30 calendars. Twenty had regular pickups after January 2027, two did not reach that point and eight had no schedule. No lookup failed. The survey records counts only. The two short calendars prevent admission.

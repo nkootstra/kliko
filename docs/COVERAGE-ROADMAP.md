@@ -1,8 +1,8 @@
 # Road to 300
 
-## Baseline on 21 December 2026
+## Baseline on 22 December 2026
 
-The [coverage report](../README.md) counts **298 municipalities** after adding Veendam, Lansingerland and Het Hogeland. Kliko answers for 289 today and for listed addresses in five more. Four starts already count toward 298. Best, Gennep and Houten start on 1 January. Oisterwijk starts on 4 January. Middelburg changes calendars and counts once.
+The [coverage report](../README.md) counts **299 municipalities** after adding Maashorst. Kliko answers for 290 today and for listed addresses in five more. Four starts already count toward 299. Best, Gennep and Houten start on 1 January. Oisterwijk starts on 4 January. Middelburg changes calendars and counts once.
 
 The [inventory](INVENTORY.md) lists all 342 municipalities. Its six future dates include two announced moves that still need admission, De Bilt and Leusden. Only those two of the six can increase the count. Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
 
@@ -13,7 +13,8 @@ These are checks to run. Only a passing admission changes coverage.
 | When | Check | Evidence needed |
 | --- | --- | --- |
 | 21 December | Het Hogeland and eight MijnAfvalwijzer candidates | [Veendam and Lansingerland](../packages/mijnafvalwijzer/VERIFICATION.md) passed both checks. Six candidates still lack 2027 dates. [Het Hogeland](../packages/omrin/VERIFICATION.md) matched all 30 PDFs compared. |
-| 22 December | Texel and Veere | Verify Texel's calendar provider. Check whether ZRD has published 2027 throughout Veere. |
+| 22 December | Texel and Veere | GSD recognised none of four Texel homes. Two Veere calendars still stopped early. |
+| 22 December | Maashorst and Oost Gelre | [Maashorst](../packages/deafvalapp/VERIFICATION.md) passed. GRIP rejected one Oost Gelre home. |
 | 23 December | Nissewaard | Verify 2027 for every sampled home on Reinis. |
 | 27 December | Horst aan de Maas | Check 30 homes on a fresh seed. Exclude it if it still fails. This could reduce coverage by one. |
 | After 28 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. |
@@ -24,21 +25,21 @@ These are checks to run. Only a passing admission changes coverage.
 
 ## What it takes to reach 320
 
-From the December baseline, both ROVA admissions and the Wijdemeren merger would give **299**. One more admission would bring the total to 300. Reaching 320 would require 21 more admissions from 299, assuming no losses.
+From the December baseline, both ROVA admissions and the Wijdemeren merger would give **300**. Reaching 320 would require 20 more admissions from 300, assuming no losses.
 
-The following groups account for the 42 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
+The following groups account for the 41 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
 | MijnAfvalwijzer | 9 | Six failed surveys, Roermond, Sint-Michielsgestel and Tynaarlo. Keep Tynaarlo out while pages without a town also lack a calendar. |
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
-| Other publication checks | 8 | Veere, Nissewaard, Texel, Edam-Volendam, Maashorst, Landsmeer, Drimmelen and Montferland. |
+| Other publication checks | 7 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer, Drimmelen and Montferland. |
 | BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden needs a verified organisation id. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
-| ROVA and Irado | 2 | ROVA refuses Oost Gelre addresses. Irado showed no pickups for sampled homes in Capelle aan den IJssel. |
+| ROVA and Irado | 2 | ROVA's address service resumed in Oost Gelre, but GRIP rejected one home. Irado showed no pickups for sampled homes in Capelle aan den IJssel. |
 | ACV and Area Reiniging | 13 | Ximmio returns code 164. Neither tenant has a working route for Kliko. |
 | Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. |
 
-Even if the first three groups all passed, they would add 20 and take the total to 319. At least one municipality from another group would still be needed. Each exclusion increases that requirement. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
+Even if the first three groups all passed, they would add 19 and take the total to 319. At least one municipality from another group would still be needed. Each exclusion increases that requirement. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 

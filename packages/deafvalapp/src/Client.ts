@@ -142,9 +142,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
 }
 
 /**
- * DeAfvalApp as collectors for `Calendar.layer`: one per registry entry. An
- * entry that serves nothing (Maashorst) only says why Kliko leaves its
- * municipality out; it is never asked about an address.
+ * DeAfvalApp as collectors for `Calendar.layer`, one per registry entry.
  */
 export const collectors: Effect.Effect<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>, never, DeAfvalApp> = Effect.map(
   Effect.service(DeAfvalApp),

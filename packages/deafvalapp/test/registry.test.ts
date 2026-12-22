@@ -14,8 +14,18 @@ const served = Arr.flatMap(Registry.entries, (e) => Arr.map(e.served, (m) => m.c
 const entry = (id: string) => Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === id))
 
 describe("registry", () => {
+  it("uses Maashorst's kitchen caddy and excludes the repair café and compost giveaway", () => {
+    const { codes } = entry("maashorst")
+    const type = Option.getOrThrow(DeAfvalAppPickupType.fromCode(codes, "SNOEIAFVAL"))
+    assert.strictEqual(PickupType.key(type), "Keukenemmer")
+    assert.isTrue(PickupType.isKerbside(type))
+    for (const code of ["REPAIR", "COMPOST"]) {
+      assert.isTrue(Option.isNone(DeAfvalAppPickupType.fromCode(codes, code)))
+    }
+  })
+
   it("lists each municipality once, and each collector id once", () => {
-    assert.deepStrictEqual(served, ["0794", "1982", "0755"])
+    assert.deepStrictEqual(served, ["0794", "1982", "0755", "1991"])
     const ids = Arr.map(Registry.entries, (e) => e.id)
     assert.deepStrictEqual(ids, Arr.dedupe(ids))
   })
@@ -32,7 +42,7 @@ describe("registry", () => {
         ["DeAfvalApp", "Blink", 1, 0],
         ["DeAfvalApp", "Gemeente Land van Cuijk", 1, 0],
         ["DeAfvalApp", "Gemeente Boekel", 1, 0],
-        ["DeAfvalApp", "Gemeente Maashorst", 0, 1]
+        ["DeAfvalApp", "Gemeente Maashorst", 1, 0]
       ]
     )
   })

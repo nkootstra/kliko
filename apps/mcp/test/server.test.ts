@@ -913,7 +913,7 @@ describe("MCP server", () => {
       assert.include(listed.partial_calendar ?? "", "Afvalhulp's address list is not the national one")
     }).pipe(Effect.scoped))
 
-  it.effect("quotes Land van Cuijk's put-out rule for its blue bag, and says Kliko leaves Maashorst out", () =>
+  it.effect("quotes Land van Cuijk's put-out rule for its blue bag, and finds Maashorst's kitchen caddy after two events", () =>
     Effect.gen(function*() {
       yield* at("2027-01-04T18:00:00Z") // Monday 19:00; the blue bag goes Tuesday
       const client = yield* connect(yield* serve())
@@ -923,7 +923,9 @@ describe("MCP server", () => {
       assert.deepStrictEqual(bins.put_out_tonight.map((p) => p.type), ["GREY"])
       assert.include(bins.put_out_tonight[0]?.put_out ?? "", "op zijn vroegst ná 22.00 uur")
       const maashorst = yield* call(client, "get_next_pickup", { postcode: "0014ZZ", house_number: 1 })
-      assert.include(text(maashorst), "Gemeente Maashorst collects in Maashorst, but Kliko does not answer for it")
+      assert.isNotTrue(maashorst.isError)
+      assert.include(text(maashorst), "Keukenemmer")
+      assert.include(text(maashorst), "2027-01-07")
     }).pipe(Effect.scoped))
 
   it.effect("says Kliko leaves Montferland out: next year's paper is not published in full yet", () =>
