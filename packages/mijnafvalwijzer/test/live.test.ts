@@ -16,7 +16,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -26,6 +26,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
+import { pendingRechecks, recheckDue } from "./rechecks.ts"
 import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
 
@@ -333,6 +334,17 @@ const strict = (tally: Tally, partial: boolean) => {
   assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
 }
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated candidate rechecks", () => {
+  const underTest = Arr.flatMap(entries, (entry) => Arr.map(entry.served, (m) => m.code))
+
+  it.live.each(pendingRechecks(underTest))("$name: recheck after $after", ({ name, code, after, survey }) =>
+    Effect.gen(function*() {
+      const due = recheckDue(after, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: `${name} recheck after ${after}`, code, due })
+      assert.isFalse(due, `due: survey ${survey} for ${name} (see .github/live-check.md)`)
+    }))
+})
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(entries, (entry) => Arr.map(entry.served, (m) => [entry, m] as const))
