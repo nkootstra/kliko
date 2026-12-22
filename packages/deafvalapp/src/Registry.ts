@@ -11,7 +11,7 @@
  * - `boekel`: Boekel's waste service, run with Land van Cuijk's (one phone
  *   number, shared recycling centres; DeAfvalApp lists the two together). Its
  *   own entry, because Boekel publishes no put-out times of its own.
- * - `maashorst`: listed only to say why Kliko does not answer there yet.
+ * - `maashorst`: the Gemeente Maashorst's calendar.
  *
  * DeAfvalApp's data service takes only a postcode and house number and names
  * no municipality, so routing is PDOK's. Each entry has its own code table
@@ -145,17 +145,32 @@ const raw = [
     id: "maashorst",
     name: "Gemeente Maashorst",
     website: "https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/",
-    verifiedAt: VERIFIED,
-    served: [],
-    excluded: [{
-      municipality: m("1991", "Maashorst"),
-      reason: "Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). " +
-        "See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/."
-    }],
+    verifiedAt: "2026-12-22",
+    served: [m("1991", "Maashorst")],
+    excluded: [],
     attribution: credit("the Gemeente Maashorst"),
-    codes: {},
-    putOut: {},
-    sources: ["https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/"]
+    codes: {
+      REST: "GREY",
+      GFT: "GREEN",
+      PBD: "PACKAGES",
+      PAPIER: "PAPER",
+      // The export calls this round "Emmer" in Maashorst.
+      SNOEIAFVAL: { kerbside: "Keukenemmer" },
+      REPAIR: "SKIP",
+      COMPOST: "SKIP"
+    },
+    putOut: {
+      REST: { from: "SameDay", instruction: "Zet de container op de ophaaldag vóór 07:30 uur aan de straat." },
+      GFT: { from: "SameDay", instruction: "Bied je afval op de inzameldag op z'n laatst om 7.30 uur aan." },
+      SNOEIAFVAL: { from: "SameDay", instruction: "De keukenemmer zet je naast de ondergrondse restafvalcontainer." }
+    },
+    sources: [
+      "https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/",
+      "https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/restafval/",
+      "https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/gfte/",
+      "https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/plastic/",
+      "https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/oud-papier/"
+    ]
   }
 ]
 

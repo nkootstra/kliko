@@ -182,13 +182,19 @@ export const rd4Homes: Rd4Testing.FakeRd4 = {
  * The in-memory DeAfvalApp: a home in Helmond (Blink) at `0012ZZ 1` with the
  * default calendar, and one in Land van Cuijk at `0013ZZ 1` with Land van
  * Cuijk's own codes. At `0012ZZ 2` only the bare number has days: its unit 2A
- * is "not found" (DeAfvalApp doesn't know it). Both postcodes hold Teststraat, Testdorp in the national
+ * is "not found" (DeAfvalApp doesn't know it). All three postcodes hold Teststraat, Testdorp in the national
  * register, which DeAfvalApp's SDK checks every address against.
  */
 export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
   schedules: {
     "0012ZZ:1:": DeAfvalAppTesting.defaultEntries,
     "0012ZZ:2:": DeAfvalAppTesting.defaultEntries,
+    "0014ZZ:1:": [
+      { code: "REPAIR", date: "2027-01-05" },
+      { code: "COMPOST", date: "2027-01-06" },
+      { code: "SNOEIAFVAL", date: "2027-01-07" },
+      { code: "PBD", date: "2027-01-08" }
+    ],
     "0013ZZ:1:": [
       { code: "ZAK_BLAUW", date: "2027-01-05" },
       { code: "GFT", date: "2027-01-12" },
@@ -196,7 +202,7 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
       { code: "PAPIER", date: "2027-01-20" }
     ]
   },
-  register: { "0012ZZ": Testing.testAddresses, "0013ZZ": Testing.testAddresses }
+  register: { "0012ZZ": Testing.testAddresses, "0013ZZ": Testing.testAddresses, "0014ZZ": Testing.testAddresses }
 }
 
 /**
@@ -350,7 +356,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0006ZZ` in one ROVA serves, `0007ZZ` in Arnhem (PreZero, handed over to ROVA after 30 June 2027),
  * `0008ZZ` in Apeldoorn (Circulus), `0009ZZ` in Amsterdam (Amsterdam's open data),
  * `0010ZZ` in Heerlen (Rd4), `0011ZZ` in Maastricht (Gemeente Maastricht, on Rd4's platform),
- * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst (left out),
+ * `0012ZZ` in Helmond (Blink, on DeAfvalApp), `0013ZZ` in Land van Cuijk, `0014ZZ` in Maashorst,
  * `0015ZZ` in Gennep (Dar, on Opzet, from 1 January 2027; Remondis, outside Kliko, until then),
  * `0016ZZ` in Middelburg (the shared Middelburg and Vlissingen host until 31 December 2026, Middelburg's own from
  * 1 January 2027), `0017ZZ` in Best (Best's own host from 1 January 2027; MijnAfvalwijzer, not served, until then),

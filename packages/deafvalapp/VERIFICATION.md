@@ -22,7 +22,7 @@ Nothing private is ever asked for: no account, waste card, disposal history, dif
 - **Helmond (0794): Blink.** Blink collects in Helmond for the municipality; Helmond's pages point residents to DeAfvalApp for the calendar, and its waste coach is at Blink. Ximmio's Blink tenant lists Helmond as excluded (Blink's Ximmio API returns every type on every day for Helmond), so Helmond was served by no collector in Kliko before; the exclusion's reason now points here, and a served entry wins over an exclusion.
 - **Land van Cuijk (1982): Gemeente Land van Cuijk**, its own waste service, which sends residents to DeAfvalApp.
 - **Boekel (0755): Gemeente Boekel.** Boekel's service runs with Land van Cuijk's: the paper calendar's phone number is Land van Cuijk's, the recycling centres are shared, and Boekel's container page links to Land van Cuijk. DeAfvalApp lists them as one ("Land van Cuijk, Boekel") and uses the same codes.
-- **Maashorst (1991): Gemeente Maashorst**, left out: DeAfvalApp lists its 2026 calendar and one GFT day in January 2027, nothing more (six addresses surveyed, counts per month and code only). The nightly check fails with "due" once it lists December 2027.
+- **Maashorst (1991): Gemeente Maashorst**, admitted on 22 December 2026 after the publication watch found December 2027 days. See the admission below.
 - **No overlap.** None of the four is served by another collector in Kliko; 0794 appears elsewhere only as Ximmio's exclusion. The production calendar build (`apps/mcp/test/coverage.test.ts`) proves that no municipality is claimed twice.
 
 The CBS codes were checked against PDOK.
@@ -130,3 +130,23 @@ Quoted from the collectors' own pages (13 December 2026): Helmond's PMD (helmond
 - **High-rise homes** in Land van Cuijk use shared GFT cocoons or containers with a pass; DeAfvalApp then lists fewer or no days, which Kliko shows as they are.
 - **Helmond's pilot** (residual waste four-weekly in Dierdonk and part of Mierlo-Hout) runs through 31 December 2027; the dates show it, nothing is assumed.
 - **The next January** appears only once the next year is published to December.
+
+## Maashorst admission on 22 December 2026
+
+The [municipal calendar](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) includes events as well as collections. The data service uses codes. The website export uses Dutch labels. The SDK and the live test read them independently.
+
+| Code | Export | Treatment |
+| --- | --- | --- |
+| REST | Rest | Grey bin, on the day before 07.30 |
+| GFT | Gft+e | Green bin, on the day by 07.30 |
+| PBD | PBD | Plastic, metal and drink cartons |
+| PAPIER | Papier | Paper |
+| SNOEIAFVAL | Emmer | Kitchen caddy beside the underground residual waste container |
+| REPAIR | Repair Café | Residents bring items for repair. No home collection. |
+| COMPOST | Compost | Residents collect compost. No home collection. |
+
+The initial comparison (seed `22122605`) differed on two entries at one home. The export listed Emmer on those days. The [GFT+E instructions](https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/gfte/) describe the kitchen caddy. The [residual waste instructions](https://www.gemeentemaashorst.nl/inwoners/afval/afvalsoorten/restafval/) specify the grey bin. The [Repair Café](https://www.gemeentemaashorst.nl/inwoners/duurzaamheid/hergebruiken-materialen-en-grondstoffen/repaircafe/) and [compost distribution](https://www.vanberkelgroep.nl/landelijke-compostdagen-21-en-28-maart-2026/) take place at collection points. Neither is a pickup at home. No dated KCA or KRINGLOOP entry was seen in this sample's comparison window. Neither code has a verified rule.
+
+With the corrected mapping the same seed passed. Of 30 draws (nine units), 25 had regular pickups after January 2027, three units had no regular schedule and two units were not found. All 28 comparisons matched. No lookup failed, resolved elsewhere or had regular pickups this year only.
+
+A fresh sample (seed `22122606`) also passed. Of 30 draws (ten units), 23 had regular pickups after January 2027, six had no regular schedule and one unit was not found. All 29 comparisons matched. No lookup failed or resolved elsewhere.

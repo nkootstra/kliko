@@ -172,3 +172,7 @@ On the same run Oosterhout had 6 of 6 with 2027 and 6 of 6 the same as the porta
 - **Units GSD doesn't know** are "not found"; the portal refuses them too. Ask for the bare number.
 - **Bergen (L)'s paper** goes to collection containers from 1 January 2027 ("Vanaf 1 januari 2027 wordt oud papier niet meer huis-aan-huis opgehaald", bergen.nl); the calendar lists no paper collection at the door from then, which is right. GSD does not list the containers' 2027 drop-off days yet, though bergen.nl says the 2027 calendar has them (see "The nightly of 18 December 2026").
 - **The next January** appears only once GSD's window reaches December of that year.
+
+## Texel recheck on 22 December 2026
+
+Texel stays excluded. The GSD publication watch (seed `22122602`) judged all four homes after its Oosterhout control succeeded. GSD recognised none of them. The [municipality](https://www.texel.nl/afvalkalender-en-ophaalroute/) lists zones and says the personal calendar is coming. Recheck on 2 January 2027.

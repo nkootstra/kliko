@@ -97,9 +97,6 @@ const VERIFIED = "2026-12-12"
 
 const m = (code: string, name: string) => ({ code, name })
 
-const partlyPublished = (name: string, municipality: string, website: string) =>
-  `${name} has published the 2027 ${municipality} calendar for only some addresses in its API (checked ${VERIFIED}). See ${website}.`
-
 const noCalendars = (name: string) => `${name}'s API knows these addresses but has no pickup calendar for them.`
 
 /** A deployment on its own host whose website is that host. */
@@ -464,7 +461,10 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     // "PMD+ en GFT+E" keeps its icon's rule.
     titles: [{ equals: "PMD+", rule: "GREY_PACKAGES", overIcons: true }],
     excluded: [
-      { municipality: m("0717", "Veere"), reason: partlyPublished("ZRD", "Veere", "https://zrd.nl") },
+      {
+        municipality: m("0717", "Veere"),
+        reason: "ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-22). See https://zrd.nl."
+      },
       { municipality: m("0687", "Middelburg"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburg.nl.` },
       { municipality: m("0718", "Vlissingen"), reason: `${noCalendars("ZRD")} See https://afvalwijzer.middelburgvlissingen.nl.` },
       { municipality: m("1676", "Schouwen-Duiveland"), reason: `${noCalendars("ZRD")} See https://afvalkalender.schouwen-duiveland.nl.` }

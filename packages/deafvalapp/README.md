@@ -25,7 +25,7 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 | Blink (`helmond`) | Helmond | DeAfvalApp, which [helmond.nl](https://www.helmond.nl/afvalapp) points to |
 | Gemeente Land van Cuijk (`landvancuijk`) | Land van Cuijk | DeAfvalApp, which [gemeentelandvancuijk.nl](https://www.gemeentelandvancuijk.nl/deafvalapp) points to |
 | Gemeente Boekel (`boekel`) | Boekel | DeAfvalApp, listed with Land van Cuijk |
-| Gemeente Maashorst (`maashorst`) | none: Maashorst is left out until its 2027 calendar is published | |
+| Gemeente Maashorst (`maashorst`) | Maashorst | [DeAfvalApp](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) |
 
 DeAfvalApp is the software; the collectors are as residents know them. Blink collects in Helmond for the municipality, and Land van Cuijk's and Boekel's waste services work together (one phone number, shared recycling centres), so DeAfvalApp lists the two as one. Boekel has its own entry because it publishes no put-out times of its own. Each entry has its own code table, because the codes are each deployment's own.
 
@@ -80,7 +80,7 @@ The register also gives the street and town, so the address Kliko returns is com
 ## Calendar
 
 - **One request per address.** The service answers with the current calendar year, past days included, and the next year once the municipality has published it.
-- **Publication.** In December 2026, Helmond, Land van Cuijk and Boekel had published 2027. Maashorst had not.
+- **Publication.** By 22 December 2026 all four municipalities had published 2027. In Maashorst the export calls `SNOEIAFVAL` “Emmer” (kitchen caddy). Repair Café and compost events have no pickup at home.
 - **No fixed rhythm.** Helmond collects residual waste every four weeks instead of two in its 2027 pilot (Dierdonk and part of Mierlo-Hout). The dates show it, and Kliko takes them as they are.
 - **The end of a year.** An answer runs a little into the next year, unevenly. In December 2026, Helmond listed every stream through January 2028, while Land van Cuijk and Boekel listed only GFT+E and PMD in the first week of 2028. The SDK shows days only through 31 December of the last year with December days, so `calendar_known_until` never claims days for streams with none listed yet.
 - **Empty is a real answer for a listed address.** The register says the address exists, and a unit's emptiness was checked at lookup (see "Addresses"), so an empty answer is a home without pickups at the door (shared or underground containers).

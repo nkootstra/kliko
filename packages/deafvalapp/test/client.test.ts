@@ -224,13 +224,13 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per registry entry; Maashorst serves nothing and only says why", () =>
+  it.effect("one per registry entry, including the published Maashorst calendar", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["helmond", "landvancuijk", "boekel", "maashorst"])
       const maashorst = Option.getOrThrow(Arr.findFirst(all, (c) => c.id === "maashorst"))
-      assert.deepStrictEqual(maashorst.coverage.served, [])
-      assert.deepStrictEqual(Arr.map(maashorst.coverage.excluded, (e) => e.municipality.code), ["1991"])
+      assert.deepStrictEqual(Arr.map(maashorst.coverage.served, (m) => m.code), ["1991"])
+      assert.deepStrictEqual(maashorst.coverage.excluded, [])
     }).pipe(Effect.provide(DeAfvalApp.layerTest())))
 
   // The owner's decision of 13 December 2026 (VERIFICATION.md): every answer credits DeAfvalApp, Certus.biz and the collector.

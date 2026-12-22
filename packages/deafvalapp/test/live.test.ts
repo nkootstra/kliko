@@ -83,6 +83,7 @@ const LAND_VAN_CUIJK_LABELS: Record<string, string> = {
   Kerstboom: "TREE"
 }
 const ORACLE_LABELS: Record<string, Record<string, string>> = {
+  maashorst: { Rest: "GREY", "Gft+e": "GREEN", PBD: "PACKAGES", Papier: "PAPER", Emmer: "Keukenemmer" },
   helmond: { Rest: "GREY", GFT: "GREEN", PMD: "PACKAGES", Papier: "PAPER", Kerstboom: "TREE" },
   landvancuijk: LAND_VAN_CUIJK_LABELS,
   boekel: LAND_VAN_CUIJK_LABELS
@@ -131,7 +132,9 @@ const publishedDays = (collectorId: string, input: LiveSample.Sampled["input"]) 
     const labels = ORACLE_LABELS[collectorId] ?? {}
     const lastDecember = Arr.last(Arr.sort(Arr.filter(Arr.map(events, (e) => e.date), (d) => d.slice(5, 7) === "12"), Order.String))
     const through = Option.map(lastDecember, (d) => `${d.slice(0, 4)}-12-31`)
-    const kept = Arr.filter(events, (e) => Option.match(through, { onNone: () => true, onSome: (end) => e.date <= end }))
+    const kept = Arr.filter(events, (e) =>
+      !(collectorId === "maashorst" && (e.label === "Repair Café" || e.label === "Compost")) &&
+      Option.match(through, { onNone: () => true, onSome: (end) => e.date <= end }))
     return { days: Arr.dedupe(Arr.map(kept, (e) => `${e.date}|${labels[e.label] ?? e.label}`)), refused: false }
   })
 
@@ -305,10 +308,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: strata", () => {
     timeoutFor(SAMPLES) + RECHECK_LIMIT + 10_000)
 })
 
-/** The first year Maashorst's calendar lacks (December 2026: it lists 2026, and one GFT day in January 2027). */
-const MAASHORST_MISSING_YEAR = 2027
+/** Check the next publication after the 2027 admission. */
+const MAASHORST_MISSING_YEAR = 2028
 
-describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbours", () => {
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: publication and neighbours", () => {
   it.live("Maashorst: not due until DeAfvalApp lists its next calendar", () =>
     Effect.gen(function*() {
       const days = (s: LiveSample.Sampled) =>
@@ -326,7 +329,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: left out, and neighbou
       assert.strictEqual(
         verdict,
         "notYet",
-        PublicationWatch.message(verdict, counts, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Prove it with this test and serve it (see .github/live-check.md)`)
+        PublicationWatch.message(verdict, counts, `Maashorst now lists ${MAASHORST_MISSING_YEAR} in DeAfvalApp. Verify the new year and advance the watch (see .github/live-check.md)`)
       )
     }).pipe(Effect.provide(http)), 120_000)
 

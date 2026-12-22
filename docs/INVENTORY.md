@@ -12,10 +12,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 289 | 14,849,020 |
+| admitted | 290 | 14,909,247 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 210,551 |
-| sdk-not-admitted | 40 | 2,256,786 |
+| sdk-not-admitted | 39 | 2,196,559 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
@@ -32,11 +32,10 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
 | Irado | 1 | 69,873 | Capelle aan den IJssel (sdk-not-admitted) |
-| DeAfvalApp | 1 | 60,227 | Maashorst (sdk-not-admitted) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
-| ROVA (left out: its address API refuses the addresses) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
+| ROVA (incomplete service) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
@@ -180,7 +179,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0437 | Ouder-Amstel | 15,104 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0439 | Purmerend | 96,556 | admitted | Gemeente Purmerend (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0441 | Schagen | 48,868 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | Gemeente Texel | unknown: from 21 December the personal calendar is on texel.nl's own calendar page; texel.nl links no GSD portal (texel.afvalinfolijn.nl is a lead only); GSD's API (api.afvalinfolijn.nl) knew 0 of 2 Texel homes drawn from PDOK on 20 December 2026 (ResponseCode 00, no address rows) | https://www.texel.nl/afvalkalender-en-ophaalroute/ | 2026-12-21: personal calendar online; 2027-01-01: new collection and a new waste app | 2027 calendar published per zone as PDF (texel.nl); personal calendar from 21 December | platform of the personal calendar unknown until 21 December | after 21 December, find the platform behind the personal calendar; the afvalinfolijn live test's watch "Texel on GSD's platform" turns due if it is GSD's | 2026-12-20 (hypothesis) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ https://www.texel.nl/afvalkalender-en-ophaalroute/ |
+| 0448 | Texel | 14,033 | sdk-not-admitted | HVC (Opzet), left out | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. | Gemeente Texel | unknown. GSD recognised none of four sampled homes on 22 December | https://www.texel.nl/afvalkalender-en-ophaalroute/ | 2027-01-01: new collection and waste app | 2027 zone calendars available. The personal calendar is still pending | no verified per-address source | recheck texel.nl and the GSD publication watch on 2 January | 2026-12-22 (hypothesis) | https://www.texel.nl/actueel/nieuwe-afvalinzameling-bekijk-de-afvalkalender-2027/ https://www.texel.nl/afvalkalender-en-ophaalroute/ |
 | 0450 | Uitgeest | 13,471 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0451 | Uithoorn | 32,494 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0453 | Velsen | 70,466 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
@@ -234,7 +233,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0703 | Reimerswaal | 23,419 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0715 | Terneuzen | 56,060 | partial | Gemeente Terneuzen (Afvalhulp), addresses in Afvalhulp's own address list |  |  |  |  |  |  |  |  |  |  |
 | 0716 | Tholen | 27,117 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-12). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | partly (12 Dec) | 2027 for some addresses only | recheck (wave 6 stream 5) | 2026-12-14 (verified) | https://www.veere.nl/afvalkalender |
+| 0717 | Veere | 22,129 | sdk-not-admitted | ZRD (Opzet), left out | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-22). See https://zrd.nl. | ZRD | Opzet (zrd.nl) | https://www.veere.nl/afvalkalender |  | 20 of 22 sampled calendars with regular pickups reached 2027 beyond January | two calendars still lack regular pickups after January | repeat the ZRD admission when the publication watch is due | 2026-12-22 (verified) | https://www.veere.nl/afvalkalender |
 | 0718 | Vlissingen | 45,984 | admitted | Gemeenten Middelburg en Vlissingen (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 0736 | De Ronde Venen | 45,460 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0737 | Tytsjerksteradiel | 32,891 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | packages/omrin/src/Registry.ts |
@@ -305,7 +304,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1509 | Oude IJsselstreek | 39,632 | partial | Gemeente Oude IJsselstreek (Kliko Groep), addresses in Kliko Groep's own address list |  |  |  |  |  |  |  |  |  |  |
 | 1525 | Teylingen | 38,644 | admitted | PreZero (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1581 | Utrechtse Heuvelrug | 51,246 | sdk-not-admitted |  |  | Remondis -> ACV | MijnAfvalwijzer -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | published from 15 Dec 2026 | Ximmio answers ACV's code with 164 | as ACV; no other route (17 Dec): heuvelrug.nl links MijnAfvalwijzer and 2026 PDFs per village (not per address); ACV's page offers only its Ximmio calendar module and app | 2026-12-17 (verified) | https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op https://www.heuvelrug.nl/afvalapp-en-afvalkalender https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op |
-| 1586 | Oost Gelre | 29,925 | sdk-not-admitted | ROVA (ROVA), left out | ROVA's address API has refused Oost Gelre's addresses since 18 December 2026 ("adres_niet_in_werkgebied", not in its service area: 6 of 6 sampled homes that morning, 3 of 3 and 2 of 2 later that day), while ROVA still lists the municipality. Kliko leaves it out until ROVA answers for it again: check ROVA's calendar at https://www.rova.nl/inzamelkalender or ask the municipality. | ROVA | ROVA | https://www.rova.nl/inzamelkalender |  |  | since 18 December 2026 ROVA's /api/address answers adres_niet_in_werkgebied for its addresses, while /api/municipalities still lists Oost-Gelre | the ROVA live watch fails with due once a sampled home resolves again; then verify at 30 and serve it | 2026-12-18 (verified) |  |
+| 1586 | Oost Gelre | 29,925 | sdk-not-admitted | ROVA (ROVA), left out | ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). On 22 December the address service worked again, but GRIP rejected one sampled home. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender. | ROVA | ROVA | https://www.rova.nl/inzamelkalender |  |  | address lookups resumed but GRIP rejected one of 30 sampled homes | repeat the 30-home admission after ROVA restores consistent answers | 2026-12-22 (verified) |  |
 | 1598 | Koggenland | 24,579 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1621 | Lansingerland | 67,066 | admitted | REMONDIS (MijnAfvalwijzer) |  | REMONDIS | MijnAfvalwijzer | https://www.lansingerland.nl/direct-regelen/afval/afval-ophalen-aan-huis/ophaaldagen-afval/ |  | 2027 published for every sampled home with regular pickups (21 Dec) | none | none: served (nightly live check) | 2026-12-21 (verified) | https://persberichten.lansingerland.nl/persberichten/wijziging-routes-afvalinzameling/ |
 | 1640 | Leudal | 36,123 | admitted | Gemeente Leudal (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
@@ -388,7 +387,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1979 | Eemsdelta | 44,722 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 1980 | Dijk en Waard | 92,504 | admitted | Gemeente Dijk en Waard (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1982 | Land van Cuijk | 94,130 | admitted | Gemeente Land van Cuijk (DeAfvalApp) |  |  |  |  |  |  |  |  |  |  |
-| 1991 | Maashorst | 60,227 | sdk-not-admitted | Gemeente Maashorst (DeAfvalApp), left out | Maashorst has not published its 2027 calendar in DeAfvalApp yet (checked 2026-12-13). See https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/. | Van Kaathoven | DeAfvalApp | https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/ |  | not yet (13 Dec) | 2027 not published | the nightly check fails with "due" once it appears | 2026-12-14 (verified) | https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/ |
+| 1991 | Maashorst | 60,227 | admitted | Gemeente Maashorst (DeAfvalApp) |  | Van Kaathoven | DeAfvalApp | https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/ |  | 2027 published in DeAfvalApp on the 22 December check | none | none: served (nightly live check) | 2026-12-22 (verified) | https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/ |
 | 1992 | Voorne aan Zee | 75,251 | admitted | Reinis (Reinis) |  |  |  |  |  |  |  |  |  |  |
 
 <!-- inventory:end -->
