@@ -8,7 +8,7 @@ Research rules: official pages only (municipalities, collectors, municipal regul
 
 Each population figure counts all CBS inhabitants in the municipalities in that row. For partial coverage, only addresses listed in the collector's calendar are covered. The inventory does not estimate how many inhabitants live at those addresses. The three statuses `sdk-not-admitted`, `unsupported-platform` and `unknown` make up the subtotal without registered coverage or an announced move.
 
-The generated totals reflect the registry entries as recorded. A registered first day is `future-dated` when no registry lists service without a start date. An announced move without a registered provider is `upcoming-unverified`. If another collector already serves the municipality, its coverage takes precedence in the totals. Each municipality goes in one provider platform row. The CBS inventory has no province field.
+The generated totals reflect the registry entries as recorded. A registered first day is `future-dated` when no registry lists service without a start date. An announced move without a registered provider is `upcoming-unverified`. If another collector already serves the municipality, its coverage takes precedence in the totals. Each municipality goes in one provider platform row.
 
 <!-- inventory:start (generated from the provider registries and docs/inventory/municipalities.json; run `bun run inventory`) -->
 
@@ -27,6 +27,25 @@ The generated totals reflect the registry entries as recorded. A registered firs
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
 | Without registered coverage or an announced move | 41 | 2,249,225 |
+
+### Population by province
+
+Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/cijfers/detail/86247ned). The [2027 classification](https://www.cbs.nl/nl-nl/cijfers/detail/86438ned) joins Wijdemeren to Hilversum within Noord-Holland. Each population column counts all inhabitants in municipalities with that status.
+
+| Province | Municipalities | Inhabitants | Admitted | Partial | Future-dated | Upcoming unverified | Other unsupported |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Groningen | 10 | 601,176 | 356,758 | 0 | 0 | 0 | 244,418 |
+| Fryslân | 18 | 665,740 | 658,655 | 0 | 0 | 0 | 7,085 |
+| Drenthe | 12 | 508,786 | 220,532 | 0 | 0 | 0 | 288,254 |
+| Overijssel | 25 | 1,206,850 | 1,182,529 | 0 | 0 | 0 | 24,321 |
+| Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
+| Gelderland | 51 | 2,181,114 | 1,639,729 | 39,632 | 0 | 0 | 501,753 |
+| Utrecht | 26 | 1,421,296 | 746,703 | 0 | 51,084 | 76,141 | 547,368 |
+| Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
+| Zuid-Holland | 50 | 3,899,689 | 2,841,289 | 714,090 | 0 | 0 | 344,310 |
+| Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
+| Noord-Brabant | 56 | 2,687,978 | 2,529,364 | 0 | 65,316 | 0 | 93,298 |
+| Limburg | 31 | 1,139,154 | 1,007,755 | 0 | 18,010 | 0 | 113,389 |
 
 ### Registered coverage and announced moves, by provider platform
 
