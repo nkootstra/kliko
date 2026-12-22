@@ -20,7 +20,7 @@ graph TD
 ```
 
 - **Core** knows no provider. Its only dependency is `effect`.
-- **SDKs** never depend on each other. DeAfvalApp, MijnAfvalwijzer (for Rotterdam), Afvalhulp, iCalendar, Straatbeeld and Kliko Groep need an `AddressRegister`, which the Worker provides from PDOK. iCalendar owns `Ics`, the iCalendar reader, and exports it for any provider that reads `.ics` files.
+- **SDKs** never depend on each other. Ximmio, DeAfvalApp, MijnAfvalwijzer (for Rotterdam), Afvalhulp, iCalendar, Straatbeeld and Kliko Groep need an `AddressRegister`, which the Worker provides from PDOK. iCalendar owns `Ics`, the iCalendar reader, and exports it for any provider that reads `.ics` files.
 - **The Worker** is the only place that names every provider (`apps/mcp/src/Collectors.ts`).
 
 ## Layers

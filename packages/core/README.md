@@ -85,7 +85,7 @@ import { Pdok } from "@kliko/pdok"
 import * as Ximmio from "@kliko/ximmio"
 
 const Live = Calendar.layer(Ximmio.collectors).pipe(
-  Layer.provide(Ximmio.Ximmio.layer),
+  Layer.provide(Ximmio.Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()))),
   Layer.provide(Pdok.layer()),
   Layer.provide(ResponseCache.layer({ secret })),  // a Redacted<CacheSecret>, 32+ characters
   Layer.provide(myKeyValueStore),

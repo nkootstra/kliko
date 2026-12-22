@@ -13,7 +13,7 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 
 const Live = Calendar.layer(collectors).pipe(
-  Layer.provide(MijnAfvalwijzer.layer),
+  Layer.provide(MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister()))),
   Layer.provide(Pdok.layer()),
   Layer.provide(ResponseCache.layerNone),
   Layer.provide(FetchHttpClient.layer)
@@ -86,7 +86,7 @@ Every other entry lists every address, so a redirect to `/error` stays `AddressN
 
 | | |
 | --- | --- |
-| `MijnAfvalwijzer.layer` | Live; needs an `HttpClient`. `MIJNAFVALWIJZER_USER_AGENT` and `MIJNAFVALWIJZER_REQUEST_TIMEOUT` (default 10 s) from `Config`. No credential. |
+| `MijnAfvalwijzer.layer` | Live; needs an `HttpClient` and an `AddressRegister`. `MIJNAFVALWIJZER_USER_AGENT` and `MIJNAFVALWIJZER_REQUEST_TIMEOUT` (default 10 s) from `Config`. No credential. |
 | `MijnAfvalwijzer.layerWith(options)` | Live with fixed options. |
 | `MijnAfvalwijzer.layerTest(site?)` | The real SDK over an in-memory site (`Testing.ts`), with pages in the live markup at `0000ZZ`. |
 | `Retry.layer(policy)` | Replaces the retry policy (default: exponential from 250 ms, 3 retries, honouring a short `Retry-After`; `Upstream.send` retries a timeout once at most). |
