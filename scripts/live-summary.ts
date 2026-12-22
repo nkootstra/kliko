@@ -25,12 +25,19 @@ interface Assertion {
 }
 /** One test file's results; `startTime` and `endTime` are vitest's (milliseconds since the epoch). */
 interface FileResult {
+  readonly status?: string
   readonly name: string
   readonly assertionResults: ReadonlyArray<Assertion>
   readonly startTime?: number
   readonly endTime?: number
 }
-export interface Results { readonly testResults?: ReadonlyArray<FileResult> }
+export interface Results {
+  readonly testResults?: ReadonlyArray<FileResult>
+  readonly success?: boolean
+  readonly numFailedTestSuites?: number
+  readonly numFailedTests?: number
+  readonly vitestExit?: number
+}
 
 /** The package a live test file belongs to, from its path. */
 const packageOf = (file: FileResult) => file.name.split("/packages/")[1]?.split("/")[0] ?? "?"
@@ -116,16 +123,21 @@ export const summarise = (
   nights: ReadonlyArray<NightCounts> = [],
   bar: Bar = barOn(today())
 ): { readonly markdown: string; readonly passed: boolean } => {
-  const tests = (results.testResults ?? [])
-    .filter((file) => file.name.endsWith("live.test.ts"))
-    .flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
+  const files = (results.testResults ?? []).filter((file) => file.name.endsWith("live.test.ts"))
+  const tests = files.flatMap((file) => file.assertionResults.map((a) => ({ package: packageOf(file), ...a })))
   const ran = tests.filter((t) => t.status === "passed" || t.status === "failed")
   const failed = ran.filter((t) => t.status === "failed")
+  // A suite can fail during collection without producing any failed assertion.
+  const incomplete = ran.length === 0 ||
+    files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
+    (results.numFailedTests ?? 0) > failed.length ||
+    (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))
+  const passed = !incomplete && failed.length === 0
 
   const count = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? String(r[k]) : "")
 
   const out: Array<string> = []
-  out.push(`# Live check: ${failed.length === 0 && ran.length > 0 ? "passed" : "FAILED"}`, "")
+  out.push(`# Live check: ${passed ? "passed" : incomplete ? "FAILED (incomplete)" : "FAILED"}`, "")
   const dueCount = failed.filter(isDue).length
   out.push(`${ran.length - failed.length} of ${ran.length} live tests passed${dueCount > 0 ? `; ${dueCount} of the ${failed.length} failing are due` : ""}. Counts only; no address is ever printed.`, "")
   // The run's seed, and nothing else about its homes: with it a failing home can be drawn again (see
@@ -294,7 +306,7 @@ export const summarise = (
     out.push(`Run span: ${runSpan.toFixed(1)} minutes, from the first live test file's start to the last one's end; compare this with the job's 120-minute limit.`, "")
     out.push("| Package | Minutes |", "| --- | --- |", ...times.map((t) => `| ${t.package} | ${t.minutes.toFixed(1)} |`))
   }
-  return { markdown: out.join("\n"), passed: failed.length === 0 && ran.length > 0 }
+  return { markdown: out.join("\n"), passed }
 }
 
 /**
@@ -318,17 +330,30 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
 }
 
 /** Only the previous run number can carry over from the editable issue body. */
-export const maintenanceTasks = (before: string, summary: string, run: string): string => {
+export const maintenanceSnapshot = (before: string, summary: string, run: string, seed?: number, samples?: number) => {
   const keys = changeKey(summary, false, true)
-  if (!keys || !/^\d+$/.test(run)) return ""
   const first = new Map<string, string>()
   for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing) \| .+) \|$/gm)) {
     if (match[1] && match[2]) first.set(match[2], match[1])
   }
-  const rows = keys.split("\n").map((key) => {
-    const task = key.replaceAll("|", " / ").replace(/^due - /, "Due | ").replace(/^- /, "Failing | ")
-    return `| ${first.get(task) ?? run} | ${task} |`
+  const tasks = keys.split("\n").filter(Boolean).map((key) => {
+    const verdict = key.startsWith("due ") ? "Due" : "Failing"
+    const label = key.replace(/^(due )?- /, "").replaceAll("|", " / ")
+    const id = `${verdict} | ${label}`
+    const split = label.indexOf(": ")
+    const pkg = label.slice(0, split)
+    const check = split < 0 ? label : label.slice(split + 2)
+    return { id, firstRun: first.get(id) ?? run, verdict, package: split > 0 && /^[a-z0-9-]+$/.test(pkg) ? pkg : null, check }
   })
+  const status = summary.startsWith("# Live check: passed\n") ? "passed"
+    : summary.startsWith("# Live check: FAILED\n") && tasks.length ? "failed" : "incomplete"
+  return { version: 1, run, status, seed, samples, tasks }
+}
+
+export const maintenanceTasks = (before: string, summary: string, run: string): string => {
+  const { tasks } = maintenanceSnapshot(before, summary, run)
+  if (tasks.length === 0 || !/^\d+$/.test(run)) return ""
+  const rows = tasks.map(({ firstRun, id }) => `| ${firstRun} | ${id} |`)
   const appendix = [
     "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict.`, "",
     "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
@@ -365,9 +390,14 @@ export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> 
   })
 }
 
-if (import.meta.main && (process.argv[2] === "--tasks" || process.argv[2] === "--changed")) {
+if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(process.argv[2] ?? "")) {
   const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
-  if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, process.env["GITHUB_RUN_ID"] ?? ""))
+  const run = process.env["GITHUB_RUN_ID"] ?? ""
+  if (process.argv[2] === "--tasks-json") {
+    const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
+    const samples = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""))
+    console.log(JSON.stringify(maintenanceSnapshot(before, after, run, seed, samples)))
+  } else if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, run))
   else console.log(failuresChanged(before, after) ? "changed" : "same")
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
@@ -378,7 +408,8 @@ if (import.meta.main && (process.argv[2] === "--tasks" || process.argv[2] === "-
   // The last nights' counts (the workflow's `live-counts` artifacts), one JSON file each, in any folder under
   // KLIKO_LIVE_BASELINE. Missing, unreadable or of another version: left out, never a failure.
   const nights = loadNights(process.env["KLIKO_LIVE_BASELINE"])
-  const summary = summarise(results, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
+  const run = { ...results, vitestExit: Number(process.env["KLIKO_VITEST_EXIT"] ?? 0) }
+  const summary = summarise(run, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
   // Tonight's counts, scrubbed, for the next nights' baseline: only what the summary prints.
   const countsPath = process.env["KLIKO_LIVE_COUNTS"]
   if (countsPath !== undefined && countsPath !== "") writeFileSync(countsPath, `${JSON.stringify(nightCounts(reports, scrub, barOn(today())))}\n`)

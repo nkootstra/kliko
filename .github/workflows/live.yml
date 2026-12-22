@@ -83,7 +83,8 @@ jobs:
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
           bunx vitest run test/live.test.ts --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin --project montferland --project straatbeeld --project klikogroep \
-            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 || true
+            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 && status=0 || status=$?
+          echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
       - name: Fetch the last nights' counts (baseline)
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
         # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
@@ -140,3 +141,16 @@ jobs:
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
             [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
           fi
+      - name: Export the maintenance snapshot
+        id: maintenance
+        if: always()
+        continue-on-error: true
+        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/before.md" "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
+      - name: Keep the maintenance snapshot
+        if: always() && steps.maintenance.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-tasks
+          path: ${{ runner.temp }}/live-tasks.json
+          retention-days: 30

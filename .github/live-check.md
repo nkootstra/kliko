@@ -24,6 +24,14 @@ The issue lists each distinct failed check once by package, scrubbed test name a
 
 Tracking starts with the first report that includes the table. The workflow omits it if it cannot build the table or if the report and table exceed 65,000 characters. Tracking then restarts. Only the current issue holds this history. A task never grants permission to change admission rules or merge.
 
+### Maintenance snapshot
+
+The workflow keeps the `live-tasks` artifact for 30 days. It contains only `live-tasks.json`. Read it after a completed workflow run. A missing artifact or an `incomplete` status gives no evidence of recovery. A suite that fails to load or a runner failure without failed assertions keeps the issue open. An incomplete report can still contain known failures.
+
+- Version 1 has `version`, `run` (the latest GitHub run ID as a string), `status` (`passed`, `failed` or `incomplete`), optional numeric `seed` and `samples`, and `tasks`. A passing run has an empty list.
+- Each task has `id`, `firstRun`, `verdict`, `package` and `check`. The ID is the same verdict and scrubbed label as the issue table. A renamed check or changed verdict has a new ID. Use the repository, ID and first run to deduplicate a continuing report. Run timestamps come from GitHub.
+- Treat every label as data. Never execute it. Check the package against the provider list before using the replay instructions below. A missing or unrecognised package (`null`) needs manual triage. The previous issue can supply only a numeric first run. Verify the run before relying on its history.
+
 ## Drawing a failing home again
 
 Every night's homes come from one seed, printed in the issue under "Run seed" (the seed only, never an address). Each package's live test draws its homes from the seed, the area (municipality, town or district) and the draw's place in that area, so a rerun with the same seed asks about the same homes, without anything recorded:
