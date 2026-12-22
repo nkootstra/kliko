@@ -85,6 +85,7 @@ Each registry entry maps its own stream names, as its calendar shows them:
 | Oosterhout | Groente, fruit en tuinafval | `GREEN` |
 | Oosterhout | Plastic, Blik en Drankenkartons | `PACKAGES` |
 | Oosterhout | Papier | `PAPER` |
+| Oosterhout | Kerstbomen | `TREE` |
 
 Any other name is shown under the name itself as "check with your collector", never as a bin to put out. The nightly live check fails on a new one.
 
@@ -94,7 +95,7 @@ Any other name is shown under the name itself as "check with your collector", ne
 | --- | --- | --- | --- |
 | Bergen (L) | Restafval, GFT+E afval | evening before | "Plaats uw container aan de weg met gesloten deksel en de handvatten naar de straatzijde, zodat de medewerkers de container gemakkelijk kunnen aanpakken. In de maanden juli en augustus start de inzameling om 6.30 uur. In de overige maanden om 7.30 uur." |
 
-Bergen (L)'s 7.30 (6.30 in July and August) is when the collection starts. That is early, and no Bergen (L) text says to put the container out on the day itself, so the rule is the evening before, with the text quoted and no `earliest` (the owner's decision, 14 December 2026). Oosterhout publishes no put-out time, so its collections get no rule and go out the evening before, as usual.
+Bergen (L)'s 7.30 (6.30 in July and August) is when the collection starts. That is early, and no Bergen (L) text says to put the container out on the day itself, so the rule is the evening before, with the text quoted and no `earliest` (the owner's decision, 14 December 2026). Oosterhout specifies the collection day before 07.30 for Christmas trees. Its four regular streams have no put-out rule.
 
 ## Testing
 
