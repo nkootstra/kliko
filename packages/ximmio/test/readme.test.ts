@@ -4,9 +4,10 @@ import { Calendar, PickupType, ResponseCache, Testing as CoreTesting } from "@kl
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
-import { collectors, Tenant, Ximmio } from "../src/index.ts"
+import { collectors, Tenant, Testing, Ximmio } from "../src/index.ts"
 
 describe("README", () => {
   it.effect("usage example", () =>
@@ -19,11 +20,12 @@ describe("README", () => {
         return Arr.map(pickups, (pickup) => `${pickup.date} (+${pickup.daysFromToday}): ${PickupType.label(pickup.type).en}`)
       })
       // The README's `Live`, with the in-memory Ximmio in place of FetchHttpClient
-      // and a register that puts 0000ZZ in a municipality Twente Milieu serves.
+      // and in-memory layers in place of PDOK.
       const Test = Calendar.layer(collectors).pipe(
-        Layer.provide(Ximmio.layerTest()),
+        Layer.provide(Ximmio.layer.pipe(Layer.provide(CoreTesting.layerRegister({})))),
         Layer.provide(ResponseCache.layerNone),
-        Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [Tenant.tenants[0].served[0]] }))
+        Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [Tenant.tenants[0].served[0]] })),
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, Testing.fakeHttpClient()))
       )
       assert.deepStrictEqual(yield* program.pipe(Effect.provide(Test)), [
         "2026-12-11 (+1): packaging (plastic, metal and drink cartons)",

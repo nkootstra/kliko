@@ -5,10 +5,18 @@ An Effect-native SDK for Afvalhulp's public waste calendar (`mijn.afvalhulp.nl`)
 Afvalhulp is a waste app and site built by Fruitcake B.V. for OMS and SSI Schäfer Plastics Benelux B.V. ("De informatie in de app wordt verzameld en beheerd door OMS", `mijn.afvalhulp.nl/gemeenten`). Its calendar is the municipality's own data: "De getoonde informatie is ingevoerd door uw gemeente via ons afvalbeheersysteem" (its privacy policy). It is not an aggregator of another provider Kliko reads.
 
 ```ts
-import { Calendar } from "@kliko/core"
+import { Calendar, ResponseCache } from "@kliko/core"
 import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
+import { Pdok } from "@kliko/pdok"
+import { Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
 
-const Live = Calendar.layer(MijnAfvalhulp.collectors).pipe(Layer.provide(MijnAfvalhulp.MijnAfvalhulp.layer))
+const Live = Calendar.layer(MijnAfvalhulp.collectors).pipe(
+  Layer.provide(MijnAfvalhulp.MijnAfvalhulp.layer.pipe(Layer.provide(Pdok.layerRegister()))),
+  Layer.provide(Pdok.layer()),
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(FetchHttpClient.layer)
+)
 ```
 
 ## Collectors
