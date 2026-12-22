@@ -297,17 +297,29 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
 }
 
 /** Only the previous run number can carry over from the editable issue body. */
-export const maintenanceTasks = (before: string, summary: string, run: string): string => {
+export const maintenanceSnapshot = (before: string, summary: string, run: string, seed?: number, samples?: number) => {
   const keys = changeKey(summary, false, true)
-  if (!keys || !/^\d+$/.test(run)) return ""
   const first = new Map<string, string>()
   for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing) \| .+) \|$/gm)) {
     if (match[1] && match[2]) first.set(match[2], match[1])
   }
-  const rows = keys.split("\n").map((key) => {
-    const task = key.replaceAll("|", " / ").replace(/^due - /, "Due | ").replace(/^- /, "Failing | ")
-    return `| ${first.get(task) ?? run} | ${task} |`
+  const tasks = keys.split("\n").filter(Boolean).map((key) => {
+    const verdict = key.startsWith("due ") ? "Due" : "Failing"
+    const label = key.replace(/^(due )?- /, "").replaceAll("|", " / ")
+    const id = `${verdict} | ${label}`
+    const split = label.indexOf(": ")
+    const pkg = label.slice(0, split)
+    const check = split < 0 ? label : label.slice(split + 2)
+    return { id, firstRun: first.get(id) ?? run, verdict, package: split > 0 && /^[a-z0-9-]+$/.test(pkg) ? pkg : null, check }
   })
+  const status = summary.startsWith("# Live check: passed\n") ? "passed" : tasks.length ? "failed" : "incomplete"
+  return { version: 1, run, status, seed, samples, tasks }
+}
+
+export const maintenanceTasks = (before: string, summary: string, run: string): string => {
+  const { tasks } = maintenanceSnapshot(before, summary, run)
+  if (tasks.length === 0 || !/^\d+$/.test(run)) return ""
+  const rows = tasks.map(({ firstRun, id }) => `| ${firstRun} | ${id} |`)
   const appendix = [
     "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict.`, "",
     "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
@@ -344,9 +356,14 @@ export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> 
   })
 }
 
-if (import.meta.main && (process.argv[2] === "--tasks" || process.argv[2] === "--changed")) {
+if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(process.argv[2] ?? "")) {
   const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
-  if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, process.env["GITHUB_RUN_ID"] ?? ""))
+  const run = process.env["GITHUB_RUN_ID"] ?? ""
+  if (process.argv[2] === "--tasks-json") {
+    const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
+    const samples = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""))
+    console.log(JSON.stringify(maintenanceSnapshot(before, after, run, seed, samples)))
+  } else if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, run))
   else console.log(failuresChanged(before, after) ? "changed" : "same")
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)

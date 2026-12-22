@@ -140,3 +140,16 @@ jobs:
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
             [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
           fi
+      - name: Export the maintenance snapshot
+        id: maintenance
+        if: always()
+        continue-on-error: true
+        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/before.md" "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
+      - name: Keep the maintenance snapshot
+        if: always() && steps.maintenance.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-tasks
+          path: ${{ runner.temp }}/live-tasks.json
+          retention-days: 30
