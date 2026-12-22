@@ -67,7 +67,7 @@ The generated totals reflect the registry entries as recorded. A registered firs
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
 | Irado | 1 | 69,873 | Capelle aan den IJssel (sdk-not-admitted) |
-| unknown | 1 | 43,781 | De Bilt (upcoming-unverified) |
+| ROVA | 1 | 43,781 | De Bilt (upcoming-unverified) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (upcoming-unverified) |

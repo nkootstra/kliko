@@ -157,9 +157,15 @@ interface Row {
   readonly kliko: Kliko
 }
 
-/** The cluster a municipality Kliko does not serve belongs to: as the research groups it, else its dated start or nothing known. */
+/** The research cluster, with registry fallbacks for dated starts and announced moves. */
 const clusterOf = (row: Row): string =>
-  row.research.cluster ?? row.research.klikoPlatform ?? (row.kliko.status === "future-dated" ? "dated start in a registry" : "unknown")
+  row.research.cluster ?? row.research.klikoPlatform ?? (
+    row.kliko.status === "future-dated"
+      ? "dated start in a registry"
+      : row.kliko.status === "upcoming-unverified"
+      ? row.kliko.platform ?? "unknown"
+      : "unknown"
+  )
 
 const unsupported = (row: Row) =>
   row.kliko.status === "sdk-not-admitted" || row.kliko.status === "unsupported-platform" || row.kliko.status === "unknown"

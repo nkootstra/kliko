@@ -112,6 +112,7 @@ describe("inventory", () => {
       assert.include(page, "| Old | partial | 1 | 1 |")
       assert.include(page, "| New | future-dated | 1 | 2 |")
       assert.include(page, "| New | upcoming-unverified | 1 | 3 |")
+      assert.include(page, "| New | 1 | 3 | Rotterdam (upcoming-unverified) |")
       assert.notInclude(page, "| New | partial |")
     }))
 
