@@ -76,6 +76,10 @@ The feasibility probe tried each such unit in every spelling (letter and additio
 
 A made-up house number (99999) and a made-up addition (ZZ9) at a real Schiedam address were both "not found".
 
+**22 December 2026.** The Rotterdam neighbour test failed again with seed `93331159` from [run 51031732477](https://github.com/nkootstra/kliko/actions/runs/51031732477). Irado recognised one plain address out of four. Its API and website calendar both showed zero days. The `Calendar` with PDOK and only the Irado collectors returned `NotCovered` for that address. Recognition by Irado alone does not establish household collection or change routing.
+
+The neighbour test still requires four refusals. For unexpected matches it checks the lookup's calendar from today through 400 days ahead, as in the served checks. The report distinguishes matches with and without dates from lookup errors. A match with dates requires checking Irado's website and PDOK routing before drawing conclusions about coverage.
+
 ### Breaking the rules once
 
 Each rule's test was checked by breaking the rule: dropping the addition from the extension, reading a block page as "not found", skipping the date cross-check, removing Vlaardingen's GFT rule, mapping `kunststof` silently, reading an address Irado no longer knows as "no pickups", letting the fake fall back to the bare number, and dropping `Upstream.guard` each made unit tests fail. Shifting every day by a week in the SDK made the live test fail on `differentDays` (2 of 2 homes with pickups, against the website).
