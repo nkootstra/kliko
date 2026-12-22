@@ -137,12 +137,12 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
     const today = yield* PlainDate.today()
     const current = PlainDate.toParts(today).year
     const initial = Arr.flatten(calendars)
-    // Spaarnelanden sometimes returns [] for a published year. A stream's next day or
-    // a neighbouring calendar's overlap warrants one more read, never an inferred pickup.
-    const empty = target.id === "spaarnelanden"
-      ? Arr.filter(years, (year, i) => (year === current || year === current + 1) && calendars[i]?.length === 0)
+    // Spaarnelanden sometimes returns a partial or empty year. Only calendars supply pickups.
+    const eligible = target.id === "spaarnelanden"
+      ? Arr.filter(years, (year) => year === current || year === current + 1)
       : []
-    const next = empty.length === 0 ? [] : Arr.flatMap(streams, (stream) => {
+    const empty = Arr.filter(years, (year, i) => Arr.contains(eligible, year) && calendars[i]?.length === 0)
+    const next = eligible.length === 0 ? [] : Arr.flatMap(streams, (stream) => {
       const date = stream.ophaaldatum?.slice(0, 10)
       return isPlainDate(date) && date >= today && date >= query.from && date <= query.to
         ? [{ streamId: stream.id, date }]
@@ -150,19 +150,21 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
     })
     const overlaps = (rows: ReadonlyArray<Wire.CalendarEntry>, year: number) =>
       Arr.some(rows, (e) => e.ophaaldatum >= today && e.ophaaldatum.startsWith(`${year}-`))
-    const recheck = Arr.filter(empty, (year) =>
-      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year) || overlaps(initial, year))
-    // When both years were empty, only the first recheck may reveal the other year's overlap.
+    const missing = (rows: ReadonlyArray<Wire.CalendarEntry>, e: Entry) =>
+      !Arr.some(rows, (row) => row.afvalstroom_id === e.streamId && row.ophaaldatum.slice(0, 10) === e.date)
+    const recheck = Arr.filter(eligible, (year) =>
+      (Arr.contains(empty, year) && overlaps(initial, year)) ||
+      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year && missing(initial, e)))
+    // The first recheck may reveal an overlap into an empty neighbouring year.
     const recovered = recheck.length === 0 ? [] : Arr.flatten(yield* Effect.forEach(recheck, calendar))
     const neighbour = Arr.findFirst(empty, (year) => !Arr.contains(recheck, year) && overlaps(recovered, year))
     const raw = Option.isSome(neighbour)
       ? [...initial, ...recovered, ...yield* calendar(neighbour.value)]
       : recovered.length === 0 ? initial : [...initial, ...recovered]
-    const entries = readEntries(raw)
-    if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) &&
-      !Arr.some(entries, (day) => day.streamId === e.streamId && day.date === e.date))) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "a stream's next day is missing after an empty calendar" })
+    if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) && missing(raw, e))) {
+      return yield* new UpstreamDecodeError({ operation: "calendar", issue: "a stream's next day is missing after rechecking the calendar" })
     }
+    const entries = readEntries(raw)
     if (entries.length < raw.length) {
       // Visible, never fatal: one malformed day must not cost the rest of the calendar.
       yield* Effect.logWarning("opzet calendar entries with an unreadable date were skipped").pipe(

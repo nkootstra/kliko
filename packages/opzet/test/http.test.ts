@@ -259,7 +259,7 @@ describe("errors carry no address", () => {
     }))
 })
 
-describe("Spaarnelanden's intermittent empty year", () => {
+describe("Spaarnelanden's intermittent incomplete year", () => {
   const stream = { id: 1, title: "Papier", icon: "papier", ophaaldatum: "2026-12-28" }
   const day = (ophaaldatum: string) => ({ afvalstroom_id: 1, ophaaldatum })
   const read = (years: ReadonlyArray<ReadonlyArray<ReturnType<typeof day>>>, streams = [stream]) =>
@@ -288,6 +288,37 @@ describe("Spaarnelanden's intermittent empty year", () => {
         schedulesFor("2026-12-22", "2027-12-31")
       )
       assert.lengthOf(urls, 3)
+    }))
+
+  it.effect("rechecks a nonempty year missing an advertised pickup and normalizes duplicate days", () =>
+    Effect.gen(function*() {
+      const first = day("2027-01-04")
+      const next = day("2027-01-11")
+      const { result, urls } = yield* read(
+        [[first], [first], [], [first, next, next]],
+        [{ ...stream, ophaaldatum: "2027-01-11T00:00:00" }]
+      )
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2027-01-04", "2027-01-11"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2]])
+    }))
+
+  it.effect("refuses a persistent contradiction even when another stream has that day", () =>
+    Effect.gen(function*() {
+      const other = [{ ...day("2026-12-28"), afvalstroom_id: 2 }]
+      const { result, urls } = yield* read([other, [day("2027-01-04")], [], other])
+      assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
+      assert.deepStrictEqual(urls.slice(4), [urls[1]])
+    }))
+
+  it.effect("accepts a stream-day in a neighbouring calendar and ignores past and third-year hints", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read(
+        [[day("2026-12-28T00:00:00"), day("2027-01-04")], [day("2027-01-11")], []],
+        [stream, { ...stream, ophaaldatum: "2027-01-04" }, { ...stream, id: 2, ophaaldatum: "2026-12-21" },
+          { ...stream, id: 3, ophaaldatum: "2028-01-01" }]
+      )
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-01-11"])
+      assert.lengthOf(urls, 4)
     }))
 
   it.effect("rechecks the empty year containing a stream's next day, never the unpublished third year", () =>
