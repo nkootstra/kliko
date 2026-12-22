@@ -79,6 +79,32 @@ const onNewYear = Effect.gen(function*() {
 })
 
 describe("ResponseCache", () => {
+  it.effect("a late postcode load cannot overwrite the municipality cached by its replacement", () =>
+    Effect.gen(function*() {
+      const cache = yield* ResponseCache.ResponseCache
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const calls = yield* Ref.make(0)
+      const locator = cache.wrapLocator({
+        name: "test",
+        municipalities: () => Effect.gen(function*() {
+          if ((yield* Ref.getAndUpdate(calls, (n) => n + 1)) > 0) return [elsewhere]
+          yield* Deferred.succeed(started, undefined)
+          yield* Deferred.await(release)
+          return [Testing.testMunicipality]
+        })
+      })
+      const ask = locator.municipalities(PostCode.make("0000ZZ"))
+      const first = yield* Effect.forkChild(ask)
+      yield* Deferred.await(started)
+      yield* TestClock.adjust("30 seconds")
+      assert.deepStrictEqual(yield* ask, [elsewhere])
+      yield* Deferred.succeed(release, undefined)
+      assert.deepStrictEqual(yield* Fiber.join(first), [Testing.testMunicipality])
+      assert.deepStrictEqual(yield* ask, [elsewhere])
+      assert.strictEqual(yield* Ref.get(calls), 2)
+    }).pipe(Effect.provide(ResponseCache.layer({ secret })), Effect.provide(KVS.layerMemory)))
+
   it.effect("keeps the collector's put-out moment and instruction, cached or not", () =>
     Effect.gen(function*() {
       yield* at("2026-12-14T19:00:00Z")

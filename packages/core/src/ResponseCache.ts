@@ -265,13 +265,16 @@ export const make = Effect.fn("ResponseCache.make")(function*(
     )
 
   const write = <A>(key: string, codec: Schema.Codec<A, string, never, never>, value: A) =>
-    settings.defer(
-      Schema.encodeEffect(codec)(value).pipe(
-        Effect.flatMap((raw) => store.set(key, raw)),
-        Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
-        Effect.ignore
-      )
-    )
+    Effect.flatMap(InFlight.isCurrent, (current) =>
+      current
+        ? settings.defer(
+          Schema.encodeEffect(codec)(value).pipe(
+            Effect.flatMap((raw) => store.set(key, raw)),
+            Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
+            Effect.ignore
+          )
+        )
+        : Effect.void)
 
   /** Whether an entry fetched at `fetchedAt` is younger than `limit`. */
   const within = (fetchedAt: DateTime.Utc, limit: Duration.Duration) =>
