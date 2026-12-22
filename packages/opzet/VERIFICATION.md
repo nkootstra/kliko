@@ -565,3 +565,13 @@ On 18 December 2026 Afvalstoffendienst listed "Restafval" and "Groente, Fruit en
 ## Veere recheck on 22 December 2026
 
 Veere stays excluded. The ZRD candidate survey (seed `22122601`, 30 homes) matched all 30 calendars. Twenty had regular pickups after January 2027, two did not reach that point and eight had no schedule. No lookup failed. The survey records counts only. The two short calendars prevent admission.
+
+## Spaarnelanden, intermittent empty years on 22 December 2026
+
+[Live check 51031732477](https://github.com/nkootstra/kliko/actions/runs/51031732477) found different dates at one of six Haarlem homes and two of six Zandvoort homes. A local replay (seed `93331159`, six homes each) missed 98 dates at one Haarlem home. Zandvoort matched on that replay.
+
+A second comparison counted entries per year on both reads, before any filtering. For one Zandvoort home the SDK received zero, 53 and one entries for 2026, 2027 and 2028. The stream list advertised two next dates. One was missing. The independent read then received 53, 53 and one entries. Kliko missed one day in the comparison window. All six Haarlem homes matched during this comparison. The earlier Haarlem mismatch is consistent with a missing year but its original responses cannot be reconstructed.
+
+Spaarnelanden alone gets one additional calendar read per suspicious empty year. The current and following years qualify when a stream announces an upcoming date in the requested range that year, or another calendar overlaps that year from today onwards. The SDK keeps only actual calendar entries. If a promised next day is still missing for that stream, the lookup fails. Overlap alone cannot prove that the entire year was published. Without a next date or overlap an empty year remains indistinguishable from an unpublished year. The independent live check still fails on any difference.
+
+After the change, the same seed matched all 12 calendars. Haarlem had three homes with regular pickups after January and three without regular rounds. All six Zandvoort homes had regular pickups after January. No lookup failed. This single replay does not establish how often Spaarnelanden returns an empty year.
