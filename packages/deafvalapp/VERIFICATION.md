@@ -39,6 +39,8 @@ DeAfvalApp cannot tell a real address from a made-up one. Survey counts, Decembe
 
 So the SDK doesn't take DeAfvalApp's word that an address exists. It asks PDOK for every address under the postcode (the postcode alone, redacted; never the house number) and accepts exactly the unit asked for (**the owner's decision, 13 December 2026**). An address the register does not list is "not found"; the live test checks two made-up cases every night.
 
+DeAfvalApp joins the letter and addition in `huisnrtoev`. If two units at the same postcode and number give the same value, Kliko returns “not found” for both before contacting DeAfvalApp. The offline test uses a letter `A` with addition `2` and an addition `A2`. Both would request the same calendar.
+
 A listed unit with a letter or addition is checked with DeAfvalApp once more: if it lists no days from today for the unit but some for the bare number, the unit is "not found", never "no pickups" and never the bare number's days (**the owner's decision, 13 December 2026**; see "Earlier runs"). A unit with any day ahead, even only the tree round, is found. An empty answer for any other listed address is no pickups at the door.
 
 ## The rule

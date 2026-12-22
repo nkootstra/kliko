@@ -52,6 +52,8 @@ export const idOf = (key: Key): Address.AddressId => Id.encode(key)
 /** The address an id names, refusing anything the SDK did not build. */
 export const keyFromId = (id: string): Effect.Effect<Key, InvalidParameters> => Id.decode(id)
 
+const suffix = (unit: Pick<Key, "houseLetter" | "addition">) => unit.houseLetter + unit.addition
+
 /**
  * The query parameters for an address, as DeAfvalApp's own apps send them:
  * the letter and addition together in `huisnrtoev` (`A`, `2`, `A2`), empty
@@ -63,7 +65,7 @@ export const scheduleParams = (key: Key): Record<string, string> => ({
   postcode: key.postCode,
   straatId: "0",
   huisnr: key.houseNumber,
-  huisnrtoev: `${key.houseLetter}${key.addition}`
+  huisnrtoev: suffix(key)
 })
 
 export type FindAddressesError = AddressNotFound | LocatorUnavailable | UpstreamError
@@ -93,8 +95,14 @@ export const findAddresses = (request: Requester, answers: Answers, register: Ad
       onSome: Effect.succeed
     })
     const key: Key = { postCode: query.postCode, houseNumber: found.houseNumber, houseLetter: found.houseLetter, addition: found.addition }
-    if ((found.houseLetter !== "" || found.addition !== "") && !(yield* unitKnown(request, answers, key))) {
-      return yield* Collector.notFoundFor(query)
+    const extension = suffix(found)
+    if (extension !== "") {
+      // A letter A with addition 2 and a single addition A2 share one upstream calendar.
+      const shared = Arr.some(listed, (unit) =>
+        unit.houseNumber === found.houseNumber &&
+        (unit.houseLetter !== found.houseLetter || unit.addition !== found.addition) &&
+        suffix(unit) === extension)
+      if (shared || !(yield* unitKnown(request, answers, key))) return yield* Collector.notFoundFor(query)
     }
     return {
       id: idOf(key),

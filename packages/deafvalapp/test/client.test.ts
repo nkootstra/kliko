@@ -53,6 +53,27 @@ describe("findAddresses", () => {
       }
     }).pipe(Effect.provide(DeAfvalApp.layerTest())))
 
+  it.effect("refuses both units when their letter and addition give DeAfvalApp the same suffix", () =>
+    Effect.gen(function*() {
+      const unit = { street: "Teststraat", city: "Testdorp", municipality: CoreTesting.testMunicipality.code, houseLetter: "", addition: "A2" }
+      const register = { "0000ZZ": [...CoreTesting.testAddresses, { ...unit, houseNumber: "4" }, { ...unit, houseNumber: "5" }] }
+      const asked = yield* Ref.make(0)
+      const client = HttpClient.make((request, url) =>
+        Effect.andThen(Ref.update(asked, (n) => n + 1), Testing.respond(Testing.defaultDeAfvalApp)(request, url)))
+      const layer = DeAfvalApp.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(CoreTesting.layerRegister(register))
+      )
+      const c = yield* Effect.provide(collector(), layer)
+      for (const fields of [{ houseLetter: "a", addition: "2" }, { addition: "A2" }]) {
+        const error = yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 4, ...fields })))
+        assert.strictEqual(error._tag, "AddressNotFound")
+      }
+      assert.strictEqual(yield* Ref.get(asked), 0)
+      const [other] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 5, addition: "A2" }))
+      assert.strictEqual(other.id, "0000ZZ:5::A2")
+    }))
+
   it.effect("asks DeAfvalApp only about a listed unit with a letter or addition, never about a plain or unlisted address", () =>
     Effect.gen(function*() {
       const asked = yield* Ref.make<ReadonlyArray<string>>([])
