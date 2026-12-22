@@ -75,7 +75,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 2
+export const cacheRevision = 3
 
 /** One deployment as a `WasteCollector`: its id, name and coverage come from the registry. */
 export const toCollector = (deployment: Deployment, api: DeploymentApi): Collector.WasteCollector => {
