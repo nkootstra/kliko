@@ -179,6 +179,36 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+## Publication survey on 21 December 2026
+
+The live test drew 30 addresses per municipality from PDOK with seed `21122643`. Each candidate used the shared MijnAfvalwijzer rules. No lookup failed or resolved at another collector. All 198 pages compared matched the days shown by Kliko. The two publication columns count homes with regular pickups. A home with no regular pickups is separate from an address the site does not know.
+
+| Municipality | With a letter or addition | After January 2027 | 2026 only | No regular pickups | Not found (plain / unit) | Pages compared |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Veendam | 7 | 21 | 0 | 0 | 4 / 5 | 21 |
+| Lansingerland | 0 | 26 | 0 | 0 | 4 / 0 | 26 |
+| Lopik | 5 | 0 | 22 | 0 | 3 / 5 | 22 |
+| Oegstgeest | 2 | 0 | 22 | 7 | 1 / 0 | 29 |
+| Boxtel | 2 | 0 | 28 | 0 | 1 / 1 | 28 |
+| Doetinchem | 12 | 17 | 2 | 1 | 2 / 8 | 20 |
+| Barneveld | 7 | 19 | 4 | 0 | 3 / 4 | 23 |
+| Leiderdorp | 0 | 21 | 1 | 7 | 1 / 0 | 29 |
+
+Only Veendam and Lansingerland passed. Lopik, Oegstgeest and Boxtel had no regular pickups after January 2027. Doetinchem, Barneveld and Leiderdorp exceeded the limit of one missing calendar in 30 homes with regular pickups. Two dated labels also need verification before admission. Boxtel lists `plastic|Plastic verpakkingsmateriaal` and Doetinchem lists `gft|Groente, Fruit, Tuinafval en Etensresten`.
+
+[Gemeente Veendam](https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling) collects household waste and directs residents to MijnAfvalwijzer. [Lansingerland's route notice](https://persberichten.lansingerland.nl/persberichten/wijziging-routes-afvalinzameling/) names REMONDIS and directs residents to the same calendar.
+
+### Served checks for Veendam and Lansingerland
+
+A second run used the actual registry entries, seed `21122645` and 30 fresh addresses in each municipality. Both passed. Every compared page had regular pickups after January 2027. All dated types used the shared rules. No lookup failed or resolved at another collector.
+
+| Municipality | With a letter or addition | Not found (plain / unit) | Exact matches |
+| --- | ---: | ---: | ---: |
+| Veendam | 7 | 2 / 7 | 21 of 21 |
+| Lansingerland | 2 | 4 / 1 | 25 of 25 |
+
+A separate live check repeated both seeds through the served entries. For each unresolved address it used the live test’s independent `siteAnswer` check, including alternative spellings of letters and additions. The site confirmed all 27 as unknown (Veendam 9 and 9, Lansingerland 4 and 5). This includes 12 of the 14 Veendam units sampled. Kliko never substitutes the bare number’s calendar.
+
 ## Admitted 20 December 2026: Bladel (1728)
 
 Bladel's own calendar page (https://www.bladel.nl/afvalwijzer) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 5 of 6 homes with 2027 and 1 unit with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1728`), and the served live test with the entry, filtered to Bladel. Every dated type is covered by the shared rules.

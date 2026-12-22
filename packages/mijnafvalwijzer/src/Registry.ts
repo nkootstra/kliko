@@ -199,6 +199,16 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   }),
   municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),
+  entry({
+    id: "lansingerland",
+    name: "REMONDIS",
+    website: HOST,
+    verifiedAt: "2026-12-21",
+    served: [m("1621", "Lansingerland")],
+    excluded: [],
+    types: {},
+    sources: ["https://persberichten.lansingerland.nl/persberichten/wijziging-routes-afvalinzameling/"]
+  }),
   notYetPublished({ id: "leiderdorp", code: "0547", name: "Leiderdorp" }),
   municipality({ id: "leudal", code: "1640", name: "Leudal" }),
   municipality({ id: "loonopzand", code: "0809", name: "Loon op Zand", website: "https://www.loonopzand.nl/afval/afvalwijzer" }),
@@ -271,6 +281,13 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   // stadskanaal.nl/inwoners/afval/kalender links MijnAfvalwijzer and a printable 2027 calendar (read 2026-12-17).
   municipality({ id: "stadskanaal", code: "0037", name: "Stadskanaal", verifiedAt: "2026-12-17" }),
+  municipality({
+    id: "veendam",
+    code: "0047",
+    name: "Veendam",
+    website: "https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling",
+    verifiedAt: "2026-12-21"
+  }),
   municipality({ id: "veldhoven", code: "0861", name: "Veldhoven" }),
   municipality({ id: "waalwijk", code: "0867", name: "Waalwijk", website: "https://www.waalwijk.nl/afvalwijzer" }),
   municipality({ id: "westerkwartier", code: "1969", name: "Westerkwartier" }),

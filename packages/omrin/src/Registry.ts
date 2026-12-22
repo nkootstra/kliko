@@ -34,7 +34,7 @@ export interface Registry extends Schema.Schema.Type<typeof Registry> {}
 
 const m = (code: string, name: string) => ({ code, name })
 
-export const VERIFIED = "2026-12-19"
+export const VERIFIED = "2026-12-21"
 
 /** Why a municipality Omrin collects in is not answered yet. */
 export const NOT_YET_PROVEN = "Omrin collects here, but Kliko's live check has not proven its calendar yet"
@@ -64,6 +64,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     m("0765", "Pekela"),
     m("1949", "Waadhoeke"),
     m("1950", "Westerwolde"),
+    m("1966", "Het Hogeland"),
     m("1979", "Eemsdelta")
   ],
   // Every municipality whose addresses Omrin's lookup knew in the December 2026 survey (counts in `VERIFICATION.md`).
@@ -78,8 +79,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
       reason:
         "Omrin has not dated 2027 for every Terschelling home yet (7 of 30 sampled homes on 19 December 2026); Kliko leaves it out until it has, and rechecks in January 2027. See https://www.omrin.nl/zelf-regelen/afvalkalender."
     },
-    unproven("0243", "Harderwijk"),
-    unproven("1966", "Het Hogeland")
+    unproven("0243", "Harderwijk")
   ],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
   sources: [
