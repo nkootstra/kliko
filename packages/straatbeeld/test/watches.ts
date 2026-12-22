@@ -4,7 +4,7 @@
  *
  * The watch reuses the live test's own sample (every home is asked anyway,
  * through the full stack and the oracle), so it costs no extra requests: a
- * home with pickups after January next year is published; a home with this
+ * home with pickups after January 2027 and the usual reach is published; a home with this
  * year only is not yet, and so is one whose published year has run out (Kliko
  * answers "not published yet" and Straatbeeld lists no day from today either,
  * between the last day of the year and the next year's activation); a home
@@ -13,6 +13,9 @@
  * failures, by their fixed outcome text.
  */
 import { PublicationWatch } from "@kliko/pdok/testing"
+
+/** The usual reach drops to two weeks on 1 January. A January-only calendar still cannot prove publication. */
+export const drimmelenReach = (reach: string): string => reach < "2027-01-31" ? "2027-01-31" : reach
 
 /** Kliko's fixed wording (`Client.toUnavailable`) when the year Straatbeeld published has run out. */
 export const NOT_PUBLISHED = "no day from today is published yet"
