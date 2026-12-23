@@ -17,10 +17,13 @@
  */
 import { appendFileSync } from "node:fs"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as Config from "effect/Config"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
@@ -51,10 +54,21 @@ export interface Sampled {
   readonly hasSuffix: boolean
 }
 
-/** A draw failed; `reason` is the upstream error's tag, nothing from the response. */
+/**
+ * A draw failed; `reason` is the upstream error's tag, nothing from the response, and `status` PDOK's HTTP status
+ * when it answered with one (a number alone, never the URL, which can name a town or a stratum).
+ */
 export class SampleFailed extends Schema.TaggedError<SampleFailed>()("SampleFailed", {
-  reason: Schema.String
+  reason: Schema.String,
+  status: Schema.optionalKey(Schema.Number)
 }) {}
+
+/** PDOK's answers that restrict us: forbidden and too many requests. We stop at them, never draw again around them. */
+export const REFUSED_STATUSES: ReadonlyArray<number> = [403, 429]
+
+/** Whether a failed draw was PDOK refusing us (`REFUSED_STATUSES`): the sample ends there, at once. */
+export const isRefused = (failure: SampleFailed): boolean =>
+  failure.status !== undefined && REFUSED_STATUSES.includes(failure.status)
 
 const Doc = Schema.Struct({
   postcode: Schema.optionalKey(Schema.String),
@@ -215,7 +229,10 @@ const readDocs = (request: HttpClientRequest.HttpClientRequest) =>
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     return yield* client.execute(request).pipe(
       Effect.flatMap(HttpClientResponse.schemaBodyJson(AddressDocs)),
-      Effect.mapError((error) => new SampleFailed({ reason: error._tag }))
+      Effect.mapError((error) => {
+        const status = HttpClientError.isHttpClientError(error) ? error.response?.status : undefined
+        return new SampleFailed({ reason: error._tag, ...(status === undefined ? {} : { status }) })
+      })
     )
   })
 
@@ -293,7 +310,9 @@ export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort"
   /** Draws that failed (an upstream error). */
   failed: Schema.Number,
   /** Draws that came back empty (no addresses in the area or in any cell tried, or a row without a postcode or number). */
-  empty: Schema.Number
+  empty: Schema.Number,
+  /** PDOK's status (`REFUSED_STATUSES`) when it refused a draw: the sample stopped there, without drawing again. */
+  refused: Schema.optionalKey(Schema.Number)
 }) {}
 
 /** The most draws `randomAddresses` makes, per address asked for: a failed or empty draw is drawn again, within this. */
@@ -315,6 +334,8 @@ interface Drawing {
  * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each two PDOK
  * requests, up to four where cells come back empty); if that still leaves fewer than `samples`, it fails with
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
+ * A draw PDOK refuses (403 or 429, `isRefused`) is never drawn again: the sample fails at once with `SampleShort`,
+ * its `refused` set to the status, and the draws line says so too.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
@@ -325,7 +346,7 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.succeed(so.got)
       : so.failed + so.empty + so.got.length >= most
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
-      // After a failed draw (a PDOK blip, a 429) the next one waits, so failures cannot spend the budget at once;
+      // After a failed draw (a PDOK blip, a 5xx) the next one waits, so failures cannot spend the budget at once;
       // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
       : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source)).pipe(
         Effect.tap(({ total }) => Ref.set(holds, total)),
@@ -334,11 +355,16 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
             onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
             onSome: (one): Drawing => ({ ...so, got: [...so.got, one], lastFailed: false })
           })),
-        Effect.orElseSucceed((): Drawing => ({ ...so, failed: so.failed + 1, lastFailed: true })),
+        Effect.catchTag("SampleFailed", (failure) =>
+          isRefused(failure)
+            // Our rule: stop at a restriction or a rate limit, never draw around it.
+            ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed + 1, empty: so.empty, ...(failure.status === undefined ? {} : { refused: failure.status }) }))
+            : Effect.succeed<Drawing>({ ...so, failed: so.failed + 1, lastFailed: true })),
         Effect.flatMap(draw)
       )
   const exit = yield* Effect.exit(draw({ got: [], failed: 0, empty: 0, lastFailed: false }))
-  yield* reportDraws(area, source, yield* Ref.get(holds))
+  const refused = Exit.isFailure(exit) ? Option.flatMap(Cause.findErrorOption(exit.cause), (e) => Option.fromUndefinedOr(e.refused)) : Option.none()
+  yield* reportDraws(area, source, yield* Ref.get(holds), Option.getOrUndefined(refused))
   return yield* exit
 })
 
@@ -349,7 +375,7 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
  * and that count alone, so a rerun whose lines show the same `holds` and `drawn` made the same draws (the
  * same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
  */
-export const reportDraws = (area: Area, source: Draws, holds: number): Effect.Effect<void> =>
+export const reportDraws = (area: Area, source: Draws, holds: number, refused?: number): Effect.Effect<void> =>
   Effect.flatMap(source.drawn(areaKey(area)), (drawn) =>
     Effect.sync(() =>
       report({
@@ -357,18 +383,19 @@ export const reportDraws = (area: Area, source: Draws, holds: number): Effect.Ef
         ...(area.filter === undefined ? {} : { filter: area.filter }),
         ...(source.namespace === undefined ? {} : { namespace: source.namespace }),
         holds,
-        drawn
+        drawn,
+        ...(refused === undefined ? {} : { refused })
       })
     ))
 
-/** One address in the area, drawn again up to three times when a draw fails or comes back empty. */
+/** One address in the area, drawn again up to three times when a draw fails or comes back empty, never after PDOK refused one (`isRefused`). */
 export const someAddress = (area: Area, source: Draws = draws): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>
   randomAddress(area, source).pipe(
     Effect.flatMap(Option.match({
       onNone: () => Effect.fail(new SampleFailed({ reason: "NoAddress" })),
       onSome: Effect.succeed
     })),
-    Effect.retry({ times: 3 })
+    Effect.retry({ times: 3, while: (failure) => !isRefused(failure) })
   )
 
 /** How many addresses each live test samples per municipality or stratum: `KLIKO_LIVE_SAMPLES`, 4 by default. */

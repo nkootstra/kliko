@@ -352,6 +352,79 @@ describe("LiveSample.someAddress", () => {
     }))
 })
 
+describe("LiveSample: PDOK refusing us (403, 429) ends the sample at once", () => {
+  /** A PDOK whose `n`th request (from 1) answers `statusOf(n)`, one address in a 100-address area otherwise. */
+  const answering = (statusOf: (n: number) => number) =>
+    Effect.gen(function*() {
+      const seen = yield* Ref.make(0)
+      const client = HttpClient.make((request) =>
+        Effect.gen(function*() {
+          const n = yield* Ref.updateAndGet(seen, (k) => k + 1)
+          const status = statusOf(n)
+          const body = status === 200 ? JSON.stringify({ response: { numFound: 100, docs: [plain] } }) : ""
+          return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+        })
+      )
+      return { client, asked: Ref.get(seen) }
+    })
+  const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 10)))
+  const errorOf = <A, E>(exit: Exit.Exit<A, E>) => Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none()
+
+  for (const status of [403, 429]) {
+    it.effect(`randomAddresses: a ${status} is never drawn again; SampleShort and the draws line carry the status, never the URL`, () =>
+      Effect.gen(function*() {
+        const dir = mkdtempSync(join(tmpdir(), "kliko-live-"))
+        const file = join(dir, "report.jsonl")
+        const before = process.env["KLIKO_LIVE_REPORT"]
+        process.env["KLIKO_LIVE_REPORT"] = file
+        try {
+          // Two homes drawn (four requests), then PDOK refuses.
+          const { client, asked } = yield* answering((n) => n <= 4 ? 200 : status)
+          const fiber = yield* LiveSample.randomAddresses({ code: "9999", filter: `woonplaatsnaam:"Testdorp"` }, 5, yield* LiveSample.makeDraws(3)).pipe(
+            Effect.provideService(HttpClient.HttpClient, client),
+            Effect.exit,
+            Effect.forkChild
+          )
+          yield* settle
+          // Time enough for every pause a redraw would wait: a sample that drew around the refusal asks again here.
+          yield* Effect.forEach(Arr.range(1, 10), () => Effect.andThen(TestClock.adjust(LiveSample.FAILED_DRAW_PAUSE), settle))
+          const exit = yield* Fiber.join(fiber)
+          assert.strictEqual(yield* asked, 5, "nothing asked after the refusal")
+          const error = errorOf(exit)
+          assert.deepStrictEqual(
+            Option.map(error, (e) => e._tag === "SampleShort" ? [e.wanted, e.got, e.failed, e.empty, e.refused] : e._tag),
+            Option.some([5, 2, 1, 0, status])
+          )
+          const line = readFileSync(file, "utf8")
+          assert.deepStrictEqual(JSON.parse(line), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 100, drawn: 2, refused: status })
+          assert.notInclude(line, "http")
+        } finally {
+          if (before === undefined) delete process.env["KLIKO_LIVE_REPORT"]
+          else process.env["KLIKO_LIVE_REPORT"] = before
+          rmSync(dir, { recursive: true })
+        }
+      }))
+
+    it.effect(`someAddress: a ${status} is not retried, and fails with its status`, () =>
+      Effect.gen(function*() {
+        const { client, asked } = yield* answering(() => status)
+        const exit = yield* LiveSample.someAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
+        assert.strictEqual(yield* asked, 1, "one request, no retry")
+        assert.deepStrictEqual(Option.map(errorOf(exit), (e) => [e._tag, e.reason, e.status ?? -1]), Option.some(["SampleFailed", "HttpClientError", status]))
+      }))
+  }
+
+  it.effect("any other status is still drawn again, and its failure carries the status", () =>
+    Effect.gen(function*() {
+      const { client, asked } = yield* answering(() => 503)
+      const exit = yield* LiveSample.someAddress({ code: "9999" }).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
+      assert.strictEqual(yield* asked, 4, "four draws, each stopped at its count")
+      assert.deepStrictEqual(Option.map(errorOf(exit), (e) => [e._tag, e.status ?? -1]), Option.some(["SampleFailed", 503]))
+      assert.isFalse(LiveSample.isRefused(new LiveSample.SampleFailed({ reason: "HttpClientError", status: 503 })))
+      assert.isFalse(LiveSample.isRefused(new LiveSample.SampleFailed({ reason: "NoAddress" })))
+    }))
+})
+
 describe("LiveSample: privacy", () => {
   it.effect("never logs an address, and a response it cannot read fails without quoting it", () =>
     Effect.gen(function*() {
