@@ -6,7 +6,10 @@
  *
  *   KLIKO_LIVE=1 KLIKO_SURVEY_CODE=0289 KLIKO_LIVE_REPORT=/tmp/survey.jsonl bunx vitest run --project ximmio test/live-survey.test.ts
  *   KLIKO_SURVEY_CODE=0228 KLIKO_SURVEY_TOWN=Otterlo ...                  # one town
- *   KLIKO_SURVEY_HOMES=60 KLIKO_SURVEY_YEAR=2027 KLIKO_LIVE_SEED=<seed> ... # defaults 30, 2027, a random seed
+ *   KLIKO_SURVEY_HOMES=30 KLIKO_SURVEY_DRAWS=90 KLIKO_SURVEY_YEAR=2027 KLIKO_LIVE_SEED=<seed> ... # the defaults; a random seed
+ *
+ * It draws until `KLIKO_SURVEY_HOMES` homes have days in October to December of the year before (the baseline), or
+ * `KLIKO_SURVEY_DRAWS` homes were drawn (`typeSurvey.collect`).
  *
  * The municipality may be served or excluded: Ximmio is asked directly, past the registry. A code-164 answer counts as
  * "not found" without the three refusals the SDK asks for (`notFound164`), to save requests; eight in a row stop the
@@ -29,7 +32,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Retry, Tenant, type TenantApi, Ximmio } from "../src/index.ts"
-import { afterLookup, collect, type Home, type Lookup, MIN_BASELINE, profile, Stopped, tally, verdict } from "./typeSurvey.ts"
+import { afterLookup, collect, type Home, type Lookup, MAX_DRAWS, MIN_BASELINE, profile, runVerdict, Stopped, tally, verdict } from "./typeSurvey.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Ximmio.layer.pipe(Layer.provide(Retry.layer(Retry.noRetries)), Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -84,7 +87,7 @@ const surveyHome = (api: TenantApi, area: LiveSample.Area, year: number, refusal
   })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_SURVEY_CODE"] === undefined)("live survey: a year's types against the year before's", () => {
-  const homes = Number(process.env["KLIKO_SURVEY_HOMES"] ?? "30")
+  const draws = Number(process.env["KLIKO_SURVEY_DRAWS"] ?? String(MAX_DRAWS))
 
   it.live("one municipality or town", () =>
     Effect.gen(function*() {
@@ -99,13 +102,21 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_SURVEY_C
       const area: LiveSample.Area = Option.match(town, { onNone: () => ({ code }), onSome: (t) => LiveSample.inTown(code, t) })
       const refusals = yield* Ref.make(0)
       // Each home is kept as it comes: a survey that stops or runs out of time still reports what it has (`incomplete`).
-      const { homes: done, stopped } = yield* collect(homes, surveyHome(api, area, year, refusals), Duration.millis(homes * 14_000))
+      const wanted = yield* Config.Int("KLIKO_SURVEY_HOMES").pipe(Config.withDefault(MIN_BASELINE))
+      const { homes: done, stopped } = yield* collect({
+        wanted,
+        maxDraws: draws,
+        one: surveyHome(api, area, year, refusals),
+        home: (h) => h.home,
+        budget: Duration.millis(draws * 14_000)
+      })
       const label = { survey: `types ${year} against ${year - 1}`, code, ...(Option.isSome(town) ? { town: town.value } : {}) }
       const all = tally(Arr.map(done, (h) => h.home))
-      LiveSample.report({ ...label, verdict: verdict(all), ...all, ...Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ incomplete: true, stopped: r }) }) })
+      const stop = Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ incomplete: true, stopped: r }) })
+      LiveSample.report({ ...label, verdict: runVerdict(all, stopped), ...all, ...stop })
       const areas = Arr.groupBy(Arr.filter(done, (h) => h.pc4 !== ""), (h) => h.pc4)
       for (const [pc4, list] of Object.entries(areas)) {
-        if (list.length >= 10) LiveSample.report({ ...label, pc4, ...tally(Arr.map(list, (h) => h.home)) })
+        if (list.length >= 10) LiveSample.report({ ...label, pc4, ...tally(Arr.map(list, (h) => h.home)), ...stop })
       }
       assert.isTrue(Option.isNone(stopped), `stopped: ${Option.getOrElse(stopped, () => "")}`)
       const v = verdict(all)
@@ -123,5 +134,5 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_SURVEY_C
         `cannot judge: complete needs at least ${MIN_BASELINE} homes with ${year - 1} days and no home new or without a ` +
           `schedule (those cannot be told from a home whose rounds were dropped); bring it to the owner. Outcomes: ${JSON.stringify(all.outcomes)}`
       )
-    }).pipe(Effect.provide(Layer.merge(sdk, http))), Number(process.env["KLIKO_SURVEY_HOMES"] ?? "30") * 15_000 + 30_000)
+    }).pipe(Effect.provide(Layer.merge(sdk, http))), draws * 15_000 + 30_000)
 })

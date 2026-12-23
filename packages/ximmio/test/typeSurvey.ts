@@ -110,6 +110,10 @@ export const MIN_BASELINE = 30
  */
 export type Verdict = "gaps" | "noBaseline" | "cannotJudge" | "complete"
 
+/** A run that stopped or timed out is reported as `incomplete`, whatever its counts show. */
+export const runVerdict = (t: Tally, stopped: Option.Option<string>): Verdict | "incomplete" =>
+  Option.isSome(stopped) ? "incomplete" : verdict(t)
+
 export const verdict = (t: Tally): Verdict => {
   const n = (o: Outcome) => t.outcomes[o] ?? 0
   const baseline = n("complete") + n("loseOne") + n("none")
@@ -155,14 +159,34 @@ export interface Run<H> {
   readonly stopped: Option.Option<string>
 }
 
+/** Whether a home has a baseline: types in October to December of the year before. */
+export const hasBaseline = (home: Home): boolean =>
+  !("miss" in home) && (home.outcome === "complete" || home.outcome === "loseOne" || home.outcome === "none")
+
+/** The most draws a survey makes for {@link MIN_BASELINE} homes with a baseline (25 of 30 drawn homes had one in Renswoude, 43 of 60 in Wageningen). */
+export const MAX_DRAWS = 90
+
 /**
- * Asks `one` for up to `homes` homes, one after another, keeping each as it comes, so a survey that stops
- * (`Stopped`) or runs past `budget` still returns the homes it has, with the reason.
+ * Asks `one` for homes, one after another, until `wanted` of them have a baseline or `maxDraws` were drawn, keeping
+ * each as it comes, so a survey that stops (`Stopped`) or runs past `budget` still returns the homes it has, with the
+ * reason. The only rule for stopping early is the count of homes with a baseline, whatever they show, so it never
+ * favours a clean result; a home that is `new` or without a schedule still keeps the verdict from `complete`.
  */
-export const collect = <H, R>(homes: number, one: Effect.Effect<H, Stopped, R>, budget: Duration.Input): Effect.Effect<Run<H>, never, R> =>
+export const collect = <H, R>(options: {
+  readonly wanted: number
+  readonly maxDraws: number
+  readonly one: Effect.Effect<H, Stopped, R>
+  /** The home a draw gave, to count those with a baseline. */
+  readonly home: (drawn: H) => Home
+  readonly budget: Duration.Input
+}): Effect.Effect<Run<H>, never, R> =>
   Effect.gen(function*() {
+    const { wanted, maxDraws, one, budget } = options
     const done = yield* Ref.make<ReadonlyArray<H>>([])
-    const loop = Effect.forEach(Arr.range(1, homes), () => Effect.flatMap(one, (h) => Ref.update(done, (all) => [...all, h])), { discard: true })
+    const loop: Effect.Effect<void, Stopped, R> = Effect.flatMap(Ref.get(done), (all) =>
+      all.length >= maxDraws || Arr.filter(all, (h) => hasBaseline(options.home(h))).length >= wanted
+        ? Effect.void
+        : Effect.flatMap(one, (h) => Effect.andThen(Ref.update(done, (list) => [...list, h]), loop)))
     const stopped = yield* loop.pipe(
       Effect.timeoutOption(budget),
       Effect.map(Option.match({ onNone: () => Option.some("timed out"), onSome: () => Option.none<string>() })),

@@ -13,7 +13,7 @@
 import * as Arr from "effect/Array"
 
 /** The steps are in `.github/live-check.md`; remove each entry when its survey is recorded. */
-const SURVEY = "the type survey (test/live-survey.test.ts) at 30 homes, then the live test at 30 homes on a branch that serves it"
+const SURVEY = "the type survey (test/live-survey.test.ts: it draws until 30 homes have 2026 days, at most 90), then the live test at 30 homes on a branch that serves it"
 
 export const RECHECKS = [
   { code: "0228", name: "Ede", after: "2027-01-04", survey: `${SURVEY}; survey Otterlo on its own too (KLIKO_SURVEY_TOWN=Otterlo)` },
@@ -26,7 +26,7 @@ export const RECHECKS = [
     code: "1581",
     name: "Utrechtse Heuvelrug",
     after: "2027-01-04",
-    survey: "the type survey at 30 homes (no 2026 baseline at ACV: count tree-only homes and homes without rest or PMD), " +
+    survey: "the type survey (no 2026 baseline at ACV, so it draws all 90: count tree-only homes and homes without rest or PMD), " +
       "then the live test at 30 homes on a branch that serves it, with its start"
   }
 ]

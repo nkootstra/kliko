@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
@@ -11,9 +12,11 @@ import {
   type Days,
   type Home,
   type Lookup,
+  MAX_DRAWS,
   MAX_REFUSALS_IN_A_ROW,
   MIN_BASELINE,
   profile,
+  runVerdict,
   Stopped,
   tally,
   verdict
@@ -52,6 +55,11 @@ const tree = profile([d("TREE", "2027-01-09")], 2027)
 const times = (n: number, home: Home): ReadonlyArray<Home> => Arr.replicate(home, n)
 
 describe("type survey verdict", () => {
+  it("needs the 30 homes of an admission sample, and draws at most 90", () => {
+    assert.strictEqual(MIN_BASELINE, 30)
+    assert.strictEqual(MAX_DRAWS, 90)
+  })
+
   it(`is complete only with ${MIN_BASELINE} homes with a baseline, none lost, none new or without a schedule`, () => {
     assert.strictEqual(verdict(tally([...times(MIN_BASELINE, complete), { miss: "unitMissing" }, { miss: "notFound164" }])), "complete")
   })
@@ -104,30 +112,64 @@ describe("type survey stops", () => {
     assert.deepStrictEqual(afterLookup(3, "failed:UpstreamRejected").step, { stop: "fetchAddress: UpstreamRejected" })
   })
 
-  it.effect("keeps the homes so far when the survey stops", () =>
+  /** Homes from a list, one per draw; the last repeats. */
+  const from = (list: ReadonlyArray<Home>) =>
+    Effect.map(Ref.make(0), (i) => Effect.map(Ref.getAndUpdate(i, (n) => n + 1), (n) => list[Math.min(n, list.length - 1)] ?? empty))
+  const run = (wanted: number, maxDraws: number, one: Effect.Effect<Home, Stopped>, budget: Duration.Input = "1 hour") =>
+    collect({ wanted, maxDraws, one, home: (h) => h, budget })
+
+  it.effect(`draws until ${MIN_BASELINE} homes have a baseline, past homes without one`, () =>
+    Effect.gen(function*() {
+      const one = yield* from([...times(10, fresh), { miss: "unitMissing" }, ...times(MIN_BASELINE, complete), complete])
+      const r = yield* run(MIN_BASELINE, MAX_DRAWS, one)
+      assert.strictEqual(r.homes.length, 11 + MIN_BASELINE)
+      assert.deepStrictEqual(r.stopped, Option.none())
+      // The new homes still keep it from `complete`.
+      assert.strictEqual(verdict(tally(r.homes)), "cannotJudge")
+    }))
+
+  it.effect("stops early on the baseline count alone, never on what the homes show", () =>
+    Effect.gen(function*() {
+      const one = yield* from([lose, ...times(MIN_BASELINE, complete)])
+      const r = yield* run(MIN_BASELINE, MAX_DRAWS, one)
+      assert.strictEqual(r.homes.length, MIN_BASELINE)
+      assert.strictEqual(verdict(tally(r.homes)), "gaps")
+    }))
+
+  it.effect(`stops at ${MAX_DRAWS} draws, short of a baseline: cannot judge`, () =>
+    Effect.gen(function*() {
+      const one = yield* from([complete, fresh])
+      const r = yield* run(MIN_BASELINE, MAX_DRAWS, one)
+      assert.strictEqual(r.homes.length, MAX_DRAWS)
+      assert.strictEqual(verdict(tally(r.homes)), "cannotJudge")
+    }))
+
+  it.effect("keeps the homes so far when the survey stops, and calls the run incomplete", () =>
     Effect.gen(function*() {
       const n = yield* Ref.make(0)
       const one = Effect.flatMap(Ref.updateAndGet(n, (i) => i + 1), (i) =>
-        i === 3 ? Effect.fail(new Stopped({ reason: "fetchAddress: TransportError" })) : Effect.succeed(i))
-      const run = yield* collect(10, one, "1 hour")
-      assert.deepStrictEqual(run.homes, [1, 2])
-      assert.deepStrictEqual(run.stopped, Option.some("fetchAddress: TransportError"))
+        i === 3 ? Effect.fail(new Stopped({ reason: "fetchAddress: TransportError" })) : Effect.succeed(complete))
+      const r = yield* run(MIN_BASELINE, MAX_DRAWS, one)
+      assert.strictEqual(r.homes.length, 2)
+      assert.deepStrictEqual(r.stopped, Option.some("fetchAddress: TransportError"))
+      assert.strictEqual(runVerdict(tally(r.homes), r.stopped), "incomplete")
     }))
 
   it.effect("keeps the homes so far when the survey runs out of time", () =>
     Effect.gen(function*() {
-      const n = yield* Ref.make(0)
-      const one = Effect.andThen(Effect.sleep("1 second"), Ref.updateAndGet(n, (i) => i + 1))
-      const fiber = yield* Effect.forkChild(collect(10, one, "3500 millis"))
+      const one = Effect.andThen(Effect.sleep("1 second"), Effect.succeed(complete))
+      const fiber = yield* Effect.forkChild(run(MIN_BASELINE, MAX_DRAWS, one, "3500 millis"))
       yield* TestClock.adjust("10 seconds")
-      const run = yield* Fiber.join(fiber)
-      assert.deepStrictEqual(run.homes, [1, 2, 3])
-      assert.deepStrictEqual(run.stopped, Option.some("timed out"))
+      const r = yield* Fiber.join(fiber)
+      assert.strictEqual(r.homes.length, 3)
+      assert.deepStrictEqual(r.stopped, Option.some("timed out"))
+      assert.strictEqual(runVerdict(tally(r.homes), r.stopped), "incomplete")
     }))
 
-  it.effect("finishes without a reason when every home is asked", () =>
+  it.effect("reports the verdict itself when the run finished", () =>
     Effect.gen(function*() {
-      const run = yield* collect(3, Effect.succeed(1), "1 hour")
-      assert.deepStrictEqual(run, { homes: [1, 1, 1], stopped: Option.none() })
+      const r = yield* run(MIN_BASELINE, MAX_DRAWS, Effect.succeed(complete))
+      assert.deepStrictEqual(r.stopped, Option.none())
+      assert.strictEqual(runVerdict(tally(r.homes), r.stopped), "complete")
     }))
 })
