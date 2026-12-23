@@ -48,9 +48,14 @@ describe("coverage", () => {
 
   it.effect("the counts in the README's and INSTALL.md's text are the registries' (run `bun run coverage` after changing one)", () =>
     Effect.sync(() => {
-      for (const file of ["README.md", "INSTALL.md"]) {
+      // Each count the texts give, so replacing a marker with a typed number fails too.
+      const given = {
+        "README.md": ["BurgerPortaal", "Circulus", "DeAfvalApp", "Omrin", "ROVA", "municipalities", "platforms", "platforms"],
+        "INSTALL.md": ["municipalities"]
+      }
+      for (const [file, keys] of Object.entries(given)) {
         const text = readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8")
-        assert.include(text, `<!-- count:municipalities -->${CoverageReport.municipalityCount(entries)}<!-- /count -->`, file)
+        assert.deepStrictEqual(Array.from(text.matchAll(/<!-- count:([^>]+?) -->/g), (m) => m[1] ?? "").sort(), keys, file)
         assert.strictEqual(CoverageReport.fillCounts(text, entries), text, file)
         assert.notInclude(text, "-->unknown<!-- /count -->", `${file}: every count names something the registries have`)
         // A count typed by hand drifts unseen: outside the generated section it stands between its markers.
