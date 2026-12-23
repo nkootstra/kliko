@@ -597,3 +597,11 @@ The earlier safeguards missed a coming year without its own days when no calenda
 The independent comparison had the same weakness: it read each year once, so its own short replies showed up as extra days in Kliko. That can explain the 2 and 55 extra days on 22 December but cannot be confirmed. It now reads each Spaarnelanden year three times and counts every day any reply lists. Kliko must still show exactly those days.
 
 After the change all 12 homes of the nightly seed matched, and all 24 homes on a fresh seed (`23122603`). No lookup failed. Of these 36 homes 20 had regular pickups after January and 16 had no regular rounds, so 20 calendars carry the comparison.
+
+## Saver, a new residual waste icon on 23 December 2026
+
+Saver replaced the icon of its "Restafval" stream (`saver-rest-kliko`) with `saver-restafval-afvalcontainer`. Kliko did not know the new icon, so it showed the bin under Saver's own name with the advice to check with the collector. The dates were right.
+
+All 24 homes read in four municipalities had the new icon, as did 14 more across all seven. The stream kept its id and title, and its text tells residents to use the grey bin. The new icon is therefore mapped to residual waste. The old one stays mapped. Every other dated stream at those 14 homes had an icon Kliko already knew.
+
+After the change the live check passed in all seven municipalities (seed `122309801`, six homes each): 42 homes resolved, every date matched Saver's own API and no dated stream was left unmapped. 33 homes had regular pickups after January and nine had no regular rounds.
