@@ -56,15 +56,18 @@ export class SampleFailed extends Schema.TaggedError<SampleFailed>()("SampleFail
   reason: Schema.String
 }) {}
 
+const Doc = Schema.Struct({
+  postcode: Schema.optionalKey(Schema.String),
+  huisnummer: Schema.optionalKey(Schema.Number),
+  huisletter: Schema.optionalKey(Schema.String),
+  huisnummertoevoeging: Schema.optionalKey(Schema.String)
+})
+type Doc = typeof Doc.Type
+
 const AddressDocs = Schema.Struct({
   response: Schema.Struct({
     numFound: Schema.Number,
-    docs: Schema.Array(Schema.Struct({
-      postcode: Schema.optionalKey(Schema.String),
-      huisnummer: Schema.optionalKey(Schema.Number),
-      huisletter: Schema.optionalKey(Schema.String),
-      huisnummertoevoeging: Schema.optionalKey(Schema.String)
-    }))
+    docs: Schema.Array(Doc)
   })
 })
 
@@ -228,13 +231,28 @@ export const available = Effect.fn("LiveSample.available")(function*(area: Area)
 /** Whether an area holding `holds` addresses is too small for `samples`: a test skips it, with the count, rather than repeat draws. */
 export const tooFew = (holds: number, samples: number): boolean => holds < samples
 
-/** An address of an area too large for an offset: a random cell of PDOK's ids, then a random row of it. An empty cell is none. */
+/** How many cells one draw tries: up to about one in 25 is empty just past 12,800 addresses, so three in a row about never. */
+const CELL_TRIES = 3
+
+/** The steps a row's draw has: a fraction of the cell, whose size is not known yet. */
+const ROWS = 2 ** 32
+
+/**
+ * An address of an area too large for an offset: a random cell of PDOK's ids, then a random row of it. An empty cell
+ * is another cell's turn, up to `CELL_TRIES`, then none. A home in a crowded cell is less likely than one in a sparse
+ * cell, but which cell a home is in says nothing about it, so no town or kind of home is favoured.
+ */
 const drawFromCell = Effect.fn("LiveSample.drawFromCell")(function*(area: Area, total: number, source: Draws) {
   const digits = idDigits(total)
-  const cell = yield* source.nextInt(areaKey(area), 0, 16 ** digits)
-  const { docs } = (yield* readDocs(addressSearch(area, 100, 0, [`id:adr-${cell.toString(16).padStart(digits, "0")}*`]))).response
-  // Its own key, so the area's own sequence stays one step per draw.
-  return docs[yield* source.nextInt(`${areaKey(area)}|row`, 0, docs.length)]
+  const draw = (tries: number): Effect.Effect<Option.Option<Doc>, SampleFailed, HttpClient.HttpClient> =>
+    Effect.gen(function*() {
+      const cell = yield* source.nextInt(areaKey(area), 0, 16 ** digits)
+      // Taken before the request, under its own key: a failed request then shifts no later draw.
+      const row = yield* source.nextInt(`${areaKey(area)}|row`, 0, ROWS)
+      const { docs } = (yield* readDocs(addressSearch(area, 100, 0, [`id:adr-${cell.toString(16).padStart(digits, "0")}*`]))).response
+      return docs.length === 0 && tries > 1 ? yield* draw(tries - 1) : Arr.get(docs, Math.floor((row / ROWS) * docs.length))
+    })
+  return yield* draw(CELL_TRIES)
 })
 
 /** One draw: the area's count (PDOK's `numFound`) and the address the draw picks, if any. */
@@ -243,7 +261,7 @@ const drawOne = Effect.fn("LiveSample.drawOne")(function*(area: Area, source: Dr
   if (total === 0) return { total, sampled: Option.none<Sampled>() }
   const doc = total <= MAX_START
     ? (yield* readDocs(addressSearch(area, 1, yield* source.nextInt(areaKey(area), 0, total)))).response.docs[0]
-    : yield* drawFromCell(area, total, source)
+    : Option.getOrUndefined(yield* drawFromCell(area, total, source))
   if (doc?.postcode === undefined || doc.huisnummer === undefined) return { total, sampled: Option.none<Sampled>() }
   return { total, sampled: Option.some<Sampled>({
     input: {
@@ -257,10 +275,11 @@ const drawOne = Effect.fn("LiveSample.drawOne")(function*(area: Area, source: Dr
 })
 
 /**
- * One random address in the area, from PDOK, every address about as likely: two requests, the count and then one row
- * at a seeded offset, or in an area past `MAX_START` a seeded handful of rows (`idDigits`) to pick one from. Both
- * are the area's next draw (see `Draws`). None when the area has no addresses (one request), the handful is empty,
- * or the row lacks a postcode or number.
+ * One random address in the area, from PDOK: two requests, the count and then one row at a seeded offset (every
+ * address as likely), or in an area past `MAX_START` a seeded handful of rows (`idDigits`) to pick one from (no
+ * place favoured, see `drawFromCell`; up to two more requests when a handful is empty). Both are the area's next draw
+ * (see `Draws`). None when the area has no addresses (one request), the handfuls are empty, or the row lacks a
+ * postcode or number.
  */
 export const randomAddress = (area: Area, source: Draws = draws): Effect.Effect<Option.Option<Sampled>, SampleFailed, HttpClient.HttpClient> =>
   Effect.map(drawOne(area, source), (one) => one.sampled)

@@ -132,19 +132,17 @@ describe("LiveSample.randomAddress", () => {
 
 describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () => {
   const TOTAL = 40_000
-  /** An id like PDOK's: 32 hex digits spread evenly, here a mix of the row's number. */
-  const idOf = (n: number) => {
-    const mixed = Math.imul(n ^ (n >>> 15), 2654435761) >>> 0
-    return `adr-${(Math.imul(mixed ^ (mixed >>> 13), 3266489909) >>> 0).toString(16).padStart(8, "0").repeat(4)}`
-  }
+  /** An id like PDOK's: 32 hex digits at random, so some cells are empty, here fixed by the row's number. */
+  const idOf = (n: number) => `adr-${Math.floor(LiveSample.unitInterval(1, "id", n) * 2 ** 32).toString(16).padStart(8, "0").repeat(4)}`
   const ids = Arr.makeBy(TOTAL, idOf)
 
-  /** A PDOK of `TOTAL` addresses (house number = row) that honours the id filter, `rows`, and its own row limit. */
-  const large = Effect.gen(function*() {
+  /** A PDOK of those addresses (house number = row) that honours the id filter, `rows`, and its own row limit; request `down` fails. */
+  const largeOf = (ids: ReadonlyArray<string>, down = 0) => Effect.gen(function*() {
     const seen = yield* Ref.make<ReadonlyArray<URL>>([])
     const client = HttpClient.make((request, url) =>
       Effect.gen(function*() {
-        yield* Ref.update(seen, (all) => [...all, url])
+        const asked = yield* Ref.updateAndGet(seen, (all) => [...all, url])
+        if (asked.length === down) return HttpClientResponse.fromWeb(request, new Response("", { status: 503 }))
         const cell = url.searchParams.getAll("fq").find((fq) => fq.startsWith("id:"))?.slice(3, -1)
         const [rows, start] = [Number(url.searchParams.get("rows")), Number(url.searchParams.get("start"))]
         if (start >= LiveSample.MAX_START) return HttpClientResponse.fromWeb(request, new Response("", { status: 400 }))
@@ -156,6 +154,7 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
     )
     return { client, seen: Ref.get(seen) }
   })
+  const large = largeOf(ids)
 
   it.effect("draws from the whole area, not its first 10,000 rows, in two requests a draw", () =>
     Effect.gen(function*() {
@@ -180,6 +179,34 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
         )
       assert.deepStrictEqual(yield* run(5), yield* run(5))
       assert.notDeepEqual(yield* run(5), yield* run(6))
+    }))
+
+  it.effect("tries another cell when one is empty, so a single draw hardly ever comes back empty", () =>
+    Effect.gen(function*() {
+      // Just past 12,800 addresses the cells are smallest: about one in 25 is empty.
+      const { client, seen } = yield* largeOf(Arr.makeBy(12_801, idOf))
+      const draws = yield* LiveSample.makeDraws(11)
+      const drawn = yield* Effect.forEach(Arr.range(1, 100), () => LiveSample.randomAddress({ code: "9999" }, draws)).pipe(
+        Effect.provideService(HttpClient.HttpClient, client)
+      )
+      assert.isTrue(Arr.every(drawn, Option.isSome))
+      assert.isAbove((yield* seen).length, 200, "some draw did meet an empty cell")
+    }))
+
+  it.effect("a failed request shifts no later draw", () =>
+    Effect.gen(function*() {
+      const three = (down: number) =>
+        Effect.gen(function*() {
+          const { client } = yield* largeOf(ids, down)
+          const draws = yield* LiveSample.makeDraws(5)
+          return yield* Effect.forEach([1, 2, 3], () => Effect.option(LiveSample.randomAddress({ code: "9999" }, draws))).pipe(
+            Effect.provideService(HttpClient.HttpClient, client)
+          )
+        })
+      // Request 2 is the first draw's cell.
+      const [first, ...rest] = yield* three(2)
+      assert.isTrue(first !== undefined && Option.isNone(first))
+      assert.deepStrictEqual(rest, (yield* three(0)).slice(1))
     }))
 
   it("keeps a cell under PDOK's 100 rows and seldom empty, from just past the limit to the whole country", () => {
