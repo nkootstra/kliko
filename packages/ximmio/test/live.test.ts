@@ -192,7 +192,7 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(Tenant.tenants, (tenant) => Arr.map(tenant.served, (m) => [tenant, m] as const))
 
-  it.live.each(cases)("%s: %s", ([tenant, municipality]) =>
+  it.live.each(Arr.map(cases, ([tenant, municipality]) => ({ tenant, municipality })))("$tenant.id: $municipality.name", ({ tenant, municipality }) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
       const tally = yield* sample(tenant, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
@@ -218,7 +218,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
   const cases = Arr.flatMap(Tenant.tenants, (tenant) => Arr.map(tenant.excluded, (e) => [tenant, e.municipality] as const))
 
-  it.live.each(cases)("%s: %s is never asked", ([, municipality]) =>
+  it.live.each(Arr.map(cases, ([tenant, municipality]) => ({ tenant, municipality })))("$tenant.id: $municipality.name is never asked", ({ municipality }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       // Drawn again when a draw comes back empty: some PDOK addresses have no postcode (about 6% in Helmond).
@@ -271,7 +271,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: the API's own answers"
       assert.strictEqual(error._tag, "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 
-  it.live.each(Arr.filter(Tenant.tenants, (t) => t.refusesUnknown !== undefined))("%s: an unknown address is still not found, not an outage", (tenant) =>
+  it.live.each(Arr.filter(Tenant.tenants, (t) => t.refusesUnknown !== undefined))("$id: an unknown address is still not found, not an outage", (tenant) =>
     Effect.gen(function*() {
       const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
       const error = yield* Effect.flip((yield* Ximmio).forTenant(tenant).fetchAddress(query))

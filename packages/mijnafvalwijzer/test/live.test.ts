@@ -332,7 +332,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated candidate rechec
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(entries, (entry) => Arr.map(entry.served, (m) => [entry, m] as const))
 
-  it.live.each(cases)("%s: %s", ([deployment, municipality]) =>
+  it.live.each(Arr.map(cases, ([deployment, municipality]) => ({ deployment, municipality })))("$deployment.id: $municipality.name", ({ deployment, municipality }) =>
     Effect.gen(function*() {
       // Where the calendar lists some addresses only (Rotterdam: about 1 home in 5), 30 at least, so a sample
       // nearly always holds a home with a calendar (none in 30: about 1 night in 400).
@@ -369,7 +369,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
   const servedCodes = Arr.flatMap(entries, (e) => Arr.map(e.served, (m) => m.code))
   const cases = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.excluded, (e) => [entry, e.municipality] as const))
 
-  it.live.each(cases)("%s: %s never reaches the entry that leaves it out", ([entry, municipality]) =>
+  it.live.each(Arr.map(cases, ([entry, municipality]) => ({ entry, municipality })))("$entry.id: $municipality.name never reaches the entry that leaves it out", ({ entry, municipality }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       // PDOK sometimes returns no address for a random offset: draw again rather than fail.

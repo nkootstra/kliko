@@ -582,7 +582,7 @@ describe.runIf(LIVE)("live", () => {
 
     // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
     // homes tonight, summed over its tests above (they run first, in order).
-    it.each(Arr.dedupe(Arr.map(served, (s) => s.collector)))("%s: at most 1 in 30 of its homes tonight known to the data API only", (collector) => {
+    it.each(Arr.map(Arr.dedupe(Arr.map(served, (s) => s.collector)), (collector) => ({ collector })))("$collector: at most 1 in 30 of its homes tonight known to the data API only", ({ collector }) => {
       const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
       assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
     })
