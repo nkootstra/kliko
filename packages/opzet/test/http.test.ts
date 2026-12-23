@@ -295,10 +295,10 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       const first = day("2027-01-04")
       const next = day("2027-01-11")
       const { result, urls } = yield* read(
-        [[first], [first], [], [first, next, next]],
+        [[day("2026-12-28"), first], [first], [], [first, next, next]],
         [{ ...stream, ophaaldatum: "2027-01-11T00:00:00" }]
       )
-      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2027-01-04", "2027-01-11"])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-01-11"])
       assert.deepStrictEqual(urls.slice(4), [urls[2]])
     }))
 
@@ -337,27 +337,42 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       assert.isTrue(urls[4]?.endsWith("/kalender/2027"))
     }))
 
-  it.effect("rechecks the coming year when only the current year's recheck shows an overlap", () =>
+  // On 23 December 2026 replies lost the year's own days but kept its neighbours'. Every next day was still listed.
+  it.effect("rechecks a coming year that holds only the previous year's last days", () =>
     Effect.gen(function*() {
-      const overlap = [day("2026-12-28"), day("2027-01-04")]
-      const { result, urls } = yield* read([[], [], [], overlap, [...overlap, day("2027-02-01")]])
+      const december = [day("2026-12-28"), day("2027-01-04")]
+      const { result, urls } = yield* read([december, [day("2026-12-28")], [], [day("2026-12-28"), day("2027-01-04"), day("2027-02-01")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-02-01"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2]])
+    }))
+
+  it.effect("rechecks a current year that holds only January's days", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read(
+        [[day("2027-01-04")], [day("2027-01-04"), day("2027-02-01")], [], [day("2026-12-28"), day("2027-01-04")]],
+        [{ ...stream, ophaaldatum: "2027-01-04" }]
+      )
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-02-01"])
+      assert.deepStrictEqual(urls.slice(4), [urls[1]])
+    }))
+
+  it.effect("rechecks an empty coming year when no other calendar reaches into it", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[day("2026-12-28")], [], [], [day("2027-01-11")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-11"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2]])
+    }))
+
+  it.effect("rechecks both years once when both are empty but a stream has a next day", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [], [], [day("2026-12-28"), day("2027-01-04")], [day("2027-01-04"), day("2027-02-01")]])
       assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-02-01"])
       assert.deepStrictEqual(urls.slice(4), [urls[1], urls[2]])
     }))
 
-  it.effect("rechecks the current year when only the coming year's recheck shows an overlap", () =>
+  it.effect("accepts a coming year that is still empty after one recheck, adding no days", () =>
     Effect.gen(function*() {
-      const { result, urls } = yield* read(
-        [[], [], [], [day("2026-12-28"), { ...day("2027-01-04"), afvalstroom_id: 2 }], [day("2026-12-23")]],
-        [{ ...stream, ophaaldatum: "" }, { ...stream, id: 2, ophaaldatum: "2027-01-04" }]
-      )
-      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-23", "2026-12-28", "2027-01-04"])
-      assert.deepStrictEqual(urls.slice(4), [urls[2], urls[1]])
-    }))
-
-  it.effect("leaves an empty neighbour alone when the recheck reveals no overlap", () =>
-    Effect.gen(function*() {
-      const { result, urls } = yield* read([[], [], [], [day("2026-12-28")]])
+      const { result, urls } = yield* read([[day("2026-12-28")], [], [], []])
       assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28"])
       assert.lengthOf(urls, 5)
     }))
