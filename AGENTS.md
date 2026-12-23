@@ -19,7 +19,7 @@ The Worker queries the provider-neutral `Calendar`. Each provider platform has i
 - Add a municipality to a registry only after the live test proves it. Random homes must resolve at the intended collector and none elsewhere. The sample must show next year's pickups. No home with pickups this year may lack them next year unless a documented exception applies.
 - Compare each home's dates with an independent reading of the collector's publication. Map every dated type or explicitly leave it as “check with your collector”. A publication watch alone cannot admit a municipality.
 - Failed candidates stay under `excluded` with a reason. Record counts in the package's `VERIFICATION.md`. [Live checks](.github/live-check.md) cover reruns and publication checks.
-- Registry changes require `bun run coverage` and `bun run inventory`. Research in `docs/inventory/municipalities.json` has no runtime effect.
+- Registry changes require `bun run coverage` and `bun run inventory`. If the number of municipalities or platforms changes, run `bun run coverage:github` on `main` after the merge. CI's `description` job fails until then. Research in `docs/inventory/municipalities.json` has no runtime effect.
 
 ## Code rules
 

@@ -74,6 +74,22 @@ jobs:
         env:
           KLIKO_DOMAIN: ${{ secrets.KLIKO_DOMAIN }}
 
+  # The repository's description on GitHub states the municipality count. A workflow's token cannot change it, so this
+  # only compares, after the deploy and holding nothing up: `bun run coverage:github` sets it.
+  description:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'nkootstra/kliko'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/github-description.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   preview:
     # Secrets are not passed to PRs from forks or to Dependabot's PRs, so only other same-repo PRs get a preview.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'

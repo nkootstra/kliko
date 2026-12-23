@@ -20,6 +20,7 @@
     "deploy": "turbo run build && alchemy deploy",
     "destroy": "alchemy destroy",
     "coverage": "bun scripts/coverage.ts",
+    "coverage:github": "bun scripts/github-description.ts --apply",
     "inventory": "bun scripts/inventory.ts",
     "test:workerd": "turbo run build && bun scripts/workerd-check.ts"
   },

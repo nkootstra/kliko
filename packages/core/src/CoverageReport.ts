@@ -275,3 +275,31 @@ export const replaceIn = (readme: string, entries: ReadonlyArray<Entry>): string
   const end = readme.indexOf(END)
   return start === -1 || end === -1 ? readme : readme.slice(0, start) + markdown(entries) + readme.slice(end + END.length)
 }
+
+/** The distinct platforms with a collector that serves somewhere: a paused platform does not count. */
+export const platformCount = (entries: ReadonlyArray<Entry>): number =>
+  Arr.dedupe(
+    Arr.map(Arr.filter(entries, (e) => e.paused === undefined && Arr.isReadonlyArrayNonEmpty(e.served)), (e) => e.platform)
+  ).length
+
+/** A count in running text: `<!-- count:municipalities -->306<!-- /count -->`. */
+const COUNT = /<!-- count:([^>]+?) -->[^<]*<!-- \/count -->/g
+
+/** `municipalities`, `platforms`, or a platform's own number of municipalities by its name (`ROVA`). */
+const countOf = (key: string, entries: ReadonlyArray<Entry>): Option.Option<number> => {
+  if (key === "municipalities") return Option.some(municipalityCount(entries))
+  if (key === "platforms") return Option.some(platformCount(entries))
+  const own = Arr.filter(entries, (e) => e.platform === key)
+  return Arr.isReadonlyArrayNonEmpty(own) ? Option.some(municipalityCount(own)) : Option.none()
+}
+
+/** `text` with every marked count written from the registries. A key that names nothing reads `unknown`, so a test sees it. */
+export const fillCounts = (text: string, entries: ReadonlyArray<Entry>): string =>
+  text.replace(COUNT, (_, key: string) =>
+    `<!-- count:${key} -->${Option.match(countOf(key, entries), { onNone: () => "unknown", onSome: String })}<!-- /count -->`)
+
+/** The repository's description on GitHub, which allows 350 characters (`bun run coverage:github` sets it). */
+export const repositoryDescription = (entries: ReadonlyArray<Entry>): string =>
+  `MCP server that tells your AI assistant when your bins are collected, for ${municipalityCount(entries)} Dutch municipalities ` +
+  `across ${platformCount(entries)} collection platforms (Ximmio, Opzet, MijnAfvalwijzer, ROVA, BurgerPortaal, Omrin, Kliko Groep and more). ` +
+  "Effect-native, on Cloudflare Workers."
