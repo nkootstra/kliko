@@ -3,7 +3,7 @@
  * company code, and no municipality or company code belongs to two tenants.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
@@ -73,6 +73,28 @@ describe("the tenant registry", () => {
     Effect.sync(() => {
       const twente = Tenant.tenants.find((t) => t.companyCode === "8d97bb56-5afd-4cbc-a651-b4f7314264b4")
       assert.strictEqual(twente?.id, "twentemilieu")
+    }))
+
+  it.effect("names Remondis until ACV starts in Utrechtse Heuvelrug, which Kliko cannot answer for yet", () =>
+    Effect.gen(function*() {
+      const refused = yield* Effect.gen(function*() {
+        const calendar = yield* Calendar.Calendar
+        return yield* Effect.flip(calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }))
+      }).pipe(
+        Effect.provide(
+          Calendar.layer(collectors).pipe(
+            Layer.provide(Ximmio.layerTest()),
+            Layer.provide(ResponseCache.layerNone),
+            Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [Municipality.make("1581", "Utrechtse Heuvelrug")] }))
+          )
+        )
+      )
+      if (refused._tag !== "NotCovered") return assert.fail(`expected NotCovered, got ${refused._tag}`)
+      assert.strictEqual(refused.collector, "ACV")
+      assert.deepStrictEqual(refused.starts, {
+        firstDay: PlainDate.PlainDate.make("2027-01-01"),
+        previous: { collector: "Remondis", website: "https://www.heuvelrug.nl/afvalapp-en-afvalkalender" }
+      })
     }))
 
   it.effect("credits Avri and gives Avri's own put-out rule for its bins and bags, never for trees", () =>
