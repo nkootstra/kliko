@@ -93,7 +93,7 @@ export const leftOutOf = (
       rule.town.toLowerCase() === town.trim().toLowerCase() &&
       range.from <= PlainDate.lastOfYear(rule.year) && range.to >= PlainDate.firstOfYear(rule.year) &&
       lacks(rule)),
-    (rule) => unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: rule.text }), "no_days_published")
+    (rule) => unresolvedSchedule(OmrinPickupType.fromStream({ name: rule.stream, note: "" }), "no_further_days")
   )
 }
 

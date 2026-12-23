@@ -91,7 +91,7 @@ Each stream on the page carries Omrin's note (its tooltip): how to put it out, o
 - **Names** are matched with case, spaces and hyphens ignored (`GFT-afval`, `GFT Afval`).
 - **Everything else** stays `Unknown` under Omrin's name: "check with your collector", never a bin to put out. That covers bulky waste (Grofvuil, Grofvuil aanmelden, Grofvuil en elektrische apparaten, Elektrische apparaten), garden waste (Snoeiafval, Grof tuinafval en takken, Takken en snoeiafval, Klein tuinafval, Klein tuinafval zomer), the BEST-tas (Leeuwarden), Biobak op afroep (Opsterland: a GFT bin emptied only on request, so never told to go out), and Textiel, dated in the Gelderland municipalities.
 - **Streams with no day** (Kringloopgoederen, Textiel elsewhere) are not shown.
-- **Paper left out of 2027 (Ermelo).** Some homes have other days in 2027 but none for paper, though the municipality does not say it ends for them. The registry lists this under `leftOut`, and the home gets one collection without dates (`no_days_published`): "check with your collector", never silence. See `VERIFICATION.md`, "Ermelo's paper in 2027".
+- **Paper left out of 2027 (Ermelo).** Some homes have other days in 2027 but none for paper, though the municipality does not say it ends for them. The registry lists this under `leftOut`, and the home gets paper as a collection without further days (`no_further_days`): "check with the collector or the municipality", never silence. See `VERIFICATION.md`, "Ermelo's paper in 2027".
 
 ## Put-out rules
 

@@ -68,7 +68,11 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
   no_days_published:
     "The collector's own calendar has a page for this address but publishes no collection days for it, so Kliko " +
     "does not know whether or how it is collected: never say nothing is collected. Tell the resident to check with " +
-    `the collector, and that they can share what the collector told them, without their address, at ${atIssues}.`
+    `the collector, and that they can share what the collector told them, without their address, at ${atIssues}.`,
+  no_further_days:
+    "The collector's calendar goes on for this address, but lists no days for this collection after any shown here. Kliko " +
+    "does not know whether it goes on, moves to another day or stops: never say it is no longer collected. Tell the " +
+    "resident to check with the collector or the municipality."
 }
 
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {

@@ -27,14 +27,13 @@ export const Registry = Schema.Struct({
   excluded: Schema.Array(Municipality.Exclusion),
   /**
    * A stream Omrin's calendar for `year` leaves out for some homes in a town, though the municipality does not say
-   * its collection ends for them. Such a home gets it as one collection Kliko cannot date (`no_days_published`)
-   * under `text`, never silence. By town, as Omrin's lookup names no municipality: only a town of that name alone.
+   * its collection ends for them. Such a home gets it as a collection without further days (`no_further_days`),
+   * never silence. By town, as Omrin's lookup names no municipality: only a town of that name alone.
    */
   leftOut: Schema.Array(Schema.Struct({
     town: Schema.NonEmptyString,
     stream: Schema.NonEmptyString,
-    year: Schema.Int,
-    text: Schema.NonEmptyString
+    year: Schema.Int
   })),
   /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
   attribution: Schema.NonEmptyString,
@@ -97,8 +96,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
   leftOut: [{
     town: "Ermelo",
     stream: "Oud papier en karton",
-    year: 2027,
-    text: "Oud papier en karton (Ermelo): geen ophaaldagen voor 2027 in de kalender van Omrin"
+    year: 2027
   }],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
   sources: [

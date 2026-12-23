@@ -1,10 +1,10 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PlainDate, PostCode, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PickupType, PlainDate, PostCode, Testing } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure } from "../src/Handlers.ts"
+import { collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure, toToolUnresolved } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -415,4 +415,13 @@ describe("reason, added to tool errors and unavailable gaps", () => {
       assert.notProperty(mixed, "reason")
       assert.deepStrictEqual(Object.keys(same), ["error", "hint", "reason"])
     }))
+})
+
+describe("a collection the calendar leaves out from some day on", () => {
+  it("is named as itself, and said neither to go on nor to stop", () => {
+    const paper = toToolUnresolved({ type: PickupType.Paper, reason: "no_further_days" })
+    assert.strictEqual(paper.dutch_name, "papier")
+    assert.include(paper.message, "never say it is no longer collected")
+    assert.notInclude(paper.message, "It is collected")
+  })
 })

@@ -171,7 +171,6 @@ describe("schedules", () => {
     }).pipe(Effect.provide(Omrin.layerTest())))
 
   describe("Ermelo's paper, left out of Omrin's 2027 calendar for some homes", () => {
-    const text = "Oud papier en karton (Ermelo): geen ophaaldagen voor 2027 in de kalender van Omrin"
     const paper2026 = { "Oud papier en karton": ["2026-11-09", "2026-12-07"], "Grofvuil": ["2026-12-09"] }
     const ask = (years: Testing.FakeHome["years"], at = range("2026-10-22", "2027-12-24"), extra: Partial<Testing.FakeHome> = {}) =>
       Effect.gen(function*() {
@@ -185,7 +184,7 @@ describe("schedules", () => {
     it.effect("says so beside the days Omrin does list", () =>
       Effect.gen(function*() {
         const got = yield* ask({ "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"] } })
-        assert.deepStrictEqual(said(got), [[text, "no_days_published", 0]])
+        assert.deepStrictEqual(said(got), [["PAPER", "no_further_days", 0]])
         assert.deepStrictEqual(flat(Arr.filter(got, (s) => s.unresolved === undefined)), [
           { type: "Grofvuil", dates: ["2026-12-09", "2027-01-06"] },
           { type: "PAPER", dates: ["2026-11-09", "2026-12-07"] }
