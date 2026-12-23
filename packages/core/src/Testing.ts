@@ -353,6 +353,11 @@ export const lookBack = (today: PlainDate.PlainDate): PlainDate.PlainDate => Pla
  * For live checks: what a home's regular pickups since {@link lookBack} say
  * about its calendar. `noSchedule` is a home without bins of its own;
  * `thisYearOnly` has or just had pickups, but none past {@link reach}.
+ *
+ * Two limits. In a handover's last fortnight the bar is before today, so a
+ * home passes on a pickup just behind it: its next may be the next
+ * collector's. And a home whose collection really ended counts as
+ * `thisYearOnly` until its last pickup is {@link lookBack} days ago.
  */
 export const calendarOf = (
   regular: ReadonlyArray<{ readonly date: PlainDate.PlainDate }>,

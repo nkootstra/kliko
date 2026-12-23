@@ -211,17 +211,16 @@ const classify = (
     // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
     const regular = Arr.filter(all, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
     // A page that shows only the first days of next year proves nothing: next year counts as
     // published only with a pickup after January.
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    if (outcome !== "thisYearOnly") return outcome satisfies Outcome
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
-    return "thisYearOnly" satisfies Outcome
+    return outcome satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
       // Our own fixed wording, never page content: safe to count.
