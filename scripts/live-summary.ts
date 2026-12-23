@@ -156,13 +156,15 @@ export const refusedStatusOf = (assertion: Assertion): number | undefined => {
 
 /**
  * PDOK's refusals in the counts: a draws line's `refused` (`LiveSample.reportDraws`), and an outcome tagged with one
- * (`SampleShort HTTP 429`, `LiveSample.failureTag`: a watch's failure, a stopped sample). Statuses only.
+ * (`SampleShort HTTP 429`, `LiveSample.failureTag`: a watch's failure, a stopped sample), or a survey stopped by one
+ * (`stopped`: `… (refused by PDOK: HTTP 429)`). Statuses only.
  */
 export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>): ReadonlyArray<number> =>
   reports.flatMap((r) => {
     const drawn = typeof r["draws"] === "string" && typeof r["refused"] === "number" && LiveSample.REFUSED_STATUSES.includes(r["refused"]) ? [r["refused"]] : []
-    const tagged = (Array.isArray(r["failed"]) ? r["failed"] : []).flatMap((outcome) => {
-      const status = String(outcome).match(/\bSample(?:Short|Failed) HTTP (403|429)(?!\d)/)?.[1]
+    // `failed` outcomes, and a survey's `stopped` reason (Ximmio's type survey).
+    const tagged = [...(Array.isArray(r["failed"]) ? r["failed"] : []), ...(typeof r["stopped"] === "string" ? [r["stopped"]] : [])].flatMap((outcome) => {
+      const status = String(outcome).match(/(?:refused by PDOK: |\bSample(?:Short|Failed) )HTTP (403|429)(?!\d)/)?.[1]
       return status === undefined ? [] : [Number(status)]
     })
     return [...drawn, ...tagged]

@@ -295,7 +295,8 @@ describe("live summary: PDOK refusing a draw", () => {
     for (const line of [
       { draws: "9999", holds: -1, drawn: 1, refused: 403 },
       { watch: "Testdorp 2027", code: "9999", verdict: "unjudged", asked: 1, published: 0, notYet: 0, unjudged: 0, failed: ["SampleFailed HTTP 403"] },
-      { entry: "burgerportaal", code: "9999", tried: 0, failed: ["stopped: SampleShort HTTP 403"] }
+      { entry: "burgerportaal", code: "9999", tried: 0, failed: ["stopped: SampleShort HTTP 403"] },
+      { survey: "types 2027 against 2026", code: "9999", verdict: "incomplete", incomplete: true, stopped: "pdok: RefusedBefore (refused by PDOK: HTTP 403)" }
     ]) {
       const night = summarise(clean, [line], 77, 6)
       assert.isFalse(night.passed, JSON.stringify(line))

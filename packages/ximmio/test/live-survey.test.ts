@@ -42,7 +42,10 @@ const PACE = "1100 millis"
 /** One home: drawn, looked up, and its calendar read, or the miss. The postcode area is kept in memory for the tally. */
 const surveyHome = (api: TenantApi, area: LiveSample.Area, year: number, refusals: Ref.Ref<number>) =>
   Effect.gen(function*() {
-    const drawn = yield* LiveSample.randomAddress(area).pipe(Effect.mapError((e) => new Stopped({ reason: `pdok: ${e.reason}` })))
+    // Any failed draw stops the survey; PDOK refusing one (403, 429) keeps its status, so the summary sees the refusal.
+    const drawn = yield* LiveSample.randomAddress(area).pipe(
+      Effect.mapError((e) => new Stopped({ reason: `pdok: ${e.reason}${LiveSample.isRefused(e) ? ` (${LiveSample.refusedWording(e)})` : ""}` }))
+    )
     yield* Effect.sleep(PACE)
     if (Option.isNone(drawn)) return { pc4: "", home: { miss: "drawEmpty" } as Home }
     const s = drawn.value
