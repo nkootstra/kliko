@@ -57,9 +57,10 @@ const sameCollection = (a: Ics.Event, b: Ics.Event) =>
 /**
  * The listed collections of one published year, checked. An empty file is an error unless the page says the
  * home has no kerbside collection (`noKerbside`). An event dated in another year is an error, unless the source
- * accepts it when confirmed (`Sitebox.outOfYear`): that year's own file, linked by the page, lists the same day and
- * stream; or the page says a collection of this year moved there (1 January's, to 30 December); or it is past and
- * within a week of this year, when the page no longer lists it. A day both files list is shown once (`calendar`).
+ * accepts it when confirmed (`Sitebox.outOfYear`): the page says a collection of this year moved there (1 January's,
+ * to 30 December), and then it is listed; or that year's own file, linked by the page, lists the same day and stream,
+ * and then it is dropped here (its own year's file carries it). One that is past, in the week beside this year, is
+ * dropped too: the page no longer lists it, so nothing can confirm it, and it is no longer to be put out.
  */
 const yearEntries = (
   source: Sitebox,
@@ -80,15 +81,18 @@ const yearEntries = (
   }
   const outside = Arr.filter(events, (event) => yearOf(event.date) !== year)
   const beside = (date: PlainDate.PlainDate) => yearOf(PlainDate.addDays(date, 7)) === year || yearOf(PlainDate.addDays(date, -7)) === year
+  const moves = source.outOfYear === "refused" ? [] : Page.movedFrom(moved, year)
+  const movedHere = (event: Ics.Event) =>
+    Arr.some(moves, (move) => move.date === event.date && move.stream === (event.summary ?? "").trim().toLowerCase())
   const confirmed = (event: Ics.Event) =>
+    movedHere(event) ||
     Arr.some(files[String(yearOf(event.date))] ?? [], (other) => sameCollection(event, other)) ||
-    Page.isMovedFrom(moved, year, event.summary ?? "", event.date) ||
     (event.date < today && beside(event.date))
   if (outside.length > 0 && (source.outOfYear === "refused" || !Arr.every(outside, confirmed))) {
     return Effect.fail(decodeError("the calendar file lists days outside the year asked for"))
   }
   return Effect.succeed(Arr.flatMap(events, (event): ReadonlyArray<Entry> =>
-    event.cancelled || event.summary === null ? [] : [{ date: event.date, summary: event.summary.trim() }]))
+    event.cancelled || event.summary === null || (yearOf(event.date) !== year && !movedHere(event)) ? [] : [{ date: event.date, summary: event.summary.trim() }]))
 }
 
 /**
@@ -106,11 +110,11 @@ export const calendar = (source: Sitebox, request: Requester) =>
     if (!page.known) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the result page no longer knows the address", reason: "addressGone" })
     }
-    // A collection moved across New Year is in the file of the year it moved from, so a range that ends or starts in
-    // the week beside another year reads that year too.
-    const reach = source.outOfYear === "refused" ? 0 : 7
-    const years = Arr.filter(page.years, (year) =>
-      year >= yearOf(PlainDate.addDays(query.from, -reach)) && year <= yearOf(PlainDate.addDays(query.to, reach)))
+    // A collection moved across New Year is in the file of the year it moved from: read that year too when the page
+    // says one moved into the range.
+    const movedInto = (year: number) =>
+      source.outOfYear !== "refused" && Arr.some(Page.movedFrom(page.moved, year), ({ date }) => date >= query.from && date <= query.to)
+    const years = Arr.filter(page.years, (year) => (year >= yearOf(query.from) && year <= yearOf(query.to)) || movedInto(year))
     const read = (wanted: ReadonlyArray<number>) =>
       Effect.forEach(wanted, (year) => Effect.map(request.ics("calendar", key, year), (events) => ({ year, events })))
     const first = yield* read(years)

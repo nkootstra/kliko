@@ -298,12 +298,13 @@ Offline, `test/client.test.ts` reads `7B1` and never `7-B1`, even when the fake 
 
 Kliko gave no calendar to about one in eight Goes homes with bins (4 of 30 sampled homes, seed `122309701`). Their 2027 file lists residual waste on 30 December 2026, their 2026 file does not, and the rule of 15 December refuses such a day. It is a real collection: the result page strikes out "Vrijdag 1 januari" with "Datum vervalt, nieuwe datum" and gives "Woensdag 30 december".
 
-A day of another year in a Goes file is now also kept when:
+A day of another year in a Goes file is now also shown when the page says a collection of the same stream moved there from a day in the file's year. The weekday, day and month of both must fit, and they must be at most a week apart. The other year's file is read as well when the page says a collection moved into the range, so 30 December shows when only December is asked for.
 
-- the page says a collection of the same stream moved there from a day in the file's year. The weekday, day and month of both must fit, and they must be at most a week apart; or
-- the day is past and within a week of the file's year. The page lists only what is still to come, so it cannot confirm that day any more, and without this rule the homes would lose their calendar again from 31 December.
+The page lists only what is still to come. On 23 December it listed that day's own collection for 6 of 6 homes that had one, so the move is confirmed through the day itself. From the next day nothing confirms it. Such a past day, within a week of the file's year, is then left out instead of refusing the calendar. So a question about a past 30 December does not show that collection, and a cancelled day that a file still holds is never shown either.
 
-Any other such day is still an error, and Borsele still refuses all of them. A range that ends or starts within a week of another year reads that year's file too, so 30 December shows when only December is asked for.
+Any other such day is still an error, and Borsele still refuses all of them.
+
+Breaking each rule once failed `test/client.test.ts`: ignoring the page's move (3); refusing a past day (2); showing an unconfirmed past day (2); leaving out today's (1); leaving out any past day (1); any stream (1); never reading the other year for a move (2); always reading it (1); any weekday (2); more than a week (1).
 
 The oracle takes such a day from the page, since no PDF draws it: the 2026 PDF leaves it out and the 2027 PDF cannot hold it.
 
@@ -315,5 +316,7 @@ Live, 30 random homes at each site per seed, counts only:
 | `122309701` | Borsele | 29 | 29 | 0 | 1 | 0 |
 | `122309901` | Goes | 22 | 22 | 5 | 3 | 0 |
 | `122309901` | Borsele | 29 | 29 | 0 | 1 | 0 |
+
+The Goes row of seed `122309701` is a rerun of the final rule. The other rows ran on a first version, which differed only for past days and for which years' files it read.
 
 `cacheRevision` is 5: the same files can now give a calendar where they gave an error.

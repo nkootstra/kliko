@@ -16,7 +16,7 @@ import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import * as Result from "effect/Result"
 import { TestClock } from "effect/testing"
-import { collectors, ICalendar, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
+import { collectors, ICalendar, Page, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
 const id = (value: string) => Address.AddressId.make(value)
@@ -439,12 +439,62 @@ describe("Goes", () => {
         assert.deepStrictEqual(yield* grey(newYear([MOVED]), "2026-12-29", "2026-12-31"), ["2026-12-30"])
       }))
 
-    it.effect("still shown in January, when the page no longer lists the past day", () =>
+    it.effect("shown on the day itself, which the page still lists", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 30, 12))
+        assert.deepStrictEqual(yield* grey(newYear([MOVED]), "2026-12-30", "2027-01-05"), ["2026-12-30", "2027-01-04"])
+        // Were it not listed, today's collection would be an error, never silently gone.
+        assert.strictEqual((yield* Effect.flip(grey(newYear([]), "2026-12-30", "2027-01-05")))._tag, "CollectorUnavailable")
+      }))
+
+    it.effect("left out once past, when the page no longer lists it: the rest of the calendar stays", () =>
       Effect.gen(function*() {
         yield* TestClock.setTime(Date.UTC(2027, 0, 4, 12))
-        assert.deepStrictEqual(yield* grey(newYear([]), "2026-12-29", "2027-01-05"), ["2026-12-30", "2027-01-04"])
+        assert.deepStrictEqual(yield* grey(newYear([]), "2026-12-29", "2027-01-05"), ["2027-01-04"])
         // Only the week beside the file's year: an older day is another year's file, not a moved collection.
         assert.strictEqual((yield* Effect.flip(grey(newYear([], "2026-12-09"), "2026-12-01", "2027-01-05")))._tag, "CollectorUnavailable")
+      }))
+
+    it.effect("a cancelled day the old year's file still holds is never shown once past", () =>
+      Effect.gen(function*() {
+        const both = {
+          ...newYear([]),
+          goes: { "0000ZZ/1": {
+            "2026": [...Testing.goesYearOf(2026), { date: "2027-01-01", summary: "Grijze container" }],
+            "2027": [{ date: "2026-12-30", summary: "Grijze container" }, ...Testing.goesYearOf(2027)]
+          } }
+        }
+        yield* TestClock.setTime(Date.UTC(2026, 11, 31, 12))
+        assert.strictEqual((yield* Effect.flip(grey(both, "2026-12-29", "2027-01-05")))._tag, "CollectorUnavailable")
+        yield* TestClock.setTime(Date.UTC(2027, 0, 4, 12))
+        assert.deepStrictEqual(yield* grey(both, "2026-12-29", "2027-01-05"), ["2027-01-04"])
+      }))
+
+    it("reads a move only within one line, and any page in one pass", () => {
+      const list = (lines: string) => `<h3 class="t">Grijze container</h3><ul class="garbage-dates-list">${lines}</ul>`
+      const cancelled = "<li><del>Vrijdag  1 januari</del> Vervalt</li>"
+      const moved = "<li><del>Maandag  4 januari</del> <ins>Woensdag 30 december</ins></li>"
+      // A line without a new day never borrows the next line's.
+      assert.deepStrictEqual(Page.movedCollections(list(cancelled + moved)).map(({ from }) => from.day), [4])
+      // Each took seconds or minutes when every match searched the rest of the page again.
+      const started = performance.now()
+      for (const page of ["<h3".repeat(170_000), list("<li><del>a</del>".repeat(32_000)), list("<li><del>".repeat(56_000))]) {
+        assert.deepStrictEqual(Page.movedCollections(page), [])
+      }
+      assert.isBelow(performance.now() - started, 2_000)
+    })
+
+    it.effect("reads the other year's file only when the page says a collection moved into the range", () =>
+      Effect.gen(function*() {
+        const files = (moved: ReadonlyArray<readonly [string, string, string]>, from: string, to: string) =>
+          Effect.gen(function*() {
+            const { layer, asked } = yield* counted(newYear(moved))
+            yield* Effect.flatMap(goes, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...range(from, to) })).pipe(Effect.provide(layer))
+            return (yield* asked).filter((path) => path.endsWith(".ics"))
+          })
+        assert.deepStrictEqual(yield* files([], "2026-12-01", "2026-12-31"), ["/2026/0000ZZ-1.ics"])
+        assert.deepStrictEqual(yield* files([MOVED], "2026-12-01", "2026-12-26"), ["/2026/0000ZZ-1.ics"])
+        assert.deepStrictEqual(yield* files([MOVED], "2026-12-01", "2026-12-30"), ["/2026/0000ZZ-1.ics", "/2027/0000ZZ-1.ics"])
       }))
 
     it.effect.each([

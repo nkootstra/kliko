@@ -103,30 +103,44 @@ const pageDay = (text: string): Option.Option<PageDay> => {
   return read.weekday > 0 && read.month > 0 ? Option.some(read) : Option.none()
 }
 
+/** The text between the first `open` and the next `close`, or none. By position, so any page takes one pass. */
+const between = (text: string, open: string, close: string): Option.Option<string> => {
+  const start = text.indexOf(open)
+  const end = start < 0 ? -1 : text.indexOf(close, start + open.length)
+  return end < 0 ? Option.none() : Option.some(text.slice(start + open.length, end))
+}
+
 /**
  * The collections the page's list says moved (Goes, December 2026), each under its stream's title:
  *
  *   <h3 class="garbage-dates-title">Grijze container</h3>...<ul class="garbage-dates-list">
- *   <li><del>Vrijdag 1 januari<span class="sr-only">Datum vervalt, nieuwe datum</span></del> <ins>Woensdag 30 december</ins></li>
+ *   <li><del>Vrijdag  1 januari<span class="sr-only">Datum vervalt, nieuwe datum</span></del> <ins>Woensdag 30 december</ins></li>
  *
  * A line that does not read exactly so is left out: it confirms nothing.
  */
 export const movedCollections = (html: string): ReadonlyArray<Moved> =>
-  Arr.flatMap(
-    Array.from(html.matchAll(/<h3[^>]*>([^<]+)<\/h3>(?:(?!<h3)[\s\S])*?<ul class="garbage-dates-list">([\s\S]*?)<\/ul>/g)),
-    ([, title = "", list = ""]) =>
-      Arr.getSomes(Arr.map(Array.from(list.matchAll(/<li[^>]*>\s*<del>([^<]*)<[\s\S]*?<\/del>\s*<ins>([^<]*)<\/ins>/g)), ([, struck = "", instead = ""]) =>
-        Option.map(Option.all([pageDay(struck), pageDay(instead)]), ([from, to]): Moved => ({ stream: title.trim(), from, to }))))
-  )
+  Arr.flatMap(Arr.drop(html.split("<h3"), 1), (section) =>
+    Arr.flatMap(Option.toArray(Option.all([between(section, ">", "</h3>"), between(section, '<ul class="garbage-dates-list">', "</ul>")])), ([title, list]) =>
+      Arr.getSomes(Arr.map(Arr.drop(list.split("<li"), 1), (rest) => {
+        const [line = ""] = rest.split("</li>")
+        return Option.map(
+          Option.all([Option.flatMap(between(line, "<del>", "</del>"), pageDay), Option.flatMap(between(line, "<ins>", "</ins>"), pageDay)]),
+          ([from, to]): Moved => ({ stream: title.trim(), from, to })
+        )
+      }))))
 
 const isDay = (date: PlainDate.PlainDate, on: PageDay): boolean => {
   const { day, month } = PlainDate.toParts(date)
   return day === on.day && month === on.month && PlainDate.isoWeekday(date) === on.weekday
 }
 
-/** Whether the page says a collection of this stream moved from a day in `year` to `date`, at most a week away. */
-export const isMovedFrom = (moved: ReadonlyArray<Moved>, year: number, stream: string, date: PlainDate.PlainDate): boolean =>
-  Arr.some(moved, (one) =>
-    one.stream.toLowerCase() === stream.trim().toLowerCase() && isDay(date, one.to) &&
-    Option.exists(PlainDate.fromParts({ year, month: one.from.month, day: one.from.day }), (from) =>
-      isDay(from, one.from) && Math.abs(PlainDate.daysBetween(from, date)) <= 7))
+/** Where the page says collections of `year` moved: the stream (lower case) and its new day, at most a week from the old one. */
+export const movedFrom = (moved: ReadonlyArray<Moved>, year: number): ReadonlyArray<{ readonly stream: string; readonly date: PlainDate.PlainDate }> =>
+  Arr.flatMap(moved, ({ from, stream, to }) =>
+    Arr.flatMap(Option.toArray(PlainDate.fromParts({ year, month: from.month, day: from.day })), (old) =>
+      isDay(old, from)
+        ? Arr.map(
+          Arr.filter(Arr.map(Arr.range(-7, 7), (days) => PlainDate.addDays(old, days)), (date) => isDay(date, to)),
+          (date) => ({ stream: stream.toLowerCase(), date })
+        )
+        : []))

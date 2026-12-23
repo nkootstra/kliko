@@ -64,10 +64,10 @@ export const Sitebox = Schema.Struct({
    */
   additions: Schema.Literals(["refused", "hyphenBetweenDigits"]),
   /**
-   * An event dated outside its file's year: `refused` (the whole answer is an error), or `confirmed` (kept, and
-   * shown once, when that year's own file, linked by the page, lists the same day and stream; when the page says a
-   * collection of the file's year moved to that day; or when the day is past and in the week beside the file's
-   * year, since the page lists only what is still to come). Anything else is an error.
+   * An event dated outside its file's year: `refused` (the whole answer is an error), or `confirmed`: listed when the
+   * page says a collection of the file's year moved to that day; shown once, from its own year's file, when that
+   * file, linked by the page, lists the same day and stream; left out when it is past and in the week beside the
+   * file's year, since the page lists only what is still to come. Anything else is an error.
    */
   outOfYear: Schema.Literals(["refused", "confirmed"]),
   /**
