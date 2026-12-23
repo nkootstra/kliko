@@ -21,8 +21,8 @@
  *   registry records how Amsterdam numbers the weeks after it;
  * - the API key: from 30 days before its expiry (read from the key's own
  *   `exp` claim; the key itself is never printed);
- * - Amsterdam's planned-runs table (`v2/planningen`) getting rows: then real
- *   dates exist to compare with.
+ * - a new table in Amsterdam's dataset: planned runs would be real dates to
+ *   compare with (the empty `v2/planningen` was withdrawn in December 2026).
  *
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bun run test           # more addresses per stratum
@@ -529,16 +529,21 @@ describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
       assert.strictEqual(outcome, "AddressNotFound")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 
-  it.live("the planned-runs table is still empty (due: compare with real dates once it fills)", () =>
+  it.live("the dataset still has no table of planned runs (due: compare with real dates once it does)", () =>
     Effect.gen(function*() {
-      const client = yield* raw
-      const page = yield* Effect.flatMap(
-        client.get("https://api.data.amsterdam.nl/v1/afvalwijzer/v2/planningen/", { urlParams: { _pageSize: "1", _count: "true" } }),
-        HttpClientResponse.schemaBodyJson(Schema.Struct({ page: Schema.Struct({ totalElements: Schema.Number }) }))
+      // Not `raw`: the description is served only when asked for its own type or any.
+      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+      // The dataset's own description of its tables; it names no address.
+      const { paths } = yield* Effect.flatMap(
+        client.get("https://api.data.amsterdam.nl/v1/afvalwijzer"),
+        HttpClientResponse.schemaBodyJson(Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Unknown) }))
       )
-      report({ code: "0363", stratum: "v2/planningen", rows: page.page.totalElements })
-      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: Reminders.plannedRunsDue(page.page.totalElements) })
-      assert.strictEqual(page.page.totalElements, 0, "due: Amsterdam now publishes planned runs; compare Kliko's days with them (see VERIFICATION.md)")
+      const tables = Object.keys(paths)
+      assert.include(tables, "/afvalwijzer", "the description lists the table Kliko reads, so it can be judged")
+      const added = Reminders.newTables(tables)
+      report({ code: "0363", stratum: "dataset tables", added: added.length })
+      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: added.length > 0 })
+      assert.deepStrictEqual(added, [], "due: Amsterdam's dataset has a new table; if it holds planned runs, compare Kliko's days with them (see VERIFICATION.md)")
     }).pipe(Effect.provide(http)), 30_000)
 })
 

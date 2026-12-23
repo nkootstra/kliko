@@ -12,9 +12,10 @@ const jwt = (payload: string) => `eyJhbGciOiJub25lIn0.${Buffer.from(payload, "ut
 const expiringIn = (days: number) => jwt(JSON.stringify({ exp: (NOW + days * DAY) / 1000 }))
 
 describe("Amsterdam's reminders", () => {
-  it("planned runs are due once the table has a row", () => {
-    assert.isFalse(Reminders.plannedRunsDue(0))
-    assert.isTrue(Reminders.plannedRunsDue(1))
+  it("a table beyond the known ones is new, a row's own path is not", () => {
+    const known = ["/acc_afvalwijzer", "/acc_afvalwijzer/{id}", "/afvalwijzer", "/afvalwijzer/{id}"]
+    assert.deepStrictEqual(Reminders.newTables(known), [])
+    assert.deepStrictEqual(Reminders.newTables([...known, "/v2/planningen", "/v2/planningen/{id}"]), ["/v2/planningen"])
   })
 
   it("even/odd weeks are due five days before the last known one ends, or when none is known", () => {

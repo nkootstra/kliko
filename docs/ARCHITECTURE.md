@@ -312,7 +312,7 @@ A publication watch (Maashorst, Landsmeer, Texel) asks random homes each night t
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
-| Amsterdam planned-runs table | live test | when it has rows |
+| Amsterdam planned runs | live test | when its dataset describes a new table |
 | Amsterdam's own app reads the table differently | live test, Mondays (`KLIKO_LIVE_WEEKLY=1`) | when Amsterdam changes its reading code |
 | Effect patch (stateless MCP) | `patches/effect@4.2.1.patch` | delete on upgrading to Effect 4.3 |
 
@@ -397,7 +397,7 @@ Ranked, each its own PR:
 
 1. **Weesp's 4-weekly residual waste (Amsterdam).**
    - About 1,334 table rows say "every 4 weeks" (Tuesdays odd weeks, or Wednesdays on the Ossenmarkt bag route) without a start week, so two Tuesday series fit.
-   - It can be dated once one confirmed date per route is known: from Amsterdam's planned-runs table (`v2/planningen`, watched by the live test), from the city, or from a published Weesp calendar. Record it as an anchor in `packages/amsterdam/src/Registry.ts`, with its source, as `parity.turns` does.
+   - It can be dated once one confirmed date per route is known: from planned runs in Amsterdam's dataset (none published; the live test watches for a new table), from the city, or from a published Weesp calendar. Record it as an anchor in `packages/amsterdam/src/Registry.ts`, with its source, as `parity.turns` does.
    - Until then the stream has no days: answers name it under `unresolved_schedules` (reason `start_date_unknown`), so residents are told to check Amsterdam's calendar instead of seeing no residual waste at all.
    - Checked in December 2026, with no start week found: every field of the table's rows (start, end and note are empty), its acceptance copy (`acc_afvalwijzer`, no rows for the route), the planned-runs table (0 rows), Mijn Amsterdam and the Amsterdam App backend (both need dates in the note), two Home Assistant integrations (both ignore the interval and show every odd week), GAD's Opzet calendar (Weesp's collector before 2025; it no longer knows Weesp addresses), news and the Gemeenteblad. Not checked: weesp-afval.nl, a resident's site that computes its own calendar (a lead to confirm with the city, not a source). The Afvalstoffenverordening Amsterdam 2023 (art. 5.1a) says residual waste is collected at least every two weeks, which conflicts with the table's 4 weeks; the city's "Klopt de afvalwijzer?" form is the way to ask.
 2. **`unbounded-body` by type.** The rule flags body reads on values named `response`, `res` or `r`. Following the value's type (an `HttpClientResponse`) would catch every name; oxlint's JS plugins have no type information yet.

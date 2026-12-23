@@ -4,7 +4,7 @@ How Amsterdam (CBS `0363`, Weesp included) was proven, as counts only. No addres
 
 ## The rule, and the owner's exception
 
-Every other provider is checked against the collector's own published dates. Amsterdam publishes no dates: its table holds rules ("dinsdag, vrijdag", "oneven week", "2e van de maand"), and its planned-runs table (`v2/planningen`) is empty. So the owner decided (December 2026) that Amsterdam is verified against **a second, separate reading of the raw rules**: the oracle in `test/live.test.ts`. It fetches the rows itself with nothing of the SDK, works out the days on its own (day by day, its own ISO week arithmetic, its own regular expressions) and shares no code with `src/schemas/Rule.ts`. For every sampled home Kliko must show exactly the oracle's days, waste types and put-out moments (evening before or same day), over the next 400 days, cut where the calendar is known.
+Every other provider is checked against the collector's own published dates. Amsterdam publishes no dates: its table holds rules ("dinsdag, vrijdag", "oneven week", "2e van de maand"), and its planned-runs table (`v2/planningen`) stayed empty until it was withdrawn in December 2026. So the owner decided (December 2026) that Amsterdam is verified against **a second, separate reading of the raw rules**: the oracle in `test/live.test.ts`. It fetches the rows itself with nothing of the SDK, works out the days on its own (day by day, its own ISO week arithmetic, its own regular expressions) and shares no code with `src/schemas/Rule.ts`. For every sampled home Kliko must show exactly the oracle's days, waste types and put-out moments (evening before or same day), over the next 400 days, cut where the calendar is known.
 
 The rest of the usual rule holds:
 
@@ -46,7 +46,7 @@ The blank-means-weekly check above holds for the centre's bag routes too: 0 of 3
 
 - An unknown address (`0000ZZ 1`) is not found (`200` with no rows).
 - A made-up addition (`ZZ9`) at a real number is not found.
-- The planned-runs table `v2/planningen` has 0 rows (the check fails with "due" once it fills).
+- The planned-runs table `v2/planningen` had 0 rows until 22 December 2026. On 23 December it answered 404, and the dataset described only `afvalwijzer` and its acceptance copy `acc_afvalwijzer`. The check now fails with "due" when the dataset describes any other table.
 
 ## Blank frequency means every week
 
@@ -63,7 +63,7 @@ The centre's paper bundles (`PKPAKKET`, 18,047 rows) also have a blank frequency
 
 Amsterdam's own app shows these every odd week, or every week: it ignores the every-4-weeks field (`afvalwijzerPerXWeken`), so it would show two or four times too many days. Kliko gives them no days (the owner's decision, December 2026). Since December 2026 they are not silently missing either: each answer for such a home lists the stream under `unresolved_schedules` (residual waste, reason `start_date_unknown`) and tells the resident to check Amsterdam's own calendar for it.
 
-Those homes see their other bins with their days; the undated one is named, never given a day. Ask Amsterdam (or wait for `v2/planningen`) to date them.
+Those homes see their other bins with their days; the undated one is named, never given a day. Ask Amsterdam (or wait for it to publish planned runs) to date them.
 
 ## Even/odd weeks
 
