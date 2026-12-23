@@ -308,9 +308,9 @@ So Renkum and Wijk bij Duurstede are served and the other six are left out until
 
 ### Where the 2027 gaps are (23 December 2026)
 
-290 random homes (seed 122320231), drawn per town, or per 4-digit postcode area in Wageningen and Veenendaal. Each home was matched to its exact unit. Its regular rounds from 1 October to 31 December 2026 were compared with its rounds from February 2027 on (`test/typeSurvey.ts`).
+290 random homes (seed 122320231), drawn per town, or per 4-digit postcode area in Wageningen and Veenendaal. Each home was matched to its exact unit. Its regular rounds from 1 October to 31 December 2026 were compared with its rounds from February 2027 on. The counts came from an uncommitted script with the same classification as `test/typeSurvey.ts`'s `profile`; the stricter verdict came later.
 
-- **Not municipal rates.** The strata were not drawn in proportion to their addresses: Otterlo got 15 of Ede's 50, and every postcode area 10. Wageningen 6703 to 6705 (2,430 of 21,214 addresses) were not drawn.
+- **Not municipal rates.** The strata were not drawn in proportion to their addresses: Otterlo got 15 of Ede's 50, and each postcode area 10 (Veenendaal 3906: 5). Wageningen 6703 to 6705 (2,430 of 21,214 addresses) were not drawn.
 - **"Lose one"** means 2027 days, but not for every type the home had in 2026.
 - **Not found.** A code-164 answer was counted as "not found" without the three refusals the SDK asks for, to save requests.
 - **Utrechtse Heuvelrug** has no 2026 days at ACV, which starts there on 1 January 2027.
@@ -318,7 +318,7 @@ So Renkum and Wijk bij Duurstede are served and the other six are left out until
 | Municipality | Drawn | 164 (unconfirmed) | No matching unit | Other | Bins in 2026 | Complete in 2027 | Lose one | None in 2027 |
 | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | Ede, Otterlo | 15 | 1 | 9 | | 5 | 3 | 0 | 2 |
-| Ede, six other towns | 35 | 0 | 9 | | 26 | 24 | 2 | 0 |
+| Ede, seven other places | 35 | 0 | 9 | | 26 | 24 | 2 | 0 |
 | Renswoude | 30 | 3 | 1 | 1 new in 2027 | 25 | 25 | 0 | 0 |
 | Scherpenzeel | 35 | 3 | 1 | | 31 | 30 | 1 | 0 |
 | Veenendaal | 55 | 6 | 5 | 1 no schedule | 43 | 39 | 4 | 0 |
@@ -330,7 +330,7 @@ So Renkum and Wijk bij Duurstede are served and the other six are left out until
   - Elsewhere, one home lost rest (Bennekom) and one lost GFT (Ederveen).
   - In Ede town, 3 of 8 calendars for 2027 have PMD without a rest bin.
 - **Scherpenzeel.** The home that loses types is a unit; it loses GFT and paper.
-- **Veenendaal.** Paper is missing at one home each in 3901, 3902, 3903 and 3905 (10 drawn in each), and one of them also loses rest.
+- **Veenendaal.** Paper is missing at one home each in 3901, 3902, 3903 and 3905 (10 drawn in each; 3906 got 5), and one of them also loses rest.
 - **Wageningen.**
   - Homes without 2027 days per postcode area, of the homes with bins there: 6701 2 of 6, 6702 6 of 6, 6706 2 of 9, 6707 4 of 7, 6708 5 of 7, 6709 1 of 8.
   - All 20 had paper and PMD in 2026. None had a rest bin, and one also had GFT.

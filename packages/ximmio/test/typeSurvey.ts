@@ -8,6 +8,11 @@
  * home can keep some days and lose a type, which the nightly live test never sees.
  */
 import * as Arr from "effect/Array"
+import type * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
 
 /** Not a household's own bin, as in the live test: a home with only these has no kerbside collection of its own. */
 export const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
@@ -88,23 +93,80 @@ export const tally = (homes: ReadonlyArray<Home>): Tally =>
     hasTypes: "miss" in h ? t.hasTypes : bump(t.hasTypes, h.has)
   }))
 
+/** Homes with a baseline a survey needs before it can say `complete`: the 30 homes of an admission sample. */
+export const MIN_BASELINE = 30
+
 /**
- * - `noBaseline`: no home had a baseline day. The collector returned no days for the year before (it dropped them
- *   after New Year, or started this year), so the comparison is impossible: never admit on it.
+ * Strict on purpose: only `complete` could support an admission, and it needs evidence for every home.
  * - `gaps`: some home has no days in the year, lost a type, has days only outside both windows, or has only a
  *   Christmas-tree round.
- * - `complete`: every home with a baseline kept every type.
+ * - `noBaseline`: no home had a baseline day. The collector returned no days for the year before (it dropped them
+ *   after New Year, or started this year), so the comparison is impossible: never admit on it.
+ * - `cannotJudge`: a home is `new` or `noSchedule` (a home whose 2026 rounds the collector dropped looks the same as
+ *   one that never had bins, and the survey has no evidence for either), or fewer than {@link MIN_BASELINE} homes had a
+ *   baseline. Bring it to the owner; no tolerance is applied here.
+ * - `complete`: at least {@link MIN_BASELINE} homes had a baseline, every one kept every type, and no home was `new`
+ *   or `noSchedule`.
  */
-export type Verdict = "noBaseline" | "gaps" | "complete"
+export type Verdict = "gaps" | "noBaseline" | "cannotJudge" | "complete"
 
 export const verdict = (t: Tally): Verdict => {
   const n = (o: Outcome) => t.outcomes[o] ?? 0
-  return n("complete") + n("loseOne") + n("none") === 0
-    ? "noBaseline"
-    : n("loseOne") + n("none") + n("treeOnly") + n("outside") > 0
+  const baseline = n("complete") + n("loseOne") + n("none")
+  return n("loseOne") + n("none") + n("treeOnly") + n("outside") > 0
     ? "gaps"
+    : baseline === 0
+    ? "noBaseline"
+    : n("new") + n("noSchedule") > 0 || baseline < MIN_BASELINE
+    ? "cannotJudge"
     : "complete"
 }
 
 /** Consecutive code-164 answers after which the survey stops: with no confirmation, a 164 outage would read as many unknown addresses. */
 export const MAX_REFUSALS_IN_A_ROW = 8
+
+/** What the address lookup answered, reduced to a tag: never the address. */
+export type Lookup = "found" | "notFound" | "refused164" | `failed:${string}`
+
+/** After a lookup: go on to the calendar, count a miss, or stop the survey. */
+export type Step = { readonly go: true } | { readonly miss: Miss } | { readonly stop: string }
+
+/**
+ * The next step and the count of code-164 answers in a row. A 164 is counted as "not found" without the SDK's
+ * three refusals; {@link MAX_REFUSALS_IN_A_ROW} in a row stop the survey. Any other failure stops it at once.
+ */
+export const afterLookup = (inRow: number, lookup: Lookup): { readonly inRow: number; readonly step: Step } =>
+  lookup === "found"
+    ? { inRow: 0, step: { go: true } }
+    : lookup === "notFound"
+    ? { inRow: 0, step: { miss: "notFound" } }
+    : lookup === "refused164"
+    ? inRow + 1 >= MAX_REFUSALS_IN_A_ROW
+      ? { inRow: inRow + 1, step: { stop: `${inRow + 1} code-164 answers in a row` } }
+      : { inRow: inRow + 1, step: { miss: "notFound164" } }
+    : { inRow, step: { stop: `fetchAddress: ${lookup.slice("failed:".length)}` } }
+
+/** Why a survey stopped early: a tag or a fixed text, never an address. */
+export class Stopped extends Schema.TaggedError<Stopped>()("Stopped", { reason: Schema.String }) {}
+
+/** A survey's homes so far, and why it stopped early, if it did: a stopped or timed-out survey is `incomplete`. */
+export interface Run<H> {
+  readonly homes: ReadonlyArray<H>
+  readonly stopped: Option.Option<string>
+}
+
+/**
+ * Asks `one` for up to `homes` homes, one after another, keeping each as it comes, so a survey that stops
+ * (`Stopped`) or runs past `budget` still returns the homes it has, with the reason.
+ */
+export const collect = <H, R>(homes: number, one: Effect.Effect<H, Stopped, R>, budget: Duration.Input): Effect.Effect<Run<H>, never, R> =>
+  Effect.gen(function*() {
+    const done = yield* Ref.make<ReadonlyArray<H>>([])
+    const loop = Effect.forEach(Arr.range(1, homes), () => Effect.flatMap(one, (h) => Ref.update(done, (all) => [...all, h])), { discard: true })
+    const stopped = yield* loop.pipe(
+      Effect.timeoutOption(budget),
+      Effect.map(Option.match({ onNone: () => Option.some("timed out"), onSome: () => Option.none<string>() })),
+      Effect.catchTag("Stopped", (s) => Effect.succeed(Option.some(s.reason)))
+    )
+    return { homes: yield* Ref.get(done), stopped }
+  })
