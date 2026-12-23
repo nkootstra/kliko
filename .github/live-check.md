@@ -22,7 +22,7 @@ The summary's "Failed" section lists the tests whose message starts with "due" f
 
 The issue lists each distinct failed check once by package, scrubbed test name and verdict (Due or Failing). The first run is the start of the current sequence of reports with that key. The latest run supplies the seed and evidence. A changed verdict starts a new task. A repeated check can have a different cause, so compare the current counts and Contract signals before acting. A passing check drops out.
 
-Tracking starts with the first report that includes the table. The workflow omits it if it cannot build the table or if the report and table exceed 65,000 characters. Tracking then restarts. Only the current issue holds this history. A task never grants permission to change admission rules or merge.
+Tracking starts with the first report that includes the table. The workflow omits it if it cannot build the table or if the report and table exceed 65,000 characters. Tracking then restarts. Only the current issue holds this history. A run that wrote no summary (cancelled, timed out, or its summary failed) leaves the body and its table as they were and only adds a comment, so its silence never drops a task. A task never grants permission to change admission rules or merge.
 
 ### Maintenance snapshot
 
