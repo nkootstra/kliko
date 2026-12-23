@@ -15,7 +15,7 @@
  */
 import { spawn } from "node:child_process"
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { availableParallelism, tmpdir } from "node:os"
+import { availableParallelism, constants, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Results } from "./live-summary.ts"
 
@@ -51,6 +51,18 @@ export const pooled = async <A, B>(items: ReadonlyArray<A>, width: number, job: 
   return results
 }
 
+/** The process groups of the commands still running, so that a run stopped from outside stops them too. */
+const running = new Set<number>()
+
+/** Kills a command's whole process group; one already gone is no error. */
+const stopGroup = (pid: number) => {
+  try {
+    process.kill(-pid, "SIGKILL")
+  } catch {
+    // Nothing of it was left.
+  }
+}
+
 /** Runs a command until it ends or `deadline` (milliseconds since the epoch) passes: its exit code, or none when it was stopped, killed or never started. */
 export const runUntil = (command: string, args: ReadonlyArray<string>, deadline: number, env = process.env): Promise<number | undefined> => {
   const left = deadline - Date.now()
@@ -58,15 +70,17 @@ export const runUntil = (command: string, args: ReadonlyArray<string>, deadline:
   return new Promise((resolve) => {
     // Its own process group: `bunx` starts Vitest and Vitest its workers, and once stopped none may keep asking upstream.
     const child = spawn(command, args, { stdio: "ignore", detached: true, env })
+    if (child.pid !== undefined) running.add(child.pid)
     const timer = setTimeout(() => {
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL")
-      } catch {
-        // It ended just now: `exit` follows.
-      }
+      if (child.pid !== undefined) stopGroup(child.pid)
     }, left)
     const end = (code: number | undefined) => {
       clearTimeout(timer)
+      // Also when it ended by itself: a worker or a child it left behind would keep asking upstream, unseen, until the job ends.
+      if (child.pid !== undefined) {
+        stopGroup(child.pid)
+        running.delete(child.pid)
+      }
       resolve(code)
     }
     child.on("error", () => end(undefined))
@@ -88,6 +102,13 @@ if (import.meta.main) {
   if (output === undefined || !(Number(minutes) > 0) || packages.length === 0) {
     console.error("usage: bun scripts/live-run.ts <results.json> <minutes> <package> [package...]")
     process.exit(2)
+  }
+  // The packages run in process groups of their own, which a Ctrl-C or a kill of this process never reaches: stop them first.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => {
+      for (const pid of running) stopGroup(pid)
+      process.exit(128 + constants.signals[signal])
+    })
   }
   const report = process.env["KLIKO_LIVE_REPORT"]
   const folder = mkdtempSync(join(tmpdir(), "live-run-"))

@@ -3,9 +3,11 @@
  * own: one that stalls or crashes costs its own results, never the others'.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { merge, pooled, runUntil } from "../../../scripts/live-run.ts"
 import { failuresChanged, maintenanceSnapshot, summarise } from "../../../scripts/live-summary.ts"
 
@@ -91,4 +93,57 @@ describe("live-run: runUntil", () => {
       rmSync(folder, { recursive: true })
     }
   })
+
+  it("stops what a command left behind when it ended by itself", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "live-run-test-"))
+    const mark = join(folder, "still-running")
+    try {
+      assert.strictEqual(await runUntil("sh", ["-c", `(sleep 1; touch '${mark}') & exit 0`], Date.now() + 10_000), 0)
+      await new Promise((resolve) => setTimeout(resolve, 1_300))
+      assert.isFalse(existsSync(mark), "a package's leftover process never outlives it")
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  })
+})
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+describe("live-run: stopped from outside", () => {
+  it.each(["SIGINT", "SIGTERM"] as const)("stops the running packages on %s", async (signal) => {
+    const folder = mkdtempSync(join(tmpdir(), "live-run-test-"))
+    const pidFile = join(folder, "pid")
+    // A stand-in for `bunx vitest …`: notes its process id, then never ends.
+    writeFileSync(join(folder, "bunx"), `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 1000\n`)
+    chmodSync(join(folder, "bunx"), 0o755)
+    const script = fileURLToPath(new URL("../../../scripts/live-run.ts", import.meta.url))
+    const run = spawn("bun", [script, join(folder, "results.json"), "1", "hangs"], {
+      stdio: "ignore",
+      env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}` }
+    })
+    try {
+      const started = Date.now()
+      while (!existsSync(pidFile) || readFileSync(pidFile, "utf8").trim() === "") {
+        if (Date.now() - started > 10_000) assert.fail("the package never started")
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      const pid = Number(readFileSync(pidFile, "utf8").trim())
+      assert.isTrue(alive(pid))
+      const exited = new Promise((resolve) => run.on("exit", resolve))
+      run.kill(signal)
+      await exited
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      assert.isFalse(alive(pid), "the package stops with the run")
+    } finally {
+      run.kill("SIGKILL")
+      rmSync(folder, { recursive: true })
+    }
+  }, 20_000)
 })
