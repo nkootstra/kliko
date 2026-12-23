@@ -74,6 +74,6 @@ describe("incomplete live runs", () => {
     const result = { testResults: [...results("failed", "").testResults, broken] }
     const snapshot = maintenanceSnapshot(previous, summarise(result, []).markdown, "104")
     assert.strictEqual(snapshot.status, "incomplete")
-    assert.lengthOf(snapshot.tasks, 1)
+    assert.deepStrictEqual(snapshot.tasks.map((task) => task.id), ["Failing | opzet: live: Testdorp", "Failing | rova: none of its live tests ran"])
   })
 })

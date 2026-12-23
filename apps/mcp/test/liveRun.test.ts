@@ -49,6 +49,24 @@ describe("live-run: merge", () => {
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
 
+  it("never passes a package whose every live test was skipped", () => {
+    // Vitest's own results for a package run whose tests all skipped: success, exit 0.
+    const skipped = {
+      package: "rova",
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{ name: "/x/packages/rova/test/live.test.ts", status: "passed", assertionResults: [{ fullName: "live: Testdorp", status: "skipped" }] }]
+      },
+      exit: 0
+    }
+    const { markdown, passed } = summarise(merge([of("opzet", "passed"), skipped]), [])
+    assert.isFalse(passed)
+    assert.include(markdown, "- rova: none of its live tests ran")
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
   it("an unfinished package alone makes the run incomplete", () =>
     assert.isFalse(summarise({ ...of("opzet", "passed").results, unfinished: ["rova"] }, []).passed))
 
