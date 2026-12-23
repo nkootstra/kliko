@@ -472,9 +472,10 @@ describe("ResponseCache across New Year", () => {
 
   /**
    * A collector that cuts its answer at the end of the year it is asked in (as Reinis without a stated end), on a
-   * calendar with a store. Its first read signals `begun` and hangs until `release`; its second signals `second`.
+   * calendar with a store. Its read number `hang` (the first by default) signals `begun` and hangs until `release`;
+   * the next signals `second`.
    */
-  const yearlyCalendar = Effect.gen(function*() {
+  const yearlyCalendar = (hang = 0) => Effect.gen(function*() {
     const fake = yield* Testing.makeFake()
     const begun = yield* Deferred.make<void>()
     const second = yield* Deferred.make<void>()
@@ -486,8 +487,8 @@ describe("ResponseCache across New Year", () => {
         Effect.gen(function*() {
           const end = `${PlainDate.toParts(yield* PlainDate.today()).year}-12-31`
           const n = yield* Ref.getAndUpdate(calls, (k) => k + 1)
-          if (n === 0) yield* Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(release))
-          if (n === 1) yield* Deferred.succeed(second, undefined)
+          if (n === hang) yield* Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(release))
+          if (n === hang + 1) yield* Deferred.succeed(second, undefined)
           const all = yield* fake.schedules(query)
           return Arr.map(all, (s) => ({ ...s, dates: Arr.filter(s.dates, (d) => d <= end) }))
         })
@@ -525,13 +526,23 @@ describe("ResponseCache across New Year", () => {
         if (!ownRead) return { later: yield* settle(after), earlier, reads: yield* Ref.get(calls) }
         return { later, earlier, reads: yield* Ref.get(calls) }
       })
-    return { fake, onDay, acrossMidnight }
+    const knownUntil = Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.knownUntil(home)), calendar)
+    /** Asks `knownUntil` at 23:59:50 on 31 December, a read that hangs; lets it go at 00:00:05 on 1 January, when it ends. */
+    const crossing = Effect.gen(function*() {
+      yield* at("2026-12-31T22:59:50Z")
+      const before = yield* Effect.forkChild(knownUntil)
+      yield* Deferred.await(begun)
+      yield* at("2026-12-31T23:00:05Z")
+      yield* Deferred.succeed(release, undefined)
+      return yield* settle(before)
+    })
+    return { fake, onDay, acrossMidnight, knownUntil, crossing }
   })
 
   it.effect("a question just after midnight never takes a shared read begun before it", () =>
     Effect.gen(function*() {
       yield* at("2026-12-31T22:59:50Z")
-      const { acrossMidnight } = yield* yearlyCalendar
+      const { acrossMidnight } = yield* yearlyCalendar()
       const { later, earlier, reads } = yield* acrossMidnight("2027-01-02")
       assert.deepStrictEqual(Arr.map(later, PickupType.key), ["GREY"])
       assert.deepStrictEqual(earlier, [], "the read begun on 31 December lists no January day")
@@ -541,12 +552,34 @@ describe("ResponseCache across New Year", () => {
   it.effect("a read begun before midnight that ends after a later one never replaces it, so an outage serves the later one", () =>
     Effect.gen(function*() {
       yield* at("2026-12-31T22:59:50Z")
-      const { fake, onDay, acrossMidnight } = yield* yearlyCalendar
+      const { fake, onDay, acrossMidnight } = yield* yearlyCalendar()
       const { earlier } = yield* acrossMidnight("2027-01-02")
       assert.deepStrictEqual(earlier, [], "the read begun on 31 December ended last")
       yield* fake.setDown(true)
       yield* at("2027-01-02T06:00:00Z") // past fresh: read again, refused, served stale
       assert.deepStrictEqual(Arr.map(yield* onDay("2027-01-02"), PickupType.key), ["GREY"])
+    }).pipe(Effect.scoped))
+
+  it.effect("a read begun before midnight that ends after it, with no later read, is stored and served in an outage", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T22:59:50Z")
+      const { fake, knownUntil, crossing } = yield* yearlyCalendar()
+      yield* crossing
+      yield* fake.setDown(true)
+      yield* at("2027-01-01T06:00:00Z") // a window from last year: read again, refused, served stale
+      assert.isTrue(Exit.isSuccess(yield* Effect.exit(knownUntil)), "the 2026 window is all there is, and it is served")
+    }).pipe(Effect.scoped))
+
+  it.effect("a read begun before midnight that ends after it replaces an older window from the same year", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-30T10:00:00Z")
+      const { fake, knownUntil, crossing } = yield* yearlyCalendar(1)
+      yield* knownUntil // stored at 10:00 on 30 December
+      yield* crossing // past fresh: read again at 23:59:50 on 31 December, ending after midnight
+      yield* fake.setDown(true)
+      // 7 days and 13 hours after the window from 30 December (past the stale limit), 6 days after the crossing read.
+      yield* at("2027-01-06T23:00:00Z")
+      assert.isTrue(Exit.isSuccess(yield* Effect.exit(knownUntil)), "the crossing read's window is the one stored")
     }).pipe(Effect.scoped))
 })
 

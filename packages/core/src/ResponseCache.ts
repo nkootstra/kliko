@@ -27,8 +27,12 @@
  *   collectors cut their answer by the year it is read in, so a window from 31
  *   December can lack January's days that the collector gives on 1 January.
  *   For the same reason a question after midnight never joins a shared read
- *   begun before it, and such a read, finishing late, never replaces a window
- *   fetched after midnight (in an outage that window is the one served stale).
+ *   begun before it. Such a read, finishing late, does not write over a window
+ *   fetched after midnight, as far as a store read just before its write can
+ *   tell: best effort, since the read and the write are not atomic and the
+ *   store is eventually consistent across locations. A miss leaves last year's
+ *   window stored, which is never fresh, so it is read again at once and served
+ *   only during an outage.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`. During
  *   such an outage a stored window may fall short of a question's far end by up
@@ -460,8 +464,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
         const fetchedAt = yield* DateTime.now
         return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
-          // A read begun before New Year's midnight and ended after it never replaces a window read since (one more
-          // store read, only for such a read).
+          // A read begun before New Year's midnight and ended after it does not write over a window read since: best
+          // effort (a store read just before the write, only for such a read; see the header).
           Effect.tap((schedules) =>
             Effect.flatMap(DateTime.now, (now) =>
               write(
