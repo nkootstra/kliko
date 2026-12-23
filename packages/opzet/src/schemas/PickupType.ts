@@ -70,6 +70,8 @@ export const sharedIcons: IconMapping = {
   "mini-container": "GREY",
   "gpem-rest": "GREY",
   "saver-rest-kliko": "GREY",
+  // Saver's residual bin since 23 December 2026, in place of the icon above.
+  "saver-restafval-afvalcontainer": "GREY",
   "suez-container": "GREY",
   // residual waste and packaging in one bin
   "gad-rest-pmd": "GREY_PACKAGES",

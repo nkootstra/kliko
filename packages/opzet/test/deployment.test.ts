@@ -168,6 +168,9 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("waalre", "grip", "Grondstoffen Inleverpunt (GRIP)"), "MOBILE_DROP_OFF")
       assert.strictEqual(key("waalre", "kca", "Klein Chemisch Afval (KCA)"), "MOBILE_DROP_OFF")
       assert.strictEqual(key("peelenmaas", "gpem-ijzer", "Oud ijzer"), "Oud ijzer")
+      // Saver's residual bin: a new icon since 23 December 2026, the earlier one kept.
+      assert.strictEqual(key("saver", "saver-restafval-afvalcontainer", "Restafval"), "out:GREY")
+      assert.strictEqual(key("saver", "saver-rest-kliko", "Restafval"), "out:GREY")
       assert.strictEqual(key("spaarnelanden", "duocontainer-line", "Plastic, blik, drinkpakken & papier (duobak)"), "out:Plastic, blik, drinkpakken & papier (duobak)")
       assert.strictEqual(key("zrd", "kliko gft rest", "Buitengebied Rest en GFT+E"), "out:Buitengebied Rest en GFT+E")
       // ZRD's residual bin since 18 December 2026; the drop-off icon one word shorter stays the collector's own.
