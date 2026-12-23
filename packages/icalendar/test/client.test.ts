@@ -15,6 +15,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import * as Result from "effect/Result"
+import { TestClock } from "effect/testing"
 import { collectors, ICalendar, Registry, Testing, toCollector, toSchedules } from "../src/index.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -400,7 +401,7 @@ describe("Goes", () => {
       }))
   })
 
-  describe("a day of another year in a file (the owner's decision: kept only when that year's own file lists it too)", () => {
+  describe("a day of another year in a file (kept only when that year's own file lists it too, or the page says a collection moved there)", () => {
     const extra = (date: string) => ({ date, summary: "Papierinzameling" })
     const withYears = (years: Readonly<Record<string, ReadonlyArray<Testing.FakeEntry>>>) => ({ ...Testing.defaultSite, goes: { "0000ZZ/1": years } })
 
@@ -415,6 +416,48 @@ describe("Goes", () => {
         const december = yield* c.schedules({ addressId: id("0000ZZ:1::"), ...range("2026-12-01", "2026-12-31") })
         assert.isFalse(flat(december).some((s) => s.dates.some((d) => d.startsWith("2027"))))
         assert.isTrue((yield* asked).includes("/2027/0000ZZ-1.ics"))
+      }))
+
+    // Goes, December 2026: 1 January's collection moved to 30 December, and only the 2027 file lists that day.
+    // Goes pads a one-digit day with a second space.
+    const MOVED = ["Grijze container", "Vrijdag  1 januari", "Woensdag 30 december"] as const
+    const newYear = (moved: ReadonlyArray<readonly [string, string, string]>, day = "2026-12-30") => ({
+      ...withYears({ "2026": Testing.goesYearOf(2026), "2027": [{ date: day, summary: "Grijze container" }, ...Testing.goesYearOf(2027)] }),
+      moved: { "0000ZZ/1": moved }
+    })
+    const grey = (site: Testing.FakeSite, from: string, to: string) =>
+      Effect.gen(function*() {
+        const { layer } = yield* counted(site)
+        const c = yield* goes.pipe(Effect.provide(layer))
+        const schedules = yield* c.schedules({ addressId: id("0000ZZ:1::"), ...range(from, to) })
+        return flat(schedules).find((s) => s.type === "GREY")?.dates ?? []
+      })
+
+    it.effect("moved there from the file's own year, as the page says: shown, also when only December is asked for", () =>
+      Effect.gen(function*() {
+        assert.deepStrictEqual(yield* grey(newYear([MOVED]), "2026-12-29", "2027-01-05"), ["2026-12-30", "2027-01-04"])
+        assert.deepStrictEqual(yield* grey(newYear([MOVED]), "2026-12-29", "2026-12-31"), ["2026-12-30"])
+      }))
+
+    it.effect("still shown in January, when the page no longer lists the past day", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2027, 0, 4, 12))
+        assert.deepStrictEqual(yield* grey(newYear([]), "2026-12-29", "2027-01-05"), ["2026-12-30", "2027-01-04"])
+        // Only the week beside the file's year: an older day is another year's file, not a moved collection.
+        assert.strictEqual((yield* Effect.flip(grey(newYear([], "2026-12-09"), "2026-12-01", "2027-01-05")))._tag, "CollectorUnavailable")
+      }))
+
+    it.effect.each([
+      ["the page says nothing moved", []],
+      ["another stream moved there", [["Groene container", "Vrijdag 1 januari", "Woensdag 30 december"]]],
+      ["it moved to another day", [["Grijze container", "Vrijdag 1 januari", "Donderdag 31 december"]]],
+      ["the weekday is another year's", [["Grijze container", "Vrijdag 1 januari", "Donderdag 30 december"]]],
+      ["the struck-out day is not in the file's year", [["Grijze container", "Donderdag 1 januari", "Woensdag 30 december"]]],
+      ["the struck-out day is more than a week away", [["Grijze container", "Vrijdag 8 januari", "Woensdag 30 december"]]]
+    ] as ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string, string]>]>)("not confirmed when %s: an error, never a calendar", ([, moved]) =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 23, 12))
+        assert.strictEqual((yield* Effect.flip(grey(newYear(moved), "2026-12-29", "2027-01-05")))._tag, "CollectorUnavailable")
       }))
 
     it.effect.each([

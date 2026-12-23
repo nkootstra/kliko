@@ -13,8 +13,10 @@
  * count. A 200 without any is not a page Kliko knows (an error, never "no
  * pickups"). An unknown address never gets a 200 (see `operations/request.ts`).
  */
+import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import type { Sitebox } from "../Registry.ts"
@@ -77,3 +79,54 @@ export const publishedYears = (source: Sitebox, key: Key, html: string): Effect.
     ? Effect.succeed(years)
     : Effect.fail(new PageProblem({ issue: "the result page links no calendar file for the address" }))
 }
+
+/** A day as the page writes it, without its year: `Vrijdag 1 januari`. */
+interface PageDay {
+  readonly weekday: number
+  readonly day: number
+  readonly month: number
+}
+
+/** A collection the page says moved: its stream, the day struck out and the day it takes place instead. */
+export interface Moved {
+  readonly stream: string
+  readonly from: PageDay
+  readonly to: PageDay
+}
+
+const WEEKDAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
+const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+
+const pageDay = (text: string): Option.Option<PageDay> => {
+  const [, weekday = "", day = "", month = ""] = /^\s*([a-z]+)\s+(\d{1,2})\s+([a-z]+)/.exec(text.toLowerCase()) ?? []
+  const read = { weekday: WEEKDAYS.indexOf(weekday) + 1, day: Number(day), month: MONTHS.indexOf(month) + 1 }
+  return read.weekday > 0 && read.month > 0 ? Option.some(read) : Option.none()
+}
+
+/**
+ * The collections the page's list says moved (Goes, December 2026), each under its stream's title:
+ *
+ *   <h3 class="garbage-dates-title">Grijze container</h3>...<ul class="garbage-dates-list">
+ *   <li><del>Vrijdag 1 januari<span class="sr-only">Datum vervalt, nieuwe datum</span></del> <ins>Woensdag 30 december</ins></li>
+ *
+ * A line that does not read exactly so is left out: it confirms nothing.
+ */
+export const movedCollections = (html: string): ReadonlyArray<Moved> =>
+  Arr.flatMap(
+    Array.from(html.matchAll(/<h3[^>]*>([^<]+)<\/h3>(?:(?!<h3)[\s\S])*?<ul class="garbage-dates-list">([\s\S]*?)<\/ul>/g)),
+    ([, title = "", list = ""]) =>
+      Arr.getSomes(Arr.map(Array.from(list.matchAll(/<li[^>]*>\s*<del>([^<]*)<[\s\S]*?<\/del>\s*<ins>([^<]*)<\/ins>/g)), ([, struck = "", instead = ""]) =>
+        Option.map(Option.all([pageDay(struck), pageDay(instead)]), ([from, to]): Moved => ({ stream: title.trim(), from, to }))))
+  )
+
+const isDay = (date: PlainDate.PlainDate, on: PageDay): boolean => {
+  const { day, month } = PlainDate.toParts(date)
+  return day === on.day && month === on.month && PlainDate.isoWeekday(date) === on.weekday
+}
+
+/** Whether the page says a collection of this stream moved from a day in `year` to `date`, at most a week away. */
+export const isMovedFrom = (moved: ReadonlyArray<Moved>, year: number, stream: string, date: PlainDate.PlainDate): boolean =>
+  Arr.some(moved, (one) =>
+    one.stream.toLowerCase() === stream.trim().toLowerCase() && isDay(date, one.to) &&
+    Option.exists(PlainDate.fromParts({ year, month: one.from.month, day: one.from.day }), (from) =>
+      isDay(from, one.from) && Math.abs(PlainDate.daysBetween(from, date)) <= 7))

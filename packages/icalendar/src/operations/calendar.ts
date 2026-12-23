@@ -9,7 +9,7 @@
  * holds another year's days (a site answering the current year whatever year
  * is asked, as Edam-Volendam's does) is an error, never a calendar. A source
  * may accept such a day only when that year's own linked file lists the same
- * day and stream (`outOfYear`; Goes, the owner's decision). An empty file for
+ * day and stream, or the page says a collection moved there (`outOfYear`; Goes). An empty file for
  * a linked year is an error, unless the page lists no next collections
  * either (`datesList`). Cancelled events are dropped; a day listed
  * twice under one name counts once.
@@ -25,6 +25,7 @@ import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type * as Ics from "../Ics.ts"
 import type { Sitebox } from "../Registry.ts"
+import * as Page from "../schemas/Page.ts"
 import { keyFromId } from "./findAddresses.ts"
 import type { Requester } from "./request.ts"
 
@@ -56,13 +57,16 @@ const sameCollection = (a: Ics.Event, b: Ics.Event) =>
 /**
  * The listed collections of one published year, checked. An empty file is an error unless the page says the
  * home has no kerbside collection (`noKerbside`). An event dated in another year is an error, unless the source
- * accepts it when confirmed (`confirmedByNeighbour`): that year's own file, linked by the page, lists the same day
- * and stream, and then the event is dropped here (its own year's file carries it, so it is never shown twice).
+ * accepts it when confirmed (`Sitebox.outOfYear`): that year's own file, linked by the page, lists the same day and
+ * stream; or the page says a collection of this year moved there (1 January's, to 30 December); or it is past and
+ * within a week of this year, when the page no longer lists it. A day both files list is shown once (`calendar`).
  */
 const yearEntries = (
   source: Sitebox,
   noKerbside: boolean,
   files: { readonly [year: string]: ReadonlyArray<Ics.Event> },
+  moved: ReadonlyArray<Page.Moved>,
+  today: PlainDate.PlainDate,
   year: number
 ): Effect.Effect<ReadonlyArray<Entry>, UpstreamDecodeError> => {
   const events = files[String(year)] ?? []
@@ -75,12 +79,16 @@ const yearEntries = (
     return Effect.fail(decodeError("an event has no name"))
   }
   const outside = Arr.filter(events, (event) => yearOf(event.date) !== year)
-  const confirmed = (event: Ics.Event) => Arr.some(files[String(yearOf(event.date))] ?? [], (other) => sameCollection(event, other))
+  const beside = (date: PlainDate.PlainDate) => yearOf(PlainDate.addDays(date, 7)) === year || yearOf(PlainDate.addDays(date, -7)) === year
+  const confirmed = (event: Ics.Event) =>
+    Arr.some(files[String(yearOf(event.date))] ?? [], (other) => sameCollection(event, other)) ||
+    Page.isMovedFrom(moved, year, event.summary ?? "", event.date) ||
+    (event.date < today && beside(event.date))
   if (outside.length > 0 && (source.outOfYear === "refused" || !Arr.every(outside, confirmed))) {
     return Effect.fail(decodeError("the calendar file lists days outside the year asked for"))
   }
   return Effect.succeed(Arr.flatMap(events, (event): ReadonlyArray<Entry> =>
-    event.cancelled || event.summary === null || yearOf(event.date) !== year ? [] : [{ date: event.date, summary: event.summary.trim() }]))
+    event.cancelled || event.summary === null ? [] : [{ date: event.date, summary: event.summary.trim() }]))
 }
 
 /**
@@ -98,7 +106,11 @@ export const calendar = (source: Sitebox, request: Requester) =>
     if (!page.known) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "the result page no longer knows the address", reason: "addressGone" })
     }
-    const years = Arr.filter(page.years, (year) => year >= yearOf(query.from) && year <= yearOf(query.to))
+    // A collection moved across New Year is in the file of the year it moved from, so a range that ends or starts in
+    // the week beside another year reads that year too.
+    const reach = source.outOfYear === "refused" ? 0 : 7
+    const years = Arr.filter(page.years, (year) =>
+      year >= yearOf(PlainDate.addDays(query.from, -reach)) && year <= yearOf(PlainDate.addDays(query.to, reach)))
     const read = (wanted: ReadonlyArray<number>) =>
       Effect.forEach(wanted, (year) => Effect.map(request.ics("calendar", key, year), (events) => ({ year, events })))
     const first = yield* read(years)
@@ -110,8 +122,9 @@ export const calendar = (source: Sitebox, request: Requester) =>
       Arr.flatMap(first, ({ events, year }) => Arr.map(Arr.filter(events, (event) => yearOf(event.date) !== year), (event) => yearOf(event.date))),
       (year) => Arr.contains(page.years, year) && !Arr.contains(years, year)
     ))
+    const today = yield* PlainDate.today()
     const files = Record.fromEntries(Arr.map([...first, ...(yield* read(neighbours))], ({ events, year }) => [String(year), events]))
-    const listed = Arr.flatten(yield* Effect.forEach(years, (year) => yearEntries(source, page.noKerbside, files, year)))
+    const listed = Arr.flatten(yield* Effect.forEach(years, (year) => yearEntries(source, page.noKerbside, files, page.moved, today, year)))
     const inRange = Arr.filter(listed, (entry) => entry.date >= query.from && entry.date <= query.to)
     const entries = Arr.sort(
       Arr.dedupeWith(inRange, (a, b) => a.date === b.date && a.summary.toLowerCase() === b.summary.toLowerCase()),

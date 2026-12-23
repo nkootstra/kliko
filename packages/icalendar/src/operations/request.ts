@@ -31,7 +31,7 @@ import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.
 import * as Ics from "../Ics.ts"
 import type { Sitebox } from "../Registry.ts"
 import type { Policy } from "../Retry.ts"
-import { icsPath, type Key, MAX_PAGE_BYTES, pagePath, publishedYears } from "../schemas/Page.ts"
+import { icsPath, type Key, MAX_PAGE_BYTES, type Moved, movedCollections, pagePath, publishedYears } from "../schemas/Page.ts"
 
 /** The most text the SDK reads of one calendar file; a year of Borsele's is about 14 kB. */
 export const MAX_ICS_BYTES = 256 * 1024
@@ -39,7 +39,7 @@ export const MAX_ICS_BYTES = 256 * 1024
 /** What the result page says about an address. */
 export type PageAnswer =
   | { readonly known: false }
-  | { readonly known: true; readonly years: ReadonlyArray<number>; readonly noKerbside: boolean }
+  | { readonly known: true; readonly years: ReadonlyArray<number>; readonly noKerbside: boolean; readonly moved: ReadonlyArray<Moved> }
 
 export interface Requester {
   /** The result page for an address. */
@@ -88,7 +88,7 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
             Effect.flatMap((html) =>
               publishedYears(source, key, html).pipe(
                 Effect.catchTag("PageProblem", ({ issue }) => Effect.fail(new UpstreamDecodeError({ operation, issue }))),
-                Effect.map((years): PageAnswer => ({ known: true, years, noKerbside: saysNoKerbside(source, html) }))
+                Effect.map((years): PageAnswer => ({ known: true, years, noKerbside: saysNoKerbside(source, html), moved: movedCollections(html) }))
               )
             )
           )

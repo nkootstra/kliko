@@ -136,6 +136,7 @@ const fetchBytes = (site: OracleSite, path: string) =>
  * already past, next year's; each later one is in the year of the day before it, rolling over when the
  * month goes back (Goes lists a year ahead without years); a moved day counts as its new day (`<del>` dropped,
  * `<ins>` kept, the old day listed as cancelled); a Christmas-tree note on a day adds that day to a "kerstboom" stream.
+ * A day moved into another year is also listed as `acrossYears`: no PDF draws it.
  */
 const resultPage = (site: OracleSite, postCode: string, house: string, today: string) =>
   Effect.gen(function*() {
@@ -146,6 +147,7 @@ const resultPage = (site: OracleSite, postCode: string, house: string, today: st
     const block = /<div id="garbage-dates"[\s\S]*?<h2>Downloads<\/h2>/.exec(html)?.[0] ?? ""
     const trees: Array<string> = []
     const cancelled: Array<string> = []
+    const acrossYears: Array<{ name: string; days: Array<string> }> = []
     const streams = Array.from(block.matchAll(/<h3[^>]*>([^<]+)<\/h3>[\s\S]*?<ul class="garbage-dates-list">([\s\S]*?)<\/ul>/g), (m) => {
       let year = Number(today.slice(0, 4))
       let lastMonth = 0
@@ -165,7 +167,10 @@ const resultPage = (site: OracleSite, postCode: string, house: string, today: st
         // The struck-out old day: same year as the new one, or the one before when it was in December and the new in January.
         const old = /(\d{1,2})\s+([a-z]+)/.exec((struck ?? "").replace(/<[^>]+>/g, " ").toLowerCase())
         const oldMonth = MONTHS.indexOf(old?.[2] ?? "") + 1
-        if (old !== null && oldMonth > 0) cancelled.push(`${oldMonth === 12 && month === 1 ? year - 1 : oldMonth === 1 && month === 12 ? year + 1 : year}-${pad(oldMonth)}-${pad(Number(old[1]))}`)
+        if (old === null || oldMonth === 0) continue
+        const oldDay = `${oldMonth === 12 && month === 1 ? year - 1 : oldMonth === 1 && month === 12 ? year + 1 : year}-${pad(oldMonth)}-${pad(Number(old[1]))}`
+        cancelled.push(oldDay)
+        if (oldDay.slice(0, 4) !== day.slice(0, 4)) acrossYears.push({ name: (m[1] ?? "").trim().toLowerCase(), days: [day] })
       }
       return { name: (m[1] ?? "").trim().toLowerCase(), days }
     })
@@ -174,7 +179,7 @@ const resultPage = (site: OracleSite, postCode: string, house: string, today: st
       path: m[1] ?? "",
       year: Number(m[2])
     }))
-    return { streams: all, pdfs, cancelled, datesList: html.includes('class="garbage-dates-list"') }
+    return { streams: all, pdfs, cancelled, acrossYears, datesList: html.includes('class="garbage-dates-list"') }
   })
 
 /** The PDF's collection days: each icon's day, by its cell, and which picture it is (the page's XObject name). */
@@ -233,7 +238,7 @@ const publishedDays = (site: OracleSite, input: Address.AddressInput, from: stri
         if (status !== 200) return yield* new OracleError({ reason: `pdf HTTP ${status}` })
         return { year: pdf.year, days: yield* pdfDays(bytes, pdf.year) }
       }))
-    const named = nameDays(pdfs, page.streams, page.cancelled, from, to)
+    const named = nameDays(pdfs, page.streams, page.cancelled, from, to, page.acrossYears)
     if (!named.ok) return yield* new OracleError({ reason: named.reason })
     return { days: named.days, until: named.until, sharedPicture: named.sharedPicture, datesList: page.datesList }
   })

@@ -89,7 +89,7 @@ An address id is `postcode:number:letter:addition`. The three-part `postcode:num
 - It reads the result page, then the calendar file for each year the range touches **and the page links**.
 - The result page the lookup has just read is the calendar's: it is kept for 30 seconds in the Worker's memory (`operations/pages.ts`, over `Upstream.keepAnswers`: never in a store, never logged, a failure never kept), so a cold question asks for it once, not twice. A lookup always asks the site itself.
 - An unlinked year is not published. Its days are absent, never "no pickups", and its file is never asked for.
-- Every event in a file must fall in the year asked for. A file holding another year's days is an error, never a calendar.
+- Every event in a file must fall in the year asked for. A file holding another year's days is an error, never a calendar. Goes's files may hold one in two cases: that year's own file, linked by the page, lists the same day and stream; or the page says a collection of the file's year moved there (1 January 2027's residual waste to 30 December 2026, struck out as "Datum vervalt, nieuwe datum"). Once such a day is past the page no longer lists it, so a past day within a week of the file's year is kept as the file lists it. A range that ends or starts within a week of another year reads that year's file too.
 - Cancelled events are dropped, and a day listed twice under one name counts once.
 - A page that no longer knows an address it once did is an error.
 
