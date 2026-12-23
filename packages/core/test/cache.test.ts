@@ -428,6 +428,32 @@ describe("ResponseCache privacy", () => {
     }))
 })
 
+describe("ResponseCache across New Year", () => {
+  it.effect("reads a window from last year again at midnight, and a window from this year not before it is stale", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T13:00:00Z")
+      const fake = yield* Testing.makeFake()
+      yield* cached(
+        fake,
+        Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          yield* calendar.upcoming(home, { days: 7 })
+          const reads = () => Effect.map(fake.calls, (calls) => calls.schedules)
+          const before = yield* reads()
+          yield* at("2026-12-31T22:59:00Z") // 23:59 in Amsterdam
+          yield* calendar.upcoming(home, { days: 7 })
+          assert.strictEqual(yield* reads(), before, "the same year: served from the store")
+          yield* at("2026-12-31T23:01:00Z") // 00:01 on 1 January
+          yield* calendar.upcoming(home, { days: 7 })
+          assert.strictEqual(yield* reads(), before + 1, "a new year: read again")
+          yield* at("2027-01-01T10:00:00Z")
+          yield* calendar.upcoming(home, { days: 7 })
+          assert.strictEqual(yield* reads(), before + 1, "then served from the store again")
+        })
+      )
+    }))
+})
+
 describe("ResponseCache under failure", () => {
   it.effect("serves a window fetched in late December through New Year, though the far end moved past it", () =>
     Effect.gen(function*() {
