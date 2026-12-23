@@ -101,6 +101,7 @@ const read = <Req, Item>(
         operation: call.operation,
         messageCode: envelope.messageCode,
         description: envelope.userMessage?.description ?? null,
+        listed: envelope.dataList !== null,
         meaning: describeMessageCode(envelope.messageCode)
       })
     }

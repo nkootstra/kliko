@@ -52,9 +52,9 @@ export interface Start extends Schema.Schema.Type<typeof Start> {}
 
 /**
  * What a tenant answers 164 to when it does not know the address: `address`, the address lookup only (a calendar
- * for an id that does not exist is empty, as at every other tenant).
+ * for an id that does not exist is empty, as at every other tenant); `addressAndCalendar`, both.
  */
-export const RefusesUnknown = Schema.Literals(["address"])
+export const RefusesUnknown = Schema.Literals(["address", "addressAndCalendar"])
 export type RefusesUnknown = typeof RefusesUnknown.Type
 
 export const Tenant = Schema.Struct({
@@ -115,6 +115,10 @@ const AVRI_PUT_OUT = {
     "Zet uw container of pmd-zak de avond van tevoren vanaf 18.00 uur of op de ophaaldag uiterlijk 7.30 uur aan de straat. Zet de container of zak bij stormachtig weer pas in de ochtend neer (uiterlijk 7.30 uur).",
   earliest: "18:00"
 }
+
+/** Why Kliko leaves out the ACV municipalities where some homes have no 2027 pickups yet (see VERIFICATION.md). */
+const ACV_GAPS = "ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so " +
+  "Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender."
 
 export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
   tenant({
@@ -346,5 +350,37 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     // Area's disclaimer forbids reuse without its permission; proceeding is the owner's decision (see VERIFICATION.md).
     attribution: "Calendar from Area Reiniging (area-afval.nl), read by Kliko. Kliko is not affiliated with Area Reiniging.",
     sources: ["https://www.area-afval.nl/afvalkalender"]
+  }),
+  tenant({
+    id: "acv",
+    name: "ACV",
+    companyCode: "f8e2844a-095e-48f9-9f98-71fceb51d2c3",
+    host: A,
+    website: "https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender",
+    verifiedAt: "2026-12-23",
+    served: [
+      m("0274", "Renkum"),
+      // From its first day only (`starts` below).
+      m("0352", "Wijk bij Duurstede")
+    ],
+    excluded: [
+      { municipality: m("0228", "Ede"), reason: ACV_GAPS },
+      { municipality: m("0339", "Renswoude"), reason: ACV_GAPS },
+      { municipality: m("0279", "Scherpenzeel"), reason: ACV_GAPS },
+      { municipality: m("0345", "Veenendaal"), reason: ACV_GAPS },
+      { municipality: m("0289", "Wageningen"), reason: ACV_GAPS },
+      {
+        municipality: m("1581", "Utrechtse Heuvelrug"),
+        reason: ACV_GAPS,
+        starts: { firstDay: "2027-01-01", previous: { collector: "Remondis", website: "https://www.heuvelrug.nl/afvalapp-en-afvalkalender" } }
+      }
+    ],
+    starts: [{
+      municipality: m("0352", "Wijk bij Duurstede"),
+      firstDay: "2027-01-01",
+      previous: { collector: "PreZero", website: "https://www.wijkbijduurstede.nl/afval" }
+    }],
+    refusesUnknown: "addressAndCalendar",
+    sources: ["https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender"]
   })
 ]

@@ -2,21 +2,21 @@
 
 ## Baseline on 23 December 2026
 
-The [coverage report](../README.md#coverage) counts **304 municipalities** after adding Area Reiniging. It counts 114 collectors on 16 active platforms. Kliko implements 18 provider SDKs.
+The [coverage report](../README.md#coverage) counts **306 municipalities** after adding Area Reiniging and two of ACV's. It counts 115 collectors on 16 active platforms. Kliko implements 18 provider SDKs.
 
 The [coverage metrics](INVENTORY.md) use the October 2026 CBS snapshot of 342 municipalities and 18,202,147 residents.
 
 | Status | Municipalities | Residents |
 | --- | ---: | ---: |
-| Full | 294 | 15,136,149 |
+| Full | 295 | 15,167,580 |
 | Partial | 5 | 833,124 |
-| Future registered | 5 | 160,620 |
+| Future registered | 6 | 184,317 |
 | Announced without admission | 2 | 76,141 |
-| Other unsupported | 36 | 1,996,113 |
+| Other unsupported | 34 | 1,940,985 |
 
-Full coverage accounts for 83.16% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
+Full coverage accounts for 83.33% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
 
-Best, Gennep, Houten and Borger-Odoorn start on 1 January. Oisterwijk starts on 4 January. These five starts already count toward 304. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission. Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
+Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 306. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission. Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
 
 ## The road to 300, in order
 
@@ -44,9 +44,9 @@ Keep both Wijdemeren drafts on hold until PDOK and GAD pass the check. Deploy [#
 
 ## What it takes to reach 320
 
-From the December baseline, both ROVA admissions and the Wijdemeren merger would give **305**. Reaching 320 would require 15 more admissions from 305, assuming no losses.
+From the December baseline, both ROVA admissions and the Wijdemeren merger would give **307**. Reaching 320 would require 13 more admissions from 307, assuming no losses.
 
-The following groups account for the 36 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
+The following groups account for the 34 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
@@ -55,10 +55,10 @@ The following groups account for the 36 municipalities outside that scenario. Th
 | Other publication checks | 7 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer, Drimmelen and Montferland. |
 | BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden needs a verified organisation id. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
 | ROVA and Irado | 2 | ROVA's address service resumed in Oost Gelre, but GRIP rejected one home. Irado showed no pickups for sampled homes in Capelle aan den IJssel. |
-| ACV | 8 | Its Ximmio code works for unsigned requests ([corrected 23 December](../packages/ximmio/VERIFICATION.md)). Admission is under way. |
+| ACV | 6 | Some homes with bins have no 2027 pickups in [ACV's calendar](../packages/ximmio/VERIFICATION.md) yet. |
 | Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. |
 
-Even if the first three groups all passed, they would add 19 and take the total to 324. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
+Even if the first three groups all passed, they would add 19 and take the total to 326. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 
@@ -67,7 +67,7 @@ The 21 December check found no additional shared platform. The comparison used [
 ## Clusters asked about, checked
 
 - **Area Reiniging: 5, served since 23 December.** Coevorden, Emmen, Hoogeveen and De Wolden, and Borger-Odoorn from 1 January 2027 ([CVDR763443](https://lokaleregelgeving.overheid.nl/CVDR763443/1)). Its [disclaimer](https://www.area-afval.nl/disclaimer) forbids reuse without written permission; proceeding is the owner's decision of 20 December 2026, and it comes out if Area objects (`packages/ximmio/VERIFICATION.md`).
-- **ACV: 8.** Ede, Renkum, Scherpenzeel, Wageningen, Veenendaal, Renswoude, and from 1 January Utrechtse Heuvelrug and Wijk bij Duurstede ([ACV](https://www.acv-groep.nl/), [ACV 2027](https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op), verified). 2027 is published there.
+- **ACV: 8, two served since 23 December.** Renkum, and Wijk bij Duurstede from 1 January 2027. Ede, Renswoude, Scherpenzeel, Veenendaal, Wageningen and (from 1 January) Utrechtse Heuvelrug wait until ACV's 2027 calendar is complete. Repeat the admission in January, and count homes with bins in 2026 and none in 2027: the live test alone does not see them (`packages/ximmio/VERIFICATION.md`).
 - **Kliko Groep: 2.** Maassluis and Oude IJsselstreek (verified on both municipal pages); Ouder-Amstel's portal is also Kliko Groep's, behind a login, but Ouder-Amstel is served through Cyclus. Its terms prohibit automated reuse; proceeding is the owner's decision of 20 December 2026, and both are served as `unlisted` since that day (`packages/klikogroep/VERIFICATION.md`).
 - **Montferland: 1.** Montferland's afvalwijzer (`montferland.afvalwijzer.net`) is public, no login (verified 17 December 2026); Kliko reads it, but most homes' 2027 paper stops in February. Zevenaar shares the collector, Reinigingsdienst De Liemers, but its calendar is on MijnAfvalwijzer, where Kliko serves it since 18 December (admitted at 30 homes, twice).
 - **Other Scoop deployments: none found.** Scoop's own case list names only Reinis ([scoop.systems](https://scoop.systems/nl/cases)); Reinis already serves Voorne aan Zee, and Nissewaard waits on 2027.
