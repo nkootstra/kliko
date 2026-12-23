@@ -441,7 +441,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           (entry) => entry.from <= query.from && entry.to >= PlainDate.addDays(query.to, -staleDays) && !doubtful(entry)
         )
         // A window fetched in an earlier year is never fresh: collectors cut their answers by the year it was
-        // fetched in (Reinis, Circulus, Amsterdam), so last year's window can lack days that are shown now.
+        // fetched in (Reinis, Amsterdam), so last year's window can lack days that are shown now.
         const thisYear = (entry: { readonly fetchedAt: DateTime.Utc }) =>
           PlainDate.toParts(PlainDate.fromDateTime(entry.fetchedAt, PlainDate.amsterdam())).year === PlainDate.toParts(today).year
         const fresh = yield* Option.match(Option.filter(covering, thisYear), {
