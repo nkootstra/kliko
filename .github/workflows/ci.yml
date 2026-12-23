@@ -86,6 +86,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - run: bun run build # the registries import the built @kliko/core
       - run: bun scripts/github-description.ts
         env:
           GH_TOKEN: ${{ github.token }}
