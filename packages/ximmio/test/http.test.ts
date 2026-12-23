@@ -575,11 +575,11 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
     })
   const tagOf = (outcome: string | { readonly _tag: string }): string => typeof outcome === "string" ? outcome : outcome._tag
 
-  it.effect("reads its 164 as not found when Ximmio still recognises it and refuses the address again", () =>
+  it.effect("reads its 164 as not found after three refusals, with Ximmio recognising it between each", () =>
     Effect.gen(function*() {
-      const { outcome, asked } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: error164 }])
+      const { outcome, asked } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: error164 }, { json: calendarEmpty }, { json: error164 }])
       assert.strictEqual(tagOf(outcome), "AddressNotFound")
-      assert.deepStrictEqual(asked, ["FetchAdress", "GetCalendar", "FetchAdress"])
+      assert.deepStrictEqual(asked, ["FetchAdress", "GetCalendar", "FetchAdress", "GetCalendar", "FetchAdress"])
     }))
 
   it.effect("keeps a 164 an outage when Ximmio does not recognise it either", () =>
@@ -587,6 +587,25 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
       const { outcome } = yield* ask([{ json: error164 }])
       assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
       assert.deepInclude(outcome, { transient: true, reason: "upstreamError" })
+    }))
+
+  it.effect("keeps it an outage when Ximmio stops recognising it between two refusals", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: error164 }, { json: error164 }])
+      assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
+    }))
+
+  it.effect("takes the address when only the third answer has it", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: error164 }, { json: calendarEmpty }, { json: addressOk }])
+      assert.strictEqual(tagOf(outcome), "1000000001")
+    }))
+
+  it.effect("reads no other rejection as not found (163)", () =>
+    Effect.gen(function*() {
+      const { asked, outcome } = yield* ask([{ json: error163 }, { json: calendarEmpty }])
+      assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
+      assert.deepStrictEqual(asked, ["FetchAdress"])
     }))
 
   it.effect("takes the address when the second answer has it (an outage from one call to the next)", () =>
@@ -614,11 +633,35 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
     ["the unit asked for has none", { addition: "102" }, units(["101", "1000000101"], ["102", ""]), "AddressNotFound"],
     ["the bare number is asked for and one unit has an id", {}, units(["101", "1000000101"], ["102", ""]), "AddressNotFound"],
     ["the bare number has an id itself", {}, units([" ", "1000000001"], ["102", ""]), "1000000001"],
-    ["several units have an id", {}, units(["101", "1000000101"], ["102", "1000000102"], ["103", ""]), "AmbiguousAddress"],
+    ["several units have an id", {}, units(["101", "1000000101"], ["102", "1000000102"], ["103", ""]), "AddressNotFound"],
     ["no unit has an id", { addition: "102" }, units(["102", ""]), "AddressNotFound"]
   ] as const)("units without an address id: %s", ([, unit, reply, expected]) =>
     Effect.gen(function*() {
       const { outcome } = yield* ask([reply], unit)
+      assert.strictEqual(tagOf(outcome), expected)
+    }))
+
+  /** Rows at `0000ZZ 1` by letter, addition and id. */
+  const rows = (...list: ReadonlyArray<readonly [letter: string, addition: string, id: string]>) => ({
+    json: {
+      ...addressOk,
+      dataList: Arr.map(list, ([HouseLetter, HouseNumberAddition, UniqueId]) => ({ ...addressOk.dataList[0], HouseLetter, HouseNumberAddition, UniqueId }))
+    }
+  })
+
+  it.effect.each([
+    ["the bare number has no id, 1B has", {}, [rows([" ", " ", ""], ["B", " ", "1000000002"])], "AddressNotFound"],
+    ["1A has an id, 1B has none", { houseLetter: "A" }, [rows(["A", " ", "1000000001"], ["B", " ", ""])], "1000000001"],
+    ["1A-1 has an id, 1A none", { houseLetter: "A" }, [rows(["A", " ", ""], ["A", "1", "1000000001"])], "AddressNotFound"],
+    [
+      "1A has no id, 1-A has: another home, never 1A written otherwise",
+      { houseLetter: "A" },
+      [rows(["A", " ", ""]), rows([" ", " ", "1000000001"], [" ", "A", "1000000002"], ["A", " ", ""])],
+      "AddressNotFound"
+    ]
+  ] as const)("letters without an address id: %s", ([, unit, replies, expected]) =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask(replies, unit)
       assert.strictEqual(tagOf(outcome), expected)
     }))
 })

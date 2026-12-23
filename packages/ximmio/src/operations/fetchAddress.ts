@@ -31,21 +31,25 @@ const toAddress = (id: Address.AddressId, data: Wire.AddressData): Address.Addre
 
 /**
  * The rows with an address id. Area lists units without one (holiday parks: hundreds at one number), and without an
- * id there is no calendar to ask for. When such rows are left out and one unit remains that is not exactly the one
- * asked for, that unit goes too: `Collector.selectAddress` would take it as the only home at the number.
+ * id there is no calendar to ask for. When a reply has such rows, only the row with exactly the letter and addition
+ * asked for counts: every looser reading (the only home at a number, a unit written in other fields) rests on seeing
+ * all units that have a calendar, and here some do not.
  */
 const withId = (query: Address.AddressQuery, rows: ReadonlyArray<Wire.AddressData>): ReadonlyArray<Address.Address> => {
   const known = Arr.getSomes(Arr.map(rows, (row) => Option.map(asAddressId(row.UniqueId), (id) => toAddress(id, row))))
   if (known.length === rows.length) return known
-  const letter = query.houseLetter ?? null
-  const sameLetter = letter === null ? known : Arr.filter(known, (a) => a.houseLetter === letter)
-  const exact = Arr.some(sameLetter, (a) => a.houseLetter === letter && a.addition === (query.addition ?? null))
-  return exact || sameLetter.length > 1 ? known : []
+  return Arr.filter(known, (a) => a.houseLetter === (query.houseLetter ?? null) && a.addition === (query.addition ?? null))
 }
 
 const asAddressId = Schema.decodeUnknownOption(Address.AddressId)
 
 const Response = Wire.FetchAddressResponse
+
+/** How many refusals in a row, each with the tenant recognised in between, make an address unknown. */
+const REFUSALS = 3
+
+/** Between two refusals. */
+const PAUSE = "500 millis"
 
 export type FetchAddressError = AddressNotFound | UpstreamError
 
@@ -54,9 +58,10 @@ export type FetchAddressError = AddressNotFound | UpstreamError
  * number and (as a prefix) letter, so this can be the building plus its units.
  * An empty result is {@link AddressNotFound}, never an empty success.
  *
- * A tenant with `refusesUnknown` answers an address it does not know with 164, which is also Ximmio's outage. A 164
- * there is "not found" only when Ximmio recognises the tenant (`recognises`) and refuses the same address again;
- * otherwise it stays the outage it is at every other tenant.
+ * A tenant with `refusesUnknown` answers an address it does not know with 164, which is also Ximmio's outage, and an
+ * outage can come and go from one call to the next. So a 164 there is "not found" only after {@link REFUSALS} in a
+ * row, {@link PAUSE} apart, with Ximmio recognising the tenant (`recognises`) between each. One check that fails, and
+ * it stays the outage it is at every other tenant.
  */
 export const fetchAddress = (caller: Caller, tenant: Pick<Tenant, "host" | "companyCode" | "refusesUnknown">) =>
   Effect.fn("Ximmio.fetchAddress")(function*(
@@ -78,13 +83,17 @@ export const fetchAddress = (caller: Caller, tenant: Pick<Tenant, "host" | "comp
         houseLetter: query.houseLetter ?? ""
       }
     })
-    const rows = yield* refusesUnknown === undefined ? lookup : lookup.pipe(
-      Effect.catchIf(isUnknownCompany, (refused) =>
-        Effect.flatMap(recognises(caller, tenant)(), (recognised) =>
-          recognised
-            ? Effect.catchIf(lookup, isUnknownCompany, () => Effect.succeed<ReadonlyArray<Wire.AddressData>>([]))
-            : Effect.fail(refused)))
-    )
+    const confirmed = (refusals: number): typeof lookup =>
+      lookup.pipe(
+        Effect.catchIf(isUnknownCompany, (refused) =>
+          refusesUnknown === undefined
+            ? Effect.fail(refused)
+            : refusals === REFUSALS
+            ? Effect.succeed([])
+            : Effect.flatMap(recognises(caller, tenant)(), (recognised) =>
+              recognised ? Effect.delay(confirmed(refusals + 1), PAUSE) : Effect.fail(refused)))
+      )
+    const rows = yield* confirmed(1)
     const addresses = withId(query, rows)
     if (Arr.isReadonlyArrayNonEmpty(addresses)) return addresses
     return yield* Collector.notFoundFor(query)

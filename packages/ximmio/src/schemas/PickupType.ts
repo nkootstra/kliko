@@ -16,7 +16,7 @@
  * | BULKYRESTWASTE      | 36   | ResidualAndPackages | Almere (its rest+pmd bin)      |
  * | MOBILETRANSFERPOINT | 51   | MobileDropOff       | Blink                          |
  * | PACKAGESBAG         | 56   | Packages            | Venlo, Twente Milieu (PMD bags)|
- * | PLASTIC             |      | Packages            | Area Reiniging (its own page labels it PMD) |
+ * | PLASTIC             | (not recorded) | Packages  | Area Reiniging (its own page labels it PMD) |
  *
  * Almere is the only tenant that sends BULKYRESTWASTE and it has no GREY:
  * Almere collects residual waste and packaging in one container, so the

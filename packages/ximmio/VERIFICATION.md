@@ -212,7 +212,7 @@ From 18 to 19 December 2026 the nightly runs failed every lookup at Avri (all 8 
 
 Until then the SDK read 164 as an answer, meant for a wrong code in the registry: not transient, never retried. So during such an outage Kliko answered with an error instead of the calendar the cache had kept.
 
-The owner decided that for a tenant in the registry, code 164 counts as transient. A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
+The owner decided that for a tenant in the registry, code 164 counts as transient (for an address lookup at Area Reiniging, see the exception below). A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
 
 ## A unit written in other fields than the register (21 December 2026)
 
@@ -249,7 +249,11 @@ On 23 December, with Kliko's own user agent and no key or signature:
 
 The user agent made no difference, nor did leaving out the `community` field the integrations send (12 of 12 calendars equal). ACV's page loads Ximmio's module, which signs its requests. The API does not require it, and Kliko does not sign.
 
-So 164 alone cannot say "not found" and "outage" apart. For Area the calendar of an id that does not exist can (`refusesUnknown`, see the README). This does not change the owner's decision of 19 December: a 164 that Ximmio also gives there is still an outage.
+ACV refuses that last calendar with 164 too, but with an empty list; a company code that does not exist is refused with 127 and no list.
+
+So 164 alone cannot tell "not found" from "outage". For Area, the calendar of an id that does not exist helps (`refusesUnknown`, see the README): a 164 is "not found" only after three refusals in a row with that calendar answering between each.
+
+**This is an exception to the decision of 19 December, and needs the owner's approval.** How that calendar behaves during a real 164 outage has not been seen, and Almere's outage changed from one call to the next. An outage could therefore still read as "not found" now and then, never as another home's days or "no pickups".
 
 ## Area Reiniging, added 23 December 2026
 
@@ -270,7 +274,7 @@ The live test, 30 random homes per municipality on two seeds (122309503 and 1223
 | De Wolden | 60 | 52 | 0 | 2 | 1 | 5 | 54 of 54 |
 | Borger-Odoorn | 60 | 38 | 0 | 0 | 3 | 19 | 38 of 38 |
 
-Two faults showed up first and are fixed: `PLASTIC` had no type, and seven Borger-Odoorn homes failed as unreadable because Area lists holiday-park units with an empty address id. Those units have no calendar at Area and are now "not found", which is most of Borger-Odoorn's last count.
+Two faults showed up first and are fixed: `PLASTIC` had no type, and seven Borger-Odoorn homes failed as unreadable because Area lists holiday-park units with an empty address id. Those units have no calendar at Area and are now "not found": 7 of the 22 not found in Borger-Odoorn on the two seeds were such homes in the first sample; the second was not split out.
 
 A separate count of 86 resolved homes in the four current municipalities, over October 2026 to December 2027, found none that loses a waste type in 2027.
 
