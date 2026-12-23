@@ -21,7 +21,15 @@ export const RECHECKS = [
   { code: "0279", name: "Scherpenzeel", after: "2027-01-04", survey: SURVEY },
   { code: "0345", name: "Veenendaal", after: "2027-01-04", survey: `${SURVEY} (paper)` },
   { code: "0289", name: "Wageningen", after: "2027-01-04", survey: `${SURVEY} (homes with only paper and PMD)` },
-  { code: "1581", name: "Utrechtse Heuvelrug", after: "2027-01-04", survey: `${SURVEY} (homes with only the Christmas-tree round)` }
+  // ACV starts here on 1 January 2027, so it has no 2026 days to compare with: count the homes with only the
+  // Christmas-tree round, and those without rest or PMD, against the previous collector's calendar.
+  {
+    code: "1581",
+    name: "Utrechtse Heuvelrug",
+    after: "2027-01-04",
+    survey: "ACV at 30 homes (KLIKO_LIVE_SAMPLES=30), counting homes with only the Christmas-tree round or without rest or PMD, " +
+      "against the previous collector's calendar"
+  }
 ]
 
 /** Due from the day after `after`. */

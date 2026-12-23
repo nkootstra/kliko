@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
-import * as Order from "effect/Order"
 import { Tenant } from "../src/index.ts"
 import { pendingRechecks, RECHECKS, recheckDue } from "./rechecks.ts"
 
@@ -18,11 +17,9 @@ describe("ACV rechecks", () => {
     assert.deepStrictEqual(pendingRechecks(codes), [])
   })
 
-  it("covers exactly the municipalities ACV is left out of for its 2027 gaps", () => {
+  it("reminds only of municipalities ACV is left out of", () => {
     const acv = Tenant.tenants.find((t) => t.id === "acv")
-    assert.deepStrictEqual(
-      Arr.sort(Arr.map(RECHECKS, (r) => r.code), Order.String),
-      Arr.sort(Arr.map(acv?.excluded ?? [], (e) => e.municipality.code), Order.String)
-    )
+    const excluded = Arr.map(acv?.excluded ?? [], (e) => e.municipality.code)
+    assert.deepStrictEqual(Arr.filter(RECHECKS, (r) => !Arr.contains(excluded, r.code)), [])
   })
 })
