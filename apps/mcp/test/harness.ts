@@ -111,7 +111,7 @@ export const middelburgData: OpzetTesting.FakeDeployment = {
 
 /**
  * Best's own host, with one home at `0017ZZ 1` in Best, which it serves from 1 January 2027: it lists 2027 only,
- * and lists paper with no day, as the live host does.
+ * and lists paper with no day, as the live host did until 23 December 2026.
  */
 export const bestData: OpzetTesting.FakeDeployment = {
   host: deploymentById("best").host,
