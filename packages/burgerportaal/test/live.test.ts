@@ -568,7 +568,11 @@ describe.runIf(LIVE)("live", () => {
               LiveSample.someAddress({ code, filter: stratum.filter }).pipe(
                 Effect.flatMap((sampled) => count(entry.organisationId, sampled.input)),
                 Effect.tap(() => Effect.sleep(PACE)),
-                Effect.catchTag("SampleFailed", (): Effect.Effect<Record<string, number>> => Effect.succeed({ "sample failed": 1 }))
+                // A failed draw is counted; PDOK refusing one (403, 429) ends the pass and fails it.
+                Effect.catchIf(
+                  (error) => error._tag === "SampleFailed" && !LiveSample.isRefused(error),
+                  (): Effect.Effect<Record<string, number>> => Effect.succeed({ "sample failed": 1 })
+                )
               ))
             const total = Arr.reduce(sums, {} as Record<string, number>, (acc, one) =>
               Object.fromEntries([...new Set([...Object.keys(acc), ...Object.keys(one)])].map((k) => [k, (acc[k] ?? 0) + (one[k] ?? 0)])))

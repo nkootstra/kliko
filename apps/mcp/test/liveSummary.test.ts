@@ -4,7 +4,8 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { changeKey, failuresChanged, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
+import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
+import { LiveSample, PublicationWatch } from "../../../packages/pdok/testing/index.ts"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -198,6 +199,122 @@ describe("live summary: per platform, and due apart from failing", () => {
     assert.isTrue(failuresChanged(due, failing))
     assert.isFalse(failuresChanged(due, night("AssertionError: due since 2027-01-02: y")))
     assert.isFalse(failuresChanged(failing, night("Error: upstream answered 502")))
+  })
+})
+
+describe("live summary: PDOK refusing a draw", () => {
+  const assertion = (fullName: string, status: string, message?: string) => ({
+    fullName,
+    status,
+    failureMessages: message === undefined ? [] : [`${message}\n    at Teststraat 1, 0000 ZZ Testdorp`]
+  })
+  /** The failure messages a refused test ends with, one per shape, as the live tests produce them. */
+  const shapes = {
+    // A sample that met the refusal (randomAddresses), or a neighbour check that lets the refusal through.
+    sample: "SampleShort: refused by PDOK: HTTP 429",
+    neighbour: "SampleFailed: refused by PDOK: HTTP 429",
+    // DeAfvalApp's and Afvalinfolijn's `mapError(tagOnly)`: the error reduced to its tag and status.
+    tagOnly: LiveSample.failureTag(new LiveSample.SampleFailed({ reason: "RefusedBefore", status: 429 })),
+    // A publication watch whose probe met it: "could not judge", with the failure's tag.
+    watch: `AssertionError: ${
+      PublicationWatch.message("unjudged", { asked: 2, published: 0, notYet: 1, unjudged: 0, failed: [PublicationWatch.tagOf(new LiveSample.SampleFailed({ reason: "HttpClientError", status: 429 }))] }, "unused")
+    }: expected 'unjudged' to equal 'notYet'`
+  }
+  const run = {
+    testResults: [
+      {
+        name: "/x/packages/opzet/test/live.test.ts",
+        assertionResults: [
+          assertion("live: Testdorp", "failed", shapes.sample),
+          assertion("live: Testdorp neighbour", "failed", shapes.neighbour),
+          assertion("live: Testdorp 2027 watch", "failed", shapes.watch),
+          assertion("live: Teststad", "failed", "AssertionError: no lookup failed: expected [ 'failed:x' ] to deeply equal []"),
+          assertion("live: Testerdam", "passed")
+        ]
+      },
+      { name: "/x/packages/deafvalapp/test/live.test.ts", assertionResults: [assertion("live: Testdorp is not ours", "failed", shapes.tagOnly)] },
+      {
+        name: "/x/packages/rova/test/live.test.ts",
+        assertionResults: [assertion("live: Testdorp", "failed", "AssertionError: no lookup failed"), assertion("live: Teststad 2027 watch", "failed", "AssertionError: due: published")]
+      }
+    ]
+  }
+  const reports = [{ draws: "9999", holds: 100, drawn: 2, refused: 429 }]
+  const { markdown, passed } = summarise(run, reports, 77, 6)
+  const failed = markdown.split("## Failed")[1]?.split("\n## ")[0] ?? ""
+  const refusedGroup = failed.split("### Due")[0] ?? ""
+
+  it("lists a refused test of every shape with its status under its own heading, first, never as failing or due", () => {
+    assert.include(refusedGroup, "### Refused by PDOK: stop, do not rerun until it answers again")
+    assert.include(refusedGroup, "PDOK answered HTTP 429 to a draw")
+    for (const name of ["opzet: live: Testdorp (HTTP 429)", "opzet: live: Testdorp neighbour (HTTP 429)", "opzet: live: Testdorp # watch (HTTP 429)", "deafvalapp: live: Testdorp is not ours (HTTP 429)"]) {
+      assert.include(refusedGroup, `- ${name}`)
+    }
+    const failing = (failed.split("### Failing")[1] ?? "").split("<details>")[0] ?? ""
+    assert.include(failing, "- opzet: live: Teststad")
+    assert.include(failing, "- rova: live: Testdorp")
+    assert.notInclude(failing, "watch")
+    assert.include(failed.split("### Due")[1]?.split("### Failing")[0] ?? "", "- rova: live: Teststad # watch", "a due watch that met no refusal stays due")
+    assert.isFalse(passed)
+  })
+
+  it("exports every refused test as Refused, never Failing with a replay", () => {
+    const snapshot = maintenanceSnapshot("", markdown, "101", 77, 6)
+    const verdicts = Object.fromEntries(snapshot.tasks.map((t) => [t.check, t.verdict]))
+    assert.deepStrictEqual(verdicts, {
+      "live: Testdorp (HTTP 429)": "Refused",
+      "live: Testdorp neighbour (HTTP 429)": "Refused",
+      "live: Testdorp # watch (HTTP 429)": "Refused",
+      "live: Testdorp is not ours (HTTP 429)": "Refused",
+      "live: Teststad": "Failing",
+      "live: Testdorp": "Failing",
+      "live: Teststad # watch": "Due"
+    })
+    const tasks = maintenanceTasks("", markdown, "101")
+    assert.include(tasks, "| 101 | Refused | deafvalapp: live: Testdorp is not ours (HTTP 429) |")
+    assert.include(tasks, "For Refused, do not replay")
+  })
+
+  it("takes the rerun commands from the packages that met the refusal only, and tells the rest to wait", () => {
+    const rerun = markdown.split("Rerun one failing test")[1]?.split("</details>")[0] ?? ""
+    assert.include(rerun, "--project rova")
+    assert.notInclude(rerun, "--project opzet")
+    assert.notInclude(rerun, "--project deafvalapp")
+    assert.include(rerun, "wait until it answers again before rerunning anything")
+    const seedSection = markdown.split("## Run seed")[1]?.split("\n## ")[0] ?? ""
+    assert.include(seedSection, "Never rerun deafvalapp, opzet, which met it, until then.")
+    assert.include(seedSection, "KLIKO_LIVE_SEED=77")
+    const unrefused = { testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [assertion("live: Teststad", "failed", "AssertionError: no lookup failed")] }] }
+    const clean = summarise(unrefused, [], 77, 6).markdown
+    assert.include(clean, "Rerun one failing test", "without a refusal, the commands stay")
+    assert.notInclude(clean, "wait until it answers again")
+  })
+
+  it("fails the run on a refusal in the counts alone, and then reruns nothing, since no package can be named", () => {
+    const clean = { testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [assertion("live: Testdorp", "passed")] }] }
+    for (const line of [
+      { draws: "9999", holds: -1, drawn: 1, refused: 403 },
+      { watch: "Testdorp 2027", code: "9999", verdict: "unjudged", asked: 1, published: 0, notYet: 0, unjudged: 0, failed: ["SampleFailed HTTP 403"] },
+      { entry: "burgerportaal", code: "9999", tried: 0, failed: ["stopped: SampleShort HTTP 403"] },
+      { survey: "types 2027 against 2026", code: "9999", verdict: "incomplete", incomplete: true, stopped: "pdok: RefusedBefore (refused by PDOK: HTTP 403)" }
+    ]) {
+      const night = summarise(clean, [line], 77, 6)
+      assert.isFalse(night.passed, JSON.stringify(line))
+      assert.match(night.markdown, /^# Live check: FAILED/)
+      assert.include(night.markdown, "PDOK answered HTTP 403 to a draw")
+      assert.include(night.markdown, "No package is to be rerun")
+      assert.notInclude(night.markdown, "KLIKO_LIVE_SEED=77")
+    }
+    // A neighbour test's own `refused` count and a 503 are no refusal by PDOK.
+    assert.isTrue(summarise(clean, [{ code: "9999", stratum: "neighbour", refused: 4, tried: 4 }, { draws: "9999", holds: 10, drawn: 4 }], 77, 6).passed)
+    assert.isTrue(summarise(clean, [{ watch: "w", code: "9999", verdict: "notYet", asked: 1, published: 0, notYet: 1, unjudged: 0, failed: [] }]).passed)
+  })
+
+  it("never prints a failure message, and the issue tracks a refused test apart", () => {
+    assert.notInclude(markdown, "0000")
+    assert.notInclude(markdown, "Teststraat")
+    assert.notInclude(markdown, "could not judge")
+    assert.include(changeKey(markdown), "refused - opzet: live: Testdorp (HTTP 429)")
   })
 })
 

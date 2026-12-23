@@ -323,19 +323,13 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
     const extraAhead: Array<number> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* MijnAfvalhulp
-    // Drawn one by one, so a short sample says why: a PDOK draw that failed (by reason) or came back empty.
-    const draws = yield* Effect.forEach(Arr.makeBy(samples, () => area), (a) =>
-      LiveSample.randomAddress(a).pipe(
-        Effect.map(Option.match({ onNone: () => "empty", onSome: (x): LiveSample.Sampled | string => x })),
-        Effect.catch((e) => Effect.succeed(`failed:${e.reason}`))
-      ))
-    const sampled = Arr.filter(draws, (d): d is LiveSample.Sampled => typeof d !== "string")
-    const drawsMissed = Arr.filter(draws, (d): d is string => typeof d === "string")
+    // The shared sampler: a failed or empty draw is drawn again, a short sample fails (`SampleShort`, counts only), and
+    // PDOK refusing a draw (403, 429) ends it at once, never drawn around.
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
     // One at a time: the site sees about one request a second.
     const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, stopped, api)))
     return {
       asked: samples,
-      drawsMissed: Arr.map(Arr.dedupe(drawsMissed), (d) => `${d}:${Arr.filter(drawsMissed, (x) => x === d).length}`),
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),

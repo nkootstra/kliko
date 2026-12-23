@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
+import { LiveSample } from "@kliko/pdok/testing"
 import { MARGIN, reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
 
 class SampleFailed extends Schema.TaggedError<SampleFailed>()("SampleFailed", { detail: Schema.String }) {}
@@ -17,6 +18,15 @@ describe("reportIfStopped", () => {
       const failed = new SampleFailed({ detail: "0000ZZ 1" })
       yield* Effect.flip(reportIfStopped(Effect.fail(failed), MINUTE, (reason) => lines.push(reason)))
       assert.deepStrictEqual(lines, ["SampleFailed"])
+    }))
+
+  it.effect("names PDOK refusing a draw with its status, so the summary shows the refusal", () =>
+    Effect.gen(function*() {
+      const lines: Array<string> = []
+      const refused = new LiveSample.SampleShort({ wanted: 6, got: 2, failed: 1, empty: 0, refused: 429 })
+      yield* Effect.flip(reportIfStopped(Effect.fail(refused), MINUTE, (reason) => lines.push(reason)))
+      yield* Effect.flip(reportIfStopped(Effect.fail(new LiveSample.SampleFailed({ reason: "RefusedBefore", status: 403 })), MINUTE, (reason) => lines.push(reason)))
+      assert.deepStrictEqual(lines, ["SampleShort HTTP 429", "SampleFailed HTTP 403"])
     }))
 
   it.effect("names a sample that runs past its limit as timeout", () =>

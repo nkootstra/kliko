@@ -365,7 +365,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours are never a
           Effect.flatMap((s) => oracleDays(collector, s.input.postCode, String(s.input.houseNumber))),
           // Reduced to a word first: a surprise calendar would otherwise print days.
           Effect.map((days) => (days === null ? "none" : "calendar")),
-          Effect.catch((error) => Effect.succeed(`failed:${error._tag}`)),
+          // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) => Effect.succeed(`failed:${error._tag}`)),
           Effect.tap(() => Effect.sleep("2 seconds"))
         ))
       report({ code, stratum: "neighbour", collector, none: Arr.filter(outcomes, (o) => o === "none").length, tried: outcomes.length })
