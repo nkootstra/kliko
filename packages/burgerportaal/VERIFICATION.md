@@ -237,7 +237,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 - regioonline.nl, 29 November 2026 ("PMD bij het restafval: oranje container verdwijnt uit Assen"): "De gemeenteraad van Assen heeft besloten om met ingang van 1 januari 2027 over te stappen op nascheiding van PMD."
 - afvalgids.nl, 30 November 2026 ("Assen stapt vanaf 2027 over op nascheiding van PMD"): the same, citing the municipality.
 
-None of them mentions PMD bags, underground containers or flats; all speak of residents and households.
+None of them mentions PMD bags, underground containers or flats; all speak of residents and households. Art. 4 under e (blue bin for paper and PMD) is the rule for 2026: RTV Drenthe describes the blue bin as paper and cardboard only. `PAPIER` is shown as paper in both years.
 
 The published calendar agrees: no PMD day in 2027 in the 8-home count above, and about 26 residual waste days a year per home in 2027 (131 over 5), every two weeks.
 

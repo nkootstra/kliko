@@ -102,3 +102,11 @@ describe("Assen's residual waste from 2027", () => {
     assert.strictEqual(assen?.codesFrom?.codes["REST"], "GREY_PACKAGES")
   })
 })
+
+describe("codes that change meaning on a day", () => {
+  it("are all in the entry's own table too, which decides whether a calendar is empty", () => {
+    for (const entry of Registry.entries) {
+      for (const code of Object.keys(entry.codesFrom?.codes ?? {})) assert.property(entry.codes, code, entry.id)
+    }
+  })
+})
