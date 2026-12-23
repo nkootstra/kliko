@@ -751,7 +751,7 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/PickupType.ts  #   Rd4 codes → waste types (BEST-tas kerbside; pruning rounds by appointment, left out)
 │   ├── VERIFICATION.md            #   How each municipality was proven
 │   └── README.md                  #   SDK docs, the transport decision, terms, how the live API behaves
-├── packages/deafvalapp/           # @kliko/deafvalapp: Effect SDK for DeAfvalApp's data service (Helmond, Land van Cuijk, Boekel)
+├── packages/deafvalapp/           # @kliko/deafvalapp: Effect SDK for DeAfvalApp's data service (Helmond, Land van Cuijk, Boekel, Maashorst)
 │   ├── src/Registry.ts            #   one entry per app deployment, code tables and put-out rules
 │   ├── src/schemas/Wire.ts        #   The data service's text format, read strictly
 │   ├── VERIFICATION.md            #   The disclaimer, the owner's decision, how each municipality was proven
