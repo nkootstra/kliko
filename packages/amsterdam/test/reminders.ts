@@ -4,13 +4,30 @@
  * its expiry only and never returned or printed.
  */
 import type { PublicationWatch } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
 const DAY = 86_400_000
 
-/** The planned-runs table has rows: real dates to compare with. */
-export const plannedRunsDue = (rows: number): boolean => rows > 0
+/** The dataset's tables on 23 December 2026: the one Kliko reads, and its acceptance copy. */
+const KNOWN_TABLES: ReadonlyArray<string> = ["/afvalwijzer", "/acc_afvalwijzer"]
+
+/** Tables the dataset describes beyond the known ones, from its OpenAPI paths: one may hold planned runs, real dates to compare with. */
+export const newTables = (paths: ReadonlyArray<string>): ReadonlyArray<string> =>
+  Arr.filter(paths, (path) => !path.endsWith("/{id}") && !Arr.contains(KNOWN_TABLES, path))
+
+/**
+ * Whether planned runs may be published: `due` when the dataset describes a new table or the withdrawn
+ * `v2/planningen` answers again, `unjudged` when the description lacks the table Kliko reads or the old
+ * table answers neither 200 nor 404.
+ */
+export const plannedRuns = (paths: ReadonlyArray<string>, oldTableStatus: number): PublicationWatch.Verdict =>
+  oldTableStatus === 200 || newTables(paths).length > 0
+    ? "due"
+    : Arr.contains(paths, "/afvalwijzer") && oldTableStatus === 404
+    ? "notYet"
+    : "unjudged"
 
 /** Even/odd weeks are known for five more days or fewer (or not at all: `daysLeft` below 0). */
 export const parityDue = (daysLeft: number): boolean => daysLeft <= 5

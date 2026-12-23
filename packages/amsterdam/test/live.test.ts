@@ -21,8 +21,8 @@
  *   registry records how Amsterdam numbers the weeks after it;
  * - the API key: from 30 days before its expiry (read from the key's own
  *   `exp` claim; the key itself is never printed);
- * - Amsterdam's planned-runs table (`v2/planningen`) getting rows: then real
- *   dates exist to compare with.
+ * - a new table in Amsterdam's dataset: planned runs would be real dates to
+ *   compare with (the empty `v2/planningen` was withdrawn in December 2026).
  *
  *   KLIKO_LIVE=1 bun run test
  *   KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bun run test           # more addresses per stratum
@@ -529,16 +529,25 @@ describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
       assert.strictEqual(outcome, "AddressNotFound")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 
-  it.live("the planned-runs table is still empty (due: compare with real dates once it fills)", () =>
+  it.live("planned runs are still not published (due: compare with real dates once they are)", () =>
     Effect.gen(function*() {
-      const client = yield* raw
-      const page = yield* Effect.flatMap(
-        client.get("https://api.data.amsterdam.nl/v1/afvalwijzer/v2/planningen/", { urlParams: { _pageSize: "1", _count: "true" } }),
-        HttpClientResponse.schemaBodyJson(Schema.Struct({ page: Schema.Struct({ totalElements: Schema.Number }) }))
+      const watch = { watch: "Amsterdam planned runs published", code: "0363" }
+      // Not `raw`: the description is served only when asked for its own type or any, and the old table's 404 is an answer.
+      const client = yield* HttpClient.HttpClient
+      // The dataset's own description of its tables; it names no address.
+      const { paths } = yield* Effect.flatMap(
+        HttpClient.filterStatusOk(client).get("https://api.data.amsterdam.nl/v1/afvalwijzer"),
+        HttpClientResponse.schemaBodyJson(Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Unknown) }))
       )
-      report({ code: "0363", stratum: "v2/planningen", rows: page.page.totalElements })
-      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: Reminders.plannedRunsDue(page.page.totalElements) })
-      assert.strictEqual(page.page.totalElements, 0, "due: Amsterdam now publishes planned runs; compare Kliko's days with them (see VERIFICATION.md)")
+      const tables = Object.keys(paths)
+      // The table withdrawn in December 2026: the description may not list a versioned table, so it is asked for too.
+      const old = yield* client.get("https://api.data.amsterdam.nl/v1/afvalwijzer/v2/planningen/", { urlParams: { _pageSize: "1" } })
+      const found = Reminders.plannedRuns(tables, old.status)
+      report({ code: "0363", stratum: "planned runs", newTables: Reminders.newTables(tables).length, oldTableStatus: old.status })
+      if (found === "unjudged") PublicationWatch.cannotJudge(watch)
+      else PublicationWatch.remind({ ...watch, due: found === "due" })
+      assert.notStrictEqual(found, "unjudged", "the dataset lists the table Kliko reads, and the withdrawn table answers 200 or 404")
+      assert.strictEqual(found, "notYet", "due: Amsterdam's dataset has a new table, or v2/planningen is back; if it holds planned runs, compare Kliko's days with them (see VERIFICATION.md)")
     }).pipe(Effect.provide(http)), 30_000)
 })
 
