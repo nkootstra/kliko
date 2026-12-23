@@ -42,6 +42,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
@@ -127,20 +128,35 @@ const fromTable = (filter: Record<string, string>) =>
   })
 
 /** Amsterdam's status when it refused a table draw (403, 429): our rule stops there too, never drawing around it. */
-const refusedByTable = (error: unknown): boolean =>
+const tableRefusal = (error: unknown): number | undefined =>
   HttpClientError.isHttpClientError(error) && error.response !== undefined && LiveSample.REFUSED_STATUSES.includes(error.response.status)
+    ? error.response.status
+    : undefined
+
+/** Amsterdam refused a table draw: its status alone. Every later table draw in this file fails with it, unasked. */
+class TableRefused extends Schema.TaggedError<TableRefused>()("TableRefused", { status: Schema.Number }) {}
+
+/** The first status Amsterdam refused a table draw with, in this test file: the remaining table strata ask nothing. */
+const tableRefused: Ref.Ref<Option.Option<number>> = Effect.runSync(Ref.make(Option.none<number>()))
 
 /**
  * `samples` addresses from Amsterdam's own table, one draw at a time: a failed draw is tried twice more, an empty one
- * (no row, or a row without a postcode or number) is skipped. A refusal (403, 429) ends the sample at once and fails it.
+ * (no row, or a row without a postcode or number) is skipped. A refusal (403, 429) ends the sample at once and fails
+ * it, and every table stratum after it fails at once with the same status (`tableRefused`).
  */
 const tableSample = (draw: ReturnType<typeof fromTable>) => (samples: number) =>
   Effect.map(
     Effect.forEach(Arr.makeBy(samples, () => draw), (one) =>
-      one.pipe(
-        Effect.retry({ times: 2, while: (error) => !refusedByTable(error) }),
-        Effect.catchIf((error) => !refusedByTable(error), () => Effect.succeed(Option.none<LiveSample.Sampled>()))
-      )),
+      Effect.flatMap(Ref.get(tableRefused), Option.match({
+        onSome: (status) => Effect.fail(new TableRefused({ status })),
+        onNone: () =>
+          one.pipe(
+            Effect.retry({ times: 2, while: (error) => tableRefusal(error) === undefined }),
+            Effect.catchIf((error) => tableRefusal(error) === undefined, () => Effect.succeed(Option.none<LiveSample.Sampled>())),
+            Effect.mapError((error) => new TableRefused({ status: tableRefusal(error) ?? 0 })),
+            Effect.tapError((refused) => Ref.set(tableRefused, Option.some(refused.status)))
+          )
+      }))),
     Arr.getSomes
   )
 

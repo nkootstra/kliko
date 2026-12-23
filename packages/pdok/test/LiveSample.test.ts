@@ -369,7 +369,7 @@ describe("LiveSample: PDOK refusing us (403, 429) ends the sample at once", () =
     })
   const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 10)))
   const errorOf = <A, E>(exit: Exit.Exit<A, E>) => Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none()
-  /** The process's refusal is shared by every test in this file: each starts and ends without one. */
+  /** The refusal is shared by every test in this file: each starts and ends without one. */
   const fresh = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.andThen(LiveSample.resetRefusal, effect).pipe(Effect.ensuring(LiveSample.resetRefusal))
   /** `KLIKO_LIVE_REPORT` pointed at a new file for `use`, and put back (and the file removed) however `use` ends. */
@@ -440,7 +440,7 @@ describe("LiveSample: PDOK refusing us (403, 429) ends the sample at once", () =
         assert.deepStrictEqual(Option.map(errorOf(exit), (e) => [e._tag, e.reason, e.status ?? -1]), Option.some(["SampleFailed", "HttpClientError", status]))
       })))
 
-    it.effect(`after a ${status}, every later draw in the process fails at once with that status and asks nothing`, () =>
+    it.effect(`after a ${status}, every later draw in the test file fails at once with that status and asks nothing`, () =>
       fresh(Effect.gen(function*() {
         const refusing = yield* answering(() => status)
         yield* Effect.exit(LiveSample.someAddress({ code: "9998" }).pipe(Effect.provideService(HttpClient.HttpClient, refusing.client)))

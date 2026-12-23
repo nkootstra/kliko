@@ -101,7 +101,7 @@ Days the file lists past its last full year, not compared: 1 in run 3, 54 in run
 
 Not found, across the five runs: 5 of 79 sampled plain addresses (2 in run 3, 3 in run 5) and 11 of 38 sampled units. Afvalhulp refused them with its own "We kunnen dit adres niet vinden" or named another unit on the page, so Kliko answers them "not found", never another household's days. Afvalhulp's address list is not BAG; those residents have to look up their calendar with the municipality.
 
-Fewer addresses were tried than asked for: a PDOK draw that fails or comes back empty is skipped. Runs 4 and 5 counted why (`drawsMissed`): no draw failed; 2 and 4 of 30 came back empty in the main suite, 18 of 30 in run 4's units suite. An empty draw is PDOK answering the sampler's random offset without an address with a postcode and number; why PDOK does so that often for the units filter is not established (it is the shared sampler, not Afvalhulp). Runs 1 to 3 did not count it.
+Fewer addresses were tried than asked for: until 23 December 2026 a PDOK draw that failed or came back empty was skipped. Since then the test samples with the shared `randomAddresses`, which draws again after a failed or empty draw, fails a sample that still comes up short, and stops at once when PDOK refuses a draw (HTTP 403 or 429); `drawsMissed` is gone. Runs 4 and 5 counted why (`drawsMissed`): no draw failed; 2 and 4 of 30 came back empty in the main suite, 18 of 30 in run 4's units suite. An empty draw is PDOK answering the sampler's random offset without an address with a postcode and number; why PDOK does so that often for the units filter is not established (it is the shared sampler, not Afvalhulp). Runs 1 to 3 did not count it.
 
 Runs 2 and 4 did not pass:
 

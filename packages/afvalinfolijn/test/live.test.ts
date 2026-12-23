@@ -292,8 +292,8 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
   )
 
 /** An error reduced to its tag: a request in it would print the address. */
-const tagOnly = (error: unknown): string =>
-  typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"
+/** An error as its tag alone, and PDOK's status when it refused a draw (`SampleFailed HTTP 429`), so the summary sees the refusal. */
+const tagOnly = (error: unknown): string => LiveSample.failureTag(error)
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 

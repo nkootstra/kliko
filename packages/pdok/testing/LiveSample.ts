@@ -108,14 +108,14 @@ export const failureTag = (error: unknown): string => {
 }
 
 /**
- * The first refusal this process met (`isRefused`): once PDOK refused one request, every later request of every
- * draw in the process fails at once with that status and asks nothing. Per process only: each package's live tests
- * run in their own Vitest process, so each package can meet one refusal of its own before it stops (no state is
- * shared between processes). `resetRefusal` clears it, for tests.
+ * The first refusal met in this test file (`isRefused`): once PDOK refused one request, every later request of
+ * every draw in the file fails at once with that status and asks nothing. Per test file only: Vitest loads this
+ * module afresh for each test file, so each live test file (a package's `live.test.ts`) can meet one refusal of its
+ * own before it stops; nothing is shared between files or processes. `resetRefusal` clears it, for tests.
  */
 const refusal: Ref.Ref<Option.Option<number>> = Effect.runSync(Ref.make(Option.none<number>()))
 
-/** Forgets the process's refusal (`refusal`): for tests only. */
+/** Forgets the test file's refusal (`refusal`): for tests only. */
 export const resetRefusal: Effect.Effect<void> = Ref.set(refusal, Option.none())
 
 const Doc = Schema.Struct({
@@ -274,7 +274,7 @@ export const idDigits = (total: number): number => Math.max(1, Math.ceil(Math.lo
 
 const readDocs = (request: HttpClientRequest.HttpClientRequest) =>
   Effect.gen(function*() {
-    // Refused before in this process: fail with that status, and ask PDOK nothing.
+    // Refused before in this test file: fail with that status, and ask PDOK nothing.
     const earlier = yield* Ref.get(refusal)
     if (Option.isSome(earlier)) return yield* Effect.fail(new SampleFailed({ reason: "RefusedBefore", status: earlier.value }))
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
@@ -396,7 +396,7 @@ interface Drawing {
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  * A draw PDOK refuses (403 or 429, `isRefused`) is never drawn again: the sample fails at once with `SampleShort`,
  * its `refused` set to the status, and the draws line says so too. So does a draw after a refusal anywhere in the
- * process (`refusal`), without asking PDOK.
+ * test file (`refusal`), without asking PDOK.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
@@ -451,7 +451,7 @@ export const reportDraws = (area: Area, source: Draws, holds: number, refused?: 
 
 /**
  * One address in the area, drawn again up to three times when a draw fails or comes back empty, never after PDOK
- * refused one (`isRefused`): then it fails with that `SampleFailed`, and so does every later draw in the process.
+ * refused one (`isRefused`): then it fails with that `SampleFailed`, and so does every later draw in the test file.
  */
 export const someAddress = (area: Area, source: Draws = draws): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>
   randomAddress(area, source).pipe(

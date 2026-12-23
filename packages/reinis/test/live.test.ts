@@ -549,7 +549,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
           Effect.flatMap(collector.findAddresses),
           // Reduced to a tag first: a surprise success would otherwise print the address.
           Effect.map(() => "found"),
-          Effect.catch((error) =>
+          // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
           Effect.tap(() => Effect.sleep("2 seconds"))
         ))

@@ -144,11 +144,13 @@ export const isLiveTest = (assertion: Pick<Assertion, "fullName" | "ancestorTitl
 
 /**
  * PDOK's status when a test failed because PDOK refused a draw (403 or 429): read from the test's first failure
- * message, which then starts with the sampler's fixed words (`SampleShort: refused by PDOK: HTTP 429`,
- * `LiveSample.refusedWording`). Read only to sort the failure, never printed.
+ * message, which then holds the sampler's fixed words: the error's own message (`SampleShort: refused by PDOK: HTTP
+ * 429`, `LiveSample.refusedWording`), or its tag with the status (`SampleFailed HTTP 429`, `LiveSample.failureTag`)
+ * where a test reduced it to that, as a publication watch's "could not judge" does. Read only to sort the failure,
+ * never printed.
  */
 export const refusedStatusOf = (assertion: Assertion): number | undefined => {
-  const status = (assertion.failureMessages?.[0] ?? "").match(/^(?:Sample(?:Short|Failed)): refused by PDOK: HTTP (403|429)(?!\d)/)?.[1]
+  const status = (assertion.failureMessages?.[0] ?? "").match(/(?:refused by PDOK: |\bSample(?:Short|Failed) )HTTP (403|429)(?!\d)/)?.[1]
   return status === undefined ? undefined : Number(status)
 }
 
@@ -193,6 +195,12 @@ export const summarise = (
   // PDOK refusing a draw: a failure, never a pass or due, and never to be rerun until PDOK answers again.
   const refusals = [...new Set([...failed.flatMap((t) => { const status = refusedStatusOf(t); return status === undefined ? [] : [status] }), ...reportedRefusals(reports)])].sort()
   const passed = !incomplete && failed.length === 0 && refusals.length === 0
+  // The packages that met a refusal lose their rerun commands; a refusal in the counts that no failing test names
+  // cannot be placed, and then no package is rerun. The rest may be rerun once PDOK answers again.
+  const refusedPackages = new Set(failed.filter((t) => refusedStatusOf(t) !== undefined).map((t) => t.package))
+  const rerunNone = refusals.length > 0 && refusedPackages.size === 0
+  const rerunnable = failed.filter((t) => !rerunNone && !refusedPackages.has(t.package))
+  const waitNote = "PDOK refused draws tonight: wait until it answers again before rerunning anything (see .github/live-check.md)."
 
   const count = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? String(r[k]) : "")
 
@@ -205,9 +213,12 @@ export const summarise = (
   // `.github/live-check.md`). Plain lines, no bullets: the issue's comparison (changeKey) never sees it, so a
   // seed that changes every night is no change.
   if (seed !== undefined) {
-    out.push("## Run seed", "", `Seed: ${seed}`, "", refusals.length > 0
-      ? "PDOK refused draws tonight: do not rerun until it answers again (see .github/live-check.md)."
-      : `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``, "")
+    const rerunLine = `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``
+    out.push("## Run seed", "", `Seed: ${seed}`, "", ...(refusals.length === 0
+      ? [rerunLine]
+      : rerunNone
+      ? [`${waitNote} No package is to be rerun: the refusal is in the counts, not in a test, so which package met it is not known.`]
+      : [`${waitNote} Never rerun ${[...refusedPackages].sort().join(", ")}, which met it, until then.`, "", rerunLine]), "")
   }
   if (failed.length > 0 || unfinished.length > 0 || noneRan.length > 0 || refusals.length > 0) {
     // Due first: a reminder to act on. The lines are the same as before the split, so the issue's comparison
@@ -239,13 +250,15 @@ export const summarise = (
     if (broken.length > 0) out.push(...(due.length > 0 || unfinished.length > 0 || noneRan.length > 0 || refusals.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
   }
   // How to rerun each failing test alone. Plain lines in a code block, no bullets: the issue's comparison
-  // (changeKey) reads only the Failed list and the watches. None after PDOK refused a draw: no rerun until it answers.
-  if (failed.length > 0 && seed !== undefined && refusals.length === 0) {
+  // (changeKey) reads only the Failed list and the watches.
+  // A package that met PDOK's refusal gets none: it is not to be rerun until PDOK answers again.
+  if (rerunnable.length > 0 && seed !== undefined) {
     out.push(
       "<details><summary>Rerun one failing test with the night's homes</summary>",
       "",
+      ...(refusals.length > 0 ? [`${waitNote} The packages that met it are left out here.`, ""] : []),
       "```sh",
-      ...failed.map((t) =>
+      ...rerunnable.map((t) =>
         `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project ${t.package} packages/${t.package}/test/live.test.ts -t "${rerunPattern(t)}"`),
       "```",
       "",

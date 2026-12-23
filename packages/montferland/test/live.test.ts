@@ -532,7 +532,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours have no cal
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => sdkAnswer(s.input)),
-          Effect.catch((error) => Effect.succeed(`failed:${error._tag}`))
+          // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) => Effect.succeed(`failed:${error._tag}`))
         ))
       report({
         code,
