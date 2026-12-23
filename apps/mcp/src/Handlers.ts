@@ -70,9 +70,10 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "does not know whether or how it is collected: never say nothing is collected. Tell the resident to check with " +
     `the collector, and that they can share what the collector told them, without their address, at ${atIssues}.`,
   no_further_days:
-    "The collector's calendar goes on for this address, but lists no days for this collection after any shown here. Kliko " +
-    "does not know whether it goes on, moves to another day or stops: never say it is no longer collected. Tell the " +
-    "resident to check with the collector or the municipality."
+    "The collector's calendar for this address runs on past the last day it lists for this collection. The days it does " +
+    "list hold, also any outside this answer. After the last one Kliko does not know whether the collection goes on, " +
+    "moves to another day or stops: never say it is no longer collected. Tell the resident to check with the collector " +
+    "or the municipality."
 }
 
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {

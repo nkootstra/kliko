@@ -423,5 +423,7 @@ describe("a collection the calendar leaves out from some day on", () => {
     assert.strictEqual(paper.dutch_name, "papier")
     assert.include(paper.message, "never say it is no longer collected")
     assert.notInclude(paper.message, "It is collected")
+    // The note comes with every answer, also one that ends before a paper day the calendar still lists.
+    assert.include(paper.message, "also any outside this answer")
   })
 })
