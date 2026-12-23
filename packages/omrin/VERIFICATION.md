@@ -227,4 +227,4 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Leeuwarden | 0080 | 2312249 | 35 | 44 | 21 | 0 | 14 | 9 | 0 |  | Passed |
+| Leeuwarden | 0080 | 2312249 | 35 | 44 | 21 | 0 | 14 | 9 | 0 | 35 of 35 (`samePdfDays`) | Passed |
