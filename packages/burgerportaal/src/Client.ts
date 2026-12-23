@@ -87,8 +87,12 @@ export const toSchedules = (
 ): ReadonlyArray<PickupSchedule> => {
   const own = Option.getOrElse(Record.get(entry.putOut.byMunicipality, municipalityCode), () => ({}))
   const ruleFor = (code: string) => Option.orElse(Record.get(own, code), () => Record.get(entry.putOut.everywhere, code))
+  // A code that means something else from a day on (`codesFrom`) is read under the table for its own day.
+  const changed = entry.codesFrom
+  const codesOn = (date: PlainDate.PlainDate) =>
+    changed !== undefined && date >= changed.from ? { ...entry.codes, ...changed.codes } : entry.codes
   const typed = Arr.flatMap(list, (e) =>
-    Option.match(BurgerportaalPickupType.fromCode(entry.codes, e.fraction), {
+    Option.match(BurgerportaalPickupType.fromCode(codesOn(e.date), e.fraction), {
       onNone: () => [],
       onSome: (type) => [{ type, code: e.fraction, date: e.date }]
     }))
@@ -133,7 +137,7 @@ const codesOf = (entry: RegistryEntry): ReadonlyArray<string> =>
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
 /**
  * A registry entry as a `WasteCollector`. The `Calendar` routes an address

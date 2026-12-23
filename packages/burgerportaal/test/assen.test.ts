@@ -1,6 +1,7 @@
 /**
  * Gemeente Assen's code table and put-out rule, as a person sees them for a
- * home: residual waste, GFT, paper and PMD as Assen's regulation names them, every other code
+ * home: residual waste, GFT, paper and PMD as Assen's regulation names them (from 2027 residual waste and
+ * PMD together in the grey bin), every other code
  * "check with your collector", put out from 20.00 the evening before, and an
  * address with no pickup at all unavailable until the live test proves it.
  */
@@ -33,7 +34,9 @@ const on = (date: string) => (fraction: string): Testing.FakePickup => ({ date, 
 const fake: Testing.FakeBurgerportaal = {
   [ASSEN]: [
     home(1, Arr.map(["PAPIER", "PMD", "GFT", "REST", "LUIERS", "KCA", "KERSTBOMEN"], on("2027-01-12"))),
-    home(2, [])
+    home(2, []),
+    // Grey bin every four weeks in 2026, every two weeks from 2027; the orange PMD bin last in December.
+    home(3, [on("2026-12-08")("REST"), on("2026-12-15")("PMD"), on("2026-12-31")("REST"), on("2027-01-01")("REST"), on("2027-01-14")("REST")])
   ]
 }
 
@@ -53,7 +56,8 @@ describe("Gemeente Assen", () => {
     Effect.gen(function*() {
       const got = yield* (yield* collector()).schedules({ addressId: id("0050AA:1::"), ...year })
       const known = Arr.filter(got, (s) => !PickupType.isUnverified(s.type))
-      assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY", "PACKAGES", "PAPER"])
+      // In 2027 the grey bin takes PMD too; a PMD day the portal still lists stays PMD.
+      assert.deepStrictEqual(Arr.map(known, (s) => PickupType.key(s.type)), ["GREEN", "GREY_PACKAGES", "PACKAGES", "PAPER"])
       for (const s of known) {
         assert.isTrue(PickupType.isKerbside(s.type))
         assert.deepStrictEqual(s.putOut, {
@@ -84,5 +88,22 @@ describe("Gemeente Assen", () => {
       assert.strictEqual(entry().emptyCalendar, "Unproven")
       const exit = yield* Effect.exit((yield* collector()).schedules({ addressId: id("0050AA:2::"), ...year }))
       assert.isTrue(Exit.isFailure(exit))
+    }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
+
+  it.effect("residual waste is the grey bin through 31 December 2026 and the grey bin with PMD from 1 January 2027", () =>
+    Effect.gen(function*() {
+      const got = yield* (yield* collector()).schedules({
+        addressId: id("0050AA:3::"),
+        from: PlainDate.PlainDate.make("2026-12-01"),
+        to: PlainDate.PlainDate.make("2027-12-31")
+      })
+      assert.deepStrictEqual(
+        Arr.map(got, (s) => ({ type: PickupType.key(s.type), dates: Arr.map(s.dates, String), evening: s.putOut?.from })),
+        [
+          { type: "GREY", dates: ["2026-12-08", "2026-12-31"], evening: "EveningBefore" },
+          { type: "GREY_PACKAGES", dates: ["2027-01-01", "2027-01-14"], evening: "EveningBefore" },
+          { type: "PACKAGES", dates: ["2026-12-15"], evening: "EveningBefore" }
+        ]
+      )
     }).pipe(Effect.provide(Burgerportaal.layerTest(fake))))
 })

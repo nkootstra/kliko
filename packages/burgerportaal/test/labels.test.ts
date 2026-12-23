@@ -4,7 +4,7 @@ import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
 import { Registry } from "../src/index.ts"
 import * as BurgerportaalPickupType from "../src/schemas/PickupType.ts"
-import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
+import { KNOWN_UNMAPPED, ORACLE_LABELS, oracleLabel } from "./labels.ts"
 
 const rmn = Registry.entries.find((e) => e.id === "rmn")
 const kliko = (code: string) =>
@@ -88,5 +88,17 @@ describe("BAT's Kerstbomen", () => {
     assert.strictEqual(shown, "Kerstbomen")
     assert.include(KNOWN_UNMAPPED, "Kerstbomen")
     assert.strictEqual(ORACLE_LABELS["bat"]?.["Kerstbomen"], shown)
+  })
+})
+
+describe("Assen's residual waste from 2027", () => {
+  it("the oracle names the portal's Restafval as the SDK shows REST: the grey bin in 2026, with PMD from 2027", () => {
+    const assen = Registry.entries.find((e) => e.id === "gemeente-assen")
+    assert.isDefined(assen)
+    assert.strictEqual(oracleLabel("gemeente-assen", "Restafval", "2026-12-31"), "GREY")
+    assert.strictEqual(oracleLabel("gemeente-assen", "Restafval", "2027-01-01"), "GREY_PACKAGES")
+    assert.strictEqual(oracleLabel("gemeente-assen", "PMD", "2027-01-01"), "PACKAGES")
+    assert.strictEqual(assen?.codesFrom?.from, "2027-01-01")
+    assert.strictEqual(assen?.codesFrom?.codes["REST"], "GREY_PACKAGES")
   })
 })
