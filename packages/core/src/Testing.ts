@@ -17,7 +17,7 @@ import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Address, type AddressId, type AddressQuery } from "./Address.ts"
 import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
-import type { CollectorInfo, Located } from "./Calendar.ts"
+import { type CollectorInfo, type Located, LOOKBACK_DAYS } from "./Calendar.ts"
 import type * as Collector from "./Collector.ts"
 import { confirmUnlisted, notFoundFor, type ScheduleQuery, type WasteCollector, windowOf } from "./Collector.ts"
 import { CollectorUnavailable, type FailureReason, LocatorUnavailable, transientOf } from "./errors.ts"
@@ -339,6 +339,34 @@ export const reach = (today: PlainDate.PlainDate, window: Collector.Window = alw
     onNone: () => started,
     onSome: (last) => (PlainDate.addDays(last, -14) < started ? PlainDate.addDays(last, -14) : started)
   })
+}
+
+/**
+ * For live checks: the first day to read a home's regular pickups from, as far
+ * back as the Calendar itself looks. Read from today only, a home whose bins
+ * all stop before next year looks like a home without bins once its last
+ * pickup has passed, and the check would excuse the homes it is there to find.
+ */
+export const lookBack = (today: PlainDate.PlainDate): PlainDate.PlainDate => PlainDate.addDays(today, -LOOKBACK_DAYS)
+
+/**
+ * For live checks: what a home's regular pickups since {@link lookBack} say
+ * about its calendar. `noSchedule` is a home without bins of its own;
+ * `thisYearOnly` has or just had pickups, but none past {@link reach}.
+ *
+ * Two limits. In a handover's last fortnight the bar is before today, so a
+ * home passes on a pickup just behind it: its next may be the next
+ * collector's. And a home whose collection really ended counts as
+ * `thisYearOnly` until its last pickup is {@link lookBack} days ago.
+ */
+export const calendarOf = (
+  regular: ReadonlyArray<{ readonly date: PlainDate.PlainDate }>,
+  today: PlainDate.PlainDate,
+  window: Collector.Window = always
+): "nextYear" | "thisYearOnly" | "noSchedule" => {
+  if (regular.length === 0) return "noSchedule"
+  const bar = reach(today, window)
+  return Arr.some(regular, (p) => p.date > bar) ? "nextYear" : "thisYearOnly"
 }
 
 /** For live checks: whether the window starts after `today`, so the Calendar does not route there yet. */

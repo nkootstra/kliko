@@ -234,7 +234,8 @@ const classify = (
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== entry.id) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
+    const pickups = Arr.filter(all, (p) => p.date >= today)
     /** The product name for a type: the entry's own table read backwards, or the name already shown. */
     const productOf = (type: PickupType.PickupType) =>
       Option.getOrElse(
@@ -265,11 +266,10 @@ const classify = (
       ...Arr.map(Arr.difference(filed, shown), (p) => `missing:${p.slice(0, p.indexOf("|") + 5)}`)
     )
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    const containers = Arr.filter(pickups, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
-    if (containers.length === 0) return "noSchedule" satisfies Outcome
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const containers = Arr.filter(all, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(containers, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return CoreTesting.calendarOf(containers, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, Calendar.Calendar | HttpClient.HttpClient> => {
       if (error._tag === "CollectorUnavailable" && diagnosable(error)) {

@@ -512,7 +512,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     if (at.collector.id !== "omrin") return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
     // A failure is Kliko's, not the oracle's: it carries where Omrin's answer broke (`issue`) to `LiveOutcome` below.
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
+    const pickups = Arr.filter(all, (p) => p.date >= today)
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const pdf = yield* pdfDays(sampled.input, today)
     // Some units' PDFs answer 400 while their page has a calendar: no oracle for them (the owner's decision, 16 December 2026).
@@ -521,7 +522,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       return "oracleUnavailable" satisfies Outcome
     }
     if (!pdf.known) return "pdfRefusesFound" satisfies Outcome
-    const regular = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type))
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) => PickupType.isKerbside(p.type))
     // Read before any tally, so a failed page read retried leaves no count behind.
     const why = regular.length > 0
       ? Option.none<NoScheduleWhy>()
@@ -540,8 +542,7 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       tallies.noScheduleWhy.push(why.value)
       return "noSchedule" satisfies Outcome
     }
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(

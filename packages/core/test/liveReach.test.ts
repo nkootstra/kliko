@@ -68,3 +68,33 @@ describe("Testing.firstAsked", () => {
     assert.strictEqual(Testing.firstAsked(window(), d("2026-12-14")), "2026-12-14")
   })
 })
+
+describe("Testing.calendarOf", () => {
+  /** A home's verdict on `today`, from the days its collector lists since `lookBack`. */
+  const verdict = (today: string, days: ReadonlyArray<string>, at = window()) =>
+    Testing.calendarOf(days.map((day) => ({ date: d(day) })).filter((p) => p.date >= Testing.lookBack(d(today))), d(today), at)
+
+  it("finds a home whose bins stopped at the turn of the year, before and after its last pickup", () => {
+    const stopped = ["2026-12-15", "2026-12-29"]
+    assert.strictEqual(verdict("2026-12-23", stopped), "thisYearOnly")
+    assert.strictEqual(verdict("2026-12-30", stopped), "thisYearOnly")
+    assert.strictEqual(verdict("2027-01-04", stopped), "thisYearOnly")
+  })
+
+  it("passes a home that goes on, and leaves out one without bins", () => {
+    assert.strictEqual(verdict("2026-12-23", ["2026-12-22", "2027-02-02"]), "nextYear")
+    assert.strictEqual(verdict("2027-01-04", ["2026-12-22", "2027-02-02"]), "nextYear")
+    assert.strictEqual(verdict("2026-12-23", []), "noSchedule")
+  })
+
+  it("looks back as far as the Calendar does, and no further", () => {
+    assert.strictEqual(verdict("2026-12-23", ["2026-10-22"]), "thisYearOnly")
+    assert.strictEqual(verdict("2026-12-23", ["2026-10-21"]), "noSchedule")
+  })
+
+  it("holds a collector that hands over to its own days only", () => {
+    const leaving = window(undefined, "2026-12-31")
+    assert.strictEqual(verdict("2026-12-23", ["2026-12-22"], leaving), "nextYear")
+    assert.strictEqual(verdict("2026-12-23", ["2026-12-10"], leaving), "thisYearOnly")
+  })
+})

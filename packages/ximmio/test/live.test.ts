@@ -108,7 +108,8 @@ const classify = (
     // A tenant that starts here later is compared from its first day: before it, its days are not shown.
     const first = CoreTesting.windowAt(calendar.collectors, at).firstDay
     const from = Option.getOrElse(Option.filter(first, (d) => d > today), () => today)
-    const pickups = yield* calendar.pickups(at, { from, to })
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
+    const pickups = Arr.filter(all, (p) => p.date >= from)
     // Every day the tenant publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, from, to), shown))
@@ -116,19 +117,19 @@ const classify = (
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count, as in the other platforms' checks: a home whose only entries are a
     // Christmas-tree round, branches, textiles or a drop-off truck has no kerbside collection of its own.
-    const regular = Arr.filter(pickups, (p) =>
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
-    // The last regular pickup listed: how far the calendar reaches (a date, never an address).
-    last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
+    const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    if (outcome === "noSchedule") return outcome
+    // The last regular pickup listed: how far the calendar reaches (a date, never an address).
+    last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
-    shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
-    return "thisYearOnly" satisfies Outcome
+    if (outcome === "thisYearOnly") shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
+    return outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"

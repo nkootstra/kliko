@@ -299,7 +299,7 @@ The live test on seeds 122309502 (30 homes) and 122309504 (60 homes, only the fi
 
 ACV's 2027 calendar is incomplete for some homes, and the live test sees that only for pickups still to come this year. Two more counts looked further back:
 
-- **October 2026 to December 2027.** Of 73 Ede homes, 7 had pickups this quarter and none after January. Of 78 Renkum homes, none, and none lost a waste type.
+- **October 2026 to December 2027.** In Ede the gap is in Otterlo: of 23 homes with bins there, each matched to its exact unit, 4 have pickups through 31 December 2026 and none after. (A first count, 7 of 73 across Ede, was wrong: it took the first unit where several share a number. All its short homes were in Otterlo.) Of 78 Renkum homes none lost its pickups, and none lost a waste type.
 - **Utrechtse Heuvelrug.** Of 102 homes, 19 had only the Christmas-tree round at ACV. The current calendar on MijnAfvalwijzer lists pickups in 2026 for all 17 of those it could show. Kliko would have told these homes there are no pickups.
 
 A third sample with the final code (seed 122309506, 30 homes each) gave Renkum 26 and Wijk bij Duurstede 28 homes with 2027 pickups, none with this year only, and the same days for all 54.
