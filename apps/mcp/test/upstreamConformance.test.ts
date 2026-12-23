@@ -1,30 +1,60 @@
 /**
- * The shared upstream safeguards (`Upstream.guard`, `Upstream.readText`), held
- * by every provider SDK on every request it makes, not only the ones its own
- * tests pick. Each SDK runs for real, from address lookup to schedules
- * (0000ZZ only), over its own in-memory upstream wrapped in a client that
- * records each request and can change each answer:
+ * The shared upstream safeguards, held by every provider SDK on the requests
+ * its in-memory upstream leads it to, not only the ones its own tests pick.
+ * Each SDK (one row per package under `packages/`, checked below) runs for
+ * real: 0000ZZ 1 and 0000ZZ 2, each asked on its own, each address found then
+ * asked for a year of schedules; and the same again two hours later, when
+ * kept answers have expired and BurgerPortaal renews its token. A client
+ * wrapped around the SDK's fake upstream records every request and can change
+ * one answer, picked by its place in the run, or all of them:
  *
- * - every request goes out over HTTPS with redirects left to the SDK
- *   (`redirect: "manual"`) and no client span (its attributes would hold the
- *   URL); Ximmio keeps its span, because its URLs hold no address;
- * - every answer padded with an endless tail (same status and headers) is
- *   read only up to a cap: no SDK pulls more than `Upstream.DEFAULT_MAX_BYTES`
- *   and a chunk from one response, whatever it then makes of it;
- * - every answer turned into a redirect to another host ends the lookup: no
- *   request reaches that host;
- * - every JSON answer with each string replaced by a marker fails without the
- *   marker in the failure or in any log line.
+ * - every request (both rounds): HTTPS, no user info in the URL, redirects
+ *   left to the SDK (`redirect: "manual"`), and no client span (its
+ *   attributes would hold the URL). Ximmio keeps its span: its URLs hold no
+ *   address, which goes in the POST body;
+ * - an endless tail on an answer (same headers; its own status and each
+ *   error status an SDK reads a body from): the SDK pulls no more than its
+ *   own cap for that kind of body and two chunks;
+ * - a redirect to another host, on every answer or on one: no request
+ *   reaches that host, and with every answer redirected nothing is answered;
+ * - marked answers: in JSON every string and every key holding a digit (a
+ *   record's key); in a page or ICS file every date, the fake street, town
+ *   and postcode; then, as a second variant, every text node of a page (or
+ *   every word of other text); and, as a third, the postcode moved to 9999ZZ
+ *   (an answer about another address). No failure and no log line holds the
+ *   marker or 9999ZZ, and every answer that has text to mark was marked in
+ *   some variant.
  *
- * In every case nothing logged, at any level, holds the postcode, a street or
- * a URL with a path or query.
+ * In every run, no log line (message, annotations or cause) and no failure
+ * other than the caller's own "not found"/"not listed"/"several" holds
+ * 0000ZZ, the fake street or town, or a URL with a path or query. A bare
+ * host may be logged: Opzet names the deployment whose entries it skipped.
+ *
+ * To keep the run short, one answer is changed per distinct kind (method,
+ * path, query parameter names, status, content type and length): the same
+ * request answered the same way, at another tenant or deployment, takes the
+ * same code. Retries are off: a retry repeats a request the test already
+ * changed.
+ *
+ * Not covered here:
+ * - the text of a PDF (Montferland's calendar) is never marked; its size cap
+ *   and inflate cap are (here, and in the workerd check);
+ * - statuses other than those listed in `ERROR_STATUSES`, and headers other
+ *   than a redirect's `location` (`Retry-After` is the core tests' and the
+ *   workerd check's);
+ * - a body that breaks off or stalls mid-way (the workerd check);
+ * - paths the fakes never lead to: registry entries they do not serve,
+ *   requests made only after a failure the fakes cannot produce, and answers
+ *   more than two hours apart;
+ * - record keys inside a failure's path: no fake answer fails under one;
+ *   `packages/core/test/upstream.test.ts` (`issueOf`) holds their redaction.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, Municipality, PlainDate, Testing as CoreTesting, Upstream } from "@kliko/core"
+import { Address, type Collector, PlainDate, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as ICalendar from "@kliko/icalendar"
 import * as Irado from "@kliko/irado"
@@ -40,9 +70,11 @@ import * as Rova from "@kliko/rova"
 import * as Straatbeeld from "@kliko/straatbeeld"
 import * as Ximmio from "@kliko/ximmio"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
+import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -54,23 +86,41 @@ import * as Redacted from "effect/Redacted"
 import * as References from "effect/References"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
+import { readdirSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { MAX_ICS_BYTES } from "../../../packages/icalendar/src/operations/request.ts"
+import { MAX_BODY_BYTES as KLIKOGROEP_MAX_BYTES } from "../../../packages/klikogroep/src/operations/request.ts"
+import { MAX_PAGE_BYTES as AFVALHULP_MAX_BYTES } from "../../../packages/mijnafvalhulp/src/operations/session.ts"
+import { MAX_PAGE_BYTES as MONTFERLAND_PAGE_BYTES, MAX_PDF_BYTES } from "../../../packages/montferland/src/operations/session.ts"
+import { MAX_BODY_BYTES as STRAATBEELD_MAX_BYTES } from "../../../packages/straatbeeld/src/operations/request.ts"
+import { montferlandServing, servingUtrecht } from "./workerd/serving.ts"
 
-/** How the wrapping client changes each answer of the SDK's in-memory upstream. */
-type Mode = "observe" | "endless" | "redirect" | "marker"
+/** How the wrapping client changes the answer it targets. */
+type Change =
+  | { readonly kind: "observe" }
+  | { readonly kind: "endless"; readonly status?: number }
+  | { readonly kind: "redirect" }
+  | { readonly kind: "mark"; readonly variant: "values" | "markup" | "moved"; readonly status?: number }
 
+/** One request, and the fake's own answer to it (before any change). */
 interface Seen {
   readonly url: URL
+  readonly method: string
   readonly redirect: string
   readonly tracerDisabled: boolean
+  readonly status: number
+  readonly contentType: string
+  readonly body: Uint8Array<ArrayBuffer>
 }
 
 interface Recorder {
+  readonly change: Change
   /** Which answer to change: its index among the run's requests, or every one. */
   readonly target: number | "all"
   readonly seen: Array<Seen>
-  /** Bytes each padded response handed out, read when the run is over. */
-  readonly pulled: Array<() => number>
-  /** Values and keys the marker replaced. */
+  /** For each changed endless answer: its content type and the bytes it handed out, read when the run is over. */
+  readonly pulled: Array<{ readonly contentType: string; readonly bytes: () => number }>
+  /** Values, keys and words the marking replaced. */
   injected: number
 }
 
@@ -79,8 +129,17 @@ const CHUNK = 64 * 1024
 const ENDLESS_LIMIT = 16 * 1024 * 1024
 const ELSEWHERE = "elsewhere.kliko.test"
 const MARKER = "KLIKO-CONFORMANCE-MARKER"
+/** Error statuses some SDK reads a body from (Amsterdam 400, ROVA and Opzet 404, Kliko Groep 412, Rd4 and Straatbeeld 422, …). */
+const ERROR_STATUSES = [400, 404, 409, 410, 412, 422, 500]
 /** Statuses a web `Response` may not give a body. */
 const NULL_BODY = [101, 103, 204, 205, 304]
+/** Generous per test: a row runs its SDK a few hundred times, and the machine may be busy. */
+const TIMEOUT = 300_000
+
+const decoder = new TextDecoder()
+const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+const isPdf = (contentType: string) => contentType.startsWith("application/pdf")
+const isHtml = (text: string) => /<[a-z!/]/i.test(text)
 
 /** Every string replaced by the marker, and every key holding a digit (a record's key: a year, a date, an id). */
 const markJson = (value: unknown, recorder: Recorder): unknown => {
@@ -96,197 +155,267 @@ const markJson = (value: unknown, recorder: Recorder): unknown => {
   }))
 }
 
-/** In a page or calendar file: every date, the fakes' street and town, and the postcode, replaced by the marker. */
-const DATA_IN_TEXT = /\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{8}|Teststraat|Testdorp|0000 ?ZZ/g
-
-const markText = (text: string, recorder: Recorder): string =>
-  text.replace(DATA_IN_TEXT, () => {
+/** `text` with each match of `pattern` replaced by what `by` makes of it, counted. */
+const replacing = (text: string, pattern: RegExp, by: (match: string) => string, recorder: Recorder) =>
+  text.replace(pattern, (match) => {
     recorder.injected++
-    return MARKER
+    return by(match)
   })
 
-const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+/** In a page or calendar file: every date, the fakes' street and town, and the postcode. */
+const DATA_IN_TEXT = /\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{8}|Teststraat|Testdorp|0000 ?ZZ/g
+/** Every text node of a page. */
+const TEXT_NODE = />([^<]*\S[^<]*)</g
+/** Every word of text that is not a page. */
+const WORD = /[A-Za-z]{3,}/g
 
-const marked = (head: Uint8Array<ArrayBuffer>, contentType: string, recorder: Recorder): Uint8Array<ArrayBuffer> | string => {
-  const text = new TextDecoder().decode(head)
+/** The answer's body, marked as `variant` says; `undefined` when it has nothing to mark (a PDF). */
+const marked = (body: Uint8Array<ArrayBuffer>, contentType: string, variant: "values" | "markup" | "moved", recorder: Recorder) => {
+  if (isPdf(contentType)) return body
+  const text = decoder.decode(body)
+  if (variant === "moved") return replacing(text, /0000( ?)ZZ/g, (match) => match.replace("0000", "9999"), recorder)
   return Option.match(parseJson(text), {
-    onSome: (json) => JSON.stringify(markJson(json, recorder)),
-    // A PDF is left as it is: its text is not plain in the bytes.
-    onNone: () => contentType.startsWith("application/pdf") ? head : markText(text, recorder)
+    onSome: (json) => variant === "values" ? JSON.stringify(markJson(json, recorder)) : text,
+    onNone: () =>
+      variant === "values"
+        ? replacing(text, DATA_IN_TEXT, () => MARKER, recorder)
+        : isHtml(text)
+        ? replacing(text, TEXT_NODE, () => `>${MARKER}<`, recorder)
+        : replacing(text, WORD, () => MARKER, recorder)
   })
 }
 
-const headersWithout = (headers: Readonly<Record<string, string>>, name: string) =>
-  Object.fromEntries(Object.entries(headers).filter(([k]) => k !== name))
+/** Whether an answer has something to mark: not a PDF, and some text (in JSON: a string or a key holding a digit). */
+const markable = (seen: Seen): boolean => {
+  if (isPdf(seen.contentType) || NULL_BODY.includes(seen.status)) return false
+  const text = decoder.decode(seen.body)
+  const count: Recorder = { change: { kind: "observe" }, target: "all", seen: [], pulled: [], injected: 0 }
+  return Option.match(parseJson(text), {
+    onSome: (json) => {
+      markJson(json, count)
+      return count.injected > 0
+    },
+    onNone: () => /[A-Za-z]{3,}|\d{4}-\d{2}-\d{2}/.test(text)
+  })
+}
 
-const changed = (
-  mode: Mode,
-  request: HttpClientRequest.HttpClientRequest,
-  response: HttpClientResponse.HttpClientResponse,
-  recorder: Recorder
-): Effect.Effect<HttpClientResponse.HttpClientResponse, never> => {
-  if (mode === "observe") return Effect.succeed(response)
-  if (mode === "redirect") {
-    return Effect.succeed(HttpClientResponse.fromWeb(
-      request,
-      new Response(null, { status: 302, headers: { location: `https://${ELSEWHERE}/` } })
-    ))
-  }
-  return Effect.map(Effect.orDie(response.arrayBuffer), (buffer) => {
-    const head = new Uint8Array(buffer)
-    const headers = headersWithout(response.headers, "content-length")
-    if (mode === "marker") {
-      const body = NULL_BODY.includes(response.status) ? null : marked(head, response.headers["content-type"] ?? "", recorder)
-      return HttpClientResponse.fromWeb(request, new Response(body, { status: response.status, headers }))
-    }
-    if (NULL_BODY.includes(response.status)) return HttpClientResponse.fromWeb(request, new Response(null, { status: response.status, headers }))
-    const pad = new Uint8Array(CHUNK).fill(0x20)
-    const state = { pulled: 0, headSent: false }
-    recorder.pulled.push(() => state.pulled)
-    const stream = new ReadableStream<Uint8Array>({
-      pull: (controller) => {
-        if (!state.headSent) {
-          state.headSent = true
-          state.pulled += head.length
-          controller.enqueue(head)
-        } else if (state.pulled >= ENDLESS_LIMIT) {
-          controller.close()
-        } else {
-          state.pulled += pad.length
-          controller.enqueue(pad)
-        }
+const response = (request: HttpClientRequest.HttpClientRequest, status: number, body: BodyInit | null, headers: HeadersInit) =>
+  HttpClientResponse.fromWeb(request, new Response(NULL_BODY.includes(status) ? null : body, { status, headers }))
+
+const changed = (request: HttpClientRequest.HttpClientRequest, seen: Seen, headers: Headers, recorder: Recorder) => {
+  const change = recorder.change
+  if (change.kind === "observe") return response(request, seen.status, seen.body, headers)
+  if (change.kind === "redirect") return response(request, 302, null, { location: `https://${ELSEWHERE}/` })
+  if (change.kind === "mark") return response(request, change.status ?? seen.status, marked(seen.body, seen.contentType, change.variant, recorder), headers)
+  const status = change.status ?? seen.status
+  if (NULL_BODY.includes(status)) return response(request, status, null, headers)
+  const pad = new Uint8Array(CHUNK).fill(0x20)
+  const state = { pulled: 0, headSent: false }
+  recorder.pulled.push({ contentType: seen.contentType, bytes: () => state.pulled })
+  const stream = new ReadableStream<Uint8Array>({
+    pull: (controller) => {
+      if (!state.headSent) {
+        state.headSent = true
+        state.pulled += seen.body.length
+        controller.enqueue(seen.body)
+      } else if (state.pulled >= ENDLESS_LIMIT) {
+        controller.close()
+      } else {
+        state.pulled += pad.length
+        controller.enqueue(pad)
       }
-    }, { highWaterMark: 0 })
-    return HttpClientResponse.fromWeb(request, new Response(stream, { status: response.status, headers }))
-  })
+    }
+  }, { highWaterMark: 0 })
+  return response(request, status, stream, headers)
 }
 
-/** The SDK's in-memory upstream behind a client that records each request and changes each answer as `mode` says. */
-const wrap = (fake: HttpClient.HttpClient, mode: Mode, recorder: Recorder): HttpClient.HttpClient =>
+/** The SDK's in-memory upstream behind a client that records each request and changes the targeted answer. */
+const wrap = (fake: HttpClient.HttpClient, recorder: Recorder): HttpClient.HttpClient =>
   HttpClient.make((request, url, _signal, fiber) => {
-    const index = recorder.seen.length
-    recorder.seen.push({
-      url,
-      redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow",
-      tracerDisabled: fiber.getRef(HttpClient.TracerDisabledWhen)(request)
-    })
-    const change = recorder.target === "all" || recorder.target === index
-    return url.host === ELSEWHERE
-      ? Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })))
-      : Effect.flatMap(fake.execute(request), (response) => change ? changed(mode, request, response, recorder) : Effect.succeed(response))
+    const redirect = Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow"
+    const tracerDisabled = fiber.getRef(HttpClient.TracerDisabledWhen)(request)
+    if (url.host === ELSEWHERE) {
+      recorder.seen.push({ url, method: request.method, redirect, tracerDisabled, status: 200, contentType: "", body: new Uint8Array() })
+      return Effect.succeed(response(request, 200, "{}", {}))
+    }
+    return Effect.flatMap(fake.execute(request), (answer) =>
+      Effect.map(Effect.orDie(answer.arrayBuffer), (buffer) => {
+        const index = recorder.seen.length
+        const seen: Seen = {
+          url,
+          method: request.method,
+          redirect,
+          tracerDisabled,
+          status: answer.status,
+          contentType: answer.headers["content-type"] ?? "",
+          body: new Uint8Array(buffer)
+        }
+        recorder.seen.push(seen)
+        // The fake's headers as sent, each cookie on its own line (a session SDK keeps them), the length dropped.
+        const headers = new Headers(Object.entries(answer.headers).filter(([k]) => k !== "content-length" && k !== "set-cookie"))
+        for (const cookie of Cookies.toSetCookieHeaders(answer.cookies)) headers.append("set-cookie", cookie)
+        const target = recorder.target === "all" || recorder.target === index
+        return target ? changed(request, seen, headers, recorder) : response(request, seen.status, seen.body, headers)
+      }))
   })
 
-const client = (fake: HttpClient.HttpClient, mode: Mode, recorder: Recorder) =>
-  Layer.succeed(HttpClient.HttpClient, wrap(fake, mode, recorder))
-
-/** Every organisation serving the fake's municipality, as the workerd check does: none is served until a live test proves it. */
-const servingUtrecht: readonly [Burgerportaal.Registry.Entry, ...Array<Burgerportaal.Registry.Entry>] = [
-  { ...Burgerportaal.Registry.entries[0], served: [Municipality.make("0344", "Utrecht")] },
-  ...Burgerportaal.Registry.entries.slice(1).map((entry) => ({ ...entry, served: [Municipality.make("0344", "Utrecht")] }))
-]
-
-const montferlandServing = Effect.map(Effect.service(Montferland.Montferland), (sdk) => [
-  Montferland.toCollector({ ...Montferland.Registry.entries[0], served: [Municipality.make("1955", "Montferland")], excluded: [] }, sdk)
-])
+const client = (fake: HttpClient.HttpClient, recorder: Recorder) => Layer.succeed(HttpClient.HttpClient, wrap(fake, recorder))
 
 interface Platform {
+  /** The package's directory under `packages/`. */
+  readonly pkg: string
   readonly name: string
   /** Whether the SDK's client keeps its own span (its URLs hold no address). */
   readonly keepsSpan?: true
-  readonly collectors: (mode: Mode, recorder: Recorder) => Effect.Effect<ReadonlyArray<Collector.WasteCollector>>
+  /** The most the SDK may read of a body of this content type. */
+  readonly cap: (contentType: string) => number
+  readonly collectors: (recorder: Recorder) => Effect.Effect<ReadonlyArray<Collector.WasteCollector>>
 }
 
+const defaultCap = () => Upstream.DEFAULT_MAX_BYTES
+
+/** A row: the SDK's own layer over the wrapped fake, its retries off, and the register it reads where it reads one. */
 const platform = <S>(
+  pkg: string,
   name: string,
   collectors: Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, S>,
-  layer: (mode: Mode, recorder: Recorder) => Layer.Layer<S>,
-  options: { readonly keepsSpan?: true } = {}
-): Platform => ({ name, ...options, collectors: (mode, recorder) => Effect.provide(collectors, layer(mode, recorder)) })
+  layer: (recorder: Recorder) => Layer.Layer<S>,
+  options: { readonly keepsSpan?: true; readonly cap?: (contentType: string) => number } = {}
+): Platform => ({
+  pkg,
+  name,
+  ...(options.keepsSpan === undefined ? {} : { keepsSpan: options.keepsSpan }),
+  cap: options.cap ?? defaultCap,
+  collectors: (recorder) => Effect.provide(collectors, layer(recorder))
+})
 
 const platforms: ReadonlyArray<Platform> = [
   platform(
+    "ximmio",
     "Ximmio",
     Ximmio.collectors,
-    (m, r) =>
+    (r) =>
       Ximmio.Ximmio.layerWith({}).pipe(
-        Layer.provide(client(Ximmio.Testing.fakeHttpClient(), m, r)),
+        Layer.provide(client(Ximmio.Testing.fakeHttpClient(), r)),
         Layer.provide(CoreTesting.layerRegister({})),
-        // The fake knows one tenant; the others' "company code unknown" is an outage, retried on a clock that stands still.
         Layer.provide(Ximmio.Retry.layer(Ximmio.Retry.noRetries))
       ),
     { keepsSpan: true }
   ),
-  platform("Opzet", Opzet.collectors, (m, r) => Opzet.Opzet.layerWith({}).pipe(Layer.provide(client(Opzet.Testing.fakeHttpClient(), m, r)))),
+  platform("opzet", "Opzet", Opzet.collectors, (r) =>
+    Opzet.Opzet.layerWith({}).pipe(Layer.provide(client(Opzet.Testing.fakeHttpClient(), r)), Layer.provide(Opzet.Retry.layer(Opzet.Retry.noRetries)))),
   platform(
+    "mijnafvalwijzer",
     "MijnAfvalwijzer",
     MijnAfvalwijzer.collectors,
-    (m, r) =>
+    (r) =>
       MijnAfvalwijzer.MijnAfvalwijzer.layerWith({}).pipe(
-        Layer.provide(client(MijnAfvalwijzer.Testing.fakeHttpClient(), m, r)),
-        Layer.provide(CoreTesting.layerRegister({}))
-      )
+        Layer.provide(client(MijnAfvalwijzer.Testing.fakeHttpClient(), r)),
+        Layer.provide(CoreTesting.layerRegister({})),
+        Layer.provide(MijnAfvalwijzer.Retry.layer(MijnAfvalwijzer.Retry.noRetries))
+      ),
+    { cap: () => MijnAfvalwijzer.MijnAfvalwijzerConfig.DEFAULT_MAX_BYTES }
   ),
-  platform("ROVA", Rova.collectors, (m, r) => Rova.Rova.layerWith({}).pipe(Layer.provide(client(Rova.Testing.fakeHttpClient(), m, r)))),
-  platform("Circulus", Circulus.collectors, (m, r) => Circulus.Circulus.layerWith({}).pipe(Layer.provide(client(Circulus.Testing.fakeHttpClient(), m, r)))),
-  platform("Amsterdam", Amsterdam.collectors, (m, r) => Amsterdam.Amsterdam.layerWith({}).pipe(Layer.provide(client(Amsterdam.Testing.fakeHttpClient(), m, r)))),
-  platform("Rd4", Rd4.collectors, (m, r) => Rd4.Rd4.layerWith({}).pipe(Layer.provide(client(Rd4.Testing.fakeHttpClient(), m, r)))),
+  platform("rova", "ROVA", Rova.collectors, (r) =>
+    Rova.Rova.layerWith({}).pipe(Layer.provide(client(Rova.Testing.fakeHttpClient(), r)), Layer.provide(Rova.Retry.layer(Rova.Retry.noRetries)))),
+  platform("circulus", "Circulus", Circulus.collectors, (r) =>
+    Circulus.Circulus.layerWith({}).pipe(
+      Layer.provide(client(Circulus.Testing.fakeHttpClient(), r)),
+      Layer.provide(Circulus.Retry.layer(Circulus.Retry.noRetries))
+    )),
+  platform("amsterdam", "Amsterdam", Amsterdam.collectors, (r) =>
+    Amsterdam.Amsterdam.layerWith({}).pipe(
+      Layer.provide(client(Amsterdam.Testing.fakeHttpClient(), r)),
+      Layer.provide(Amsterdam.Retry.layer(Amsterdam.Retry.noRetries))
+    )),
+  platform("rd4", "Rd4", Rd4.collectors, (r) =>
+    Rd4.Rd4.layerWith({}).pipe(Layer.provide(client(Rd4.Testing.fakeHttpClient(), r)), Layer.provide(Rd4.Retry.layer(Rd4.Retry.noRetries)))),
   platform(
+    "deafvalapp",
     "DeAfvalApp",
     DeAfvalApp.collectors,
-    (m, r) => DeAfvalApp.DeAfvalApp.layerWith({}).pipe(Layer.provide(client(DeAfvalApp.Testing.fakeHttpClient(), m, r)), Layer.provide(DeAfvalApp.Testing.fakeRegister()))
+    (r) =>
+      DeAfvalApp.DeAfvalApp.layerWith({}).pipe(
+        Layer.provide(client(DeAfvalApp.Testing.fakeHttpClient(), r)),
+        Layer.provide(DeAfvalApp.Testing.fakeRegister()),
+        Layer.provide(DeAfvalApp.Retry.layer(DeAfvalApp.Retry.noRetries))
+      ),
+    { cap: () => DeAfvalApp.Wire.MAX_BODY_LENGTH }
   ),
+  platform("afvalinfolijn", "Afvalinfolijn", Afvalinfolijn.collectors, (r) =>
+    Afvalinfolijn.Afvalinfolijn.layerWith({}).pipe(
+      Layer.provide(client(Afvalinfolijn.Testing.fakeHttpClient(), r)),
+      Layer.provide(Afvalinfolijn.Retry.layer(Afvalinfolijn.Retry.noRetries))
+    )),
+  platform("irado", "Irado", Irado.collectors, (r) =>
+    Irado.Irado.layerWith({}).pipe(Layer.provide(client(Irado.Testing.fakeHttpClient(), r)), Layer.provide(Irado.Retry.layer(Irado.Retry.noRetries)))),
+  platform("reinis", "Reinis", Reinis.collectors, (r) =>
+    Reinis.Reinis.layerWith({}).pipe(Layer.provide(client(Reinis.Testing.fakeHttpClient(), r)), Layer.provide(Reinis.Retry.layer(Reinis.Retry.noRetries)))),
+  platform("burgerportaal", "BurgerPortaal", Burgerportaal.collectorsOf(servingUtrecht), (r) =>
+    Burgerportaal.Burgerportaal.layerWith({ apiKey: Option.some(Redacted.make(Burgerportaal.Testing.FAKE_API_KEY)) }).pipe(
+      Layer.provide(client(Burgerportaal.Testing.fakeHttpClient(), r)),
+      Layer.provide(Burgerportaal.Retry.layer(Burgerportaal.Retry.noRetries))
+    )),
+  platform("omrin", "Omrin", Omrin.collectors, (r) =>
+    Omrin.Omrin.layerWith({}).pipe(Layer.provide(client(Omrin.Testing.fakeHttpClient(), r)), Layer.provide(Omrin.Retry.layer(Omrin.Retry.noRetries)))),
   platform(
-    "Afvalinfolijn",
-    Afvalinfolijn.collectors,
-    (m, r) => Afvalinfolijn.Afvalinfolijn.layerWith({}).pipe(Layer.provide(client(Afvalinfolijn.Testing.fakeHttpClient(), m, r)))
-  ),
-  platform("Irado", Irado.collectors, (m, r) => Irado.Irado.layerWith({}).pipe(Layer.provide(client(Irado.Testing.fakeHttpClient(), m, r)))),
-  platform("Reinis", Reinis.collectors, (m, r) => Reinis.Reinis.layerWith({}).pipe(Layer.provide(client(Reinis.Testing.fakeHttpClient(), m, r)))),
-  platform(
-    "BurgerPortaal",
-    Burgerportaal.collectorsOf(servingUtrecht),
-    (m, r) =>
-      Burgerportaal.Burgerportaal.layerWith({ apiKey: Option.some(Redacted.make(Burgerportaal.Testing.FAKE_API_KEY)) }).pipe(
-        Layer.provide(client(Burgerportaal.Testing.fakeHttpClient(), m, r))
-      )
-  ),
-  platform("Omrin", Omrin.collectors, (m, r) => Omrin.Omrin.layerWith({}).pipe(Layer.provide(client(Omrin.Testing.fakeHttpClient(), m, r)))),
-  platform(
+    "mijnafvalhulp",
     "Afvalhulp",
     MijnAfvalhulp.collectors,
-    (m, r) =>
+    (r) =>
       MijnAfvalhulp.MijnAfvalhulp.layerWith({}).pipe(
-        Layer.provide(client(MijnAfvalhulp.Testing.fakeHttpClient(), m, r)),
-        Layer.provide(MijnAfvalhulp.Testing.fakeRegister())
-      )
+        Layer.provide(client(MijnAfvalhulp.Testing.fakeHttpClient(), r)),
+        Layer.provide(MijnAfvalhulp.Testing.fakeRegister()),
+        Layer.provide(MijnAfvalhulp.Retry.layer(MijnAfvalhulp.Retry.noRetries))
+      ),
+    { cap: () => AFVALHULP_MAX_BYTES }
   ),
   platform(
+    "icalendar",
     "iCalendar",
     ICalendar.collectors,
-    (m, r) => ICalendar.ICalendar.layerWith({}).pipe(Layer.provide(client(ICalendar.Testing.fakeHttpClient(), m, r)), Layer.provide(ICalendar.Testing.fakeRegister()))
+    (r) =>
+      ICalendar.ICalendar.layerWith({}).pipe(
+        Layer.provide(client(ICalendar.Testing.fakeHttpClient(), r)),
+        Layer.provide(ICalendar.Testing.fakeRegister()),
+        Layer.provide(ICalendar.Retry.layer(ICalendar.Retry.noRetries))
+      ),
+    { cap: (contentType) => contentType.startsWith("text/calendar") ? MAX_ICS_BYTES : ICalendar.Page.MAX_PAGE_BYTES }
   ),
   platform(
+    "montferland",
     "Montferland",
     montferlandServing,
-    (m, r) => Montferland.Montferland.layerWith({}).pipe(Layer.provide(client(Montferland.Testing.fakeHttpClient(), m, r)))
+    (r) =>
+      Montferland.Montferland.layerWith({}).pipe(
+        Layer.provide(client(Montferland.Testing.fakeHttpClient(), r)),
+        Layer.provide(Montferland.Retry.layer(Montferland.Retry.noRetries))
+      ),
+    { cap: (contentType) => isPdf(contentType) ? MAX_PDF_BYTES : MONTFERLAND_PAGE_BYTES }
   ),
   platform(
+    "straatbeeld",
     "Straatbeeld",
     Straatbeeld.collectors,
-    (m, r) =>
+    (r) =>
       Straatbeeld.Straatbeeld.layerWith({}).pipe(
-        Layer.provide(client(Straatbeeld.Testing.fakeHttpClient(), m, r)),
-        Layer.provide(Straatbeeld.Testing.fakeRegister())
-      )
+        Layer.provide(client(Straatbeeld.Testing.fakeHttpClient(), r)),
+        Layer.provide(Straatbeeld.Testing.fakeRegister()),
+        Layer.provide(Straatbeeld.Retry.layer(Straatbeeld.Retry.noRetries))
+      ),
+    { cap: () => STRAATBEELD_MAX_BYTES }
   ),
   platform(
+    "klikogroep",
     "Kliko Groep",
     KlikoGroep.collectors,
-    (m, r) =>
+    (r) =>
       KlikoGroep.KlikoGroep.layerWith({}).pipe(
-        Layer.provide(client(KlikoGroep.Testing.fakeHttpClient(), m, r)),
-        Layer.provide(KlikoGroep.Testing.fakeRegister())
-      )
+        Layer.provide(client(KlikoGroep.Testing.fakeHttpClient(), r)),
+        Layer.provide(KlikoGroep.Testing.fakeRegister()),
+        Layer.provide(KlikoGroep.Retry.layer(KlikoGroep.Retry.noRetries))
+      ),
+    { cap: () => KLIKOGROEP_MAX_BYTES }
   )
 ]
 
@@ -294,104 +423,155 @@ interface Run {
   readonly recorder: Recorder
   /** Lookups that ended in a schedule. */
   readonly answered: number
-  /** Every failure, as it would reach a log or the live check: tag, message and any detail or issue. */
-  readonly failures: ReadonlyArray<string>
+  /** Every failure as it would reach a log, the live check or a caller: its tag and its JSON (message, detail, issue). */
+  readonly failures: ReadonlyArray<{ readonly tag: string; readonly text: string }>
+  /** Every log line, at any level: message, annotations and cause. */
   readonly logs: ReadonlyArray<string>
 }
 
 /**
- * Each collector of `p`, asked for 0000ZZ 1 and for 0000ZZ 2, each found address then for a year of schedules,
- * with every failure and log line kept. `target` picks the answer `mode` changes: one by its index, or all.
+ * Each collector of `p`, asked for 0000ZZ 1 and 0000ZZ 2, each found address then for a year of schedules; the same
+ * again two hours later. `change` is made to the answer `target` names: one by its index, or all.
  */
-const run = (p: Platform, mode: Mode, target: number | "all" = "all"): Effect.Effect<Run> =>
+const run = (p: Platform, change: Change, target: number | "all" = "all"): Effect.Effect<Run> =>
   Effect.gen(function*() {
     yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T09:00:00Z")))
-    const recorder: Recorder = { target, seen: [], pulled: [], injected: 0 }
+    const recorder: Recorder = { change, target, seen: [], pulled: [], injected: 0 }
     const logs: Array<string> = []
     const logger = Logger.make((options) =>
-      logs.push(JSON.stringify([options.message, options.fiber.getRef(References.CurrentLogAnnotations)]))
+      logs.push(JSON.stringify([
+        options.message,
+        options.fiber.getRef(References.CurrentLogAnnotations),
+        options.cause.reasons.length === 0 ? "" : Cause.pretty(options.cause)
+      ]))
     )
     const queries = yield* Effect.orDie(Effect.all([
       Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }),
       Address.toQuery({ postCode: "0000ZZ", houseNumber: "2" })
     ]))
-    const today = yield* PlainDate.today()
-    const outcomes = yield* p.collectors(mode, recorder).pipe(
-      Effect.flatMap((all) =>
+    const round = (all: ReadonlyArray<Collector.WasteCollector>) =>
+      Effect.flatMap(PlainDate.today(), (today) =>
         Effect.forEach(all, (collector) =>
           Effect.forEach(queries, (query) =>
             collector.findAddresses(query).pipe(
               Effect.flatMap((found) => collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })),
               Effect.result
-            )))
+            ))))
+    const outcomes = yield* p.collectors(recorder).pipe(
+      Effect.flatMap((all) =>
+        Effect.gen(function*() {
+          const first = yield* round(all)
+          // Kept answers have expired, and BurgerPortaal's token (an hour) is renewed.
+          yield* TestClock.adjust("2 hours")
+          const second = yield* round(all)
+          return [...first.flat(), ...second.flat()]
+        })
       ),
-      Effect.map((perCollector) => perCollector.flat()),
       Effect.provide(Logger.layer([logger])),
       Effect.provideService(References.MinimumLogLevel, "All")
     )
-    const failures = outcomes.flatMap((o) => o._tag === "Failure" ? [JSON.stringify([o.failure._tag, o.failure.message, o.failure])] : [])
+    const failures = outcomes.flatMap((o) => o._tag === "Failure" ? [{ tag: o.failure._tag, text: JSON.stringify([o.failure.message, o.failure]) }] : [])
     return { recorder, answered: outcomes.filter((o) => o._tag === "Success").length, failures, logs }
   })
 
-/**
- * No log line holds the postcode, the fakes' street or town, or a URL with a path or query (which can name an
- * address). A bare host may appear: Opzet names the deployment whose calendar entries it skipped.
- */
-const assertQuietLogs = (name: string, logs: ReadonlyArray<string>) => {
+/** The postcode, the fakes' street or town, or a URL with a path or query (which can name an address). */
+const PRIVATE = /0000\s?ZZ|Teststraat|Testdorp|:\/\/[^\s"\\]+[/?]/i
+/** Failures that are the caller's own query said back to them: they name it, by design. */
+const OWN_QUERY = ["AddressNotFound", "NotListed", "AmbiguousAddress"]
+
+/** Nothing logged, and no failure but the caller's own "not found", names the address or a URL; nothing quotes a mark. */
+const assertQuiet = (name: string, { failures, logs }: Run, at: string) => {
   for (const line of logs) {
-    assert.notMatch(line, /0000\s?ZZ|Teststraat|Testdorp|:\/\/[^\s"\\]+[/?]/i, `${name}: a log line holds an address or a URL`)
+    assert.notMatch(line, PRIVATE, `${name} (${at}): a log line holds an address or a URL`)
+    assert.notInclude(line, MARKER, `${name} (${at}): a log line quotes the answer`)
+    assert.notMatch(line, /9999 ?ZZ/, `${name} (${at}): a log line quotes the answer's address`)
+  }
+  for (const failure of failures) {
+    if (!OWN_QUERY.includes(failure.tag)) assert.notMatch(failure.text, PRIVATE, `${name} (${at}): a failure holds an address or a URL`)
+    assert.notInclude(failure.text, MARKER, `${name} (${at}): a failure quotes the answer`)
+    assert.notMatch(failure.text, /9999 ?ZZ/, `${name} (${at}): a failure quotes the answer's address`)
   }
 }
 
-describe("every provider SDK, on every request", () => {
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: HTTPS, no redirect followed, no client span", ([name, p]) =>
+/** The first request of each distinct kind of answer in an unchanged run, by index: those whose change can take new code. */
+const targetsOf = (seen: ReadonlyArray<Seen>): ReadonlyArray<number> => {
+  const kindOf = (s: Seen) =>
+    [s.method, s.url.pathname, [...s.url.searchParams.keys()].sort().join(","), s.status, s.contentType, s.body.length].join(" ")
+  const kinds = seen.map(kindOf)
+  return Arr.filter(Arr.range(0, seen.length - 1), (i) => kinds.indexOf(kinds[i]!) === i && seen[i]!.url.host !== ELSEWHERE)
+}
+
+const rows = platforms.map((p) => [p.name, p] as const)
+
+describe("every provider SDK, on the requests its fake leads to", () => {
+  it("has a row for every SDK package", () => {
+    const root = join(import.meta.dirname, "../../..")
+    const sdks = readdirSync(join(root, "packages"))
+      .filter((name) => !["core", "pdok"].includes(name) && statSync(join(root, "packages", name, "src")).isDirectory())
+      .sort()
+    assert.deepStrictEqual(platforms.map((p) => p.pkg).sort(), sdks)
+  })
+
+  it.effect.each(rows)("%s: every request over HTTPS, no redirect followed, no client span", ([name, p]) =>
     Effect.gen(function*() {
-      const { answered, logs, recorder } = yield* run(p, "observe")
-      assert.isAbove(answered, 0, `${name}: no lookup reached a schedule, so the check saw too little`)
-      assert.isAbove(recorder.seen.length, 0)
-      for (const seen of recorder.seen) {
+      const observed = yield* run(p, { kind: "observe" })
+      assert.isAbove(observed.answered, 0, `${name}: no lookup reached a schedule, so the check saw too little`)
+      for (const seen of observed.recorder.seen) {
         assert.strictEqual(seen.url.protocol, "https:", `${name}: a request not over HTTPS`)
         assert.strictEqual(`${seen.url.username}${seen.url.password}`, "", `${name}: a request URL with user info, which can move its host`)
         assert.strictEqual(seen.redirect, "manual", `${name}: a request whose redirect the client would follow`)
         if (p.keepsSpan === undefined) assert.isTrue(seen.tracerDisabled, `${name}: a request with a client span`)
       }
-      assertQuietLogs(name, logs)
-    }))
+      assertQuiet(name, observed, "unchanged")
+    }), TIMEOUT)
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: an endless body, at any request, is read only up to a cap", ([name, p]) =>
+  it.effect.each(rows)("%s: an endless body is read only up to the SDK's cap, at any answer and error status", ([name, p]) =>
     Effect.gen(function*() {
-      const requests = (yield* run(p, "observe")).recorder.seen.length
-      for (const target of Arr.range(0, requests - 1)) {
-        const { logs, recorder } = yield* run(p, "endless", target)
-        const most = Math.max(0, ...recorder.pulled.map((pulled) => pulled()))
-        assert.isAtMost(most, Upstream.DEFAULT_MAX_BYTES + 2 * CHUNK, `${name}: ${most} bytes pulled from response ${target}`)
-        assertQuietLogs(name, logs)
+      const targets = targetsOf((yield* run(p, { kind: "observe" })).recorder.seen)
+      for (const target of targets) {
+        for (const status of [undefined, ...ERROR_STATUSES]) {
+          const at = `answer ${target}${status === undefined ? "" : ` as ${status}`}`
+          const result = yield* run(p, status === undefined ? { kind: "endless" } : { kind: "endless", status }, target)
+          for (const { bytes, contentType } of result.recorder.pulled) {
+            assert.isAtMost(bytes(), p.cap(contentType) + 2 * CHUNK, `${name}: ${bytes()} bytes pulled from ${at} (${contentType})`)
+          }
+          assertQuiet(name, result, at)
+        }
       }
-    }))
+    }), TIMEOUT)
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a redirect to another host, at any request, is never followed", ([name, p]) =>
+  it.effect.each(rows)("%s: a redirect to another host, at any answer, is never followed", ([name, p]) =>
     Effect.gen(function*() {
-      const all = yield* run(p, "redirect")
+      const all = yield* run(p, { kind: "redirect" })
       assert.strictEqual(all.answered, 0, `${name}: a lookup answered through a redirect`)
-      const requests = (yield* run(p, "observe")).recorder.seen.length
-      for (const target of ["all" as const, ...Arr.range(0, requests - 1)]) {
-        const { logs, recorder } = yield* run(p, "redirect", target)
-        assert.isFalse(recorder.seen.some((seen) => seen.url.host === ELSEWHERE), `${name}: request ${target} followed the redirect`)
-        assertQuietLogs(name, logs)
+      const targets = targetsOf((yield* run(p, { kind: "observe" })).recorder.seen)
+      for (const target of ["all" as const, ...targets]) {
+        const result = yield* run(p, { kind: "redirect" }, target)
+        assert.isFalse(result.recorder.seen.some((seen) => seen.url.host === ELSEWHERE), `${name}: answer ${target} redirected and followed`)
+        assertQuiet(name, result, `answer ${target} redirected`)
       }
-    }))
+    }), TIMEOUT)
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a failure never quotes the answer, at any request", ([name, p]) =>
+  it.effect.each(rows)("%s: a failure never quotes a marked answer", ([name, p]) =>
     Effect.gen(function*() {
-      const requests = (yield* run(p, "observe")).recorder.seen.length
-      const injected = []
-      for (const target of Arr.range(0, requests - 1)) {
-        const { failures, logs, recorder } = yield* run(p, "marker", target)
-        injected.push(recorder.injected)
-        for (const failure of failures) assert.notInclude(failure, MARKER, `${name}: a failure quotes answer ${target}`)
-        for (const line of logs) assert.notInclude(line, MARKER, `${name}: a log line quotes answer ${target}`)
-        assertQuietLogs(name, logs)
+      const observed = (yield* run(p, { kind: "observe" })).recorder.seen
+      const targets = targetsOf(observed)
+      for (const target of targets) {
+        const changes: ReadonlyArray<Change> = [
+          { kind: "mark", variant: "values" },
+          ...ERROR_STATUSES.map((status): Change => ({ kind: "mark", variant: "values", status })),
+          { kind: "mark", variant: "markup" },
+          { kind: "mark", variant: "moved" }
+        ]
+        const injected = []
+        for (const change of changes) {
+          const result = yield* run(p, change, target)
+          injected.push(result.recorder.injected)
+          assertQuiet(name, result, `answer ${target} marked (${JSON.stringify(change)})`)
+        }
+        if (markable(observed[target]!)) {
+          assert.isAbove(Math.max(...injected), 0, `${name}: answer ${target} (${observed[target]!.contentType}) has text, and none was marked`)
+        }
       }
-      assert.isAbove(Math.max(0, ...injected), 0, `${name}: no answer had a value to replace, so the check saw nothing`)
-    }))
+    }), TIMEOUT)
 })
