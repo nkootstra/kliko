@@ -374,7 +374,7 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
     Effect.gen(function*() {
       const { result, urls } = yield* read([[day("2026-12-28")], [], [], []])
       assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28"])
-      assert.lengthOf(urls, 5)
+      assert.deepStrictEqual(urls.slice(4), [urls[2]])
     }))
 
   it.effect("refuses a calendar that still contradicts a stream's next day after one recheck", () =>
