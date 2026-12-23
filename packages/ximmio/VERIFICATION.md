@@ -306,6 +306,27 @@ A third sample with the final code (seed 122309506, 30 homes each) gave Renkum 2
 
 So Renkum and Wijk bij Duurstede are served and the other six are left out until ACV's calendar is complete. In Wijk bij Duurstede all 57 homes of a separate count had bins in 2027.
 
+### Where the 2027 gaps are (23 December 2026)
+
+290 random homes (seed 122320231), drawn per town, or per 4-digit postcode area in Wageningen and Veenendaal, and matched to their exact unit. Each home's regular rounds from 1 October to 31 December 2026 were compared with its rounds from February 2027 on. "Lose one" means the home has 2027 days but not for every type it had in 2026. Homes ACV did not know (code 164 or no matching unit) are left out of the table.
+
+| Municipality | Drawn | Bins in 2026 | Complete in 2027 | Lose one | None in 2027 | Where |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Ede, Otterlo | 15 | 5 | 3 | 0 | 2 | Both had only PMD in 2026. 9 of the 15 were units ACV does not list. |
+| Ede, other towns | 35 | 26 | 24 | 2 | 0 | Rest (Bennekom) and GFT (Ederveen), one home each |
+| Renswoude | 30 | 25 | 25 | 0 | 0 | |
+| Scherpenzeel | 35 | 31 | 30 | 1 | 0 | GFT and paper (one unit) |
+| Veenendaal | 55 | 43 | 39 | 4 | 0 | Paper, in 3901, 3902, 3903 and 3905; one also rest |
+| Wageningen | 60 | 43 | 22 | 1 | 20 | All six areas: 6701 2 of 6, 6702 6 of 6, 6706 2 of 9, 6707 4 of 7, 6708 5 of 7, 6709 1 of 8 |
+| Utrechtse Heuvelrug | 60 | (another collector) | 40 | | 6 tree only | Driebergen-Rijsenburg 4 of 11, Doorn 2 of 9, the other five towns 0 of 33 |
+
+- **Wageningen.** Every home without 2027 days had only paper and PMD rounds in 2026: no rest or GFT bin of its own. None of the 2027 calendars sampled has paper or PMD without GFT. The municipality is moving flats to shared containers ([wageningen.nl/afval](https://www.wageningen.nl/afval)), but no page says paper and PMD rounds end.
+- **Ede.** Earlier counts found 4 of 23 Otterlo homes with bins without 2027 days. In Ede town, 3 of 8 calendars for 2027 have PMD without a rest bin, so PMD-only homes are published there but not in Otterlo.
+- **Utrechtse Heuvelrug.** ACV writes that the right days have been in its calendar since 15 December 2026 and that residents keep their bins ([acv-groep.nl](https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op)). Homes with only the Christmas-tree round contradict that.
+- ACV says routes are redrawn from 1 January 2027 and that only the day changes, not how often a bin is emptied ([acv-groep.nl](https://acv-groep.nl/nieuws/vanaf-1-januari-2027-nieuwe-ophaaldagen)). No page explains the gaps.
+
+The nightly live test catches a home without 2027 days only while its last 2026 day is within the 62-day look-back, and it never catches a home that loses one type. `test/rechecks.ts` makes the nightly check "due" for each of the six after 4 January 2027, with no requests.
+
 ## Left out
 
 | Municipality | Tenant | Why |
