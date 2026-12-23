@@ -21,19 +21,25 @@
  *   record's key); in a page or ICS file every date, the fake street, town
  *   and postcode; then, as a second variant, every text node of a page (or
  *   every word of other text); and, as a third, the postcode moved to 9999ZZ
- *   (an answer about another address). No failure and no log line holds the
- *   marker or 9999ZZ, and every answer that has text to mark was marked in
- *   some variant.
+ *   (an answer about another address); and, leaving the address alone so the
+ *   SDK gets past its address check to its calendar parser, every other
+ *   string and text node, every key holding a digit, every number, the
+ *   strings of the JSON in a page's attributes (a Livewire snapshot) alone,
+ *   or every JSON array wrapped in an object, attribute JSON included. No failure and no
+ *   log line holds the marker or 9999ZZ, and every answer that has text to
+ *   mark was marked in some variant.
  *
  * In every run, no log line (message, annotations or cause) and no failure
- * other than the caller's own "not found"/"not listed"/"several" holds
- * 0000ZZ, the fake street or town, or a URL with a path or query. A bare
+ * holds 0000ZZ, the fake street or town, or a URL with a path or query; the
+ * caller's own "not found"/"not listed"/"several" may name its postcode,
+ * street and town, never a URL. A bare
  * host may be logged: Opzet names the deployment whose entries it skipped.
  *
- * To keep the run short, one answer is changed per distinct kind (method,
- * path, query parameter names, status, content type and length): the same
- * request answered the same way, at another tenant or deployment, takes the
- * same code. Retries are off: a retry repeats a request the test already
+ * To keep the run short, only the first three answers of each distinct kind
+ * (method, path, query parameter names, status, content type and length)
+ * are changed, each in its own run: the same request answered the same way,
+ * at another tenant or deployment, takes the same code, while one page may
+ * be read by the lookup first and by the calendar after it. Retries are off: a retry repeats a request the test already
  * changed.
  *
  * Not covered here:
@@ -46,6 +52,10 @@
  * - paths the fakes never lead to: registry entries they do not serve,
  *   requests made only after a failure the fakes cannot produce, and answers
  *   more than two hours apart;
+ * - log lines that carry an opaque address id without a postcode: the check
+ *   looks for the postcode, the fake street and town and URLs, not ids;
+ * - Opzet's Spaarnelanden recheck of an incomplete year, which the default
+ *   fake does not lead to;
  * - record keys inside a failure's path: no fake answer fails under one;
  *   `packages/core/test/upstream.test.ts` (`issueOf`) holds their redaction.
  */
@@ -95,12 +105,21 @@ import { MAX_PAGE_BYTES as MONTFERLAND_PAGE_BYTES, MAX_PDF_BYTES } from "../../.
 import { MAX_BODY_BYTES as STRAATBEELD_MAX_BYTES } from "../../../packages/straatbeeld/src/operations/request.ts"
 import { montferlandServing, servingUtrecht } from "./workerd/serving.ts"
 
+/**
+ * How a marked answer is marked: its data (`values`), every text node or word (`markup`), the postcode moved
+ * (`moved`), or, leaving the address alone so the SDK gets past its address check, every other string and text node
+ * (`aroundStrings`), every key holding a digit (`aroundKeys`), every number (`aroundNumbers`), every string of the JSON
+ * in a page's attributes only (`aroundAttributes`), or every JSON array wrapped in an object (`aroundShape`); JSON
+ * inside a page's attributes (a Livewire snapshot) included.
+ */
+type Variant = "values" | "markup" | "moved" | "aroundStrings" | "aroundKeys" | "aroundNumbers" | "aroundAttributes" | "aroundShape"
+
 /** How the wrapping client changes the answer it targets. */
 type Change =
   | { readonly kind: "observe" }
   | { readonly kind: "endless"; readonly status?: number }
   | { readonly kind: "redirect" }
-  | { readonly kind: "mark"; readonly variant: "values" | "markup" | "moved"; readonly status?: number }
+  | { readonly kind: "mark"; readonly variant: Variant; readonly status?: number }
 
 /** One request, and the fake's own answer to it (before any change). */
 interface Seen {
@@ -133,8 +152,8 @@ const MARKER = "KLIKO-CONFORMANCE-MARKER"
 const ERROR_STATUSES = [400, 404, 409, 410, 412, 422, 500]
 /** Statuses a web `Response` may not give a body. */
 const NULL_BODY = [101, 103, 204, 205, 304]
-/** Generous per test: a row runs its SDK a few hundred times, and the machine may be busy. */
-const TIMEOUT = 300_000
+/** Per test: a row runs its SDK a few hundred times, in seconds even on a busy machine; a hang fails within a minute. */
+const TIMEOUT = 60_000
 
 const decoder = new TextDecoder()
 const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
@@ -169,10 +188,76 @@ const TEXT_NODE = />([^<]*\S[^<]*)</g
 /** Every word of text that is not a page. */
 const WORD = /[A-Za-z]{3,}/g
 
-/** The answer's body, marked as `variant` says; `undefined` when it has nothing to mark (a PDF). */
-const marked = (body: Uint8Array<ArrayBuffer>, contentType: string, variant: "values" | "markup" | "moved", recorder: Recorder) => {
+/** The address as the fakes write it: its street, town and postcode, and a house number, letter or addition. */
+const ADDRESS = /Teststraat|Testdorp|0000 ?ZZ/i
+const isAddressPart = (text: string) => ADDRESS.test(text) || /^\s*[0-9A-Za-z-]{0,4}\s*$/.test(text)
+
+/** JSON with everything but the address marked, as the `around…` variant says. */
+const markAround = (value: unknown, variant: Variant, recorder: Recorder): unknown => {
+  if (typeof value === "string") {
+    if ((variant !== "aroundStrings" && variant !== "aroundAttributes") || isAddressPart(value)) return value
+    recorder.injected++
+    return MARKER
+  }
+  if (typeof value === "number") {
+    if (variant !== "aroundNumbers") return value
+    recorder.injected++
+    return MARKER
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((v) => markAround(v, variant, recorder))
+    if (variant !== "aroundShape") return items
+    recorder.injected++
+    return { [MARKER]: items }
+  }
+  if (typeof value !== "object" || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([k, v], i) => {
+    const key = variant === "aroundKeys" && /\d/.test(k) ? `${MARKER}${i}` : k
+    if (key !== k) recorder.injected++
+    return [key, markAround(v, variant, recorder)]
+  }))
+}
+
+const unescapeHtml = (text: string) =>
+  text.replace(/&quot;/g, "\"").replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#039;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+
+/** A page with everything but the address marked: JSON in its attributes, and its other text nodes (`aroundStrings`) or their numbers (`aroundNumbers`). */
+const markPageAround = (html: string, variant: Variant, recorder: Recorder): string => {
+  const attributes = html.replace(/="([^"]*)"/g, (whole, value: string) =>
+    Option.match(parseJson(unescapeHtml(value)), {
+      onSome: (json) => typeof json === "object" && json !== null ? `="${escapeHtml(JSON.stringify(markAround(json, variant, recorder)))}"` : whole,
+      onNone: () => whole
+    }))
+  return variant !== "aroundStrings" && variant !== "aroundNumbers" ? attributes : attributes.replace(TEXT_NODE, (whole, text: string) => {
+    if (isAddressPart(text)) return whole
+    if (variant === "aroundStrings") {
+      recorder.injected++
+      return `>${MARKER}<`
+    }
+    // Numbers outside the address (a year tab, a day): the text around them stays.
+    return `>${replacing(text, /\d+/g, () => MARKER, recorder)}<`
+  })
+}
+
+/** The answer's body, marked as `variant` says; a PDF as it is. */
+const marked = (body: Uint8Array<ArrayBuffer>, contentType: string, variant: Variant, recorder: Recorder) => {
   if (isPdf(contentType)) return body
   const text = decoder.decode(body)
+  if (variant.startsWith("around")) {
+    return Option.match(parseJson(text), {
+      onSome: (json) => JSON.stringify(markAround(json, variant, recorder)),
+      onNone: () =>
+        isHtml(text)
+          ? markPageAround(text, variant, recorder)
+          : variant === "aroundStrings"
+          ? replacing(text, WORD, (word) => ADDRESS.test(word) ? word : MARKER, recorder)
+          : variant === "aroundNumbers"
+          ? replacing(text, /\d+/g, () => MARKER, recorder)
+          : text
+    })
+  }
   if (variant === "moved") return replacing(text, /0000( ?)ZZ/g, (match) => match.replace("0000", "9999"), recorder)
   return Option.match(parseJson(text), {
     onSome: (json) => variant === "values" ? JSON.stringify(markJson(json, recorder)) : text,
@@ -476,29 +561,50 @@ const run = (p: Platform, change: Change, target: number | "all" = "all"): Effec
 
 /** The postcode, the fakes' street or town, or a URL with a path or query (which can name an address). */
 const PRIVATE = /0000\s?ZZ|Teststraat|Testdorp|:\/\/[^\s"\\]+[/?]/i
-/** Failures that are the caller's own query said back to them: they name it, by design. */
+/** A URL with a path or query, which no failure may hold, not even the caller's own "not found". */
+const URL_WITH_PATH = /:\/\/[^\s"\\]+[/?]/i
+/** Failures that say the caller's own query back to them: they may name its postcode, street and town, nothing more. */
 const OWN_QUERY = ["AddressNotFound", "NotListed", "AmbiguousAddress"]
+
+/**
+ * The annotations of the debug lines that name the waste types an SDK could not map (`PickupType.key` of an
+ * unknown type, Amsterdam's fraction and reason): upstream's own labels, logged on purpose so they can be mapped,
+ * never an address. Their values may quote the answer; the line is still checked for an address or a URL.
+ */
+const WASTE_TYPE_KEYS = ["streams", "codes", "types", "names", "products", "reasons"]
+
+/** A log line without the waste-type labels it may quote. */
+const LogLine = Schema.fromJsonString(Schema.Tuple([Schema.Unknown, Schema.Record(Schema.String, Schema.Unknown), Schema.Unknown]))
+const withoutWasteTypes = (line: string): string => {
+  const [message, annotations, cause] = Schema.decodeUnknownSync(LogLine)(line)
+  return JSON.stringify([message, Object.fromEntries(Object.entries(annotations).filter(([k]) => !WASTE_TYPE_KEYS.includes(k))), cause])
+}
 
 /** Nothing logged, and no failure but the caller's own "not found", names the address or a URL; nothing quotes a mark. */
 const assertQuiet = (name: string, { failures, logs }: Run, at: string) => {
   for (const line of logs) {
     assert.notMatch(line, PRIVATE, `${name} (${at}): a log line holds an address or a URL`)
-    assert.notInclude(line, MARKER, `${name} (${at}): a log line quotes the answer`)
+    assert.notInclude(withoutWasteTypes(line), MARKER, `${name} (${at}): a log line quotes the answer`)
     assert.notMatch(line, /9999 ?ZZ/, `${name} (${at}): a log line quotes the answer's address`)
   }
   for (const failure of failures) {
-    if (!OWN_QUERY.includes(failure.tag)) assert.notMatch(failure.text, PRIVATE, `${name} (${at}): a failure holds an address or a URL`)
+    assert.notMatch(failure.text, OWN_QUERY.includes(failure.tag) ? URL_WITH_PATH : PRIVATE, `${name} (${at}): a failure holds an address or a URL`)
     assert.notInclude(failure.text, MARKER, `${name} (${at}): a failure quotes the answer`)
     assert.notMatch(failure.text, /9999 ?ZZ/, `${name} (${at}): a failure quotes the answer's address`)
   }
 }
 
-/** The first request of each distinct kind of answer in an unchanged run, by index: those whose change can take new code. */
+/** How many answers of one kind are changed, each in its own run. */
+const PER_KIND = 3
+
+/** The first {@link PER_KIND} requests of each distinct kind of answer in an unchanged run, by index: those whose change can take new code. */
 const targetsOf = (seen: ReadonlyArray<Seen>): ReadonlyArray<number> => {
   const kindOf = (s: Seen) =>
     [s.method, s.url.pathname, [...s.url.searchParams.keys()].sort().join(","), s.status, s.contentType, s.body.length].join(" ")
   const kinds = seen.map(kindOf)
-  return Arr.filter(Arr.range(0, seen.length - 1), (i) => kinds.indexOf(kinds[i]!) === i && seen[i]!.url.host !== ELSEWHERE)
+  // The first few of each kind: one page can be read by the lookup first and by the calendar after it.
+  const earlier = (i: number) => kinds.slice(0, i).filter((kind) => kind === kinds[i]).length
+  return Arr.filter(Arr.range(0, seen.length - 1), (i) => earlier(i) < PER_KIND && seen[i]!.url.host !== ELSEWHERE)
 }
 
 const rows = platforms.map((p) => [p.name, p] as const)
@@ -557,20 +663,26 @@ describe("every provider SDK, on the requests its fake leads to", () => {
       const observed = (yield* run(p, { kind: "observe" })).recorder.seen
       const targets = targetsOf(observed)
       for (const target of targets) {
-        const changes: ReadonlyArray<Change> = [
+        const changes: ReadonlyArray<Extract<Change, { kind: "mark" }>> = [
           { kind: "mark", variant: "values" },
-          ...ERROR_STATUSES.map((status): Change => ({ kind: "mark", variant: "values", status })),
+          ...ERROR_STATUSES.map((status) => ({ kind: "mark" as const, variant: "values" as const, status })),
           { kind: "mark", variant: "markup" },
-          { kind: "mark", variant: "moved" }
+          { kind: "mark", variant: "moved" },
+          { kind: "mark", variant: "aroundStrings" },
+          { kind: "mark", variant: "aroundKeys" },
+          { kind: "mark", variant: "aroundNumbers" },
+          { kind: "mark", variant: "aroundAttributes" },
+          { kind: "mark", variant: "aroundShape" }
         ]
         const injected = []
         for (const change of changes) {
           const result = yield* run(p, change, target)
           injected.push(result.recorder.injected)
-          assertQuiet(name, result, `answer ${target} marked (${JSON.stringify(change)})`)
+          assertQuiet(name, result, `answer ${target} marked (${change.variant}${change.status === undefined ? "" : ` ${change.status}`})`)
         }
-        if (markable(observed[target]!)) {
-          assert.isAbove(Math.max(...injected), 0, `${name}: answer ${target} (${observed[target]!.contentType}) has text, and none was marked`)
+        const answer = observed[target]
+        if (answer !== undefined && markable(answer)) {
+          assert.isAbove(Math.max(...injected), 0, `${name}: answer ${target} (${answer.contentType}) has text, and none was marked`)
         }
       }
     }), TIMEOUT)
