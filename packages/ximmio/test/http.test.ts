@@ -635,6 +635,14 @@ describe("a tenant that refuses an address it does not know (Area Reiniging, ACV
       assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
     }))
 
+  /** Rows at `0000ZZ 1` by letter, addition and id. */
+  const rows = (...list: ReadonlyArray<readonly [letter: string, addition: string, id: string]>) => ({
+    json: {
+      ...addressOk,
+      dataList: Arr.map(list, ([HouseLetter, HouseNumberAddition, UniqueId]) => ({ ...addressOk.dataList[0], HouseLetter, HouseNumberAddition, UniqueId }))
+    }
+  })
+
   /** Ximmio's 164 to a calendar at ACV: an empty list when it recognises ACV, none when it does not. */
   const refusedCalendar = (dataList: ReadonlyArray<never> | null) => ({ json: { ...error164, dataList } })
 
@@ -642,6 +650,7 @@ describe("a tenant that refuses an address it does not know (Area Reiniging, ACV
     ["ACV, recognised: 164 with an empty list", "acv", refusedCalendar([]), "AddressNotFound"],
     ["ACV, not recognised: 164 with no list", "acv", refusedCalendar(null), "CollectorUnavailable"],
     ["ACV, a code that does not exist: 127", "acv", { json: { ...error164, messageCode: 127 } }, "CollectorUnavailable"],
+    ["ACV, another refusal with an empty list: 127", "acv", { json: { ...error164, messageCode: 127, dataList: [] } }, "CollectorUnavailable"],
     ["Area never sends an empty list with a 164", "area", refusedCalendar([]), "CollectorUnavailable"]
   ] as const)("a refused calendar: %s", ([, id, calendar, expected]) =>
     Effect.gen(function*() {
@@ -651,7 +660,7 @@ describe("a tenant that refuses an address it does not know (Area Reiniging, ACV
 
   it.effect("never answers a letter ACV ignores with the bare number: ACV returns every unit whatever the letter", () =>
     Effect.gen(function*() {
-      const { outcome } = yield* ask([{ json: addressOk }], { houseLetter: "Q" }, "acv")
+      const { outcome } = yield* ask([rows([" ", " ", "1000000001"], ["A", " ", "1000000002"], ["B", " ", "1000000003"])], { houseLetter: "Q" }, "acv")
       assert.strictEqual(tagOf(outcome), "AddressNotFound")
     }))
 
@@ -675,14 +684,6 @@ describe("a tenant that refuses an address it does not know (Area Reiniging, ACV
       const { outcome } = yield* ask([reply], unit)
       assert.strictEqual(tagOf(outcome), expected)
     }))
-
-  /** Rows at `0000ZZ 1` by letter, addition and id. */
-  const rows = (...list: ReadonlyArray<readonly [letter: string, addition: string, id: string]>) => ({
-    json: {
-      ...addressOk,
-      dataList: Arr.map(list, ([HouseLetter, HouseNumberAddition, UniqueId]) => ({ ...addressOk.dataList[0], HouseLetter, HouseNumberAddition, UniqueId }))
-    }
-  })
 
   it.effect.each([
     ["the bare number has no id, 1B has", {}, [rows([" ", " ", ""], ["B", " ", "1000000002"])], "AddressNotFound"],

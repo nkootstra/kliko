@@ -26,7 +26,7 @@ export class UpstreamRejected extends Schema.TaggedError<UpstreamRejected>()("Up
   operation: Schema.String,
   messageCode: Schema.Number,
   description: Schema.NullOr(Schema.String),
-  /** Whether the refusal still carried a list (an empty one): Ximmio sends none for a company code that does not exist. */
+  /** Whether the refusal still carried a list (an empty one): Ximmio sends none for a code it does not recognise. */
   listed: Schema.Boolean,
   meaning: Schema.String
 }) {

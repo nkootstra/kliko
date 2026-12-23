@@ -55,7 +55,7 @@ export type FetchAddressError = AddressNotFound | UpstreamError
 
 /**
  * Every address upstream returns for the query. Upstream filters by postcode,
- * number and (as a prefix) letter, so this can be the building plus its units.
+ * number and (as a prefix; ACV ignores it) letter, so this can be the building plus its units.
  * An empty result is {@link AddressNotFound}, never an empty success.
  *
  * A tenant with `refusesUnknown` answers an address it does not know with 164, which is also Ximmio's outage, and an

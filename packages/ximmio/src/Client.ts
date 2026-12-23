@@ -155,7 +155,7 @@ const splitOtherwise = (
 ): Effect.Effect<Option.Option<Address.Address>, FetchAddressError | CollectorUnavailable> =>
   Effect.gen(function*() {
     const wanted = joined(query.houseLetter, query.addition)
-    // Asked with a letter, Ximmio lists only the rows with that letter: the units at the number are asked again without it.
+    // Asked with a letter, Ximmio lists only the rows with that letter (all of them at ACV): the units at the number are asked again without it.
     const all = query.houseLetter === undefined
       ? rows
       : yield* api.fetchAddress({ postCode: query.postCode, houseNumber: query.houseNumber }).pipe(

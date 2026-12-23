@@ -5,8 +5,8 @@
  * Observed facts (live API, December 2026) that shape these schemas:
  * - Every reply, success or failure, is HTTP 200 with this envelope. Only a
  *   wrong path (404) or method (405) gets another status.
- * - `status: false` marks a failure; `dataList` is then `null` and
- *   `userMessage.description` is `null` too, so the `messageCode` is all there is.
+ * - `status: false` marks a failure; `dataList` is then `null` (an empty list in ACV's
+ *   refused calendars) and `userMessage.description` is `null` too, so the `messageCode` is all there is.
  * - `messageCode` is 107 on success *and* on "not found", and `total` is 0
  *   even when `dataList` has entries, so neither is used to detect results.
  * - The envelope carries more keys (`ExtraOption`, `pdfResponse`, …); they are
