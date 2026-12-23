@@ -138,6 +138,29 @@ describe("Testing.stoppedTypes", () => {
     assert.deepStrictEqual(Testing.stoppedTypes([...greyUntil, ...paperUntil("2027-06-30")], d("2027-06-01"), window), [])
   })
 
+  it("judges a stretch from eight weeks after the bar on, and none shorter", () => {
+    // From 1 May the bar is two weeks out (15 May); the window's last day ends the stretch.
+    const until = (last: string) => ({ firstDay: Option.none(), lastDay: Option.some(d(last)) })
+    const home = [...Testing.every("2027-04-07", 7, "2027-07-31").map(on(PickupType.Grey)), ...["2027-04-05", "2027-04-26"].map(on(PickupType.Paper))]
+    assert.deepStrictEqual(Testing.stoppedTypes(home, d("2027-05-01"), until("2027-07-10")), ["PAPER"], "56 days")
+    assert.deepStrictEqual(Testing.stoppedTypes(home, d("2027-05-01"), until("2027-07-09")), [], "55 days")
+  })
+
+  it("counts a type only with a day on or before the bar", () => {
+    // In December the bar is 31 January.
+    const onBar = [on(PickupType.Paper)("2027-01-31")]
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...onBar], d("2026-12-10")), ["PAPER"], "its last day on the bar")
+    const onlyLater = [on(PickupType.Packages)("2027-12-20")]
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...onlyLater], d("2026-12-10")), [], "no day before the bar: nothing stopped")
+  })
+
+  it("judges up to a year on, that day included and the next one not", () => {
+    // From 10 December 2026 a year on is 11 December 2027 (366 days); paper's last day before the bar is 31 January.
+    const paperAnd = (later: string) => [...grey, ...["2027-01-31", later].map(on(PickupType.Paper))]
+    assert.deepStrictEqual(Testing.stoppedTypes(paperAnd("2027-12-11"), d("2026-12-10")), [], "a day on the year's last day goes on")
+    assert.deepStrictEqual(Testing.stoppedTypes(paperAnd("2027-12-12"), d("2026-12-10")), ["PAPER"], "a day after it does not")
+  })
+
   it("counts per type over the sampled homes", () => {
     assert.deepStrictEqual(Testing.countStopped([["PACKAGES"], [], ["PACKAGES", "PAPER"]]), { PACKAGES: 2, PAPER: 1 })
     assert.deepStrictEqual(Testing.countStopped([[], []]), {})

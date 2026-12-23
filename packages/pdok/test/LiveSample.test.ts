@@ -619,13 +619,17 @@ describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
       assert.strictEqual(LiveSample.nextYearVerdict({ asked: 60, ...tally }, "recheck"), "pass")
     }))
 
-  it.effect("adds counts by tag across rounds, tag by tag", () =>
+  it.effect("adds counts by type across rounds, type by type, in stoppedTypes alone", () =>
     Effect.gen(function*() {
-      const rounds = [{ PACKAGES: 2 }, { PACKAGES: 1, PAPER: 1 }]
+      const rounds: Array<Readonly<Record<string, number>>> = [{ PACKAGES: 2 }, { PACKAGES: 1, PAPER: 1 }]
       const draw = (n: number) =>
-        Effect.sync(() => ({ tried: n, nextYear: 15, thisYearOnly: 0, stopped: rounds.shift() ?? {} }))
+        Effect.sync(() => ({ tried: n, nextYear: 15, thisYearOnly: 0, stoppedTypes: rounds.shift() ?? {} }))
       const tally = yield* LiveSample.recheckSample(draw)
-      assert.deepStrictEqual(tally.stopped, { PACKAGES: 3, PAPER: 1 })
+      assert.deepStrictEqual(tally.stoppedTypes, { PACKAGES: 3, PAPER: 1 })
+      // Any other field holds a count or a list, never counts by type.
+      const other = (n: number) => Effect.succeed({ tried: n, nextYear: 15, thisYearOnly: 0, stopped: { PACKAGES: 1 } })
+      // @ts-expect-error: counts by type outside stoppedTypes
+      assert.isDefined(LiveSample.recheckSample(other))
     }))
 
   it.effect("stops at 90 addresses, and too few homes then fails", () =>
@@ -846,7 +850,7 @@ describe("LiveSample.firstSample: a first sample cut off writes how far it got, 
     thisYearOnly: outcomes.filter((o) => o === "thisYearOnly").length
   })
   /** A sample of `asked` homes, each judged in `perHome` milliseconds, as a live test's `sample` judges them. */
-  const sampleOf = (asked: number, perHome: number) => (progress: (sofar: LiveSample.Tally) => void) =>
+  const sampleOf = (asked: number, perHome: number) => (progress: (sofar: ReturnType<typeof tallyOf>) => void) =>
     LiveSample.judgeEach(Arr.range(0, asked - 1), (home) => Effect.as(Effect.sleep(perHome), outcomeOf(home)), tallyOf, progress)
   const run = (asked: number, perHome: number, lines: Array<Record<string, unknown>>) =>
     LiveSample.firstSample(asked, LiveSample.firstLimit(asked), sampleOf(asked, perHome), (line) => lines.push(line))

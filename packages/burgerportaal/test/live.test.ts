@@ -299,7 +299,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       thisYearOnlyEnding: tallies.ending,
-      stopped: CoreTesting.countStopped(tallies.stopped),
+      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       seasonalOnly: count(outcomes, "seasonalOnly"),
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),

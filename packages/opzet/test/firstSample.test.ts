@@ -16,7 +16,7 @@ import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { collectorsFor, Opzet, Testing } from "../src/index.ts"
 import { firstServed, hvc } from "./helpers.ts"
-import { sample } from "./liveClassify.ts"
+import { sample, type SampleTally } from "./liveClassify.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
 process.env["KLIKO_LIVE_SEED"] ??= "1"
@@ -45,9 +45,9 @@ describe("Opzet's first sample hands over its counts home by home", () => {
     Effect.gen(function*() {
       yield* at("2026-12-20T11:00:00Z")
       yield* LiveSample.resetRefusal
-      const seen: Array<LiveSample.Tally> = []
+      const seen: Array<SampleTally> = []
       const tally = yield* sample(hvc, firstServed(hvc), 3, Option.none(), (sofar) => seen.push(sofar))
-      assert.deepStrictEqual(seen.map((t) => t["tried"]), [0, 1, 2, 3])
+      assert.deepStrictEqual(seen.map((t) => t.tried), [0, 1, 2, 3])
       assert.deepStrictEqual(seen.at(-1), tally)
       assert.strictEqual(tally.tried, 3)
     }).pipe(Effect.provide(layer(0))))

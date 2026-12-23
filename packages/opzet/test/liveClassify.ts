@@ -218,7 +218,7 @@ export const sample = (
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(stopped),
+      stoppedTypes: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
       unknownAhead: count(outcomes, "unknownAhead"),
@@ -249,7 +249,7 @@ export interface SampleTally {
   readonly tried: number
   readonly nextYear: number
   readonly thisYearOnly: number
-  readonly stopped: Readonly<Record<string, number>>
+  readonly stoppedTypes: Readonly<Record<string, number>>
   readonly noSchedule: number
   readonly noScheduleLastYear: number
   readonly unknownAhead: number
@@ -264,5 +264,4 @@ export interface SampleTally {
   readonly differentDays: ReadonlyArray<string>
   readonly datedStreams: ReadonlyArray<string>
   readonly lastPickup: ReadonlyArray<string>
-  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
 }

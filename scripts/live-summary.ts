@@ -311,9 +311,10 @@ export const summarise = (
     }), "")
   }
   // A report, never a verdict (`Testing.stoppedTypes`): a collection that stops while the home's others go on, per
-  // type. A collection can end for good reasons, so this section never passes or fails a run.
+  // type. A collection can end for good reasons, so this section never passes or fails a run. The field is
+  // `stoppedTypes` (counts by type), never `stopped` (the fixed wording of a test that was stopped, `live-signals.ts`).
   const stoppedOf = (r: Record<string, unknown>): ReadonlyArray<readonly [string, number]> => {
-    const s = r["stopped"]
+    const s = r["stoppedTypes"]
     return typeof s === "object" && s !== null
       ? Object.entries(s).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0).sort(([a], [b]) => a.localeCompare(b))
       : []
@@ -323,10 +324,10 @@ export const summarise = (
     out.push(
       "## Collections that stop while the home's others go on (a report, never a verdict)",
       "",
-      "Homes with days of a type in the look-back or before New Year and none in the year after, while another kerbside type goes on; seasonal collections not counted. Check whether the collector ended it or left it out. Expected, not new: Ermelo's paper (Omrin, left out of 2027, said so to residents) and Assen's GREY and PACKAGES (merged into GREY_PACKAGES from 2027).",
+      "Homes with days of a type up to the cut-off (31 January in December, otherwise two weeks out, or the collector's own window) and none from then through a year ahead, while another kerbside type goes on; seasonal collections not counted, nor a stretch under eight weeks. Check whether the collector ended it or left it out. Expected, not new: Ermelo's paper (Omrin, left out of 2027, said so to residents) and Assen's GREY and PACKAGES (merged into GREY_PACKAGES from 2027).",
       "",
       ...stopped.map((r) =>
-        `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}, CBS ${String(r["code"] ?? "")}: ${stoppedOf(r).map(([type, n]) => `${scrub(type)} ${n}`).join(", ")} of ${count(r, "tried") || "?"} homes`),
+        `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}${r["recheck"] === true ? " (recheck)" : ""}, CBS ${String(r["code"] ?? "")}: ${stoppedOf(r).map(([type, n]) => `${scrub(type)} ${n}`).join(", ")} of ${count(r, "tried") || "?"} homes`),
       ""
     )
   }

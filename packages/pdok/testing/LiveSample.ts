@@ -535,7 +535,7 @@ export const stoppedWording = <E>(cause: Cause.Cause<E>): string =>
  * nested under `sofar`, which nothing that reads the counts reads: a sample cut off is never a pass and never
  * admission evidence, only a record of how far it got. No `sofar` when it stopped before it had drawn its homes.
  */
-export const incompleteLine = (reason: string, asked: number, sofar: Option.Option<Tally>): Record<string, unknown> => ({
+export const incompleteLine = <T extends Tally<T>>(reason: string, asked: number, sofar: Option.Option<T>): Record<string, unknown> => ({
   tried: 0,
   failed: [`stopped: ${reason}`],
   incomplete: reason,
@@ -571,14 +571,14 @@ export const judgeEach = <S, O, T, E, R>(
  * failure, an interruption or a defect), `write` gets `incompleteLine` with the last tally handed over, and the
  * failure goes on, so the test fails all the same. `onError` writes on an interruption too, which `tapCause` would skip.
  */
-export const firstSample = <T extends Tally, E, R>(
+export const firstSample = <T extends Tally<T>, E, R>(
   asked: number,
   limit: number,
-  run: (progress: (sofar: Tally) => void) => Effect.Effect<T, E, R>,
+  run: (progress: (sofar: T) => void) => Effect.Effect<T, E, R>,
   write: (line: Record<string, unknown>) => void
 ): Effect.Effect<T, E | Cause.TimeoutError, R> =>
   Effect.suspend(() => {
-    const latest: Array<Tally> = []
+    const latest: Array<T> = []
     return run((sofar) => {
       latest[0] = sofar
     }).pipe(
@@ -617,35 +617,37 @@ export const nextYearVerdict = (counts: NextYearCounts, stage: "first" | "rechec
   return within ? "pass" : counts.asked < RECHECK_HOMES ? "recheck" : "fail"
 }
 
-/** A live test's tally: counts, lists of tags or fixed wording, and counts by tag (`CoreTesting.countStopped`). */
-export interface Tally {
-  readonly nextYear: number
-  readonly thisYearOnly: number
-  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
+/** Homes counted per type (`CoreTesting.countStopped`). */
+export type CountsByType = Readonly<Record<string, number>>
+
+/** The one tally field that may hold {@link CountsByType}. */
+export const COUNTS_BY_TYPE = "stoppedTypes"
+
+/** What a tally field may hold: a count or a list of tags and fixed wording, and counts by type in {@link COUNTS_BY_TYPE} alone. */
+type TallyField<K> = K extends typeof COUNTS_BY_TYPE ? CountsByType : number | ReadonlyArray<string>
+
+/** A live test's tally `T`: next year's counts, and every field as {@link TallyField} allows. */
+export type Tally<T> = { readonly [K in keyof T]: TallyField<K> } & { readonly nextYear: number; readonly thisYearOnly: number }
+
+/** Counts by type, added up type by type. */
+const addCounts = (a: unknown, b: unknown): Record<string, number> => {
+  const entries = (v: unknown): ReadonlyArray<readonly [string, unknown]> => typeof v === "object" && v !== null && !Array.isArray(v) ? Object.entries(v) : []
+  const sums: Record<string, number> = {}
+  for (const [key, n] of [...entries(a), ...entries(b)]) sums[key] = (sums[key] ?? 0) + (typeof n === "number" ? n : 0)
+  return sums
 }
 
-/** `Array.isArray` does not narrow a readonly list. */
-const isList = (value: Tally[string]): value is ReadonlyArray<string> => Array.isArray(value)
-
-/** Counts by tag, added up tag by tag. */
-const addCounts = (a: Readonly<Record<string, number>>, b: unknown): Record<string, number> => {
-  const more: Readonly<Record<string, unknown>> = typeof b === "object" && b !== null && !Array.isArray(b) ? Object.fromEntries(Object.entries(b)) : {}
-  const keys = Arr.dedupe([...Object.keys(a), ...Object.keys(more)])
-  return Object.fromEntries(keys.map((key) => {
-    const extra = more[key]
-    return [key, (a[key] ?? 0) + (typeof extra === "number" ? extra : 0)]
-  }))
-}
-
-/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats, counts by tag add up. */
-const combine = <T extends Tally>(a: T, b: T): T =>
+/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats, counts by type add up. */
+const combine = <T extends Tally<T>>(a: T, b: T): T => {
+  const other: Readonly<Record<string, unknown>> = b
   // Both tallies come from the same `sample`, so they have the same keys and kinds.
-  Object.fromEntries(Object.entries(a).map(([key, value]) => {
-    const more = b[key]
+  return Object.fromEntries(Object.entries(a).map(([key, value]: [string, unknown]) => {
+    const more = other[key]
+    if (key === COUNTS_BY_TYPE) return [key, addCounts(value, more)]
     if (typeof value === "number") return [key, value + (typeof more === "number" ? more : 0)]
-    if (isList(value)) return [key, Arr.dedupe([...value, ...(Array.isArray(more) ? more : [])])]
-    return [key, addCounts(value, more)]
+    return [key, Arr.dedupe([...(Array.isArray(value) ? value : []), ...(Array.isArray(more) ? more : [])])]
   })) as T
+}
 
 /** The failure message for a verdict that is not `pass`; it names the verdict, never an address. */
 export const verdictMessage = (verdict: Verdict): string =>
@@ -657,7 +659,7 @@ export const verdictMessage = (verdict: Verdict): string =>
  * The recheck's fresh sample: `draw(RECHECK_HOMES)` again, combined, until it
  * holds `RECHECK_HOMES` homes with a calendar or `RECHECK_ROUNDS` rounds ran.
  */
-export const recheckSample = <T extends Tally, E, R>(
+export const recheckSample = <T extends Tally<T>, E, R>(
   draw: (samples: number) => Effect.Effect<T, E, R>,
   /** The homes a tally judges: by default those with next year or this year only; a watch counts its own. */
   judged: (tally: T) => number = (tally) => tally.nextYear + tally.thisYearOnly

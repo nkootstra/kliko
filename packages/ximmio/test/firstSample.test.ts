@@ -14,7 +14,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
 import { collectors, Tenant, Testing, Ximmio } from "../src/index.ts"
-import { sample } from "./liveClassify.ts"
+import { sample, type SampleTally } from "./liveClassify.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
 process.env["KLIKO_LIVE_SEED"] ??= "1"
@@ -42,9 +42,9 @@ describe("Ximmio's first sample hands over its counts home by home", () => {
     Effect.gen(function*() {
       yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T11:00:00Z")))
       yield* LiveSample.resetRefusal
-      const seen: Array<LiveSample.Tally> = []
+      const seen: Array<SampleTally> = []
       const tally = yield* sample(tenant, municipality?.code ?? "", 3, (sofar) => seen.push(sofar))
-      assert.deepStrictEqual(seen.map((t) => t["tried"]), [0, 1, 2, 3])
+      assert.deepStrictEqual(seen.map((t) => t.tried), [0, 1, 2, 3])
       assert.deepStrictEqual(seen.at(-1), tally)
       assert.strictEqual(tally.nextYear, 3, "the fake's home has next year's days, so the sample was really judged")
     }).pipe(Effect.provide(layer)))

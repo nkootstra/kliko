@@ -575,8 +575,10 @@ describe("live-check maintenance tasks", () => {
 
 describe("live summary: collections that stop while others go on", () => {
   const reports = [
-    { entry: "gemeente-assen", code: "9999", tried: 6, nextYear: 6, stopped: { PACKAGES: 5 } },
-    { entry: "rova", code: "9998", tried: 6, nextYear: 6, stopped: {} }
+    { entry: "gemeente-assen", code: "9999", tried: 6, nextYear: 6, stoppedTypes: { PACKAGES: 5 } },
+    { entry: "rova", code: "9998", tried: 6, nextYear: 6, stoppedTypes: {} },
+    { entry: "rova", code: "9997", tried: 6, nextYear: 6, stoppedTypes: { PAPER: 0 } },
+    { entry: "rmn", stratum: "units", recheck: true, code: "9996", tried: 30, nextYear: 30, stoppedTypes: { PAPER: 2, GREEN: 0 } }
   ]
 
   it("lists the counts per type and municipality, and never fails a passing run", () => {
@@ -586,9 +588,17 @@ describe("live summary: collections that stop while others go on", () => {
     const part = markdown.split("## Collections that stop while the home's others go on")[1]?.split("\n## ")[0] ?? ""
     assert.include(part, "- gemeente-assen, CBS 9999: PACKAGES 5 of 6 homes")
     assert.notInclude(part, "9998")
+    assert.notInclude(part, "9997", "a type counted at zero homes is no stop")
+    assert.include(part, "- rmn: units (recheck), CBS 9996: PAPER 2 of 30 homes", "the stratum and the recheck, as in the counts table")
+    assert.include(part, "31 January in December, otherwise two weeks out")
+  })
+
+  it("reads counts by type from stoppedTypes, never the string a stopped test writes", () => {
+    const stoppedTest = { entry: "omrin", code: "9995", tried: 6, nextYear: 6, stopped: "timeout after 300 s" }
+    assert.notInclude(summarise(results("passed"), [stoppedTest]).markdown, "Collections that stop")
   })
 
   it("is left out when nothing stopped", () => {
-    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Collections that stop")
+    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}, reports[2] ?? {}]).markdown, "Collections that stop")
   })
 })

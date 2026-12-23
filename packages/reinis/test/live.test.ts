@@ -362,7 +362,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(tallies.stopped),
+      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noData: count(outcomes, "noData"),
       elsewhere: count(outcomes, "elsewhere"),

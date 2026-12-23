@@ -251,7 +251,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       plainTried: plain.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(tallies.stopped),
+      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noDays: count(outcomes, "noDays"),
       elsewhere: count(outcomes, "elsewhere"),
