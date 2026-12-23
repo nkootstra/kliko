@@ -39,6 +39,24 @@ export interface Results {
   readonly vitestExit?: number
   /** The packages whose live tests were stopped or wrote no results (`scripts/live-run.ts`). */
   readonly unfinished?: ReadonlyArray<string>
+  /** Lines of the counts file that are no JSON object (a line cut off): left out, and the run is incomplete. */
+  readonly unreadableReports?: number
+}
+
+/** The counts file's lines as objects; a line that is no JSON object is counted, never read, and never stops the summary. */
+export const readReports = (text: string): { readonly reports: ReadonlyArray<Record<string, unknown>>; readonly unreadable: number } => {
+  const reports: Array<Record<string, unknown>> = []
+  let unreadable = 0
+  for (const line of text.split("\n").filter((l) => l.trim() !== "")) {
+    try {
+      const value: unknown = JSON.parse(line)
+      if (typeof value === "object" && value !== null && !Array.isArray(value)) reports.push(value as Record<string, unknown>)
+      else unreadable++
+    } catch {
+      unreadable++
+    }
+  }
+  return { reports, unreadable }
 }
 
 /** The package a live test file belongs to, from its path. */
@@ -131,7 +149,8 @@ export const summarise = (
   const failed = ran.filter((t) => t.status === "failed")
   // A suite can fail during collection without producing any failed assertion.
   const unfinished = results.unfinished ?? []
-  const incomplete = ran.length === 0 || unfinished.length > 0 ||
+  const unreadable = results.unreadableReports ?? 0
+  const incomplete = ran.length === 0 || unfinished.length > 0 || unreadable > 0 ||
     files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
     (results.numFailedTests ?? 0) > failed.length ||
     (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))
@@ -143,6 +162,7 @@ export const summarise = (
   out.push(`# Live check: ${passed ? "passed" : incomplete ? "FAILED (incomplete)" : "FAILED"}`, "")
   const dueCount = failed.filter(isDue).length
   out.push(`${ran.length - failed.length} of ${ran.length} live tests passed${dueCount > 0 ? `; ${dueCount} of the ${failed.length} failing are due` : ""}. Counts only; no address is ever printed.`, "")
+  if (unreadable > 0) out.push(`${unreadable} line${unreadable === 1 ? "" : "s"} of the live tests' counts could not be read and ${unreadable === 1 ? "is" : "are"} left out, so the run counts as incomplete.`, "")
   // The run's seed, and nothing else about its homes: with it a failing home can be drawn again (see
   // `.github/live-check.md`). Plain lines, no bullets: the issue's comparison (changeKey) never sees it, so a
   // seed that changes every night is no change.
@@ -409,13 +429,12 @@ if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(proces
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}
-  const lines = existsSync(reportPath) ? readFileSync(reportPath, "utf8").split("\n").filter((l) => l.trim() !== "") : []
+  const { reports, unreadable } = readReports(existsSync(reportPath) ? readFileSync(reportPath, "utf8") : "")
   const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
-  const reports = lines.map((l) => JSON.parse(l) as Record<string, unknown>)
   // The last nights' counts (the workflow's `live-counts` artifacts), one JSON file each, in any folder under
   // KLIKO_LIVE_BASELINE. Missing, unreadable or of another version: left out, never a failure.
   const nights = loadNights(process.env["KLIKO_LIVE_BASELINE"])
-  const run = { ...results, vitestExit: Number(process.env["KLIKO_VITEST_EXIT"] ?? 0) }
+  const run = { ...results, vitestExit: Number(process.env["KLIKO_VITEST_EXIT"] ?? 0), unreadableReports: unreadable }
   const summary = summarise(run, reports, seed, Option.getOrElse(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""), () => 4), nights)
   // Tonight's counts, scrubbed, for the next nights' baseline: only what the summary prints.
   const countsPath = process.env["KLIKO_LIVE_COUNTS"]
