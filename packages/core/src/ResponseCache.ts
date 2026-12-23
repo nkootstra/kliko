@@ -26,6 +26,13 @@
  *   on its first question after New Year's midnight, however young: some
  *   collectors cut their answer by the year it is read in, so a window from 31
  *   December can lack January's days that the collector gives on 1 January.
+ *   For the same reason a question after midnight never joins a shared read
+ *   begun before it. Such a read, finishing late, does not write over a window
+ *   fetched after midnight, as far as a store read just before its write can
+ *   tell: best effort, since the read and the write are not atomic and the
+ *   store is eventually consistent across locations. A miss leaves last year's
+ *   window stored, which is never fresh, so it is read again at once and served
+ *   only during an outage.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`. During
  *   such an outage a stored window may fall short of a question's far end by up
@@ -268,17 +275,19 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       Effect.orElseSucceed(() => Option.none<A>())
     )
 
-  const write = <A>(key: string, codec: Schema.Codec<A, string, never, never>, value: A) =>
-    Effect.flatMap(InFlight.isCurrent, (current) =>
-      current
-        ? settings.defer(
-          Schema.encodeEffect(codec)(value).pipe(
-            Effect.flatMap((raw) => store.set(key, raw)),
-            Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
-            Effect.ignore
-          )
-        )
-        : Effect.void)
+  /** Stores `value`; given `keep`, not over a stored entry it keeps, read when the deferred write runs. */
+  const write = <A>(key: string, codec: Schema.Codec<A, string, never, never>, value: A, keep?: (stored: A) => boolean) => {
+    const set = Schema.encodeEffect(codec)(value).pipe(
+      Effect.flatMap((raw) => store.set(key, raw)),
+      Effect.tapError((error) => Effect.logWarning("ResponseCache: write failed", { reason: error._tag })),
+      Effect.ignore
+    )
+    const guarded = keep === undefined ? set : Effect.flatMap(read(key, codec), (stored) => Option.exists(stored, keep) ? Effect.void : set)
+    return Effect.flatMap(InFlight.isCurrent, (current) => current ? settings.defer(guarded) : Effect.void)
+  }
+
+  /** The year in Amsterdam an entry was fetched in. */
+  const yearOf = (fetchedAt: DateTime.Utc) => PlainDate.toParts(PlainDate.fromDateTime(fetchedAt, PlainDate.amsterdam())).year
 
   /** Whether an entry fetched at `fetchedAt` is younger than `limit`. */
   const within = (fetchedAt: DateTime.Utc, limit: Duration.Duration) =>
@@ -442,8 +451,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         )
         // A window fetched in an earlier year is never fresh: collectors cut their answers by the year it was
         // fetched in (Reinis, Amsterdam), so last year's window can lack days that are shown now.
-        const thisYear = (entry: { readonly fetchedAt: DateTime.Utc }) =>
-          PlainDate.toParts(PlainDate.fromDateTime(entry.fetchedAt, PlainDate.amsterdam())).year === PlainDate.toParts(today).year
+        const thisYear = (entry: { readonly fetchedAt: DateTime.Utc }) => yearOf(entry.fetchedAt) === PlainDate.toParts(today).year
         const fresh = yield* Option.match(Option.filter(covering, thisYear), {
           onNone: () => Effect.succeedNone,
           onSome: (entry) =>
@@ -456,11 +464,23 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
         const fetchedAt = yield* DateTime.now
         return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
-          Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
+          // A read begun before New Year's midnight and ended after it does not write over a window read since: best
+          // effort (a store read just before the write, only for such a read; see the header).
+          Effect.tap((schedules) =>
+            Effect.flatMap(DateTime.now, (now) =>
+              write(
+                key,
+                ScheduleJson,
+                { fetchedAt, from, to, schedules },
+                yearOf(now) > yearOf(fetchedAt) ? (stored) => yearOf(stored.fetchedAt) > yearOf(fetchedAt) : undefined
+              ))
+          ),
           Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
           // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
+          // A read begun in an earlier year is never joined (its key holds the year): as for the store above,
+          // last year's answer can lack days that are shown now.
           (fetch) =>
-            windowFetches.take(key, fetch, {
+            windowFetches.take(`${key}:${PlainDate.toParts(today).year}`, fetch, {
               expired: () => waitedTooLong(collector.name),
               usable: (w) => w.from <= query.from && w.to >= query.to
             }),
