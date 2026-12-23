@@ -605,3 +605,20 @@ Saver replaced the icon of its "Restafval" stream (`saver-rest-kliko`) with `sav
 All 24 homes read in four municipalities had the new icon, as did 14 more across all seven. The stream kept its id and title, and its text tells residents to use the grey bin. The new icon is therefore mapped to residual waste. The old one stays mapped. Every other dated stream at those 14 homes had an icon Kliko already knew.
 
 After the change the live check passed in all seven municipalities (seed `122309801`, six homes each): 42 homes resolved, every date matched Saver's own API and no dated stream was left unmapped. 33 homes had regular pickups after January and nine had no regular rounds.
+
+## Spaarnelanden, a second recheck on 23 December 2026
+
+A local run (seed `122309701`, 20 homes in Haarlem) found one home with 23 days missing in Kliko, with the single recheck in place. The likely cause is a year that came back empty twice in a row. It was not caught in the act.
+
+A probe then read 2026 and 2027 eight times each for 32 homes (24 in Haarlem, 8 in Zandvoort, seed `122310001`), one read at a time, and recorded row counts only. Two homes had no days at all. For the other 30:
+
+| Year | Replies | Without any of the year's days | In part | Twice in a row | Three times in a row |
+| --- | --- | --- | --- | --- | --- |
+| 2026 | 240 | 10 | 0 | 0 | 0 |
+| 2027 | 240 | 10 | 0 | 1 | 0 |
+
+About one reply in 25 is empty. If replies fail independently, one recheck still loses a year at about one home in 300, silently. The SDK now rechecks a second time, which would make that about one in 7,000; no year came back empty three times to test it.
+
+The cost, replacing the counts under 23 December above: at most four additional calendar reads per lookup before HTTP retries, and two for an address whose coming year is not published yet. So most uncached lookups of a home with pickups make two extra requests until 2028 is published. Answers are cached for 12 hours, and only Haarlem and Zandvoort are affected. The rereads of one round run side by side. A year still empty after both adds no days, as before.
+
+After the change (seed `122309701` again, 20 homes in each municipality) all 40 homes matched the published days and no lookup failed. In Haarlem 9 homes had regular pickups after January and 11 no regular rounds, in Zandvoort 16 and 4.
