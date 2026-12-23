@@ -56,6 +56,10 @@
  *   more than two hours apart;
  * - log lines that carry an opaque address id without a postcode: the check
  *   looks for the postcode, the fake street and town and URLs, not ids;
+ * - what a whole waste label is (Amsterdam's `reasons`, Afvalinfolijn's
+ *   `streams`): any one upstream string in a label's place passes as a label;
+ * - a second reader of a kind of request already seen: endless answers,
+ *   redirects and most marked ones replace only the first of each kind;
  * - Opzet's Spaarnelanden recheck of an incomplete year, which the default
  *   fake does not lead to;
  * - record keys inside a failure's path: no fake answer fails under one;
@@ -442,6 +446,8 @@ const platforms: ReadonlyArray<Platform> = [
           "nth weekday with several days",
           "4-weekly without a start date",
           "4-weekly start date on another weekday",
+          "date list for no current year",
+          "interval",
           "frequency"
         ]
       }
