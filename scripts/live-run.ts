@@ -14,7 +14,7 @@
  * Exits 1 when a package failed or did not finish.
  */
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Results } from "./live-summary.ts"
@@ -23,6 +23,8 @@ import type { Results } from "./live-summary.ts"
 export interface PackageRun {
   readonly package: string
   readonly results: Results | undefined
+  /** Vitest's exit code: 1 with passing results when an error was thrown outside any test. */
+  readonly exit?: number
 }
 
 /** The packages' results as one, with the packages that have none named in `unfinished`. */
@@ -31,9 +33,10 @@ export const merge = (runs: ReadonlyArray<PackageRun>): Results => {
   const sum = (count: (results: Results) => number | undefined) => finished.reduce((n, results) => n + (count(results) ?? 0), 0)
   return {
     testResults: finished.flatMap((results) => results.testResults ?? []),
-    success: finished.length === runs.length && finished.every((results) => results.success !== false),
+    success: runs.every((run) => run.results !== undefined && run.results.success !== false && (run.exit ?? 0) === 0),
     numFailedTests: sum((results) => results.numFailedTests),
     numFailedTestSuites: sum((results) => results.numFailedTestSuites),
+    vitestExit: Math.max(0, ...runs.map((run) => run.exit ?? 0)),
     unfinished: runs.filter((run) => run.results === undefined).map((run) => run.package)
   }
 }
@@ -48,22 +51,26 @@ export const pooled = async <A, B>(items: ReadonlyArray<A>, width: number, job: 
   return results
 }
 
-/** Runs a command until it ends or `deadline` (milliseconds since the epoch) passes; whether it ended by itself. */
-export const runUntil = (command: string, args: ReadonlyArray<string>, deadline: number): Promise<boolean> => {
+/** Runs a command until it ends or `deadline` (milliseconds since the epoch) passes: its exit code, or none when it was stopped, killed or never started. */
+export const runUntil = (command: string, args: ReadonlyArray<string>, deadline: number, env = process.env): Promise<number | undefined> => {
   const left = deadline - Date.now()
-  if (left <= 0) return Promise.resolve(false)
+  if (left <= 0) return Promise.resolve(undefined)
   return new Promise((resolve) => {
     // Its own process group: `bunx` starts Vitest and Vitest its workers, and once stopped none may keep asking upstream.
-    const child = spawn(command, args, { stdio: "ignore", detached: true })
+    const child = spawn(command, args, { stdio: "ignore", detached: true, env })
     const timer = setTimeout(() => {
-      if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL")
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL")
+      } catch {
+        // It ended just now: `exit` follows.
+      }
     }, left)
-    const end = (ended: boolean) => {
+    const end = (code: number | undefined) => {
       clearTimeout(timer)
-      resolve(ended)
+      resolve(code)
     }
-    child.on("error", () => end(false))
-    child.on("exit", (_code, signal) => end(signal === null))
+    child.on("error", () => end(undefined))
+    child.on("exit", (code) => end(code ?? undefined))
   })
 }
 
@@ -82,14 +89,18 @@ if (import.meta.main) {
     console.error("usage: bun scripts/live-run.ts <results.json> <minutes> <package> [package...]")
     process.exit(2)
   }
+  const report = process.env["KLIKO_LIVE_REPORT"]
   const folder = mkdtempSync(join(tmpdir(), "live-run-"))
   const deadline = Date.now() + Number(minutes) * 60_000
   const runs = await pooled(packages, availableParallelism() - 1, async (name): Promise<PackageRun> => {
     const file = join(folder, `${name}.json`)
-    const ended = await runUntil("bunx", ["vitest", "run", "test/live.test.ts", "--project", name, "--reporter=json", `--outputFile=${file}`], deadline)
-    const results = ended ? readResults(file) : undefined
+    // Its own counts file, added to the run's once it finished: half a package's counts would skew the next nights' baseline.
+    const counts = join(folder, `${name}.jsonl`)
+    const exit = await runUntil("bunx", ["vitest", "run", "test/live.test.ts", "--project", name, "--reporter=json", `--outputFile=${file}`], deadline, { ...process.env, KLIKO_LIVE_REPORT: counts })
+    const results = exit === undefined ? undefined : readResults(file)
+    if (results !== undefined && report !== undefined && existsSync(counts)) appendFileSync(report, readFileSync(counts))
     console.log(`${name}: ${results === undefined ? "did not finish" : "finished"}`)
-    return { package: name, results }
+    return { package: name, results, ...(exit === undefined ? {} : { exit }) }
   })
   const merged = merge(runs)
   writeFileSync(output, JSON.stringify(merged))

@@ -38,6 +38,15 @@ describe("live-run: merge", () => {
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
 
+  it("never passes when Vitest failed outside any test, though every test passed", () => {
+    const { markdown, passed } = summarise(merge([{ ...of("opzet", "passed"), exit: 1 }, { ...of("rova", "passed"), exit: 0 }]), [])
+    assert.isFalse(passed)
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
+  it("an unfinished package alone makes the run incomplete", () =>
+    assert.isFalse(summarise({ ...of("opzet", "passed").results, unfinished: ["rova"] }, []).passed))
+
   it("is news on the issue when a package stops finishing", () => {
     const before = summarise(merge([of("opzet", "failed"), of("burgerportaal", "passed")]), []).markdown
     const after = summarise(merge([of("opzet", "failed"), stalled]), []).markdown
@@ -61,18 +70,18 @@ describe("live-run: pooled", () => {
 })
 
 describe("live-run: runUntil", () => {
-  it("says whether the command ended by itself, whatever its exit code", async () => {
-    assert.isTrue(await runUntil("sh", ["-c", "exit 0"], Date.now() + 10_000))
-    assert.isTrue(await runUntil("sh", ["-c", "exit 1"], Date.now() + 10_000), "failing tests are results")
-    assert.isFalse(await runUntil("sh", ["-c", "exit 0"], Date.now() - 1), "no time left: never started")
-    assert.isFalse(await runUntil("kliko-no-such-command", [], Date.now() + 10_000))
+  it("gives the exit code of a command that ended by itself, and none otherwise", async () => {
+    assert.strictEqual(await runUntil("sh", ["-c", "exit 0"], Date.now() + 10_000), 0)
+    assert.strictEqual(await runUntil("sh", ["-c", "exit 1"], Date.now() + 10_000), 1)
+    assert.isUndefined(await runUntil("sh", ["-c", "exit 0"], Date.now() - 1), "no time left: never started")
+    assert.isUndefined(await runUntil("kliko-no-such-command", [], Date.now() + 10_000))
   })
 
   it("stops the command and everything it started at the deadline", async () => {
     const folder = mkdtempSync(join(tmpdir(), "live-run-test-"))
     const mark = join(folder, "still-running")
     try {
-      assert.isFalse(await runUntil("sh", ["-c", `(sleep 1; touch '${mark}') & wait`], Date.now() + 200))
+      assert.isUndefined(await runUntil("sh", ["-c", `(sleep 1; touch '${mark}') & wait`], Date.now() + 200))
       await new Promise((resolve) => setTimeout(resolve, 1_300))
       assert.isFalse(existsSync(mark), "the child's own child is stopped too")
     } finally {
