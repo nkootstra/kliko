@@ -26,8 +26,8 @@
  *   string and text node, every key holding a digit, every number, the
  *   strings of the JSON in a page's attributes (a Livewire snapshot) alone,
  *   or every JSON array wrapped in an object, attribute JSON included. No failure and no
- *   log line holds the marker or 9999ZZ, and every answer that has text to
- *   mark was marked in some variant.
+ *   log line holds the marker or 9999ZZ, and the first answer of each kind
+ *   that has text to mark was marked in some variant.
  *
  * In every run, no log line (message, annotations or cause) and no failure
  * holds 0000ZZ, the fake street or town, or a URL with a path or query; the
@@ -35,12 +35,14 @@
  * street and town, never a URL. A bare
  * host may be logged: Opzet names the deployment whose entries it skipped.
  *
- * To keep the run short, only the first three answers of each distinct kind
+ * To keep the run short, only the first answer of each distinct kind
  * (method, path, query parameter names, status, content type and length)
- * are changed, each in its own run: the same request answered the same way,
- * at another tenant or deployment, takes the same code, while one page may
- * be read by the lookup first and by the calendar after it. Retries are off: a retry repeats a request the test already
- * changed.
+ * is changed, each in its own run: the same request answered the same way,
+ * at another tenant or deployment, takes the same code. The variants that
+ * leave the address alone change the first three of each kind, as one page
+ * may be read by the lookup first and by the calendar after it, and only a
+ * later read gets past the address check. Retries are off: a retry repeats a
+ * request the test already changed.
  *
  * Not covered here:
  * - the text of a PDF (Montferland's calendar) is never marked; its size cap
@@ -354,6 +356,12 @@ interface Platform {
   readonly keepsSpan?: true
   /** The most the SDK may read of a body of this content type. */
   readonly cap: (contentType: string) => number
+  /**
+   * The debug annotations, by key, that list upstream waste-type labels the SDK could not map, logged on purpose
+   * so they can be mapped, with the fixed reasons a label may carry. A marker is allowed there only as a whole
+   * label; the line is still checked for an address or a URL.
+   */
+  readonly wasteLabels?: Readonly<Record<string, ReadonlyArray<string>>>
   readonly collectors: (recorder: Recorder) => Effect.Effect<ReadonlyArray<Collector.WasteCollector>>
 }
 
@@ -365,11 +373,16 @@ const platform = <S>(
   name: string,
   collectors: Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, S>,
   layer: (recorder: Recorder) => Layer.Layer<S>,
-  options: { readonly keepsSpan?: true; readonly cap?: (contentType: string) => number } = {}
+  options: {
+    readonly keepsSpan?: true
+    readonly cap?: (contentType: string) => number
+    readonly wasteLabels?: Readonly<Record<string, ReadonlyArray<string>>>
+  } = {}
 ): Platform => ({
   pkg,
   name,
   ...(options.keepsSpan === undefined ? {} : { keepsSpan: options.keepsSpan }),
+  ...(options.wasteLabels === undefined ? {} : { wasteLabels: options.wasteLabels }),
   cap: options.cap ?? defaultCap,
   collectors: (recorder) => Effect.provide(collectors, layer(recorder))
 })
@@ -408,11 +421,32 @@ const platforms: ReadonlyArray<Platform> = [
       Layer.provide(client(Circulus.Testing.fakeHttpClient(), r)),
       Layer.provide(Circulus.Retry.layer(Circulus.Retry.noRetries))
     )),
-  platform("amsterdam", "Amsterdam", Amsterdam.collectors, (r) =>
-    Amsterdam.Amsterdam.layerWith({}).pipe(
-      Layer.provide(client(Amsterdam.Testing.fakeHttpClient(), r)),
-      Layer.provide(Amsterdam.Retry.layer(Amsterdam.Retry.noRetries))
-    )),
+  platform(
+    "amsterdam",
+    "Amsterdam",
+    Amsterdam.collectors,
+    (r) =>
+      Amsterdam.Amsterdam.layerWith({}).pipe(
+        Layer.provide(client(Amsterdam.Testing.fakeHttpClient(), r)),
+        Layer.provide(Amsterdam.Retry.layer(Amsterdam.Retry.noRetries))
+      ),
+    // `fraction: reason` for each unresolved row (`schemas/Rule.ts`, `RowReason`).
+    {
+      wasteLabels: {
+        reasons: [
+          "fraction and route type",
+          "dated notice",
+          "notice",
+          "weekday",
+          "put-out time",
+          "nth weekday with several days",
+          "4-weekly without a start date",
+          "4-weekly start date on another weekday",
+          "frequency"
+        ]
+      }
+    }
+  ),
   platform("rd4", "Rd4", Rd4.collectors, (r) =>
     Rd4.Rd4.layerWith({}).pipe(Layer.provide(client(Rd4.Testing.fakeHttpClient(), r)), Layer.provide(Rd4.Retry.layer(Rd4.Retry.noRetries)))),
   platform(
@@ -427,11 +461,18 @@ const platforms: ReadonlyArray<Platform> = [
       ),
     { cap: () => DeAfvalApp.Wire.MAX_BODY_LENGTH }
   ),
-  platform("afvalinfolijn", "Afvalinfolijn", Afvalinfolijn.collectors, (r) =>
-    Afvalinfolijn.Afvalinfolijn.layerWith({}).pipe(
-      Layer.provide(client(Afvalinfolijn.Testing.fakeHttpClient(), r)),
-      Layer.provide(Afvalinfolijn.Retry.layer(Afvalinfolijn.Retry.noRetries))
-    )),
+  platform(
+    "afvalinfolijn",
+    "Afvalinfolijn",
+    Afvalinfolijn.collectors,
+    (r) =>
+      Afvalinfolijn.Afvalinfolijn.layerWith({}).pipe(
+        Layer.provide(client(Afvalinfolijn.Testing.fakeHttpClient(), r)),
+        Layer.provide(Afvalinfolijn.Retry.layer(Afvalinfolijn.Retry.noRetries))
+      ),
+    // The key of each stream with an unmapped name (`Client.ts`).
+    { wasteLabels: { streams: [] } }
+  ),
   platform("irado", "Irado", Irado.collectors, (r) =>
     Irado.Irado.layerWith({}).pipe(Layer.provide(client(Irado.Testing.fakeHttpClient(), r)), Layer.provide(Irado.Retry.layer(Irado.Retry.noRetries)))),
   platform("reinis", "Reinis", Reinis.collectors, (r) =>
@@ -566,25 +607,33 @@ const URL_WITH_PATH = /:\/\/[^\s"\\]+[/?]/i
 /** Failures that say the caller's own query back to them: they may name its postcode, street and town, nothing more. */
 const OWN_QUERY = ["AddressNotFound", "NotListed", "AmbiguousAddress"]
 
-/**
- * The annotations of the debug lines that name the waste types an SDK could not map (`PickupType.key` of an
- * unknown type, Amsterdam's fraction and reason): upstream's own labels, logged on purpose so they can be mapped,
- * never an address. Their values may quote the answer; the line is still checked for an address or a URL.
- */
-const WASTE_TYPE_KEYS = ["streams", "codes", "types", "names", "products", "reasons"]
-
-/** A log line without the waste-type labels it may quote. */
+/** The JSON of a log line: message, annotations, cause. */
 const LogLine = Schema.fromJsonString(Schema.Tuple([Schema.Unknown, Schema.Record(Schema.String, Schema.Unknown), Schema.Unknown]))
-const withoutWasteTypes = (line: string): string => {
+
+/**
+ * A log line without the whole waste-type labels its row declares (see {@link Platform.wasteLabels}): an item of a
+ * declared annotation, split on ", ", is dropped only when it is exactly the marker, or the marker followed by ": "
+ * and one of the row's fixed reasons. Any other item stays, so a label with more upstream content still fails.
+ */
+const withoutWasteLabels = (line: string, labels: Platform["wasteLabels"]): string => {
+  if (labels === undefined) return line
   const [message, annotations, cause] = Schema.decodeUnknownSync(LogLine)(line)
-  return JSON.stringify([message, Object.fromEntries(Object.entries(annotations).filter(([k]) => !WASTE_TYPE_KEYS.includes(k))), cause])
+  const whole = (reasons: ReadonlyArray<string>) => (item: string) => item === MARKER || reasons.some((reason) => item === `${MARKER}: ${reason}`)
+  return JSON.stringify([
+    message,
+    Object.fromEntries(Object.entries(annotations).map(([k, v]) => {
+      const reasons = labels[k]
+      return reasons === undefined || typeof v !== "string" ? [k, v] : [k, v.split(", ").filter((item) => !whole(reasons)(item)).join(", ")]
+    })),
+    cause
+  ])
 }
 
 /** Nothing logged, and no failure but the caller's own "not found", names the address or a URL; nothing quotes a mark. */
-const assertQuiet = (name: string, { failures, logs }: Run, at: string) => {
+const assertQuiet = (name: string, p: Platform, { failures, logs }: Run, at: string) => {
   for (const line of logs) {
     assert.notMatch(line, PRIVATE, `${name} (${at}): a log line holds an address or a URL`)
-    assert.notInclude(withoutWasteTypes(line), MARKER, `${name} (${at}): a log line quotes the answer`)
+    assert.notInclude(withoutWasteLabels(line, p.wasteLabels), MARKER, `${name} (${at}): a log line quotes the answer`)
     assert.notMatch(line, /9999 ?ZZ/, `${name} (${at}): a log line quotes the answer's address`)
   }
   for (const failure of failures) {
@@ -594,17 +643,17 @@ const assertQuiet = (name: string, { failures, logs }: Run, at: string) => {
   }
 }
 
-/** How many answers of one kind are changed, each in its own run. */
+/** How many answers of one kind the variants that leave the address alone change, each in its own run. */
 const PER_KIND = 3
 
-/** The first {@link PER_KIND} requests of each distinct kind of answer in an unchanged run, by index: those whose change can take new code. */
-const targetsOf = (seen: ReadonlyArray<Seen>): ReadonlyArray<number> => {
+/** The first `perKind` requests of each distinct kind of answer in an unchanged run, by index: those whose change can take new code. */
+const targetsOf = (seen: ReadonlyArray<Seen>, perKind = 1): ReadonlyArray<number> => {
   const kindOf = (s: Seen) =>
     [s.method, s.url.pathname, [...s.url.searchParams.keys()].sort().join(","), s.status, s.contentType, s.body.length].join(" ")
   const kinds = seen.map(kindOf)
   // The first few of each kind: one page can be read by the lookup first and by the calendar after it.
   const earlier = (i: number) => kinds.slice(0, i).filter((kind) => kind === kinds[i]).length
-  return Arr.filter(Arr.range(0, seen.length - 1), (i) => earlier(i) < PER_KIND && seen[i]!.url.host !== ELSEWHERE)
+  return Arr.filter(Arr.range(0, seen.length - 1), (i) => earlier(i) < perKind && seen[i]!.url.host !== ELSEWHERE)
 }
 
 const rows = platforms.map((p) => [p.name, p] as const)
@@ -628,7 +677,7 @@ describe("every provider SDK, on the requests its fake leads to", () => {
         assert.strictEqual(seen.redirect, "manual", `${name}: a request whose redirect the client would follow`)
         if (p.keepsSpan === undefined) assert.isTrue(seen.tracerDisabled, `${name}: a request with a client span`)
       }
-      assertQuiet(name, observed, "unchanged")
+      assertQuiet(name, p, observed, "unchanged")
     }), TIMEOUT)
 
   it.effect.each(rows)("%s: an endless body is read only up to the SDK's cap, at any answer and error status", ([name, p]) =>
@@ -641,7 +690,7 @@ describe("every provider SDK, on the requests its fake leads to", () => {
           for (const { bytes, contentType } of result.recorder.pulled) {
             assert.isAtMost(bytes(), p.cap(contentType) + 2 * CHUNK, `${name}: ${bytes()} bytes pulled from ${at} (${contentType})`)
           }
-          assertQuiet(name, result, at)
+          assertQuiet(name, p, result, at)
         }
       }
     }), TIMEOUT)
@@ -654,20 +703,25 @@ describe("every provider SDK, on the requests its fake leads to", () => {
       for (const target of ["all" as const, ...targets]) {
         const result = yield* run(p, { kind: "redirect" }, target)
         assert.isFalse(result.recorder.seen.some((seen) => seen.url.host === ELSEWHERE), `${name}: answer ${target} redirected and followed`)
-        assertQuiet(name, result, `answer ${target} redirected`)
+        assertQuiet(name, p, result, `answer ${target} redirected`)
       }
     }), TIMEOUT)
 
   it.effect.each(rows)("%s: a failure never quotes a marked answer", ([name, p]) =>
     Effect.gen(function*() {
       const observed = (yield* run(p, { kind: "observe" })).recorder.seen
-      const targets = targetsOf(observed)
-      for (const target of targets) {
+      const firsts = targetsOf(observed)
+      for (const target of targetsOf(observed, PER_KIND)) {
+        const first = firsts.includes(target)
         const changes: ReadonlyArray<Extract<Change, { kind: "mark" }>> = [
-          { kind: "mark", variant: "values" },
-          ...ERROR_STATUSES.map((status) => ({ kind: "mark" as const, variant: "values" as const, status })),
-          { kind: "mark", variant: "markup" },
-          { kind: "mark", variant: "moved" },
+          ...(first
+            ? [
+              { kind: "mark" as const, variant: "values" as const },
+              ...ERROR_STATUSES.map((status) => ({ kind: "mark" as const, variant: "values" as const, status })),
+              { kind: "mark" as const, variant: "markup" as const },
+              { kind: "mark" as const, variant: "moved" as const }
+            ]
+            : []),
           { kind: "mark", variant: "aroundStrings" },
           { kind: "mark", variant: "aroundKeys" },
           { kind: "mark", variant: "aroundNumbers" },
@@ -678,10 +732,10 @@ describe("every provider SDK, on the requests its fake leads to", () => {
         for (const change of changes) {
           const result = yield* run(p, change, target)
           injected.push(result.recorder.injected)
-          assertQuiet(name, result, `answer ${target} marked (${change.variant}${change.status === undefined ? "" : ` ${change.status}`})`)
+          assertQuiet(name, p, result, `answer ${target} marked (${change.variant}${change.status === undefined ? "" : ` ${change.status}`})`)
         }
         const answer = observed[target]
-        if (answer !== undefined && markable(answer)) {
+        if (first && answer !== undefined && markable(answer)) {
           assert.isAbove(Math.max(...injected), 0, `${name}: answer ${target} (${answer.contentType}) has text, and none was marked`)
         }
       }
