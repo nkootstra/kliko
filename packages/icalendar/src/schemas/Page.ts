@@ -134,13 +134,13 @@ const isDay = (date: PlainDate.PlainDate, on: PageDay): boolean => {
   return day === on.day && month === on.month && PlainDate.isoWeekday(date) === on.weekday
 }
 
-/** Where the page says collections of `year` moved: the stream (lower case) and its new day, at most a week from the old one. */
-export const movedFrom = (moved: ReadonlyArray<Moved>, year: number): ReadonlyArray<{ readonly stream: string; readonly date: PlainDate.PlainDate }> =>
+/** The collections of `year` the page says moved: the stream (lower case), its old day and its new one, at most a week apart. */
+export const movedFrom = (moved: ReadonlyArray<Moved>, year: number): ReadonlyArray<{ readonly stream: string; readonly old: PlainDate.PlainDate; readonly date: PlainDate.PlainDate }> =>
   Arr.flatMap(moved, ({ from, stream, to }) =>
     Arr.flatMap(Option.toArray(PlainDate.fromParts({ year, month: from.month, day: from.day })), (old) =>
       isDay(old, from)
         ? Arr.map(
           Arr.filter(Arr.map(Arr.range(-7, 7), (days) => PlainDate.addDays(old, days)), (date) => isDay(date, to)),
-          (date) => ({ stream: stream.toLowerCase(), date })
+          (date) => ({ stream: stream.toLowerCase(), old, date })
         )
         : []))

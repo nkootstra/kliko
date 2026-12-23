@@ -470,6 +470,18 @@ describe("Goes", () => {
         assert.deepStrictEqual(yield* grey(both, "2026-12-29", "2027-01-05"), ["2027-01-04"])
       }))
 
+    it.effect("a file that still lists the day the page cancels is an error, never both days", () =>
+      Effect.gen(function*() {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 23, 12))
+        const still = (summary: string) => {
+          const base = newYear([MOVED])
+          return { ...base, goes: { "0000ZZ/1": { ...base.goes["0000ZZ/1"], "2027": [...(base.goes["0000ZZ/1"]["2027"] ?? []), { date: "2027-01-01", summary }] } } }
+        }
+        assert.strictEqual((yield* Effect.flip(grey(still("Grijze container"), "2026-12-29", "2027-01-05")))._tag, "CollectorUnavailable")
+        // Another stream's collection that day is not the one that moved.
+        assert.deepStrictEqual(yield* grey(still("Papierinzameling"), "2026-12-29", "2027-01-05"), ["2026-12-30", "2027-01-04"])
+      }))
+
     it("reads a move only within one line, and any page in one pass", () => {
       const list = (lines: string) => `<h3 class="t">Grijze container</h3><ul class="garbage-dates-list">${lines}</ul>`
       const cancelled = "<li><del>Vrijdag  1 januari</del> Vervalt</li>"

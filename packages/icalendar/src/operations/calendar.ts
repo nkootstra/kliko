@@ -82,8 +82,14 @@ const yearEntries = (
   const outside = Arr.filter(events, (event) => yearOf(event.date) !== year)
   const beside = (date: PlainDate.PlainDate) => yearOf(PlainDate.addDays(date, 7)) === year || yearOf(PlainDate.addDays(date, -7)) === year
   const moves = source.outOfYear === "refused" ? [] : Page.movedFrom(moved, year)
-  const movedHere = (event: Ics.Event) =>
-    Arr.some(moves, (move) => move.date === event.date && move.stream === (event.summary ?? "").trim().toLowerCase())
+  const streamOf = (event: Ics.Event) => (event.summary ?? "").trim().toLowerCase()
+  const movedHere = (event: Ics.Event) => Arr.some(moves, (move) => move.date === event.date && move.stream === streamOf(event))
+  // The page moves this collection into another year, the file still has it on its old day: they contradict.
+  const movedAway = (event: Ics.Event) =>
+    Arr.some(moves, (move) => yearOf(move.date) !== year && move.old === event.date && move.stream === streamOf(event))
+  if (Arr.some(events, (event) => !event.cancelled && movedAway(event))) {
+    return Effect.fail(decodeError("the calendar file lists a day the page says moved to another year"))
+  }
   const confirmed = (event: Ics.Event) =>
     movedHere(event) ||
     Arr.some(files[String(yearOf(event.date))] ?? [], (other) => sameCollection(event, other)) ||

@@ -300,11 +300,11 @@ Kliko gave no calendar to about one in eight Goes homes with bins (4 of 30 sampl
 
 A day of another year in a Goes file is now also shown when the page says a collection of the same stream moved there from a day in the file's year. The weekday, day and month of both must fit, and they must be at most a week apart. The other year's file is read as well when the page says a collection moved into the range, so 30 December shows when only December is asked for.
 
-The page lists only what is still to come. On 23 December it listed that day's own collection for 6 of 6 homes that had one, so the move is confirmed through the day itself. From the next day nothing confirms it. Such a past day, within a week of the file's year, is then left out instead of refusing the calendar. So a question about a past 30 December does not show that collection, and a cancelled day that a file still holds is never shown either.
+The page lists only what is still to come. On 23 December it listed that day's own collection for 6 of 6 homes that had one, so the move is confirmed through the day itself. From the next day nothing confirms it. Such a past day, within a week of the file's year, is then left out instead of refusing the calendar. So a question about a past 30 December does not show that collection, and neither does it show a past day that only the other year's file holds.
 
-Any other such day is still an error, and Borsele still refuses all of them.
+A file that still lists the old day of such a move contradicts the page: that is an error too, never both days. Any other day of another year is still an error, and Borsele still refuses all of them.
 
-Breaking each rule once failed `test/client.test.ts`: ignoring the page's move (3); refusing a past day (2); showing an unconfirmed past day (2); leaving out today's (1); leaving out any past day (1); any stream (1); never reading the other year for a move (2); always reading it (1); any weekday (2); more than a week (1).
+Breaking each rule once failed `test/client.test.ts`: keeping the day moved away (1); any stream moved away (1); ignoring the page's move (4); refusing a past day (2); showing an unconfirmed past day (2); leaving out today's (1); leaving out any past day (1); any stream (1); never reading the other year for a move (2); always reading it (1); any weekday (2); more than a week (1).
 
 The oracle takes such a day from the page, since no PDF draws it: the 2026 PDF leaves it out and the 2027 PDF cannot hold it.
 
