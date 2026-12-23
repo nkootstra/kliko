@@ -119,7 +119,11 @@ if (import.meta.main) {
     const counts = join(folder, `${name}.jsonl`)
     const exit = await runUntil("bunx", ["vitest", "run", "test/live.test.ts", "--project", name, "--reporter=json", `--outputFile=${file}`], deadline, { ...process.env, KLIKO_LIVE_REPORT: counts })
     const results = exit === undefined ? undefined : readResults(file)
-    if (results !== undefined && report !== undefined && existsSync(counts)) appendFileSync(report, readFileSync(counts))
+    if (results !== undefined && report !== undefined && existsSync(counts)) {
+      // Ended by a line break, so a last line cut off cannot run into the next package's first.
+      const text = readFileSync(counts, "utf8")
+      appendFileSync(report, text === "" || text.endsWith("\n") ? text : `${text}\n`)
+    }
     console.log(`${name}: ${results === undefined ? "did not finish" : "finished"}`)
     return { package: name, results, ...(exit === undefined ? {} : { exit }) }
   })
