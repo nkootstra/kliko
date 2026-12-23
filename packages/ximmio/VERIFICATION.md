@@ -253,7 +253,7 @@ ACV refuses that last calendar with 164 too, but with an empty list; a company c
 
 So 164 alone cannot tell "not found" from "outage". For Area, the calendar of an id that does not exist helps (`refusesUnknown`, see the README): a 164 is "not found" only after three refusals in a row with that calendar answering between each.
 
-**This is an exception to the decision of 19 December, and needs the owner's approval.** How that calendar behaves during a real 164 outage has not been seen, and Almere's outage changed from one call to the next. An outage could therefore still read as "not found" now and then, never as another home's days or "no pickups".
+**This is an exception to the decision of 19 December, and needs the owner's approval.** How that calendar behaves during a real 164 outage has not been seen, and Almere's outage changed from one call to the next. An outage that refuses only address lookups while that calendar keeps answering would read as "not found" for every address not in the cache, for as long as it lasts and up to an hour after. None has been seen, and nothing rules it out. It would never give another home's days or "no pickups".
 
 ## Area Reiniging, added 23 December 2026
 

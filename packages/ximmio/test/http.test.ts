@@ -582,6 +582,22 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
       assert.deepStrictEqual(asked, ["FetchAdress", "GetCalendar", "FetchAdress", "GetCalendar", "FetchAdress"])
     }))
 
+  it.effect("waits half a second before each new lookup, so a short outage does not cover all three", () =>
+    Effect.gen(function*() {
+      const { layer, requests } = yield* scripted([{ json: error164 }, { json: calendarEmpty }, { json: error164 }, { json: calendarEmpty }, { json: error164 }])
+      const fiber = yield* Effect.gen(function*() {
+        const [collector] = yield* collectorsFor([Option.getOrThrow(found)])
+        return yield* Effect.exit(collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))))
+      }).pipe(Effect.provide(layer), Effect.forkChild)
+      yield* TestClock.adjust("499 millis")
+      assert.strictEqual((yield* requests).length, 2)
+      yield* TestClock.adjust("1 millis")
+      assert.strictEqual((yield* requests).length, 4)
+      yield* TestClock.adjust("500 millis")
+      assert.strictEqual((yield* requests).length, 5)
+      yield* Fiber.join(fiber)
+    }))
+
   it.effect("keeps a 164 an outage when Ximmio does not recognise it either", () =>
     Effect.gen(function*() {
       const { outcome } = yield* ask([{ json: error164 }])
