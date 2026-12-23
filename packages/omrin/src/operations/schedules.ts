@@ -10,16 +10,20 @@
  * without days has none at the door (a shared container, say), and is left
  * out.
  *
+ * One exception: a stream the registry says a year leaves out for some homes
+ * (`leftOut`) is returned as unresolved, see {@link leftOutOf}.
+ *
  * Each call opens its own session, looks the address up again, sends the form
  * and confirms the result page names the address sent (see
  * `findAddresses.ts`), so the days are always those of the address asked for.
  */
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, unresolvedSchedule } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import type { Registry } from "../Registry.ts"
 import type { Year } from "../schemas/Page.ts"
 import * as OmrinPickupType from "../schemas/PickupType.ts"
 import { enter, keyFromId } from "./findAddresses.ts"
@@ -65,10 +69,39 @@ export const toSchedules = (
 }
 
 /**
+ * The registry's `leftOut` streams that this home's calendar really leaves
+ * out, for a range that touches the year: the year has days, and the stream
+ * has none there and is not at a shared container. It needs no other year, so
+ * it holds after Omrin drops the old one. A year without any day is not
+ * published at all, which `knownUntil` already says.
+ */
+export const leftOutOf = (
+  years: ReadonlyArray<Year>,
+  town: string,
+  leftOut: Registry["leftOut"],
+  range: { readonly from: PlainDate.PlainDate; readonly to: PlainDate.PlainDate }
+): ReadonlyArray<PickupSchedule> => {
+  const lacks = (rule: Registry["leftOut"][number]) =>
+    Arr.some(years, ({ streams, year }) =>
+      year === rule.year &&
+      Arr.some(streams, (stream) => stream.days.length > 0) &&
+      !Arr.some(streams, (stream) =>
+        OmrinPickupType.normalize(stream.name) === OmrinPickupType.normalize(rule.stream) &&
+        (stream.days.length > 0 || OmrinPickupType.isShared(stream.note))))
+  return Arr.map(
+    Arr.filter(leftOut, (rule) =>
+      rule.town.toLowerCase() === town.trim().toLowerCase() &&
+      range.from <= PlainDate.lastOfYear(rule.year) && range.to >= PlainDate.firstOfYear(rule.year) &&
+      lacks(rule)),
+    (rule) => unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: rule.text }), "no_days_published")
+  )
+}
+
+/**
  * The pickups for an address between two dates (inclusive), grouped by type.
  * Days Omrin has not published are simply absent.
  */
-export const schedules = (sessions: Sessions) =>
+export const schedules = (sessions: Sessions, leftOut: Registry["leftOut"]) =>
   Effect.fn("Omrin.schedules")(function*(
     query: Collector.ScheduleQuery
   ): Effect.fn.Return<ReadonlyArray<PickupSchedule>, SchedulesError> {
@@ -89,5 +122,6 @@ export const schedules = (sessions: Sessions) =>
         Effect.annotateLogs({ types: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
       )
     }
-    return result
+    const { calendar, lookup } = entered.value
+    return [...result, ...leftOutOf(calendar.years, lookup.city, leftOut, query)]
   })

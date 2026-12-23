@@ -25,6 +25,17 @@ export const Registry = Schema.Struct({
   verifiedAt: PlainDate.PlainDate,
   served: Schema.Array(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /**
+   * A stream Omrin's calendar for `year` leaves out for some homes in a town, though the municipality does not say
+   * its collection ends for them. Such a home gets it as one collection Kliko cannot date (`no_days_published`)
+   * under `text`, never silence. By town, as Omrin's lookup names no municipality: only a town of that name alone.
+   */
+  leftOut: Schema.Array(Schema.Struct({
+    town: Schema.NonEmptyString,
+    stream: Schema.NonEmptyString,
+    year: Schema.Int,
+    text: Schema.NonEmptyString
+  })),
   /** Shown with every answer: where the calendar comes from. No licence is claimed (see the README). */
   attribution: Schema.NonEmptyString,
   /** Public pages that list Omrin's municipalities. */
@@ -81,6 +92,14 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     },
     unproven("0243", "Harderwijk")
   ],
+  // Flats may keep putting out loose paper in 2027 (ermelo.nl, read 23 December 2026), but some have no paper in
+  // Omrin's 2027 calendar. The owner's decision (23 December 2026); see `VERIFICATION.md`, "Ermelo's paper in 2027".
+  leftOut: [{
+    town: "Ermelo",
+    stream: "Oud papier en karton",
+    year: 2027,
+    text: "Oud papier en karton (Ermelo): geen ophaaldagen voor 2027 in de kalender van Omrin"
+  }],
   attribution: "Calendar from Omrin (omrin.nl), read by Kliko. Kliko is not affiliated with Omrin or the municipality.",
   sources: [
     "https://www.omrin.nl/zelf-regelen/afvalkalender",

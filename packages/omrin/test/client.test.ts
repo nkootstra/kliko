@@ -170,6 +170,56 @@ describe("schedules", () => {
       assert.deepStrictEqual(flat(got), [{ type: "GREY_PACKAGES", dates: ["2026-12-07", "2026-12-21"] }])
     }).pipe(Effect.provide(Omrin.layerTest())))
 
+  describe("Ermelo's paper, left out of Omrin's 2027 calendar for some homes", () => {
+    const text = "Oud papier en karton (Ermelo): geen ophaaldagen voor 2027 in de kalender van Omrin"
+    const paper2026 = { "Oud papier en karton": ["2026-11-09", "2026-12-07"], "Grofvuil": ["2026-12-09"] }
+    const ask = (years: Testing.FakeHome["years"], at = range("2026-10-22", "2027-12-24"), extra: Partial<Testing.FakeHome> = {}) =>
+      Effect.gen(function*() {
+        const home = { postCode: "0000ZZ", houseNumber: 1, street: "Teststraat", city: "ERMELO", years, ...extra }
+        const c = toCollector(testEntry, yield* Effect.provide(Effect.service(Omrin), Omrin.layerTest([home])))
+        return yield* c.schedules({ addressId: id("0000ZZ:1::"), ...at })
+      })
+    const said = (got: Effect.Success<ReturnType<typeof ask>>) =>
+      Arr.map(Arr.filter(got, (s) => s.unresolved !== undefined), (s) => [PickupType.key(s.type), s.unresolved, s.dates.length])
+
+    it.effect("says so beside the days Omrin does list", () =>
+      Effect.gen(function*() {
+        const got = yield* ask({ "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"] } })
+        assert.deepStrictEqual(said(got), [[text, "no_days_published", 0]])
+        assert.deepStrictEqual(flat(Arr.filter(got, (s) => s.unresolved === undefined)), [
+          { type: "Grofvuil", dates: ["2026-12-09", "2027-01-06"] },
+          { type: "PAPER", dates: ["2026-11-09", "2026-12-07"] }
+        ])
+      }))
+
+    it.effect("still says so once Omrin has dropped 2026, and when it lists paper without a day", () =>
+      Effect.gen(function*() {
+        const january = range("2027-01-04", "2027-12-31")
+        assert.lengthOf(said(yield* ask({ "2027": { "Grofvuil": ["2027-01-06"] } }, january)), 1)
+        assert.lengthOf(said(yield* ask({ "2027": { "Grofvuil": ["2027-01-06"], "Oud papier en karton": [] } }, january)), 1)
+      }))
+
+    it.effect.each([
+      ["paper has a day in 2027", { "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"], "Oud papier en karton": ["2027-01-08"] } }, {}],
+      ["2027 has no day at all yet", { "2026": paper2026, "2027": { "Grofvuil": [] } }, {}],
+      ["2027 is not listed", { "2026": paper2026 }, {}],
+      ["paper goes to a shared container", { "2027": { "Grofvuil": ["2027-01-06"], "Oud papier en karton": [] } }, {
+        notes: { "Oud papier en karton": "Papier en karton kan in de dichtstbijzijnde verzamelvoorziening." }
+      }],
+      ["the home is in another town", { "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"] } }, { city: "TESTDORP" }]
+    ] as const)("says nothing when %s", ([, years, extra]) =>
+      Effect.gen(function*() {
+        assert.deepStrictEqual(said(yield* ask(years, undefined, extra)), [])
+      }))
+
+    it.effect("says nothing for a question that does not reach 2027, or starts after it", () =>
+      Effect.gen(function*() {
+        const years = { "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"] } }
+        assert.deepStrictEqual(said(yield* ask(years, range("2026-12-01", "2026-12-31"))), [])
+        assert.deepStrictEqual(said(yield* ask(years, range("2028-01-01", "2028-01-31"))), [])
+      }))
+  })
+
   it.effect("refuses an id it did not build, and a range that ends before it starts", () =>
     Effect.gen(function*() {
       const api = yield* Effect.service(Omrin)

@@ -72,6 +72,9 @@ const CHEMICAL: ReadonlyArray<string> = ["chemisch afval", "klein chemisch afval
 /** A note that sends residents to a shared container. */
 const SHARED_CONTAINER = /verzamel(?:voorziening|container)/i
 
+/** Whether a stream's note sends residents to a shared container. */
+export const isShared = (note: string): boolean => SHARED_CONTAINER.test(note)
+
 /** A note's sentences: each ends at ".", "!" or "?" followed by a space or the note's end, so "9.00" stays inside one. */
 const sentences = (note: string): ReadonlyArray<string> => note.trim().split(/(?<=[.!?])\s+/)
 
@@ -94,7 +97,7 @@ const unknown = (name: string): PickupType.PickupType => PickupType.PickupType.c
 
 /** The type of a stream, from its name and note. A stream no rule covers is `Unknown` under Omrin's name. */
 export const fromStream = (stream: { readonly name: string; readonly note: string }): PickupType.PickupType =>
-  SHARED_CONTAINER.test(stream.note)
+  isShared(stream.note)
     ? unknown(stream.name)
     : Arr.contains(CHEMICAL, normalize(stream.name))
     ? stream.note.includes("inzamelauto") ? PickupType.MobileDropOff : unknown(stream.name)
