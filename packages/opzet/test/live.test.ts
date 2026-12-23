@@ -232,12 +232,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
     }).pipe(Effect.provide(sdk)))
 })
 
-describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: streams listed as not dated yet", () => {
-  // Each `undated` icon, per served municipality: answered as "not published" while undated, "due" once dated.
-  const cases = Arr.flatMap(Deployment.deployments, (deployment) =>
-    Arr.flatMap(deployment.undated, (icon) => Arr.map(deployment.served, (m) => [deployment, m, icon] as const)))
+/** Each `undated` icon, per served municipality: answered as "not published" while undated, "due" once dated. */
+const undatedCases = Arr.flatMap(Deployment.deployments, (deployment) =>
+  Arr.flatMap(deployment.undated, (icon) => Arr.map(deployment.served, (m) => [deployment, m, icon] as const)))
 
-  it.live.each(cases)("%s: %s, %s not dated yet", ([deployment, municipality, icon]) =>
+// Skipped while no deployment lists one: a suite without tests fails the run.
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || undatedCases.length === 0)("live: streams listed as not dated yet", () => {
+  it.live.each(undatedCases)("%s: %s, %s not dated yet", ([deployment, municipality, icon]) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)

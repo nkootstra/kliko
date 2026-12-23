@@ -278,11 +278,7 @@ export const deployments: Arr.NonEmptyReadonlyArray<Deployment> = [
     }],
     // "Restafval" under the grey-bags icon is the grey minicontainer: "Zet de minicontainer op de
     // inzameldag uit de afvalkalender aan de straat" (the stream's own text, checked 2026-12-14).
-    icons: { "zakken-grijs-rest": "GREY" },
-    // "Oud papier en karton wordt eens per maand bij u opgehaald" (the stream's own text), yet no 2027 paper day is
-    // published (0 of 30 sampled homes, 2026-12-14). The owner's decision of 14 December 2026: serve Best from
-    // 1 January, with paper answered as "days not published yet, check with the municipality".
-    undated: ["doos-karton-papier"]
+    icons: { "zakken-grijs-rest": "GREY" }
   }),
   own({
     id: "cranendonck",

@@ -10,11 +10,12 @@ import * as Ref from "effect/Ref"
 import * as Option from "effect/Option"
 import { TestClock } from "effect/testing"
 import { McpProtocol } from "effect/ai"
-import { Calendar, CollectorUnavailable, FailureReason, Locator, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, CollectorUnavailable, FailureReason, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
+import { collectorsFor, Deployment, Opzet } from "@kliko/opzet"
 import { GuestLimiter } from "../src/Server.ts"
-import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
+import { bestData, connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
 const ISSUES = "https://github.com/nkootstra/kliko/issues"
 
@@ -1491,9 +1492,16 @@ describe("MCP server", () => {
         assert.deepStrictEqual(body(first).pickups?.map((p) => p.date), ["2027-01-07"])
       }).pipe(Effect.scoped))
 
-    it.effect("Best: paper is listed without days, so every answer says its days are not published yet", () =>
+    it.effect("a collection the registry lists as not dated yet: every answer says its days are not published yet", () =>
       Effect.gen(function*() {
         const best = { postcode: "0017ZZ", house_number: 1 }
+        // Best as it was served until its host dated paper on 23 December 2026: the icon listed under `undated`.
+        const served = Option.getOrThrow(Arr.findFirst(Deployment.deployments, (deployment) => deployment.id === "best"))
+        const calendar = Calendar.layer(collectorsFor([{ ...served, undated: ["doos-karton-papier"] }])).pipe(
+          Layer.provide(Opzet.layerTest(bestData)),
+          Layer.provide(ResponseCache.layerNone),
+          Layer.provide(Testing.layerLocator({ "0017ZZ": [Municipality.make("0753", "Best")] }))
+        )
         const paper = {
           type: "PAPER",
           reason: "not_published",
@@ -1511,7 +1519,7 @@ describe("MCP server", () => {
         const everyTool = [...reaching, ["get_next_pickup", best], ["get_bins_to_put_out", best]] as const
         for (const [now, tools] of [["2026-12-20T10:00:00Z", reaching], ["2027-01-02T10:00:00Z", everyTool]] as const) {
           yield* at(now)
-          const client = yield* connect(yield* serve())
+          const client = yield* connect(yield* serve({ calendar }))
           for (const [tool, args] of tools) {
             const answer = yield* call(client, tool, args)
             assert.isFalse(answer.isError ?? false, `${now} ${tool}`)
