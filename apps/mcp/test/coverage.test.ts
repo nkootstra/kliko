@@ -46,6 +46,42 @@ describe("coverage", () => {
       assert.strictEqual(CoverageReport.replaceIn(readme, entries), readme)
     }))
 
+  it.effect("the counts in the README's and INSTALL.md's text are the registries' (run `bun run coverage` after changing one)", () =>
+    Effect.sync(() => {
+      for (const file of ["README.md", "INSTALL.md"]) {
+        const text = readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8")
+        assert.include(text, `<!-- count:municipalities -->${CoverageReport.municipalityCount(entries)}<!-- /count -->`, file)
+        assert.strictEqual(CoverageReport.fillCounts(text, entries), text, file)
+        assert.notInclude(text, "-->unknown<!-- /count -->", `${file}: every count names something the registries have`)
+        // A count typed by hand drifts unseen: outside the generated section it stands between its markers.
+        const typed = CoverageReport.replaceIn(text, []).replace(/<!-- count:[^>]+ -->[^<]*<!-- \/count -->/g, "")
+        assert.notMatch(typed, /\b[23]\d\d\+? (?:Dutch )?municipalities\b/, file)
+      }
+    }))
+
+  it.effect("writes each marked count from the registries, and shows a key that names nothing", () =>
+    Effect.sync(() => {
+      const base = { website: "https://a.example", verifiedAt: "2026-12-12", excluded: [] }
+      const m = (code: string) => Municipality.make(code, `Testdorp ${code}`)
+      const report: ReadonlyArray<CoverageReport.Entry> = [
+        { ...base, platform: "A", name: "One", served: [m("9991"), m("9992")] },
+        { ...base, platform: "A", name: "Two", served: [m("9993")] },
+        { ...base, platform: "B C", name: "Three", served: [m("9993"), m("9994")] },
+        { ...base, platform: "P", name: "Paused", served: [m("9995")], paused: { since: "2026-12-16", reason: "owner's pause" } },
+        { ...base, platform: "N", name: "None", served: [] }
+      ]
+      const marked = (key: string, value: string) => `<!-- count:${key} -->${value}<!-- /count -->`
+      const keys = ["municipalities", "platforms", "A", "B C", "P", "Nobody"]
+      assert.strictEqual(
+        CoverageReport.fillCounts(Arr.join(Arr.map(keys, (key) => marked(key, "0")), " and "), report),
+        Arr.join(Arr.zipWith(keys, ["4", "2", "3", "2", "0", "unknown"], marked), " and ")
+      )
+      assert.include(CoverageReport.repositoryDescription(report), "for 4 Dutch municipalities across 2 collection platforms")
+    }))
+
+  it.effect("the repository's description fits GitHub's 350 characters", () =>
+    Effect.sync(() => assert.isAtMost(CoverageReport.repositoryDescription(entries).length, 350)))
+
   it.effect("the production calendar builds over every platform: no municipality or id is claimed twice", () =>
     Effect.gen(function*() {
       const exit = yield* Effect.exit(Effect.service(Calendar.Calendar).pipe(Effect.provide(production)))
