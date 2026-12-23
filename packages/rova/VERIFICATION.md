@@ -163,6 +163,8 @@ ROVA's address endpoint (`/api/address`) answers HTTP 500 with an empty body for
 
 Kliko answers that address as unavailable (an upstream error), never with wrong days or "no pickups". The SDK is not changed: reading the calendar without the address lookup would drop the check that the address is ROVA's and in a municipality Kliko routes to ROVA. The live test gets no tolerance for it either, so the nightly check fails on the nights it draws such a home. If it recurs across nights for other homes, it is reported.
 
+**23 December: the same failure in Dinkelland.** The nightly run 51236360417 (seed `100211812`) failed on 1 of 6 Dinkelland homes with `address: HTTP 500`. A local rerun at the same seed gave the same result: 6 tried, 5 with 2027 pickups and exactly the days ROVA publishes, 1 failed. Whether ROVA's calendar knows that home was not checked. This is the second municipality in three days, so it is reported here as said above. The SDK and the live test are unchanged.
+
 ## Oost Gelre recheck on 22 December 2026
 
 Oost Gelre stays excluded. The publication watch reported that address lookups worked again. A temporary served entry with ROVA number 12 failed the live check (seed `22122603`). GRIP rejected one home that the address service recognised. The diagnostic found no published calendar there. Of 30 draws, 22 had next year's pickups, two had only drop-off days and five were not found (two plain and three units). All 24 comparisons matched. The test requires zero failed lookups.
