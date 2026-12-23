@@ -67,6 +67,31 @@ describe("live-run: merge", () => {
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
 
+  it("never passes a package, or a night, on the offline tests in its live.test.ts", () => {
+    // Opzet's live.test.ts holds offline tests too: they run when every live test is skipped.
+    const offlineOnly = (name: string) => ({
+      package: name,
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{
+          name: `/x/packages/${name}/test/live.test.ts`,
+          status: "passed",
+          assertionResults: [
+            { fullName: "guardUndated keeps a dated stream", ancestorTitles: ["guardUndated"], title: "keeps a dated stream", status: "passed" },
+            { fullName: "live: every served municipality Testdorp", ancestorTitles: ["live: every served municipality"], title: "Testdorp", status: "skipped" }
+          ]
+        }]
+      },
+      exit: 0
+    })
+    const night = summarise(merge([of("rova", "passed"), offlineOnly("opzet")]), [])
+    assert.isFalse(night.passed)
+    assert.include(night.markdown, "- opzet: none of its live tests ran")
+    assert.isFalse(summarise(merge([offlineOnly("opzet")]), []).passed, "a night whose only tests were offline")
+  })
+
   it("names both an unreadable counts line and a package none of whose tests ran in the same night", () => {
     const skipped = {
       package: "rova",

@@ -134,7 +134,15 @@ export const rerunPattern = (assertion: Pick<Assertion, "fullName" | "ancestorTi
  */
 export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: ]/.test(assertion.failureMessages?.[0] ?? "")
 
-/** The summary's Markdown, and whether the run passed: some live test ran and none failed. */
+/**
+ * A test of a package's live suite proper: under a top-level `describe` named "live" or "live: …". Some
+ * `live.test.ts` files hold offline tests too (Opzet's, Omrin's, Reinis's, Irado's, ROVA's), which run when every
+ * live test is skipped and prove nothing about a municipality. `liveWorkflow.test.ts` keeps the naming true.
+ */
+export const isLiveTest = (assertion: Pick<Assertion, "fullName" | "ancestorTitles">): boolean =>
+  /^live(:|$)/.test(assertion.ancestorTitles?.[0] ?? assertion.fullName)
+
+/** The summary's Markdown, and whether the run passed: some live test ran in every package and none failed. */
 export const summarise = (
   results: Results,
   reports: ReadonlyArray<Record<string, unknown>>,
@@ -151,9 +159,10 @@ export const summarise = (
   const unfinished = results.unfinished ?? []
   const unreadable = results.unreadableReports ?? 0
   // A package none of whose live tests ran (all skipped, or its file failed to load) proved nothing, even when its
-  // process passed: never a pass, and named, so the issue lists it.
-  const noneRan = [...new Set(files.map(packageOf))].filter((name) => !ran.some((t) => t.package === name)).sort()
-  const incomplete = ran.length === 0 || unfinished.length > 0 || unreadable > 0 || noneRan.length > 0 ||
+  // process passed or its offline tests ran: never a pass, and named, so the issue lists it.
+  const liveRan = ran.filter(isLiveTest)
+  const noneRan = [...new Set(files.map(packageOf))].filter((name) => !liveRan.some((t) => t.package === name)).sort()
+  const incomplete = liveRan.length === 0 || unfinished.length > 0 || unreadable > 0 || noneRan.length > 0 ||
     files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
     (results.numFailedTests ?? 0) > failed.length ||
     (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))

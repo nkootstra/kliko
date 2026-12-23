@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { isLiveTest } from "../../../scripts/live-summary.ts"
 
 const workflow = readFileSync(new URL("../../../.github/workflows/live.yml", import.meta.url), "utf8")
 /** The workflow's steps, each from its `- ` line to the next. */
@@ -24,6 +25,24 @@ describe("live.yml", () => {
     // The packages stop early enough for the job to report what did finish.
     const job = Number(/timeout-minutes: (\d+)/.exec(workflow)?.[1])
     assert.isAtMost(Number(minutes), job - 10)
+  })
+
+  it("names each package's live describes \"live\" or \"live: …\", and its offline ones otherwise", () => {
+    // The summary counts a package as proven only by tests under a top-level describe so named (`isLiveTest`):
+    // a live describe named otherwise would make the night incomplete, an offline one so named would prove nothing.
+    const packages = new URL("../../../packages/", import.meta.url)
+    const files = readdirSync(packages).filter((pkg) => existsSync(new URL(`${pkg}/test/live.test.ts`, packages)))
+    assert.isAbove(files.length, 0)
+    for (const pkg of files) {
+      const source = readFileSync(new URL(`${pkg}/test/live.test.ts`, packages), "utf8")
+      const named = (title: string) => isLiveTest({ fullName: title, ancestorTitles: [title] })
+      const gated = Array.from(source.matchAll(/^describe\.(?:skipIf|runIf)\(([^\n]*?)\)\(\s*"([^"]+)"/gm), (m) => ({ cond: m[1] ?? "", title: m[2] ?? "" }))
+      const live = gated.filter(({ cond }) => /KLIKO_LIVE\b|\bLIVE\b|\bWEEKLY\b/.test(cond))
+      assert.isAbove(live.length, 0, `${pkg}: a top-level describe gated on KLIKO_LIVE`)
+      for (const { title } of live) assert.isTrue(named(title), `${pkg}: the live describe "${title}" is named "live" or "live: …"`)
+      const offline = Array.from(source.matchAll(/^(?:describe|it(?:\.effect)?)\(\s*"([^"]+)"/gm), (m) => m[1] ?? "")
+      for (const title of offline) assert.isFalse(named(title), `${pkg}: the offline "${title}" is not named like a live describe`)
+    }
   })
 
   it("passes BURGERPORTAAL_API_KEY to the step that runs the burgerportaal package", () => {
