@@ -1,9 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
+import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Schema from "effect/Schema"
 import { Tenant } from "../src/index.ts"
 import { pendingRechecks, RECHECKS, recheckDue } from "./rechecks.ts"
 
 describe("ACV rechecks", () => {
+  it("dates every reminder with a real, zero-padded ISO date: a mistyped one would never fall due", () => {
+    for (const r of RECHECKS) assert.isTrue(Schema.is(PlainDate.PlainDate)(r.after), `${r.name}: ${r.after}`)
+  })
+
   it("waits until the day after its date", () => {
     assert.isFalse(recheckDue("2027-01-04", "2027-01-03"))
     assert.isFalse(recheckDue("2027-01-04", "2027-01-04"))

@@ -4,31 +4,30 @@
  * "due" once its day has passed, so a person runs the survey.
  *
  * Why a date and not a sampling watch (survey of 23 December 2026, `VERIFICATION.md`): the homes without 2027 days
- * are a kind of home, not a share of every street. In Wageningen they are homes with only paper and PMD rounds; in
- * Ede, PMD-only homes in Otterlo (2 of 15 addresses drawn there); in Utrechtse Heuvelrug, homes with only the
- * Christmas-tree round. A four-home watch over a municipality would mostly draw complete homes and read "published",
+ * are a kind of home, not a share of every street. In Wageningen, homes with paper and PMD and no rest bin (one of
+ * the 20 also had GFT); in Ede, PMD-only homes in Otterlo (2 of 15 addresses drawn there); in Utrechtse Heuvelrug,
+ * homes with only the Christmas-tree round. A four-home watch over a municipality would mostly draw complete homes and read "published",
  * or need 30-home rechecks most nights. ACV redraws its routes from 1 January 2027, so the first week shows whether
  * the calendar was completed.
  */
 import * as Arr from "effect/Array"
 
-/** Run on a branch with the municipality under `served`; remove each entry when its survey is recorded. */
-const SURVEY = "ACV at 30 homes (KLIKO_LIVE_SAMPLES=30), and each home's 2027 types against its October–December 2026 types"
+/** The steps are in `.github/live-check.md`; remove each entry when its survey is recorded. */
+const SURVEY = "the type survey (test/live-survey.test.ts) at 30 homes, then the live test at 30 homes on a branch that serves it"
 
 export const RECHECKS = [
-  { code: "0228", name: "Ede", after: "2027-01-04", survey: `${SURVEY}, with Otterlo sampled on its own` },
+  { code: "0228", name: "Ede", after: "2027-01-04", survey: `${SURVEY}; survey Otterlo on its own too (KLIKO_SURVEY_TOWN=Otterlo)` },
   { code: "0339", name: "Renswoude", after: "2027-01-04", survey: SURVEY },
   { code: "0279", name: "Scherpenzeel", after: "2027-01-04", survey: SURVEY },
   { code: "0345", name: "Veenendaal", after: "2027-01-04", survey: `${SURVEY} (paper)` },
-  { code: "0289", name: "Wageningen", after: "2027-01-04", survey: `${SURVEY} (homes with only paper and PMD)` },
-  // ACV starts here on 1 January 2027, so it has no 2026 days to compare with: count the homes with only the
-  // Christmas-tree round, and those without rest or PMD, against the previous collector's calendar.
+  { code: "0289", name: "Wageningen", after: "2027-01-04", survey: `${SURVEY} (homes with paper and PMD and no rest bin)` },
+  // ACV starts here on 1 January 2027, so it has no 2026 days to compare with (see `.github/live-check.md`).
   {
     code: "1581",
     name: "Utrechtse Heuvelrug",
     after: "2027-01-04",
-    survey: "ACV at 30 homes (KLIKO_LIVE_SAMPLES=30), counting homes with only the Christmas-tree round or without rest or PMD, " +
-      "against the previous collector's calendar"
+    survey: "the type survey at 30 homes (no 2026 baseline at ACV: count tree-only homes and homes without rest or PMD), " +
+      "then the live test at 30 homes on a branch that serves it, with its start"
   }
 ]
 
