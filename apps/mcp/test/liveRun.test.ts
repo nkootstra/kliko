@@ -39,7 +39,10 @@ describe("live-run: merge", () => {
   })
 
   it("never passes when Vitest failed outside any test, though every test passed", () => {
-    const { markdown, passed } = summarise(merge([{ ...of("opzet", "passed"), exit: 1 }, { ...of("rova", "passed"), exit: 0 }]), [])
+    const merged = merge([{ ...of("opzet", "passed"), exit: 1 }, { ...of("rova", "passed"), exit: 0 }])
+    // live-run's own exit code comes from this, and the workflow hands that code to the summary.
+    assert.isFalse(merged.success)
+    const { markdown, passed } = summarise(merged, [])
     assert.isFalse(passed)
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
