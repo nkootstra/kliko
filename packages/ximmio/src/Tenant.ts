@@ -39,6 +39,24 @@ const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expec
  */
 export const PutOutRules = Schema.Record(PickupType.KnownPickupTypeKey, Schema.optionalKey(PutOut))
 
+/** The first day a tenant collects in a municipality it also lists under `served`, and who collects until then. */
+export const Start = Schema.Struct({
+  municipality: Municipality.Municipality,
+  firstDay: PlainDate.PlainDate,
+  previous: Schema.optionalKey(Schema.Struct({
+    collector: Schema.NonEmptyString,
+    website: HttpsUrl
+  }))
+})
+export interface Start extends Schema.Schema.Type<typeof Start> {}
+
+/**
+ * What a tenant answers 164 to when it does not know the address: `address`, the address lookup only (a calendar
+ * for an id that does not exist is empty, as at every other tenant).
+ */
+export const RefusesUnknown = Schema.Literals(["address"])
+export type RefusesUnknown = typeof RefusesUnknown.Type
+
 export const Tenant = Schema.Struct({
   id: TenantId,
   /** The collector's name as residents know it. */
@@ -51,6 +69,13 @@ export const Tenant = Schema.Struct({
   verifiedAt: PlainDate.PlainDate,
   served: Schema.NonEmptyArray(Municipality.Municipality),
   excluded: Schema.Array(Municipality.Exclusion),
+  /** Served municipalities the tenant starts collecting in on a known day. */
+  starts: Schema.optionalKey(Schema.NonEmptyArray(Start)),
+  /**
+   * Set for a tenant that answers an address it does not know with 164, the code Ximmio also sends during an
+   * outage. `fetchAddress` then tells the two apart. Absent: an unknown address is an empty list.
+   */
+  refusesUnknown: Schema.optionalKey(RefusesUnknown),
   /**
    * The credit the collector's terms ask for, shown with every answer from
    * this tenant. Absent for tenants whose terms ask for none.
@@ -299,5 +324,27 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     // Only the bins and bags Avri empties at the door; never trees or textiles.
     putOut: { GREY: AVRI_PUT_OUT, GREEN: AVRI_PUT_OUT, PAPER: AVRI_PUT_OUT, PACKAGES: AVRI_PUT_OUT },
     sources: ["https://www.avri.nl/nl/inwoners/afval/afvalkalender"]
+  }),
+  tenant({
+    id: "area",
+    name: "Area Reiniging",
+    companyCode: "adc418da-d19b-11e5-ab30-625662870761",
+    host: A,
+    website: "https://www.area-afval.nl/afvalkalender",
+    verifiedAt: "2026-12-23",
+    served: [
+      m("0109", "Coevorden"),
+      m("0114", "Emmen"),
+      m("0118", "Hoogeveen"),
+      m("1690", "De Wolden"),
+      // From its first day only (`starts` below).
+      m("1681", "Borger-Odoorn")
+    ],
+    excluded: [],
+    starts: [{ municipality: m("1681", "Borger-Odoorn"), firstDay: "2027-01-01" }],
+    refusesUnknown: "address",
+    // Area's disclaimer forbids reuse without its permission; proceeding is the owner's decision (see VERIFICATION.md).
+    attribution: "Calendar from Area Reiniging (area-afval.nl), read by Kliko. Kliko is not affiliated with Area Reiniging.",
+    sources: ["https://www.area-afval.nl/afvalkalender"]
   })
 ]

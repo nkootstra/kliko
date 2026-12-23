@@ -38,6 +38,8 @@ export interface Call<Req, Item> {
   readonly request: Schema.Codec<Req, Req>
   readonly response: Schema.Decoder<Envelope<Item>>
   readonly body: Req
+  /** Set where the caller reads a `status: false` reply itself: it is then never retried. */
+  readonly refusalIsAnswer?: true
 }
 
 
@@ -47,7 +49,7 @@ export interface Call<Req, Item> {
  *
  * Every call goes through `Upstream.send`, like every other SDK: a timeout per
  * attempt, a debug log per failed attempt, and only what `isRetryable` accepts
- * retried (never a `status: false` reply other than code 164, nor a 429 or 503 whose `Retry-After`
+ * retried (never a `status: false` reply other than code 164, and not that with `refusalIsAnswer`, nor a 429 or 503 whose `Retry-After`
  * asks for more than 3 s), within `Upstream.budgeted`'s limit.
  */
 export const makeCaller = (client: HttpClient.HttpClient, options: Options, policy: Policy) =>
@@ -74,11 +76,13 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
       operation: call.operation,
       timeout: options.requestTimeout,
       policy,
-      retryable: isRetryable,
+      retryable: (error) => !(call.refusalIsAnswer === true && isRejected(error)) && isRetryable(error),
       log: "ximmio upstream call failed",
       span: `Ximmio.http.${call.operation}`
     })
   })
+
+const isRejected = Schema.is(UpstreamRejected)
 
 /** A response as the call's items, or the failure it carries: a non-2xx status, an unreadable body, or `status: false`. */
 const read = <Req, Item>(

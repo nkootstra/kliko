@@ -24,6 +24,7 @@ describe("Ximmio pickup types", () => {
     [36, "BULKYRESTWASTE", "ResidualAndPackages"],
     [51, "MOBILETRANSFERPOINT", "MobileDropOff"],
     [56, "PACKAGESBAG", "Packages"],
+    [999, "PLASTIC", "Packages"], // Area Reiniging, by its text: the code is not recorded
     [99, "grey", "Grey"],
     [10, "SOMETHING", "Packages"]
   ] as const)("maps %s/%s to %s, by text first and code second", ([code, text, tag]) =>

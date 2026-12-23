@@ -16,7 +16,8 @@ export const entriesFor = (list: ReadonlyArray<Tenant>): ReadonlyArray<CoverageR
     website: tenant.website,
     verifiedAt: tenant.verifiedAt,
     served: tenant.served,
-    excluded: tenant.excluded
+    excluded: tenant.excluded,
+    ...(tenant.starts === undefined ? {} : { starts: tenant.starts })
   }))
 
 /** Every tenant in the registry. */

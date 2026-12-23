@@ -16,6 +16,7 @@
  * | BULKYRESTWASTE      | 36   | ResidualAndPackages | Almere (its rest+pmd bin)      |
  * | MOBILETRANSFERPOINT | 51   | MobileDropOff       | Blink                          |
  * | PACKAGESBAG         | 56   | Packages            | Venlo, Twente Milieu (PMD bags)|
+ * | PLASTIC             | (not recorded) | Packages  | Area Reiniging (its own page labels it PMD) |
  *
  * Almere is the only tenant that sends BULKYRESTWASTE and it has no GREY:
  * Almere collects residual waste and packaging in one container, so the
@@ -37,7 +38,8 @@ const byText: ReadonlyArray<readonly [text: string, type: PickupType.PickupType]
   ["BRANCHES", PickupType.Branches],
   ["BULKYRESTWASTE", PickupType.ResidualAndPackages],
   ["MOBILETRANSFERPOINT", PickupType.MobileDropOff],
-  ["PACKAGESBAG", PickupType.Packages]
+  ["PACKAGESBAG", PickupType.Packages],
+  ["PLASTIC", PickupType.Packages]
 ]
 
 const byCode: ReadonlyArray<readonly [code: number, type: PickupType.PickupType]> = [

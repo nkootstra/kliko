@@ -33,6 +33,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
@@ -104,10 +105,13 @@ const classify = (
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== tenant.id) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    // A tenant that starts here later is compared from its first day: before it, its days are not shown.
+    const first = CoreTesting.windowAt(calendar.collectors, at).firstDay
+    const from = Option.getOrElse(Option.filter(first, (d) => d > today), () => today)
+    const pickups = yield* calendar.pickups(at, { from, to })
     // Every day the tenant publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, today, to), shown))
+    fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, from, to), shown))
     // Dated types no rule maps: Kliko can't say whether each is a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count, as in the other platforms' checks: a home whose only entries are a
@@ -247,6 +251,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: the API's own answers"
       // 0000ZZ cannot exist: Dutch postcodes start at 1000.
       const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
       const error = yield* Effect.flip(api.fetchAddress(query))
+      assert.strictEqual(error._tag, "AddressNotFound")
+    }).pipe(Effect.provide(sdk)), 30_000)
+
+  it.live.each(Arr.filter(Tenant.tenants, (t) => t.refusesUnknown !== undefined))("%s: an unknown address is still not found, not an outage", (tenant) =>
+    Effect.gen(function*() {
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
+      const error = yield* Effect.flip((yield* Ximmio).forTenant(tenant).fetchAddress(query))
       assert.strictEqual(error._tag, "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 })

@@ -24,7 +24,7 @@ import { Tenant, tenants } from "./Tenant.ts"
 import { type FakeData, fakeHttpClient } from "./Testing.ts"
 
 /** Where a call goes: a company code on a host. */
-export type Target = Pick<Tenant, "host" | "companyCode">
+export type Target = Pick<Tenant, "host" | "companyCode" | "refusesUnknown">
 
 /** Ximmio's operations for one tenant. */
 export interface TenantApi {
@@ -129,7 +129,7 @@ export const EMPTY_SCHEDULE_FRESH = Duration.minutes(5)
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 2
+export const cacheRevision = 3
 
 /** A letter and an addition joined, letters and digits only, upper case: `A`, `1` and `A1` all read `A1`. */
 const joined = (letter: string | null | undefined, addition: string | null | undefined): string =>
@@ -200,7 +200,11 @@ export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressReg
     id: tenant.id,
     cacheVersion: Collector.cacheVersion(cacheRevision, Tenant, tenant),
     name: tenant.name,
-    coverage: { served: tenant.served, excluded: tenant.excluded },
+    coverage: {
+      served: tenant.served,
+      excluded: tenant.excluded,
+      ...(tenant.starts === undefined ? {} : { starts: tenant.starts })
+    },
     ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
     emptyScheduleFresh: EMPTY_SCHEDULE_FRESH,
     findAddresses: (query) => {
