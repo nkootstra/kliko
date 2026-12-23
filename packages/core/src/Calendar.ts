@@ -55,7 +55,7 @@ import {
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
 import type { Municipality, PendingStart, PreviousCollector } from "./Municipality.ts"
-import type { Pickup, PickupSchedule, UnresolvedSchedule, UpcomingPickup } from "./PickupSchedule.ts"
+import { type Pickup, type PickupSchedule, type UnresolvedSchedule, unresolvedSchedule, type UpcomingPickup } from "./PickupSchedule.ts"
 import * as PickupType from "./PickupType.ts"
 import * as PlainDate from "./PlainDate.ts"
 import { ResponseCache } from "./ResponseCache.ts"
@@ -862,18 +862,33 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     return Option.orElse(Option.map(Arr.last(days), (pickup) => pickup.date), () => own)
   })
 
+  /**
+   * A calendar as the answer reads it. In January in Amsterdam, an address with no day at all (no dated and no
+   * undated schedule) at a collector that keeps no history across New Year (`emptyInJanuary`) is one collection
+   * Kliko cannot date (`no_days_published`), never a home without kerbside pickups. Decided here, when the question
+   * is answered, never when the cache is filled: a window cached empty on 31 December reads as unknown on 1 January,
+   * one cached on 31 January as before on 1 February, and a stale window in an outage alike.
+   */
+  const asAnswered = (collector: WasteCollector, schedules: ReadonlyArray<PickupSchedule>) =>
+    Effect.map(PlainDate.today(), (today): ReadonlyArray<PickupSchedule> =>
+      collector.emptyInJanuary !== undefined && PlainDate.toParts(today).month === 1 &&
+        !Arr.some(schedules, (s) => s.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(s.dates))
+        ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: collector.emptyInJanuary }), "no_days_published")]
+        : schedules)
+
   const unresolvedOf = Effect.fn("Calendar.unresolvedOf")(function*(q: Asked, asked: DateRange | undefined) {
     const days = yield* year
     const next = yield* nextReached(q, asked)
     const theirs = yield* Option.match(next, {
       onNone: () => Effect.succeed<ReadonlyArray<PickupSchedule>>([]),
       onSome: (l) =>
-        Effect.flatMap(byId(l.collector.id), (c) => c.schedules({ addressId: l.address.id, ...days })).pipe(
+        Effect.flatMap(byId(l.collector.id), (c) => Effect.flatMap(c.schedules({ addressId: l.address.id, ...days }), (s) => asAnswered(c, s))).pipe(
           Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), []))
         )
     })
     // The same window as knownUntil, so the cache answers both from one entry.
-    const mine: ReadonlyArray<PickupSchedule> = Option.getOrElse(yield* ownYear(q.at), () => [])
+    const own = yield* ownYear(q.at)
+    const mine: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
     return Arr.dedupeWith(
       Arr.flatMap([...mine, ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
         schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),

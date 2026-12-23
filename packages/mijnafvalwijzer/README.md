@@ -66,6 +66,7 @@ Rotterdam publishes days on the site only for homes with their own bins (kliko's
 
 - A redirect to `/error` there is checked against the register (`Collector.confirmUnlisted` in `@kliko/core`). The exact unit (number, letter and addition) is `NotListed`, with Rotterdam's reasons. One the register lacks is `AddressNotFound`. A register outage is `CollectorUnavailable`.
 - A listed home's answers carry Rotterdam's note: glass, textiles and any type the calendar does not list go to neighbourhood containers, so a missing type is never "not collected".
+- In January a listed Rotterdam home whose page has no day at all is answered "check with your collector" (`no_days_published`), with Rotterdam's note, as on every MijnAfvalwijzer entry (`emptyInJanuary`). An unlisted home stays `NotListed` with Rotterdam's reasons, in January too.
 
 Every other entry lists every address, so a redirect to `/error` stays `AddressNotFound` and the register is never asked. See `VERIFICATION.md` for the counts.
 
@@ -79,7 +80,7 @@ Every other entry lists every address, so a redirect to `/error` stays `AddressN
 - Dates are written `donderdag 10 december` without a year; the year comes from the section.
 - Each date appears twice: in the year sections and in a month grid outside them.
 - Some municipalities trim this year's past dates; others show the whole year.
-- An address without kerbside pickups (container homes) gets its normal page, heading included, with the whole calendar block left out: no year sections, no month grid, and no notice saying so. Such a page can run past the read cap before its first waste-guide anchor, so it is read to the cap.
+- An address without kerbside pickups (container homes) gets its normal page, heading included, with the whole calendar block left out: no year sections, no month grid, and no notice saying so. Such a page can run past the read cap before its first waste-guide anchor, so it is read to the cap. In January (Amsterdam) the SDK's collectors declare `emptyInJanuary`, so the Calendar answers such an address "check with your collector" (`no_days_published`) instead, since this year may not be published yet (the owner's decision of 23 December 2026).
 - The heading names the town in capitals (some show the municipality instead), and never the letter or addition. Some name no town at all (a Tynaarlo home, 20 December 2026): the address then has a blank town, never a guessed one, and such a page is read only when it has a calendar. One with no day at all stays unreadable, never "no kerbside pickups" (Tynaarlo, the decision of 17 December 2026).
 
 ## Layers

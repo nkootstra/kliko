@@ -127,9 +127,13 @@ export const bestData: OpzetTesting.FakeDeployment = {
 
 const cure = Registry.entries[0]
 
-/** The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools). */
+/**
+ * The in-memory MijnAfvalwijzer, with one address at `0005ZZ 1` (a MijnAfvalwijzer-backed address for the tools),
+ * and at `0005ZZ 2` a page that lists no day at all.
+ */
 export const mijnAfvalwijzerSite: MawTesting.FakeSite = {
-  "/nl/0005ZZ/1/": { street: "Teststraat", town: "TESTDORP", entries: MawTesting.defaultEntries }
+  "/nl/0005ZZ/1/": { street: "Teststraat", town: "TESTDORP", entries: MawTesting.defaultEntries },
+  "/nl/0005ZZ/2/": { street: "Teststraat", town: "TESTDORP", entries: [] }
 }
 
 /**
@@ -182,13 +186,14 @@ export const rd4Homes: Rd4Testing.FakeRd4 = {
  * The in-memory DeAfvalApp: a home in Helmond (Blink) at `0012ZZ 1` with the
  * default calendar, and one in Land van Cuijk at `0013ZZ 1` with Land van
  * Cuijk's own codes. At `0012ZZ 2` only the bare number has days: its unit 2A
- * is "not found" (DeAfvalApp doesn't know it). All three postcodes hold Teststraat, Testdorp in the national
+ * is "not found" (DeAfvalApp doesn't know it). `0012ZZ 3` lists no day at all. All three postcodes hold Teststraat, Testdorp in the national
  * register, which DeAfvalApp's SDK checks every address against.
  */
 export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
   schedules: {
     "0012ZZ:1:": DeAfvalAppTesting.defaultEntries,
     "0012ZZ:2:": DeAfvalAppTesting.defaultEntries,
+    "0012ZZ:3:": [],
     "0014ZZ:1:": [
       { code: "REPAIR", date: "2027-01-05" },
       { code: "COMPOST", date: "2027-01-06" },
@@ -209,7 +214,7 @@ export const deafvalappHomes: DeAfvalAppTesting.FakeDeAfvalApp = {
  * The in-memory Afvalinfolijn (GSD): a home in Bergen (L) at `0020ZZ 1` and the bare
  * number `0020ZZ 3` (its unit 3B is unknown), and a home in Oosterhout at `0021ZZ 1`
  * (spelled `0021 ZZ`, as Oosterhout's answers spell postcodes). Their days run from
- * 14 December 2026 into January 2028, as the API's rolling window does.
+ * 14 December 2026 into January 2028, as the API's rolling window does. `0020ZZ 5` lists no day at all.
  */
 const gsdHome = (id: number, postCode: string, houseNumber: string, days: ReadonlyArray<AfvalinfolijnTesting.FakeDay>): AfvalinfolijnTesting.FakeAddress => ({
   id, postCode, houseNumber, houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", days
@@ -218,7 +223,7 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
   "42": {
     name: "Bergen (L)",
     streams: AfvalinfolijnTesting.BERGEN_STREAMS,
-    addresses: [gsdHome(1501, "0020ZZ", "1", AfvalinfolijnTesting.bergenDays), gsdHome(1503, "0020ZZ", "3", AfvalinfolijnTesting.bergenDays)]
+    addresses: [gsdHome(1501, "0020ZZ", "1", AfvalinfolijnTesting.bergenDays), gsdHome(1503, "0020ZZ", "3", AfvalinfolijnTesting.bergenDays), gsdHome(1505, "0020ZZ", "5", [])]
   },
   "57": {
     name: "Oosterhout",
@@ -231,10 +236,11 @@ export const afvalinfolijnHomes: AfvalinfolijnTesting.FakeAfvalinfolijn = {
  * The in-memory Irado: a home in Vlaardingen at `0030ZZ 1` and one in Schiedam at
  * `0031ZZ 1`, both with Irado's calendar from `Testing.defaultEntries` (from
  * 14 December 2026 through 2027). At `0031ZZ 4` only the unit 4A-2 is known: 4
- * and 4A are "not found", as on Irado's own site.
+ * and 4A are "not found", as on Irado's own site. `0030ZZ 2` lists no day at all.
  */
 export const iradoHomes: IradoTesting.FakeIrado = {
   "0030ZZ:1:": IradoTesting.defaultEntries,
+  "0030ZZ:2:": [],
   "0031ZZ:1:": IradoTesting.defaultEntries,
   "0031ZZ:4:A-2": IradoTesting.defaultEntries
 }
