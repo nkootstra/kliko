@@ -225,14 +225,29 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
   - art. 4: the collection means, including e (blue bin for paper and PMD), f (orange-lid bin for PMD) and g (PMD bags);
   - art. 6: how often each stream is collected;
   - art. 6 under f: the put-out rule.
-- **Nothing on 2027.** CVDR has no newer Assen waste rules, and the official gazette has no 2027 Assen waste publication. Any change to PMD in 2027 is unsourced. The calendar is shown as published, with nothing claimed beyond it.
-- **PMD in 2027, as published (17 December 2026).** A count of 8 random homes, through the SDK and the portal, counts only. 7 homes had PMD days, 9 days in all, and every one of them falls in 2026. 0 homes and 0 days had PMD in 2027. The other streams do run through 2027: residual waste 131 days over 5 homes, GFT 115 over 5, paper 167 over 7. 1 home was empty on both. Kliko shows the calendar as published. No source explains the missing 2027 PMD days, so none is claimed.
+- **Nothing on 2027 in CVDR.** CVDR has no newer Assen waste rules, and the official gazette has no 2027 Assen waste publication (checked 15 December 2026).
+- **PMD in 2027, as published (17 December 2026).** A count of 8 random homes, through the SDK and the portal, counts only. 7 homes had PMD days, 9 days in all, and every one of them falls in 2026. 0 homes and 0 days had PMD in 2027. The other streams do run through 2027: residual waste 131 days over 5 homes, GFT 115 over 5, paper 167 over 7. 1 home was empty on both. The next section explains it.
+
+### PMD in the grey bin from 2027
+
+**The source is news reporting on the council's decision, not the council's own text.** Assen's pages refuse Kliko (above), and no 2027 rule is in CVDR yet. Four news reports, read on 23 December 2026 (assen.nl was not fetched), say the same:
+
+- RTV Drenthe, 27 November 2026 ("Assen gooit oranje afvalcontainer eruit"): a council majority agreed "gisteravond" (so the evening of 26 November). From 1 January PMD "mogen … weer in de grijze container", and the grey bin is emptied "eenmaal per twee weken, wat nu nog één keer per vier weken is".
+- assenstad.nl, 28 November 2026 (15069, "Oranje container verdwijnt in Assen, restafval straks elke twee weken opgehaald"): residents may put PMD "vanaf 1 januari 2027 … bij het restafval"; a sorting plant takes it out afterwards; residual waste "eens per twee weken … tegenover eens per vier weken nu".
+- regioonline.nl, 29 November 2026 ("PMD bij het restafval: oranje container verdwijnt uit Assen"): "De gemeenteraad van Assen heeft besloten om met ingang van 1 januari 2027 over te stappen op nascheiding van PMD."
+- afvalgids.nl, 30 November 2026 ("Assen stapt vanaf 2027 over op nascheiding van PMD"): the same, citing the municipality.
+
+None of them mentions PMD bags, underground containers or flats; all speak of residents and households. Art. 4 under e (blue bin for paper and PMD) is the rule for 2026: RTV Drenthe describes the blue bin as paper and cardboard only. `PAPIER` is shown as paper in both years.
+
+The published calendar agrees: no PMD day in 2027 in the 8-home count above, and about 26 residual waste days a year per home in 2027 (131 over 5), every two weeks.
+
+So from 1 January 2027 the code `REST` is shown as residual waste and packaging together (`GREY_PACKAGES`, "restafval en pmd"); its 2026 days stay residual waste (`GREY`). This is in the registry entry's `codesFrom`. A `PMD` day the portal still lists is still shown as packaging; none is listed in 2027. The put-out rule (art. 6 under f) is unchanged: the reports name no new rule. The live test's own table follows the same day (`ORACLE_LABELS_FROM` in `test/labels.ts`). If Assen's own publication says otherwise, it wins.
 
 ### Code table
 
 | Code | The portal's name | Shown as | Source |
 | --- | --- | --- | --- |
-| `REST` | Restafval | residual waste (`GREY`) | art. 4 under a (grey bin) |
+| `REST` | Restafval | residual waste (`GREY`) through 31 December 2026; residual waste and packaging together (`GREY_PACKAGES`) from 1 January 2027 | art. 4 under a (grey bin); from 2027 the council's decision as reported in the news (see "PMD in the grey bin from 2027") |
 | `GFT` | Groente, Fruit en Tuinafval | GFT (`GREEN`) | art. 4 under b (green bin) |
 | `PAPIER` | Papier en karton | paper and cardboard (`PAPER`) | art. 4 under e (blue bin, for paper and PMD) |
 | `PMD` | PMD | packaging (`PACKAGES`) | art. 4 under e (blue bin, for paper and PMD), f (orange-lid bin) and g (PMD bags) |

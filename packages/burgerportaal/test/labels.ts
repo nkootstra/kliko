@@ -89,3 +89,19 @@ export const ORACLE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     GFTe: "GREEN"
   }
 }
+
+/**
+ * Portal names that mean something else from a day on, as Kliko shows them from then: the oracle's own table, as
+ * `ORACLE_LABELS`. Assen's "Restafval" takes PMD from 1 January 2027 (see VERIFICATION.md, "PMD in the grey bin
+ * from 2027").
+ */
+export const ORACLE_LABELS_FROM: Readonly<Record<string, { readonly from: string; readonly labels: Readonly<Record<string, string>> }>> = {
+  "gemeente-assen": { from: "2027-01-01", labels: { Restafval: "GREY_PACKAGES" } }
+}
+
+/** A portal name on a day (`YYYY-MM-DD`) as Kliko names it for the collector, or the name itself when no row has it. */
+export const oracleLabel = (collector: string, label: string, date: string): string => {
+  const later = ORACLE_LABELS_FROM[collector]
+  const fromThen = later !== undefined && date.slice(0, 10) >= later.from ? later.labels[label] : undefined
+  return fromThen ?? ORACLE_LABELS[collector]?.[label] ?? label
+}

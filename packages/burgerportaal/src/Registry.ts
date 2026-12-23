@@ -71,6 +71,11 @@ export const Entry = Schema.Struct({
   /** What each of this organisation's stream codes means. */
   codes: Schema.Record(Schema.String, Rule),
   /**
+   * Codes that mean something else from a day on (inclusive), over `codes` for days from then: Assen's residual
+   * waste takes PMD from 1 January 2027. Days before keep `codes`.
+   */
+  codesFrom: Schema.optionalKey(Schema.Struct({ from: PlainDate.PlainDate, codes: Schema.Record(Schema.String, Rule) })),
+  /**
    * The collector's own put-out rules per stream code: `byMunicipality` for one member (its CBS code), from that
    * municipality's own source; `everywhere` for every member, only where a source says the rule is the organisation's
    * own and holds in every member. A municipality's own rule wins; a member with neither shows none. Never one
@@ -287,6 +292,11 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // (b), paper in the blue bin (e, which takes PMD too), PMD in the orange-lid bin or PMD bags (f, g).
     // Any other code is "check with your collector" (see VERIFICATION.md).
     codes: { REST: "GREY", GFT: "GREEN", PAPIER: "PAPER", PMD: "PACKAGES" },
+    // From 1 January 2027 Assen stops collecting PMD apart: it goes in the grey bin with residual waste and is
+    // sorted out after collection (nascheiding), and the grey bin goes every two weeks. Reported by RTV Drenthe
+    // (27 November 2026), assenstad.nl (28 November), regioonline.nl (29 November) and afvalgids.nl (30 November)
+    // on the council's decision; Assen's own pages refuse Kliko (see VERIFICATION.md, "PMD in the grey bin from 2027").
+    codesFrom: { from: "2027-01-01", codes: { REST: "GREY_PACKAGES" } },
     putOut: { everywhere: {}, byMunicipality: { "0106": { REST: assenPutOut, GFT: assenPutOut, PAPIER: assenPutOut, PMD: assenPutOut } } }
   },
   // BAT: Tilburg, and Oisterwijk from 4 January 2027 (see VERIFICATION.md, "BAT").

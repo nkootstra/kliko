@@ -48,7 +48,7 @@ import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbour
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
 import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
-import { KNOWN_UNMAPPED, ORACLE_LABELS } from "./labels.ts"
+import { KNOWN_UNMAPPED, oracleLabel } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
@@ -124,15 +124,14 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     const today = yield* PlainDate.today()
     // Compared from the collector's first day there, when it starts later.
     const from = target.firstDay !== undefined && target.firstDay > today ? PlainDate.PlainDate.make(target.firstDay) : today
-    const labels = ORACLE_LABELS[collectorId] ?? {}
     const oracle = (input: LiveSample.Sampled["input"]) =>
       Effect.map(tallies.timing.measure("portal", portalDays(slug, input, from)), (c) => ({
         known: c.known,
         unknownBecause: c.unknownBecause,
         viaUnitList: c.viaUnitList,
         raw: c.days,
-        bareNumber: c.bareNumberDays?.map((d) => `${d.date}|${labels[d.label] ?? d.label}`),
-        days: c.days.map((d) => `${d.date}|${labels[d.label] ?? d.label}`)
+        bareNumber: c.bareNumberDays?.map((d) => `${d.date}|${oracleLabel(collectorId, d.label, d.date)}`),
+        days: c.days.map((d) => `${d.date}|${oracleLabel(collectorId, d.label, d.date)}`)
       }))
     const unitList = (portal: { readonly viaUnitList: boolean }, agreed: boolean) => {
       if (portal.viaUnitList) tallies.unitList.push(agreed)
