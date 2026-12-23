@@ -86,7 +86,7 @@ describe("a schedule window cached before New Year", () => {
 
 })
 
-/** The coming two weeks and who collects, for an address, over a store warmed in December. */
+/** The coming two weeks and who collects, for an address. */
 const seen = (store: Layer.Layer<KeyValueStore.KeyValueStore>, address: Record<string, unknown>) =>
   Effect.gen(function*() {
     const client = yield* connect(yield* serve({ calendar: calendarWith({ store }) }), { token: OWNER_TOKEN })
@@ -103,13 +103,16 @@ const seen = (store: Layer.Layer<KeyValueStore.KeyValueStore>, address: Record<s
     }
   })
 
-describe("collectors that start at New Year, either side of midnight with a cache warmed in December", () => {
+/**
+ * The collector switch itself, at Amsterdam midnight: the days, the gap before a first day and the collector named.
+ * Neither collector cuts its answer by the year it is asked in, so these do not exercise the cache's year rule
+ * (the tests above and `packages/core/test/cache.test.ts` do).
+ */
+describe("collectors that start at New Year switch at Amsterdam midnight, not UTC", () => {
   it.effect("Best's own host: 31 December is a gap before its first day, and 1 January is its own", () =>
     Effect.gen(function*() {
       const store = Layer.succeedContext(yield* Layer.build(KeyValueStore.layerMemory))
       const best = { postcode: "0017ZZ", house_number: 1 }
-      yield* at("2026-12-30T10:00:00Z")
-      yield* seen(store, best)
       yield* at("2026-12-31T22:59:00Z") // 23:59 on 31 December in Amsterdam
       // The calendar moves, the collector does not: Gemeente Best both before and after.
       assert.deepStrictEqual(yield* seen(store, best), { pickups: ["2027-01-07"], notCovered: ["2026-12-31..2026-12-31"], collector: "Gemeente Best" })
@@ -121,8 +124,6 @@ describe("collectors that start at New Year, either side of midnight with a cach
     Effect.gen(function*() {
       const store = Layer.succeedContext(yield* Layer.build(KeyValueStore.layerMemory))
       const oisterwijk = { postcode: "0181ZZ", house_number: 1 }
-      yield* at("2026-12-30T10:00:00Z")
-      yield* seen(store, oisterwijk)
       yield* at("2027-01-03T22:59:00Z") // 23:59 on 3 January in Amsterdam
       assert.deepStrictEqual(yield* seen(store, oisterwijk), { pickups: ["2027-01-05"], notCovered: ["2027-01-03..2027-01-03"], collector: "Afvalstoffendienst" })
       yield* at("2027-01-03T23:01:00Z") // 00:01 on 4 January

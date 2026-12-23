@@ -470,44 +470,83 @@ describe("ResponseCache across New Year", () => {
       )
     }))
 
+  /**
+   * A collector that cuts its answer at the end of the year it is asked in (as Reinis without a stated end), on a
+   * calendar with a store. Its first read signals `begun` and hangs until `release`; its second signals `second`.
+   */
+  const yearlyCalendar = Effect.gen(function*() {
+    const fake = yield* Testing.makeFake()
+    const begun = yield* Deferred.make<void>()
+    const second = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const calls = yield* Ref.make(0)
+    const yearly: Collector.WasteCollector = {
+      ...fake,
+      schedules: (query) =>
+        Effect.gen(function*() {
+          const end = `${PlainDate.toParts(yield* PlainDate.today()).year}-12-31`
+          const n = yield* Ref.getAndUpdate(calls, (k) => k + 1)
+          if (n === 0) yield* Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(release))
+          if (n === 1) yield* Deferred.succeed(second, undefined)
+          const all = yield* fake.schedules(query)
+          return Arr.map(all, (s) => ({ ...s, dates: Arr.filter(s.dates, (d) => d <= end) }))
+        })
+    }
+    const calendar = yield* Layer.build(
+      Calendar.layerOf(yearly).pipe(
+        Layer.provide(ResponseCache.layer({ secret })),
+        Layer.provide(Testing.layerLocator()),
+        Layer.provide(KVS.layerMemory)
+      )
+    )
+    const { home } = yield* Effect.provide(ask, calendar)
+    const onDay = (day: string) =>
+      Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.on(home, PlainDate.PlainDate.make(day))), calendar)
+    // A waiter looks every 10 ms of the test clock; the sealed store takes real time.
+    const settle = <A, E>(fiber: Fiber.Fiber<A, E>) =>
+      Effect.raceFirst(Fiber.join(fiber), Effect.forever(Effect.andThen(TestClock.adjust("10 millis"), TestClock.withLive(Effect.sleep("5 millis")))))
+    /**
+     * Asks about `day` at 23:59:50 on 31 December (a read that hangs), then at 00:00:05 on 1 January while it is in
+     * flight. Once the second question has read on its own and been answered, the first read is let go, so it ends
+     * last; a second question that joined the first read instead is answered only after it is let go (after a second
+     * of real time). Returns both answers and how many reads the collector served.
+     */
+    const acrossMidnight = (day: string) =>
+      Effect.gen(function*() {
+        yield* at("2026-12-31T22:59:50Z")
+        const before = yield* Effect.forkChild(onDay(day))
+        yield* Deferred.await(begun)
+        yield* at("2026-12-31T23:00:05Z")
+        const after = yield* Effect.forkChild(onDay(day))
+        const ownRead = yield* Effect.raceFirst(Effect.as(Deferred.await(second), true), Effect.as(TestClock.withLive(Effect.sleep("1 second")), false))
+        const later = ownRead ? yield* settle(after) : []
+        yield* Deferred.succeed(release, undefined)
+        const earlier = yield* settle(before)
+        if (!ownRead) return { later: yield* settle(after), earlier, reads: yield* Ref.get(calls) }
+        return { later, earlier, reads: yield* Ref.get(calls) }
+      })
+    return { fake, onDay, acrossMidnight }
+  })
+
   it.effect("a question just after midnight never takes a shared read begun before it", () =>
     Effect.gen(function*() {
-      yield* at("2026-12-31T22:59:50Z") // 23:59:50 on 31 December in Amsterdam
-      const fake = yield* Testing.makeFake()
-      const latch = yield* Deferred.make<void>()
-      const calls = yield* Ref.make(0)
-      // Cuts its answer at the end of the year it is asked in, as Reinis without a stated end; the first read hangs.
-      const yearly: Collector.WasteCollector = {
-        ...fake,
-        schedules: (query) =>
-          Effect.gen(function*() {
-            const end = `${PlainDate.toParts(yield* PlainDate.today()).year}-12-31`
-            if ((yield* Ref.getAndUpdate(calls, (n) => n + 1)) === 0) yield* Deferred.await(latch)
-            const all = yield* fake.schedules(query)
-            return Arr.map(all, (s) => ({ ...s, dates: Arr.filter(s.dates, (d) => d <= end) }))
-          })
-      }
-      const calendar = yield* Layer.build(
-        Calendar.layerOf(yearly).pipe(
-          Layer.provide(ResponseCache.layer({ secret })),
-          Layer.provide(Testing.layerLocator()),
-          Layer.provide(KVS.layerMemory)
-        )
-      )
-      const { home } = yield* Effect.provide(ask, calendar)
-      const day = PlainDate.PlainDate.make("2027-01-02")
-      const onDay = Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.on(home, day)), calendar)
-      const before = yield* Effect.forkChild(onDay)
-      yield* TestClock.withLive(Effect.sleep("50 millis"))
-      yield* at("2026-12-31T23:00:05Z") // 00:00:05 on 1 January: the read begun before midnight is still in flight
-      const after = yield* Effect.forkChild(onDay)
-      yield* TestClock.withLive(Effect.sleep("50 millis"))
-      yield* Deferred.succeed(latch, undefined)
-      // A waiter looks every 10 ms of the test clock; the store takes real time.
-      const tick = Effect.andThen(TestClock.adjust("10 millis"), TestClock.withLive(Effect.sleep("5 millis")))
-      const shown = yield* Effect.raceFirst(Fiber.join(after), Effect.forever(tick))
-      assert.deepStrictEqual(Arr.map(shown, PickupType.key), ["GREY"])
-      assert.deepStrictEqual(yield* Fiber.join(before), [], "the read begun on 31 December lists no January day")
+      yield* at("2026-12-31T22:59:50Z")
+      const { acrossMidnight } = yield* yearlyCalendar
+      const { later, earlier, reads } = yield* acrossMidnight("2027-01-02")
+      assert.deepStrictEqual(Arr.map(later, PickupType.key), ["GREY"])
+      assert.deepStrictEqual(earlier, [], "the read begun on 31 December lists no January day")
+      assert.strictEqual(reads, 2, "the question after midnight read on its own")
+    }).pipe(Effect.scoped))
+
+  it.effect("a read begun before midnight that ends after a later one never replaces it, so an outage serves the later one", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T22:59:50Z")
+      const { fake, onDay, acrossMidnight } = yield* yearlyCalendar
+      const { earlier } = yield* acrossMidnight("2027-01-02")
+      assert.deepStrictEqual(earlier, [], "the read begun on 31 December ended last")
+      yield* fake.setDown(true)
+      yield* at("2027-01-02T06:00:00Z") // past fresh: read again, refused, served stale
+      assert.deepStrictEqual(Arr.map(yield* onDay("2027-01-02"), PickupType.key), ["GREY"])
     }).pipe(Effect.scoped))
 })
 
