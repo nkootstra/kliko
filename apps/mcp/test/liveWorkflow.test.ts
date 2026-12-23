@@ -15,19 +15,21 @@ describe("live.yml", () => {
   it("runs only live.test.ts and includes each provider with a live suite once", () => {
     const packages = new URL("../../../packages/", import.meta.url)
     const providers = readdirSync(packages).filter((pkg) => existsSync(new URL(`${pkg}/test/live.test.ts`, packages)))
-    const command = steps.find((step) => step.includes("bunx vitest run")) ?? ""
-    assert.include(command, "bunx vitest run test/live.test.ts ")
-    assert.sameMembers(Array.from(command.matchAll(/--project (\w+)/g), ([, name]) => name), providers)
+    const [, minutes, listed = ""] = /bun scripts\/live-run\.ts "\$RUNNER_TEMP\/live-results\.json" (\d+) \\\n +([a-z0-9 ]+) \\\n/.exec(workflow) ?? []
+    assert.sameMembers(listed.split(" "), providers)
+    // The packages stop early enough for the job to report what did finish.
+    const job = Number(/timeout-minutes: (\d+)/.exec(workflow)?.[1])
+    assert.isAtMost(Number(minutes), job - 10)
   })
 
-  it("passes BURGERPORTAAL_API_KEY to the step that runs the burgerportaal project", () => {
-    const runs = steps.filter((step) => /--project burgerportaal\b/.test(step))
+  it("passes BURGERPORTAAL_API_KEY to the step that runs the burgerportaal package", () => {
+    const runs = steps.filter((step) => /live-run\.ts[^&]*\bburgerportaal\b/.test(step))
     assert.lengthOf(runs, 1, "one step runs BurgerPortaal's live test")
     assert.match(runs[0] ?? "", /\n {8}env:\n(?: {10}.*\n)*? {10}BURGERPORTAAL_API_KEY: \$\{\{ secrets\.BURGERPORTAAL_API_KEY \}\}\n/)
   })
 
-  it("passes MONTFERLAND_API_KEY to the step that runs the montferland project", () => {
-    const runs = steps.filter((step) => /--project montferland\b/.test(step))
+  it("passes MONTFERLAND_API_KEY to the step that runs the montferland package", () => {
+    const runs = steps.filter((step) => /live-run\.ts[^&]*\bmontferland\b/.test(step))
     assert.lengthOf(runs, 1, "one step runs Montferland's live test")
     assert.match(runs[0] ?? "", /\n {8}env:\n(?: {10}.*\n)*? {10}MONTFERLAND_API_KEY: \$\{\{ secrets\.MONTFERLAND_API_KEY \}\}\n/)
   })

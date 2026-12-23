@@ -82,8 +82,10 @@ jobs:
         # The weekly checks run on Mondays' run, or when asked for.
         run: |
           if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
-          bunx vitest run test/live.test.ts --project ximmio --project opzet --project mijnafvalwijzer --project rova --project circulus --project amsterdam --project rd4 --project deafvalapp --project afvalinfolijn --project irado --project mijnafvalhulp --project icalendar --project reinis --project burgerportaal --project omrin --project montferland --project straatbeeld --project klikogroep \
-            --reporter=json --outputFile="$RUNNER_TEMP/live-results.json" >/dev/null 2>&1 && status=0 || status=$?
+          # Slowest first. 105 minutes leaves the 120-minute job time to report what did finish.
+          bun scripts/live-run.ts "$RUNNER_TEMP/live-results.json" 105 \
+            burgerportaal omrin montferland rd4 opzet reinis mijnafvalwijzer afvalinfolijn deafvalapp amsterdam ximmio icalendar irado mijnafvalhulp klikogroep rova straatbeeld circulus \
+            && status=0 || status=$?
           echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
       - name: Fetch the last nights' counts (baseline)
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
