@@ -24,7 +24,7 @@ import {
   Testing as CoreTesting
 } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
@@ -38,6 +38,7 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
+import { pendingRechecks, recheckDue } from "./rechecks.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -229,6 +230,17 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
       )
       assert.strictEqual(outcome, "NotCovered")
     }).pipe(Effect.provide(stack)), 60_000)
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated ACV rechecks", () => {
+  const underTest = Arr.flatMap(Tenant.tenants, (tenant) => Arr.map(tenant.served, (m) => m.code))
+
+  it.live.each(pendingRechecks(underTest))("$name: recheck after $after", ({ name, code, after, survey }) =>
+    Effect.gen(function*() {
+      const due = recheckDue(after, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: `${name} recheck after ${after}`, code, due })
+      assert.isFalse(due, `due: survey ${survey} for ${name} (see .github/live-check.md)`)
+    }))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_LIVE_POSTCODE"] === undefined)(

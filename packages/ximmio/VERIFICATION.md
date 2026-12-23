@@ -306,6 +306,44 @@ A third sample with the final code (seed 122309506, 30 homes each) gave Renkum 2
 
 So Renkum and Wijk bij Duurstede are served and the other six are left out until ACV's calendar is complete. In Wijk bij Duurstede all 57 homes of a separate count had bins in 2027.
 
+### Where the 2027 gaps are (23 December 2026)
+
+290 random homes (seed 122320231), drawn per town, or per 4-digit postcode area in Wageningen and Veenendaal. Each home was matched to its exact unit. Its regular rounds from 1 October to 31 December 2026 were compared with its rounds from February 2027 on. The counts came from an uncommitted script with the same classification as `test/typeSurvey.ts`'s `profile`; the stricter verdict came later.
+
+- **Not municipal rates.** The strata were not drawn in proportion to their addresses: Otterlo got 15 of Ede's 50, and each postcode area 10 (Veenendaal 3906: 5). Wageningen 6703 to 6705 (2,430 of 21,214 addresses) were not drawn.
+- **"Lose one"** means 2027 days, but not for every type the home had in 2026.
+- **Not found.** A code-164 answer was counted as "not found" without the three refusals the SDK asks for, to save requests.
+- **Utrechtse Heuvelrug** has no 2026 days at ACV, which starts there on 1 January 2027.
+
+| Municipality | Drawn | 164 (unconfirmed) | No matching unit | Other | Bins in 2026 | Complete in 2027 | Lose one | None in 2027 |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Ede, Otterlo | 15 | 1 | 9 | | 5 | 3 | 0 | 2 |
+| Ede, seven other places | 35 | 0 | 9 | | 26 | 24 | 2 | 0 |
+| Renswoude | 30 | 3 | 1 | 1 new in 2027 | 25 | 25 | 0 | 0 |
+| Scherpenzeel | 35 | 3 | 1 | | 31 | 30 | 1 | 0 |
+| Veenendaal | 55 | 6 | 5 | 1 no schedule | 43 | 39 | 4 | 0 |
+| Wageningen | 60 | 6 | 9 | 2 no schedule | 43 | 22 | 1 | 20 |
+| Utrechtse Heuvelrug | 60 | 7 | 7 | | (another collector) | 40 with regular 2027 days | | 6 tree only |
+
+- **Ede.**
+  - Both Otterlo homes without 2027 days had only PMD in 2026. Earlier counts found 4 of 23 Otterlo homes with bins without 2027 days.
+  - Elsewhere, one home lost rest (Bennekom) and one lost GFT (Ederveen).
+  - In Ede town, 3 of 8 calendars for 2027 have PMD without a rest bin.
+- **Scherpenzeel.** The home that loses types is a unit; it loses GFT and paper.
+- **Veenendaal.** Paper is missing at one home each in 3901, 3902, 3903 and 3905 (10 drawn in each; 3906 got 5), and one of them also loses rest.
+- **Wageningen.**
+  - Homes without 2027 days per postcode area, of the homes with bins there: 6701 2 of 6, 6702 6 of 6, 6706 2 of 9, 6707 4 of 7, 6708 5 of 7, 6709 1 of 8.
+  - All 20 had paper and PMD in 2026. None had a rest bin, and one also had GFT.
+  - In 6706, 6707, 6708 and 6709 no 2027 calendar sampled has paper or PMD without GFT. 6702 has no 2027 calendar at all, and in 6701 the counts leave one home open.
+  - The municipality is moving flats to shared containers ([wageningen.nl/afval](https://www.wageningen.nl/afval)), but no page says paper and PMD rounds end.
+- **Utrechtse Heuvelrug.**
+  - Tree-only homes: Driebergen-Rijsenburg 4 of 11 answered, Doorn 2 of 9, and 0 of 26 in Leersum, Maarn, Amerongen and Maarsbergen. Overberg had no answered home: all 6 drawn were units ACV does not list.
+  - Of the 40 homes with regular days, 36 have rest, 36 PMD, 38 paper and 38 GFT.
+  - ACV writes that the right days have been in its calendar since 15 December 2026 and that residents keep their bins ([acv-groep.nl](https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op)). These 6 homes were not compared with the previous collector, so they do not contradict that by themselves. In the earlier count, all 17 tree-only homes that MijnAfvalwijzer could show had 2026 rounds there.
+- **ACV in general.** ACV says routes are redrawn from 1 January 2027 and that only the day changes, not how often a bin is emptied ([acv-groep.nl](https://acv-groep.nl/nieuws/vanaf-1-januari-2027-nieuwe-ophaaldagen)). No page explains the gaps.
+
+The nightly live test catches a home without 2027 days only while its last 2026 day is within the 62-day look-back, and it never catches a home that loses one type. `test/rechecks.ts` makes the nightly check "due" for each of the six after 4 January 2027, with no requests. `test/live-survey.test.ts` repeats the type comparison on demand (see `.github/live-check.md`).
+
 ## Left out
 
 | Municipality | Tenant | Why |
