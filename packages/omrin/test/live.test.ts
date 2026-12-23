@@ -483,6 +483,8 @@ interface Tallies {
   readonly diffKeys: Array<string>
   /** Ermelo: whether Kliko says paper is left out, against the oracle's own reading. */
   readonly paperNotes: Array<"said" | "missing" | "wrong">
+  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`); Ermelo's paper is expected here. */
+  readonly stopped: Array<ReadonlyArray<string>>
 }
 
 /**
@@ -590,6 +592,7 @@ const classify = (code: string | undefined, sampled: LiveSample.Sampled, tallies
       return "noSchedule" satisfies Outcome
     }
     const verdict = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     return excused(verdict, note, Arr.map(regular, (p) => PickupType.key(p.type))) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
@@ -629,7 +632,7 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [] }
+    const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [], stopped: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
@@ -654,6 +657,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       paperLeftOut: count(outcomes, "paperLeftOut"),
       paperNotes: Arr.filter(tallies.paperNotes, (n) => n === "said").length,
       paperNotesWrong: Arr.filter(tallies.paperNotes, (n) => n !== "said").length,
+      stopped: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noScheduleAtSharedContainer: Arr.filter(tallies.noScheduleWhy, (w) => w === "binAtSharedContainer").length,
       noScheduleBinUndated: Arr.filter(tallies.noScheduleWhy, (w) => w === "binListedUndated").length,
@@ -818,7 +822,7 @@ describe("the oracle's own reading of streams (offline)", () => {
 
   it("fails a municipality on a home without next year's days, or on a wrong or missing word about paper", () => {
     const good: Tally = {
-      wanted: 1, compared: 1, tried: 1, withSuffix: 0, nextYear: 0, thisYearOnly: 0, paperLeftOut: 1, paperNotes: 1, paperNotesWrong: 0,
+      wanted: 1, compared: 1, tried: 1, withSuffix: 0, nextYear: 0, thisYearOnly: 0, paperLeftOut: 1, paperNotes: 1, paperNotesWrong: 0, stopped: {},
       noSchedule: 0, noScheduleAtSharedContainer: 0, noScheduleBinUndated: 0, noScheduleNoBinStream: 0, elsewhere: 0, missedPlain: 0,
       missedSuffix: 0, pdfFindsKlikoMisses: 0, pdfRefusesFound: 0, oracleUnavailable: 0, unitPdf: [], diffKeys: [], emptyOnBoth: 0,
       emptyInKlikoOnly: 0, failed: [], flaky: [], unknownTypes: [], dropOffTypes: [], samePdfDays: 1, findMs: { n: 1, p50: 1, max: 1 }, differentDays: []

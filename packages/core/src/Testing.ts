@@ -377,8 +377,9 @@ const isSeasonal = (type: PickupType.PickupType): boolean =>
 /**
  * For live checks, a report and never a verdict: the kerbside collections of one home that stop while another
  * goes on. A type stops when it has days on or before {@link reach} (from {@link lookBack} on, as the live
- * checks read them) and none in the year after that bar, while another kerbside type has a day in it: Assen's
- * PMD in 2027, Ermelo's paper. A collection can end for good reasons (a municipality stops it), so this only
+ * checks read them) and none in the year after that bar, while another kerbside type has a day in it: Ermelo's
+ * paper in 2027 (expected: Omrin leaves it out and Kliko says so), or two types merged into one (Assen's GREY and
+ * PACKAGES into GREY_PACKAGES, expected too). A collection can end for good reasons (a municipality stops it), so this only
  * counts. Seasonal collections (Christmas trees) and anything not at the door are never counted, and a home
  * whose every collection ends counts nothing here (that is {@link calendarOf}'s `thisYearOnly`), nor does a
  * window that ends within eight weeks of the bar (a handover's last weeks). Pass the days

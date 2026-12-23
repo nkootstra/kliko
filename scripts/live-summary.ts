@@ -268,7 +268,7 @@ export const summarise = (
     out.push(
       "## Collections that stop while the home's others go on (a report, never a verdict)",
       "",
-      "Homes with days of a type in the look-back or before New Year and none in the year after, while another kerbside type goes on; seasonal collections not counted. Check whether the collector ended it (Assen's PMD) or left it out (Ermelo's paper).",
+      "Homes with days of a type in the look-back or before New Year and none in the year after, while another kerbside type goes on; seasonal collections not counted. Check whether the collector ended it or left it out. Expected, not new: Ermelo's paper (Omrin, left out of 2027, said so to residents) and Assen's GREY and PACKAGES (merged into GREY_PACKAGES from 2027).",
       "",
       ...stopped.map((r) =>
         `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}, CBS ${String(r["code"] ?? "")}: ${stoppedOf(r).map(([type, n]) => `${scrub(type)} ${n}`).join(", ")} of ${count(r, "tried") || "?"} homes`),
