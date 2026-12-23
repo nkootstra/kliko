@@ -3,6 +3,11 @@
  * the old collector left in the store, fresh or stale, is shown for a day after its last. Routing is decided above
  * the cache from the registry's dates and today, and every key holds the collector's id and version, so the old
  * collector's entries can answer only for days in its own window.
+ *
+ * This pins the keys: it fails when collectors share schedule keys. Routing by date and Amsterdam's midnight are
+ * pinned in `calendar.test.ts` and `startsAtMidnight.test.ts`, shared address keys in `cache.test.ts`. The switch is
+ * on 4 January because on 1 January the New Year rule rereads a window from last year anyway, which would hide a
+ * shared key while the new collector answers.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
