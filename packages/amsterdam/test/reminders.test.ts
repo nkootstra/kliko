@@ -18,6 +18,15 @@ describe("Amsterdam's reminders", () => {
     assert.deepStrictEqual(Reminders.newTables([...known, "/v2/planningen", "/v2/planningen/{id}"]), ["/v2/planningen"])
   })
 
+  it("planned runs are due from either the description or the withdrawn table, and never 'not yet' without both answers", () => {
+    const known = ["/acc_afvalwijzer", "/afvalwijzer"]
+    assert.strictEqual(Reminders.plannedRuns(known, 404), "notYet")
+    assert.strictEqual(Reminders.plannedRuns(known, 200), "due")
+    assert.strictEqual(Reminders.plannedRuns([...known, "/planningen"], 404), "due")
+    assert.strictEqual(Reminders.plannedRuns([], 404), "unjudged")
+    assert.strictEqual(Reminders.plannedRuns(known, 503), "unjudged")
+  })
+
   it("even/odd weeks are due five days before the last known one ends, or when none is known", () => {
     assert.isFalse(Reminders.parityDue(6))
     assert.isTrue(Reminders.parityDue(5))

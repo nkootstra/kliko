@@ -17,6 +17,18 @@ const KNOWN_TABLES: ReadonlyArray<string> = ["/afvalwijzer", "/acc_afvalwijzer"]
 export const newTables = (paths: ReadonlyArray<string>): ReadonlyArray<string> =>
   Arr.filter(paths, (path) => !path.endsWith("/{id}") && !Arr.contains(KNOWN_TABLES, path))
 
+/**
+ * Whether planned runs may be published: `due` when the dataset describes a new table or the withdrawn
+ * `v2/planningen` answers again, `unjudged` when the description lacks the table Kliko reads or the old
+ * table answers neither 200 nor 404.
+ */
+export const plannedRuns = (paths: ReadonlyArray<string>, oldTableStatus: number): PublicationWatch.Verdict =>
+  oldTableStatus === 200 || newTables(paths).length > 0
+    ? "due"
+    : Arr.contains(paths, "/afvalwijzer") && oldTableStatus === 404
+    ? "notYet"
+    : "unjudged"
+
 /** Even/odd weeks are known for five more days or fewer (or not at all: `daysLeft` below 0). */
 export const parityDue = (daysLeft: number): boolean => daysLeft <= 5
 

@@ -529,21 +529,25 @@ describe.skipIf(!LIVE)("live: Amsterdam's own answers", () => {
       assert.strictEqual(outcome, "AddressNotFound")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 
-  it.live("the dataset still has no table of planned runs (due: compare with real dates once it does)", () =>
+  it.live("planned runs are still not published (due: compare with real dates once they are)", () =>
     Effect.gen(function*() {
-      // Not `raw`: the description is served only when asked for its own type or any.
-      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+      const watch = { watch: "Amsterdam planned runs published", code: "0363" }
+      // Not `raw`: the description is served only when asked for its own type or any, and the old table's 404 is an answer.
+      const client = yield* HttpClient.HttpClient
       // The dataset's own description of its tables; it names no address.
       const { paths } = yield* Effect.flatMap(
-        client.get("https://api.data.amsterdam.nl/v1/afvalwijzer"),
+        HttpClient.filterStatusOk(client).get("https://api.data.amsterdam.nl/v1/afvalwijzer"),
         HttpClientResponse.schemaBodyJson(Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Unknown) }))
       )
       const tables = Object.keys(paths)
-      assert.include(tables, "/afvalwijzer", "the description lists the table Kliko reads, so it can be judged")
-      const added = Reminders.newTables(tables)
-      report({ code: "0363", stratum: "dataset tables", added: added.length })
-      PublicationWatch.remind({ watch: "Amsterdam planned runs published", code: "0363", due: added.length > 0 })
-      assert.deepStrictEqual(added, [], "due: Amsterdam's dataset has a new table; if it holds planned runs, compare Kliko's days with them (see VERIFICATION.md)")
+      // The table withdrawn in December 2026: the description may not list a versioned table, so it is asked for too.
+      const old = yield* client.get("https://api.data.amsterdam.nl/v1/afvalwijzer/v2/planningen/", { urlParams: { _pageSize: "1" } })
+      const found = Reminders.plannedRuns(tables, old.status)
+      report({ code: "0363", stratum: "planned runs", newTables: Reminders.newTables(tables).length, oldTableStatus: old.status })
+      if (found === "unjudged") PublicationWatch.cannotJudge(watch)
+      else PublicationWatch.remind({ ...watch, due: found === "due" })
+      assert.notStrictEqual(found, "unjudged", "the dataset lists the table Kliko reads, and the withdrawn table answers 200 or 404")
+      assert.strictEqual(found, "notYet", "due: Amsterdam's dataset has a new table, or v2/planningen is back; if it holds planned runs, compare Kliko's days with them (see VERIFICATION.md)")
     }).pipe(Effect.provide(http)), 30_000)
 })
 

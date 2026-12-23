@@ -46,7 +46,7 @@ The blank-means-weekly check above holds for the centre's bag routes too: 0 of 3
 
 - An unknown address (`0000ZZ 1`) is not found (`200` with no rows).
 - A made-up addition (`ZZ9`) at a real number is not found.
-- The planned-runs table `v2/planningen` had 0 rows until 22 December 2026. On 23 December it answered 404, and the dataset described only `afvalwijzer` and its acceptance copy `acc_afvalwijzer`. The check now fails with "due" when the dataset describes any other table.
+- The planned-runs table `v2/planningen` had 0 rows until 22 December 2026. On 23 December it answered 404, and the dataset described only `afvalwijzer` and its acceptance copy `acc_afvalwijzer`. The check now fails with "due" when the dataset describes any other table or `v2/planningen` answers again. Whether the description ever listed the `v2` tables is not known, so both are asked.
 
 ## Blank frequency means every week
 

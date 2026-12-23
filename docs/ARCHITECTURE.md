@@ -231,7 +231,7 @@ graph LR
   - `flatten` drops its dates whatever they are, so it never becomes a pickup, a next pickup, a day's collection or a bin to put out, and never moves `calendar_known_until`.
   - The cache keeps it (an undated schedule survives the window slice), and old cache entries without the key still decode.
   - `Calendar.unresolved(at)` lists them, one per type and reason, over the same window as `knownUntil`. Every calendar tool adds `unresolved_schedules: [{type, label, dutch_name, reason, message}]`, only when there is one, so other answers keep their shape.
-  - Today only Amsterdam uses it: Weesp's 4-weekly residual waste, about 1,334 table rows, publishes no start week. It is named rather than guessed or hidden, until Amsterdam's planned-runs table or the city itself gives a start week.
+  - Today only Amsterdam uses it: Weesp's 4-weekly residual waste, about 1,334 table rows, publishes no start week. It is named rather than guessed or hidden, until planned runs published by Amsterdam or the city itself give a start week.
 
 ## Putting bins out
 
@@ -312,7 +312,7 @@ A publication watch (Maashorst, Landsmeer, Texel) asks random homes each night t
 | Texel on GSD's platform | `packages/afvalinfolijn/test/live.test.ts` | when Texel addresses resolve on GSD's API |
 | Amsterdam even/odd weeks after a 53-week year | `packages/amsterdam/src/Registry.ts` `parity.turns` | five days before the last known week |
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
-| Amsterdam planned runs | live test | when its dataset describes a new table |
+| Amsterdam planned runs | live test | when its dataset describes a new table or `v2/planningen` is back |
 | Amsterdam's own app reads the table differently | live test, Mondays (`KLIKO_LIVE_WEEKLY=1`) | when Amsterdam changes its reading code |
 | Effect patch (stateless MCP) | `patches/effect@4.2.1.patch` | delete on upgrading to Effect 4.3 |
 
