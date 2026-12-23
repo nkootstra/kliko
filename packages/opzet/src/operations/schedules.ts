@@ -166,7 +166,7 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         (collected && !Arr.some(replies, (reply) => reply.year === year && Arr.some(reply.rows, (e) => e.ophaaldatum.startsWith(`${year}-`)))) ||
         lacksNext(replies, year))
       return Effect.map(
-        Effect.forEach(suspect, (year) => Effect.map(calendar(year), (rows): YearReply => ({ year, rows }))),
+        Effect.forEach(suspect, (year) => Effect.map(calendar(year), (rows): YearReply => ({ year, rows })), { concurrency: "unbounded" }),
         (more) => [...replies, ...more]
       )
     }

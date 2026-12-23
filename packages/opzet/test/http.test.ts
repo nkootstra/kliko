@@ -378,6 +378,14 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       assert.deepStrictEqual(urls.slice(4), [urls[2], urls[2]])
     }))
 
+  it.effect("rechecks a second time when the first recheck has the year's days but still misses the next one", () =>
+    Effect.gen(function*() {
+      const [first, next] = [day("2027-01-04"), day("2027-01-11")]
+      const { result, urls } = yield* read([[day("2026-12-28")], [], [], [first], [first, next]], [{ ...stream, ophaaldatum: "2027-01-11" }])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04", "2027-01-11"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2], urls[2]])
+    }))
+
   it.effect("rechecks only the year still empty the second time", () =>
     Effect.gen(function*() {
       const { result, urls } = yield* read([[], [], [], [day("2026-12-28")], [], [day("2027-01-11")]])

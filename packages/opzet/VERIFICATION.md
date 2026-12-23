@@ -617,4 +617,8 @@ A probe then read 2026 and 2027 eight times each for 32 homes (24 in Haarlem, 8 
 | 2026 | 240 | 10 | 0 | 0 | 0 |
 | 2027 | 240 | 10 | 0 | 1 | 0 |
 
-About one reply in 25 is empty. If replies fail independently, one recheck still loses a year at about one home in 300, silently. The SDK now rechecks a second time, which makes that about one in 7,000. It costs a request only while a year still looks incomplete. A year still empty after that is taken as not published, as before.
+About one reply in 25 is empty. If replies fail independently, one recheck still loses a year at about one home in 300, silently. The SDK now rechecks a second time, which would make that about one in 7,000; no year came back empty three times to test it.
+
+The cost, replacing the counts under 23 December above: at most four additional calendar reads per lookup before HTTP retries, and two for an address whose coming year is not published yet. So most uncached lookups of a home with pickups make two extra requests until 2028 is published. Answers are cached for 12 hours, and only Haarlem and Zandvoort are affected. The rereads of one round run side by side. A year still empty after both adds no days, as before.
+
+After the change (seed `122309701` again, 20 homes in each municipality) all 40 homes matched the published days and no lookup failed. In Haarlem 9 homes had regular pickups after January and 11 no regular rounds, in Zandvoort 16 and 4.
