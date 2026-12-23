@@ -292,7 +292,7 @@ export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort"
   got: Schema.Number,
   /** Draws that failed (an upstream error). */
   failed: Schema.Number,
-  /** Draws that came back empty (no addresses in the area, or a row without a postcode or number). */
+  /** Draws that came back empty (no addresses in the area or in any cell tried, or a row without a postcode or number). */
   empty: Schema.Number
 }) {}
 
@@ -312,8 +312,8 @@ interface Drawing {
 
 /**
  * `samples` addresses in the area, drawn one after another. A draw that fails or comes back empty is drawn again,
- * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each one or two PDOK
- * requests, so at most about `4 × samples` requests); if that still leaves fewer than `samples`, it fails with
+ * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each two PDOK
+ * requests, up to four where cells come back empty); if that still leaves fewer than `samples`, it fails with
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
