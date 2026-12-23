@@ -49,6 +49,68 @@ describe("live-run: merge", () => {
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
 
+  it("never passes a package whose every live test was skipped", () => {
+    // Vitest's own results for a package run whose tests all skipped: success, exit 0.
+    const skipped = {
+      package: "rova",
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{ name: "/x/packages/rova/test/live.test.ts", status: "passed", assertionResults: [{ fullName: "live: Testdorp", status: "skipped" }] }]
+      },
+      exit: 0
+    }
+    const { markdown, passed } = summarise(merge([of("opzet", "passed"), skipped]), [])
+    assert.isFalse(passed)
+    assert.include(markdown, "- rova: none of its live tests ran")
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
+  it("never passes a package, or a night, on the offline tests in its live.test.ts", () => {
+    // Opzet's live.test.ts holds offline tests too: they run when every live test is skipped.
+    const offlineOnly = (name: string) => ({
+      package: name,
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{
+          name: `/x/packages/${name}/test/live.test.ts`,
+          status: "passed",
+          assertionResults: [
+            { fullName: "guardUndated keeps a dated stream", ancestorTitles: ["guardUndated"], title: "keeps a dated stream", status: "passed" },
+            { fullName: "live: every served municipality Testdorp", ancestorTitles: ["live: every served municipality"], title: "Testdorp", status: "skipped" }
+          ]
+        }]
+      },
+      exit: 0
+    })
+    const night = summarise(merge([of("rova", "passed"), offlineOnly("opzet")]), [])
+    assert.isFalse(night.passed)
+    assert.include(night.markdown, "- opzet: none of its live tests ran")
+    assert.isFalse(summarise(merge([offlineOnly("opzet")]), []).passed, "a night whose only tests were offline")
+  })
+
+  it("names both an unreadable counts line and a package none of whose tests ran in the same night", () => {
+    const skipped = {
+      package: "rova",
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{ name: "/x/packages/rova/test/live.test.ts", status: "passed", assertionResults: [{ fullName: "live: Testdorp", status: "skipped" }] }]
+      },
+      exit: 0
+    }
+    const { markdown, passed } = summarise({ ...merge([of("opzet", "passed"), skipped]), unreadableReports: 1 }, [])
+    assert.isFalse(passed)
+    assert.match(markdown, /^# Live check: FAILED \(incomplete\)\n/)
+    assert.include(markdown, "1 line of the live tests' counts could not be read")
+    assert.include(markdown, "- rova: none of its live tests ran")
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
   it("an unfinished package alone makes the run incomplete", () =>
     assert.isFalse(summarise({ ...of("opzet", "passed").results, unfinished: ["rova"] }, []).passed))
 
