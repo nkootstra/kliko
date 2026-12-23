@@ -318,14 +318,15 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to }).pipe(
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to }).pipe(
       Effect.catchTag("CollectorUnavailable", (unavailable) =>
         Effect.gen(function*() {
           const kinds = yield* siteKinds(collectorId, sampled.input)
-          const issue = yield* sdkIssue(collectorId, at.address.id, today, to)
+          const issue = yield* sdkIssue(collectorId, at.address.id, CoreTesting.lookBack(today), to)
           return yield* new OracleError({ reason: `kliko ${LiveOutcome.describe(unavailable)}${issue}; site now: ${kinds}` })
         }))
     )
+    const pickups = Arr.filter(all, (p) => p.date >= today)
     const site = SITES[collectorId]
     if (site === undefined) return "failed:no oracle site for this collector" satisfies Outcome
     const published = yield* publishedDays(site, sampled.input, today, to)
@@ -353,12 +354,11 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     }
     fidelity.push(CoreTesting.compareDays(published.days, shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    const regular = Arr.filter(pickups, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     // In December next year must be published (a pickup after January); otherwise the calendar must run two weeks ahead.
     // A dated switch moves the bar to this collector's own window in the municipality.
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
       if (error._tag === "CollectorUnavailable") return Effect.succeed(LiveOutcome.failed(error) satisfies Outcome)

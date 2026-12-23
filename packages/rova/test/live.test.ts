@@ -183,7 +183,7 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     const window = CoreTesting.windowAt(calendar.collectors, at)
     const from = CoreTesting.firstAsked(window, today)
     // A GRIP answer the SDK could not read is asked again raw, so the log says which answer it was.
-    const pickups = yield* calendar.pickups(at, { from, to }).pipe(
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to }).pipe(
       Effect.catchTag("CollectorUnavailable", (error) =>
         error.detail.startsWith("grip:")
           ? Effect.flatMap(gripAnswer(at), (shape) => {
@@ -195,6 +195,7 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
           })
           : Effect.fail(error))
     )
+    const pickups = Arr.filter(all, (p) => p.date >= from)
     const published = yield* publishedDays(at, today, to)
     // Days ROVA lists before its first day: never shown, only counted.
     if (Arr.some(published, (d) => d < from)) early.push(1)
@@ -203,15 +204,15 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     fidelity.push(CoreTesting.compareDays(Arr.filter(published, (d) => d >= from), shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only mapped bins count: a drop-off truck or an unknown stream is never proof of a collection.
-    const regular = Arr.filter(pickups, (p) =>
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return (published.length === 0 ? "noSchedule" : "dropOffOnly") satisfies Outcome
     // Next year counts as published only with a pickup after January.
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    return (outcome === "noSchedule" && published.length > 0 ? "dropOffOnly" : outcome) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never response content: safe to count.

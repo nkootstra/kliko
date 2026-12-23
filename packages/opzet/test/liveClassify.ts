@@ -125,7 +125,11 @@ export const classify = (
       onNone: () => PlainDate.addDays(today, 400),
       onSome: (last) => (last < PlainDate.addDays(today, 400) ? last : PlainDate.addDays(today, 400))
     })
-    const pickups = yield* calendar.pickups(at, { from, to })
+    // The days just past are read for the judgement only: a home whose bins stopped then is "this year only", not a
+    // home without bins. A publication watch looks back on its own year instead (`lookBack`).
+    const recent = Option.isNone(lookBack) ? CoreTesting.lookBack(today) : from
+    const all = yield* calendar.pickups(at, { from: recent, to })
+    const pickups = Arr.filter(all, (p) => p.date >= from)
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to, dated), shown))
@@ -134,12 +138,12 @@ export const classify = (
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // An unmapped stream is never proof of a collection either.
-    const regularOf = (days: typeof pickups) =>
+    const regularOf = (days: ReadonlyArray<(typeof pickups)[number]>) =>
       Arr.filter(days, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.isUnverified(p.type))
     const regular = regularOf(pickups)
     // In a handover's last fortnight the judgement reads on across the switch (see `judgedThrough`).
     const through = judgedThrough(window, today)
-    const across = through > to ? Option.some(regularOf(yield* calendar.pickups(at, { from, to: through }))) : Option.none()
+    const across = through > to ? Option.some(regularOf(yield* calendar.pickups(at, { from: recent, to: through }))) : Option.none()
     // The last regular pickup listed here: how far the calendar reaches (a date, never an address).
     if (regular.length > 0) last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
     // Homes with a regular pickup still this year: a collector that takes over only next year has none.
@@ -150,7 +154,7 @@ export const classify = (
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const reach = CoreTesting.reach(today, window)
-    const base = judgeHome(regular, across, reach)
+    const base = judgeHome(regularOf(all), across, reach)
     if (Option.isNone(lookBack)) return base satisfies Outcome
     // A watch: next year under a new, unmapped icon counts as published; a run-out calendar is judged by last year's.
     const unknownAhead = Arr.some(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type) && p.date > reach)

@@ -136,20 +136,20 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
+    const pickups = Arr.filter(all, (p) => p.date >= today)
     // Every day and stream Rd4 publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(sampled.input, today, to), shown))
     seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count: a tree round, the BEST-tas or an unknown stream is never proof of a collection.
-    const regular = Arr.filter(pickups, (p) =>
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) =>
       !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out).
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       // Our own fixed wording, never response content: safe to count.

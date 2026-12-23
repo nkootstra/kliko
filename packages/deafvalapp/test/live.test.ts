@@ -164,15 +164,19 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const today = yield* PlainDate.today()
     const at = yield* calendar.resolve(sampled.input)
     if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
-    const pickups = yield* calendar.pickups(at, { from: today, to: PlainDate.addDays(today, 400) })
+    const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to: PlainDate.addDays(today, 400) })
+    const pickups = Arr.filter(all, (p) => p.date >= today)
     // Every day and stream the website shows, and no other.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
     const published = yield* publishedDays(collectorId, sampled.input)
     if (published.refused) tallies.refused.push(shown.length === 0 ? "refusedEmpty" : "refusedWithDays")
     tallies.fidelity.push(CoreTesting.compareDays(published.days, shown))
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    const regular = Arr.filter(pickups, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) {
+    // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
+    const regular = Arr.filter(all, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
+    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    if (outcome === "noSchedule") {
       if (!sampled.hasSuffix) return "noSchedulePlain" satisfies Outcome
       // A unit with some day ahead (often only the tree round) is one DeAfvalApp knows: found, as decided.
       if (pickups.length > 0) return "noScheduleSuffix" satisfies Outcome
@@ -182,11 +186,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       tallies.bare.push(ahead ? "bareHasDays" : "bareEmpty")
       return "noScheduleSuffix" satisfies Outcome
     }
-    // In December, next year must be published: a pickup after January. The rest of the year the
-    // calendar must still run ahead (a pickup more than two weeks out).
-    // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
+    return outcome satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
       if (typeof error !== "object" || error === null || !("_tag" in error)) return Effect.succeed("failed:untagged" satisfies Outcome)
