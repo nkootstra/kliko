@@ -71,8 +71,8 @@ const KnownUntil = described(
     "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
     "null: no kerbside pickups are listed for this address in the past two months or the coming year: often flats that use shared " +
     "containers, but early in the year also a home whose collector no longer lists last year and has not published this year yet. " +
-    "In January, where the collector keeps no history across New Year, such a home also has an unresolved schedule " +
-    "no_days_published: Kliko does not know, so never say nothing is collected"
+    "In January, where the collector keeps no history across New Year, such a home has an unresolved schedule " +
+    "empty_in_january instead: Kliko does not know, so never say nothing is collected"
 )
 
 const ToolUnresolved = Schema.Struct({
@@ -86,6 +86,8 @@ const ToolUnresolved = Schema.Struct({
       "not_published: the collector lists the collection but has not published its days yet; " +
       "no_days_published: the collector's own calendar knows the address but publishes no collection days for it, " +
       "so Kliko does not know whether or how it is collected (never say nothing is collected); " +
+      "empty_in_january: in January the collector lists no day at all for this address, and Kliko does not know " +
+      "whether its days are not published yet or the home has no kerbside collection (never say nothing is collected); " +
       "no_further_days: the collector's calendar runs on past the last day it lists for this collection, if it lists any " +
       "(a day that may fall outside this answer), and Kliko does not know whether it goes on after it (never say it is no longer collected)"
   ),
@@ -277,7 +279,8 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
     today: Schema.String,
     next: described(
       Schema.NullOr(ToolPickup),
-      "The next pickup. null: none in the days answered; see not_covered and unavailable"
+      "The next pickup. null: none in the days answered; see unresolved_schedules (collections Kliko cannot date: " +
+        "never say nothing is collected), not_covered and unavailable"
     ),
     calendar_known_until: KnownUntil,
     unresolved_schedules: UnresolvedSchedules,

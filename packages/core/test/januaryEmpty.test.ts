@@ -1,6 +1,6 @@
 /**
  * A collector that keeps no history across New Year (`emptyInJanuary`): in January, in Amsterdam, an address
- * whose calendar has no day at all is one collection Kliko cannot date (`no_days_published`), never a home
+ * whose calendar has no day at all is answered `empty_in_january` ("Kliko does not know, check with your collector"), never a home
  * without kerbside pickups. Decided when the question is answered, from the clock, so a window cached empty on
  * 31 December reads as unknown at midnight, one cached on 31 January as before on 1 February, and a stale window
  * served in an outage follows the same rule. Homes with days, and collectors that do not declare it, never change.
@@ -14,26 +14,38 @@ import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import { TestClock } from "effect/testing"
-import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
+import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, SealedStore, Testing, unresolvedSchedule } from "../src/index.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
-const WORDS = "Testcollector: geen ophaaldagen voor dit adres"
+const d = (date: string) => PlainDate.PlainDate.make(date)
+const muni = Testing.testMunicipality
 
-/** The sample homes, and at number 50 an address the collector lists without a single day. */
-const bare = Address.Address.make({
-  ...Arr.headNonEmpty(Testing.sampleEntries).address,
-  id: Address.Address.fields.id.make("3000000001"),
-  houseNumber: "50"
-})
+const home = (id: string, houseNumber: string) =>
+  Address.Address.make({ ...Arr.headNonEmpty(Testing.sampleEntries).address, id: Address.Address.fields.id.make(id), houseNumber })
+/** The sample homes, at number 50 an address the collector lists without a single day. */
+const bare = home("3000000001", "50")
+/** At number 51 an address with one collection the collector lists but has not dated: no day, yet not empty. */
+const undated = home("3000000002", "51")
+const entries = [
+  ...Testing.sampleEntries,
+  { address: bare, schedules: [] },
+  { address: undated, schedules: [unresolvedSchedule(PickupType.Paper, "not_published")] }
+]
 
 /** A cached Calendar over a fake that declares `emptyInJanuary` (or not), and how to ask it. */
 const setUp = (declared = true) =>
   Effect.gen(function*() {
-    const fake = yield* Testing.makeFake({ entries: [...Testing.sampleEntries, { address: bare, schedules: [] }] })
-    const collector: Collector.WasteCollector = declared ? { ...fake, emptyInJanuary: WORDS } : fake
+    const fake = yield* Testing.makeFake({ entries })
+    const collector: Collector.WasteCollector = declared ? { ...fake, emptyInJanuary: true } : fake
+    return { fake, ...(yield* asking(collector)) }
+  })
+
+/** How to ask a cached Calendar over these collectors. */
+const asking = (...collectors: [Collector.WasteCollector, ...Array<Collector.WasteCollector>]) =>
+  Effect.gen(function*() {
     const calendar = yield* Layer.build(
-      Calendar.layerOf(collector).pipe(
+      Calendar.layerOf(...collectors).pipe(
         Layer.provide(ResponseCache.layer({ secret })),
         Layer.provide(Testing.layerLocator()),
         Layer.provide(KVS.layerMemory)
@@ -63,10 +75,10 @@ const setUp = (declared = true) =>
           const all = yield* c.pickups(home, { from: Testing.lookBack(today), to: PlainDate.addDays(today, 366) })
           return Testing.calendarOf(all, today)
         }))
-    return { fake, seen, judged }
+    return { seen, judged }
   })
 
-const UNKNOWN = [`${WORDS}: no_days_published`]
+const UNKNOWN = ["ALL_COLLECTIONS: empty_in_january"]
 
 describe("an empty calendar in January, at a collector that declares emptyInJanuary", () => {
   it.effect("is unknown from midnight on 1 January to midnight on 1 February in Amsterdam, read from a window cached before", () =>
@@ -118,6 +130,36 @@ describe("an empty calendar in January, at a collector that declares emptyInJanu
       // The nightly counts it (noSchedule), never fails on it: Calendar.pickups and calendarOf are unchanged.
       assert.strictEqual(yield* judged(50), "noSchedule")
       assert.strictEqual(yield* judged(1), "nextYear")
+    }).pipe(Effect.scoped))
+
+  it.effect("never changes an address with an undated collection and no day: it is not empty", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-10T10:00:00Z")
+      const { seen } = yield* setUp()
+      assert.deepStrictEqual(yield* seen(51), { days: 0, knownUntil: null, unknown: ["PAPER: not_published"] })
+    }).pipe(Effect.scoped))
+
+  it.effect("applies to the next collector after a switch, by its own declaration", () =>
+    Effect.gen(function*() {
+      // The old collector (no declaration, days at every home) collects through 12 January; the new one, which
+      // declares it and lists number 50 without a day, from the 13th. A question from the 5th reaches its days.
+      const before = yield* Testing.makeFake({
+        id: "old",
+        name: "Old Collector",
+        entries: [...Testing.sampleEntries, { address: bare, schedules: [{ type: PickupType.Grey, dates: Testing.every("2026-12-01", 7, "2027-06-29") }] }],
+        coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2027-01-12"), to: "New Collector" }] }
+      })
+      const after = yield* Testing.makeFake({
+        id: "new",
+        name: "New Collector",
+        entries,
+        coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-01-13") }] }
+      })
+      yield* at("2027-01-05T10:00:00Z")
+      const { seen } = yield* asking({ ...after, emptyInJanuary: true }, before)
+      const reached = yield* seen(50)
+      assert.isAbove(reached.days, 0, "the old collector's days until the switch")
+      assert.deepStrictEqual(reached.unknown, UNKNOWN, "the new collector's empty calendar, in January")
     }).pipe(Effect.scoped))
 
   it.effect("never changes a collector that does not declare it", () =>

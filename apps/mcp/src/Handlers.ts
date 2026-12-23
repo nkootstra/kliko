@@ -69,6 +69,10 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "The collector's own calendar has a page for this address but publishes no collection days for it, so Kliko " +
     "does not know whether or how it is collected: never say nothing is collected. Tell the resident to check with " +
     `the collector, and that they can share what the collector told them, without their address, at ${atIssues}.`,
+  empty_in_january:
+    "Kliko does not know whether this home has kerbside pickups. Early in the year this collector may not list " +
+    "the year's collection days yet, and the home may also have no kerbside collection at all (shared containers, " +
+    "for example). Tell the resident to check with the collector. Never say nothing is collected.",
   no_further_days:
     "The collector's calendar for this address runs on past the last day it lists for this collection, if it lists any. " +
     "The days it does list hold, also any outside this answer. After the last one Kliko does not know whether the collection goes on, " +
@@ -76,8 +80,11 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "or the municipality."
 }
 
+/** How an `empty_in_january` schedule is named: every collection at the address, not a type of its own. */
+const EMPTY_IN_JANUARY_LABEL = { en: "collection days for this address", nl: "ophaaldagen" }
+
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
-  const label = PickupType.label(schedule.type)
+  const label = schedule.reason === "empty_in_january" ? EMPTY_IN_JANUARY_LABEL : PickupType.label(schedule.type)
   return {
     type: PickupType.key(schedule.type),
     label: label.en,

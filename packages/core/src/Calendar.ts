@@ -55,7 +55,14 @@ import {
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
 import type { Municipality, PendingStart, PreviousCollector } from "./Municipality.ts"
-import { type Pickup, type PickupSchedule, type UnresolvedSchedule, unresolvedSchedule, type UpcomingPickup } from "./PickupSchedule.ts"
+import {
+  EMPTY_IN_JANUARY,
+  type Pickup,
+  type PickupSchedule,
+  type UnresolvedSchedule,
+  unresolvedSchedule,
+  type UpcomingPickup
+} from "./PickupSchedule.ts"
 import * as PickupType from "./PickupType.ts"
 import * as PlainDate from "./PlainDate.ts"
 import { ResponseCache } from "./ResponseCache.ts"
@@ -865,15 +872,15 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   /**
    * A calendar as the answer reads it. In January in Amsterdam, an address with no day at all (no dated and no
    * undated schedule) at a collector that keeps no history across New Year (`emptyInJanuary`) is one collection
-   * Kliko cannot date (`no_days_published`), never a home without kerbside pickups. Decided here, when the question
+   * Kliko cannot date (`empty_in_january`), never a home without kerbside pickups. Decided here, when the question
    * is answered, never when the cache is filled: a window cached empty on 31 December reads as unknown on 1 January,
    * one cached on 31 January as before on 1 February, and a stale window in an outage alike.
    */
   const asAnswered = (collector: WasteCollector, schedules: ReadonlyArray<PickupSchedule>) =>
     Effect.map(PlainDate.today(), (today): ReadonlyArray<PickupSchedule> =>
-      collector.emptyInJanuary !== undefined && PlainDate.toParts(today).month === 1 &&
+      collector.emptyInJanuary === true && PlainDate.toParts(today).month === 1 &&
         !Arr.some(schedules, (s) => s.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(s.dates))
-        ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: collector.emptyInJanuary }), "no_days_published")]
+        ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: EMPTY_IN_JANUARY }), "empty_in_january")]
         : schedules)
 
   const unresolvedOf = Effect.fn("Calendar.unresolvedOf")(function*(q: Asked, asked: DateRange | undefined) {
