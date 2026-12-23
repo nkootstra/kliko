@@ -240,34 +240,12 @@ const classify = (
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/**
- * `samples` random addresses over the whole municipality. PDOK pages stop at
- * 10,000, so in a larger one (Rotterdam has about 394,000 addresses) a plain
- * draw only ever sees the first 10,000 in PDOK's order. Each draw here first
- * picks one of 256 buckets by the first two hex digits of PDOK's own id (a
- * hash: about 1,500 Rotterdam addresses each, unrelated to place), then an
- * address in it. An empty bucket or a failed draw is drawn again (a fresh
- * bucket each time, up to three times); after that the test fails, so the
- * sample never quietly shrinks.
- */
-const spread = (code: string, samples: number) =>
-  Effect.forEach(Arr.makeBy(samples, () => code), (c) =>
-    Effect.flatMap(LiveSample.draws.nextInt(`${c}|id bucket`, 0, 256), (bucket) =>
-      LiveSample.randomAddress({ code: c, filter: `id:adr-${bucket.toString(16).padStart(2, "0")}*` })).pipe(
-        Effect.flatMap(Option.match({
-          onNone: () => Effect.fail(new LiveSample.SampleFailed({ reason: "NoAddress" })),
-          onSome: Effect.succeed
-        })),
-        Effect.retry({ times: 3 })
-      ))
-
 /** Asks about `samples` random addresses in a municipality; returns counts only. */
 const sample = (deployment: Registry.Entry, code: string, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
-    // Where the calendar lists some addresses only, the share listed is the point: draw over the whole municipality.
     const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === code)
-    const sampled = yield* (partial ? spread(code, samples) : LiveSample.randomAddresses({ code }, samples))
+    const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):

@@ -114,11 +114,11 @@ describe("LiveSample.randomAddress", () => {
       assert.isTrue(Arr.every(sampled, Option.isNone))
     }))
 
-  it.effect("the offset stays below the total and below PDOK's 10,000-row limit", () =>
+  it.effect("up to PDOK's 10,000-row limit the offset is a row that exists", () =>
     Effect.gen(function*() {
       const starts = yield* Effect.forEach(Arr.range(1, 40), (seed) =>
         Effect.gen(function*() {
-          const total = seed % 2 === 0 ? 1 : 50_000
+          const total = seed % 2 === 0 ? 1 : LiveSample.MAX_START
           const { client, seen } = yield* pdok(total, () => plain)
           yield* LiveSample.randomAddress({ code: "9999" }, yield* LiveSample.makeDraws(seed)).pipe(
             Effect.provideService(HttpClient.HttpClient, client)
@@ -126,8 +126,98 @@ describe("LiveSample.randomAddress", () => {
           const [, row] = yield* seen
           return { total, start: Number(row?.searchParams.get("start")) }
         }))
-      assert.isTrue(Arr.every(starts, ({ total, start }) => start >= 0 && start < Math.min(total, LiveSample.MAX_START)))
+      assert.isTrue(Arr.every(starts, ({ total, start }) => start >= 0 && start < total))
     }))
+})
+
+describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () => {
+  const TOTAL = 40_000
+  /** An id like PDOK's: 32 hex digits at random, so some cells are empty, here fixed by the row's number. */
+  const idOf = (n: number) => `adr-${Math.floor(LiveSample.unitInterval(1, "id", n) * 2 ** 32).toString(16).padStart(8, "0").repeat(4)}`
+  const ids = Arr.makeBy(TOTAL, idOf)
+
+  /** A PDOK of those addresses (house number = row) that honours the id filter, `rows`, and its own row limit; request `down` fails. */
+  const largeOf = (ids: ReadonlyArray<string>, down = 0) => Effect.gen(function*() {
+    const homes = ids.map((id, n) => ({ id, n }))
+    // By the first three hex digits, the cells of an area this size: scanning every row per request is too slow for CI.
+    const cells = Arr.groupBy(homes, ({ id }) => id.slice(0, 7))
+    const seen = yield* Ref.make<ReadonlyArray<URL>>([])
+    const client = HttpClient.make((request, url) =>
+      Effect.gen(function*() {
+        const asked = yield* Ref.updateAndGet(seen, (all) => [...all, url])
+        if (asked.length === down) return HttpClientResponse.fromWeb(request, new Response("", { status: 503 }))
+        const cell = url.searchParams.getAll("fq").find((fq) => fq.startsWith("id:"))?.slice(3, -1)
+        const [rows, start] = [Number(url.searchParams.get("rows")), Number(url.searchParams.get("start"))]
+        if (start >= LiveSample.MAX_START) return HttpClientResponse.fromWeb(request, new Response("", { status: 400 }))
+        const matches = cell === undefined ? homes : (cells[cell.slice(0, 7)] ?? []).filter(({ id }) => id.startsWith(cell))
+        const docs = matches.slice(start, start + Math.min(rows, 100)).map(({ n }) => ({ ...plain, huisnummer: n }))
+        const body = JSON.stringify({ response: { numFound: matches.length, start, docs } })
+        return HttpClientResponse.fromWeb(request, new Response(body, { status: 200, headers: { "content-type": "application/json" } }))
+      })
+    )
+    return { client, seen: Ref.get(seen) }
+  })
+  const large = largeOf(ids)
+
+  it.effect("draws from the whole area, not its first 10,000 rows, in two requests a draw", () =>
+    Effect.gen(function*() {
+      const { client, seen } = yield* large
+      const draws = yield* LiveSample.makeDraws(11)
+      const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 200, draws).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      const rows = sampled.map((one) => Number(one.input.houseNumber))
+      // A quarter of the area each: with 200 draws every quarter gets about 50.
+      const quarters = Arr.makeBy(4, (q) => rows.filter((n) => Math.floor(n / 10_000) === q).length)
+      assert.isTrue(quarters.every((n) => n > 25 && n < 75), `even over the area: ${quarters.join(", ")}`)
+      assert.isTrue(new Set(rows).size > 190, "and hardly ever the same address")
+      const drawn = yield* draws.drawn(LiveSample.areaKey({ code: "9999" }))
+      assert.strictEqual((yield* seen).length, 2 * drawn, "two requests per draw, no more")
+    }))
+
+  it.effect("the same seed draws the same addresses", () =>
+    Effect.gen(function*() {
+      const { client } = yield* large
+      const run = (seed: number) =>
+        Effect.flatMap(LiveSample.makeDraws(seed), (draws) => LiveSample.randomAddresses({ code: "9999" }, 5, draws)).pipe(
+          Effect.provideService(HttpClient.HttpClient, client)
+        )
+      assert.deepStrictEqual(yield* run(5), yield* run(5))
+      assert.notDeepEqual(yield* run(5), yield* run(6))
+    }))
+
+  it.effect("tries another cell when one is empty, so a single draw hardly ever comes back empty", () =>
+    Effect.gen(function*() {
+      // Just past 12,800 addresses the cells are smallest: about one in 25 is empty.
+      const { client, seen } = yield* largeOf(Arr.makeBy(12_801, idOf))
+      const draws = yield* LiveSample.makeDraws(11)
+      const drawn = yield* Effect.forEach(Arr.range(1, 100), () => LiveSample.randomAddress({ code: "9999" }, draws)).pipe(
+        Effect.provideService(HttpClient.HttpClient, client)
+      )
+      assert.isTrue(Arr.every(drawn, Option.isSome))
+      assert.isAbove((yield* seen).length, 200, "some draw did meet an empty cell")
+    }))
+
+  it.effect("a failed request shifts no later draw", () =>
+    Effect.gen(function*() {
+      const three = (down: number) =>
+        Effect.gen(function*() {
+          const { client } = yield* largeOf(ids, down)
+          const draws = yield* LiveSample.makeDraws(5)
+          return yield* Effect.forEach([1, 2, 3], () => Effect.option(LiveSample.randomAddress({ code: "9999" }, draws))).pipe(
+            Effect.provideService(HttpClient.HttpClient, client)
+          )
+        })
+      // Request 2 is the first draw's cell.
+      const [first, ...rest] = yield* three(2)
+      assert.isTrue(first !== undefined && Option.isNone(first))
+      assert.deepStrictEqual(rest, (yield* three(0)).slice(1))
+    }))
+
+  it("keeps a cell under PDOK's 100 rows and seldom empty, from just past the limit to the whole country", () => {
+    for (const total of [10_001, 12_800, 12_801, 65_524, 204_800, 204_801, 600_000, 9_000_000]) {
+      const mean = total / 16 ** LiveSample.idDigits(total)
+      assert.isTrue(mean > 3 && mean <= 50, `${total}: ${mean}`)
+    }
+  })
 })
 
 describe("LiveSample.available", () => {
@@ -410,7 +500,7 @@ describe("LiveSample: seeded draws", () => {
   /** The offsets (`start`) a series of draws in these areas asked PDOK for, in the order the draws ran. */
   const offsets = (seed: number, areas: ReadonlyArray<LiveSample.Area>, concurrency: 1 | "unbounded" = 1) =>
     Effect.gen(function*() {
-      const { client, seen } = yield* pdok(50_000, () => plain)
+      const { client, seen } = yield* pdok(LiveSample.MAX_START, () => plain)
       const draws = yield* LiveSample.makeDraws(seed)
       yield* Effect.forEach(
         areas,
@@ -454,7 +544,7 @@ describe("LiveSample: seeded draws", () => {
     Effect.gen(function*() {
       const all = of(yield* offsets(9, [A]), "9991")
       assert.isTrue(new Set(all).size > 1)
-      const { client } = yield* pdok(50_000, () => plain)
+      const { client } = yield* pdok(LiveSample.MAX_START, () => plain)
       const draws = yield* LiveSample.makeDraws(9)
       yield* Effect.forEach(Arr.range(1, 2), () => LiveSample.randomAddress(A, draws)).pipe(Effect.provideService(HttpClient.HttpClient, client))
       const next = yield* draws.nextInt(LiveSample.areaKey(A), 0, LiveSample.MAX_START)
