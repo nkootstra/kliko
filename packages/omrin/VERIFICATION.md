@@ -96,7 +96,16 @@ Paper collection in Ermelo changes on 1 January 2027: Omrin takes it over from v
 - `paperNotesWrong` must be 0: Kliko says it exactly where the oracle finds it.
 - Recheck in January 2027, and remove the entry once Omrin dates paper for these homes.
 
-@@RUNS@@
+Three live runs on 23 December 2026, all passed. Every compared home's days equal Omrin's PDF.
+
+| Seed | Homes compared | With 2027 days | `paperLeftOut` | `paperNotes` | `paperNotesWrong` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 122309701 | 20 | 19 | 1 | 1 | 0 |
+| 122319301 | 60 | 59 | 1 | 2 | 0 |
+| 122319302 | 30 | 29 | 1 | 1 | 0 |
+
+The seeds are drawn separately, so a home can be in more than one row.
+
 ### Known to the lookup, not to the calendar
 
 Two probes, at most one request a second, counts only:
