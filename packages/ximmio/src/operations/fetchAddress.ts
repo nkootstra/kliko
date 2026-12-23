@@ -90,7 +90,7 @@ export const fetchAddress = (caller: Caller, tenant: Pick<Tenant, "host" | "comp
             ? Effect.fail(refused)
             : refusals === REFUSALS
             ? Effect.succeed([])
-            : Effect.flatMap(recognises(caller, tenant)(), (recognised) =>
+            : Effect.flatMap(recognises(caller, tenant, refusesUnknown)(), (recognised) =>
               recognised ? Effect.delay(confirmed(refusals + 1), PAUSE) : Effect.fail(refused)))
       )
     const rows = yield* confirmed(1)

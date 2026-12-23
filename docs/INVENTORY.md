@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 294 | 15,136,149 |
+| admitted | 295 | 15,167,580 |
 | partial | 5 | 833,124 |
-| future-dated | 5 | 160,620 |
+| future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 34 | 1,943,447 |
+| sdk-not-admitted | 32 | 1,888,319 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 36 | 1,996,113 |
+| Without registered coverage or an announced move | 34 | 1,940,985 |
 
 ### Population by province
 
@@ -39,8 +39,8 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Drenthe | 12 | 508,786 | 447,434 | 0 | 26,210 | 0 | 35,142 |
 | Overijssel | 25 | 1,206,850 | 1,182,529 | 0 | 0 | 0 | 24,321 |
 | Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
-| Gelderland | 51 | 2,181,114 | 1,639,729 | 39,632 | 0 | 0 | 501,753 |
-| Utrecht | 26 | 1,421,296 | 746,703 | 0 | 51,084 | 76,141 | 547,368 |
+| Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
+| Utrecht | 26 | 1,421,296 | 746,703 | 0 | 74,781 | 76,141 | 523,671 |
 | Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
 | Zuid-Holland | 50 | 3,899,689 | 2,841,289 | 714,090 | 0 | 0 | 344,310 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
@@ -69,8 +69,8 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | ROVA | upcoming-unverified | 2 | 76,141 |
 | Rd4 | admitted | 13 | 468,048 |
 | Reinis | admitted | 1 | 75,251 |
-| Ximmio | admitted | 55 | 2,685,525 |
-| Ximmio | future-dated | 1 | 26,210 |
+| Ximmio | admitted | 56 | 2,716,956 |
+| Ximmio | future-dated | 2 | 49,907 |
 | iCalendar | admitted | 1 | 40,700 |
 | iCalendar | partial | 1 | 23,342 |
 
@@ -79,8 +79,8 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
 | MijnAfvalwijzer | 9 | 355,704 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
-| ACV | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
-| dated start in a registry | 5 | 160,620 | Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
+| ACV | 6 | 308,837 | Ede (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
+| dated start in a registry | 6 | 184,317 | Houten (future-dated), Wijk bij Duurstede (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
@@ -156,7 +156,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0222 | Doetinchem | 60,708 | sdk-not-admitted |  |  | Buha BV (H, regulation of 2025) | MijnAfvalwijzer | https://www.doetinchem.nl/afval-en-milieu |  | 17 of 19 sampled calendars with regular pickups reached 2027 (21 Dec) | two calendars missing 2027 | resurvey after publication with the local GFT+E rule (GREEN) | 2026-12-22 (verified) | https://www.buha.nl/gft-etensresten |
 | 0225 | Druten | 20,110 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0226 | Duiven | 24,832 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
-| 0228 | Ede | 126,409 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.ede.nl/aanvragen-en-regelen/afval |
+| 0228 | Ede | 126,409 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.ede.nl/aanvragen-en-regelen/afval |
 | 0230 | Elburg | 24,118 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0232 | Epe | 33,914 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0233 | Ermelo | 28,412 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
@@ -170,13 +170,13 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0268 | Nijmegen | 190,609 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0269 | Oldebroek | 24,698 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0273 | Putten | 25,257 | admitted | Gemeente Putten (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
-| 0274 | Renkum | 31,431 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.renkum.nl/Inwoners/Afval/Afvalkalender |
+| 0274 | Renkum | 31,431 | admitted | ACV (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0275 | Rheden | 43,955 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0277 | Rozendaal | 1,825 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
-| 0279 | Scherpenzeel | 10,765 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.scherpenzeel.nl/nieuwe-afvalkalender-beschikbaar |
+| 0279 | Scherpenzeel | 10,765 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.scherpenzeel.nl/nieuwe-afvalkalender-beschikbaar |
 | 0281 | Tiel | 42,458 | admitted | Avri (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0285 | Voorst | 25,549 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
-| 0289 | Wageningen | 43,141 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.wageningen.nl/direct-regelen/bouwen-wonen-groen/wonen/afval/ |
+| 0289 | Wageningen | 43,141 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.wageningen.nl/direct-regelen/bouwen-wonen-groen/wonen/afval/ |
 | 0293 | Westervoort | 15,269 | admitted | Circulus (Circulus) |  |  |  |  |  |  |  |  |  |  |
 | 0294 | Winterswijk | 29,343 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0296 | Wijchen | 42,340 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
@@ -195,13 +195,13 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0327 | Leusden | 32,360 | upcoming-unverified | ROVA (ROVA), announced from 2027-01-01 | until then Remondis; not routed until verified | Remondis -> ROVA | MijnAfvalwijzer -> ROVA | https://www.leusden.nl/rova | 2027-01-01: ROVA collects | ROVA's 2027 calendar is out | ROVA answers for Leusden only from 1 January (PR #84) | recheck on or after 1 January (PR #84) | 2026-12-14 (verified) | https://www.leusden.nl/rova |
 | 0331 | Lopik | 14,700 | sdk-not-admitted |  |  | own service (H) | MijnAfvalwijzer | https://www.lopik.nl/data-afvalinzameling |  | 0 of 22 sampled calendars with regular pickups reached 2027 (21 Dec) | 2027 dates missing | repeat the MijnAfvalwijzer survey after publication | 2026-12-21 (verified) | https://www.lopik.nl/data-afvalinzameling |
 | 0335 | Montfoort | 13,813 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0339 | Renswoude | 5,970 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.renswoude.nl/afvalinzameling |
+| 0339 | Renswoude | 5,970 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.renswoude.nl/afvalinzameling |
 | 0340 | Rhenen | 20,459 | admitted | Gemeente Rhenen (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0342 | Soest | 48,102 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0344 | Utrecht (gemeente) | 380,449 | sdk-not-admitted | Gemeente Utrecht (BurgerPortaal), left out | 3 of 56 sampled homes list days this year only, above the 1 in 30 allowed, and empty calendars would be answered "unavailable"; the owner's decision is pending | Gemeente Utrecht | BurgerPortaal | https://www.utrecht.nl/wonen-en-leven/afval/ophaaldag |  | partly (left out) | 3 of 56 homes this year only; the owner's decision pending | owner decision | 2026-12-14 (verified) | https://www.utrecht.nl/wonen-en-leven/afval/ophaaldag |
-| 0345 | Veenendaal | 71,306 | sdk-not-admitted |  |  | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | published (ACV: 2027 in the app and on the site) | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.veenendaal.nl/wonen-en-leefomgeving/afval-milieu-en-riool |
+| 0345 | Veenendaal | 71,306 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.veenendaal.nl/wonen-en-leefomgeving/afval-milieu-en-riool |
 | 0351 | Woudenberg | 15,155 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
-| 0352 | Wijk bij Duurstede | 23,697 | sdk-not-admitted | PreZero (Opzet), left out | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. From 1 January 2027 ACV collects; its calendar is in the ACV app and on https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender, but Kliko can't read it (checked 2026-12-15). | PreZero -> ACV | Opzet (PreZero) -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | published from 15 Dec 2026 | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op https://www.wijkbijduurstede.nl/afval https://acv-groep.nl/vanaf-1-januari-2027-halen-wij-jouw-afval-op |
+| 0352 | Wijk bij Duurstede | 23,697 | future-dated | ACV (Ximmio), from 2027-01-01; PreZero (Opzet), left out | PreZero collects in Wijk bij Duurstede until 31 December 2026 and has no 2027 calendar. ACV collects there from 1 January 2027. |  |  |  |  |  |  |  |  |  |
 | 0353 | IJsselstein | 33,220 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0355 | Zeist | 66,842 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0356 | Nieuwegein | 69,445 | admitted | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
@@ -358,7 +358,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1507 | Horst aan de Maas | 44,970 | admitted | Gemeente Horst aan de Maas (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1509 | Oude IJsselstreek | 39,632 | partial | Gemeente Oude IJsselstreek (Kliko Groep), addresses in Kliko Groep's own address list |  |  |  |  |  |  |  |  |  |  |
 | 1525 | Teylingen | 38,644 | admitted | PreZero (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1581 | Utrechtse Heuvelrug | 51,246 | sdk-not-admitted |  |  | Remondis -> ACV | MijnAfvalwijzer -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | published from 15 Dec 2026 | ACV's code answers for real addresses (corrected 23 Dec, packages/ximmio/VERIFICATION.md); not admitted yet | 30-home admission | 2026-12-23 (verified) | https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op https://www.heuvelrug.nl/afvalapp-en-afvalkalender https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op |
+| 1581 | Utrechtse Heuvelrug | 51,246 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | Remondis -> ACV | MijnAfvalwijzer -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op https://www.heuvelrug.nl/afvalapp-en-afvalkalender https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op |
 | 1586 | Oost Gelre | 29,925 | sdk-not-admitted | ROVA (ROVA), left out | ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). On 22 December the address service worked again, but GRIP rejected one sampled home. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender. | ROVA | ROVA | https://www.rova.nl/inzamelkalender |  |  | address lookups resumed but GRIP rejected one of 30 sampled homes | repeat the 30-home admission after ROVA restores consistent answers | 2026-12-22 (verified) |  |
 | 1598 | Koggenland | 24,579 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1621 | Lansingerland | 67,066 | admitted | REMONDIS (MijnAfvalwijzer) |  | REMONDIS | MijnAfvalwijzer | https://www.lansingerland.nl/direct-regelen/afval/afval-ophalen-aan-huis/ophaaldagen-afval/ |  | 2027 published for every sampled home with regular pickups (21 Dec) | none | none: served (nightly live check) | 2026-12-21 (verified) | https://persberichten.lansingerland.nl/persberichten/wijziging-routes-afvalinzameling/ |

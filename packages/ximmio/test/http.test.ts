@@ -555,16 +555,15 @@ describe("the WasteCollector adapter", () => {
     }))
 })
 
-describe("a tenant that refuses an address it does not know (Area Reiniging)", () => {
-  const found = Arr.findFirst(Tenant.tenants, (t) => t.id === "area")
+describe("a tenant that refuses an address it does not know (Area Reiniging, ACV)", () => {
 
-  /** Area's collector, asked for `0000ZZ 1` (or the unit given), over scripted replies. */
-  const ask = (replies: ReadonlyArray<Reply>, unit: { readonly houseLetter?: string; readonly addition?: string } = {}) =>
+  /** The tenant's collector (Area's by default), asked for `0000ZZ 1` (or the unit given), over scripted replies. */
+  const ask = (replies: ReadonlyArray<Reply>, unit: { readonly houseLetter?: string; readonly addition?: string } = {}, id = "area") =>
     Effect.gen(function*() {
-      const area = Option.getOrThrow(found)
+      const tenant = Option.getOrThrow(Arr.findFirst(Tenant.tenants, (t) => t.id === id))
       const { layer, requests } = yield* scripted(replies)
       const fiber = yield* Effect.gen(function*() {
-        const [collector] = yield* collectorsFor([area])
+        const [collector] = yield* collectorsFor([tenant])
         const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1", ...unit }))
         return yield* Effect.exit(Effect.flatMap(collector.findAddresses(query), (rows) => Collector.selectAddress(query, rows)))
       }).pipe(Effect.provide(layer), Effect.forkChild)
@@ -586,7 +585,7 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
     Effect.gen(function*() {
       const { layer, requests } = yield* scripted([{ json: error164 }, { json: calendarEmpty }, { json: error164 }, { json: calendarEmpty }, { json: error164 }])
       const fiber = yield* Effect.gen(function*() {
-        const [collector] = yield* collectorsFor([Option.getOrThrow(found)])
+        const [collector] = yield* collectorsFor([Option.getOrThrow(Arr.findFirst(Tenant.tenants, (t) => t.id === "area"))])
         return yield* Effect.exit(collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))))
       }).pipe(Effect.provide(layer), Effect.forkChild)
       yield* TestClock.adjust("499 millis")
@@ -634,6 +633,26 @@ describe("a tenant that refuses an address it does not know (Area Reiniging)", (
     Effect.gen(function*() {
       const { outcome } = yield* ask([{ json: error164 }, { text: "busy", status: 503 }])
       assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
+    }))
+
+  /** Ximmio's 164 to a calendar at ACV: an empty list when it recognises ACV, none when it does not. */
+  const refusedCalendar = (dataList: ReadonlyArray<never> | null) => ({ json: { ...error164, dataList } })
+
+  it.effect.each([
+    ["ACV, recognised: 164 with an empty list", "acv", refusedCalendar([]), "AddressNotFound"],
+    ["ACV, not recognised: 164 with no list", "acv", refusedCalendar(null), "CollectorUnavailable"],
+    ["ACV, a code that does not exist: 127", "acv", { json: { ...error164, messageCode: 127 } }, "CollectorUnavailable"],
+    ["Area never sends an empty list with a 164", "area", refusedCalendar([]), "CollectorUnavailable"]
+  ] as const)("a refused calendar: %s", ([, id, calendar, expected]) =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }, calendar, { json: error164 }, calendar, { json: error164 }], {}, id)
+      assert.strictEqual(tagOf(outcome), expected)
+    }))
+
+  it.effect("never answers a letter ACV ignores with the bare number: ACV returns every unit whatever the letter", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: addressOk }], { houseLetter: "Q" }, "acv")
+      assert.strictEqual(tagOf(outcome), "AddressNotFound")
     }))
 
   /** Units at `0000ZZ 1` by addition, with their ids; an empty id as Area sends for units without a calendar. */

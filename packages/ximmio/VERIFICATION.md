@@ -212,7 +212,7 @@ From 18 to 19 December 2026 the nightly runs failed every lookup at Avri (all 8 
 
 Until then the SDK read 164 as an answer, meant for a wrong code in the registry: not transient, never retried. So during such an outage Kliko answered with an error instead of the calendar the cache had kept.
 
-The owner decided that for a tenant in the registry, code 164 counts as transient (for an address lookup at Area Reiniging, see the exception below). A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
+The owner decided that for a tenant in the registry, code 164 counts as transient (for an address lookup at Area Reiniging and ACV, see the exception below). A 164 is retried under the same policy and budget as an HTTP 503, and is reported as `CollectorUnavailable` with `transient: true` and reason `upstreamError`. The cache may then serve its stale answer, under the existing rule: stale data only during an outage, for up to 7 days. Every other rejection (102, 103, 163) is still an answer, never retried and never hidden behind stale data. A code that was really retired still shows up, because the nightly live test fails on it. `test/http.test.ts` pins both sides: a 164 serves the stale calendar, and a 163 does not.
 
 ## A unit written in other fields than the register (21 December 2026)
 
@@ -253,6 +253,8 @@ ACV refuses that last calendar with 164 too, but with an empty list; a company c
 
 So 164 alone cannot tell "not found" from "outage". For Area, the calendar of an id that does not exist helps (`refusesUnknown`, see the README): a 164 is "not found" only after three refusals in a row with that calendar answering between each.
 
+For ACV, whose refused calendar still carries a list, that list is the only sign, so the distinction is weaker there.
+
 **This is an exception to the decision of 19 December, approved by the owner on 23 December 2026 for Area Reiniging and ACV.** How that calendar behaves during a real 164 outage has not been seen, and Almere's outage changed from one call to the next. An outage that refuses only address lookups while that calendar keeps answering would read as "not found" for every address not in the cache, for as long as it lasts and up to an hour after. None has been seen, and nothing rules it out. It would never give another home's days or "no pickups".
 
 ## Area Reiniging, added 23 December 2026
@@ -278,6 +280,32 @@ Two faults showed up first and are fixed: `PLASTIC` had no type, and seven Borge
 
 A separate count of 86 resolved homes in the four current municipalities, over October 2026 to December 2027, found none that loses a waste type in 2027.
 
+## ACV, added 23 December 2026: Renkum and Wijk bij Duurstede
+
+ACV collects in Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal and Wageningen, and from 1 January 2027 in Wijk bij Duurstede ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1)) and Utrechtse Heuvelrug ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar)). acv-groep.nl publishes no reuse terms (its sitemap and footer link only `/cookies`; checked 2026-12-20).
+
+The live test on seeds 122309502 (30 homes) and 122309504 (60 homes, only the five that passed the first). Every resolved home showed exactly the days Ximmio publishes.
+
+| Municipality | Tried | 2027 pickups | This year only | No schedule | Not found (plain) | Not found (letter/addition) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Renkum | 90 | 83 | 0 | 0 | 2 | 5 |
+| Wijk bij Duurstede | 90 | 84 | 0 | 0 | 2 | 4 |
+| Ede | 90 | 69 | 0 | 0 | 5 | 16 |
+| Utrechtse Heuvelrug | 90 | 61 | 0 | 10 | 2 | 17 |
+| Renswoude | 90 | 75 | 1 | 0 | 7 | 7 |
+| Scherpenzeel | 30 | 21 | 1 | 0 | 5 | 3 |
+| Veenendaal | 30 | 21 | 2 | 0 | 3 | 4 |
+| Wageningen | 30 | 16 | 5 | 3 | 1 | 5 |
+
+ACV's 2027 calendar is incomplete for some homes, and the live test sees that only for pickups still to come this year. Two more counts looked further back:
+
+- **October 2026 to December 2027.** Of 73 Ede homes, 7 had pickups this quarter and none after January. Of 78 Renkum homes, none, and none lost a waste type.
+- **Utrechtse Heuvelrug.** Of 102 homes, 19 had only the Christmas-tree round at ACV. The current calendar on MijnAfvalwijzer lists pickups in 2026 for all 17 of those it could show. Kliko would have told these homes there are no pickups.
+
+A third sample with the final code (seed 122309506, 30 homes each) gave Renkum 26 and Wijk bij Duurstede 28 homes with 2027 pickups, none with this year only, and the same days for all 54.
+
+So Renkum and Wijk bij Duurstede are served and the other six are left out until ACV's calendar is complete. In Wijk bij Duurstede all 57 homes of a separate count had bins in 2027.
+
 ## Left out
 
 | Municipality | Tenant | Why |
@@ -290,8 +318,6 @@ A separate count of 86 resolved homes in the four current municipalities, over O
 | Westland (1783) | own tenant | Moved to HVC; Ximmio holds stale addresses. |
 
 Tenants that moved, whose codes answer 164 on every host: BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
-
-**ACV** is not served yet. Its code works for unsigned requests (see "Area Reiniging and ACV were never refused"); its admission is separate.
 
 Westland's code still answers on `wasteprod2api.ximmio.com`, but Westland moved to HVC and Ximmio holds stale addresses (see the table above).
 

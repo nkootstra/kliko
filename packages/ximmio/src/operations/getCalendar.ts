@@ -6,10 +6,10 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import * as SchemaGetter from "effect/SchemaGetter"
 import { type Address, InvalidParameters, PickupSchedule, PlainDate } from "@kliko/core"
-import type { UpstreamError } from "../errors.ts"
+import { isUnknownCompany, type UpstreamError } from "../errors.ts"
 import * as PickupType from "../schemas/PickupType.ts"
 import * as Wire from "../schemas/Wire.ts"
-import type { Tenant } from "../Tenant.ts"
+import type { RefusesUnknown, Tenant } from "../Tenant.ts"
 import type { Caller } from "./request.ts"
 
 const PickupDataDecoded = Schema.Struct({
@@ -37,9 +37,10 @@ const NO_ADDRESS = "0"
 
 /**
  * Whether Ximmio recognises the tenant right now, asked with a calendar for an address id that does not exist: a
- * tenant it recognises answers an empty list, one it does not is refused.
+ * tenant it recognises answers an empty list, one it does not is refused. ACV (`addressAndCalendar`) is refused
+ * either way, but with an empty list when recognised and with none for a code that does not exist.
  */
-export const recognises = (caller: Caller, tenant: Pick<Tenant, "host" | "companyCode">) =>
+export const recognises = (caller: Caller, tenant: Pick<Tenant, "host" | "companyCode">, refuses: RefusesUnknown) =>
   Effect.fn("Ximmio.recognises")(function*(): Effect.fn.Return<boolean, UpstreamError> {
     const today = yield* PlainDate.today()
     return yield* caller({
@@ -52,7 +53,8 @@ export const recognises = (caller: Caller, tenant: Pick<Tenant, "host" | "compan
       body: { uniqueAddressID: NO_ADDRESS, companyCode: tenant.companyCode, startDate: today, endDate: today }
     }).pipe(
       Effect.as(true),
-      Effect.catchTag("UpstreamRejected", () => Effect.succeed(false))
+      Effect.catchTag("UpstreamRejected", (refused) =>
+        Effect.succeed(refuses === "addressAndCalendar" && isUnknownCompany(refused) && refused.listed))
     )
   })
 
