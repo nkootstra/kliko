@@ -42,6 +42,13 @@ export const RawStream = Schema.Struct({
 export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldatum: Schema.String })
 
 /**
+ * How often the oracle reads each year. Spaarnelanden leaves days out of some replies at random (6 of 98 on
+ * 23 December 2026, see VERIFICATION.md), so there a day counts as published when any of three reads lists it.
+ * Every day still comes from the deployment's own reply, and Kliko must show all of them and no other.
+ */
+export const readsPerYear = (deployment: string): number => deployment === "spaarnelanden" ? 3 : 1
+
+/**
  * The oracle: the days a deployment publishes for an address between two dates, read straight
  * from its API with nothing of the SDK's, less the streams the registry says are no collection and
  * any day after the deployment hands the municipality over. Kliko must show exactly these days.
@@ -69,7 +76,11 @@ export const publishedDays = (
       })
     const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
-    const entries = Arr.flatten(yield* Effect.forEach(years, (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))))
+    const reads = readsPerYear(deployment.id)
+    const entries = Arr.flatten(yield* Effect.forEach(
+      Arr.flatMap(Arr.range(1, reads), () => years),
+      (year) => get(`/kalender/${year}`, Schema.Array(RawEntry))
+    ))
     const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
     const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
     const inRange = Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id) && e.ophaaldatum.slice(0, 10) >= from && e.ophaaldatum.slice(0, 10) <= end)

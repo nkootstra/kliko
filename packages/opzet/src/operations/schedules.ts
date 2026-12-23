@@ -137,30 +137,25 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
     const today = yield* PlainDate.today()
     const current = PlainDate.toParts(today).year
     const initial = Arr.flatten(calendars)
-    // Spaarnelanden sometimes returns a partial or empty year. Only calendars supply pickups.
+    // Spaarnelanden sometimes leaves a year's own days out of that year's reply, keeping at most the days it
+    // repeats from the years around it. Only calendars supply pickups.
     const eligible = target.id === "spaarnelanden"
       ? Arr.filter(years, (year) => year === current || year === current + 1)
       : []
-    const empty = Arr.filter(years, (year, i) => Arr.contains(eligible, year) && calendars[i]?.length === 0)
     const next = eligible.length === 0 ? [] : Arr.flatMap(streams, (stream) => {
       const date = stream.ophaaldatum?.slice(0, 10)
       return isPlainDate(date) && date >= today && date >= query.from && date <= query.to
         ? [{ streamId: stream.id, date }]
         : []
     })
-    const overlaps = (rows: ReadonlyArray<Wire.CalendarEntry>, year: number) =>
-      Arr.some(rows, (e) => e.ophaaldatum >= today && e.ophaaldatum.startsWith(`${year}-`))
     const missing = (rows: ReadonlyArray<Wire.CalendarEntry>, e: Entry) =>
       !Arr.some(rows, (row) => row.afvalstroom_id === e.streamId && row.ophaaldatum.slice(0, 10) === e.date)
+    // An address with no day and no next day has no rounds: nothing to recheck.
+    const collected = initial.length > 0 || next.length > 0
     const recheck = Arr.filter(eligible, (year) =>
-      (Arr.contains(empty, year) && overlaps(initial, year)) ||
+      (collected && !Arr.some(calendars[years.indexOf(year)] ?? [], (e) => e.ophaaldatum.startsWith(`${year}-`))) ||
       Arr.some(next, (e) => PlainDate.toParts(e.date).year === year && missing(initial, e)))
-    // The first recheck may reveal an overlap into an empty neighbouring year.
-    const recovered = recheck.length === 0 ? [] : Arr.flatten(yield* Effect.forEach(recheck, calendar))
-    const neighbour = Arr.findFirst(empty, (year) => !Arr.contains(recheck, year) && overlaps(recovered, year))
-    const raw = Option.isSome(neighbour)
-      ? [...initial, ...recovered, ...yield* calendar(neighbour.value)]
-      : recovered.length === 0 ? initial : [...initial, ...recovered]
+    const raw = recheck.length === 0 ? initial : [...initial, ...Arr.flatten(yield* Effect.forEach(recheck, calendar))]
     if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) && missing(raw, e))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "a stream's next day is missing after rechecking the calendar" })
     }
