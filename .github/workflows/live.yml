@@ -121,7 +121,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           summary="$RUNNER_TEMP/summary.md"
-          [ -s "$summary" ] || echo "# Live check: FAILED (no summary was written)" > "$summary"
+          written=true
+          [ -s "$summary" ] || { written=false; echo "# Live check: FAILED (no summary was written)" > "$summary"; }
           issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty')
           if head -1 "$summary" | grep -q 'passed'; then
             [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
@@ -129,6 +130,12 @@ jobs:
           fi
           if [ -n "$issue" ]; then
             gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
+            # No summary (cancelled, timed out, or the summary failed): nothing is known about tonight. The body keeps
+            # the last summary's failures and tasks with their first runs, so none of them looks resolved.
+            if [ "$written" = false ]; then
+              gh issue comment "$issue" --body "This run wrote no summary, so it shows nothing about the failures above, which are from the last run that did: $RUN_URL"
+              exit 0
+            fi
           fi
           { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
           # A failed setup may leave Bun unavailable. Still post the original failure.
