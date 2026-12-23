@@ -307,7 +307,7 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       const other = [{ ...day("2026-12-28"), afvalstroom_id: 2 }]
       const { result, urls } = yield* read([other, [day("2027-01-04")], [], other])
       assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
-      assert.deepStrictEqual(urls.slice(4), [urls[1]])
+      assert.deepStrictEqual(urls.slice(4), [urls[1], urls[1]])
     }))
 
   it.effect("accepts a stream-day in a neighbouring calendar and ignores past and third-year hints", () =>
@@ -370,18 +370,33 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       assert.deepStrictEqual(urls.slice(4), [urls[1], urls[2]])
     }))
 
-  it.effect("accepts a coming year that is still empty after one recheck, adding no days", () =>
+  // On 23 December 2026 one home's year came back empty twice in a row.
+  it.effect("rechecks a second time when the first recheck is empty too", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[day("2026-12-28")], [], [], [], [day("2027-01-11")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-11"])
+      assert.deepStrictEqual(urls.slice(4), [urls[2], urls[2]])
+    }))
+
+  it.effect("rechecks only the year still empty the second time", () =>
+    Effect.gen(function*() {
+      const { result, urls } = yield* read([[], [], [], [day("2026-12-28")], [], [day("2027-01-11")]])
+      assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-11"])
+      assert.deepStrictEqual(urls.slice(4), [urls[1], urls[2], urls[2]])
+    }))
+
+  it.effect("accepts a coming year that is still empty after two rechecks, adding no days", () =>
     Effect.gen(function*() {
       const { result, urls } = yield* read([[day("2026-12-28")], [], [], []])
       assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28"])
-      assert.deepStrictEqual(urls.slice(4), [urls[2]])
+      assert.deepStrictEqual(urls.slice(4), [urls[2], urls[2]])
     }))
 
-  it.effect("refuses a calendar that still contradicts a stream's next day after one recheck", () =>
+  it.effect("refuses a calendar that still contradicts a stream's next day after two rechecks", () =>
     Effect.gen(function*() {
       const { result, urls } = yield* read([[], [day("2027-01-04")], [], []])
       assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
-      assert.lengthOf(urls, 5)
+      assert.lengthOf(urls, 6)
     }))
 
   it.effect("does not mistake another stream on the same day for confirmation", () =>
@@ -395,7 +410,7 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
     Effect.gen(function*() {
       const { result, urls } = yield* read([[day("2026-12-28"), day("2027-01-04")], [], [], []])
       assert.deepStrictEqual(Result.getOrThrow(result).flatMap((s) => s.dates), ["2026-12-28", "2027-01-04"])
-      assert.lengthOf(urls, 5)
+      assert.lengthOf(urls, 6)
     }))
 
   it.effect("does not recheck an address without any dated stream or calendar", () =>

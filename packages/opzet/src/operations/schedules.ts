@@ -59,6 +59,12 @@ interface Entry {
   readonly date: PlainDate.PlainDate
 }
 
+/** What one request for one year's calendar gave. */
+interface YearReply {
+  readonly year: number
+  readonly rows: ReadonlyArray<Wire.CalendarEntry>
+}
+
 /**
  * Joins entries with their streams, keeps the range, merges duplicates and
  * groups by type. Pure, so the year-merging rules are tested without HTTP.
@@ -136,7 +142,7 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
     ], { concurrency: "unbounded" })
     const today = yield* PlainDate.today()
     const current = PlainDate.toParts(today).year
-    const initial = Arr.flatten(calendars)
+    const initial = Arr.map(Arr.zip(years, calendars), ([year, rows]): YearReply => ({ year, rows }))
     // Spaarnelanden sometimes leaves a year's own days out of that year's reply, keeping at most the days it
     // repeats from the years around it. Only calendars supply pickups.
     const eligible = target.id === "spaarnelanden"
@@ -148,17 +154,28 @@ export const schedules = (caller: Caller, target: ScheduleTarget) =>
         ? [{ streamId: stream.id, date }]
         : []
     })
-    const missing = (rows: ReadonlyArray<Wire.CalendarEntry>, e: Entry) =>
-      !Arr.some(rows, (row) => row.afvalstroom_id === e.streamId && row.ophaaldatum.slice(0, 10) === e.date)
-    // An address with no day and no next day has no rounds: nothing to recheck.
-    const collected = initial.length > 0 || next.length > 0
-    const recheck = Arr.filter(eligible, (year) =>
-      (collected && !Arr.some(calendars[years.indexOf(year)] ?? [], (e) => e.ophaaldatum.startsWith(`${year}-`))) ||
-      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year && missing(initial, e)))
-    const raw = recheck.length === 0 ? initial : [...initial, ...Arr.flatten(yield* Effect.forEach(recheck, calendar))]
-    if (Arr.some(next, (e) => Arr.contains(recheck, PlainDate.toParts(e.date).year) && missing(raw, e))) {
+    const missing = (replies: ReadonlyArray<YearReply>, e: Entry) =>
+      !Arr.some(replies, ({ rows }) => Arr.some(rows, (row) => row.afvalstroom_id === e.streamId && row.ophaaldatum.slice(0, 10) === e.date))
+    const lacksNext = (replies: ReadonlyArray<YearReply>, year: number) =>
+      Arr.some(next, (e) => PlainDate.toParts(e.date).year === year && missing(replies, e))
+    // Reads again each year whose replies so far hold none of its own days, or miss an announced next day.
+    const recheck = (replies: ReadonlyArray<YearReply>) => {
+      // An address with no day and no next day has no rounds: nothing to recheck.
+      const collected = next.length > 0 || Arr.some(replies, ({ rows }) => rows.length > 0)
+      const suspect = Arr.filter(eligible, (year) =>
+        (collected && !Arr.some(replies, (reply) => reply.year === year && Arr.some(reply.rows, (e) => e.ophaaldatum.startsWith(`${year}-`)))) ||
+        lacksNext(replies, year))
+      return Effect.map(
+        Effect.forEach(suspect, (year) => Effect.map(calendar(year), (rows): YearReply => ({ year, rows }))),
+        (more) => [...replies, ...more]
+      )
+    }
+    // Twice at most: about 1 reply in 25 is empty, so one recheck still lost a whole year now and then.
+    const replies = yield* Effect.flatMap(recheck(initial), recheck)
+    if (Arr.some(eligible, (year) => lacksNext(replies, year))) {
       return yield* new UpstreamDecodeError({ operation: "calendar", issue: "a stream's next day is missing after rechecking the calendar" })
     }
+    const raw = Arr.flatMap(replies, ({ rows }) => rows)
     const entries = readEntries(raw)
     if (entries.length < raw.length) {
       // Visible, never fatal: one malformed day must not cost the rest of the calendar.
