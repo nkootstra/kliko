@@ -85,3 +85,47 @@ describe("a schedule window cached before New Year", () => {
     }).pipe(Effect.scoped))
 
 })
+
+/** The coming two weeks and who collects, for an address, over a store warmed in December. */
+const seen = (store: Layer.Layer<KeyValueStore.KeyValueStore>, address: Record<string, unknown>) =>
+  Effect.gen(function*() {
+    const client = yield* connect(yield* serve({ calendar: calendarWith({ store }) }), { token: OWNER_TOKEN })
+    const tools = yield* client.listTools()
+    const call = (name: string) =>
+      Effect.map(client.callTool({ tool: tools.find((t) => t.name === name)!, arguments: { ...address, days: 14 } }), (r) =>
+        r.structuredContent as Record<string, unknown> | undefined)
+    const upcoming = yield* call("get_upcoming_pickups")
+    const lookup = yield* call("lookup_address")
+    return {
+      pickups: (upcoming?.["pickups"] as ReadonlyArray<{ readonly date: string }> | undefined)?.map((p) => p.date) ?? null,
+      notCovered: (upcoming?.["not_covered"] as ReadonlyArray<{ readonly from: string; readonly to: string }> | undefined)?.map((g) => `${g.from}..${g.to}`) ?? null,
+      collector: (lookup?.["address"] as { readonly collector?: string | null } | undefined)?.collector ?? null
+    }
+  })
+
+describe("collectors that start at New Year, either side of midnight with a cache warmed in December", () => {
+  it.effect("Best's own host: 31 December is a gap before its first day, and 1 January is its own", () =>
+    Effect.gen(function*() {
+      const store = Layer.succeedContext(yield* Layer.build(KeyValueStore.layerMemory))
+      const best = { postcode: "0017ZZ", house_number: 1 }
+      yield* at("2026-12-30T10:00:00Z")
+      yield* seen(store, best)
+      yield* at("2026-12-31T22:59:00Z") // 23:59 on 31 December in Amsterdam
+      // The calendar moves, the collector does not: Gemeente Best both before and after.
+      assert.deepStrictEqual(yield* seen(store, best), { pickups: ["2027-01-07"], notCovered: ["2026-12-31..2026-12-31"], collector: "Gemeente Best" })
+      yield* at("2026-12-31T23:01:00Z") // 00:01 on 1 January
+      assert.deepStrictEqual(yield* seen(store, best), { pickups: ["2027-01-07"], notCovered: null, collector: "Gemeente Best" })
+    }).pipe(Effect.scoped))
+
+  it.effect("BAT in Oisterwijk: Afvalstoffendienst through 3 January, BAT from 4 January", () =>
+    Effect.gen(function*() {
+      const store = Layer.succeedContext(yield* Layer.build(KeyValueStore.layerMemory))
+      const oisterwijk = { postcode: "0181ZZ", house_number: 1 }
+      yield* at("2026-12-30T10:00:00Z")
+      yield* seen(store, oisterwijk)
+      yield* at("2027-01-03T22:59:00Z") // 23:59 on 3 January in Amsterdam
+      assert.deepStrictEqual(yield* seen(store, oisterwijk), { pickups: ["2027-01-05"], notCovered: ["2027-01-03..2027-01-03"], collector: "Afvalstoffendienst" })
+      yield* at("2027-01-03T23:01:00Z") // 00:01 on 4 January
+      assert.deepStrictEqual(yield* seen(store, oisterwijk), { pickups: ["2027-01-05"], notCovered: null, collector: "BAT (Brabants Afval Team)" })
+    }).pipe(Effect.scoped))
+})

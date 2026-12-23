@@ -26,6 +26,8 @@
  *   on its first question after New Year's midnight, however young: some
  *   collectors cut their answer by the year it is read in, so a window from 31
  *   December can lack January's days that the collector gives on 1 January.
+ *   For the same reason a question after midnight never joins a shared read
+ *   begun before it.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`. During
  *   such an outage a stored window may fall short of a question's far end by up
@@ -459,8 +461,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           Effect.tap((schedules) => write(key, ScheduleJson, { fetchedAt, from, to, schedules })),
           Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
           // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
+          // A read begun in an earlier year is never joined (its key holds the year): as for the store above,
+          // last year's answer can lack days that are shown now.
           (fetch) =>
-            windowFetches.take(key, fetch, {
+            windowFetches.take(`${key}:${PlainDate.toParts(today).year}`, fetch, {
               expired: () => waitedTooLong(collector.name),
               usable: (w) => w.from <= query.from && w.to >= query.to
             }),
