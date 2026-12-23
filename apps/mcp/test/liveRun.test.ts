@@ -67,6 +67,25 @@ describe("live-run: merge", () => {
     assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
   })
 
+  it("names both an unreadable counts line and a package none of whose tests ran in the same night", () => {
+    const skipped = {
+      package: "rova",
+      results: {
+        success: true,
+        numFailedTests: 0,
+        numFailedTestSuites: 0,
+        testResults: [{ name: "/x/packages/rova/test/live.test.ts", status: "passed", assertionResults: [{ fullName: "live: Testdorp", status: "skipped" }] }]
+      },
+      exit: 0
+    }
+    const { markdown, passed } = summarise({ ...merge([of("opzet", "passed"), skipped]), unreadableReports: 1 }, [])
+    assert.isFalse(passed)
+    assert.match(markdown, /^# Live check: FAILED \(incomplete\)\n/)
+    assert.include(markdown, "1 line of the live tests' counts could not be read")
+    assert.include(markdown, "- rova: none of its live tests ran")
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
   it("an unfinished package alone makes the run incomplete", () =>
     assert.isFalse(summarise({ ...of("opzet", "passed").results, unfinished: ["rova"] }, []).passed))
 
