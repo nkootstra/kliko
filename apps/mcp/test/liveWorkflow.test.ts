@@ -68,14 +68,14 @@ const script = (name: string) => {
 }
 
 describe("live.yml: the live-check issue", () => {
-  /** Runs the issue step with `gh` stubbed (issue 130 open, with `body`); what it asked `gh` to do. */
-  const issueStep = (summary: string | undefined) => {
+  /** Runs the issue step with `gh` stubbed (issue 130 open, unless `open` is false); what it asked `gh` to do. */
+  const issueStep = (summary: string | undefined, open = true) => {
     const folder = mkdtempSync(join(tmpdir(), "live-issue-test-"))
     try {
       writeFileSync(join(folder, "before.md"), "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n")
       writeFileSync(
         join(folder, "gh"),
-        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") echo 130;; "issue view") cat '${join(folder, "before.md")}';; esac\nexit 0\n`
+        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") ${open ? "echo 130" : ":"};; "issue view") cat '${join(folder, "before.md")}';; esac\nexit 0\n`
       )
       chmodSync(join(folder, "gh"), 0o755)
       if (summary !== undefined) writeFileSync(join(folder, "summary.md"), summary)
@@ -85,7 +85,8 @@ describe("live.yml: the live-check issue", () => {
         stdio: "ignore",
         env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, RUN_URL: "https://example.invalid/run" }
       })
-      return readFileSync(join(folder, "gh.log"), "utf8").split("\n").filter(Boolean)
+      const body = existsSync(join(folder, "body.md")) ? readFileSync(join(folder, "body.md"), "utf8") : ""
+      return Object.assign(readFileSync(join(folder, "gh.log"), "utf8").split("\n").filter(Boolean), { body })
     } finally {
       rmSync(folder, { recursive: true })
     }
@@ -95,6 +96,13 @@ describe("live.yml: the live-check issue", () => {
     const asked = issueStep(summary)
     assert.isFalse(asked.some((line) => line.startsWith("issue edit") || line.startsWith("issue close")), "the body and its tasks stay")
     assert.isTrue(asked.some((line) => line.startsWith("issue comment 130 --body This run wrote no summary")))
+  }, 30_000)
+
+  it.each([undefined, ""])("opens an issue when none is open and the run wrote no summary (%j)", (summary) => {
+    const asked = issueStep(summary, false)
+    assert.isTrue(asked.some((line) => line.startsWith("issue create --title Live check failing --label live-check --body-file")))
+    assert.match(asked.body, /^# Live check: FAILED \(no summary was written\)\n/)
+    assert.isFalse(asked.some((line) => line.startsWith("issue comment") || line.startsWith("issue close")))
   }, 30_000)
 
   it("replaces the body with a new summary's failures", () => {

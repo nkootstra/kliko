@@ -190,13 +190,14 @@ describe("live-run: stopped from outside", () => {
       stdio: "ignore",
       env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}` }
     })
+    let pid: number | undefined
     try {
       const started = Date.now()
       while (!existsSync(pidFile) || readFileSync(pidFile, "utf8").trim() === "") {
         if (Date.now() - started > 10_000) assert.fail("the package never started")
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
-      const pid = Number(readFileSync(pidFile, "utf8").trim())
+      pid = Number(readFileSync(pidFile, "utf8").trim())
       assert.isTrue(alive(pid))
       const exited = new Promise((resolve) => run.on("exit", resolve))
       run.kill(signal)
@@ -205,6 +206,8 @@ describe("live-run: stopped from outside", () => {
       assert.isFalse(alive(pid), "the package stops with the run")
     } finally {
       run.kill("SIGKILL")
+      // A failed run of this test must not leave the stand-in's `sleep` behind either.
+      if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL")
       rmSync(folder, { recursive: true })
     }
   }, 20_000)
