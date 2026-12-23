@@ -83,7 +83,9 @@ const ToolUnresolved = Schema.Struct({
       "rule_not_understood: a rule Kliko cannot read reliably; " +
       "not_published: the collector lists the collection but has not published its days yet; " +
       "no_days_published: the collector's own calendar knows the address but publishes no collection days for it, " +
-      "so Kliko does not know whether or how it is collected (never say nothing is collected)"
+      "so Kliko does not know whether or how it is collected (never say nothing is collected); " +
+      "no_further_days: the collector's calendar runs on past the last day it lists for this collection, if it lists any " +
+      "(a day that may fall outside this answer), and Kliko does not know whether it goes on after it (never say it is no longer collected)"
   ),
   message: Schema.String
 })

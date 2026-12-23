@@ -74,6 +74,7 @@ type Outcome =
   | "nextYear" // resolved at Omrin; regular pickups after January next year
   | "thisYearOnly" // resolved; pickups, but none next calendar year
   | "noSchedule" // resolved; no bin at the door
+  | "paperLeftOut" // Ermelo: paper this year only, left out of Omrin's 2027 calendar, and Kliko says so (the owner's decision)
   | "elsewhere" // resolved at another collector
   | "missedPlain" // not found, no letter or addition; Omrin's PDF refuses it too
   | "missedSuffix" // not found, with a letter or addition; Omrin's PDF refuses it too
@@ -203,6 +204,24 @@ export const oracleNotesOf = (html: string, datedOnly = false): Record<string, R
     notes[title] = [...(notes[title] ?? []), ...(note === "" || (notes[title] ?? []).includes(note) ? [] : [note])]
   })
   return notes
+}
+
+/**
+ * Ermelo's homes without paper in Omrin's 2027 calendar: the oracle's own copy of the case the owner accepted on
+ * 23 December 2026. Nothing else may lack next year's days, in Ermelo or elsewhere.
+ */
+const PAPER_LEFT_OUT = { code: "0233", title: "Oud papier en karton", year: 2027 }
+
+/**
+ * Whether Omrin's calendar for that year leaves paper out: its PDF has days but none for paper, and the page's tab
+ * for the year does not send paper to a shared container.
+ */
+export const leavesPaperOut = (days: ReadonlyArray<string>, html: string): boolean => {
+  const tab = html.split(/<label for="tab\d+">/).find((part) => part.startsWith(String(PAPER_LEFT_OUT.year))) ?? ""
+  const notes = oracleNotesOf(tab)[PAPER_LEFT_OUT.title] ?? []
+  const listed = days.filter((day) => day.startsWith(`${PAPER_LEFT_OUT.year}-`))
+  return listed.length > 0 && !listed.some((day) => day.slice(11) === PAPER_LEFT_OUT.title) &&
+    !notes.some((note) => /verzamel(voorziening|container)/i.test(note))
 }
 
 const PDF = "https://www.omrin.nl/api/CalendarPdf"
@@ -431,8 +450,9 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
     const known = Arr.every(years, (y) => y.known)
     if (!known && Arr.some(years, (y) => y.known)) return yield* new OracleError({ what: "the PDF knows the address for one year only" })
     const titled = Arr.filter(Arr.flatMap(years, (y) => y.days), (d) => d.slice(0, 10) >= today)
-    if (!known || titled.length === 0) {
-      return { known, days: titled, notes: Option.none<Record<string, ReadonlyArray<string>>>(), dropOffs: [] as ReadonlyArray<string> }
+    // A year whose days are all past still says whether it leaves paper out.
+    if (!known || !Arr.some(years, (y) => y.days.length > 0)) {
+      return { known, days: titled, notes: Option.none<Record<string, ReadonlyArray<string>>>(), paperLeftOut: false, dropOffs: [] as ReadonlyArray<string> }
     }
     const page = yield* oraclePage(input)
     const notes = oracleNotesOf(page)
@@ -442,6 +462,7 @@ const pdfDays = (input: LiveSample.Sampled["input"], today: string) =>
       known,
       notes: Option.some(notes),
       dropOffs: oracleDropOffs(dated),
+      paperLeftOut: leavesPaperOut(Arr.flatMap(years, (y) => y.days), page),
       days: Arr.dedupe(Arr.map(titled, (d) => {
         const title = d.slice(11)
         return `${d.slice(0, 10)}|${oracleKey(title, dated[title] ?? notes[title] ?? [])}`
@@ -460,6 +481,8 @@ interface Tallies {
   readonly noScheduleWhy: Array<NoScheduleWhy>
   readonly unitPdf: Array<string>
   readonly diffKeys: Array<string>
+  /** Ermelo: whether Kliko says paper is left out, against the oracle's own reading. */
+  readonly paperNotes: Array<"said" | "missing" | "wrong">
 }
 
 /**
@@ -493,7 +516,26 @@ export const noScheduleWhy = (notes: Record<string, ReadonlyArray<string>>): NoS
     : "noBinStream"
 }
 
-const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
+/**
+ * What Kliko says of left-out paper against the oracle's reading, for the one municipality where it may say it.
+ * None when neither has anything to say.
+ */
+export const paperNote = (home: { readonly code: string | undefined; readonly said: boolean; readonly leftOut: boolean }) => {
+  const leftOut = home.leftOut && home.code === PAPER_LEFT_OUT.code
+  return home.said && leftOut ? "said" : leftOut ? "missing" : home.said ? "wrong" : undefined
+}
+
+/**
+ * The verdict on next year's days, with the owner's one exception (23 December 2026): a home in Ermelo whose only
+ * collection at the door is paper, where the oracle finds paper left out of 2027 and Kliko says so.
+ */
+export const excused = (
+  verdict: ReturnType<typeof CoreTesting.calendarOf>,
+  note: ReturnType<typeof paperNote>,
+  regular: ReadonlyArray<string>
+) => (verdict === "thisYearOnly" && note === "said" && regular.every((key) => key === "PAPER") ? "paperLeftOut" as const : verdict)
+
+const classify = (code: string | undefined, sampled: LiveSample.Sampled, tallies: Tallies) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -528,6 +570,11 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
     const why = regular.length > 0
       ? Option.none<NoScheduleWhy>()
       : Option.some(noScheduleWhy(Option.isSome(pdf.notes) ? pdf.notes.value : oracleNotesOf(yield* oraclePage(sampled.input))))
+    // Kliko's own second read, so only where it can say something; before any tally, as above.
+    const said = code === PAPER_LEFT_OUT.code &&
+      Arr.some(yield* calendar.unresolved(at, { from: today, to }), (u) => u.reason === "no_further_days" && PickupType.key(u.type) === "PAPER")
+    const note = paperNote({ code, said, leftOut: pdf.paperLeftOut })
+    if (note !== undefined) tallies.paperNotes.push(note)
     if (shown.length === 0) tallies.empty.push(pdf.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     const published = Arr.filter(pdf.days, (d) => d.slice(0, 10) <= to)
     const fidelity = CoreTesting.compareDays(published, shown)
@@ -542,7 +589,8 @@ const classify = (sampled: LiveSample.Sampled, tallies: Tallies) =>
       tallies.noScheduleWhy.push(why.value)
       return "noSchedule" satisfies Outcome
     }
-    return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
+    const verdict = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    return excused(verdict, note, Arr.map(regular, (p) => PickupType.key(p.type))) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
       Effect.succeed(
@@ -581,14 +629,14 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
  */
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [] }
+    const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [] }
     const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
         ? Effect.void
         : LiveSample.someAddress(area).pipe(
           Effect.flatMap((s) =>
-            CoreTesting.retryFailedOnce(classify(s, tallies)).pipe(
+            CoreTesting.retryFailedOnce(classify(area.code, s, tallies)).pipe(
               Effect.tap((outcome) => Effect.sync(() => drawn.push({ outcome, hasSuffix: s.hasSuffix })))
             )),
           Effect.tap(() => Effect.sleep(PACE)),
@@ -603,6 +651,9 @@ const sample = (area: LiveSample.Area, samples: number) =>
       withSuffix: Arr.filter(drawn, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      paperLeftOut: count(outcomes, "paperLeftOut"),
+      paperNotes: Arr.filter(tallies.paperNotes, (n) => n === "said").length,
+      paperNotesWrong: Arr.filter(tallies.paperNotes, (n) => n !== "said").length,
       noSchedule: count(outcomes, "noSchedule"),
       noScheduleAtSharedContainer: Arr.filter(tallies.noScheduleWhy, (w) => w === "binAtSharedContainer").length,
       noScheduleBinUndated: Arr.filter(tallies.noScheduleWhy, (w) => w === "binListedUndated").length,
@@ -636,7 +687,7 @@ const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "om
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 /** What every municipality must show (AGENTS.md, "Add a municipality to a registry only after …"). */
-const faithful = (tally: Tally) => {
+export const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams Omrin's PDF shows")
   assert.strictEqual(tally.pdfFindsKlikoMisses, 0, "no address Omrin's PDF knows is 'not found' in Kliko")
@@ -646,6 +697,7 @@ const faithful = (tally: Tally) => {
   assert.strictEqual(tally.emptyInKlikoOnly, 0, "every home Kliko answers 'no kerbside pickups' has no day in Omrin's PDF either")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
+  assert.strictEqual(tally.paperNotesWrong, 0, "Kliko says Ermelo's paper is left out of 2027 exactly where Omrin's calendar leaves it out")
   // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Omrin dates is mapped or known")
 }
@@ -733,6 +785,48 @@ describe("the oracle's own reading of streams (offline)", () => {
       assert.strictEqual(yield* diagnosed("letter", Effect.die(new OracleError({ what: "page form" }))), "letter: diagnosis failed (defect)")
       assert.strictEqual(yield* diagnosed("letter", Effect.interrupt), "letter: diagnosis failed (interrupted)")
     }))
+
+  it("reads paper as left out of 2027 only where the year has days, none for paper, and no shared container for it", () => {
+    const tabs = (note: string) =>
+      `<label for="tab0">2026</label><h3 data-toggle-title> Oud papier en karton <div class='t' role='tooltip'>Zet het aan de weg.<div data-popper-arrow></div></div></h3>` +
+      `<label for="tab1">2027</label>${note === "" ? "" : `<h3 data-toggle-title> Oud papier en karton <div class='t' role='tooltip'>${note}<div data-popper-arrow></div></div></h3>`}`
+    const paper = "2026-12-07 Oud papier en karton"
+    const other = "2027-01-05 Grofvuil"
+    assert.isTrue(leavesPaperOut([paper, other], tabs("")))
+    assert.isTrue(leavesPaperOut([paper, other], tabs("Zet het aan de weg.")))
+    assert.isFalse(leavesPaperOut([paper], tabs("")))
+    assert.isFalse(leavesPaperOut([paper, other, "2027-01-08 Oud papier en karton"], tabs("")))
+    assert.isFalse(leavesPaperOut([paper, other], tabs("Papier kan in de dichtstbijzijnde verzamelvoorziening.")))
+    // Only the tab for 2027 counts: a shared container in 2026 says nothing about it.
+    assert.isTrue(leavesPaperOut([other], tabs("").replace("Zet het aan de weg.", "Papier kan in de dichtstbijzijnde verzamelvoorziening.")))
+  })
+
+  it("excuses a home without next year's days only for Ermelo's left-out paper that Kliko tells it about", () => {
+    const at = (code: string, said: boolean, leftOut: boolean) => paperNote({ code, said, leftOut })
+    assert.strictEqual(at("0233", true, true), "said")
+    assert.strictEqual(at("0233", false, true), "missing")
+    assert.strictEqual(at("0233", true, false), "wrong")
+    assert.strictEqual(at("0269", true, true), "wrong")
+    assert.isUndefined(at("0233", false, false))
+    assert.isUndefined(at("0269", false, true))
+    assert.strictEqual(excused("thisYearOnly", "said", ["PAPER", "PAPER"]), "paperLeftOut")
+    assert.strictEqual(excused("thisYearOnly", "said", ["PAPER", "GREY"]), "thisYearOnly")
+    Arr.forEach(["missing", "wrong", undefined] as const, (note) => assert.strictEqual(excused("thisYearOnly", note, ["PAPER"]), "thisYearOnly"))
+    assert.strictEqual(excused("nextYear", "said", ["PAPER"]), "nextYear")
+    assert.strictEqual(excused("noSchedule", "said", []), "noSchedule")
+  })
+
+  it("fails a municipality on a home without next year's days, or on a wrong or missing word about paper", () => {
+    const good: Tally = {
+      wanted: 1, compared: 1, tried: 1, withSuffix: 0, nextYear: 0, thisYearOnly: 0, paperLeftOut: 1, paperNotes: 1, paperNotesWrong: 0,
+      noSchedule: 0, noScheduleAtSharedContainer: 0, noScheduleBinUndated: 0, noScheduleNoBinStream: 0, elsewhere: 0, missedPlain: 0,
+      missedSuffix: 0, pdfFindsKlikoMisses: 0, pdfRefusesFound: 0, oracleUnavailable: 0, unitPdf: [], diffKeys: [], emptyOnBoth: 0,
+      emptyInKlikoOnly: 0, failed: [], flaky: [], unknownTypes: [], dropOffTypes: [], samePdfDays: 1, findMs: { n: 1, p50: 1, max: 1 }, differentDays: []
+    }
+    faithful(good)
+    assert.throws(() => faithful({ ...good, thisYearOnly: 1 }), /none next year/)
+    assert.throws(() => faithful({ ...good, paperNotesWrong: 1 }), /paper/)
+  })
 
   it("says how a home's days differ by stream key alone", () => {
     assert.strictEqual(diffKeys(["2027-01-05|GREEN", "2027-01-06|PAPER"], ["2027-01-05|Biobak", "2027-01-06|PAPER"]), "GREEN -> Biobak")

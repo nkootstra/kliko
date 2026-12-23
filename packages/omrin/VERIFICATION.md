@@ -85,6 +85,27 @@ On 15 December 2026, 2027 listed streams with no day for 2 of 5 homes in Ameland
 
 A year with no day while another year has days is "not published"; a page with no day in any year is a home without kerbside days (Kliko lists no pickup and `calendar_known_until` is null), as for Heerenveen's one home that was empty in both Kliko and the PDF (`emptyOnBoth` 1 in its admission run). The live test counts the first as no 2027 (`thisYearOnly`, which fails admission) and the second as `emptyOnBoth`, which passes only when the PDF lists no day either.
 
+### Ermelo's paper in 2027
+
+Paper collection in Ermelo changes on 1 January 2027: Omrin takes it over from volunteers. [The municipality says](https://www.ermelo.nl/afval/oud-papier-inzamelen/veel-gestelde-vragen-papiercontainers) flats may keep putting out loose paper, on a new weekday that Omrin's calendar gives. It also lists a new paper container for one apartment complex from the same day (both read 23 December 2026). For some homes Omrin's 2027 calendar has other days, but leaves paper out.
+
+**The owner's decision (23 December 2026): Ermelo stays served, and Kliko says that 2027 has no paper days for such a home.** The registry lists the case under `leftOut`. The home gets paper as a collection without further days (`no_further_days`) and the advice to check with the collector or the municipality. Kliko does not say paper is still collected, nor that it stops, as neither is known for one home. The rule reads the 2027 tab alone, so it still holds after Omrin drops 2026, and it stops by itself once paper has a day.
+
+- It applies to homes whose town is Ermelo in Omrin's lookup. The lookup names no municipality. The register has one town of that name, and it is the municipality's only one (PDOK, 23 December 2026).
+- The live test counts such a home as `paperLeftOut`, only in Ermelo, only when paper is the one collection at its door, and only when Kliko says so and the oracle reads the same case from the 2027 PDF and page. Any other home without next year's days still fails. There is no limit on their number.
+- `paperNotesWrong` must be 0: Kliko says it exactly where the oracle finds it.
+- Recheck in January 2027, and remove the entry once Omrin dates paper for these homes.
+
+Three live runs on 23 December 2026, all passed. Every compared home's days equal Omrin's PDF.
+
+| Seed | Homes compared | With 2027 days | `paperLeftOut` | `paperNotes` | `paperNotesWrong` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 122309701 | 20 | 19 | 1 | 1 | 0 |
+| 122319301 | 60 | 59 | 1 | 2 | 0 |
+| 122319302 | 30 | 29 | 1 | 1 | 0 |
+
+The seeds are drawn separately, so a home can be in more than one row.
+
 ### Known to the lookup, not to the calendar
 
 Two probes, at most one request a second, counts only:

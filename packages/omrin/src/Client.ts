@@ -65,7 +65,7 @@ const withinDeadline = (operation: string) => <A, E>(effect: Effect.Effect<A, E>
 export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | OmrinConfig> = Effect.gen(function*() {
   const sessions = makeSessions(yield* HttpClient.HttpClient, yield* OmrinConfig, yield* Retry.Retry)
   const find = findAddresses(sessions)
-  const read = schedules(sessions)
+  const read = schedules(sessions, registry.leftOut)
   return Omrin.of({
     findAddresses: (query) => withinDeadline("find")(find(query)),
     schedules: (query) => withinDeadline("schedules")(read(query))
@@ -86,7 +86,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
 /**
  * The registry as a `WasteCollector`: its id, name and coverage come from the
