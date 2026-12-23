@@ -93,6 +93,7 @@ Paper collection in Ermelo changes on 1 January 2027: Omrin takes it over from v
 
 - It applies to homes whose town is Ermelo in Omrin's lookup. The lookup names no municipality. The register has one town of that name, and it is the municipality's only one (PDOK, 23 December 2026).
 - The live test counts such a home as `paperLeftOut`, only in Ermelo, only when paper is the one collection at its door, and only when Kliko says so and the oracle reads the same case from the 2027 PDF and page. Any other home without next year's days still fails. There is no limit on their number.
+- A home whose paper is left out while its other bins go on in 2027 is also counted as stopped paper, under `stopped` in the counts line and in the nightly summary's "Collections that stop" section (`CoreTesting.stoppedTypes`). This is expected for Ermelo and is not a new finding. It is only a report, and the `paperLeftOut` and `paperNotes` counts above remain the checks.
 - `paperNotesWrong` must be 0: Kliko says it exactly where the oracle finds it.
 - Recheck in January 2027, and remove the entry once Omrin dates paper for these homes.
 

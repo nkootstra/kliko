@@ -226,6 +226,7 @@ const classify = (
   unmatched: Array<string>,
   ahead: Array<number>,
   extraAhead: Array<number>,
+  stopped: Array<ReadonlyArray<string>>,
   api: MijnAfvalhulp["Service"]
 ) =>
   Effect.gen(function*() {
@@ -269,6 +270,7 @@ const classify = (
     // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
     const containers = Arr.filter(all, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    stopped.push(CoreTesting.stoppedTypes(containers, today, CoreTesting.windowAt(calendar.collectors, at)))
     return CoreTesting.calendarOf(containers, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, Calendar.Calendar | HttpClient.HttpClient> => {
@@ -319,6 +321,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
     const unmatched: Array<string> = []
     const ahead: Array<number> = []
     const extraAhead: Array<number> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* MijnAfvalhulp
     // Drawn one by one, so a short sample says why: a PDOK draw that failed (by reason) or came back empty.
     const draws = yield* Effect.forEach(Arr.makeBy(samples, () => area), (a) =>
@@ -329,7 +332,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
     const sampled = Arr.filter(draws, (d): d is LiveSample.Sampled => typeof d !== "string")
     const drawsMissed = Arr.filter(draws, (d): d is string => typeof d === "string")
     // One at a time: the site sees about one request a second.
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, api)))
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, stopped, api)))
     return {
       asked: samples,
       drawsMissed: Arr.map(Arr.dedupe(drawsMissed), (d) => `${d}:${Arr.filter(drawsMissed, (x) => x === d).length}`),
@@ -337,6 +340,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

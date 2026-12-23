@@ -148,6 +148,8 @@ interface Tallies {
   readonly lastDays: Array<string>
   /** Units whose answer equals their bare number's. */
   readonly units: Array<"same">
+  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
+  readonly stopped: Array<ReadonlyArray<string>>
 }
 
 const suffixOf = (input: LiveSample.Sampled["input"]) => `${input.houseLetter}${input.addition}`
@@ -191,6 +193,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     if (regular.length === 0) return "noSchedule" satisfies Outcome
     tallies.lastDays.push(regular[regular.length - 1]?.date ?? "")
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     const threshold = Arr.contains(PENDING, at.municipality.code) ? Watches.drimmelenReach(reach) : reach
     return (Arr.some(regular, (p) => p.date > threshold) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
@@ -213,7 +216,7 @@ const PACE = "3 seconds"
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
@@ -223,6 +226,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedule"),
       runOut: count(outcomes, "runOut"),
       elsewhere: count(outcomes, "elsewhere"),

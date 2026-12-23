@@ -110,7 +110,7 @@ describe("the live test's wiring", () => {
 
   it("gives each sampled home one slot, shared by its retry, and reports the tally", () => {
     assert.include(source, "const homes = Arr.map(sampled, () => GripDiagnostic.slot())")
-    assert.include(source, "CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, homes[i] ?? GripDiagnostic.slot()))")
+    assert.include(source, "CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot()))")
     assert.include(source, "gripRefused: GripDiagnostic.tally(homes)")
   })
 })

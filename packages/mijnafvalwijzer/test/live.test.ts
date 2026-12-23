@@ -188,7 +188,8 @@ const classify = (
   sampled: LiveSample.Sampled,
   seen: Array<string>,
   fidelity: Array<string>,
-  shortTypes: Array<string>
+  shortTypes: Array<string>,
+  stopped: Array<ReadonlyArray<string>>
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -217,6 +218,7 @@ const classify = (
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     if (outcome !== "thisYearOnly") return outcome satisfies Outcome
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
@@ -249,12 +251,13 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
     // one address at a time, with a pause after each, keeps it near one request a second.
     const outcomes = yield* Effect.forEach(
       sampled,
       (s) => {
-        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes))
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped))
         return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
       },
       { concurrency: partial ? 1 : 2 }
@@ -264,6 +267,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

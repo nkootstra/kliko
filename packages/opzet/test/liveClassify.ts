@@ -111,7 +111,9 @@ export const classify = (
   /** For a publication watch: the year to look back on for a home with no pickups left (see `Watches.watchOutcome`). */
   lookBack: Option.Option<number> = Option.none(),
   /** Collects the titles of the streams the home has days in (see `publishedDays`). */
-  dated: Array<string> = []
+  dated: Array<string> = [],
+  /** Collects, per home, the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
+  stopped: Array<ReadonlyArray<string>> = []
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -155,10 +157,15 @@ export const classify = (
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const reach = CoreTesting.reach(today, window)
     const base = judgeHome(regularOf(all), across, reach)
-    if (Option.isNone(lookBack)) return base satisfies Outcome
+    const stops = CoreTesting.stoppedTypes(regularOf(all), today, window)
+    if (Option.isNone(lookBack)) {
+      stopped.push(stops)
+      return base satisfies Outcome
+    }
     // A watch: next year under a new, unmapped icon counts as published; a run-out calendar is judged by last year's.
     const unknownAhead = Arr.some(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type) && p.date > reach)
     const hadLastYear = base === "noSchedule" && !unknownAhead ? yield* hadRegularDays(deployment, at, lookBack.value) : false
+    stopped.push(stops)
     return Watches.watchOutcome(base, { unknownAhead, hadLastYear }) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
@@ -202,14 +209,16 @@ export const sample = (
     const thisYear: Array<number> = []
     const fidelity: Array<string> = []
     const dated: Array<string> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     const outcomes = yield* Effect.forEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated))
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped))
     )
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
       unknownAhead: count(outcomes, "unknownAhead"),

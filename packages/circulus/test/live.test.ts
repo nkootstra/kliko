@@ -136,7 +136,7 @@ const exportedDays = (id: string, from: string, to: string) =>
     return Arr.dedupe(Arr.sort(Arr.filter(events, (e) => (e.split("|")[1] ?? "") >= from && (e.split("|")[1] ?? "") <= to), Order.String))
   })
 
-const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>, api: Circulus["Service"]) =>
+const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, unmatched: Array<string>, stopped: Array<ReadonlyArray<string>>, api: Circulus["Service"]) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -165,6 +165,7 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
     // The days just past count too: a home whose bins stopped then is "this year only", not a home without bins.
     const containers = Arr.filter(all, (p) => Arr.contains(CONTAINERS, PickupType.key(p.type)))
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    stopped.push(CoreTesting.stoppedTypes(containers, today, CoreTesting.windowAt(calendar.collectors, at)))
     return CoreTesting.calendarOf(containers, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
@@ -191,14 +192,16 @@ const sample = (code: string, samples: number) =>
     const seen: Array<string> = []
     const fidelity: Array<string> = []
     const unmatched: Array<string> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* Circulus
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, api)), { concurrency: 2 })
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, stopped, api)), { concurrency: 2 })
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

@@ -478,6 +478,15 @@ describe("recheckSample: rounds of 30 until 30 homes with a calendar", () => {
       assert.strictEqual(LiveSample.nextYearVerdict({ asked: 60, ...tally }, "recheck"), "pass")
     }))
 
+  it.effect("adds counts by tag across rounds, tag by tag", () =>
+    Effect.gen(function*() {
+      const rounds = [{ PACKAGES: 2 }, { PACKAGES: 1, PAPER: 1 }]
+      const draw = (n: number) =>
+        Effect.sync(() => ({ tried: n, nextYear: 15, thisYearOnly: 0, stopped: rounds.shift() ?? {} }))
+      const tally = yield* LiveSample.recheckSample(draw)
+      assert.deepStrictEqual(tally.stopped, { PACKAGES: 3, PAPER: 1 })
+    }))
+
   it.effect("stops at 90 addresses, and too few homes then fails", () =>
     Effect.gen(function*() {
       const { draw, asked } = yield* drawing(5)

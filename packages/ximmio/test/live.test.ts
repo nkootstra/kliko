@@ -97,7 +97,8 @@ const classify = (
   unknown: Array<string>,
   last: Array<string>,
   fidelity: Array<string>,
-  shortTypes: Array<string>
+  shortTypes: Array<string>,
+  stopped: Array<ReadonlyArray<string>>
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -124,6 +125,7 @@ const classify = (
     // calendar must still run ahead (a pickup more than two weeks out), so January isn't "this year only".
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     if (outcome === "noSchedule") return outcome
     // The last regular pickup listed: how far the calendar reaches (a date, never an address).
     last.push(Arr.reduce(regular, "", (max, p) => p.date > max ? p.date : max))
@@ -165,11 +167,13 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
     const last: Array<string> = []
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes)))
+    const stopped: Array<ReadonlyArray<string>> = []
+    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped)))
     return {
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

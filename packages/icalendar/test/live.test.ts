@@ -316,7 +316,7 @@ const sdkIssue = (collectorId: string, addressId: Address.AddressId, from: Plain
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
-const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, sharedPicture: Array<string>) =>
+const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, sharedPicture: Array<string>, stopped: Array<ReadonlyArray<string>>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -363,6 +363,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     const regular = Arr.filter(all, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     // In December next year must be published (a pickup after January); otherwise the calendar must run two weeks ahead.
     // A dated switch moves the bar to this collector's own window in the municipality.
+    stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome, never, HttpClient.HttpClient> => {
@@ -397,13 +398,14 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const seen: Array<string> = []
     const fidelity: Array<string> = []
     const sharedPicture: Array<string> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     // Units with an addition, counted on their own: resolved, not found, and the same days as the PDFs.
     const additions = { tried: 0, resolved: 0, notFound: 0, sameDaysAsPublished: 0 }
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       Effect.gen(function*() {
         const before = fidelity.length
-        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, sharedPicture))
+        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, sharedPicture, stopped))
         if ((s.input.addition ?? "") !== "") {
           additions.tried += 1
           if (outcome === "nextYear" || outcome === "thisYearOnly" || outcome === "noSchedule") additions.resolved += 1
@@ -436,6 +438,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       additionsSameDays: additions.sameDaysAsPublished,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

@@ -259,6 +259,8 @@ interface Tallies {
   readonly paper: Array<Watches.Paper>
   /** Homes Kliko lists no day for, while the afvalwijzer lists some. */
   readonly noDaysSiteHas: Array<"yes">
+  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
+  readonly stopped: Array<ReadonlyArray<string>>
 }
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
@@ -309,6 +311,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     // As every other live test: past the reach (31 January in December, two weeks out the rest of the year), never
     // "in the calendar year after today's", which in January would ask for a year nobody has published yet.
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(pickups, today, CoreTesting.windowAt(calendar.collectors, at)))
     return (Arr.some(pickups, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> =>
@@ -327,7 +330,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], app: [], paper: [], noDaysSiteHas: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], app: [], paper: [], noDaysSiteHas: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)))
     return {
@@ -335,6 +338,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(tallies.stopped),
       noDays: count(outcomes, "noDays"),
       noDaysSiteHas: tallies.noDaysSiteHas.length,
       elsewhere: count(outcomes, "elsewhere"),
