@@ -22,6 +22,10 @@
  * - A collector may name `emptyScheduleFresh` (Ximmio does): a window from it
  *   that lists no pickup at all is believed only that long, and is never served
  *   stale, because its empty answer can also be an outage.
+ * - A schedule window fetched in an earlier year (in Amsterdam) is refetched
+ *   on its first question after New Year's midnight, however young: some
+ *   collectors cut their answer by the year it is read in, so a window from 31
+ *   December can lack January's days that the collector gives on 1 January.
  * - Every entry records when it was fetched. Past `fresh` it is refetched; if
  *   that refetch fails transiently, the entry is served until `staleFor`. During
  *   such an outage a stored window may fall short of a question's far end by up
@@ -436,7 +440,11 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           stored,
           (entry) => entry.from <= query.from && entry.to >= PlainDate.addDays(query.to, -staleDays) && !doubtful(entry)
         )
-        const fresh = yield* Option.match(covering, {
+        // A window fetched in an earlier year is never fresh: collectors cut their answers by the year it was
+        // fetched in (Reinis, Circulus, Amsterdam), so last year's window can lack days that are shown now.
+        const thisYear = (entry: { readonly fetchedAt: DateTime.Utc }) =>
+          PlainDate.toParts(PlainDate.fromDateTime(entry.fetchedAt, PlainDate.amsterdam())).year === PlainDate.toParts(today).year
+        const fresh = yield* Option.match(Option.filter(covering, thisYear), {
           onNone: () => Effect.succeedNone,
           onSome: (entry) =>
             Effect.map(
