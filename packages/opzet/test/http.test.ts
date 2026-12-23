@@ -262,6 +262,12 @@ describe("errors carry no address", () => {
 describe("Spaarnelanden's intermittent incomplete year", () => {
   const stream = { id: 1, title: "Papier", icon: "papier", ophaaldatum: "2026-12-28" }
   const day = (ophaaldatum: string) => ({ afvalstroom_id: 1, ophaaldatum })
+  const schedulesOf = (deployment: Deployment.Deployment, sdk: Opzet["Service"]) =>
+    toCollector(deployment, sdk.forDeployment(deployment)).schedules({
+      addressId: Address.AddressId.make("0000010000000001"),
+      from: PlainDate.PlainDate.make("2026-12-22"),
+      to: PlainDate.PlainDate.make("2028-01-26")
+    })
   const read = (years: ReadonlyArray<ReadonlyArray<ReturnType<typeof day>>>, streams = [stream]) =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T11:00:00Z")))
@@ -270,12 +276,7 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       const { layer, urls } = yield* scripted([{ json: streams }, ...years.map((json) => ({ json }))])
       const result = yield* Effect.gen(function*() {
         const sdk = yield* Opzet
-        const collector = toCollector(deployment, sdk.forDeployment(deployment))
-        return yield* Effect.result(collector.schedules({
-          addressId: Address.AddressId.make("0000010000000001"),
-          from: PlainDate.PlainDate.make("2026-12-22"),
-          to: PlainDate.PlainDate.make("2028-01-26")
-        }))
+        return yield* Effect.result(schedulesOf(deployment, sdk))
       }).pipe(Effect.provide(layer))
       return { result, urls: yield* urls }
     })
@@ -405,6 +406,23 @@ describe("Spaarnelanden's intermittent incomplete year", () => {
       const { result, urls } = yield* read([[], [day("2027-01-04")], [], []])
       assert.isTrue(result._tag === "Failure" && result.failure._tag === "CollectorUnavailable")
       assert.lengthOf(urls, 6)
+    }))
+
+  it.effect("rechecks both years at once, never one after the other", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T11:00:00Z")))
+      const deployment = Deployment.deployments.find((d) => d.id === "spaarnelanden")
+      assert.isDefined(deployment)
+      // The rechecks never answer: the second is only seen if it does not wait for the first.
+      const { layer, urls } = yield* scripted([{ json: [stream] }, { json: [] }, { json: [] }, { json: [] }, { hang: true }])
+      yield* Effect.gen(function*() {
+        const sdk = yield* Opzet
+        const fiber = yield* Effect.forkChild(schedulesOf(deployment, sdk))
+        yield* TestClock.adjust("1 millis")
+        const seen = yield* urls
+        assert.sameMembers(seen.slice(4), [seen[1], seen[2]])
+        yield* Fiber.interrupt(fiber)
+      }).pipe(Effect.provide(layer))
     }))
 
   it.effect("does not mistake another stream on the same day for confirmation", () =>
