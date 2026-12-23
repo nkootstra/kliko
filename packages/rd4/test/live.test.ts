@@ -129,7 +129,7 @@ const publishedDays = (input: Address.AddressInput, from: string, to: string) =>
     return Arr.dedupe(Arr.map(kept, (e) => `${e.date}|${ORACLE_KEYS[e.type] ?? e.type}`))
   })
 
-const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>) =>
+const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Array<string>, stopped: Array<ReadonlyArray<string>>) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -149,6 +149,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out).
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
+    stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     return CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at)) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
@@ -171,14 +172,16 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
+    const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, stopped)).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),

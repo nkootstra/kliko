@@ -110,6 +110,8 @@ interface Tallies {
   readonly apiOnly: Array<string>
   /** For each home compared with a printed calendar: "same" or "differs", and its weekday ("same Fri"). */
   readonly weekdays: Array<string>
+  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
+  readonly stopped: Array<ReadonlyArray<string>>
   /** For each `portalFindsKlikoMisses` home: Kliko's error, whether it is a unit, and how the portal found it (fixed words). */
   readonly misses: Array<string>
 }
@@ -212,6 +214,7 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out).
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
     const last = Arr.reduce(regular, "", (max, p) => (p.date > max ? p.date : max))
     tallies.ending.push(`${Arr.dedupe(Arr.map(regular, (p) => PickupType.key(p.type))).join("+")} until ${last.slice(0, 7)}`)
@@ -264,6 +267,7 @@ const classifyByPattern = (target: Target, pattern: WeekPattern, sampled: LiveSa
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
     if (regular.length === 0) return "seasonalOnly" satisfies Outcome
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     if (Arr.some(regular, (p) => p.date > reach)) return "nextYear" satisfies Outcome
     const last = Arr.reduce(regular, "", (max, p) => (p.date > max ? p.date : max))
     tallies.ending.push(`${Arr.dedupe(Arr.map(regular, (p) => PickupType.key(p.type))).join("+")} until ${last.slice(0, 7)}`)
@@ -281,7 +285,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { timing: sampleTiming(), seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [] }
+    const tallies: Tallies = { timing: sampleTiming(), seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [], stopped: [] }
     const sampled = yield* tallies.timing.measure("draw", LiveSample.randomAddresses(area, samples))
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
@@ -295,6 +299,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       thisYearOnlyEnding: tallies.ending,
+      stopped: CoreTesting.countStopped(tallies.stopped),
       seasonalOnly: count(outcomes, "seasonalOnly"),
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),

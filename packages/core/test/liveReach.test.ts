@@ -4,7 +4,7 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Option from "effect/Option"
-import { type Collector, Municipality, PlainDate, Testing } from "../src/index.ts"
+import { type Collector, Municipality, PickupType, PlainDate, Testing } from "../src/index.ts"
 
 const d = (date: string) => PlainDate.PlainDate.make(date)
 const window = (firstDay?: string, lastDay?: string): Collector.Window => ({
@@ -96,5 +96,50 @@ describe("Testing.calendarOf", () => {
     const leaving = window(undefined, "2026-12-31")
     assert.strictEqual(verdict("2026-12-23", ["2026-12-22"], leaving), "nextYear")
     assert.strictEqual(verdict("2026-12-23", ["2026-12-10"], leaving), "thisYearOnly")
+  })
+})
+
+describe("Testing.stoppedTypes", () => {
+  const on = (type: PickupType.PickupType) => (date: string) => ({ date: d(date), type })
+  const grey = Testing.every("2026-10-07", 14, "2027-12-29").map(on(PickupType.Grey))
+  const paperUntil = (last: string) => Testing.every("2026-10-05", 28, last).map(on(PickupType.Paper))
+
+  it("names a collection that stops at New Year while another goes on (Assen's PMD, Ermelo's paper)", () => {
+    const packages = ["2026-10-15", "2026-11-12", "2026-12-15"].map(on(PickupType.Packages))
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...packages], d("2026-12-10")), ["PACKAGES"])
+    // Its last day already behind, in the look-back.
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...packages], d("2027-01-04")), ["PACKAGES"])
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...paperUntil("2027-12-31")], d("2026-12-10")), [])
+  })
+
+  it("counts nothing when every collection ends: that is calendarOf's thisYearOnly", () => {
+    const greyUntil = Testing.every("2026-10-07", 14, "2026-12-30").map(on(PickupType.Grey))
+    assert.deepStrictEqual(Testing.stoppedTypes([...greyUntil, ...paperUntil("2026-12-31")], d("2026-12-10")), [])
+  })
+
+  it("never counts Christmas trees, a collection under the collector's own label, or a drop-off", () => {
+    const tree = [on(PickupType.Tree)("2027-01-09")]
+    const kerst = [on(PickupType.otherKerbside("Kerstbomen"))("2027-01-09")]
+    const unknown = [on(PickupType.PickupType.cases.Unknown.make({ text: "LUIERS" }))("2026-12-01")]
+    const dropOff = [on(PickupType.MobileDropOff)("2026-12-01")]
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...tree, ...kerst, ...unknown, ...dropOff], d("2026-12-10")), [])
+  })
+
+  it("outside December, a collection with a day within the year goes on: four-weekly and twice-a-year rounds are not stopped", () => {
+    const branches = ["2027-03-15", "2027-10-11"].map(on(PickupType.Branches))
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...paperUntil("2027-12-31"), ...branches], d("2027-04-01")), [])
+    // Paper that ended in March, with grey going on: stopped.
+    assert.deepStrictEqual(Testing.stoppedTypes([...grey, ...paperUntil("2027-03-01")], d("2027-04-01")), ["PAPER"])
+  })
+
+  it("stops looking at a handover's last day", () => {
+    const window = { firstDay: Option.none(), lastDay: Option.some(d("2027-06-30")) }
+    const greyUntil = Testing.every("2026-10-07", 14, "2027-06-30").map(on(PickupType.Grey))
+    assert.deepStrictEqual(Testing.stoppedTypes([...greyUntil, ...paperUntil("2027-06-30")], d("2027-06-01"), window), [])
+  })
+
+  it("counts per type over the sampled homes", () => {
+    assert.deepStrictEqual(Testing.countStopped([["PACKAGES"], [], ["PACKAGES", "PAPER"]]), { PACKAGES: 2, PAPER: 1 })
+    assert.deepStrictEqual(Testing.countStopped([[], []]), {})
   })
 })

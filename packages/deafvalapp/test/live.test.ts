@@ -156,6 +156,8 @@ interface Tallies {
   readonly bare: Array<"bareHasDays" | "bareEmpty">
   /** Addresses Kliko found that DeAfvalApp's website refuses ("ongeldig of niet ondersteund"), by whether Kliko showed days. */
   readonly refused: Array<"refusedEmpty" | "refusedWithDays">
+  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
+  readonly stopped: Array<ReadonlyArray<string>>
 }
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
@@ -176,6 +178,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const regular = Arr.filter(all, (p) => !Arr.contains(NOT_REGULAR, PickupType.key(p.type)) && !PickupType.PickupType.guards.Unknown(p.type))
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
+    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
     if (outcome === "noSchedule") {
       if (!sampled.hasSuffix) return "noSchedulePlain" satisfies Outcome
       // A unit with some day ahead (often only the tree round) is one DeAfvalApp knows: found, as decided.
@@ -211,7 +214,7 @@ const PACE = "3 seconds"
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], bare: [], refused: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], bare: [], refused: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
@@ -220,6 +223,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
+      stopped: CoreTesting.countStopped(tallies.stopped),
       noSchedule: count(outcomes, "noSchedulePlain") + count(outcomes, "noScheduleSuffix"),
       noSchedulePlain: count(outcomes, "noSchedulePlain"),
       noScheduleSuffix: count(outcomes, "noScheduleSuffix"),

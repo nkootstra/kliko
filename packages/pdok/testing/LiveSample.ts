@@ -443,19 +443,34 @@ export const nextYearVerdict = (counts: NextYearCounts, stage: "first" | "rechec
   return within ? "pass" : counts.asked < RECHECK_HOMES ? "recheck" : "fail"
 }
 
-/** A live test's tally: counts, and lists of tags or fixed wording. */
+/** A live test's tally: counts, lists of tags or fixed wording, and counts by tag (`CoreTesting.countStopped`). */
 export interface Tally {
   readonly nextYear: number
   readonly thisYearOnly: number
-  readonly [key: string]: number | ReadonlyArray<string>
+  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
 }
 
-/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats. */
+/** `Array.isArray` does not narrow a readonly list. */
+const isList = (value: Tally[string]): value is ReadonlyArray<string> => Array.isArray(value)
+
+/** Counts by tag, added up tag by tag. */
+const addCounts = (a: Readonly<Record<string, number>>, b: unknown): Record<string, number> => {
+  const more: Readonly<Record<string, unknown>> = typeof b === "object" && b !== null && !Array.isArray(b) ? Object.fromEntries(Object.entries(b)) : {}
+  const keys = Arr.dedupe([...Object.keys(a), ...Object.keys(more)])
+  return Object.fromEntries(keys.map((key) => {
+    const extra = more[key]
+    return [key, (a[key] ?? 0) + (typeof extra === "number" ? extra : 0)]
+  }))
+}
+
+/** Two tallies of one area as one: counts add up, lists (tags and fixed wording) are joined without repeats, counts by tag add up. */
 const combine = <T extends Tally>(a: T, b: T): T =>
   // Both tallies come from the same `sample`, so they have the same keys and kinds.
   Object.fromEntries(Object.entries(a).map(([key, value]) => {
     const more = b[key]
-    return [key, typeof value === "number" ? value + (typeof more === "number" ? more : 0) : Arr.dedupe([...value, ...(Array.isArray(more) ? more : [])])]
+    if (typeof value === "number") return [key, value + (typeof more === "number" ? more : 0)]
+    if (isList(value)) return [key, Arr.dedupe([...value, ...(Array.isArray(more) ? more : [])])]
+    return [key, addCounts(value, more)]
   })) as T
 
 /** The failure message for a verdict that is not `pass`; it names the verdict, never an address. */

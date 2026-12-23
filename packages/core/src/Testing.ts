@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect"
 import type * as Duration from "effect/Duration"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import { Address, type AddressId, type AddressQuery } from "./Address.ts"
 import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
@@ -367,6 +368,44 @@ export const calendarOf = (
   if (regular.length === 0) return "noSchedule"
   const bar = reach(today, window)
   return Arr.some(regular, (p) => p.date > bar) ? "nextYear" : "thisYearOnly"
+}
+
+/** Collections that come once a season (Christmas trees), whose end in one year says nothing about the next. */
+const isSeasonal = (type: PickupType.PickupType): boolean =>
+  PickupType.PickupType.guards.Tree(type) || /kerst/i.test(PickupType.key(type))
+
+/**
+ * For live checks, a report and never a verdict: the kerbside collections of one home that stop while another
+ * goes on. A type stops when it has days on or before {@link reach} (from {@link lookBack} on, as the live
+ * checks read them) and none in the year after that bar, while another kerbside type has a day in it: Assen's
+ * PMD in 2027, Ermelo's paper. A collection can end for good reasons (a municipality stops it), so this only
+ * counts. Seasonal collections (Christmas trees) and anything not at the door are never counted, and a home
+ * whose every collection ends counts nothing here (that is {@link calendarOf}'s `thisYearOnly`), nor does a
+ * window that ends within eight weeks of the bar (a handover's last weeks). Pass the days
+ * through at least a year from today; the live checks ask 400 days ahead.
+ */
+export const stoppedTypes = (
+  pickups: ReadonlyArray<{ readonly date: PlainDate.PlainDate; readonly type: PickupType.PickupType }>,
+  today: PlainDate.PlainDate,
+  window: Collector.Window = always
+): ReadonlyArray<string> => {
+  const bar = reach(today, window)
+  const yearOn = PlainDate.addDays(today, 366)
+  const end = Option.match(window.lastDay, { onNone: () => yearOn, onSome: (last) => (last < yearOn ? last : yearOn) })
+  // Too short a stretch to tell (a handover's last weeks): a four-weekly round may simply fall outside it.
+  if (PlainDate.daysBetween(bar, end) < 56) return []
+  const kerbside = Arr.filter(pickups, (p) => PickupType.isKerbside(p.type) && !PickupType.isUnverified(p.type) && !isSeasonal(p.type))
+  const byType = Arr.groupBy(kerbside, (p) => PickupType.key(p.type))
+  const goesOn = (days: ReadonlyArray<{ readonly date: PlainDate.PlainDate }>) => Arr.some(days, (p) => bar < p.date && p.date <= end)
+  const going = Object.keys(byType).filter((key) => goesOn(byType[key] ?? []))
+  if (going.length === 0) return []
+  return Arr.sort(Object.keys(byType).filter((key) => !going.includes(key) && Arr.some(byType[key] ?? [], (p) => p.date <= bar)), Order.String)
+}
+
+/** For live checks: {@link stoppedTypes} of every sampled home, counted per type (`{ PACKAGES: 3 }`) for the counts line. */
+export const countStopped = (homes: ReadonlyArray<ReadonlyArray<string>>): Readonly<Record<string, number>> => {
+  const none: Readonly<Record<string, number>> = {}
+  return Arr.reduce(Arr.flatten(homes), none, (counts, key) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }))
 }
 
 /** For live checks: whether the window starts after `today`, so the Calendar does not route there yet. */

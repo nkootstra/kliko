@@ -455,3 +455,23 @@ describe("live-check maintenance tasks", () => {
     assert.notInclude(tasks, "private")
   })
 })
+
+describe("live summary: collections that stop while others go on", () => {
+  const reports = [
+    { entry: "gemeente-assen", code: "9999", tried: 6, nextYear: 6, stopped: { PACKAGES: 5 } },
+    { entry: "rova", code: "9998", tried: 6, nextYear: 6, stopped: {} }
+  ]
+
+  it("lists the counts per type and municipality, and never fails a passing run", () => {
+    const { markdown, passed } = summarise(results("passed"), reports)
+    assert.isTrue(passed)
+    assert.match(markdown, /^# Live check: passed/)
+    const part = markdown.split("## Collections that stop while the home's others go on")[1]?.split("\n## ")[0] ?? ""
+    assert.include(part, "- gemeente-assen, CBS 9999: PACKAGES 5 of 6 homes")
+    assert.notInclude(part, "9998")
+  })
+
+  it("is left out when nothing stopped", () => {
+    assert.notInclude(summarise(results("passed"), [reports[1] ?? {}]).markdown, "Collections that stop")
+  })
+})
