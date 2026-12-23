@@ -139,6 +139,8 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
   /** A PDOK of those addresses (house number = row) that honours the id filter, `rows`, and its own row limit; request `down` fails. */
   const largeOf = (ids: ReadonlyArray<string>, down = 0) => Effect.gen(function*() {
     const homes = ids.map((id, n) => ({ id, n }))
+    // By the first three hex digits, the cells of an area this size: scanning every row per request is too slow for CI.
+    const cells = Arr.groupBy(homes, ({ id }) => id.slice(0, 7))
     const seen = yield* Ref.make<ReadonlyArray<URL>>([])
     const client = HttpClient.make((request, url) =>
       Effect.gen(function*() {
@@ -147,7 +149,7 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
         const cell = url.searchParams.getAll("fq").find((fq) => fq.startsWith("id:"))?.slice(3, -1)
         const [rows, start] = [Number(url.searchParams.get("rows")), Number(url.searchParams.get("start"))]
         if (start >= LiveSample.MAX_START) return HttpClientResponse.fromWeb(request, new Response("", { status: 400 }))
-        const matches = cell === undefined ? homes : homes.filter(({ id }) => id.startsWith(cell))
+        const matches = cell === undefined ? homes : (cells[cell.slice(0, 7)] ?? []).filter(({ id }) => id.startsWith(cell))
         const docs = matches.slice(start, start + Math.min(rows, 100)).map(({ n }) => ({ ...plain, huisnummer: n }))
         const body = JSON.stringify({ response: { numFound: matches.length, start, docs } })
         return HttpClientResponse.fromWeb(request, new Response(body, { status: 200, headers: { "content-type": "application/json" } }))
