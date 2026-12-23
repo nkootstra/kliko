@@ -201,6 +201,7 @@ describe("schedules", () => {
 
     it.effect.each([
       ["paper has a day in 2027", { "2026": paper2026, "2027": { "Grofvuil": ["2027-01-06"], "Oud papier en karton": ["2027-01-08"] } }, {}],
+      ["only 2026 lacks paper", { "2026": { "Grofvuil": ["2026-12-09"] }, "2027": { "Oud papier en karton": ["2027-01-08"] } }, {}],
       ["2027 has no day at all yet", { "2026": paper2026, "2027": { "Grofvuil": [] } }, {}],
       ["2027 is not listed", { "2026": paper2026 }, {}],
       ["paper goes to a shared container", { "2027": { "Grofvuil": ["2027-01-06"], "Oud papier en karton": [] } }, {
