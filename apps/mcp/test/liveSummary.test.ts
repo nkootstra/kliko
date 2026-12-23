@@ -201,6 +201,72 @@ describe("live summary: per platform, and due apart from failing", () => {
   })
 })
 
+describe("live summary: PDOK refusing a draw", () => {
+  const assertion = (fullName: string, status: string, message?: string) => ({
+    fullName,
+    status,
+    failureMessages: message === undefined ? [] : [`${message}\n    at Teststraat 1, 0000 ZZ Testdorp`]
+  })
+  const run = {
+    testResults: [{
+      name: "/x/packages/opzet/test/live.test.ts",
+      assertionResults: [
+        assertion("live: Testdorp", "failed", "SampleShort: refused by PDOK: HTTP 429"),
+        assertion("live: Teststad", "failed", "AssertionError: no lookup failed: expected [ 'failed:x' ] to deeply equal []"),
+        assertion("live: Testdorp 2027 watch", "failed", "AssertionError: due: GAD now lists 2027"),
+        assertion("live: Testerdam", "passed")
+      ]
+    }]
+  }
+  const reports = [{ draws: "9999", holds: 100, drawn: 2, refused: 429 }]
+  const { markdown, passed } = summarise(run, reports, 77, 6)
+  const failed = markdown.split("## Failed")[1]?.split("\n## ")[0] ?? ""
+
+  it("lists a refused test with its status under its own heading, first, and never as failing or due", () => {
+    const refused = failed.split("### Due")[0] ?? ""
+    assert.include(refused, "### Refused by PDOK: stop, do not rerun until it answers again")
+    assert.include(refused, "PDOK answered HTTP 429 to a draw")
+    assert.include(refused, "- opzet: live: Testdorp (HTTP 429)")
+    assert.notInclude(failed.split("### Failing")[1] ?? "", "- opzet: live: Testdorp\n", "not under failing")
+    assert.include(failed.split("### Failing")[1] ?? "", "- opzet: live: Teststad")
+    assert.isFalse(passed)
+  })
+
+  it("gives no rerun command once PDOK refused, not even for the other failures", () => {
+    assert.notInclude(markdown, "Rerun one failing test")
+    assert.notInclude(markdown, "KLIKO_LIVE_SEED=77")
+    assert.include(markdown, "PDOK refused draws tonight: do not rerun until it answers again")
+    const unrefused = { testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [assertion("live: Teststad", "failed", "AssertionError: no lookup failed")] }] }
+    assert.include(summarise(unrefused, [], 77, 6).markdown, "Rerun one failing test", "without a refusal, the commands stay")
+  })
+
+  it("fails the run on a refusal in the counts alone: a draws line, a watch's or a stopped sample's tag", () => {
+    const clean = { testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [assertion("live: Testdorp", "passed")] }] }
+    for (const line of [
+      { draws: "9999", holds: -1, drawn: 1, refused: 403 },
+      { watch: "Testdorp 2027", code: "9999", verdict: "unjudged", asked: 1, published: 0, notYet: 0, unjudged: 0, failed: ["SampleFailed HTTP 403"] },
+      { entry: "burgerportaal", code: "9999", tried: 0, failed: ["stopped: SampleShort HTTP 403"] }
+    ]) {
+      const night = summarise(clean, [line], 77, 6)
+      assert.isFalse(night.passed, JSON.stringify(line))
+      assert.match(night.markdown, /^# Live check: FAILED/)
+      assert.include(night.markdown, "PDOK answered HTTP 403 to a draw")
+    }
+    // A neighbour test's own `refused` count and a 503 are no refusal by PDOK.
+    assert.isTrue(summarise(clean, [{ code: "9999", stratum: "neighbour", refused: 4, tried: 4 }, { draws: "9999", holds: 10, drawn: 4 }], 77, 6).passed)
+    assert.isTrue(summarise(clean, [{ watch: "w", code: "9999", verdict: "notYet", asked: 1, published: 0, notYet: 1, unjudged: 0, failed: [] }]).passed)
+  })
+
+  it("never prints the failure message, and the issue tracks a refused test apart", () => {
+    assert.notInclude(markdown, "0000")
+    assert.notInclude(markdown, "Teststraat")
+    assert.include(changeKey(markdown), "refused - opzet: live: Testdorp (HTTP 429)")
+    const tasks = maintenanceTasks("", markdown, "101")
+    assert.include(tasks, "| 101 | Refused | opzet: live: Testdorp (HTTP 429) |")
+    assert.include(tasks, "For Refused, do not replay")
+  })
+})
+
 describe("live summary: time per package", () => {
   const file = (pkg: string, minutes: number, status: "passed" | "failed" = "passed") => ({
     name: `/x/packages/${pkg}/test/live.test.ts`,

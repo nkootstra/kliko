@@ -254,7 +254,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
           Effect.flatMap(collector.findAddresses),
           // Reduced to a tag first: a surprise success would otherwise print the address.
           Effect.map(() => "found"),
-          Effect.catch((error) =>
+          // PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
           Effect.tap(() => Effect.sleep("2 seconds"))
         ))
@@ -288,7 +289,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Rd4's own answers", ()
         Effect.flatMap(Effect.fromOption),
         Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
         Effect.flatMap(api.findAddresses),
-        Effect.retry({ times: 5 })
+        // Never drawn again after PDOK refused a draw (403, 429): the test fails with it.
+        Effect.retry({ times: 5, while: (error) => !LiveSample.isRefused(error) })
       )
       const year = PlainDate.toParts(today).year + 3
       const far = yield* api.calendar({

@@ -61,14 +61,62 @@ export interface Sampled {
 export class SampleFailed extends Schema.TaggedError<SampleFailed>()("SampleFailed", {
   reason: Schema.String,
   status: Schema.optionalKey(Schema.Number)
-}) {}
+}) {
+  /** Fixed words: a refusal's status (`refusedWording`), else nothing, so a failing test's message names no address. */
+  override get message(): string {
+    return refusedWording(this)
+  }
+}
 
 /** PDOK's answers that restrict us: forbidden and too many requests. We stop at them, never draw again around them. */
 export const REFUSED_STATUSES: ReadonlyArray<number> = [403, 429]
 
-/** Whether a failed draw was PDOK refusing us (`REFUSED_STATUSES`): the sample ends there, at once. */
-export const isRefused = (failure: SampleFailed): boolean =>
-  failure.status !== undefined && REFUSED_STATUSES.includes(failure.status)
+/**
+ * PDOK's status when `failure` is its refusal (`REFUSED_STATUSES`): a `SampleFailed` with that status, or a
+ * `SampleShort` that stopped at one. Anything else, a 5xx included, is no refusal.
+ */
+export const refusedStatus = (failure: unknown): number | undefined => {
+  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) return undefined
+  const status = failure._tag === "SampleFailed" && "status" in failure
+    ? failure.status
+    : failure._tag === "SampleShort" && "refused" in failure
+    ? failure.refused
+    : undefined
+  return typeof status === "number" && REFUSED_STATUSES.includes(status) ? status : undefined
+}
+
+/** Whether `failure` is PDOK refusing us (`refusedStatus`): the sample ends there, at once, and so does every later draw. */
+export const isRefused = (failure: unknown): boolean => refusedStatus(failure) !== undefined
+
+/**
+ * A refusal in fixed words, `refused by PDOK: HTTP 429`, else empty. The status stays readable where the nightly
+ * summary scrubs numbers (it keeps `HTTP <status>`); the summary reads a failing test's message for it.
+ */
+export const refusedWording = (failure: unknown): string => {
+  const status = refusedStatus(failure)
+  return status === undefined ? "" : `refused by PDOK: HTTP ${status}`
+}
+
+/**
+ * An error as a tag for a count, never its message: `SampleShort HTTP 429` for a refusal (the status kept, so the
+ * nightly summary and its signals see a refusal), else the tag alone.
+ */
+export const failureTag = (error: unknown): string => {
+  const tag = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"
+  const status = refusedStatus(error)
+  return status === undefined ? tag : `${tag} HTTP ${status}`
+}
+
+/**
+ * The first refusal this process met (`isRefused`): once PDOK refused one request, every later request of every
+ * draw in the process fails at once with that status and asks nothing. Per process only: each package's live tests
+ * run in their own Vitest process, so each package can meet one refusal of its own before it stops (no state is
+ * shared between processes). `resetRefusal` clears it, for tests.
+ */
+const refusal: Ref.Ref<Option.Option<number>> = Effect.runSync(Ref.make(Option.none<number>()))
+
+/** Forgets the process's refusal (`refusal`): for tests only. */
+export const resetRefusal: Effect.Effect<void> = Ref.set(refusal, Option.none())
 
 const Doc = Schema.Struct({
   postcode: Schema.optionalKey(Schema.String),
@@ -226,12 +274,19 @@ export const idDigits = (total: number): number => Math.max(1, Math.ceil(Math.lo
 
 const readDocs = (request: HttpClientRequest.HttpClientRequest) =>
   Effect.gen(function*() {
+    // Refused before in this process: fail with that status, and ask PDOK nothing.
+    const earlier = yield* Ref.get(refusal)
+    if (Option.isSome(earlier)) return yield* Effect.fail(new SampleFailed({ reason: "RefusedBefore", status: earlier.value }))
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     return yield* client.execute(request).pipe(
       Effect.flatMap(HttpClientResponse.schemaBodyJson(AddressDocs)),
       Effect.mapError((error) => {
         const status = HttpClientError.isHttpClientError(error) ? error.response?.status : undefined
         return new SampleFailed({ reason: error._tag, ...(status === undefined ? {} : { status }) })
+      }),
+      Effect.tapError((failure) => {
+        const status = refusedStatus(failure)
+        return status === undefined ? Effect.void : Ref.update(refusal, (first) => Option.isSome(first) ? first : Option.some(status))
       })
     )
   })
@@ -313,7 +368,12 @@ export class SampleShort extends Schema.TaggedError<SampleShort>()("SampleShort"
   empty: Schema.Number,
   /** PDOK's status (`REFUSED_STATUSES`) when it refused a draw: the sample stopped there, without drawing again. */
   refused: Schema.optionalKey(Schema.Number)
-}) {}
+}) {
+  /** Fixed words: a refusal's status (`refusedWording`), else nothing. */
+  override get message(): string {
+    return refusedWording(this)
+  }
+}
 
 /** The most draws `randomAddresses` makes, per address asked for: a failed or empty draw is drawn again, within this. */
 export const DRAWS_PER_SAMPLE = 2
@@ -335,7 +395,8 @@ interface Drawing {
  * requests, up to four where cells come back empty); if that still leaves fewer than `samples`, it fails with
  * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  * A draw PDOK refuses (403 or 429, `isRefused`) is never drawn again: the sample fails at once with `SampleShort`,
- * its `refused` set to the status, and the draws line says so too.
+ * its `refused` set to the status, and the draws line says so too. So does a draw after a refusal anywhere in the
+ * process (`refusal`), without asking PDOK.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
@@ -388,7 +449,10 @@ export const reportDraws = (area: Area, source: Draws, holds: number, refused?: 
       })
     ))
 
-/** One address in the area, drawn again up to three times when a draw fails or comes back empty, never after PDOK refused one (`isRefused`). */
+/**
+ * One address in the area, drawn again up to three times when a draw fails or comes back empty, never after PDOK
+ * refused one (`isRefused`): then it fails with that `SampleFailed`, and so does every later draw in the process.
+ */
 export const someAddress = (area: Area, source: Draws = draws): Effect.Effect<Sampled, SampleFailed, HttpClient.HttpClient> =>
   randomAddress(area, source).pipe(
     Effect.flatMap(Option.match({

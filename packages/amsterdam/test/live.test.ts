@@ -36,6 +36,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
@@ -85,8 +86,11 @@ const toSampled = (doc: { postcode?: string | null; huisnummer?: number | null; 
       hasSuffix: (doc.huisletter ?? "") !== "" || (doc.huisnummertoevoeging ?? "") !== ""
     })
 
-/** One random address from PDOK's register, in Amsterdam (`*:*`) or in one of its towns. */
-const fromPdok = (filter: string) => LiveSample.randomAddress({ code: "0363", filter })
+/**
+ * Random addresses from PDOK's register, in Amsterdam (`*:*`) or in one of its towns: the shared sampler, so a short
+ * sample fails (`SampleShort`) and PDOK refusing a draw (403, 429) ends it at once, never drawn around.
+ */
+const fromPdok = (filter: string) => (samples: number) => LiveSample.randomAddresses({ code: "0363", filter }, samples)
 
 const AddressPage = Schema.Struct({
   _embedded: Schema.Struct({
@@ -122,26 +126,45 @@ const fromTable = (filter: Record<string, string>) =>
     return row === undefined ? Option.none<LiveSample.Sampled>() : toSampled(row)
   })
 
+/** Amsterdam's status when it refused a table draw (403, 429): our rule stops there too, never drawing around it. */
+const refusedByTable = (error: unknown): boolean =>
+  HttpClientError.isHttpClientError(error) && error.response !== undefined && LiveSample.REFUSED_STATUSES.includes(error.response.status)
+
+/**
+ * `samples` addresses from Amsterdam's own table, one draw at a time: a failed draw is tried twice more, an empty one
+ * (no row, or a row without a postcode or number) is skipped. A refusal (403, 429) ends the sample at once and fails it.
+ */
+const tableSample = (draw: ReturnType<typeof fromTable>) => (samples: number) =>
+  Effect.map(
+    Effect.forEach(Arr.makeBy(samples, () => draw), (one) =>
+      one.pipe(
+        Effect.retry({ times: 2, while: (error) => !refusedByTable(error) }),
+        Effect.catchIf((error) => !refusedByTable(error), () => Effect.succeed(Option.none<LiveSample.Sampled>()))
+      )),
+    Arr.getSomes
+  )
+
 interface Stratum {
   readonly name: string
-  readonly draw: Effect.Effect<Option.Option<LiveSample.Sampled>, unknown, HttpClient.HttpClient>
+  /** The stratum's sample of `samples` addresses. */
+  readonly sample: (samples: number) => Effect.Effect<ReadonlyArray<LiveSample.Sampled>, unknown, HttpClient.HttpClient>
   /** Samples relative to KLIKO_LIVE_SAMPLES. */
   readonly weight: number
 }
 
 const STRATA: ReadonlyArray<Stratum> = [
-  { name: "Amsterdam, any address", draw: fromPdok("*:*"), weight: 3 },
-  { name: "Weesp", draw: fromPdok("woonplaatsnaam:Weesp"), weight: 1 },
-  { name: "bags", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT" }), weight: 1 },
-  { name: "centre bags", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKWITROOD", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
-  { name: "bin or bag", draw: fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT24", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
-  { name: "even/odd weeks", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*even we*" }), weight: 1 },
-  { name: "nth weekday of the month", draw: fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*van de maand*" }), weight: 1 },
-  { name: "every 4 weeks", draw: fromTable({ afvalwijzerAfvalkalenderFrequentie: "om de 4 weken" }), weight: 1 },
-  { name: "four-weekly lists", draw: fromTable({ afvalwijzerPerXWeken: "4" }), weight: 1 },
-  { name: "paper bundles", draw: fromTable({ afvalwijzerBasisroutetypeCode: "PKPAKKET", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
-  { name: "underground (no days)", draw: fromTable({ afvalwijzerBasisroutetypeCode: "OAT", gebruiksdoelWoonfunctie: "true" }), weight: 1 },
-  { name: "at home by appointment", draw: fromTable({ afvalwijzerBasisroutetypeCode: "THUISAFSPR", gebruiksdoelWoonfunctie: "true" }), weight: 1 }
+  { name: "Amsterdam, any address", sample: fromPdok("*:*"), weight: 3 },
+  { name: "Weesp", sample: fromPdok("woonplaatsnaam:Weesp"), weight: 1 },
+  { name: "bags", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT" })), weight: 1 },
+  { name: "centre bags", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "ZAKWITROOD", gebruiksdoelWoonfunctie: "true" })), weight: 1 },
+  { name: "bin or bag", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "ZAKKENRT24", gebruiksdoelWoonfunctie: "true" })), weight: 1 },
+  { name: "even/odd weeks", sample: tableSample(fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*even we*" })), weight: 1 },
+  { name: "nth weekday of the month", sample: tableSample(fromTable({ "afvalwijzerAfvalkalenderFrequentie[like]": "*van de maand*" })), weight: 1 },
+  { name: "every 4 weeks", sample: tableSample(fromTable({ afvalwijzerAfvalkalenderFrequentie: "om de 4 weken" })), weight: 1 },
+  { name: "four-weekly lists", sample: tableSample(fromTable({ afvalwijzerPerXWeken: "4" })), weight: 1 },
+  { name: "paper bundles", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "PKPAKKET", gebruiksdoelWoonfunctie: "true" })), weight: 1 },
+  { name: "underground (no days)", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "OAT", gebruiksdoelWoonfunctie: "true" })), weight: 1 },
+  { name: "at home by appointment", sample: tableSample(fromTable({ afvalwijzerBasisroutetypeCode: "THUISAFSPR", gebruiksdoelWoonfunctie: "true" })), weight: 1 }
 ]
 
 // -- The oracle ---------------------------------------------------------------
@@ -452,9 +475,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => outcomes.f
 const sample = (stratum: Stratum, samples: number) =>
   Effect.gen(function*() {
     const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [] }
-    const drawn = yield* Effect.forEach(Arr.makeBy(samples, () => stratum.draw), (draw) =>
-      draw.pipe(Effect.retry({ times: 2 }), Effect.orElseSucceed(() => Option.none<LiveSample.Sampled>())))
-    const sampled = Arr.getSomes(drawn)
+    const sampled = yield* stratum.sample(samples)
     const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, tally)), { concurrency: 2 })
     return {
       tried: outcomes.length,

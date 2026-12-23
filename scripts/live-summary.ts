@@ -142,7 +142,31 @@ export const isDue = (assertion: Assertion): boolean => /^AssertionError: due[: 
 export const isLiveTest = (assertion: Pick<Assertion, "fullName" | "ancestorTitles">): boolean =>
   /^live(:|$)/.test(assertion.ancestorTitles?.[0] ?? assertion.fullName)
 
-/** The summary's Markdown, and whether the run passed: some live test ran in every package and none failed. */
+/**
+ * PDOK's status when a test failed because PDOK refused a draw (403 or 429): read from the test's first failure
+ * message, which then starts with the sampler's fixed words (`SampleShort: refused by PDOK: HTTP 429`,
+ * `LiveSample.refusedWording`). Read only to sort the failure, never printed.
+ */
+export const refusedStatusOf = (assertion: Assertion): number | undefined => {
+  const status = (assertion.failureMessages?.[0] ?? "").match(/^(?:Sample(?:Short|Failed)): refused by PDOK: HTTP (403|429)(?!\d)/)?.[1]
+  return status === undefined ? undefined : Number(status)
+}
+
+/**
+ * PDOK's refusals in the counts: a draws line's `refused` (`LiveSample.reportDraws`), and an outcome tagged with one
+ * (`SampleShort HTTP 429`, `LiveSample.failureTag`: a watch's failure, a stopped sample). Statuses only.
+ */
+export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>): ReadonlyArray<number> =>
+  reports.flatMap((r) => {
+    const drawn = typeof r["draws"] === "string" && typeof r["refused"] === "number" && LiveSample.REFUSED_STATUSES.includes(r["refused"]) ? [r["refused"]] : []
+    const tagged = (Array.isArray(r["failed"]) ? r["failed"] : []).flatMap((outcome) => {
+      const status = String(outcome).match(/\bSample(?:Short|Failed) HTTP (403|429)(?!\d)/)?.[1]
+      return status === undefined ? [] : [Number(status)]
+    })
+    return [...drawn, ...tagged]
+  })
+
+/** The summary's Markdown, and whether the run passed: some live test ran in every package, none failed and PDOK refused no draw. */
 export const summarise = (
   results: Results,
   reports: ReadonlyArray<Record<string, unknown>>,
@@ -166,7 +190,9 @@ export const summarise = (
     files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
     (results.numFailedTests ?? 0) > failed.length ||
     (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))
-  const passed = !incomplete && failed.length === 0
+  // PDOK refusing a draw: a failure, never a pass or due, and never to be rerun until PDOK answers again.
+  const refusals = [...new Set([...failed.flatMap((t) => { const status = refusedStatusOf(t); return status === undefined ? [] : [status] }), ...reportedRefusals(reports)])].sort()
+  const passed = !incomplete && failed.length === 0 && refusals.length === 0
 
   const count = (r: Record<string, unknown>, k: string) => (typeof r[k] === "number" ? String(r[k]) : "")
 
@@ -179,15 +205,29 @@ export const summarise = (
   // `.github/live-check.md`). Plain lines, no bullets: the issue's comparison (changeKey) never sees it, so a
   // seed that changes every night is no change.
   if (seed !== undefined) {
-    out.push("## Run seed", "", `Seed: ${seed}`, "", `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``, "")
+    out.push("## Run seed", "", `Seed: ${seed}`, "", refusals.length > 0
+      ? "PDOK refused draws tonight: do not rerun until it answers again (see .github/live-check.md)."
+      : `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``, "")
   }
-  if (failed.length > 0 || unfinished.length > 0 || noneRan.length > 0) {
+  if (failed.length > 0 || unfinished.length > 0 || noneRan.length > 0 || refusals.length > 0) {
     // Due first: a reminder to act on. The lines are the same as before the split, so the issue's comparison
     // (changeKey) reads them the same; the group headings only sort them.
     const line = (t: (typeof failed)[number]) => `- ${t.package}: ${scrub(t.fullName)}`
-    const due = failed.filter(isDue)
-    const broken = failed.filter((t) => !isDue(t))
+    const refused = failed.filter((t) => refusedStatusOf(t) !== undefined)
+    const due = failed.filter((t) => isDue(t) && refusedStatusOf(t) === undefined)
+    const broken = failed.filter((t) => !isDue(t) && refusedStatusOf(t) === undefined)
     out.push("## Failed", "")
+    // First: PDOK refused the runner, so every sample after it stopped. Nothing to rerun until PDOK answers again.
+    if (refusals.length > 0) {
+      out.push(
+        "### Refused by PDOK: stop, do not rerun until it answers again, see .github/live-check.md",
+        "",
+        `PDOK answered ${refusals.map((status) => `HTTP ${status}`).join(" and ")} to a draw; the samples stopped there.`,
+        "",
+        ...refused.map((t) => `${line(t)} (HTTP ${refusedStatusOf(t) ?? ""})`),
+        ...(refused.length > 0 ? [""] : [])
+      )
+    }
     // Under this heading, so the issue's comparison (changeKey) sees a package that stops finishing.
     if (unfinished.length > 0) {
       out.push("### Did not finish: stopped at the time limit, or crashed; nothing is known about its municipalities", "", ...unfinished.map((name) => `- ${name}: its live tests did not finish`), "")
@@ -196,11 +236,11 @@ export const summarise = (
       out.push("### No live test ran: skipped, or the file failed to load; nothing is known about its municipalities", "", ...noneRan.map((name) => `- ${name}: none of its live tests ran`), "")
     }
     if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
-    if (broken.length > 0) out.push(...(due.length > 0 || unfinished.length > 0 || noneRan.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
+    if (broken.length > 0) out.push(...(due.length > 0 || unfinished.length > 0 || noneRan.length > 0 || refusals.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
   }
   // How to rerun each failing test alone. Plain lines in a code block, no bullets: the issue's comparison
-  // (changeKey) reads only the Failed list and the watches.
-  if (failed.length > 0 && seed !== undefined) {
+  // (changeKey) reads only the Failed list and the watches. None after PDOK refused a draw: no rerun until it answers.
+  if (failed.length > 0 && seed !== undefined && refusals.length === 0) {
     out.push(
       "<details><summary>Rerun one failing test with the night's homes</summary>",
       "",
@@ -383,7 +423,9 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
     if (line.startsWith("## ")) return { ...state, section: line, group: "" }
     if (line.startsWith("### ")) return { ...state, group: line }
     if (!line.startsWith("- ")) return state
-    if (state.section === "## Failed") state.out.push(withGroups && state.group.startsWith("### Due") ? `due ${line}` : line)
+    if (state.section === "## Failed") {
+      state.out.push(withGroups && state.group.startsWith("### Due") ? `due ${line}` : withGroups && state.group.startsWith("### Refused") ? `refused ${line}` : line)
+    }
     if (withWatches && state.section === "## Publication watches") state.out.push(`${state.group} ${line.replace(/ \(\d+ of \d+ homes judged[^)]*\)$/, "")}`)
     return state
   }, { section: "", group: "", out: [] })
@@ -395,12 +437,12 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
 export const maintenanceSnapshot = (before: string, summary: string, run: string, seed?: number, samples?: number) => {
   const keys = changeKey(summary, false, true)
   const first = new Map<string, string>()
-  for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing) \| .+) \|$/gm)) {
+  for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing|Refused) \| .+) \|$/gm)) {
     if (match[1] && match[2]) first.set(match[2], match[1])
   }
   const tasks = keys.split("\n").filter(Boolean).map((key) => {
-    const verdict = key.startsWith("due ") ? "Due" : "Failing"
-    const label = key.replace(/^(due )?- /, "").replaceAll("|", " / ")
+    const verdict = key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing"
+    const label = key.replace(/^(due |refused )?- /, "").replaceAll("|", " / ")
     const id = `${verdict} | ${label}`
     const split = label.indexOf(": ")
     const pkg = label.slice(0, split)
@@ -420,6 +462,7 @@ export const maintenanceTasks = (before: string, summary: string, run: string): 
     "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict.`, "",
     "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
     "For Failing, replay the check with the seed above and compare the collector's answer. Add a failing regression test before fixing a defect.",
+    "For Refused, do not replay: PDOK refused the runner's draws. Wait until PDOK answers again, and never draw around a refusal.",
     "Follow AGENTS.md and .github/live-check.md. Keep the existing verification rules and confirm the affected check passes.", "",
     "| First run | Verdict | Package and check |", "| --- | --- | --- |", ...rows, ""
   ].join("\n")

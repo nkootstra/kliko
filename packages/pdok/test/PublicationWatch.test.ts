@@ -219,6 +219,29 @@ describe("PublicationWatch.probe", () => {
       assert.include(message, "could not judge")
     }))
 
+  it.effect("a draw PDOK refuses keeps its status, ends the watch and never counts as not yet", () =>
+    Effect.gen(function*() {
+      // A home judged, then PDOK answers 429.
+      const asked = { count: 0 }
+      const refusing = HttpClient.make((request, url) => {
+        asked.count++
+        const rows = Number(url.searchParams.get("rows"))
+        const body = JSON.stringify({ response: { numFound: 1, start: 0, docs: rows === 0 ? [] : [{ postcode: "0000ZZ", huisnummer: 1 }] } })
+        const status = asked.count <= 2 ? 200 : 429
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(status === 200 ? body : "", { status, headers: { "content-type": "application/json" } })))
+      })
+      const found = yield* PublicationWatch.probe({
+        area: { code: "9999" },
+        homes: 3,
+        pace: "0 millis",
+        probeTimeout: PublicationWatch.rawRequests(1),
+        probe: () => Effect.succeed<PublicationWatch.Judgement>("notYet")
+      }).pipe(Effect.provideService(HttpClient.HttpClient, refusing), Effect.ensuring(LiveSample.resetRefusal))
+      assert.deepStrictEqual(found, counts({ asked: 2, notYet: 1, failed: ["SampleFailed HTTP 429"] }))
+      assert.strictEqual(asked.count, 3, "nothing asked after the refusal")
+      assert.strictEqual(PublicationWatch.verdict(found), "unjudged")
+    }))
+
   it.effect("a municipality PDOK has no address for cannot be judged, and is asked once", () =>
     Effect.gen(function*() {
       const found = yield* run(["notYet", "notYet"], 0)

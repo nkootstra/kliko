@@ -105,9 +105,11 @@ export const recheckIfDue = <T extends LiveSample.Tally, E, R>(
     : Effect.succeed({ tally: first, recheck: false, counts: firstCounts })
 }
 
-/** An error reduced to its tag: a request or response in it could print the address. */
-export const tagOf = (error: unknown): string =>
-  typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"
+/**
+ * An error reduced to its tag: a request or response in it could print the address. PDOK refusing a draw keeps its
+ * status (`SampleFailed HTTP 429`, `LiveSample.failureTag`), so the nightly summary shows the refusal.
+ */
+export const tagOf = (error: unknown): string => LiveSample.failureTag(error)
 
 /** One home's judgement, or the failure's tag alone. */
 type Probed = { readonly judged: Judgement } | { readonly failed: string }

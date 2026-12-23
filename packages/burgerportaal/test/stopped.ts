@@ -1,6 +1,6 @@
 /**
  * A live sample that stops before it is judged (an error, or running out of time) writes its report
- * line first, naming why in fixed words: an error's tag, `timeout`, `interrupted` or `defect`, never a
+ * line first, naming why in fixed words: an error's tag (with PDOK's status when it refused a draw), `timeout`, `interrupted` or `defect`, never a
  * message or a value (they can hold an address). On 17 December 2026 (run 50025181478) Zeist's
  * letter units failed with no report line at all, so the nightly summary could not say why.
  */
@@ -9,6 +9,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { LiveSample } from "@kliko/pdok/testing"
 
 /** A live test's timeout for a sample of `samples` homes: about four API requests and eight to the portal each, a second apart at least. */
 export const timeoutFor = (samples: number): number => 120_000 + samples * 45_000
@@ -22,13 +23,12 @@ export const sampleLimit = (samples: number): number => timeoutFor(samples) - MA
 /** The sample ran past its own limit, set just inside the test's timeout so the line is written first. */
 export class SampleTimeout extends Schema.TaggedError<SampleTimeout>()("SampleTimeout", {}) {}
 
-const tagOf = (error: unknown): string =>
-  typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "error"
 
 /** Why a sample stopped, in fixed words. */
 export const stoppedReason = <E>(cause: Cause.Cause<E>): string =>
   Option.match(Cause.findErrorOption(cause), {
-    onSome: (error) => error instanceof SampleTimeout ? "timeout" : tagOf(error),
+    // PDOK refusing a draw keeps its status (`SampleShort HTTP 429`), so the summary shows the refusal.
+    onSome: (error) => error instanceof SampleTimeout ? "timeout" : LiveSample.failureTag(error),
     onNone: () => Cause.hasInterrupts(cause) ? "interrupted" : "defect"
   })
 
