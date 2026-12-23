@@ -320,3 +320,11 @@ Live, 30 random homes at each site per seed, counts only:
 The Goes row of seed `122309701` is a rerun of the final rule. The other rows ran on a first version, which differed only for past days and for which years' files it read.
 
 `cacheRevision` is 5: the same files can now give a calendar where they gave an error.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Borsele | 0654 | 2312240 | 10 | 10 | 9 | 0 | 0 | 0 | 0 | 9 | Passed |

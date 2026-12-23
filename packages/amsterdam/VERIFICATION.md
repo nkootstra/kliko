@@ -155,3 +155,14 @@ The survey now reads every home row once instead, in numbered pages of 10,000 or
 ## The API key
 
 Amsterdam's table answers without a key; the key (`AMSTERDAM_API_KEY`) is set in CI and the Worker and expires on 12 December 2027. The nightly check reads only its `exp` claim, never prints it, and fails with "due" from 30 days before. It fails with "could not judge" when the secret is empty in CI or its `exp` cannot be read: restore or replace the secret, no code change.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Amsterdam, any address | 0363 | 2312243 | 10 | 30 | 21 |  | 9 | 0 | 0 | 22 | Failed, twice with identical counts, by design: one home's GFT rolcontainer is unresolved (`dated notice`, the Christmas-tree notice; the owner's decision of 19 December) |
+| Amsterdam, Weesp | 0363 | 2312243 | 10 | 10 | 2 |  | 8 | 0 | 0 | 7 | Passed |
+
+Next year here is homes with dated collections at the door (`dated`); No schedule is homes at containers, not residential or not in the table; This year only does not apply (Amsterdam publishes rules, not years); the any-address stratum draws three times `KLIKO_LIVE_SAMPLES`; Same days counts homes whose days match the oracle's independent reading of the rules.

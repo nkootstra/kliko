@@ -735,3 +735,28 @@ The 3 homes without days at 07:41 came in a run of different homes, where neithe
 One home had no schedule and could not be compared. The report does not say whether it was a plain address or a unit. The data API returned 89 HTTP 200 responses, one 204 and one 429. Requests stopped at the first 429. The second run with the same seed did not start, so consistency between runs remains unproven.
 
 In this sample, the data API listed GFT on 1 and 2 September and omitted it on 3 September. Keep the 31 August cut and the admission rules unchanged.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Seasonal only | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Assen | 0106 | 2312244 | 25 | 25 | 21 | 0 | 4 | 0 | 0 | 0 | 21 | Passed |
+| Tilburg | 0855 | 2312244 | 25 | 25 | 15 | 0 | 0 | 10 | 0 | 0 | 25 | Passed |
+| Oisterwijk | 0824 | 2312244 | 25 | 25 | 25 | 0 | 0 | 0 | 0 | 0 | 25 | Passed |
+| Baarn | 0308 | 2312244 | 25 | 25 | 24 | 0 | 1 | 0 | 0 | 0 | 24 | Passed |
+| Houten | 0321 | 2312244 | 25 | 25 | 20 | 0 | 0 | 4 | 0 | 0 | 24 | Passed |
+| Albrandswaard | 0613 | 2312245 | 30 | 30 | 21 | 0 | 9 | 0 | 0 | 0 | 21 | Passed |
+| Ridderkerk | 0597 | 2312245 | 30 | 30 | 16 | 0 | 1 | 13 | 0 | 0 | 29 | Passed |
+| Altena | 1959 | 2312245 | 30 | 30 | 26 | 0 | 4 | 0 | 0 | 0 | 26 | Passed |
+| Moerdijk | 1709 | 2312245 | 30 | 30 | 28 | 0 | 0 | 2 | 0 | 0 | 30 | Passed |
+| Soest | 0342 | 2312245 | 30 | 30 | 27 | 0 | 2 | 1 | 0 | 0 | 28 | Passed |
+| Zeist | 0355 | 2312245 | 30 | 30 | 22 | 0 | 4 | 4 | 0 | 0 | 26 | Passed |
+| Goirle | 0785 | 2312246 | 40 | 40 | 33 | 0 | 0 | 7 | 0 | 0 | 40 | Passed |
+| IJsselstein | 0353 | 2312246 | 40 | 40 | 32 | 0 | 8 | 0 | 0 | 0 | 32 | Passed |
+| Barendrecht | 0489 | 2312247 | 55 | 55 | 32 | 0 | 1 | 22 | 0 | 0 | 54 | Passed |
+| Breda | 0758 | 2312247 | 55 | 55 | 30 | 0 | 25 | 0 | 0 | 0 | 30 | Passed |
+| Nieuwegein | 0356 | 2312247 | 55 | 55 | 30 | 0 | 6 | 19 | 0 | 0 | 49 | Passed |
+
+Seasonal only is homes whose only days are seasonal rounds (the Christmas-tree round); Same days compares Kliko's days with the portal's for every home.

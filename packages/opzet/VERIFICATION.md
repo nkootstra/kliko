@@ -622,3 +622,45 @@ About one reply in 25 is empty. If replies fail independently, one recheck still
 The cost, replacing the counts under 23 December above: at most four additional calendar reads per lookup before HTTP retries, and two for an address whose coming year is not published yet. So most uncached lookups of a home with pickups make two extra requests until 2028 is published. Answers are cached for 12 hours, and only Haarlem and Zandvoort are affected. The rereads of one round run side by side. A year still empty after both adds no days, as before.
 
 After the change (seed `122309701` again, 20 homes in each municipality) all 40 homes matched the published days and no lookup failed. In Haarlem 9 homes had regular pickups after January and 11 no regular rounds, in Zandvoort 16 and 4.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Gouda | 0513 | 2312231 | 30 | 30 | 19 | 0 | 11 | 0 | 0 | 30 | Passed |
+| Alkmaar | 0361 | 2312231 | 30 | 30 | 13 | 0 | 17 | 0 | 0 | 30 | Passed |
+| Krimpenerwaard | 1931 | 2312231 | 30 | 30 | 26 | 0 | 4 | 0 | 0 | 30 | Passed |
+| Hollands Kroon | 1911 | 2312231 | 30 | 30 | 21 | 0 | 9 | 0 | 0 | 30 | Passed |
+| Zuidplas | 1892 | 2312231 | 30 | 30 | 27 | 0 | 3 | 0 | 0 | 30 | Passed |
+| Hoorn | 0405 | 2312231 | 30 | 30 | 26 | 0 | 4 | 0 | 0 | 30 | Passed |
+| Nijmegen | 0268 | 2312231 | 30 | 30 | 26 | 0 | 4 | 0 | 0 | 30 | Passed |
+| Lelystad | 0995 | 2312231 | 30 | 30 | 23 | 0 | 7 | 0 | 0 | 30 | Passed |
+| Wijchen | 0296 | 2312231 | 30 | 30 | 27 | 0 | 3 | 0 | 0 | 30 | Passed |
+| Medemblik | 0420 | 2312231 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Schagen | 0441 | 2312231 | 30 | 30 | 19 | 0 | 11 | 0 | 0 | 30 | Passed |
+| Westland | 1783 | 2312231 | 30 | 30 | 18 | 0 | 12 | 0 | 0 | 30 | Passed |
+| Bergen (NH.) | 0373 | 2312231 | 30 | 30 | 14 | 0 | 16 | 0 | 0 | 30 | Passed |
+| Zwijndrecht | 0642 | 2312231 | 30 | 30 | 18 | 0 | 12 | 0 | 0 | 30 | Passed |
+| Echt-Susteren | 1711 | 2312231 | 30 | 30 | 28 | 0 | 2 | 0 | 0 | 30 | Passed |
+| Heusden | 0797 | 2312231 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Sittard-Geleen | 1883 | 2312231 | 30 | 30 | 23 | 0 | 7 | 0 | 0 | 30 | Passed |
+| Stein (L.) | 0971 | 2312231 | 30 | 30 | 28 | 0 | 2 | 0 | 0 | 30 | Passed |
+| 's-Gravenhage (gemeente) | 0518 | 2312231 | 30 | 30 | 27 | 0 | 3 | 0 | 0 | 30 | Passed |
+| Lingewaard | 1705 | 2312231 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Venray | 0984 | 2312231 | 30 | 30 | 24 | 2 | 4 | 0 | 0 | 30 | Failed, twice with identical counts: 2 of 26 homes with a calendar lack 2027, over 1 in 30 on a first sample of 30 (no recheck) |
+| Purmerend | 0439 | 2312231 | 30 | 30 | 20 | 0 | 10 | 0 | 0 | 30 | Passed |
+| Etten-Leur | 0777 | 2312231 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Dordrecht | 0505 | 2312232 | 40 | 40 | 18 | 0 | 22 | 0 | 0 | 40 | Passed |
+| Velsen | 0453 | 2312232 | 40 | 40 | 19 | 0 | 21 | 0 | 0 | 40 | Passed |
+| Zaanstad | 0479 | 2312232 | 40 | 40 | 23 | 0 | 17 | 0 | 0 | 40 | Passed |
+| Noordoostpolder | 0171 | 2312242 | 30 | 30 | 21 | 0 | 9 | 0 | 0 | 30 | Passed |
+| Noardeast-Fryslân | 1970 | 2312242 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Alphen aan den Rijn | 0484 | 2312242 | 30 | 30 | 17 | 0 | 13 | 0 | 0 | 30 | Passed |
+| Schouwen-Duiveland | 1676 | 2312242 | 30 | 30 | 22 | 0 | 8 | 0 | 0 | 30 | Passed |
+| Súdwest-Fryslân | 1900 | 2312242 | 30 | 30 | 22 | 0 | 8 | 0 | 0 | 30 | Passed |
+| 's-Hertogenbosch | 0796 | 2312248 | 40 | 40 | 26 | 0 | 14 | 0 | 0 | 40 | Passed |
+| Venray | 0984 | 2312232 | 100 | 100 | 84 | 2 | 13 | 1 | 0 | 99 | Within 1 in 30: 2 of 86 (scratch harness, see below) |
+
+Venray, seed 2312232 (fixed beforehand, 100 homes): the live test's 3-minute `FIRST_LIMIT` ended it before it wrote a counts line, so these counts come from a scratch harness with the same draws key, the same `classify` and the same oracle; the harness is not committed. Pooled, nothing dropped and seed 2312231 counted once: 3 of 104 before admission, 0 of 19 in the wide run of 23 December, 2 of 26 and 2 of 86 tonight, 7 of 235 (2.98%), within 1 in 30; with the admission run of 15 December (0 of 25), 7 of 260 (2.69%). Every affected home tonight had only paper ("Oud papier & karton") in 2026 and no day in 2027; they are not clustered in one village. Venray stays served under the recorded rule (no registry or tolerance change). Venray's paper is collected by local associations, which announce their own days (college decision of 31 March 2026, gmb-2026-191823); that the associations' 2027 rounds are simply not dated yet is an inference, not a statement, and no public statement that the rounds end or change in 2027 was found.

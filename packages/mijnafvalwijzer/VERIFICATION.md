@@ -471,3 +471,15 @@ With the 12 December runs (one home without 2027 in the first 30 there, none of 
 | Ermelo, Goirle, De Wolden, Moerdijk, Voorne aan Zee | No sampled address worked (earlier survey) |
 | Elburg, Harderwijk, Oldebroek, Nunspeet | Addresses resolve but show no calendar (earlier survey) |
 | Geertruidenberg, De Ronde Venen, Stichtse Vecht, Waterland | Already served through Opzet; one municipality, one collector |
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Eindhoven | 0772 | 2312233 | 30 | 30 | 20 | 0 | 7 | 3 | 0 | 27 | Passed |
+| Bergeijk | 1724 | 2312233 | 30 | 30 | 18 | 0 | 0 | 12 | 0 | 18 | Passed |
+| Lansingerland | 1621 | 2312233 | 30 | 30 | 25 | 0 | 0 | 5 | 0 | 25 | Passed |
+| Oirschot | 0823 | 2312233 | 30 | 30 | 26 | 0 | 0 | 4 | 0 | 26 | Passed |
+| Zoetermeer | 0637 | 2312233 | 30 | 30 | 20 | 0 | 5 | 5 | 0 | 25 | Passed |

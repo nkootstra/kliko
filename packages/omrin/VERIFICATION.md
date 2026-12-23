@@ -220,3 +220,11 @@ In all three: no home had pickups this year but none next year, `emptyInKlikoOnl
 
 - **Elburg** (0230) was left out of the Gelderland admission. Some of its homes list "Oud papier en karton" twice a year, once dated with a drop-off note ("Breng oud papier en karton op de aangegeven datum naar … waar een container … staat") and once undated at a shared container (see "Notes and put-out"). Since #245 Kliko leaves such a stream to the collector under its name, which the unmapped check failed on: its run on 46cf86e (seed 547885142; 38 drawn, 11 units, 30 compared, all 30 the same as the PDF) failed on "Oud papier en karton". #266 lets the check excuse a name only where the oracle itself read a drop-off at that home; Elburg's fresh run on main at a696427 (seed 230137068; 44 drawn, 17 units, 30 compared, all 30 the same as the PDF, 27 with next year, 3 no bin, not found 2 plain and 12 units, 0 without a PDF, 0 failed; drop-offs read at sampled homes: Oud papier en karton, Grofvuil, Takken en snoeiafval) passed. Elburg is served since then, on that run alone (the follow-up to this admission).
 - **Harderwijk** (0243) stays under `excluded`: in its run of 18 December (on 37a3675; 32 drawn, 5 units, 30 compared, all 30 the same as the PDF; seed not recorded), 3 of 30 homes had pickups in 2026 and none dated in 2027. The rule allows none, so it is rechecked with the live test in January 2027.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Leeuwarden | 0080 | 2312249 | 35 | 44 | 21 | 0 | 14 | 9 | 0 |  | Passed |
