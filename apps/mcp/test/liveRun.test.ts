@@ -1,0 +1,94 @@
+/**
+ * The nightly run's packages (`scripts/live-run.ts`), each in a process of its
+ * own: one that stalls or crashes costs its own results, never the others'.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { merge, pooled, runUntil } from "../../../scripts/live-run.ts"
+import { failuresChanged, maintenanceSnapshot, summarise } from "../../../scripts/live-summary.ts"
+
+const of = (name: string, status: "passed" | "failed") => ({
+  package: name,
+  results: {
+    success: status === "passed",
+    numFailedTests: status === "failed" ? 1 : 0,
+    numFailedTestSuites: status === "failed" ? 1 : 0,
+    testResults: [{ name: `/x/packages/${name}/test/live.test.ts`, status, assertionResults: [{ fullName: "live: Testdorp", status }] }]
+  }
+})
+const stalled = { package: "burgerportaal", results: undefined }
+
+describe("live-run: merge", () => {
+  it("passes when every package finished and passed", () =>
+    assert.isTrue(summarise(merge([of("opzet", "passed"), of("rova", "passed")]), []).passed))
+
+  it("keeps the other packages' results when one did not finish, and fails naming it", () => {
+    const { markdown, passed } = summarise(merge([of("opzet", "passed"), stalled, of("rova", "failed")]), [])
+    assert.isFalse(passed)
+    assert.include(markdown, "1 of 2 live tests passed")
+    assert.include(markdown, "- burgerportaal: its live tests did not finish")
+    assert.include(markdown, "- rova: live: Testdorp")
+  })
+
+  it("never passes a run on the packages that did finish", () => {
+    const { markdown, passed } = summarise(merge([of("opzet", "passed"), stalled]), [])
+    assert.isFalse(passed)
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
+  it("never passes when Vitest failed outside any test, though every test passed", () => {
+    const merged = merge([{ ...of("opzet", "passed"), exit: 1 }, { ...of("rova", "passed"), exit: 0 }])
+    // live-run's own exit code comes from this, and the workflow hands that code to the summary.
+    assert.isFalse(merged.success)
+    const { markdown, passed } = summarise(merged, [])
+    assert.isFalse(passed)
+    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+  })
+
+  it("an unfinished package alone makes the run incomplete", () =>
+    assert.isFalse(summarise({ ...of("opzet", "passed").results, unfinished: ["rova"] }, []).passed))
+
+  it("is news on the issue when a package stops finishing", () => {
+    const before = summarise(merge([of("opzet", "failed"), of("burgerportaal", "passed")]), []).markdown
+    const after = summarise(merge([of("opzet", "failed"), stalled]), []).markdown
+    assert.isTrue(failuresChanged(before, after))
+  })
+})
+
+describe("live-run: pooled", () => {
+  it("runs every item once, at most `width` at a time, and keeps their order", async () => {
+    let running = 0
+    let most = 0
+    const results = await pooled([30, 10, 20, 5, 15], 2, async (ms) => {
+      most = Math.max(most, ++running)
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      running--
+      return ms
+    })
+    assert.deepStrictEqual(results, [30, 10, 20, 5, 15])
+    assert.strictEqual(most, 2)
+  })
+})
+
+describe("live-run: runUntil", () => {
+  it("gives the exit code of a command that ended by itself, and none otherwise", async () => {
+    assert.strictEqual(await runUntil("sh", ["-c", "exit 0"], Date.now() + 10_000), 0)
+    assert.strictEqual(await runUntil("sh", ["-c", "exit 1"], Date.now() + 10_000), 1)
+    assert.isUndefined(await runUntil("sh", ["-c", "exit 0"], Date.now() - 1), "no time left: never started")
+    assert.isUndefined(await runUntil("kliko-no-such-command", [], Date.now() + 10_000))
+  })
+
+  it("stops the command and everything it started at the deadline", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "live-run-test-"))
+    const mark = join(folder, "still-running")
+    try {
+      assert.isUndefined(await runUntil("sh", ["-c", `(sleep 1; touch '${mark}') & wait`], Date.now() + 200))
+      await new Promise((resolve) => setTimeout(resolve, 1_300))
+      assert.isFalse(existsSync(mark), "the child's own child is stopped too")
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  })
+})

@@ -37,6 +37,8 @@ export interface Results {
   readonly numFailedTestSuites?: number
   readonly numFailedTests?: number
   readonly vitestExit?: number
+  /** The packages whose live tests were stopped or wrote no results (`scripts/live-run.ts`). */
+  readonly unfinished?: ReadonlyArray<string>
 }
 
 /** The package a live test file belongs to, from its path. */
@@ -128,7 +130,8 @@ export const summarise = (
   const ran = tests.filter((t) => t.status === "passed" || t.status === "failed")
   const failed = ran.filter((t) => t.status === "failed")
   // A suite can fail during collection without producing any failed assertion.
-  const incomplete = ran.length === 0 ||
+  const unfinished = results.unfinished ?? []
+  const incomplete = ran.length === 0 || unfinished.length > 0 ||
     files.some((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed")) ||
     (results.numFailedTests ?? 0) > failed.length ||
     (failed.length === 0 && (results.success === false || (results.numFailedTestSuites ?? 0) > 0 || (results.vitestExit ?? 0) !== 0))
@@ -146,15 +149,19 @@ export const summarise = (
   if (seed !== undefined) {
     out.push("## Run seed", "", `Seed: ${seed}`, "", `Rerun a package with the same homes: \`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=${samples} KLIKO_LIVE_SEED=${seed} bunx vitest run --project <pkg> test/live.test.ts\``, "")
   }
-  if (failed.length > 0) {
+  if (failed.length > 0 || unfinished.length > 0) {
     // Due first: a reminder to act on. The lines are the same as before the split, so the issue's comparison
     // (changeKey) reads them the same; the group headings only sort them.
     const line = (t: (typeof failed)[number]) => `- ${t.package}: ${scrub(t.fullName)}`
     const due = failed.filter(isDue)
     const broken = failed.filter((t) => !isDue(t))
     out.push("## Failed", "")
+    // Under this heading, so the issue's comparison (changeKey) sees a package that stops finishing.
+    if (unfinished.length > 0) {
+      out.push("### Did not finish: stopped at the time limit, or crashed; nothing is known about its municipalities", "", ...unfinished.map((name) => `- ${name}: its live tests did not finish`), "")
+    }
     if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
-    if (broken.length > 0) out.push(...(due.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
+    if (broken.length > 0) out.push(...(due.length > 0 || unfinished.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
   }
   // How to rerun each failing test alone. Plain lines in a code block, no bullets: the issue's comparison
   // (changeKey) reads only the Failed list and the watches.
