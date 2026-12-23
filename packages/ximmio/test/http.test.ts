@@ -9,7 +9,7 @@ import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, SealedStore, Testing as CoreTesting, transientOf } from "@kliko/core"
+import { Address, Calendar, Collector, PickupType, PlainDate, ResponseCache, SealedStore, Testing as CoreTesting, transientOf } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as DateTime from "effect/DateTime"
@@ -17,7 +17,7 @@ import * as Exit from "effect/Exit"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Option from "effect/Option"
-import { Retry, type TenantApi, toCollector, Ximmio } from "../src/index.ts"
+import { collectorsFor, Retry, Tenant, type TenantApi, toCollector, Ximmio } from "../src/index.ts"
 import error102 from "./fixtures/error.102-missing-parameter.json" with { type: "json" }
 import error103 from "./fixtures/error.103-invalid-date.json" with { type: "json" }
 import error163 from "./fixtures/error.163-malformed-body.json" with { type: "json" }
@@ -552,5 +552,73 @@ describe("the WasteCollector adapter", () => {
   it.effect("passes AddressNotFound through", () =>
     Effect.gen(function*() {
       assert.strictEqual((yield* viaCollector([{ json: addressNotFound }]))._tag, "AddressNotFound")
+    }))
+})
+
+describe("a tenant that refuses an address it does not know (Area Reiniging)", () => {
+  const found = Arr.findFirst(Tenant.tenants, (t) => t.id === "area")
+
+  /** Area's collector, asked for `0000ZZ 1` (or the unit given), over scripted replies. */
+  const ask = (replies: ReadonlyArray<Reply>, unit: { readonly houseLetter?: string; readonly addition?: string } = {}) =>
+    Effect.gen(function*() {
+      const area = Option.getOrThrow(found)
+      const { layer, requests } = yield* scripted(replies)
+      const fiber = yield* Effect.gen(function*() {
+        const [collector] = yield* collectorsFor([area])
+        const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1", ...unit }))
+        return yield* Effect.exit(Effect.flatMap(collector.findAddresses(query), (rows) => Collector.selectAddress(query, rows)))
+      }).pipe(Effect.provide(layer), Effect.forkChild)
+      yield* TestClock.adjust("5 minutes")
+      const exit = yield* Fiber.join(fiber)
+      const outcome = Exit.isSuccess(exit) ? exit.value.id : Option.getOrThrow(Cause.findErrorOption(exit.cause))
+      return { outcome, asked: Arr.map(yield* requests, (r) => r.url.split("/").pop()) }
+    })
+  const tagOf = (outcome: string | { readonly _tag: string }): string => typeof outcome === "string" ? outcome : outcome._tag
+
+  it.effect("reads its 164 as not found when Ximmio still recognises it and refuses the address again", () =>
+    Effect.gen(function*() {
+      const { outcome, asked } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: error164 }])
+      assert.strictEqual(tagOf(outcome), "AddressNotFound")
+      assert.deepStrictEqual(asked, ["FetchAdress", "GetCalendar", "FetchAdress"])
+    }))
+
+  it.effect("keeps a 164 an outage when Ximmio does not recognise it either", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }])
+      assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
+      assert.deepInclude(outcome, { transient: true, reason: "upstreamError" })
+    }))
+
+  it.effect("takes the address when the second answer has it (an outage from one call to the next)", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }, { json: calendarEmpty }, { json: addressOk }])
+      assert.strictEqual(tagOf(outcome), "1000000001")
+    }))
+
+  it.effect("is unavailable, not not-found, when the check itself fails", () =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([{ json: error164 }, { text: "busy", status: 503 }])
+      assert.strictEqual(tagOf(outcome), "CollectorUnavailable")
+    }))
+
+  /** Units at `0000ZZ 1` by addition, with their ids; an empty id as Area sends for units without a calendar. */
+  const units = (...rows: ReadonlyArray<readonly [addition: string, id: string]>) => ({
+    json: {
+      ...addressOk,
+      dataList: Arr.map(rows, ([HouseNumberAddition, UniqueId]) => ({ ...addressOk.dataList[0], HouseNumberAddition, UniqueId }))
+    }
+  })
+
+  it.effect.each([
+    ["the unit asked for has an id", { addition: "101" }, units(["101", "1000000101"], ["102", ""]), "1000000101"],
+    ["the unit asked for has none", { addition: "102" }, units(["101", "1000000101"], ["102", ""]), "AddressNotFound"],
+    ["the bare number is asked for and one unit has an id", {}, units(["101", "1000000101"], ["102", ""]), "AddressNotFound"],
+    ["the bare number has an id itself", {}, units([" ", "1000000001"], ["102", ""]), "1000000001"],
+    ["several units have an id", {}, units(["101", "1000000101"], ["102", "1000000102"], ["103", ""]), "AmbiguousAddress"],
+    ["no unit has an id", { addition: "102" }, units(["102", ""]), "AddressNotFound"]
+  ] as const)("units without an address id: %s", ([, unit, reply, expected]) =>
+    Effect.gen(function*() {
+      const { outcome } = yield* ask([reply], unit)
+      assert.strictEqual(tagOf(outcome), expected)
     }))
 })

@@ -86,13 +86,13 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 299 municipalities through 113 collectors on 16 platforms (Ximmio: 12, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22.
+Kliko answers for 304 municipalities through 114 collectors on 16 platforms (Ximmio: 13, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23.
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 290 |
+| Answers today, for every address | 294 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
-| Answers from a recorded first day, when a new collector starts (before it: no data) | 4 |
+| Answers from a recorded first day, when a new collector starts (before it: no data) | 5 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
 | Left out, with the reason | 19 |
@@ -144,6 +144,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
 | Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Boekel | [Gemeente Boekel](https://www.boekel.nl/inwoners-en-ondernemers/afval-en-milieu/afvalkalender/) | DeAfvalApp |
+| Borger-Odoorn | [Area Reiniging](https://www.area-afval.nl/afvalkalender) (from 2027-01-01) | Ximmio |
 | Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) (addresses on Borsele's own calendar site) | iCalendar |
 | Breda | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
@@ -154,12 +155,14 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Buren | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Coevorden | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
 | Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
 | Culemborg | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
 | Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 | Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
 | De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
 | De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| De Wolden | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
 | Delft | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Den Helder | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
@@ -181,6 +184,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Eijsden-Margraten | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Eindhoven | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Elburg | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Emmen | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
 | Enkhuizen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Epe | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
@@ -225,6 +229,7 @@ Only municipalities a registry names are counted here. The inventory's "sdk-not-
 | Hoeksche Waard | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
 | Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
 | Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hoogeveen | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
 | Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal |

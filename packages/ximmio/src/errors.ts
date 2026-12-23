@@ -62,6 +62,15 @@ export const isTransient = (error: UpstreamError): boolean =>
     UpstreamRejected: isOutage
   })
 
+/** Whether the failure is Ximmio's 164, whatever it means there (an outage, or at some tenants an unknown address). */
+export const isUnknownCompany = (error: UpstreamError): boolean =>
+  Match.valueTags(error, {
+    TransportError: () => false,
+    UpstreamHttpError: () => false,
+    UpstreamDecodeError: () => false,
+    UpstreamRejected: isOutage
+  })
+
 /** How long upstream asked to wait (`Upstream.retryAfter`); a `status: false` reply asks nothing. */
 export const retryAfter = (error: UpstreamError): Option.Option<Duration.Duration> =>
   Match.valueTags(error, {

@@ -14,7 +14,7 @@ Addresses without any schedule, now or next year, are counted separately. They a
 
 ## How it was checked
 
-- **Tenant codes and hosts** (2026-12-11): every company code found in public sources was tried on every Ximmio host. A live code answers `status: true`; an unknown one answers code 164. Each collector's own website was checked for the code it embeds (`modules.ximmio.com?companyCode=…`); those pages are listed in `sources` in the registry.
+- **Tenant codes and hosts** (2026-12-11): every company code found in public sources was tried on every Ximmio host. A live code answers `status: true`; an unknown one answers code 164 (but see "Area Reiniging and ACV were never refused"). Each collector's own website was checked for the code it embeds (`modules.ximmio.com?companyCode=…`); those pages are listed in `sources` in the registry.
 - **No address belongs to two tenants** (2026-12-11): all 342 Dutch municipalities, a few random addresses each, asked of every live tenant directly (not through the `Calendar`, which only asks the serving tenant), three passes. No address matched two tenants. This is the evidence that municipality routing is safe.
 - **The full stack** (2026-12-12): `test/live.test.ts` with `KLIKO_LIVE_SAMPLES=8` asks PDOK and the SDK, through the `Calendar`, about 8 random addresses per municipality, sent exactly as Kliko sends them. An earlier run found that 7 tenants send coordinates as text, which the SDK could not read; the SDK now decodes only the fields it uses, and a regression test covers that.
 
@@ -234,6 +234,46 @@ The live recheck reran the audit seed for those two municipalities: 30 homes eac
 
 "Ximmio's days" are the days its raw calendar publishes, read without the SDK.
 
+## Area Reiniging and ACV were never refused (corrected 23 December 2026)
+
+From 11 to 23 December this page said Ximmio refused ACV's and Area Reiniging's codes to unsigned requests. That was wrong. Every check had used the made-up `0000ZZ`, and these two tenants answer 164, not an empty list, to an address they do not know. The Home Assistant integrations use the same unsigned requests, and one of them reported a live ACV lookup on 22 December, which led to this recheck.
+
+On 23 December, with Kliko's own user agent and no key or signature:
+
+| Request on `wasteapi.ximmio.com` | ACV | Area | Avri (control) |
+| --- | --- | --- | --- |
+| Address lookup, `0000ZZ` | 164 | 164 | 107, empty |
+| Address lookup, real homes | 107, found (2 of 2) | 107, found (2 of 3; 164 for the other) | 107, found (3 of 3) |
+| Address lookup, number 99999 at a real postcode | 164 (5 of 5) | 164 (5 of 5) | 107, empty (5 of 5) |
+| Calendar, an address id that does not exist | 164, empty list | 107, empty list | 107, empty list |
+
+The user agent made no difference, nor did leaving out the `community` field the integrations send (12 of 12 calendars equal). ACV's page loads Ximmio's module, which signs its requests. The API does not require it, and Kliko does not sign.
+
+So 164 alone cannot say "not found" and "outage" apart. For Area the calendar of an id that does not exist can (`refusesUnknown`, see the README). This does not change the owner's decision of 19 December: a 164 that Ximmio also gives there is still an outage.
+
+## Area Reiniging, added 23 December 2026
+
+Area collects in Coevorden (0109), Emmen (0114), Hoogeveen (0118) and De Wolden (1690), and in Borger-Odoorn (1681) from 1 January 2027 ([CVDR763443](https://lokaleregelgeving.overheid.nl/CVDR763443/1)). Who collects in Borger-Odoorn until then was not established, so the registry names no previous collector.
+
+- **Code and host.** Area's calendar page (`area-afval.nl/afvalkalender`) sends this code to `wasteapi.ximmio.com` as an unsigned form post.
+- **Terms: `PERMISSION_REQUIRED`.** The [disclaimer](https://www.area-afval.nl/disclaimer) (re-read 2026-12-20), under "Intellectueel eigendom": "Zonder uitdrukkelijke schriftelijke toestemming van N.V. Area Reiniging is het níet toegestaan tekst, fotomateriaal of andere materialen op deze website opnieuw te gebruiken." Area has not given permission.
+- **The owner's decision (20 December 2026): proceed, as the Home Assistant integrations do** ("If home assistant can use it, so can we"), as with Omrin and DeAfvalApp. Kliko asks only about the address a person asked about, with its own user agent. **The collector comes out if Area objects.**
+- **`PLASTIC` is PMD.** Area's own calendar script labels it "PMD".
+
+The live test, 30 random homes per municipality on two seeds (122309503 and 122309505). Every home's days equal the days Ximmio's raw calendar publishes; Borger-Odoorn is compared from 1 January.
+
+| Municipality | Tried | 2027 pickups | This year only | No schedule | Not found (plain) | Not found (letter/addition) | Same days |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Coevorden | 60 | 43 | 0 | 7 | 4 | 6 | 50 of 50 |
+| Emmen | 60 | 48 | 0 | 0 | 3 | 9 | 48 of 48 |
+| Hoogeveen | 60 | 53 | 0 | 0 | 3 | 4 | 53 of 53 |
+| De Wolden | 60 | 52 | 0 | 2 | 1 | 5 | 54 of 54 |
+| Borger-Odoorn | 60 | 38 | 0 | 0 | 3 | 19 | 38 of 38 |
+
+Two faults showed up first and are fixed: `PLASTIC` had no type, and seven Borger-Odoorn homes failed as unreadable because Area lists holiday-park units with an empty address id. Those units have no calendar at Area and are now "not found", which is most of Borger-Odoorn's last count.
+
+A separate count of 86 resolved homes in the four current municipalities, over October 2026 to December 2027, found none that loses a waste type in 2027.
+
 ## Left out
 
 | Municipality | Tenant | Why |
@@ -247,26 +287,9 @@ The live recheck reran the audit seed for those two municipalities: 30 homes eac
 
 Tenants that moved, whose codes answer 164 on every host: BAR (moved to Burgerportaal), Meppel (moved to mijnafvalwijzer), Reinis (moved to another system).
 
-Tenants whose codes answer 164 on every host but that have not visibly moved (first seen 2026-12-11; rechecked 2026-12-20):
+**ACV** is not served yet. Its code works for unsigned requests (see "Area Reiniging and ACV were never refused"); its admission is separate.
 
-- **ACV**: its code is refused to unsigned requests. Its calendar page (`acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender`) sets ACV's company code inline and loads Ximmio's calendar module (`modules.ximmio.com`, version 3.8.6), which sends it to `wasteapi.ximmio.com`. The module signs every request: an `X-Api-Key` header and an `X-Api-Hash`, an MD5 over the body, that key and a secret built into the module (read 2026-12-20). The same code unsigned is answered 164 on every host, which is consistent with Ximmio requiring the signature for ACV. This was not tested: Kliko does not reproduce a signature or key taken from a page. acv-groep.nl publishes no reuse terms (its sitemap and footer link only `/cookies`; checked 2026-12-20). ACV serves Ede, Renkum, Renswoude, Scherpenzeel, Veenendaal and Wageningen, and from 1 January 2027 Wijk bij Duurstede ([CVDR757280](https://lokaleregelgeving.overheid.nl/CVDR757280/1)) and Utrechtse Heuvelrug, where Remondis collects until then ([heuvelrug.nl](https://www.heuvelrug.nl/nieuwe-afvalinzamelaar), seen 2026-12-14). Classified as technically inaccessible (access control).
-- **Area Reiniging**: its calendar page (`area-afval.nl/afvalkalender`) still sends Area's company code to `wasteapi.ximmio.com` as an unsigned form post, with no key (its script, read 2026-12-20). The same request from Kliko is answered 164 on every host; why was not established. Area serves Coevorden, Emmen, Hoogeveen and De Wolden, and Borger-Odoorn from 1 January 2027.
-  - **Terms: `PERMISSION_REQUIRED`.** The [disclaimer](https://www.area-afval.nl/disclaimer) (re-read 2026-12-20), under "Intellectueel eigendom": "Zonder uitdrukkelijke schriftelijke toestemming van N.V. Area Reiniging is het níet toegestaan tekst, fotomateriaal of andere materialen op deze website opnieuw te gebruiken." Area has not given permission.
-  - **The owner's decision (20 December 2026): proceed, as the Home Assistant integrations do** ("If home assistant can use it, so can we"), as with Omrin and DeAfvalApp. If Area is added, Kliko asks only about the address a person asked about, with its own user agent, and **the collector comes out if Area objects**. Area is therefore blocked only by the 164. Once its code answers on a host (`status: true`, 107 for `0000ZZ`), it becomes a registry entry after the usual live admission. Until then it is rechecked by hand with one `0000ZZ` lookup per host.
-
-**The Home Assistant integrations do not reach them either** (2026-12-20). homeassistant-afvalwijzer (7b5ddbc), hacs_waste_collection_schedule (84a9b93) and GarbageCalendar (463fa9b) send unsigned form posts to `/api/FetchAdress` and `/api/GetCalendar`, with no key or signature header. afvalwijzer and hacs use the same ACV and Area codes on `wasteapi.ximmio.com`; GarbageCalendar takes the code from its user. The only differences from Kliko are the encoding (form, not JSON) and a `community` field in `GetCalendar`; neither touches the company code. The live check, all `FetchAdress` for `0000ZZ`, one request at a time 2 seconds apart, counts only:
-
-| Request | ACV | Area | Avri, Almere, Twente Milieu (controls) |
-| --- | --- | --- | --- |
-| JSON (Kliko's), `wasteapi` | 164 (2 of 2) | 164 (2 of 2) | 107 (16 of 16) |
-| Form (the integrations'), `wasteapi` | refused (2 of 2) | refused (2 of 2) | accepted (3 of 3) |
-| JSON, `wasteprod2api`, `wasteapi2`, `twentemilieuapi` | 164 (3 of 3) | 164 (3 of 3) | Avri: 107 on `twentemilieuapi`, 164 on the other two (its usual host) |
-
-"Refused" is `status: false` with the code not read: by its size (312 bytes) the same answer as 164. (A recheck later that day read the code of one form answer per tenant: 164 for ACV and Area, 107 for Avri.)
-
-Of the other Ximmio tenants in those integrations that Kliko does not serve, BAR and Meppel answer 164 on both hosts (they moved). Westland's code still answers on `wasteprod2api.ximmio.com`, but Westland moved to HVC and Ximmio holds stale addresses (see the table above).
-
-Kliko does not sign requests or take keys from an app or page, so neither ACV nor Area is covered.
+Westland's code still answers on `wasteprod2api.ximmio.com`, but Westland moved to HVC and Ximmio holds stale addresses (see the table above).
 
 The hosts `wasteapi.2go-mobile.com` (an alias of `wasteapi.ximmio.com`, expired TLS certificate) and `wasteprodapi.ximmio.com` (named in Area's script, self-signed certificate) are not used. No Ximmio host has an IPv6 address.
 

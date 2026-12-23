@@ -32,6 +32,30 @@ export const PickupScheduleFromWire = PickupDataDecoded.pipe(
 
 const Response = Wire.envelope(PickupScheduleFromWire)
 
+/** An address id no address has. */
+const NO_ADDRESS = "0"
+
+/**
+ * Whether Ximmio recognises the tenant right now, asked with a calendar for an address id that does not exist: a
+ * tenant it recognises answers an empty list, one it does not is refused.
+ */
+export const recognises = (caller: Caller, tenant: Pick<Tenant, "host" | "companyCode">) =>
+  Effect.fn("Ximmio.recognises")(function*(): Effect.fn.Return<boolean, UpstreamError> {
+    const today = yield* PlainDate.today()
+    return yield* caller({
+      operation: "recognises",
+      path: "GetCalendar",
+      host: tenant.host,
+      request: Wire.GetCalendarRequest,
+      response: Response,
+      refusalIsAnswer: true,
+      body: { uniqueAddressID: NO_ADDRESS, companyCode: tenant.companyCode, startDate: today, endDate: today }
+    }).pipe(
+      Effect.as(true),
+      Effect.catchTag("UpstreamRejected", () => Effect.succeed(false))
+    )
+  })
+
 export interface CalendarQuery {
   readonly addressId: Address.AddressId
   /** First day, inclusive. */

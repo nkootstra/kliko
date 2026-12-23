@@ -38,6 +38,8 @@ export interface Call<Req, Item> {
   readonly request: Schema.Codec<Req, Req>
   readonly response: Schema.Decoder<Envelope<Item>>
   readonly body: Req
+  /** Set where the caller reads a `status: false` reply itself: it is then never retried. */
+  readonly refusalIsAnswer?: true
 }
 
 
@@ -74,11 +76,13 @@ export const makeCaller = (client: HttpClient.HttpClient, options: Options, poli
       operation: call.operation,
       timeout: options.requestTimeout,
       policy,
-      retryable: isRetryable,
+      retryable: (error) => !(call.refusalIsAnswer === true && isRejected(error)) && isRetryable(error),
       log: "ximmio upstream call failed",
       span: `Ximmio.http.${call.operation}`
     })
   })
+
+const isRejected = Schema.is(UpstreamRejected)
 
 /** A response as the call's items, or the failure it carries: a non-2xx status, an unreadable body, or `status: false`. */
 const read = <Req, Item>(

@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 290 | 14,909,247 |
+| admitted | 294 | 15,136,149 |
 | partial | 5 | 833,124 |
-| future-dated | 4 | 134,410 |
+| future-dated | 5 | 160,620 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 39 | 2,196,559 |
+| sdk-not-admitted | 34 | 1,943,447 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 41 | 2,249,225 |
+| Without registered coverage or an announced move | 36 | 1,996,113 |
 
 ### Population by province
 
@@ -36,7 +36,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Groningen | 10 | 601,176 | 356,758 | 0 | 0 | 0 | 244,418 |
 | Fryslân | 18 | 665,740 | 658,655 | 0 | 0 | 0 | 7,085 |
-| Drenthe | 12 | 508,786 | 220,532 | 0 | 0 | 0 | 288,254 |
+| Drenthe | 12 | 508,786 | 447,434 | 0 | 26,210 | 0 | 35,142 |
 | Overijssel | 25 | 1,206,850 | 1,182,529 | 0 | 0 | 0 | 24,321 |
 | Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
 | Gelderland | 51 | 2,181,114 | 1,639,729 | 39,632 | 0 | 0 | 501,753 |
@@ -69,7 +69,8 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | ROVA | upcoming-unverified | 2 | 76,141 |
 | Rd4 | admitted | 13 | 468,048 |
 | Reinis | admitted | 1 | 75,251 |
-| Ximmio | admitted | 51 | 2,458,623 |
+| Ximmio | admitted | 55 | 2,685,525 |
+| Ximmio | future-dated | 1 | 26,210 |
 | iCalendar | admitted | 1 | 40,700 |
 | iCalendar | partial | 1 | 23,342 |
 
@@ -79,7 +80,6 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | --- | ---: | ---: | --- |
 | MijnAfvalwijzer | 9 | 355,704 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
 | ACV (Ximmio tenant, answers 164) | 8 | 363,965 | Ede (sdk-not-admitted), Renkum (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Wijk bij Duurstede (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
-| Area Reiniging (Ximmio tenant, answers 164) | 5 | 253,112 | Coevorden (sdk-not-admitted), Emmen (sdk-not-admitted), Hoogeveen (sdk-not-admitted), Borger-Odoorn (sdk-not-admitted), De Wolden (sdk-not-admitted) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
 | dated start in a registry | 4 | 134,410 | Houten (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
@@ -92,6 +92,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | ROVA (announced move) | 1 | 32,360 | Leusden (upcoming-unverified) |
 | ROVA (incomplete service) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
+| Area Reiniging | 1 | 26,210 | Borger-Odoorn (future-dated) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
@@ -120,9 +121,9 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0096 | Vlieland | 1,207 | unsupported-platform |  |  | Gemeente Vlieland | Image calendar (one for the island) | https://www.vlieland.nl/afvalkalender |  | published (2027 image) | image only, not machine-readable | transcribe by hand with the owner, or ask for a file | 2026-12-17 (verified) | https://www.vlieland.nl/afvalkalender |
 | 0098 | Weststellingwerf | 26,639 | admitted | Omrin (Omrin) |  | Omrin | Omrin | https://www.omrin.nl/zelf-regelen/afvalkalender |  | 2027 published for every sampled home (checked 19 Dec) | none | none: served (nightly live check) | 2026-12-19 (verified) | packages/omrin/src/Registry.ts |
 | 0106 | Assen | 70,815 | admitted | Gemeente Assen (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
-| 0109 | Coevorden | 35,829 | sdk-not-admitted |  |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164 to unsigned requests; the Home Assistant integrations' are refused too (status false, by size the same answer as 164) (20 Dec); terms PERMISSION_REQUIRED, proceeding is the owner's decision of 20 Dec 2026 (out if Area objects) | add to the Ximmio registry and admit once Area's code answers (recheck by hand, one 0000ZZ lookup per host); no other route seen (17 Dec): coevorden.nl answered 403 (not read); Area's own site offers only its calendar form and app | 2026-12-17 (verified) | https://lokaleregelgeving.overheid.nl/CVDR716961/3 |
-| 0114 | Emmen | 109,787 | sdk-not-admitted |  |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164 to unsigned requests; the Home Assistant integrations' are refused too (status false, by size the same answer as 164) (20 Dec); terms PERMISSION_REQUIRED, proceeding is the owner's decision of 20 Dec 2026 (out if Area objects) | add to the Ximmio registry and admit once Area's code answers (recheck by hand, one 0000ZZ lookup per host); no other route seen (17 Dec): gemeente.emmen.nl answered 403 (not read); Area's own site offers only its calendar form and app | 2026-12-17 (verified) | https://www.area-afval.nl/disclaimer |
-| 0118 | Hoogeveen | 56,562 | sdk-not-admitted |  |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164 to unsigned requests; the Home Assistant integrations' are refused too (status false, by size the same answer as 164) (20 Dec); terms PERMISSION_REQUIRED, proceeding is the owner's decision of 20 Dec 2026 (out if Area objects) | add to the Ximmio registry and admit once Area's code answers (recheck by hand, one 0000ZZ lookup per host); no other route (17 Dec): hoogeveen.nl links only Area's calendar form (area-afval.nl) and the Area Afval app; no calendar file, per-address page or platform Kliko reads | 2026-12-17 (verified) | https://www.hoogeveen.nl/afval/afvalkalender-bekijken/ |
+| 0109 | Coevorden | 35,829 | admitted | Area Reiniging (Ximmio) |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | 2027 published in Ximmio on the 23 December check | none | none: served (nightly live check) | 2026-12-23 (verified) | https://lokaleregelgeving.overheid.nl/CVDR716961/3 |
+| 0114 | Emmen | 109,787 | admitted | Area Reiniging (Ximmio) |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | 2027 published in Ximmio on the 23 December check | none | none: served (nightly live check) | 2026-12-23 (verified) | https://www.area-afval.nl/disclaimer |
+| 0118 | Hoogeveen | 56,562 | admitted | Area Reiniging (Ximmio) |  | Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | 2027 published in Ximmio on the 23 December check | none | none: served (nightly live check) | 2026-12-23 (verified) | https://www.hoogeveen.nl/afval/afvalkalender-bekijken/ |
 | 0119 | Meppel | 36,896 | admitted | Gemeente Meppel (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0141 | Almelo | 75,521 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0147 | Borne | 25,273 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
@@ -373,8 +374,8 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1674 | Roosendaal | 78,408 | admitted | Saver (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1676 | Schouwen-Duiveland | 34,920 | admitted | Gemeente Schouwen-Duiveland (Opzet); ZRD (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 1680 | Aa en Hunze | 26,173 | admitted | Gemeente Aa en Hunze (MijnAfvalwijzer) |  | Remondis | MijnAfvalwijzer | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |  | 2027 published for every sampled home (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.aaenhunze.nl/Alle_onderwerpen/Afval/Alle_onderwerpen/Ophaaldagen_Afvalwijzer |
-| 1681 | Borger-Odoorn | 26,210 | sdk-not-admitted |  |  | -> Area Reiniging | MijnAfvalwijzer (no calendar, 3 of 4 homes on 14 Dec) -> Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender | 2027-01-01: Area Reiniging designated | not visible | as Area | as Area; no other route seen (17 Dec): borger-odoorn.nl answered 403 (not read); Area's own site offers only its calendar form and app | 2026-12-17 (verified) | https://lokaleregelgeving.overheid.nl/CVDR763443/1 |
-| 1690 | De Wolden | 24,724 | sdk-not-admitted |  |  | Area Reiniging (collector H) | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | not visible | Ximmio answers Area's code with 164 to unsigned requests; the Home Assistant integrations' are refused too (status false, by size the same answer as 164) (20 Dec); terms PERMISSION_REQUIRED, proceeding is the owner's decision of 20 Dec 2026 (out if Area objects) | add to the Ximmio registry and admit once Area's code answers (recheck by hand, one 0000ZZ lookup per host); no other route (17 Dec): dewolden.nl links only Area's calendar form (area-afval.nl) and the Area Afval app; no calendar file, per-address page or platform Kliko reads | 2026-12-17 (verified) | https://dewolden.nl/afval/afvalkalender-bekijken/ https://www.dewolden.nl/afval/afvalkalender-bekijken/ |
+| 1681 | Borger-Odoorn | 26,210 | future-dated | Area Reiniging (Ximmio), from 2027-01-01 |  | -> Area Reiniging | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender | 2027-01-01: Area Reiniging designated | 2027 published in Ximmio on the 23 December check | none | none: served from 1 January 2027 (nightly live check) | 2026-12-23 (verified) | https://lokaleregelgeving.overheid.nl/CVDR763443/1 |
+| 1690 | De Wolden | 24,724 | admitted | Area Reiniging (Ximmio) |  | Area Reiniging (collector H) | Ximmio (Area tenant) | https://www.area-afval.nl/afvalkalender |  | 2027 published in Ximmio on the 23 December check | none | none: served (nightly live check) | 2026-12-23 (verified) | https://dewolden.nl/afval/afvalkalender-bekijken/ https://www.dewolden.nl/afval/afvalkalender-bekijken/ |
 | 1695 | Noord-Beveland | 8,126 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1696 | Wijdemeren | 24,621 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ | 2027-01-01: joins Hilversum (0402) | 2027 published (checked 17 Dec) | none | drop from GAD's served once PDOK and GAD both give its addresses Hilversum (0402), after 1 January | 2026-12-17 (verified) | https://zoek.officielebekendmakingen.nl/stb-2026-208.html |
 | 1699 | Noordenveld | 31,923 | admitted | Gemeente Noordenveld (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
