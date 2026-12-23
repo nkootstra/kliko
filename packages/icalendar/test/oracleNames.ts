@@ -59,13 +59,16 @@ export type Named =
  * Where some picture is not named by one meaning, nothing can name its days past the page's last
  * listed day, so the comparison stops there (`until`).
  * A picture on the page's struck-out days only marks a moved collection's old day: not a collection.
+ * A collection the page moved into another year (`acrossYears`: 1 January's, to 30 December) is in no PDF: the old
+ * day's year does not hold the new day, and the new day's own PDF leaves it out. The page alone names it.
  */
 export const nameDays = (
   pdfs: ReadonlyArray<Pdf>,
   streams: ReadonlyArray<Stream>,
   cancelled: ReadonlyArray<string>,
   from: string,
-  to: string
+  to: string,
+  acrossYears: ReadonlyArray<Stream> = []
 ): Named => {
   type Meaning = { readonly single: string } | { readonly multi: ReadonlyArray<Stream> }
   const byYear = new Map<number, Map<string, Meaning>>()
@@ -121,7 +124,8 @@ export const nameDays = (
   }
   const shared = new Set(inRange.filter((d) => singleOf(d.year, d.picture) === undefined).map((d) => d.picture))
   const until = shared.size > 0 && lastListed < to ? lastListed : to
-  const named: Array<string> = []
+  const named: Array<string> = acrossYears.flatMap((stream) =>
+    stream.days.filter((day) => day >= from && day <= until).map((day) => `${day}|${keyOf(stream.name)}`))
   for (const d of inRange.filter((day) => day.date <= until)) {
     const name = singleOf(d.year, d.picture)
     if (name !== undefined) {

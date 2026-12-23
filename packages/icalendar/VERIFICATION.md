@@ -167,7 +167,7 @@ A Goes address is answered only if:
 - PDOK's register lists exactly that unit, with the same number, letter and addition;
 - Goes's result page for exactly that unit, at the path Goes's own form sends residents to (`/{postcode}-{number}{letter}.html`, an addition after a hyphen without a letter, `-12-3`, and right after a letter, `-12A3`), answers 200 and links calendar files for exactly that unit. The bare number is never asked on a unit's behalf, and a unit Goes does not know is "not found", never the bare number's days (the owner's decision);
 - only the redirect to `/?errorGarbageAddress=true` on Goes's own host means "unknown". Any other redirect is an error;
-- **a day of another year in a file** is kept only when that year's own file, linked by the page, lists the same day and stream; it is then shown once, from its own year's file. Otherwise the answer is an error (the owner's decision, 15 December 2026; Borsele keeps refusing any such day). Probes: 1 of 47 random homes had one (its 2026 file listed a 2027 paper day that its 2027 file lists too); in the live runs before this rule, 1 of 26, 2 of 53 and 2 of 27 Goes homes failed on it;
+- **a day of another year in a file** is kept only when that year's own file, linked by the page, lists the same day and stream; it is then shown once. Otherwise the answer is an error (the owner's decision, 15 December 2026; Borsele keeps refusing any such day). Collections moved across New Year are a second case since 23 December (see "Collections moved across New Year"). Probes: 1 of 47 random homes had one (its 2026 file listed a 2027 paper day that its 2027 file lists too); in the live runs before this rule, 1 of 26, 2 of 53 and 2 of 27 Goes homes failed on it;
 - **an empty file for a linked year** is "no kerbside pickups" only when the page has no list of next collections either (`class="garbage-dates-list"`), so page and file agree; an empty file beside a page that lists collections is an error.
 
 `test/client.test.ts` covers each of these; breaking each once failed its tests (ignoring the redirect's marker: 1; refusing additions at Goes too: 1; dropping the addition from the path: 4; asking the bare number instead: 1; accepting any day of another year: 3; any empty file as no pickups: 1; ignoring the page's list: 1; Borsele accepting a confirmed day of another year: 1).
@@ -293,3 +293,30 @@ Empty calendars at these units (the lead's check, since the owner's decision of 
 Offline, `test/client.test.ts` reads `7B1` and never `7-B1`, even when the fake answers `7-B1` with other days; two units spelled alike (`8C3`, `9D`) are both not found and nothing is asked; Borsele still finds `2A` beside a unit `2` with addition `A`. Each broken once: the old spelling failed 3 tests (path, `7B1`, spelled alike), dropping the guard failed 1 (spelled alike), applying it to Borsele failed 1. The owner's decision of 20 December 2026 is unchanged: it covers units with both a letter and an addition, and a unit with only an addition that starts with a letter is not one; an empty calendar there stays "no kerbside pickups", as for `12-3`.
 
 `cacheRevision` is 4: the guard can turn an address stored as found into "not found", and the path changes for these units, so the same upstream answers can now give another result and answers stored under revision 3 are never read again.
+
+### Collections moved across New Year (23 December 2026)
+
+Kliko gave no calendar to about one in eight Goes homes with bins (4 of 30 sampled homes, seed `122309701`). Their 2027 file lists residual waste on 30 December 2026, their 2026 file does not, and the rule of 15 December refuses such a day. It is a real collection: the result page strikes out "Vrijdag 1 januari" with "Datum vervalt, nieuwe datum" and gives "Woensdag 30 december".
+
+A day of another year in a Goes file is now also shown when the page says a collection of the same stream moved there from a day in the file's year. The weekday, day and month of both must fit, and they must be at most a week apart. The other year's file is read as well when the page says a collection moved into the range, so 30 December shows when only December is asked for.
+
+The page lists only what is still to come. On 23 December it listed that day's own collection for 6 of 6 homes that had one, so the move is confirmed through the day itself. From the next day nothing confirms it. Such a past day, within a week of the file's year, is then left out instead of refusing the calendar. So a question about a past 30 December does not show that collection, and neither does it show a past day that only the other year's file holds.
+
+A file that still lists the old day of such a move contradicts the page: that is an error too, never both days. Any other day of another year is still an error, and Borsele still refuses all of them.
+
+Breaking each rule once failed `test/client.test.ts`: keeping the day moved away (1); any stream moved away (1); ignoring the page's move (4); refusing a past day (2); showing an unconfirmed past day (2); leaving out today's (1); leaving out any past day (1); any stream (1); never reading the other year for a move (2); always reading it (1); any weekday (2); more than a week (1).
+
+The oracle takes such a day from the page, since no PDF draws it: the 2026 PDF leaves it out and the 2027 PDF cannot hold it.
+
+Live, 30 random homes at each site per seed, counts only:
+
+| Seed | Site | With a calendar | Same days as published | No bins | Not found or not listed | Failed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `122309701` | Goes | 25 | 25 | 4 | 1 | 0 |
+| `122309701` | Borsele | 29 | 29 | 0 | 1 | 0 |
+| `122309901` | Goes | 22 | 22 | 5 | 3 | 0 |
+| `122309901` | Borsele | 29 | 29 | 0 | 1 | 0 |
+
+The Goes row of seed `122309701` is a rerun of the final rule. The other rows ran on a first version, which differed only for past days and for which years' files it read.
+
+`cacheRevision` is 5: the same files can now give a calendar where they gave an error.

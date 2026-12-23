@@ -13,8 +13,10 @@
  * count. A 200 without any is not a page Kliko knows (an error, never "no
  * pickups"). An unknown address never gets a 200 (see `operations/request.ts`).
  */
+import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import type { Sitebox } from "../Registry.ts"
@@ -77,3 +79,68 @@ export const publishedYears = (source: Sitebox, key: Key, html: string): Effect.
     ? Effect.succeed(years)
     : Effect.fail(new PageProblem({ issue: "the result page links no calendar file for the address" }))
 }
+
+/** A day as the page writes it, without its year: `Vrijdag 1 januari`. */
+interface PageDay {
+  readonly weekday: number
+  readonly day: number
+  readonly month: number
+}
+
+/** A collection the page says moved: its stream, the day struck out and the day it takes place instead. */
+export interface Moved {
+  readonly stream: string
+  readonly from: PageDay
+  readonly to: PageDay
+}
+
+const WEEKDAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
+const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+
+const pageDay = (text: string): Option.Option<PageDay> => {
+  const [, weekday = "", day = "", month = ""] = /^\s*([a-z]+)\s+(\d{1,2})\s+([a-z]+)/.exec(text.toLowerCase()) ?? []
+  const read = { weekday: WEEKDAYS.indexOf(weekday) + 1, day: Number(day), month: MONTHS.indexOf(month) + 1 }
+  return read.weekday > 0 && read.month > 0 ? Option.some(read) : Option.none()
+}
+
+/** The text between the first `open` and the next `close`, or none. By position, so any page takes one pass. */
+const between = (text: string, open: string, close: string): Option.Option<string> => {
+  const start = text.indexOf(open)
+  const end = start < 0 ? -1 : text.indexOf(close, start + open.length)
+  return end < 0 ? Option.none() : Option.some(text.slice(start + open.length, end))
+}
+
+/**
+ * The collections the page's list says moved (Goes, December 2026), each under its stream's title:
+ *
+ *   <h3 class="garbage-dates-title">Grijze container</h3>...<ul class="garbage-dates-list">
+ *   <li><del>Vrijdag  1 januari<span class="sr-only">Datum vervalt, nieuwe datum</span></del> <ins>Woensdag 30 december</ins></li>
+ *
+ * A line that does not read exactly so is left out: it confirms nothing.
+ */
+export const movedCollections = (html: string): ReadonlyArray<Moved> =>
+  Arr.flatMap(Arr.drop(html.split("<h3"), 1), (section) =>
+    Arr.flatMap(Option.toArray(Option.all([between(section, ">", "</h3>"), between(section, '<ul class="garbage-dates-list">', "</ul>")])), ([title, list]) =>
+      Arr.getSomes(Arr.map(Arr.drop(list.split("<li"), 1), (rest) => {
+        const [line = ""] = rest.split("</li>")
+        return Option.map(
+          Option.all([Option.flatMap(between(line, "<del>", "</del>"), pageDay), Option.flatMap(between(line, "<ins>", "</ins>"), pageDay)]),
+          ([from, to]): Moved => ({ stream: title.trim(), from, to })
+        )
+      }))))
+
+const isDay = (date: PlainDate.PlainDate, on: PageDay): boolean => {
+  const { day, month } = PlainDate.toParts(date)
+  return day === on.day && month === on.month && PlainDate.isoWeekday(date) === on.weekday
+}
+
+/** The collections of `year` the page says moved: the stream (lower case), its old day and its new one, at most a week apart. */
+export const movedFrom = (moved: ReadonlyArray<Moved>, year: number): ReadonlyArray<{ readonly stream: string; readonly old: PlainDate.PlainDate; readonly date: PlainDate.PlainDate }> =>
+  Arr.flatMap(moved, ({ from, stream, to }) =>
+    Arr.flatMap(Option.toArray(PlainDate.fromParts({ year, month: from.month, day: from.day })), (old) =>
+      isDay(old, from)
+        ? Arr.map(
+          Arr.filter(Arr.map(Arr.range(-7, 7), (days) => PlainDate.addDays(old, days)), (date) => isDay(date, to)),
+          (date) => ({ stream: stream.toLowerCase(), old, date })
+        )
+        : []))

@@ -42,6 +42,8 @@ export interface FakeSite {
   readonly goes: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<FakeEntry>>>>>
   /** Goes homes (`0000ZZ/1`) whose page lists no next collections, as Goes's does for a home without kerbside collection. */
   readonly noDatesList?: ReadonlyArray<string>
+  /** Goes homes (`0000ZZ/1`) whose page says collections moved: the stream, the struck-out day and the new one, as the page writes them. */
+  readonly moved?: Readonly<Record<string, ReadonlyArray<readonly [stream: string, from: string, to: string]>>>
   /** What the register lists, by postcode. */
   readonly register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>
 }
@@ -122,10 +124,13 @@ export const render = (year: string, list: ReadonlyArray<FakeEntry>): string =>
   ].join("\r\n")
 
 /** The result page's downloads for an address, as Goes's lists them. */
-export const goesPage = (postCode: string, house: string, years: ReadonlyArray<string>, datesList = true): string =>
+export const goesPage = (postCode: string, house: string, years: ReadonlyArray<string>, datesList = true, moved: ReadonlyArray<readonly [string, string, string]> = []): string =>
   [
     "<html><body><main><h2>Eerstvolgende inzameldata</h2>",
     ...(datesList ? ['<ul class="garbage-dates-list"><li class="garbage-dates-title">Groene container</li></ul>'] : []),
+    ...Arr.map(moved, ([stream, from, to]) =>
+      `<div class="icon-restafval"><h3 class="garbage-dates-title">${stream}</h3><p>Restafval</p></div><ul class="garbage-dates-list">` +
+      `<li><del>${from}<span class="sr-only">Datum vervalt, nieuwe datum</span></del> <ins>${to}</ins></li><li>Vrijdag 8 januari</li></ul>`),
     "<h2>Downloads</h2>",
     ...Arr.map(years, (year) =>
       `<h3>Afvalkalender ${year}</h3>` +
@@ -164,7 +169,7 @@ const respondGoes = (fake: FakeSite, request: HttpClientRequest.HttpClientReques
     return Option.match(Record.get(fake.goes, `${postCode}/${house}`), {
       onNone: () => response(request, 302, "Found", { location: "/?errorGarbageAddress=true", ...html }),
       onSome: (years) =>
-        response(request, 200, goesPage(postCode, house, Record.keys(years), !Arr.contains(fake.noDatesList ?? [], `${postCode}/${house}`)), html)
+        response(request, 200, goesPage(postCode, house, Record.keys(years), !Arr.contains(fake.noDatesList ?? [], `${postCode}/${house}`), fake.moved?.[`${postCode}/${house}`]), html)
     })
   }
   const asIcs = GOES_ICS.exec(url.pathname)

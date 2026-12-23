@@ -203,3 +203,27 @@ describe("a picture whose own year gives it no meaning takes another year's", ()
     }
   })
 })
+
+describe("a collection the page moved into another year", () => {
+  // 1 January's grey collection takes place on 30 December: this year's PDF leaves it out, next year's cannot draw it.
+  const pdfs: ReadonlyArray<Pdf> = [
+    { year: 2026, days: [{ date: "2026-12-18", picture: "grey" }] },
+    { year: 2027, days: [{ date: "2027-01-08", picture: "grey" }] }
+  ]
+  const listed: ReadonlyArray<Stream> = [{ name: "grijze container", days: ["2026-12-18", "2026-12-30", "2027-01-08"] }]
+  const moved: ReadonlyArray<Stream> = [{ name: "grijze container", days: ["2026-12-30"] }]
+  const days = (from: string) => nameDays(pdfs, listed, ["2027-01-01"], from, TO, moved)
+
+  it("counts the new day, so a calendar without it differs", () => {
+    const result = days("2026-12-15")
+    if (!result.ok) throw new Error(result.reason)
+    assert.sameMembers([...result.days], ["2026-12-18|GREY", "2026-12-30|GREY", "2027-01-08|GREY"])
+    assert.notStrictEqual(CoreTesting.compareDays(result.days, ["2026-12-18|GREY", "2027-01-08|GREY"]), "same")
+  })
+
+  it("leaves it out before the range", () => {
+    const result = days("2026-12-31")
+    if (!result.ok) throw new Error(result.reason)
+    assert.sameMembers([...result.days], ["2027-01-08|GREY"])
+  })
+})

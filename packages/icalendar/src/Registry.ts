@@ -64,11 +64,12 @@ export const Sitebox = Schema.Struct({
    */
   additions: Schema.Literals(["refused", "hyphenBetweenDigits"]),
   /**
-   * An event dated outside its file's year: `refused` (the whole answer is an error), or
-   * `confirmedByNeighbour` (kept only when that year's own file, linked by the page, lists the same day
-   * and stream; it is then shown once, from its own year's file). Anything else is an error.
+   * An event dated outside its file's year: `refused` (the whole answer is an error), or `confirmed`: listed when the
+   * page says a collection of the file's year moved to that day; shown once, from its own year's file, when that
+   * file, linked by the page, lists the same day and stream; left out when it is past and in the week beside the
+   * file's year, since the page lists only what is still to come. Anything else is an error.
    */
-  outOfYear: Schema.Literals(["refused", "confirmedByNeighbour"]),
+  outOfYear: Schema.Literals(["refused", "confirmed"]),
   /**
    * The markup of the result page's list of a home's next collections (`class="garbage-dates-list"` at Goes).
    * An empty file for a linked year is "no kerbside pickups" only when the page has no such list, so page and
@@ -214,8 +215,9 @@ const raw = [
       // Observed 2026-12-19: Goes's own form sends every unit with a letter and an addition to `12A3`
       // (10 of 10 resolved units), and a unit with an addition only to `12-3`.
       additions: "hyphenBetweenDigits",
-      // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year.
-      outOfYear: "confirmedByNeighbour",
+      // The owner's decision (15 December 2026): about 1 in 30 homes' files repeat a day of the next year. Observed
+      // 2026-12-23: about 1 in 8 homes' 2027 files hold 30 December 2026, the day 1 January's collection moved to.
+      outOfYear: "confirmed",
       // Observed 2026-12-15: 4 of 4 random homes with empty files had a page without this list; 23 of 23 with days had it.
       datesList: 'class="garbage-dates-list"',
       // The owner's decision of 20 December 2026: every unit with a letter and an addition Goes knows had an empty
