@@ -17,7 +17,7 @@
  *   marker in the failure or in any log line.
  *
  * In every case nothing logged, at any level, holds the postcode, a street or
- * a URL.
+ * a URL with a path or query.
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Afvalinfolijn from "@kliko/afvalinfolijn"
@@ -39,6 +39,7 @@ import * as Reinis from "@kliko/reinis"
 import * as Rova from "@kliko/rova"
 import * as Straatbeeld from "@kliko/straatbeeld"
 import * as Ximmio from "@kliko/ximmio"
+import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -64,9 +65,13 @@ interface Seen {
 }
 
 interface Recorder {
+  /** Which answer to change: its index among the run's requests, or every one. */
+  readonly target: number | "all"
   readonly seen: Array<Seen>
   /** Bytes each padded response handed out, read when the run is over. */
   readonly pulled: Array<() => number>
+  /** Values and keys the marker replaced. */
+  injected: number
 }
 
 const CHUNK = 64 * 1024
@@ -77,16 +82,39 @@ const MARKER = "KLIKO-CONFORMANCE-MARKER"
 /** Statuses a web `Response` may not give a body. */
 const NULL_BODY = [101, 103, 204, 205, 304]
 
-const replaceStrings = (value: unknown): unknown =>
-  typeof value === "string"
-    ? MARKER
-    : Array.isArray(value)
-    ? value.map(replaceStrings)
-    : typeof value === "object" && value !== null
-    ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, replaceStrings(v)]))
-    : value
+/** Every string replaced by the marker, and every key holding a digit (a record's key: a year, a date, an id). */
+const markJson = (value: unknown, recorder: Recorder): unknown => {
+  if (typeof value === "string") {
+    recorder.injected++
+    return MARKER
+  }
+  if (Array.isArray(value)) return value.map((v) => markJson(v, recorder))
+  if (typeof value !== "object" || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([k, v], i) => {
+    if (/\d/.test(k)) recorder.injected++
+    return [/\d/.test(k) ? `${MARKER}${i}` : k, markJson(v, recorder)]
+  }))
+}
+
+/** In a page or calendar file: every date, the fakes' street and town, and the postcode, replaced by the marker. */
+const DATA_IN_TEXT = /\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{8}|Teststraat|Testdorp|0000 ?ZZ/g
+
+const markText = (text: string, recorder: Recorder): string =>
+  text.replace(DATA_IN_TEXT, () => {
+    recorder.injected++
+    return MARKER
+  })
 
 const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+
+const marked = (head: Uint8Array<ArrayBuffer>, contentType: string, recorder: Recorder): Uint8Array<ArrayBuffer> | string => {
+  const text = new TextDecoder().decode(head)
+  return Option.match(parseJson(text), {
+    onSome: (json) => JSON.stringify(markJson(json, recorder)),
+    // A PDF is left as it is: its text is not plain in the bytes.
+    onNone: () => contentType.startsWith("application/pdf") ? head : markText(text, recorder)
+  })
+}
 
 const headersWithout = (headers: Readonly<Record<string, string>>, name: string) =>
   Object.fromEntries(Object.entries(headers).filter(([k]) => k !== name))
@@ -108,10 +136,8 @@ const changed = (
     const head = new Uint8Array(buffer)
     const headers = headersWithout(response.headers, "content-length")
     if (mode === "marker") {
-      const isJson = (response.headers["content-type"] ?? "").includes("json")
-      const parsed = isJson ? parseJson(new TextDecoder().decode(head)) : Option.none()
-      const body = Option.match(parsed, { onNone: () => head, onSome: (json) => JSON.stringify(replaceStrings(json)) })
-      return HttpClientResponse.fromWeb(request, new Response(NULL_BODY.includes(response.status) ? null : body, { status: response.status, headers }))
+      const body = NULL_BODY.includes(response.status) ? null : marked(head, response.headers["content-type"] ?? "", recorder)
+      return HttpClientResponse.fromWeb(request, new Response(body, { status: response.status, headers }))
     }
     if (NULL_BODY.includes(response.status)) return HttpClientResponse.fromWeb(request, new Response(null, { status: response.status, headers }))
     const pad = new Uint8Array(CHUNK).fill(0x20)
@@ -138,14 +164,16 @@ const changed = (
 /** The SDK's in-memory upstream behind a client that records each request and changes each answer as `mode` says. */
 const wrap = (fake: HttpClient.HttpClient, mode: Mode, recorder: Recorder): HttpClient.HttpClient =>
   HttpClient.make((request, url, _signal, fiber) => {
+    const index = recorder.seen.length
     recorder.seen.push({
       url,
       redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow",
       tracerDisabled: fiber.getRef(HttpClient.TracerDisabledWhen)(request)
     })
+    const change = recorder.target === "all" || recorder.target === index
     return url.host === ELSEWHERE
       ? Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })))
-      : Effect.flatMap(fake.execute(request), (response) => changed(mode, request, response, recorder))
+      : Effect.flatMap(fake.execute(request), (response) => change ? changed(mode, request, response, recorder) : Effect.succeed(response))
   })
 
 const client = (fake: HttpClient.HttpClient, mode: Mode, recorder: Recorder) =>
@@ -271,11 +299,14 @@ interface Run {
   readonly logs: ReadonlyArray<string>
 }
 
-/** Each collector of `p`, asked for 0000ZZ 1 (else 2) and then a year of schedules, its failures and log lines kept. */
-const run = (p: Platform, mode: Mode): Effect.Effect<Run> =>
+/**
+ * Each collector of `p`, asked for 0000ZZ 1 and for 0000ZZ 2, each found address then for a year of schedules,
+ * with every failure and log line kept. `target` picks the answer `mode` changes: one by its index, or all.
+ */
+const run = (p: Platform, mode: Mode, target: number | "all" = "all"): Effect.Effect<Run> =>
   Effect.gen(function*() {
     yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T09:00:00Z")))
-    const recorder: Recorder = { seen: [], pulled: [] }
+    const recorder: Recorder = { target, seen: [], pulled: [], injected: 0 }
     const logs: Array<string> = []
     const logger = Logger.make((options) =>
       logs.push(JSON.stringify([options.message, options.fiber.getRef(References.CurrentLogAnnotations)]))
@@ -288,11 +319,13 @@ const run = (p: Platform, mode: Mode): Effect.Effect<Run> =>
     const outcomes = yield* p.collectors(mode, recorder).pipe(
       Effect.flatMap((all) =>
         Effect.forEach(all, (collector) =>
-          Effect.firstSuccessOf(queries.map((query) => collector.findAddresses(query))).pipe(
-            Effect.flatMap((found) => collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })),
-            Effect.result
-          ))
+          Effect.forEach(queries, (query) =>
+            collector.findAddresses(query).pipe(
+              Effect.flatMap((found) => collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })),
+              Effect.result
+            )))
       ),
+      Effect.map((perCollector) => perCollector.flat()),
       Effect.provide(Logger.layer([logger])),
       Effect.provideService(References.MinimumLogLevel, "All")
     )
@@ -300,10 +333,13 @@ const run = (p: Platform, mode: Mode): Effect.Effect<Run> =>
     return { recorder, answered: outcomes.filter((o) => o._tag === "Success").length, failures, logs }
   })
 
-/** No log line holds the postcode, the fakes' street or town, or a URL. */
+/**
+ * No log line holds the postcode, the fakes' street or town, or a URL with a path or query (which can name an
+ * address). A bare host may appear: Opzet names the deployment whose calendar entries it skipped.
+ */
 const assertQuietLogs = (name: string, logs: ReadonlyArray<string>) => {
   for (const line of logs) {
-    assert.notMatch(line, /0000\s?ZZ|Teststraat|Testdorp|:\/\//i, `${name}: a log line holds an address or a URL`)
+    assert.notMatch(line, /0000\s?ZZ|Teststraat|Testdorp|:\/\/[^\s"\\]+[/?]/i, `${name}: a log line holds an address or a URL`)
   }
 }
 
@@ -322,28 +358,40 @@ describe("every provider SDK, on every request", () => {
       assertQuietLogs(name, logs)
     }))
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: an endless body is read only up to a cap", ([name, p]) =>
+  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: an endless body, at any request, is read only up to a cap", ([name, p]) =>
     Effect.gen(function*() {
-      const { logs, recorder } = yield* run(p, "endless")
-      assert.isAbove(recorder.pulled.length, 0)
-      const most = Math.max(...recorder.pulled.map((pulled) => pulled()))
-      assert.isAtMost(most, Upstream.DEFAULT_MAX_BYTES + 2 * CHUNK, `${name}: ${most} bytes pulled from one response`)
-      assertQuietLogs(name, logs)
+      const requests = (yield* run(p, "observe")).recorder.seen.length
+      for (const target of Arr.range(0, requests - 1)) {
+        const { logs, recorder } = yield* run(p, "endless", target)
+        const most = Math.max(0, ...recorder.pulled.map((pulled) => pulled()))
+        assert.isAtMost(most, Upstream.DEFAULT_MAX_BYTES + 2 * CHUNK, `${name}: ${most} bytes pulled from response ${target}`)
+        assertQuietLogs(name, logs)
+      }
     }))
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a redirect to another host is never followed", ([name, p]) =>
+  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a redirect to another host, at any request, is never followed", ([name, p]) =>
     Effect.gen(function*() {
-      const { answered, logs, recorder } = yield* run(p, "redirect")
-      assert.strictEqual(answered, 0, `${name}: a lookup answered through a redirect`)
-      assert.isFalse(recorder.seen.some((seen) => seen.url.host === ELSEWHERE), `${name}: a request followed the redirect`)
-      assertQuietLogs(name, logs)
+      const all = yield* run(p, "redirect")
+      assert.strictEqual(all.answered, 0, `${name}: a lookup answered through a redirect`)
+      const requests = (yield* run(p, "observe")).recorder.seen.length
+      for (const target of ["all" as const, ...Arr.range(0, requests - 1)]) {
+        const { logs, recorder } = yield* run(p, "redirect", target)
+        assert.isFalse(recorder.seen.some((seen) => seen.url.host === ELSEWHERE), `${name}: request ${target} followed the redirect`)
+        assertQuietLogs(name, logs)
+      }
     }))
 
-  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a failure never quotes the answer", ([name, p]) =>
+  it.effect.each(platforms.map((p) => [p.name, p] as const))("%s: a failure never quotes the answer, at any request", ([name, p]) =>
     Effect.gen(function*() {
-      const { failures, logs } = yield* run(p, "marker")
-      for (const failure of failures) assert.notInclude(failure, MARKER, `${name}: a failure quotes the answer`)
-      for (const line of logs) assert.notInclude(line, MARKER, `${name}: a log line quotes the answer`)
-      assertQuietLogs(name, logs)
+      const requests = (yield* run(p, "observe")).recorder.seen.length
+      const injected = []
+      for (const target of Arr.range(0, requests - 1)) {
+        const { failures, logs, recorder } = yield* run(p, "marker", target)
+        injected.push(recorder.injected)
+        for (const failure of failures) assert.notInclude(failure, MARKER, `${name}: a failure quotes answer ${target}`)
+        for (const line of logs) assert.notInclude(line, MARKER, `${name}: a log line quotes answer ${target}`)
+        assertQuietLogs(name, logs)
+      }
+      assert.isAbove(Math.max(0, ...injected), 0, `${name}: no answer had a value to replace, so the check saw nothing`)
     }))
 })
