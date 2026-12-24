@@ -33,6 +33,8 @@ interface Sdk {
   readonly write: (parts: ReadonlyArray<string>) => Address.AddressId
   /** The message an id that is not one fails with. */
   readonly invalid: string
+  /** The expression for an older, shorter id the SDK still reads, its missing last parts empty. */
+  readonly legacy?: RegExp
 }
 
 const at = (parts: ReadonlyArray<string>, i: number) => parts[i] ?? ""
@@ -81,15 +83,19 @@ const sdks: ReadonlyArray<Sdk> = [
     "not a BurgerPortaal address id",
     (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2), addition: at(p, 3) })
   ),
-  text(
-    "icalendar",
-    /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?):([A-Z0-9]{0,6})$/,
-    ["postCode", "houseNumber", "houseLetter", "addition"],
-    ICalendar.keyFromId,
-    ICalendar.idOf,
-    "not an iCalendar address id",
-    (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2), addition: at(p, 3) })
-  ),
+  {
+    ...text(
+      "icalendar",
+      /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?):([A-Z0-9]{0,6})$/,
+      ["postCode", "houseNumber", "houseLetter", "addition"],
+      ICalendar.keyFromId,
+      ICalendar.idOf,
+      "not an iCalendar address id",
+      (p) => ({ postCode: at(p, 0), houseNumber: at(p, 1), houseLetter: at(p, 2), addition: at(p, 3) })
+    ),
+    // Ids cached before additions: `0000ZZ:1:A`, read as no addition.
+    legacy: /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z]?)$/
+  },
   text(
     "circulus",
     /^(\d{4}[A-Z]{2}):([1-9]\d{0,4}):([A-Z0-9]{0,8})$/,
@@ -158,9 +164,16 @@ const sdks: ReadonlyArray<Sdk> = [
 /** How many parts the SDK's ids have: its old expression's groups. */
 const widthOf = (sdk: Sdk): number => (new RegExp(`${sdk.before.source}|`).exec("")?.length ?? 1) - 1
 
-/** What the old expression read from an id: its parts, or none. */
+/** The parts an expression read from an id, or none. */
+const partsOf = (expression: RegExp, id: string): Option.Option<ReadonlyArray<string>> =>
+  Option.map(Option.fromNullishOr(expression.exec(id)), (match) => Arr.drop(Arr.map(match, (part) => part ?? ""), 1))
+
+/** What the old expressions read from an id: its parts, a legacy id's missing last parts empty, or none. */
 const readBefore = (sdk: Sdk, id: string): Option.Option<ReadonlyArray<string>> =>
-  Option.map(Option.fromNullishOr(sdk.before.exec(id)), (match) => Arr.drop(Arr.map(match, (part) => part ?? ""), 1))
+  Option.orElse(partsOf(sdk.before, id), () =>
+    sdk.legacy === undefined
+      ? Option.none()
+      : Option.map(partsOf(sdk.legacy, id), (parts) => Arr.map(Arr.range(0, widthOf(sdk) - 1), (i) => at(parts, i))))
 
 /**
  * Pieces of ids, valid and nearly valid: empty, one past a bound, a leading
@@ -197,6 +210,15 @@ describe("address ids", () => {
     it.effect("every piece in every place of a valid id, one at a time, is read as the old expression read it", () =>
       Effect.gen(function*() {
         const base = sdk.sdk === "afvalinfolijn" ? ["1", "1"] : Arr.map(Arr.range(0, widthOf(sdk) - 1), (i) => ["0000ZZ", "1"][i] ?? "")
+        const ids = Arr.flatMap(base, (_, place) => Arr.map(piece.literals, (p) => Arr.map(base, (b, i) => (i === place ? p : b)).join(":")))
+        yield* Effect.forEach(ids, (id) =>
+          Effect.map(sdk.read(id), (read) => assert.deepStrictEqual(read, readBefore(sdk, id), JSON.stringify(id))))
+      }))
+
+    it.effect("every piece in every place of a valid legacy id, one at a time, is read as the old expressions read it", () =>
+      Effect.gen(function*() {
+        if (sdk.legacy === undefined) return
+        const base = ["0000ZZ", "1", ""]
         const ids = Arr.flatMap(base, (_, place) => Arr.map(piece.literals, (p) => Arr.map(base, (b, i) => (i === place ? p : b)).join(":")))
         yield* Effect.forEach(ids, (id) =>
           Effect.map(sdk.read(id), (read) => assert.deepStrictEqual(read, readBefore(sdk, id), JSON.stringify(id))))
