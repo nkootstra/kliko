@@ -327,7 +327,8 @@ describe("live maintenance tasks a run did not judge", () => {
     const task = snapshot.tasks[0]
     assert.strictEqual(task?.id, "Failing | opzet: live: Teststraat #, ####XX Testdorp  /  x y")
     assert.strictEqual(task?.check, "live: Teststraat #, ####XX Testdorp  /  x y")
-    // The draw (`seed`, `samples`) is the only number a task carries besides run numbers.
+    // The draw (`seed`, `samples`) is the only number a task carries besides run numbers: exactly run 101's, nothing else.
+    assert.include(task ?? {}, { seed: 1, samples: 6 })
     const output = JSON.stringify(snapshot.tasks.map(({ seed: _seed, samples: _samples, ...rest }) => rest)) + maintenanceTasks("", "102", [{ run: "101", text: planted }])
     assert.notMatch(output.replaceAll("101", "").replaceAll("102", ""), /\d|0000ZZ/)
   })
