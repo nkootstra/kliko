@@ -115,7 +115,9 @@ const BinsTonightPrompt = McpServer.prompt({
         "Anything under put_out_tomorrow goes out tomorrow, not tonight: say when, quoting put_out. " +
         "If a pickup has not_before_now, say it may go out from put_out_from tonight, not now. " +
         "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise, if calendar_known_until " +
-        "is before tomorrow, tomorrow's collections are not published yet: say so, never that nothing is collected. " +
+        "is not null and before tomorrow, say that no collection is listed for tomorrow, that the last one Kliko " +
+        "knows is on calendar_known_until, and that the next calendar may not be published yet, so to check with " +
+        "the collector; never say flatly that nothing is collected tomorrow. " +
         "Otherwise, if nothing is collected tomorrow and there are no unresolved_schedules, " +
         "say so and mention the next pickup from get_next_pickup. If there are unresolved_schedules, never say nothing " +
         "is collected: pass on each one's message. " +

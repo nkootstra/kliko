@@ -64,11 +64,13 @@ export type ToolPickup = typeof ToolPickup.Type
 
 const KnownUntil = described(
   Schema.NullOr(Schema.String),
-  "The last day (YYYY-MM-DD) pickups are published for, within a year. When the collector hands over (see " +
-    "collector_change), the next collector's last published day if this question reached its days and Kliko " +
-    "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
-    "day before its first day (see unavailable). Nothing after it is known yet. " +
-    "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
+  "The last pickup date (YYYY-MM-DD) Kliko knows for this address, from two months back through a year ahead. When " +
+    "the collector hands over (see collector_change), the next collector's last listed pickup if this question " +
+    "reached its days and Kliko answers for it, else the handover's last day. When a collector that starts later " +
+    "cannot be reached, the day before its first day (see unavailable). Kliko knows no pickup after it, and the " +
+    "collector may not have published its calendar further yet, so a later day is not known to have no pickup. " +
+    "It can be before today: the last listed pickup has passed and the next calendar may not be published yet " +
+    "(often around the turn of the year). " +
     "null: no kerbside pickups are listed for this address in the past two months or the coming year: often flats that use shared " +
     "containers, but early in the year also a home whose collector no longer lists last year and has not published this year yet. " +
     "In January, where the collector keeps no history across New Year, such a home has an unresolved schedule " +
@@ -330,8 +332,10 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
     "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\". " +
-      "When tomorrow is after calendar_known_until and in neither not_covered nor unavailable, its days are not published yet: " +
-      "say it isn't known, never that nothing goes out.",
+      "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise, if calendar_known_until is " +
+      "not null and before tomorrow, no collection is listed for tomorrow and the last one Kliko knows is on " +
+      "calendar_known_until: the next calendar may not be published yet, so tell the resident to check with the " +
+      "collector, and never say flatly that nothing is collected tomorrow.",
   parameters: Schema.Struct(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
