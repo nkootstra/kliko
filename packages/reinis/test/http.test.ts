@@ -518,7 +518,8 @@ describe("where the calendar ends", () => {
           }
         }
       }),
-    { arbitrary: { runs: 50 } }
+    // 1.8 s on one CI run, about 1.6 s on a fast one: CI runs differ up to 4x, so its own limit.
+    { arbitrary: { runs: 50 }, timeout: 15_000 }
   )
 })
 

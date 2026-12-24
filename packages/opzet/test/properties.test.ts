@@ -242,6 +242,8 @@ describe("Spaarnelanden rechecks", () => {
           assert.deepStrictEqual(answered, published)
         }
       }),
-    { arbitrary: { runs: 60 } }
+    // 60 runs, not 200 (4.6 s on CI). Its mutants die as late as run 35, so it keeps 60 runs and gets its own limit:
+    // 2.2 s on one CI run, about 1.9 s on a fast one, and CI runs differ up to 4x.
+    { arbitrary: { runs: 60 }, timeout: 15_000 }
   )
 })
