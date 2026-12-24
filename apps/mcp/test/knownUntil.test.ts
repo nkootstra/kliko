@@ -120,6 +120,13 @@ describe("a calendar that has run out", () => {
       const full = yield* bins({ postcode: "0010ZZ", house_number: "1" })
       assert.deepStrictEqual(full.put_out_tonight, [])
       assert.strictEqual(full.calendar_known_until, "2027-12-20")
+      // The model is told so, by the tool and by the bins_tonight prompt.
+      const tool = (yield* client.listTools()).find((t) => t.name === "get_bins_to_put_out")
+      assert.include(tool?.description ?? "", "after calendar_known_until")
+      const prompt = (yield* client.listPrompts()).find((p) => p.name === "bins_tonight")
+      assert.isDefined(prompt)
+      const said = JSON.stringify((yield* client.getPrompt({ prompt: prompt! })).messages)
+      assert.include(said, "if calendar_known_until is before tomorrow, tomorrow's collections are not published yet")
     }).pipe(Effect.scoped))
 
   it.effect("looks back about two months, no further", () =>

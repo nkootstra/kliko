@@ -330,7 +330,8 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
     "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\". " +
-      "When tomorrow is after calendar_known_until, its days are not published yet: say it isn't known, never that nothing goes out.",
+      "When tomorrow is after calendar_known_until and in neither not_covered nor unavailable, its days are not published yet: " +
+      "say it isn't known, never that nothing goes out.",
   parameters: Schema.Struct(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
