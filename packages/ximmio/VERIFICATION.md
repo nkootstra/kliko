@@ -390,3 +390,17 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 Leidschendam-Voorburg, seed 2312252 (fixed beforehand, 100 homes): counted with a scratch harness using the same draws, the live test's classification (regular bins only) and the raw `GetCalendar` oracle, because 100 homes do not fit the live test's 3-minute `FIRST_LIMIT`. The harness did not check which collector each home resolved at, so Elsewhere is not known for it. Pooled, nothing dropped and seed 2312251 counted once: 0 of 4 at admission, 0 of 9 in the wide run of 23 December, 1 of 20 and 0 of 42 tonight, 1 of 75 homes with a calendar lack 2027 (the 42 from the harness, collector not checked). The reverification of 12 December passed but did not record per-municipality counts. One home has pickups in 2026 and none in 2027, and Ximmio's own API lists no 2027 day for it either, so Kliko shows exactly what Avalex publishes. No public statement by Avalex or the municipality that rounds end, move to containers or are published later was found.
 
 **The owner's decision (23 December 2026): Leidschendam-Voorburg stays served.** It is about this one case only, not a tolerance: Ximmio's rule (no home without next year) and the live test stay as they are, so a nightly failure here still fails and goes to the owner. `.github/live-check.md` gives the January recheck at seed 2312251; if that home still has no 2027 days, or another home lacks next year, it goes back to the owner.
+
+## Diemen, 24 December 2026
+
+The nightly run of 24 December ([51499206615](https://github.com/nkootstra/kliko/actions/runs/51499206615), seed `148142354`) failed Diemen (0384, Meerlanden): one home has pickups in 2026 and none in 2027. A rerun at the same seed gave the same counts, and Ximmio's own API lists no 2027 day for that home either. Two fresh samples followed, run from main at `df1ed810` with the full-stack live test. Counts only; regular bins only.
+
+| Seed | Asked | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 148142354 | 6 | 0 | 1 | 4 | 1 | 0 | 5 | Failed, twice with identical counts |
+| 2412261 | 60 | 15 | 0 | 39 | 6 | 0 | 54 | Passed |
+| 2412264 | 100 | 36 | 0 | 52 | 12 | 0 | 88 | Passed |
+
+Together 1 of 52 homes with a calendar lacks 2027. The second fresh sample was added after the first had passed, to narrow the share; it was not drawn in answer to a failure. More than half of the sampled homes have no kerbside calendar.
+
+Ximmio's rule allows no home without next year, and that has not changed. Whether Diemen stays served with this one case is the owner's decision, as it was for Leidschendam-Voorburg. Until then nothing in the registry changes.
