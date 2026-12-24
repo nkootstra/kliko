@@ -30,10 +30,31 @@ describe("an incomplete first sample in the nightly summary", () => {
     assert.notInclude(markdown, "Nieuw", "an unmapped type seen so far is no finding of a completed sample")
   })
 
-  it("enters the next nights' baseline as no homes, never as 99", () => {
+  it("stays out of the next nights' baseline areas, never as 99 homes nor as minus one, but keeps its failure kind", () => {
     const night = nightCounts([line], scrub, "december")
-    assert.deepStrictEqual(night.areas, [{ area: "testdeployment, CBS 9999", tried: 0, noSchedule: 0, missed: 0, thisYearOnly: 0, failed: 1 }])
+    assert.deepStrictEqual(night.areas, [])
     assert.deepStrictEqual(night.labels, [])
+    assert.deepStrictEqual(night.kinds, ["testdeployment: stopped: timeout"])
+  })
+
+  it("is still a failure tonight in the signals", () => {
+    const lines = contractSignals([line], scrub).map((s) => s.line)
+    assert.isTrue(lines.some((l) => l.startsWith("testdeployment: stopped: timeout")), lines.join("; "))
+  })
+
+  it("a stopped night in the baseline does not hide a real change: two 6-home nights and one stopped still make 12 judged homes", () => {
+    const sixHomes = { deployment: "testdeployment", code: "9999", tried: 6, nextYear: 6, thisYearOnly: 0, noSchedule: 0, failed: [] }
+    const nights = [nightCounts([sixHomes], scrub, "december"), nightCounts([sixHomes], scrub, "december"), nightCounts([line], scrub, "december")]
+    // BurgerPortaal's stopped line, which judged nothing too.
+    const stopped = { entry: "burgerportaal", code: "9998", tried: 0, failed: ["stopped: timeout"] }
+    assert.deepStrictEqual(nightCounts([stopped], scrub, "december").areas, [])
+    const tonight = [{ ...sixHomes, nextYear: 1, noSchedule: 5 }]
+    const lines = contractSignals(tonight, scrub, nights, "december").map((s) => s.line)
+    assert.isTrue(lines.some((l) => /^changed: testdeployment, CBS 9999: no schedule for 5 of 6 judged homes \(0 of 12 before\)/.test(l)), lines.join("; "))
+    // A baseline kept before stopped lines were left out still holds the area as `tried: 0, failed: 1`: read as no night.
+    const kept = { version: 2 as const, bar: "december" as const, areas: [{ area: "testdeployment, CBS 9999", tried: 0, noSchedule: 0, missed: 0, thisYearOnly: 0, failed: 1, next: 0 }], labels: [], kinds: [] }
+    const fromKept = contractSignals(tonight, scrub, [nights[0]!, nights[1]!, kept], "december").map((s) => s.line)
+    assert.isTrue(fromKept.some((l) => /^changed: testdeployment, CBS 9999: no schedule for 5 of 6 judged homes \(0 of 12 before\)/.test(l)), fromKept.join("; "))
   })
 
   it("raises no publication or contract signal from its counts so far", () => {
