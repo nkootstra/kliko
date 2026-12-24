@@ -75,6 +75,9 @@ const PENDING: ReadonlyArray<string> = ["1955"]
  * Mondays' run (or one asked for), or an admission-size sample (30 homes, `KLIKO_LIVE_SAMPLES=30`): a pending
  * municipality gets the full sample then, also before `Watches.FULL_FROM`.
  */
+/** Why the full sample's tests skip on a lighter night. */
+const LIGHTER_NIGHT = `the lighter paper watch runs tonight; the full sample on weekly nights and every night from ${Watches.FULL_FROM}`
+
 const FULL_ASKED = process.env["KLIKO_LIVE_WEEKLY"] === "1" || Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4") >= LiveSample.RECHECK_HOMES
 
 /** Every entry with its pending municipalities served: what serving them would show. */
@@ -597,14 +600,11 @@ const paperWatch = (
   })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pending municipality", () => {
-  it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, pending }) =>
+  it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, pending }, ctx) =>
     Effect.gen(function*() {
       if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {
-        // Before the expected publication: the lighter watch (see `watchOnly`), its own row in the summary.
-        const light = yield* watchOnly(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
-        report({ code: municipality.code, pending, stratum: "paper watch", ...light, paper: undefined })
-        watchFaithful(light)
-        return yield* paperWatch(collector, municipality, light, `The app was not asked tonight (it is on weekly nights and from ${Watches.FULL_FROM})`)
+        // A lighter night: the full sample is skipped (never a pass), so a check it failed stays open, not rechecked.
+        return yield* Effect.sync(() => ctx.skip(LIGHTER_NIGHT))
       }
       const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, pending, ...tally, appDiffersCount: tally.appDiffers.length, paper: undefined })
@@ -621,14 +621,31 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
 })
 
+/**
+ * The lighter watch, a test of its own so its pass never closes a check the full sample failed (the summary keys a
+ * check by its test's name). It runs on the nights the full sample does not, and is skipped on the others.
+ */
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: the lighter paper watch before the expected publication", () => {
+  it.live.each(Arr.filter(listed, (x) => x.pending))("$collector: $municipality.name, lighter paper watch", ({ collector, municipality }, ctx) =>
+    Effect.gen(function*() {
+      if (Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {
+        return yield* Effect.sync(() => ctx.skip("the full sample runs tonight, with the watch"))
+      }
+      const light = yield* watchOnly(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
+      report({ code: municipality.code, pending: true, stratum: "paper watch", ...light, paper: undefined })
+      watchFaithful(light)
+      yield* paperWatch(collector, municipality, light, `The app was not asked tonight (it is on weekly nights and from ${Watches.FULL_FROM})`)
+    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES) + RECHECK_LIMIT)
+})
+
 /** Units with a letter or addition: the site takes some, by its own address list. */
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
-  it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality, pending }) =>
+  it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality, pending }, ctx) =>
     Effect.gen(function*() {
       if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {
         // Units decide nothing for the paper watch: a pending municipality's are sampled with the full sample only.
         report({ code: municipality.code, stratum: "units", skipped: `pending: units are sampled on weekly nights, and every night from ${Watches.FULL_FROM}` })
-        return
+        return yield* Effect.sync(() => ctx.skip(LIGHTER_NIGHT))
       }
       const area = { code: municipality.code, filter: "(huisletter:[* TO *] OR huisnummertoevoeging:[* TO *])" }
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)

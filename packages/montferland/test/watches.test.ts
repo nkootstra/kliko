@@ -138,6 +138,11 @@ describe("the live test's wiring of the lighter watch", () => {
 
   it("gates both the main sample and the units on fullSampleOn, asked for on weekly nights and at admission size", () => {
     assert.strictEqual(source.split("if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {").length - 1, 2)
+    // Skipped, never passed, so a check the full sample failed stays open on lighter nights.
+    assert.strictEqual(source.split("return yield* Effect.sync(() => ctx.skip(LIGHTER_NIGHT))").length - 1, 2)
+    // The lighter watch has a test name of its own, and runs only when the full sample does not.
+    assert.include(source, '"$collector: $municipality.name, lighter paper watch"')
+    assert.include(source, "if (Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {\n        return yield* Effect.sync(() => ctx.skip(")
     // An admission run at 30 homes always gets the full sample, whatever the date.
     assert.include(source, "const FULL_ASKED = process.env[\"KLIKO_LIVE_WEEKLY\"] === \"1\" || Number(process.env[\"KLIKO_LIVE_SAMPLES\"] ?? \"4\") >= LiveSample.RECHECK_HOMES\n")
   })
