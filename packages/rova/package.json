@@ -38,6 +38,7 @@
     "effect": "4.2.1",
     "vitest": "5.1.2",
     "@kliko/core": "workspace:*",
+    "@kliko/mijnafvalwijzer": "workspace:*",
     "@kliko/pdok": "workspace:*"
   }
 }
