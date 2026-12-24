@@ -178,3 +178,9 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Amersfoort | 0307 | 2312235 | 40 | 40 | 27 | 0 | 10 | 3 | 0 | 37 | Passed |
+
+## Oost Gelre recheck on 24 December 2026
+
+Oost Gelre stays excluded. The publication watch was due: it asked 4 homes, and ROVA published a calendar for all 4. A temporary served entry with ROVA number 12 failed the live check (seed `2412263`, 30 homes). One home failed with `upstreamError: address: HTTP 500`, so this time the address endpoint failed, not GRIP. A rerun at the same seed gave the same counts. Of 30 draws, 28 had next year's pickups and one unit was not found. None had pickups only this year, and none resolved at another collector. All 28 comparisons matched ROVA's published days. Nobody looked at the response body, so it is unknown whether this 500 is Oost Gelre's `adres_niet_in_werkgebied` refusal or the empty-body 500 seen in Hardenberg and Dinkelland.
+
+Both attempts together (22 and 24 December): 60 draws. 50 had next year's pickups, 2 had only drop-off days and 6 were not found (2 plain addresses, 4 units). 2 lookups failed, one refused by GRIP and one with an address 500. All 52 comparisons matched. The test requires zero failed lookups, so the watch keeps running.
