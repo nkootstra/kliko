@@ -470,3 +470,5 @@ A one-off count (seed 2412251, local scratch test, counts only): per served tena
 | Homes with a letter or addition | 210 | 132 | 0 | 0 | 0 | 26 | 43 | 9 | 0 |
 
 No address of the 523 Ximmio lists was listed under two ids (fewer than about 0.6% at 95% confidence). Since then the SDK answers such an address as unreadable, never with the first row's days (`test/duplicates.test.ts`).
+
+Not measured: one home under one id with letter `A` and under another with addition `A` (the same unit split two ways). The count took only rows whose letter and addition were exactly PDOK's, and asked with PDOK's letter, which Ximmio uses as a prefix filter, so a row with the addition `A` and no letter was not counted and often not even returned. The SDK then takes the exact (letter) row without a word; `splitOtherwise` is tried only when no row is exact.
