@@ -35,6 +35,17 @@ describe("registry", () => {
     assert.deepStrictEqual(entry?.starts, registry.starts)
   })
 
+  it("dates Leusden from 1 January 2027 and names Remondis until then", () => {
+    const leusden = registry.served.find((s) => s.municipality.code === "0327")
+    assert.strictEqual(leusden?.rovaId, 25)
+    const start = registry.starts.find((s) => s.municipality.code === "0327")
+    assert.strictEqual(start?.firstDay, "2027-01-01")
+    assert.deepStrictEqual(start?.previous, {
+      collector: "Remondis",
+      website: "https://www.leusden.nl/afval/afvalkalender-mijn-afvalwijzer"
+    })
+  })
+
   it("keeps De Bilt upcoming, neither served nor dated, until a 30-home recheck (the owner's decision of 18 December 2026)", () => {
     const codes = (list: ReadonlyArray<{ readonly municipality: { readonly code: string } }>): ReadonlyArray<string> => Arr.map(list, (x) => x.municipality.code)
     assert.notInclude(codes(registry.served), "0310")
@@ -62,6 +73,6 @@ describe("registry", () => {
   it("shows upcoming municipalities in the coverage list without counting them", () => {
     const [entry] = Coverage.entries
     assert.strictEqual(entry?.served.length, registry.served.length)
-    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["De Bilt", "Leusden", "Arnhem"])
+    assert.deepStrictEqual(Arr.map(entry?.upcoming ?? [], (u) => u.municipality.name), ["De Bilt", "Arnhem"])
   })
 })

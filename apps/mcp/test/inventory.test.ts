@@ -145,10 +145,11 @@ describe("inventory", () => {
       assert.notInclude(page, "| New | partial |")
     }))
 
-  it.effect("the generated status of Oisterwijk, Leusden and Rotterdam", () =>
+  it.effect("the generated status of Oisterwijk, Leusden, De Bilt and Rotterdam", () =>
     Effect.sync(() => {
       assert.strictEqual(statusOf("0824"), "future-dated", "BAT from 4 January 2027")
-      assert.strictEqual(statusOf("0327"), "upcoming-unverified", "announced move to ROVA")
+      assert.strictEqual(statusOf("0327"), "future-dated", "ROVA from 1 January 2027")
+      assert.strictEqual(statusOf("0310"), "upcoming-unverified", "announced move to ROVA")
       assert.strictEqual(statusOf("0599"), "partial", "homes with their own bins only")
     }))
 })
