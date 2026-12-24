@@ -31,7 +31,7 @@ import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from ".
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
-import { RawEntry, RawStream, sample } from "./liveClassify.ts"
+import { RawEntry, RawStream, sample, type SampleTally } from "./liveClassify.ts"
 import { judgeUndated } from "./undated.ts"
 import * as Watches from "./watches.ts"
 
@@ -209,7 +209,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           const tally = yield* LiveSample.firstSample(
             samples,
             FIRST_LIMIT,
-            (progress) => ask(sample(deployment, municipality, samples, Option.none(), progress)),
+            (progress: (sofar: SampleTally) => void) => ask(sample(deployment, municipality, samples, Option.none(), progress)),
             (line) => LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...line })
           )
           // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.

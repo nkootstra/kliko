@@ -121,7 +121,7 @@ export const sample = (tenant: Tenant.Tenant, code: string, samples: number, pro
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(stopped),
+      stoppedTypes: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
@@ -147,7 +147,7 @@ export interface SampleTally {
   readonly tried: number
   readonly nextYear: number
   readonly thisYearOnly: number
-  readonly stopped: Readonly<Record<string, number>>
+  readonly stoppedTypes: Readonly<Record<string, number>>
   readonly noSchedule: number
   readonly elsewhere: number
   readonly missedPlain: number
@@ -159,5 +159,4 @@ export interface SampleTally {
   readonly thisYearOnlyTypes: ReadonlyArray<string>
   readonly sameDaysAsPublished: number
   readonly differentDays: ReadonlyArray<string>
-  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
 }

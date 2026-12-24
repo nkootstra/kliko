@@ -24,7 +24,7 @@ import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
-import { sample } from "./liveClassify.ts"
+import { sample, type SampleTally } from "./liveClassify.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 
 const http = FetchHttpClient.layer
@@ -72,7 +72,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const tally = yield* LiveSample.firstSample(
         samples,
         FIRST_LIMIT,
-        (progress) => sample(tenant, municipality.code, samples, progress),
+        (progress: (sofar: SampleTally) => void) => sample(tenant, municipality.code, samples, progress),
         (line) => LiveSample.report({ tenant: tenant.id, code: municipality.code, ...line })
       )
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md.

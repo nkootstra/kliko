@@ -87,7 +87,7 @@ export const everyHome = (counts: Counts): Counts =>
  * a recheck is never rechecked. `homeCounts` is each home's judgement before `everyHome`; the counts returned are the
  * watch's.
  */
-export const recheckIfDue = <T extends LiveSample.Tally, E, R>(
+export const recheckIfDue = <T extends LiveSample.Tally<T>, E, R>(
   first: T,
   homeCounts: (tally: T) => Counts,
   draw: (samples: number) => Effect.Effect<T, E, R>

@@ -243,6 +243,8 @@ The published calendar agrees: no PMD day in 2027 in the 8-home count above, and
 
 So from 1 January 2027 the code `REST` is shown as residual waste and packaging together (`GREY_PACKAGES`, "restafval en pmd"); its 2026 days stay residual waste (`GREY`). This is in the registry entry's `codesFrom`. A `PMD` day the portal still lists is still shown as packaging; none is listed in 2027. The put-out rule (art. 6 under f) is unchanged: the reports name no new rule. The live test's own table follows the same day (`ORACLE_LABELS_FROM` in `test/labels.ts`). If Assen's own publication says otherwise, it wins.
 
+The nightly summary's "Collections that stop while the home's others go on" therefore lists Assen's `GREY` and `PACKAGES` for homes with 2026 days of both: from 2027 their days are `GREY_PACKAGES`, a type of its own, which goes on. This is the merge above, expected and not a new gap.
+
 ### Code table
 
 | Code | The portal's name | Shown as | Source |

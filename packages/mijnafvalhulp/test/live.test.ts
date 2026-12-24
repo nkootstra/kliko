@@ -334,7 +334,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
-      stopped: CoreTesting.countStopped(stopped),
+      stoppedTypes: CoreTesting.countStopped(stopped),
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
