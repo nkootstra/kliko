@@ -85,3 +85,12 @@ These are in `KNOWN_UNMAPPED` in the live test. Any other unmapped name fails it
 ## Excluded
 
 None. Every municipality Circulus lists passed.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Apeldoorn | 0200 | 2312234 | 30 | 30 | 21 | 0 | 6 | 3 | 0 | 27 | Passed |
+| Deventer | 0150 | 2312234 | 30 | 30 | 30 | 0 | 0 | 0 | 0 | 30 | Passed |

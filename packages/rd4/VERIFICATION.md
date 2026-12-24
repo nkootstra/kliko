@@ -134,3 +134,11 @@ The official text for each, quoted in `Registry.ts` with its source page:
 - **Letters and additions.** About 2 in 5 addresses with a letter or addition were "not found" (41 of 104 in the main run), against about 1 in 14 without (26 of 360). Many are garages, shops and other units Rd4 has no calendar for; Kliko never drops a letter or addition to find one.
 - **Units can't be listed.** Rd4 has no address search, so a person who leaves out a letter or addition gets "not found", never a choice of units.
 - **Detection limit.** With about 30 samples per municipality (about 40 in Beekdaelen's former municipalities with the earlier runs), a problem affecting fewer than about 1 in 10 addresses may go unseen. The nightly live check samples 4 more per municipality every night, and the three former Beekdaelen municipalities apart.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Maastricht | 0935 | 2312236 | 10 | 10 | 7 | 0 | 0 | 3 | 0 | 7 | Passed |

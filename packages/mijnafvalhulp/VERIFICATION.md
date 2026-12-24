@@ -173,3 +173,11 @@ The units counts moved from 2 next year and 1 without a schedule to 3 next year 
 | Code | Municipality | Collector | Status |
 | --- | --- | --- | --- |
 | 0715 | Terneuzen | Gemeente Terneuzen | served |
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Terneuzen | 0715 | 2312241 | 40 | 40 | 29 | 0 | 5 | 0 | 0 | 34 | Passed |

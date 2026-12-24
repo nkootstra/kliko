@@ -367,3 +367,26 @@ The hosts `wasteapi.2go-mobile.com` (an alias of `wasteapi.ximmio.com`, expired 
 KLIKO_LIVE=1 bunx vitest run packages/ximmio/test/live.test.ts
 KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/ximmio/test/live.test.ts   # more addresses
 ```
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Enschede | 0153 | 2312250 | 30 | 30 | 16 | 0 | 5 | 9 | 0 | 21 | Passed |
+| Pijnacker-Nootdorp | 1926 | 2312250 | 30 | 30 | 12 | 0 | 12 | 6 | 0 | 24 | Passed |
+| Wassenaar | 0629 | 2312250 | 30 | 30 | 23 | 0 | 6 | 1 | 0 | 29 | Passed |
+| Goeree-Overflakkee | 1924 | 2312250 | 30 | 30 | 17 | 0 | 0 | 13 | 0 | 17 | Passed |
+| Almere | 0034 | 2312250 | 30 | 30 | 22 | 0 | 7 | 1 | 0 | 29 | Passed |
+| Venlo | 0983 | 2312250 | 30 | 30 | 25 | 0 | 5 | 0 | 0 | 30 | Passed |
+| Emmen | 0114 | 2312250 | 30 | 30 | 25 | 0 | 1 | 4 | 0 | 26 | Passed |
+| Haarlemmermeer | 0394 | 2312251 | 40 | 40 | 22 | 0 | 10 | 8 | 0 | 32 | Passed |
+| Delft | 0503 | 2312251 | 40 | 40 | 19 | 0 | 20 | 1 | 0 | 39 | Passed |
+| Leidschendam-Voorburg | 1916 | 2312251 | 40 | 40 | 19 | 1 | 18 | 2 | 0 | 38 | Failed, twice with identical counts: 1 home lacks 2027 (no tolerance for Ximmio) |
+| Rijswijk (ZH.) | 0603 | 2312251 | 40 | 40 | 14 | 0 | 24 | 2 | 0 | 38 | Passed |
+| Leidschendam-Voorburg | 1916 | 2312252 | 100 | 100 | 42 | 0 | 55 | 3 |  | 97 | 0 of 42 lack 2027 (scratch harness; collector not checked) |
+
+Leidschendam-Voorburg, seed 2312252 (fixed beforehand, 100 homes): counted with a scratch harness using the same draws, the live test's classification (regular bins only) and the raw `GetCalendar` oracle, because 100 homes do not fit the live test's 3-minute `FIRST_LIMIT`. The harness did not check which collector each home resolved at, so Elsewhere is not known for it. Pooled, nothing dropped and seed 2312251 counted once: 0 of 4 at admission, 0 of 9 in the wide run of 23 December, 1 of 20 and 0 of 42 tonight, 1 of 75 homes with a calendar lack 2027 (the 42 from the harness, collector not checked). The reverification of 12 December passed but did not record per-municipality counts. One home has pickups in 2026 and none in 2027, and Ximmio's own API lists no 2027 day for it either, so Kliko shows exactly what Avalex publishes. No public statement by Avalex or the municipality that rounds end, move to containers or are published later was found.
+
+**The owner's decision (23 December 2026): Leidschendam-Voorburg stays served.** It is about this one case only, not a tolerance: Ximmio's rule (no home without next year) and the live test stay as they are, so a nightly failure here still fails and goes to the owner. `.github/live-check.md` gives the January recheck at seed 2312251; if that home still has no 2027 days, or another home lacks next year, it goes back to the owner.

@@ -170,3 +170,11 @@ Kliko answers that address as unavailable (an upstream error), never with wrong 
 ## Oost Gelre recheck on 22 December 2026
 
 Oost Gelre stays excluded. The publication watch reported that address lookups worked again. A temporary served entry with ROVA number 12 failed the live check (seed `22122603`). GRIP rejected one home that the address service recognised. The diagnostic found no published calendar there. Of 30 draws, 22 had next year's pickups, two had only drop-off days and five were not found (two plain and three units). All 24 comparisons matched. The test requires zero failed lookups.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Amersfoort | 0307 | 2312235 | 40 | 40 | 27 | 0 | 10 | 3 | 0 | 37 | Passed |

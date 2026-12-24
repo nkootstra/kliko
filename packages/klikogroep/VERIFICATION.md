@@ -106,3 +106,14 @@ Maassluis (maassluis.nl/afval-huishoudelijk-afval, 20 December 2026): "U mag de 
 ## Workers
 
 `bun run test:workerd` runs both collectors inside workerd against the in-memory portals (`Testing.respond`), with no network.
+
+## Revalidation run, 23 December 2026
+
+Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Maassluis | 0556 | 2312238 | 40 | 40 | 21 | 0 | 13 | 6 | 0 | 21 | Passed |
+| Oude IJsselstreek | 1509 | 2312239 | 15 | 15 | 14 | 0 | 0 | 1 | 0 | 14 | Passed |
+
+No schedule includes homes the portal lists without any day (`noDays`).
