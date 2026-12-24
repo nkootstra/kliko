@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { existsSync, readFileSync } from "node:fs"
+import * as Schema from "effect/Schema"
 import { maintenanceSnapshot, maintenanceTasks, openBefore, type PriorRun, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: string, message: string) => ({
@@ -622,4 +623,71 @@ describe("live maintenance tasks an earlier run already settled", () => {
     assert.deepStrictEqual(open(runs.get(103)), [])
     assert.strictEqual(runs.get(103)?.status, "incomplete")
   })
+})
+
+describe("live maintenance tasks, for any night that judged none of them", () => {
+  const PACKAGES = ["opzet", "rd4", "ximmio"] as const
+  type Pkg = typeof PACKAGES[number]
+  const checks = Schema.Array(Schema.Literals(["a", "b", "c", "d"]))
+  /**
+   * How a package's live tests went tonight, nothing failing: all passed, the checks renamed (the old names gone),
+   * all skipped, the file failed to load, stopped before it finished (with no results, or after another check passed),
+   * or no results for it at all.
+   */
+  const outcome = Schema.Literals(["passedAll", "renamed", "skippedAll", "loadFailed", "unfinished", "unfinishedPartial", "missingResults"])
+  const name = (check: string) => `live: Testdorp check ${check}`
+  const file = (pkg: Pkg, tests: ReadonlyArray<readonly [string, string]>, status?: string) => ({
+    name: `/repo/packages/${pkg}/test/live.test.ts`,
+    ...(status === undefined ? {} : { status }),
+    assertionResults: tests.map(([fullName, s]) => ({ status: s, fullName, failureMessages: s === "failed" ? ["private detail"] : [] }))
+  })
+
+  it.prop(
+    "a task drops out only when its package ran and its test passed or is gone; otherwise it stays, not rechecked, with its first run",
+    {
+      opzet: checks, rd4: checks, ximmio: checks,
+      tonight: Schema.Struct({ opzet: outcome, rd4: outcome, ximmio: outcome }),
+      written: Schema.Boolean,
+      withResults: Schema.Boolean
+    },
+    ({ tonight, withResults, written, ...open }) => {
+      const before = (pkg: Pkg) => [...new Set(open[pkg])].map(name)
+      // Run 100 failed these checks; its snapshot is complete (no earlier runs).
+      const failing = { testResults: PACKAGES.filter((pkg) => before(pkg).length > 0).map((pkg) => file(pkg, before(pkg).map((n) => [n, "failed"] as const))) }
+      const prior = maintenanceSnapshot(summarise(failing, [], 42, 6).markdown, "100", [], 42, 6, failing)
+      const ids = prior.tasks.map((t) => t.id)
+      assert.strictEqual(ids.length, PACKAGES.flatMap(before).length, "run 100 opened a task per failed check")
+      // Every check a package has, as tonight ran them (or one new name when renamed), never failing.
+      const tests = [name("a"), name("b"), name("c"), name("d")]
+      const files = PACKAGES.flatMap((pkg) => {
+        switch (tonight[pkg]) {
+          case "passedAll": return [file(pkg, tests.map((n) => [n, "passed"] as const))]
+          case "renamed": return [file(pkg, [["live: Testdorp another check", "passed"]])]
+          case "skippedAll": return [file(pkg, tests.map((n) => [n, "skipped"] as const))]
+          case "loadFailed": return [file(pkg, [], "failed")]
+          // Stopped at the time limit after another check passed: the file loaded, but the open checks never ran.
+          case "unfinishedPartial": return [file(pkg, [["live: Testdorp another check", "passed"]])]
+          case "unfinished":
+          case "missingResults": return []
+        }
+      })
+      const results = { testResults: files, unfinished: PACKAGES.filter((pkg) => tonight[pkg] === "unfinished" || tonight[pkg] === "unfinishedPartial") }
+      const summary = written ? summarise(results, [], 42, 6).markdown : "# Live check: FAILED (no summary was written)\n"
+      const snapshot = maintenanceSnapshot(summary, "101", [{ run: "100", text: JSON.stringify(prior) }], 42, 6, withResults ? results : undefined)
+      for (const id of ids) {
+        const pkg = PACKAGES.find((p) => id.startsWith(`Failing | ${p}: `))
+        assert.isDefined(pkg, id)
+        const settled = written && withResults && (tonight[pkg] === "passedAll" || tonight[pkg] === "renamed")
+        const task = snapshot.tasks.find((t) => t.id === id)
+        const why = JSON.stringify({ id, tonight: tonight[pkg], written, withResults })
+        if (settled) assert.isUndefined(task, why)
+        else {
+          assert.isDefined(task, why)
+          assert.isFalse(task.rechecked, why)
+          assert.strictEqual(task.firstRun, "100", why)
+          assert.strictEqual(task.lastRechecked, "100", why)
+        }
+      }
+    }
+  )
 })

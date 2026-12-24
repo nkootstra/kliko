@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import * as Schema from "effect/Schema"
 import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, REASON_CLASSES, reasonClass, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
 import { FailureReason } from "../../../packages/core/src/index.ts"
 import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
@@ -207,6 +208,43 @@ describe("near-total rows", () => {
     ])
     assert.include(text, "- [look at it] testcollector: 2 areas at once (one change across the entry?)")
   })
+})
+
+describe("near-total rows, for any sample with nothing next year", () => {
+  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
+  const outcome = Schema.Literals(OUTCOMES)
+
+  it.prop(
+    "names a publication gap only when some home answered with a schedule, and does when one did and no other rule fired",
+    {
+      outcomes: Schema.Array(outcome).check(Schema.isMinLength(5), Schema.isMaxLength(40)),
+      // Half the samples have no home with a schedule by construction: those are the ones the rule is about.
+      withScheduled: Schema.Boolean
+    },
+    ({ outcomes, withScheduled }) => {
+      const homes = withScheduled ? outcomes : outcomes.map((o) => (o === "scheduled" ? "notListed" : o))
+      const n = (o: typeof OUTCOMES[number]) => homes.filter((h) => h === o).length
+      const tried = homes.length
+      const missed = n("missed") + n("missedPlain") + n("missedSuffix")
+      const report = row({
+        tried,
+        nextYear: 0,
+        missed: n("missed"),
+        missedPlain: n("missedPlain"),
+        missedSuffix: n("missedSuffix"),
+        noSchedule: n("noSchedule"),
+        notListed: n("notListed"),
+        notListedPlain: n("notListedPlain"),
+        notListedSuffix: n("notListedSuffix"),
+        failed: Array.from({ length: n("failed") }, () => "failed:timeout: calendar: timeout")
+      })
+      const publication = contractSignals([report], scrub).some((s) => s.class === "publication")
+      // "Nearly all" is at least five in six homes (the earlier rules: no schedule, not found).
+      const earlier = n("noSchedule") * 6 >= tried * 5 || missed * 6 >= tried * 5
+      if (n("scheduled") === 0) assert.isFalse(publication, JSON.stringify(report))
+      else assert.strictEqual(publication, !earlier, JSON.stringify(report))
+    }
+  )
 })
 
 describe("lines that are not a sample of a served area", () => {

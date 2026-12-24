@@ -181,22 +181,65 @@ describe("a whole operation has a deadline", () => {
     }))
 })
 
-describe("finding and reading a calendar share nothing", () => {
-  it.effect("schedules after findAddresses opens a session of its own: its lookup and form page carry no cookie", () =>
+describe("a calendar read right after its address was found", () => {
+  const findThenRead = (wait: Duration.Duration, houseNumber = 1, override?: Parameters<typeof site>[0]) =>
     Effect.gen(function*() {
-      const { layer, seen } = yield* site()
-      yield* Effect.provide(
-        Effect.flatMap(collector, (c) =>
-          Effect.flatMap(
-            Effect.flatMap(query({ postCode: "0000ZZ", houseNumber: 1 }), c.findAddresses),
-            ([address]) => c.schedules({ addressId: address.id, ...january })
-          )),
-        layer
-      )
-      const requests = yield* seen
-      // Find: lookup, form, post, result; then schedules starts again with no cookie at all.
+      const { layer, seen } = yield* site(override)
+      const schedules = yield* Effect.gen(function*() {
+        const c = yield* collector
+        const [address] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber }))
+        yield* TestClock.adjust(wait)
+        return yield* c.schedules({ addressId: address.id, ...january })
+      }).pipe(Effect.provide(layer))
+      return { schedules, requests: yield* seen }
+    })
+
+  it.effect("is the page the find read: four requests in one session, and the same days as a session of its own reads", () =>
+    Effect.gen(function*() {
+      const kept = yield* findThenRead(Duration.zero)
+      assert.deepStrictEqual(Arr.map(kept.requests, (r) => r.method), ["GET", "GET", "POST", "GET"])
+      const { layer } = yield* site()
+      const own = yield* Effect.provide(Effect.flatMap(collector, (c) => c.schedules({ addressId: id("0000ZZ:1::"), ...january })), layer)
+      assert.isAbove(own.length, 0)
+      assert.deepStrictEqual(kept.schedules, own)
+    }))
+
+  it.effect("is read again in a session of its own once 30 seconds have passed: no cookie is carried over", () =>
+    Effect.gen(function*() {
+      const { requests } = yield* findThenRead(Duration.seconds(31))
       assert.deepStrictEqual(Arr.map(requests, (r) => r.method), ["GET", "GET", "POST", "GET", "GET", "GET", "POST", "GET"])
       assert.deepStrictEqual(Arr.map(requests, (r) => r.cookie === ""), [true, true, false, false, true, true, false, false])
+    }))
+
+  it.effect("is read again after New Year's midnight, however recent", () =>
+    Effect.gen(function*() {
+      // 23:59:50 in Amsterdam on 31 December.
+      yield* TestClock.setTime(Date.UTC(2026, 11, 31, 22, 59, 50))
+      const { requests } = yield* findThenRead(Duration.seconds(15))
+      assert.lengthOf(requests, 8)
+    }))
+
+  it.effect("is never another unit's page", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.gen(function*() {
+        const c = yield* collector
+        yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 1 }))
+        yield* c.schedules({ addressId: id("0000ZZ:2:A:1"), ...january })
+      }).pipe(Effect.provide(layer))
+      const lookups = Arr.filter(yield* seen, (r) => r.url.includes("/api/postcodeapi/"))
+      assert.deepStrictEqual(Arr.map(lookups, (r) => new URL(r.url).pathname), ["/api/postcodeapi/0000ZZ/1", "/api/postcodeapi/0000ZZ/2/A1"])
+    }))
+
+  it.effect("a failed read is never kept: the next question asks Omrin again", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site((_, url, n) => n === 4 && isResult(url) ? Option.some({ status: 503 }) : Option.none())
+      yield* Effect.gen(function*() {
+        const c = yield* collector
+        yield* Effect.flip(c.schedules({ addressId: id("0000ZZ:1::"), ...january }))
+        assert.isAbove((yield* c.schedules({ addressId: id("0000ZZ:1::"), ...january })).length, 0)
+      }).pipe(Effect.provide(layer))
+      assert.lengthOf(yield* seen, 8)
     }))
 })
 

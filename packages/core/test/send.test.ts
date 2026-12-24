@@ -7,6 +7,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -281,6 +282,82 @@ describe("Upstream.budgeted", () => {
       assert.isDefined(fiber.pollUnsafe(), "done at 3 s, not slept on to 6 s")
       assert.strictEqual(yield* Ref.get(attempts), 2)
     }))
+
+  const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+
+  it.effect.prop(
+    "for any fixed backoff (none included) and timeout: a hanging host is asked at most twice, a fast-failing one while the retry starts within the timeout",
+    {
+      retries: between(0, 5),
+      // No backoff at all is the edge where a retry would start exactly one timeout after the first failure.
+      backoffMs: Schema.Union([Schema.Literal(0), between(1, 3000)]),
+      timeoutS: between(1, 10)
+    },
+    ({ backoffMs, retries, timeoutS }) =>
+      Effect.gen(function*() {
+        const timeout = timeoutS * 1000
+        const policy = Schedule.spaced(Duration.millis(backoffMs)).pipe(Schedule.upTo({ times: retries }))
+        const sendOver = (reply: Reply) =>
+          Effect.gen(function*() {
+            const attempts = yield* Ref.make(0)
+            const fiber = yield* Upstream.send(scripted([reply], attempts), read, {
+              ...options,
+              timeout: Duration.millis(timeout),
+              policy
+            }).pipe(Effect.result, Effect.forkChild)
+            return { attempts, fiber }
+          })
+
+        // A host that always hangs: a retry only when its backoff fits the timeout, and never a third ask.
+        const hangs = yield* sendOver("hang")
+        const retriedOnce = retries >= 1 && backoffMs < timeout
+        const failedBy = retriedOnce ? 2 * timeout + backoffMs : timeout
+        yield* TestClock.adjust(Duration.millis(failedBy - 1))
+        assert.isUndefined(hangs.fiber.pollUnsafe(), "still waiting on its last attempt")
+        yield* TestClock.adjust(Duration.millis(1))
+        const hung = hangs.fiber.pollUnsafe()
+        assert.isTrue(hung !== undefined && Exit.isSuccess(hung) && hung.value._tag === "Failure", "failed by its last timeout")
+        assert.strictEqual(yield* Ref.get(hangs.attempts), retriedOnce ? 2 : 1)
+        yield* TestClock.adjust("2 minutes")
+        assert.strictEqual(yield* Ref.get(hangs.attempts), retriedOnce ? 2 : 1, "and never again")
+
+        // A host that fails at once: retry k starts k backoffs after the first failure, so it runs while k·d < T.
+        const fails = yield* sendOver({ status: 503 })
+        const expected = 1 + Arr.filter(Arr.range(1, retries), (k) => k <= retries && k * backoffMs < timeout).length
+        yield* TestClock.adjust("2 minutes")
+        assert.strictEqual((yield* Fiber.join(fails.fiber))._tag, "Failure")
+        assert.strictEqual(yield* Ref.get(fails.attempts), expected)
+      })
+  )
+
+  it.effect.prop(
+    "for any Retry-After waits and timeout, every retry starts before the timeout has passed since the first failure",
+    {
+      timeoutS: between(1, 10),
+      waits: Schema.Array(between(0, 3)).check(Schema.isMaxLength(4))
+    },
+    ({ timeoutS, waits }) =>
+      Effect.gen(function*() {
+        const starts = yield* Ref.make<ReadonlyArray<number>>([])
+        const attempts = yield* Ref.make(0)
+        const replies: ReadonlyArray<Reply> = [...Arr.map(waits, (wait) => ({ status: 503, retryAfter: String(wait) })), { status: 200 }]
+        // Every attempt is answered at once, so the first failure is at 0 and each start is its distance from it.
+        const request = Effect.andThen(
+          Effect.flatMap(Clock.currentTimeMillis, (now) => Ref.update(starts, Arr.append(now))),
+          scripted(replies, attempts)
+        )
+        const begin = yield* Clock.currentTimeMillis
+        const fiber = yield* Upstream.send(request, read, { ...options, timeout: Duration.seconds(timeoutS) }).pipe(
+          Effect.result,
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("2 minutes")
+        yield* Fiber.join(fiber)
+        const offsets = Arr.map(yield* Ref.get(starts), (start) => start - begin)
+        assert.isTrue(offsets.length >= 1)
+        for (const offset of offsets) assert.isBelow(offset, timeoutS * 1000, `an attempt started ${offset} ms after the first failure`)
+      })
+  )
 })
 
 describe("Upstream.makePolicy", () => {
@@ -424,6 +501,36 @@ describe("Upstream.clientConfig and makeRetry", () => {
       Effect.gen(function*() {
         const exit = yield* readTimeout(timeout)
         assert.isTrue(Exit.isSuccess(exit) && Duration.equals(exit.value.requestTimeout, expected))
+      })
+  )
+
+  it.effect.prop(
+    "for any duration text, a request timeout is accepted exactly from 1 to 60 seconds, and read as written",
+    {
+      // Any amount, and by construction every bound in every unit: 1 s and 60 s, a step either side of each.
+      amount: Schema.Union([
+        Schema.Int.check(Schema.isBetween({ minimum: -200_000, maximum: 2_000_000 })),
+        Schema.Literals([
+          0, -1, 1, 59, 60, 61, 999, 1000, 1001, 59_999, 60_000, 60_001,
+          999_999_999, 1_000_000_000, 1_000_000_001, 59_999_999_999, 60_000_000_000, 60_000_000_001
+        ])
+      ]),
+      unit: Schema.Literals(["nanos", "millis", "seconds", "minutes", "Infinity", "-Infinity"])
+    },
+    ({ amount, unit }) =>
+      Effect.gen(function*() {
+        const text = unit === "Infinity" || unit === "-Infinity" ? unit : `${amount} ${unit}`
+        // The bound in whole nanoseconds, by plain integer arithmetic.
+        const perUnit = { nanos: 1n, millis: 1_000_000n, seconds: 1_000_000_000n, minutes: 60_000_000_000n }
+        const nanos = unit === "Infinity" || unit === "-Infinity" ? undefined : BigInt(amount) * perUnit[unit]
+        const accepted = nanos !== undefined && nanos >= 1_000_000_000n && nanos <= 60_000_000_000n
+        const exit = yield* readTimeout(text)
+        if (accepted) {
+          assert.isTrue(Exit.isSuccess(exit) && Duration.equals(exit.value.requestTimeout, Duration.nanos(nanos)), `accepts ${text}`)
+        } else {
+          assert.isTrue(Exit.isFailure(exit), `refuses ${text}`)
+          if (Exit.isFailure(exit)) assert.include(String(Cause.squash(exit.cause)), "TEST_REQUEST_TIMEOUT")
+        }
       })
   )
 

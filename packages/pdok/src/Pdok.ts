@@ -18,6 +18,7 @@
  */
 import { AddressRegister, CallEvents, FailureReason, LocatorUnavailable, Locator, Municipality, type PostCode, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -25,6 +26,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
+import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
@@ -41,7 +43,10 @@ export interface Options {
   readonly userAgent: string
   /** Per attempt; retries get their own timeout. */
   readonly requestTimeout: Duration.Duration
-  /** Applied to transient failures only (network, timeout, 5xx, 408, 429). */
+  /**
+   * Applied to transient failures only (network, timeout, 5xx, 408, 429), never waiting less than a `Retry-After`
+   * PDOK sent, and not at all when that is over `Upstream.MAX_RETRY_AFTER`.
+   */
   readonly retry: Schedule.Schedule<unknown, Failure>
   /** For a whole listing of the addresses under a postcode, every page and retry included. */
   readonly listingTimeout: Duration.Duration
@@ -114,11 +119,21 @@ export const TOO_MANY = "more addresses under this postcode than Kliko reads (ov
 export class Failure extends Schema.TaggedError<Failure>()("PdokFailure", {
   transient: Schema.Boolean,
   reason: FailureReason,
-  detail: Schema.String
+  detail: Schema.String,
+  /** The wait PDOK asked for (`Retry-After`), in seconds, when it sent one. */
+  retryAfterSeconds: Schema.optionalKey(Schema.Number)
 }) {}
 
 const failure = (transient: boolean, reason: FailureReason, detail: string): Failure =>
   new Failure({ transient, reason, detail })
+
+/** How long PDOK asked to wait before the next attempt, if it did. */
+const waitOf = (f: Failure): Option.Option<Duration.Duration> =>
+  f.retryAfterSeconds === undefined ? Option.none() : Option.some(Duration.seconds(f.retryAfterSeconds))
+
+/** Whether to ask again: transient, and PDOK did not ask to wait longer than `Upstream.MAX_RETRY_AFTER`. */
+const retryable = (f: Failure): boolean =>
+  f.transient && Option.match(waitOf(f), { onNone: () => true, onSome: (wait) => Duration.isLessThanOrEqualTo(wait, Upstream.MAX_RETRY_AFTER) })
 
 /** How one request ended, for the call's count of upstream requests (`CallEvents.attempt`). */
 const attemptOutcome = (f: Failure): CallEvents.AttemptOutcome =>
@@ -141,6 +156,15 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
   const settings = { ...defaults, ...options }
   const client = yield* HttpClient.HttpClient
   const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(SearchResponse))
+  /** `settings.retry`, never waiting less than PDOK asked (`Retry-After`), within one attempt's budget. */
+  const retry = Upstream.budgeted(
+    settings.retry.pipe(
+      Schedule.modifyDelay(({ input, duration }: { readonly input: Failure; readonly duration: Duration.Duration }) =>
+        Effect.succeed(Option.match(waitOf(input), { onNone: () => duration, onSome: (wait) => Duration.max(duration, wait) }))
+      )
+    ),
+    settings.requestTimeout
+  )
 
   /** One GET of the search endpoint with the given filter, fields, page and order; the body as text. */
   const search = (
@@ -167,7 +191,17 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
         Effect.mapError(() => failure(true, "network", "network")),
         Effect.flatMap((response) =>
           response.status < 200 || response.status >= 300
-            ? Effect.fail(failure(Upstream.isTransientStatus(response.status), Upstream.reasonOfStatus(response.status), `HTTP ${response.status}`))
+            ? Effect.flatMap(DateTime.now, (now) => {
+              const retryAfterSeconds = Upstream.retryAfterSecondsAt(response.headers["retry-after"], now)
+              return Effect.fail(
+                new Failure({
+                  transient: Upstream.isTransientStatus(response.status),
+                  reason: Upstream.reasonOfStatus(response.status),
+                  detail: `HTTP ${response.status}`,
+                  ...(retryAfterSeconds === null ? {} : { retryAfterSeconds })
+                })
+              )
+            })
             // One page, at most 100 addresses of a few fields: far below the cap.
             : Upstream.readText("pdok.search", response).pipe(
               Effect.mapError((error) =>
@@ -211,8 +245,9 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       Effect.flatMap((text) => decodeAddresses(text).pipe(Effect.mapError(() => failure(false, "unreadable", "unreadable response")))),
       counted,
       Effect.retry({
-        schedule: Upstream.budgeted(settings.retry, settings.requestTimeout),
-        while: (f) => f.transient ? Ref.modify(retries, (left) => [left > 0, Math.max(0, left - 1)]) : false
+        schedule: retry,
+        // A retry PDOK asked us to put off past the limit is refused before it spends the listing's budget.
+        while: (f) => retryable(f) ? Ref.modify(retries, (left) => [left > 0, Math.max(0, left - 1)]) : false
       })
     )
 
@@ -231,7 +266,10 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
       const docs = Arr.flatMap([first, ...rest], (body) => body.response.docs)
       // The register changed between pages: an address added or removed shifts the pages, even when
       // every page still comes back full. Any page counting otherwise than the first, or a short
-      // total, would silently drop or repeat addresses.
+      // total, would silently drop or repeat addresses. Counts alone miss a balanced change (one
+      // address removed before a later page's offset and one added after it, between two reads):
+      // that page shifts by a row with every count unchanged. Catching it needs each row's identity
+      // across page boundaries, which offset pages of at most 100 rows do not give.
       if (Arr.some(rest, (body) => body.response.numFound !== total) || docs.length !== total) {
         return yield* failure(true, "upstreamError", "the register changed while it was read")
       }
@@ -254,7 +292,7 @@ const build = Effect.fn("Pdok.build")(function*(options: Partial<Options> = {}) 
 
   const municipalities = Effect.fn("Pdok.municipalities")(function*(postCode: PostCode) {
     return yield* attempt(postCode).pipe(
-      Effect.retry({ schedule: Upstream.budgeted(settings.retry, settings.requestTimeout), while: (f) => f.transient }),
+      Effect.retry({ schedule: retry, while: retryable }),
       Effect.mapError((f) => new LocatorUnavailable({ locator: NAME, transient: f.transient, reason: f.reason, detail: f.detail }))
     )
   })

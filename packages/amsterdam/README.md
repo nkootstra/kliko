@@ -70,7 +70,7 @@ Dated rules:
 | `even weken`, `oneven week(en)`, `op de even weken.` | ISO weeks of that parity (see below) |
 | `1e/2e/3e/4e van de maand` | the nth such weekday of each month |
 | `om de 4 weken` | every 28 days from the start date in the route name (`…_vanaf_27januari_2023_…`) |
-| a day-month list (`2-1 / 30-1 / …`, interval 4, Weesp) | exactly those dates, in the year where they all fall on the listed weekday |
+| a day-month list (`2-1 / 30-1 / …`, interval 4, Weesp) | exactly those dates, in the year (this or next) where they all fall on the listed weekdays; none when last year fits too |
 
 These match Amsterdam's own app (see `VERIFICATION.md`, "Compared with Amsterdam's own apps"), which reads the same table.
 

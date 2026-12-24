@@ -28,7 +28,8 @@
  * | `om de 4 weken`                   | 1        | every 28 days from the start date in the route |
  * |                                   |          | name (`..._vanaf_27januari_2023_...`)          |
  * | `2-1 / 30-1 / ...` (day-month)    | 4        | exactly those days, in the one year (this or   |
- * |                                   |          | next) where every date falls on the weekday    |
+ * |                                   |          | next) where every date falls on the weekday,   |
+ * |                                   |          | unless last year fits too                      |
  * | `oneven week`                     | 4        | Unresolved: which odd weeks is not said        |
  *
  * Even and odd weeks are ISO week numbers, the Dutch standard. They are
@@ -45,6 +46,7 @@ import { type PutOut, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
 import * as Option from "effect/Option"
+import * as Rec from "effect/Record"
 import * as Result from "effect/Result"
 import * as IsoWeek from "../IsoWeek.ts"
 import { clean, type RuleRow } from "./Wire.ts"
@@ -202,7 +204,7 @@ const windowDay = (text: string | null): Option.Option<PlainDate.PlainDate> => {
  * the notice is not one Kliko reads (see `DATED_NOTICES`).
  */
 export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate.PlainDate>> => {
-  const notice = DATED_NOTICES[(clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()]
+  const notice = Option.getOrUndefined(Rec.get(DATED_NOTICES, (clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()))
   if (notice === undefined || !notice.routes.includes(clean(row.afvalwijzerBasisroutetypeCode) ?? "")) return Option.none()
   const named = notice.days
   return Option.flatMap(
@@ -219,7 +221,7 @@ export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate
 /** The days of the week a row lists, or `None` if any is not a weekday. */
 export const readDays = (text: string | null): Option.Option<Arr.NonEmptyReadonlyArray<Weekday>> => {
   const names = Arr.map((text ?? "").split(","), (name) => name.trim().toLowerCase())
-  const days = Arr.getSomes(Arr.map(names, (name) => Option.fromNullishOr(WEEKDAYS[name])))
+  const days = Arr.getSomes(Arr.map(names, (name) => Rec.get(WEEKDAYS, name)))
   return days.length === names.length
     ? Arr.match(Arr.dedupe(days), {
       onEmpty: () => Option.none<Arr.NonEmptyReadonlyArray<Weekday>>(),
@@ -244,7 +246,7 @@ export const readPutOutFrom = (
 ): Option.Option<PutOut["from"]> => {
   const lower = text.toLowerCase()
   if (/^tussenf?\s/.test(lower)) return Option.some("SameDay")
-  const named = Arr.getSomes(Arr.map(lower.match(/\p{L}+/gu) ?? [], (word) => Option.fromNullishOr(WEEKDAYS[word])))
+  const named = Arr.getSomes(Arr.map(lower.match(/\p{L}+/gu) ?? [], (word) => Rec.get(WEEKDAYS, word)))
   const allowed = [...days, ...Arr.map(days, weekdayBefore)]
   return Arr.match(named, {
     onEmpty: () => Option.none(),
@@ -268,13 +270,16 @@ export const anchorOf = (routeName: string | null): Option.Option<PlainDate.Plai
   const match = /vanaf_?(\d{1,2})_?([a-z]+)_?(\d{4})/i.exec(routeName ?? "")
   if (match === null) return Option.none()
   const [, day, name, year] = match
-  const month = Option.flatMap(Option.fromNullishOr(name), (name) => Option.fromNullishOr(MONTHS[name.toLowerCase()]))
+  const month = Option.flatMap(Option.fromNullishOr(name), (name) => Rec.get(MONTHS, name.toLowerCase()))
   return Option.flatMap(month, (month) => PlainDate.fromParts({ year: Number(year), month, day: Number(day) }))
 }
 
 /**
  * A day-month list in the one year (this one or the next) where every date
- * is a real day on a listed weekday, in order. `None` if no year or both fit.
+ * is a real day on a listed weekday, in order. `None` if no year or both fit,
+ * or if the list also fits last year: on two or more weekdays, last year's
+ * list can fit this year a weekday later, and then which year is meant is not
+ * known. (On one weekday, no two years within three of each other both fit.)
  */
 export const listYear = (
   text: string,
@@ -293,7 +298,7 @@ export const listYear = (
   }
   const year = PlainDate.toParts(today).year
   const fits = Arr.getSomes([inYear(year), inYear(year + 1)])
-  return fits.length === 1 ? Option.fromNullishOr(fits[0]) : Option.none()
+  return fits.length === 1 && Option.isNone(inYear(year - 1)) ? Option.fromNullishOr(fits[0]) : Option.none()
 }
 
 /** The recurrence a row's frequency describes, or the fixed reason it can't be read. */
@@ -356,12 +361,12 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   const fraction = clean(row.afvalwijzerFractieCode) ?? "(none)"
   const route = clean(row.afvalwijzerBasisroutetypeCode)
   if (route === null) return Reading.NoPickup({ fraction, reason: "containers" })
-  const noPickup = NO_PICKUP[route]
+  const noPickup = Option.getOrUndefined(Rec.get(NO_PICKUP, route))
   if (noPickup !== undefined) return Reading.NoPickup({ fraction, reason: noPickup })
   // The days Amsterdam's own apps show (`Ophaaldagen2`, not `Ophaaldagen`): none listed, nothing to show
   // (underground systems such as OAT, and businesses).
   if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
-  const kerbside = KERBSIDE[`${fraction}|${route}`]
+  const kerbside = Option.getOrUndefined(Rec.get(KERBSIDE, `${fraction}|${route}`))
   if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type", type: undefined })
   // A notice whose window ended before today no longer leaves the schedule out, even while Amsterdam still
   // lists it: the row reads as its normal schedule again (the owner's decision of 19 December 2026). A notice

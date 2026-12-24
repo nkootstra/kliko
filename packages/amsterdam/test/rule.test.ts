@@ -207,6 +207,14 @@ describe("dates", () => {
     assert.strictEqual(Option.getOrNull(Rule.knownUntil(recurrence, TODAY, KNOWN_2026)), "2026-12-31")
   })
 
+  it("a list on two weekdays that fits last year is never read as this year's, a weekday later", () => {
+    // 5 January, 2 February and 2 March are Mondays in 2026 and Tuesdays in 2027.
+    assert.isTrue(Option.isNone(Rule.listYear("5-1 / 2-2 / 2-3", [1, 2], d("2026-01-02"))))
+    assert.isTrue(Option.isNone(Rule.listYear("5-1 / 2-2 / 2-3", [1, 2], d("2027-01-10"))))
+    // A list that fits only this year is still read, on any of its weekdays.
+    assert.deepStrictEqual(Option.getOrNull(Option.map(Rule.listYear("5-1 / 1-2", [1, 2], d("2027-01-10")), Arr.map(String))), ["2027-01-05", "2027-02-01"])
+  })
+
   it("weekly rules are known until the end of next year", () => {
     assert.strictEqual(Option.getOrNull(Rule.knownUntil(Rule.Recurrence.Weekly({ days: [3] }), TODAY, KNOWN_2026)), "2027-12-31")
   })
@@ -410,5 +418,33 @@ describe("a notice whose window is over (the owner's decision of 19 December 202
   it("a window that has not started is still a notice", () => {
     const later = notice({ notice: TREES, noticeFrom: "2027-12-28T00:00:00", noticeUntil: "2028-01-17T00:00:00" })
     assert.strictEqual(tagOf(readOn(later, "2027-01-18")), "Unresolved(dated notice)")
+  })
+})
+
+describe("upstream text that happens to name a built-in object property", () => {
+  const bags = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+    fraction: "Rest",
+    route: "ZAKKENRT",
+    interval: "1",
+    frequency: "",
+    days: "dinsdag, vrijdag",
+    putOut: "Tussen 06.00 en 07.30 uur",
+    ...fields
+  })
+
+  it.each([
+    ["a dated notice", bags({ notice: "__proto__", noticeFrom: "2026-12-16T00:00:00", noticeUntil: "2027-01-01T00:00:00" }), "Unresolved(dated notice)"],
+    ["a dated notice", bags({ notice: "Constructor", noticeFrom: "2026-12-16T00:00:00", noticeUntil: "2027-01-01T00:00:00" }), "Unresolved(dated notice)"],
+    ["a notice whose window is over", bags({ notice: "constructor", noticeUntil: "2026-12-01T00:00:00" }), "Dated(Weekly)"],
+    ["a notice without a window", bags({ notice: "toString" }), "Unresolved(notice)"],
+    ["a route type", bags({ route: "constructor" }), "Unresolved(fraction and route type)"],
+    ["a weekday", bags({ days: "constructor" }), "Unresolved(weekday)"],
+    ["a weekday among real ones", bags({ days: "dinsdag, __proto__" }), "Unresolved(weekday)"]
+  ] as const)("is read as unknown text in %s", (_, rule, tag) => {
+    assert.strictEqual(tagOf(readAs(rule)), tag)
+  })
+
+  it("is no month in a route name's start date", () => {
+    assert.isTrue(Option.isNone(Rule.anchorOf("Papier_Testdorp_vanaf_1_constructor_2023")))
   })
 })

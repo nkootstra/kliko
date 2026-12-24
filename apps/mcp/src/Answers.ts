@@ -7,7 +7,9 @@
  * run (the Worker finishes them after the answer, through `waitUntil`), and
  * `detach`: how a load that concurrent questions share runs, so it outlives
  * the request that started it (the Worker's `waitUntil` too); `coalesce`
- * switches that sharing off (`KLIKO_COALESCE_LOADS`).
+ * switches that sharing off (`KLIKO_COALESCE_LOADS`), and `precache` keeps
+ * calendars fresh for longer and reads one in use again before it expires
+ * (`KLIKO_PRECACHE`, see Precache.ts).
  */
 import { Calendar, ResponseCache, type SealedStore } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
@@ -19,12 +21,14 @@ import type { KeyValueStore } from "effect/persistence/KeyValueStore"
 import type * as Redacted from "effect/Redacted"
 import type { Provider } from "./Availability.ts"
 import * as Collectors from "./Collectors.ts"
+import * as Precache from "./Precache.ts"
 
 export const layer = (options: {
   readonly disabled: ReadonlyArray<Provider>
   readonly cacheSecret: Redacted.Redacted<SealedStore.CacheSecret>
   readonly defer: (write: Effect.Effect<void>) => Effect.Effect<void>
   readonly coalesce?: boolean
+  readonly precache?: boolean
   readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
 }): Layer.Layer<Calendar.Calendar, Config.ConfigError, KeyValueStore | HttpClient.HttpClient> =>
   Calendar.layer(Collectors.enabled(options.disabled)).pipe(
@@ -33,6 +37,7 @@ export const layer = (options: {
     Layer.provide(ResponseCache.layer({
       secret: options.cacheSecret,
       defer: options.defer,
+      ...(options.precache === true ? Precache.cacheOptions : {}),
       ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }),
       ...(options.detach === undefined ? {} : { inFlight: { detach: options.detach } })
     }))

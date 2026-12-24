@@ -20,6 +20,7 @@ import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import * as References from "effect/References"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { LiveSample } from "../testing/index.ts"
 
@@ -336,6 +337,88 @@ describe("LiveSample.randomAddresses", () => {
       assert.deepStrictEqual(yield* LiveSample.randomAddresses({ code: "9999" }, 0).pipe(Effect.provideService(HttpClient.HttpClient, client)), [])
       assert.strictEqual((yield* seen).length, 0)
     }))
+
+  /**
+   * What a draw comes to: a home, a row without a postcode, or a 500 at its count. A refusal (403, 429) is left out on
+   * purpose: it ends the sample at once and sets the file's refusal, and the refusal tests above cover it.
+   */
+  const Outcome = Schema.Literals(["ok", "empty", "fail"])
+  type Outcome = typeof Outcome.Type
+
+  /** `randomAddresses` as its contract says, over the draws' outcomes: the counts it ends with and the pauses it waits. */
+  const expected = (samples: number, outcomeOf: (draw: number) => Outcome) => {
+    const so = { got: 0, failed: 0, empty: 0, pauses: 0, requests: 0 }
+    let lastFailed = false
+    while (so.got < samples && so.got + so.failed + so.empty < samples * LiveSample.DRAWS_PER_SAMPLE) {
+      if (lastFailed) so.pauses += 1
+      const outcome = outcomeOf(so.got + so.failed + so.empty)
+      so.requests += outcome === "fail" ? 1 : 2
+      if (outcome === "ok") so.got += 1
+      if (outcome === "empty") so.empty += 1
+      if (outcome === "fail") so.failed += 1
+      lastFailed = outcome === "fail"
+    }
+    return so
+  }
+
+  it.effect.prop(
+    "returns every address asked for or fails with SampleShort, within samples x DRAWS_PER_SAMPLE draws, pausing after each failed draw that is drawn again",
+    {
+      samples: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+      script: Schema.Array(Outcome).check(Schema.isMaxLength(20)),
+      // The outcome of every draw past the script: a PDOK down or empty for good, or answering again.
+      rest: Outcome
+    },
+    ({ samples, script, rest }) =>
+      Effect.gen(function*() {
+        const outcomeOf = (draw: number): Outcome => script[draw] ?? rest
+        const asked = { draws: 0, requests: 0 }
+        const client = HttpClient.make((request, url) =>
+          Effect.sync(() => {
+            asked.requests += 1
+            // A draw starts with its count (no rows).
+            const counting = url.searchParams.get("rows") === "0"
+            if (counting) asked.draws += 1
+            const outcome = outcomeOf(asked.draws - 1)
+            const status = counting && outcome === "fail" ? 500 : 200
+            const docs = counting ? [] : [outcome === "empty" ? { huisnummer: 1 } : plain]
+            const body = JSON.stringify({ response: { numFound: 100, start: 0, docs } })
+            return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+          })
+        )
+        const fiber = yield* LiveSample.randomAddresses({ code: "9999" }, samples, yield* LiveSample.makeDraws(7)).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.exit,
+          Effect.forkChild
+        )
+        // Moves the clock to each pause as the sample reaches it (the fake's answers are read through real promises),
+        // until the sample ends: the time it took, and every pause it waited.
+        const waited: Array<number> = []
+        let turns = 0
+        while (fiber.pollUnsafe() === undefined && turns < 100_000) {
+          turns += 1
+          const { timestamp, sleeps } = yield* TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe()))
+          const next = sleeps[0]
+          if (next === undefined) yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
+          else {
+            waited.push(next[0] - timestamp)
+            yield* TestClock.adjust(Duration.millis(next[0] - timestamp))
+          }
+        }
+        const exit = yield* Fiber.join(fiber)
+        const want = expected(samples, outcomeOf)
+        assert.deepStrictEqual(waited, Array.from({ length: want.pauses }, () => Duration.toMillis(LiveSample.FAILED_DRAW_PAUSE)), "one pause per failed draw drawn again, none after the last")
+        assert.isAtMost(asked.draws, samples * LiveSample.DRAWS_PER_SAMPLE)
+        assert.deepStrictEqual(asked, { draws: want.got + want.failed + want.empty, requests: want.requests })
+        if (want.got === samples) {
+          assert.isTrue(Exit.isSuccess(exit))
+          assert.strictEqual(Exit.isSuccess(exit) ? exit.value.length : -1, samples, "never fewer homes than asked")
+        } else {
+          assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: samples, got: want.got, failed: want.failed, empty: want.empty }))
+          assert.isBelow(want.got, samples)
+        }
+      })
+  )
 })
 
 describe("LiveSample.someAddress", () => {

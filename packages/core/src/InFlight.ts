@@ -30,8 +30,14 @@
  *   isolate's life). A dropped load that settles later changes nothing.
  *   A leader has no deadline of its own: a load still running past
  *   `deadline` is dropped all the same, so the next caller fetches again (a
- *   duplicate, never a wrong answer). Upstream timeouts keep loads well
- *   under it.
+ *   duplicate, never a wrong answer). Upstream timeouts do not keep every
+ *   load under it: one `Upstream.send` can run for almost three timeouts (a
+ *   retry may start up to one timeout after the first failure, and runs its
+ *   own), so a host that hangs twice at Irado's 15 s takes about 30.25 s, and
+ *   a session SDK chains several sends. Past the deadline its waiters fail
+ *   with `expired` (transient, so a stale entry still answers), the next
+ *   caller loads again, and the dropped load's answer reaches its own caller
+ *   but is not written (`isCurrent`).
  * - A failure reaches every caller; an interrupted load (no answer at all)
  *   makes each caller load on its own.
  *

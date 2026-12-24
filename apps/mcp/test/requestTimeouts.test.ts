@@ -102,3 +102,19 @@ describe("request timeout settings", () => {
       assert.isTrue(yield* build("12 seconds"))
     }))
 })
+
+/** Any timeout from none to two minutes; half the draws are a bound or the millisecond beside one. */
+const millis = Schema.Union([
+  Schema.Literals([0, 999, 1000, 60000, 60001]),
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 }))
+])
+
+describe("request timeout settings, for any value", () => {
+  describe.each(settings)("%s", (prefix, make) => {
+    it.effect.prop("a timeout is taken exactly when it is 1 to 60 seconds", { ms: millis }, ({ ms }) =>
+      Effect.gen(function*() {
+        const built = yield* make(`${prefix}_REQUEST_TIMEOUT`, `${ms} millis`)
+        assert.strictEqual(built, ms >= 1000 && ms <= 60_000, `${prefix}_REQUEST_TIMEOUT=${ms} millis`)
+      }))
+  })
+})

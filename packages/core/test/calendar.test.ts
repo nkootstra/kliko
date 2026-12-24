@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import * as Cause from "effect/Cause"
@@ -230,6 +231,54 @@ describe("Calendar.pickups", () => {
       assert.strictEqual(error._tag, "InvalidParameters")
       yield* calendar.pickups(located, { from, to: PlainDate.addDays(from, 731) })
     }))
+
+  it.effect.prop(
+    "takes a range of at most two years, and no question asks a collector for more, across a switch too",
+    {
+      from: Schema.Int.check(Schema.isBetween({ minimum: -400, maximum: 400 })),
+      length: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3000 })),
+      // Half the lengths sit within three days of the limit, so both sides of it come up every run.
+      atEdge: Schema.Boolean,
+      edge: Schema.Int.check(Schema.isBetween({ minimum: -3, maximum: 3 }))
+    },
+    ({ atEdge, edge, from, length }) =>
+      Effect.gen(function*() {
+        yield* at("2027-01-01T10:00:00Z")
+        const muni = Testing.testMunicipality
+        const spans = yield* Ref.make<ReadonlyArray<number>>([])
+        const recording = (fake: Collector.WasteCollector): Collector.WasteCollector => ({
+          ...fake,
+          schedules: (query) => Effect.andThen(Ref.update(spans, (s) => [...s, PlainDate.daysBetween(query.from, query.to)]), fake.schedules(query))
+        })
+        const before = yield* Testing.makeFake({
+          id: "old",
+          coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-03"), to: "Nieuw" }] }
+        })
+        const after = yield* Testing.makeFake({
+          id: "new",
+          coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-01-04") }] }
+        })
+        const calendar = yield* calendarOver(recording(before), recording(after))
+        const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        const today = PlainDate.PlainDate.make("2027-01-01")
+        const days = atEdge ? Calendar.MAX_PICKUPS_RANGE_DAYS + edge : length
+        const range = { from: PlainDate.addDays(today, from), to: PlainDate.addDays(today, from + days) }
+        const tooLong = days > Calendar.MAX_PICKUPS_RANGE_DAYS
+        for (const exit of [yield* Effect.exit(Effect.asVoid(calendar.pickups(house, range))), yield* Effect.exit(Effect.asVoid(calendar.answer(house, range)))]) {
+          if (tooLong) assert.strictEqual(Exit.isFailure(exit) ? Option.getOrUndefined(Exit.findErrorOption(exit))?._tag : "succeeded", "InvalidParameters")
+          else assert.isTrue(Exit.isSuccess(exit), `a range of ${days} days is answered`)
+        }
+        yield* calendar.knownUntil(house, range)
+        yield* calendar.unresolved(house, range)
+        yield* calendar.upcoming(house, { days: Math.min(days, Calendar.MAX_RANGE_DAYS) })
+        yield* calendar.next(house)
+        yield* calendar.answerNext(house)
+        yield* calendar.on(house, range.from)
+        const asked = yield* Ref.get(spans)
+        assert.isAbove(asked.length, 0)
+        for (const span of asked) assert.isAtMost(span, Calendar.MAX_PICKUPS_RANGE_DAYS, "one schedules question")
+      })
+  )
 })
 
 describe("Calendar.knownUntil", () => {
@@ -450,6 +499,72 @@ describe("Calendar switches", () => {
       yield* after.setDown(true)
       const down = yield* Effect.flip(calendar.on(house, d("2027-01-04")))
       assert.strictEqual(down._tag, "CollectorUnavailable")
+    }))
+
+  it.effect("the next collector's days stop at its own last day, and the days after are a gap naming who collects then", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      // The new collector also hands over, on 31 March, to a collector outside Kliko; it publishes Mondays into June.
+      const after = yield* fresh("2027-01-04", { handovers: [{ municipality: muni, lastDay: d("2027-03-31"), to: "Later" }] })
+      const calendar = yield* calendarOver(after, yield* old())
+      const house = yield* calendar.resolve(home_)
+      assert.strictEqual(house.collector.id, "old")
+      const answer = yield* calendar.answer(house, { from: d("2027-01-01"), to: d("2027-06-30") })
+      assert.deepStrictEqual(Arr.last(answer.pickups).pipe(Option.map((p) => p.date)), Option.some(d("2027-03-29")))
+      assert.deepStrictEqual(answer.gaps, [
+        Calendar.Gap.AfterLastDay({ days: { from: d("2027-04-01"), to: d("2027-06-30") }, lastDay: d("2027-03-31"), next: "Later" })
+      ])
+      // Known through its last day, never through days it does not collect.
+      assert.deepStrictEqual(answer.knownUntil, Option.some(d("2027-03-31")))
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-04-05")), [])
+      assert.deepStrictEqual(
+        Arr.map(yield* calendar.pickups(house, { from: d("2027-03-20"), to: d("2027-04-20") }), (p) => p.date),
+        ["2027-03-22", "2027-03-29"]
+      )
+      // A question wholly after its last day never reaches it.
+      const asked = yield* after.calls
+      assert.deepStrictEqual(yield* gapsIn(calendar, house, { from: d("2027-04-01"), to: d("2027-04-30") }), [
+        Calendar.Gap.AfterLastDay({ days: { from: d("2027-04-01"), to: d("2027-04-30") }, lastDay: d("2027-03-31"), next: "Later" })
+      ])
+      assert.deepStrictEqual((yield* after.calls).findAddresses, asked.findAddresses)
+    }))
+
+  it.effect("before both sides of a switch start, the earlier collector answers, and the later one never hears of the address", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-15T10:00:00Z")
+      // The old collector starts on 1 February and hands over on 31 March; the new one starts on 1 April and is registered first.
+      const starting = () => old("2027-03-31", { starts: [{ municipality: muni, firstDay: d("2027-02-01") }] })
+      const after = yield* fresh("2027-04-01")
+      const calendar = yield* calendarOver(after, yield* starting())
+      const house = yield* calendar.resolve(home_)
+      assert.strictEqual(house.collector.id, "old")
+      assert.deepStrictEqual(house.start, { firstDay: d("2027-02-01") })
+      assert.deepStrictEqual(house.handover, Calendar.UpcomingHandover.Switches({ lastDay: d("2027-03-31"), id: "new", to: "New Collector" }))
+      assert.strictEqual((yield* after.calls).findAddresses, 0, "the later collector is not asked before a question reaches its days")
+      const answer = yield* calendar.answer(house, { from: d("2027-01-15"), to: d("2027-05-31") })
+      assert.deepStrictEqual(answer.gaps, [
+        Calendar.Gap.BeforeStart({ days: { from: d("2027-01-15"), to: d("2027-01-31") }, firstDay: d("2027-02-01"), collector: "Old Collector" })
+      ])
+      const dates = Arr.map(answer.pickups, (p) => p.date)
+      assert.isTrue(Arr.some(dates, (date) => date >= "2027-02-01" && date <= "2027-03-31"), "the old collector's own days")
+      assert.isTrue(Arr.every(dates, (date) => date >= "2027-02-01"))
+      assert.deepStrictEqual(yield* calendar.on(house, d("2027-04-05")), [PickupType.Paper])
+
+      // The earlier collector misses the address or is down: never the later one in its place.
+      const missing = yield* Testing.makeFake({
+        id: "old",
+        name: "Old Collector",
+        entries: [{ address: Testing.testAddress("2000000009", "9", null, null), schedules: [] }],
+        coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-02-01") }], handovers: [{ municipality: muni, lastDay: d("2027-03-31"), to: "Nieuw" }] }
+      })
+      const unknownAfter = yield* fresh("2027-04-01")
+      assert.strictEqual((yield* Effect.flip((yield* calendarOver(unknownAfter, missing)).resolve(home_)))._tag, "AddressNotFound")
+      const down = yield* starting()
+      yield* down.setDown(true)
+      const downAfter = yield* fresh("2027-04-01")
+      const error = yield* Effect.flip((yield* calendarOver(downAfter, down)).resolve(home_))
+      assert.deepStrictEqual(error._tag === "NotCovered" ? error.starts : error._tag, { firstDay: d("2027-02-01") })
+      assert.deepStrictEqual([(yield* unknownAfter.calls).findAddresses, (yield* downAfter.calls).findAddresses], [0, 0])
     }))
 
   it.effect("on the switch day (just after midnight in Amsterdam) only the new collector answers, from that day", () =>

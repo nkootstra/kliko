@@ -4,7 +4,8 @@
  * only. Fixtures use the fake CBS code 9999 and "Testdorp".
  */
 import { assert, describe, it } from "@effect/vitest"
-import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
+import * as Schema from "effect/Schema"
+import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, scrub, summarise } from "../../../scripts/live-summary.ts"
 import { LiveSample, PublicationWatch } from "../../../packages/pdok/testing/index.ts"
 
 const results = (status: "passed" | "failed") => ({
@@ -109,6 +110,33 @@ describe("live summary: when the issue gets a new comment", () => {
     assert.isFalse(failuresChanged(old, night(watch("notYet", 3))), "the new section alone is no change")
     assert.isTrue(failuresChanged(old, summarise({ testResults: [{ name: "/x/packages/rova/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "failed" }] }] }, []).markdown))
   })
+  // Any counts a watch can report: homes asked, judged either way, not judged, and probes that failed.
+  const count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 }))
+  const counts = Schema.Struct({
+    asked: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+    published: count,
+    notYet: count,
+    unjudged: count,
+    failed: Schema.Array(Schema.Literals(["ProbeFailed", "Timeout"]))
+  })
+  const VERDICTS = ["due", "notYet", "unjudged", "switched"] as const
+  const verdict = Schema.Literals(VERDICTS)
+  const watchWith = (v: string, c: typeof counts.Type) => ({ watch: "Testdorp 2027", code: "9999", verdict: v, ...c })
+
+  it.prop("a watch whose counts change and verdict stays is no change", { v: verdict, before: counts, after: counts }, ({ after, before, v }) => {
+    assert.isFalse(failuresChanged(night(watchWith(v, before)), night(watchWith(v, after))))
+  })
+
+  it.prop(
+    "a watch whose verdict changes is a change, whatever its counts",
+    { from: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })), step: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 })), c: counts },
+    ({ c, from, step }) => {
+      // Two different verdicts by construction: the next one round, one to three steps on.
+      const v1 = VERDICTS[from] ?? "due"
+      const v2 = VERDICTS[(from + step) % VERDICTS.length] ?? "due"
+      assert.isTrue(failuresChanged(night(watchWith(v1, c)), night(watchWith(v2, c))), `${v1} to ${v2}`)
+    }
+  )
 })
 
 describe("live summary: per platform, and due apart from failing", () => {
@@ -497,6 +525,42 @@ describe("live summary: an upstream's HTTP status survives the scrub", () => {
     assert.include(table, "differs: # missing, # extra")
     assert.include(table, "failed:HTTP #", "a number that is no HTTP status goes")
     assert.notMatch(table, /Teststraat 12|4290|0000ZZ|HTTP 999/)
+  })
+})
+
+describe("live summary: the scrub, for any text", () => {
+  it.prop(
+    "keeps an HTTP status in the SDKs' wording, whatever the status",
+    { status: Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 599 })), prefix: Schema.Literals(["failed:schedules", "refused by PDOK", "calendar"]) },
+    ({ prefix, status }) => {
+      assert.isTrue(scrub(`${prefix}: HTTP ${status}`).endsWith(`HTTP ${status}`))
+    }
+  )
+
+  // Any text, with postcode-like runs and "HTTP <number>" runs (statuses, numbers that are none, a digit more) spliced in.
+  const piece = Schema.Union([
+    Schema.String,
+    Schema.Struct({
+      digits: Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 9999 })),
+      space: Schema.Boolean,
+      letters: Schema.Literals(["ZZ", "AB", "XY"])
+    }),
+    Schema.Struct({
+      http: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 999 })),
+      more: Schema.UndefinedOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 })))
+    })
+  ])
+  const textOf = (p: typeof piece.Type): string =>
+    typeof p === "string"
+      ? p
+      : "digits" in p
+      ? `${p.digits}${p.space ? " " : ""}${p.letters}`
+      : `HTTP ${p.http}${p.more ?? ""}`
+
+  it.prop("leaves no digit outside an HTTP status, and no postcode", { pieces: Schema.Array(piece) }, ({ pieces }) => {
+    const out = scrub(pieces.map(textOf).join(""))
+    assert.notMatch(out.replace(/HTTP [1-5]\d\d(?!\d)/g, ""), /\d/, out)
+    assert.notMatch(out, /\d{4}\s?[A-Z]{2}/, out)
   })
 })
 

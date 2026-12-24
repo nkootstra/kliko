@@ -68,3 +68,15 @@ export const coalesceLoads: Config.Config<boolean> = optionalString("KLIKO_COALE
     onSome: () => Config.Boolean("KLIKO_COALESCE_LOADS")
   }))
 )
+
+/**
+ * `KLIKO_PRECACHE`: whether calendars asked about often are read again before they expire (see `Precache.ts`). Off
+ * unless set to a true value (`true`, `on`, `yes`, `1`); blank or unset is off. Read when the Worker is built, so it
+ * takes effect on the next deploy.
+ */
+export const precache: Config.Config<boolean> = optionalString("KLIKO_PRECACHE").pipe(
+  Config.flatMap(Option.match({
+    onNone: () => Config.succeed(false),
+    onSome: () => Config.Boolean("KLIKO_PRECACHE")
+  }))
+)

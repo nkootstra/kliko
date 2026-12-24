@@ -6,6 +6,7 @@
 # are required; KLIKO_DOMAIN, KLIKO_AUTH_TOKEN and KLIKO_DEFAULT_* are optional.
 # Repository variable (not a secret): KLIKO_DISABLED_PROVIDERS, optional, switches platforms off.
 # Repository variable (not a secret): KLIKO_COALESCE_LOADS, optional, `off` stops concurrent misses sharing one upstream fetch.
+# Repository variable (not a secret): KLIKO_PRECACHE, optional, `on` keeps calendars for 24 hours and reads those in use again before they expire (prod only).
 # Unset optional secrets arrive as empty strings, which Kliko treats as unset.
 name: CI
 
@@ -69,6 +70,7 @@ jobs:
           BURGERPORTAAL_API_KEY: ${{ secrets.BURGERPORTAAL_API_KEY }}
           KLIKO_DISABLED_PROVIDERS: ${{ vars.KLIKO_DISABLED_PROVIDERS }}
           KLIKO_COALESCE_LOADS: ${{ vars.KLIKO_COALESCE_LOADS }}
+          KLIKO_PRECACHE: ${{ vars.KLIKO_PRECACHE }}
       - run: |
           echo "Deployed $(grep -oE "url: '[^']+'" deploy.log | tail -1)${KLIKO_DOMAIN:+, custom domain https://$KLIKO_DOMAIN}" >> "$GITHUB_STEP_SUMMARY"
         env:

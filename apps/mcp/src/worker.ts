@@ -1,9 +1,12 @@
 /**
  * The Cloudflare Worker. Construction (deploy time and cold start) binds the
  * KV cache and the guest rate limit and reads settings through `Config`,
- * which Alchemy binds as Worker secrets; `fetch` serves the app.
+ * which Alchemy binds as Worker secrets; `fetch` serves the app. With
+ * `KLIKO_PRECACHE` on and a default address set, a Cron Trigger keeps that
+ * address's calendar fresh (see `Precache.ts`); otherwise there is none.
  */
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import { Calendar } from "@kliko/core"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import { Stage } from "alchemy/Stage"
 import * as Deferred from "effect/Deferred"
@@ -15,6 +18,7 @@ import { KeyValueStore } from "effect/persistence/KeyValueStore"
 import * as Answers from "./Answers.ts"
 import * as Availability from "./Availability.ts"
 import { fromKv } from "./KvStore.ts"
+import * as Precache from "./Precache.ts"
 import { GuestLimiter, makeHttpEffect } from "./Server.ts"
 import * as Settings from "./Settings.ts"
 
@@ -50,6 +54,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     const settings = yield* Settings.config
     const disabled = yield* Availability.disabled
     const coalesce = yield* Availability.coalesceLoads
+    const precache = yield* Availability.precache
 
     const inRuntime = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>) =>
       Effect.flatMap(Deferred.await(runtime), (context) => Effect.provideService(effect, RuntimeContext, context))
@@ -82,15 +87,24 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     // others even if that request is aborted (see InFlight.ts; proven in workerd by `bun run test:workerd`).
     // Outside an event it runs in this request, which still answers the others unless this one is aborted.
     const detach = underWaitUntil("InFlight: could not hand a shared fetch to waitUntil; running it in this request")
-    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach }).pipe(
+    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach, precache }).pipe(
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )
 
-    const app = yield* makeHttpEffect.pipe(
+    const { app, calendar } = yield* Effect.all({ app: makeHttpEffect, calendar: Effect.service(Calendar.Calendar) }).pipe(
       Effect.provide(Layer.mergeAll(answers, Settings.layerWith(settings), Layer.succeed(GuestLimiter, limiter))),
       Effect.orDie
     )
+
+    if (precache && Option.isSome(settings.defaultAddress)) {
+      const home = settings.defaultAddress.value
+      yield* Cloudflare.Workers.cron(Precache.CRON, () =>
+        Effect.gen(function*() {
+          yield* Deferred.succeed(runtime, yield* RuntimeContext)
+          yield* Effect.provideService(Precache.keepWarm(home), Calendar.Calendar, calendar)
+        }))
+    }
 
     return {
       fetch: Effect.gen(function*() {
@@ -99,6 +113,6 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
       })
     }
   }).pipe(
-    Effect.provide(Layer.mergeAll(Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.Workers.RateLimitBinding))
+    Effect.provide(Layer.mergeAll(Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.Workers.RateLimitBinding, Cloudflare.Workers.CronEventSourceLive))
   )
 ) {}

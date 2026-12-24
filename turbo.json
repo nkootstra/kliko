@@ -53,7 +53,8 @@
         "package.json",
         "tsconfig*.json",
         "$TURBO_ROOT$/scripts/oxlint/**",
-        "$TURBO_ROOT$/.oxlintrc.json"
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/packages/*/testing/**"
       ],
       "outputs": []
     },

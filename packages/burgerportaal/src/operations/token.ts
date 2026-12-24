@@ -210,18 +210,21 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
       )
 
     /** Holds off sign-ins after `error`, from now, unless a longer cooldown already runs, or `unless` holds. */
-    const coolDown = (error: UpstreamError, unless: (held: State) => boolean = () => false) =>
+    const coolDown = (error: UpstreamError, unless: (held: State, now: number) => boolean = () => false) =>
       SynchronizedRef.updateEffect(state, (held) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
-          unless(held) ? held : { ...held, failed: Option.some(longer(held.failed, { error, until: now + cooldownFor(error) }, now)) }))
+          unless(held, now) ? held : { ...held, failed: Option.some(longer(held.failed, { error, until: now + cooldownFor(error) }, now)) }))
 
     /**
      * Holds off sign-ins after a sign-in that was interrupted, unless another
-     * lookup has signed in since: the lock is free once the interrupted one
-     * lets go, so a waiting lookup may sign in before this runs, and its fresh
-     * token must not be shut out for the cooldown.
+     * lookup has signed in since, or has started a cooldown of its own: the
+     * lock is free once the interrupted one lets go, so a waiting lookup may
+     * sign in before this runs. Its fresh token must not be shut out for the
+     * cooldown, and its failure (a refused key, say) must not be replaced by a
+     * timeout.
      */
-    const coolDownUnlessRenewed = (began: number) => coolDown(signInTimeout, (held) => held.signIns !== began)
+    const coolDownUnlessRenewed = (began: number) =>
+      coolDown(signInTimeout, (held, now) => held.signIns !== began || Option.exists(held.failed, (f) => now < f.until))
 
     const current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError> = Option.match(options.apiKey, {
       onNone: () => Effect.fail(new NotConfigured()),

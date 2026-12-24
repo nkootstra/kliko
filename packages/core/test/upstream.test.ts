@@ -303,6 +303,35 @@ describe("issueOf", () => {
         assert.notInclude(issue, "Testdorp")
       })
     }))
+
+  it.effect.prop(
+    "for any record key and any wrong value under it, prints [key], never the key",
+    {
+      // Address-like keys by construction: a street, a street and number, a postcode, a year, a field name the
+      // struct under the record declares, and any text at all.
+      shape: Schema.Literals(["word", "wordDigits", "postcode", "year", "declared", "any"]),
+      word: Schema.Literals(["Teststraat", "Testdorp", "straat", "$id", "_x"]),
+      number: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9999 })),
+      letters: Schema.Literals(["ZZ", "zz"]),
+      any: Schema.NonEmptyString,
+      fault: Schema.Literals(["wrongType", "wrongItem", "missing"])
+    },
+    ({ any, fault, letters, number, shape, word }) =>
+      Effect.gen(function*() {
+        const key = {
+          word,
+          wordDigits: `${word}${number}`,
+          postcode: `0000${letters}`,
+          year: String(2000 + (number % 100)),
+          declared: "days",
+          any
+        }[shape]
+        const byAddress = Schema.Record(Schema.String, Schema.Struct({ days: Schema.Array(Schema.String) }))
+        const value = { wrongType: { days: 1 }, wrongItem: { days: [1] }, missing: {} }[fault]
+        const expected = { wrongType: "[key].days: InvalidType", wrongItem: "[key].days.0: InvalidType", missing: "[key].days: MissingKey" }[fault]
+        assert.strictEqual(yield* issueOf(byAddress, { [key]: value }), expected)
+      })
+  )
 })
 
 /**
