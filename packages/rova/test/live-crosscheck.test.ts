@@ -42,7 +42,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Registry, Rova } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, Stopped, strictVerdict } from "./crossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, reported, Stopped, strictVerdict } from "./crossCheck.ts"
 import { type Home, MAX_DRAWS, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const http = FetchHttpClient.layer
@@ -98,7 +98,7 @@ const crossCheck = (plan: Plan, draws: number) =>
       code: plan.code,
       verdict: v,
       ...all,
-      ...(plan.strict ? x : {}),
+      ...reported(plan, x),
       ...Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ incomplete: true, stopped: r }) })
     })
     assert.isTrue(Option.isNone(stopped), `stopped: ${Option.getOrElse(stopped, () => "")}`)
@@ -107,10 +107,10 @@ const crossCheck = (plan: Plan, draws: number) =>
       "noBaseline",
       `fewer than ${MIN_BASELINE} homes could be compared: regular days at MijnAfvalwijzer in October to December ${year - 1} ` +
         `on a page reaching back before 1 December. After New Year, or on trimmed pages, there is nothing to compare. ` +
-        `Never admit on it. Counts: ${JSON.stringify(plan.strict ? { ...all, ...x } : all)}`
+        `Never admit on it. Counts: ${JSON.stringify({ ...all, ...reported(plan, x) })}`
     )
     assert.notStrictEqual(v, "unknown", `a compared home had an unmapped type, or GRIP refused a home ROVA has days for: ${JSON.stringify({ ...all, ...x })}`)
-    assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify(plan.strict ? { ...all, ...x } : all)}`)
+    assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify({ ...all, ...reported(plan, x) })}`)
   })
 
 const selected = Option.map(planFor({ live: process.env["KLIKO_LIVE"], crosscheck: process.env["KLIKO_CROSSCHECK"] }), (p) => p.id)
