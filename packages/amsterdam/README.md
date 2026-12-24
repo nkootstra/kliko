@@ -71,6 +71,7 @@ Dated rules:
 | `1e/2e/3e/4e van de maand` | the nth such weekday of each month |
 | `om de 4 weken` | every 28 days from the start date in the route name (`…_vanaf_27januari_2023_…`) |
 | a day-month list (`2-1 / 30-1 / …`, interval 4, Weesp) | exactly those dates, in the year where they all fall on the listed weekday |
+| a day-month list with its year (`Data 2027 : 1-1 / 29-1 / …`, interval 4, since 24 December 2026) | exactly those dates, in the year it states (this year or next), only if every date is a real day on the listed weekday, in order; any other form is `frequency` |
 
 These match Amsterdam's own app (see `VERIFICATION.md`, "Compared with Amsterdam's own apps"), which reads the same table.
 
@@ -81,7 +82,7 @@ Waste types: `Rest` on `ROLCONTAIN` (wheelie bin), `ZAKKENRT` (bags), `ZAKWITROO
 **How far ahead.** A calendar only runs as far as every rule is known:
 
 - weekly, nth-weekday and four-weekly rules: until the end of next year;
-- a date list: until the end of its year;
+- a date list: until the end of its year. A list for next year (stated or not) says nothing about the bin's last days of this year, so it is dated before its year starts only when every listed weekday left this year is a day the row's own notice skips (as on 24 December 2026: no rolcontainers on 25 December), or none is left, and otherwise left undated until then; and a list for a year that has ended (or is further off) is left undated, since its end would cut every collection of the address;
 - even/odd weeks (ISO week numbers, as Amsterdam's own app reads them; see `VERIFICATION.md`): up to two ISO week-years ahead, as far as `parity.turns` in `src/Registry.ts` says how the weeks after a 53-week year are numbered. After 2026's week 53, numbering restarts (week 1 of 2027 is odd), as in Amsterdam's app. The next 53-week year is 2032; the nightly live check fails with "due" five days before it ends.
 
 An address's calendar is cut at the earliest of its schedules' limits, so no type silently runs out before another. A schedule whose days are not known from today on at all (an even/odd bin past a 53-week year with no `turns` entry) gets no days, like any rule Kliko does not date, and the address's other bins still show.
@@ -93,6 +94,7 @@ These schedules get no days, ever. When the row's waste type is known (only its 
 | Reason | Rows |
 | --- | --- |
 | `4-weekly without a start date` | Residual waste in Weesp every 4 weeks, with "oneven week" or no frequency and no dates: which 4th week is not said (Amsterdam's own app ignores the 4 and shows it every odd week or every week) |
+| `date list for next year` | Paper every 4 weeks on a list for next year, before that year starts, while a listed weekday of this year is left that the row's own notice does not skip: the list has no days before its first, so that day is not known (reason `rule_not_understood` in the tools). Dated once no such day is left, or from 1 January. Not accepted by the live check |
 
 Any other reason (a new route type with days listed, frequency text, notice or put-out text) fails the nightly check. A row with no days in `afvalwijzerOphaaldagen2` is no pickup whatever its route, as in Amsterdam's own apps.
 

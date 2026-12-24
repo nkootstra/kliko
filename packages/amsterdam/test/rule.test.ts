@@ -412,3 +412,99 @@ describe("a notice whose window is over (the owner's decision of 19 December 202
     assert.strictEqual(tagOf(readOn(later, "2027-01-18")), "Unresolved(dated notice)")
   })
 })
+
+describe("a date list with its year (24 December 2026: `Data 2027 : …`)", () => {
+  /** The four texts Amsterdam serves, as it writes them (the third with its trailing space). */
+  const ROUTES = [
+    "Data 2027 : 1-1 / 29-1 / 26-2 / 26-3 / 23-4 / 21-5 / 18-6 / 16-7 / 13-8 / 10-9 / 8-10 / 5-11 / 3-12 / 31-12",
+    "Data 2027 : 8-1 / 5-2 / 5-3 / 2-4 / 30-4 / 28-5 / 25-6 / 23-7 / 20-8 / 17-9 / 15-10 / 12-11 / 10-12",
+    "Data 2027 : 15-1 / 12-2 / 12-3 / 9-4 / 7-5 / 4-6 / 2-7 / 30-7 / 27-8 / 24-9 / 22-10 / 19-11 / 17-12 ",
+    "Data 2027 : 22-1 / 19-2 / 19-3 / 16-4 / 14-5 / 11-6 / 9-7 / 6-8 / 3-9 / 1-10 / 29-10 / 26-11 / 24-12"
+  ]
+  /** Amsterdam's rolcontainer notice on these rows (24 December 2026), with its window. */
+  const ROLCONTAINERS = { notice: "Op 25 en 26 december en 1 januari legen we geen rolcontainers.", noticeFrom: "2026-12-16T00:00:00", noticeUntil: "2027-01-01T00:00:00" }
+  type Notice = Pick<Testing.FakeRule, "notice" | "noticeFrom" | "noticeUntil">
+  const paper = (frequency: string, days = "vrijdag", notice: Notice = {}) =>
+    bin({ fraction: "Papier", interval: "4", frequency, days, putOut: "Donderdag vanaf 21.00 tot vrijdag 07.00 uur", ...notice })
+  const readingOn = (frequency: string, today: string, days?: string, notice?: Notice) => Rule.read(row(paper(frequency, days, notice)), d(today))
+  /** The dates a row reads as, or its tag when it has none. */
+  const datesOrTag = (frequency: string, today: string, days?: string, notice?: Notice): ReadonlyArray<string> | string => {
+    const reading = readingOn(frequency, today, days, notice)
+    return Rule.Reading.$is("Dated")(reading) && reading.recurrence._tag === "Listed"
+      ? Arr.map(reading.recurrence.dates, String)
+      : tagOf(reading)
+  }
+  /** Each day-month of a text, in 2027, as the reader should give it: worked out apart from `Rule`. */
+  const in2027 = (text: string) =>
+    Arr.map(text.replace(/^Data 2027 : /, "").trim().split(" / "), (dm) => {
+      const [day = "", month = ""] = dm.split("-")
+      return `2027-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+    })
+
+  it.each(ROUTES.map((text, i) => [i + 1, text] as const))("route %i reads from 1 January 2027 as exactly its listed days", (_, text) => {
+    assert.deepStrictEqual(datesOrTag(text, "2027-01-01"), in2027(text))
+    assert.deepStrictEqual(datesOrTag(text, "2027-12-31"), in2027(text))
+  })
+
+  it.each(ROUTES.map((text, i) => [i + 1, text] as const))("route %i, with the rolcontainer notice, is dated on 24 and 31 December 2026: nothing is left unknown", (_, text) => {
+    assert.deepStrictEqual(datesOrTag(text, "2026-12-24", undefined, ROLCONTAINERS), in2027(text))
+    assert.deepStrictEqual(datesOrTag(text, "2026-12-31", undefined, ROLCONTAINERS), in2027(text))
+  })
+
+  it.each(ROUTES.map((text, i) => [i + 1, text] as const))("route %i, without a notice, is undated while a Friday of 2026 is left, and dated once none is", (_, text) => {
+    assert.strictEqual(datesOrTag(text, "2026-12-24"), "Unresolved(date list for next year)")
+    assert.strictEqual(datesOrTag(text, "2026-12-25"), "Unresolved(date list for next year)")
+    assert.deepStrictEqual(datesOrTag(text, "2026-12-26"), in2027(text))
+  })
+
+  it("reads the notice with or without its closing full stop and space", () => {
+    for (const notice of ["Op 25 en 26 december en 1 januari legen we geen rolcontainers", "Op 25 en 26 december en 1 januari legen we geen rolcontainers. ", "Op 25 en 26 december en 1 januari legen we geen rolcontainers"]) {
+      assert.deepStrictEqual(datesOrTag(ROUTES[3]!, "2026-12-24", undefined, { ...ROLCONTAINERS, notice }), in2027(ROUTES[3]!), notice)
+    }
+  })
+
+  it("a notice that leaves 25 December collected keeps the list undated through that day", () => {
+    // The same sentence, in a window that holds 26 December and 1 January but not 25 December 2026.
+    const later = { ...ROLCONTAINERS, noticeFrom: "2026-12-26T00:00:00", noticeUntil: "2027-12-25T00:00:00" }
+    assert.strictEqual(datesOrTag(ROUTES[3]!, "2026-12-24", undefined, later), "Unresolved(date list for next year)")
+    assert.strictEqual(datesOrTag(ROUTES[3]!, "2026-12-25", undefined, later), "Unresolved(date list for next year)")
+    assert.deepStrictEqual(datesOrTag(ROUTES[3]!, "2026-12-26", undefined, later), in2027(ROUTES[3]!))
+  })
+
+  it("a notice Kliko cannot read leaves the row undated", () => {
+    assert.strictEqual(datesOrTag(ROUTES[3]!, "2026-12-24", undefined, { ...ROLCONTAINERS, notice: "Op 25 december legen we geen rolcontainers." }), "Unresolved(dated notice)")
+  })
+
+  it("is known until the end of its year, and cuts no other collection before it", () => {
+    const reading = readingOn(ROUTES[0]!, "2027-01-01")
+    assert.isTrue(Rule.Reading.$is("Dated")(reading))
+    if (!Rule.Reading.$is("Dated")(reading)) return
+    assert.strictEqual(Option.getOrNull(Rule.knownUntil(reading.recurrence, d("2027-01-01"), KNOWN_2026)), "2027-12-31")
+  })
+
+  it.each([
+    ["its year has ended", ROUTES[0]!, "2028-01-07", "Unresolved(date list for no current year)"],
+    ["a year further off", ROUTES[0]!.replace("2027", "2029"), "2027-01-01", "Unresolved(date list for no current year)"],
+    ["the dates are not on the listed weekday in the stated year", ROUTES[0]!.replace("2027", "2026"), "2026-12-24", "Unresolved(date list for no current year)"],
+    ["another listed weekday", ROUTES[0]!, "2027-01-01", "Unresolved(date list for no current year)", "donderdag"],
+    ["a day that does not exist", "Data 2027 : 1-1 / 29-2", "2027-01-01", "Unresolved(date list for no current year)"],
+    ["dates out of order", "Data 2027 : 29-1 / 1-1", "2027-01-01", "Unresolved(date list for no current year)"],
+    ["the year written without its spaced colon", "Data 2027: 1-1 / 29-1", "2027-01-01", "Unresolved(frequency)"],
+    ["another word before the year", "Datum 2027 : 1-1 / 29-1", "2027-01-01", "Unresolved(frequency)"],
+    ["another separator", "Data 2027 : 1-1, 29-1", "2027-01-01", "Unresolved(frequency)"],
+    ["a two-digit year", "Data 27 : 1-1 / 29-1", "2027-01-01", "Unresolved(frequency)"],
+    ["a year with no dates", "Data 2027 :", "2027-01-01", "Unresolved(frequency)"]
+  ] as const)("fails closed when %s", (_, text, today, expected, days?: string) => {
+    assert.strictEqual(datesOrTag(text, today, days), expected)
+  })
+
+  it("the list without a year still reads in the one year it fits, and in that year only", () => {
+    const list2027 = "1-1 / 29-1 / 31-12"
+    assert.deepStrictEqual(datesOrTag(list2027, "2027-01-01"), ["2027-01-01", "2027-01-29", "2027-12-31"])
+    // In 2026 it fits only next year: its days before 1 January are not in it either, unless the notice skips them.
+    assert.strictEqual(datesOrTag(list2027, "2026-12-24"), "Unresolved(date list for next year)")
+    assert.deepStrictEqual(datesOrTag(list2027, "2026-12-24", undefined, ROLCONTAINERS), ["2027-01-01", "2027-01-29", "2027-12-31"])
+    // In 2028 it fits neither 2028 nor 2029.
+    assert.strictEqual(datesOrTag(list2027, "2028-01-07"), "Unresolved(date list for no current year)")
+  })
+})

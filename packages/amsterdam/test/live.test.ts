@@ -294,10 +294,10 @@ const oracle = (row: RawRow, today: string): Oracle => {
   // ophaaldag weer buiten." (grof afval), "… legen we geen rolcontainers." (rolcontainers). The days are
   // named in Dutch ("25 en 26 december en 1 januari"), each skipped where it falls in the row's own window.
   const noCollection = (["ZAKKENRT", "ZAKWITROOD", "ZAKKENROOD", "ZAKKENRT24"].includes(route)
-    ? notice.match(/^Op (.+) halen we geen afvalzakken op\.$/)
+    ? notice.match(/^Op (.+) halen we geen afvalzakken op\.?$/)
     : null) ??
-    (route === "GROFVAST" ? notice.match(/^Op (.+) halen we geen grof afval op\. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten\.$/) : null) ??
-    (route === "ROLCONTAIN" ? notice.match(/^Op (.+) legen we geen rolcontainers\.$/) : null)
+    (route === "GROFVAST" ? notice.match(/^Op (.+) halen we geen grof afval op\. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten\.?$/) : null) ??
+    (route === "ROLCONTAIN" ? notice.match(/^Op (.+) legen we geen rolcontainers\.?$/) : null)
   const named = (noCollection?.[1] ?? "").split(/ en | |, /).reduce<{ days: Array<string>; pending: Array<number> } | null>(
     (acc, word) => {
       if (acc === null) return null
@@ -368,15 +368,28 @@ const oracle = (row: RawRow, today: string): Oracle => {
     if (notes.length > 0 && ![year - 1, year, year + 1].some((y) => inYear(y).every(cycle))) return { kind: "undatable" }
     return dated(`${year + 1}-12-31`, cycle)
   }
-  const pairs = frequency.split("/").map((p) => p.trim().match(/^(\d{1,2})-(\d{1,2})$/))
+  // A list may state its year first, as from 24 December 2026: "Data 2027 : 1-1 / 29-1 / …".
+  const [, statedYear, body] = frequency.match(/^data (\d{4}) : (.*)$/) ?? [undefined, undefined, frequency]
+  const pairs = (body ?? "").split("/").map((p) => p.trim().match(/^(\d{1,2})-(\d{1,2})$/))
   if (interval === "4" && pairs.every((p) => p !== null)) {
-    // The list's year: the one (this or next) in which every date is real and falls on the collection day.
-    const listYear = [year, year + 1].find((y) =>
-      pairs.every((p) => {
-        const ms = Date.UTC(y, Number(p?.[2]) - 1, Number(p?.[1]))
-        return new Date(ms).getUTCMonth() === Number(p?.[2]) - 1 && days.includes(isoWeekday(ms))
-      }))
-    if (listYear === undefined) return { kind: "undatable" }
+    // The list's year: the one it states, else the one (this or next) in which every date is real and falls on
+    // the collection day. A stated year must be this or next, and the dates must hold in it.
+    const fits = (y: number) => {
+      const all = pairs.map((p) => Date.UTC(y, Number(p?.[2]) - 1, Number(p?.[1])))
+      return pairs.every((p, i) => new Date(all[i] ?? NaN).getUTCMonth() === Number(p?.[2]) - 1 && days.includes(isoWeekday(all[i] ?? NaN))) &&
+        all.every((ms, i) => i === 0 || ms > (all[i - 1] ?? Infinity))
+    }
+    const candidates = statedYear === undefined ? [year, year + 1] : [Number(statedYear)].filter((y) => y === year || y === year + 1)
+    const fitting = candidates.filter(fits)
+    if (fitting.length !== 1) return { kind: "undatable" }
+    const listYear = fitting[0] ?? 0
+    // Before its year starts the list says nothing about the bin's last days of this year: dated only when the
+    // row's own notice skips every collection weekday left this year (or none is left), else undatable.
+    if (listYear > year) {
+      const left: Array<number> = []
+      for (let ms = toMs(today); ms <= Date.UTC(year, 11, 31); ms += DAY) if (onDay(ms)) left.push(ms)
+      if (!left.every((ms) => skipDays.includes(fromMs(ms)))) return { kind: "undatable" }
+    }
     const listed = pairs.map((p) => fromMs(Date.UTC(listYear, Number(p?.[2]) - 1, Number(p?.[1]))))
     return dated(`${listYear}-12-31`, (ms) => listed.includes(fromMs(ms)))
   }
