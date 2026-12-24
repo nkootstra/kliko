@@ -398,30 +398,27 @@ const isMiss = (error: AddressNotFound | NotListed | AmbiguousAddress | Collecto
  * (down, switched off, ambiguous, listed only in part) stops the search: the address may be in the municipality the
  * earlier collector no longer serves, so its calendar is never passed off as this address's. Residents of the kept
  * municipality on such a postcode then get no dates either, and the message names the collector that took over.
- * When every collector misses, an outage among the misses (out of area) outranks "not found", as in findAcross.
+ * When every collector asked says the address is not its own (not found or out of its area), it is not found.
  */
 const findServing = (
   serving: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
   query: AddressQuery,
   today: PlainDate.PlainDate
 ): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> => {
-  type Missed = AddressNotFound | CollectorUnavailable
   const tookOver = ([collector, m]: readonly [WasteCollector, Municipality]) =>
     Arr.some(serving, ([other]) => other.id !== collector.id && Option.isSome(handedOver(other.coverage, m, today)))
   const takers = Arr.filter(serving, tookOver)
   const rest = Arr.filter(serving, (route) => !tookOver(route))
   if (!Arr.isReadonlyArrayNonEmpty(takers) || !Arr.isReadonlyArrayNonEmpty(rest)) return findAcross(serving, query)
-  const worse = (kept: Option.Option<Missed>, missed: Missed): Missed =>
-    Option.match(kept, { onNone: () => missed, onSome: (k) => (Predicate.isTagged(k, "AddressNotFound") ? missed : k) })
-  const ask = (left: ReadonlyArray<readonly [WasteCollector, Municipality]>, kept: Option.Option<Missed>): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> =>
+  // `outOfArea` is a definite "not mine", never an outage: when no collector asked has the address, it is not found,
+  // as on a postcode that is not shared, never an outage sending the resident to a collector that said it is not theirs.
+  const ask = (left: ReadonlyArray<readonly [WasteCollector, Municipality]>): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> =>
     Arr.isReadonlyArrayNonEmpty(left)
-      ? findAcross([Arr.headNonEmpty(left)], query).pipe(
-        Effect.catchIf(isMiss, (missed) => ask(Arr.tailNonEmpty(left), Option.some(worse(kept, missed))))
-      )
+      ? findAcross([Arr.headNonEmpty(left)], query).pipe(Effect.catchIf(isMiss, () => ask(Arr.tailNonEmpty(left))))
       : findAcross(rest, query).pipe(
-        Effect.catchTag("AddressNotFound", (own) => Effect.fail(Option.match(kept, { onNone: () => own, onSome: (k) => worse(Option.some(own), k) })))
+        Effect.catchIf(isMiss, (missed) => Effect.fail(Predicate.isTagged(missed, "AddressNotFound") ? missed : notFoundFor(query)))
       )
-  return ask(takers, Option.none())
+  return ask(takers)
 }
 
 /**

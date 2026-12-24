@@ -113,10 +113,55 @@ describe("a postcode across a municipality taken over and one the earlier collec
       yield* after.setDown(true, "outOfArea")
       const calendar = yield* calendarOver([x, y], before, after)
       assert.strictEqual(yield* outcome(calendar, 2), "old Andergemeente")
-      // Missed by the old collector too: the out-of-area answer stands, as an outage outranks "not found".
+      // Missed by the old collector too: not found, as on a postcode that is not shared, never the new collector's
+      // outage (it said the address is not its own).
       yield* before.setEntries([])
-      const missed = yield* resolved(calendar, 2)
-      assert.isTrue(missed._tag === "Failure" && missed.failure._tag === "CollectorUnavailable" && missed.failure.reason === "outOfArea")
+      assert.strictEqual(yield* outcome(calendar, 2), "AddressNotFound")
+    }))
+
+  it.effect("out of area everywhere asked: not found, naming no collector", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old()
+      const after = yield* taker("new", x)
+      yield* after.setDown(true, "outOfArea")
+      yield* before.setDown(true, "outOfArea")
+      for (const order of [[before, after], [after, before]] as const) {
+        assert.strictEqual(yield* outcome(yield* calendarOver([x, y], ...order), 2), "AddressNotFound")
+      }
+    }))
+
+  it.effect("after a miss at the new collector, the old collector's own answers pass through: down, not listed, ambiguous", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const after = yield* taker("new", x)
+      yield* after.setDown(true, "outOfArea")
+      const down = yield* old()
+      yield* down.setDown(true, "network")
+      const failed = yield* resolved(yield* calendarOver([x, y], down, after), 2)
+      assert.isTrue(failed._tag === "Failure" && failed.failure._tag === "CollectorUnavailable" && failed.failure.collector === "Old Collector")
+      const units = yield* old()
+      yield* units.setEntries([
+        { address: Testing.testAddress("4000000001", "2", "A", null), schedules: grey },
+        { address: Testing.testAddress("4000000002", "2", "B", null), schedules: grey }
+      ])
+      assert.strictEqual(yield* outcome(yield* calendarOver([x, y], units, after), 2), "AmbiguousAddress")
+      // 0000ZZ 2 is a real address in Andergemeente, but the old collector's calendar lists some homes only there.
+      const partial = yield* Testing.makeFake({
+        id: "old",
+        name: "Old Collector",
+        entries: [],
+        coverage: {
+          served: [x, y],
+          excluded: [],
+          handovers: [{ municipality: x, lastDay: d("2026-12-31"), to: "Nieuw" }],
+          unlisted: [{ municipality: y, listed: "homes with their own bins only", reason: "Andergemeente lists only homes with their own bins.", note: "Any type not listed goes to neighbourhood containers." }]
+        },
+        register: yield* Testing.makeRegister({
+          "0000ZZ": [{ houseNumber: "2", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: y.code }]
+        })
+      })
+      assert.strictEqual(yield* outcome(yield* calendarOver([x, y], partial, after), 2), "NotListed")
     }))
 
   it.effect("any other failure at the new collector stops the search: the old collector is never asked", () =>
