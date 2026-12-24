@@ -67,7 +67,7 @@ The same rule as Rd4, ROVA, Circulus and Irado, with no allowance. A municipalit
 - **no** sampled home has pickups this year but none next year;
 - every sampled home shows exactly the days and streams Straatbeeld lists for it from today, as read by the live test's own oracle. The oracle builds a request from the address PDOK gave, not from Kliko's id, and has its own JSON reading and stream table, sharing no code with the SDK. No second public source exists: the calendar page and the app call the same API, and offer no file to download;
 - no address Straatbeeld has a calendar for is "not found" in Kliko (`oracleFindsKlikoMisses` must be 0);
-- every unit with a letter or addition shows exactly its bare number's days where Straatbeeld gives both the same, and nothing (`unitUnclear`) where it does not (`unitDiffers` must be 0);
+- every unit with a letter or addition shows exactly its bare number's days where Straatbeeld gives both the same, and nothing (`unitUnclear`) where it does not (`unitDiffers` must be 0). The oracle asks as Drimmelen's page posts (one letter, upper case; a unit with an addition only as its bare number), not with the SDK's rule. At least one sampled unit shows its bare number's days (`unitSameAsBare` above 0), and Kliko withholds at most one in ten sampled units, at least one (`unitWithheld`: at most 3 of 30, 1 of 6; more fails with "look at it"). At the 1 in 30 seen on 24 December, that bound fails a passing municipality in about 1.7% of runs of 30 units and 1.5% of the nightly 6 (`test/units.ts`);
 - every stream Straatbeeld dates is mapped, or knowingly left as "check with your collector".
 
 ## How it was checked
@@ -108,6 +108,7 @@ Each rule was broken once and its test failed, then the change was undone:
 | A unit asked as its bare number only (the rule before the unit fix) | 4 tests in `client.test.ts`, 4 in `http.test.ts`, and the MCP server test (24 December) |
 | Kept answers keyed without `house_letter` | 2 tests in `client.test.ts`, 1 in `http.test.ts` (24 December) |
 | A unit whose two calendars differ given the unit's days | 4 tests in `client.test.ts` (24 December) |
+| The units judgement without its bound, with the bound one higher, or without "some unit shows its days" (`test/units.ts`) | 3, 2 and 2 tests in `units.test.ts` (24 December) |
 | The `unitUnclear` wording dropped (the generic "cannot read" message) | 2 tests in `apps/mcp/test/handlers.test.ts` (24 December) |
 | The watch counting homes with nothing to judge as "not yet" | 2 tests in `watches.test.ts` (15 December) |
 | A calendar with no day from today read as no pickups | `http.test.ts`: no day from today is not published (15 December) |

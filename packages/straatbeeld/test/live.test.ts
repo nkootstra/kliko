@@ -20,11 +20,15 @@
  * Straatbeeld gives it the same days as its bare number; otherwise Kliko
  * shows nothing (`unitUnclear`, see `operations/answers.ts`). For each unit
  * the oracle asks Straatbeeld with the letter (as a person types it in the
- * calendar page's form, which takes one letter), or with the addition when
- * there is no letter, and as the bare number. Where the two agree, Kliko must
+ * calendar page's form, which takes one letter; a unit with an addition only
+ * is asked as the page can ask it, as its bare number), and as the bare
+ * number. Where the two agree, Kliko must
  * show exactly those days (`unitSameAsBare`). Where they differ, Kliko must
  * show nothing and say why (`unitWithheld`). Kliko showing days for such a
  * unit (`unitDiffers`), or withholding one whose two answers agree, fails.
+ * The oracle asks as Drimmelen's page posts (one letter, upper case, no
+ * addition), not with the SDK's rule. At least one unit must show its days,
+ * and at most one in ten may be withheld (`units.ts`).
  *
  * Addresses and responses are never written down or logged: only counts are,
  * and the names of streams no rule covers.
@@ -48,6 +52,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Registry, Straatbeeld, toCollector } from "../src/index.ts"
+import * as Units from "./units.ts"
 import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
@@ -154,14 +159,16 @@ interface Tallies {
   readonly lastDays: Array<string>
   /** Units whose answer equals their bare number's. */
   readonly units: Array<"same">
+  /** Units with an addition and no letter that Kliko withheld: the page cannot ask them, so the oracle cannot judge. */
+  readonly additionOnly: Array<"withheld">
   /** Evidence only: units with a letter and an addition, whether letter and addition together get the letter's days. */
   readonly combined: Array<"same" | "differs">
   /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
   readonly stopped: Array<ReadonlyArray<string>>
 }
 
-/** What a person can type in the calendar page's letter field: the letter, in upper case; with no letter, the addition (as Kliko asks). */
-const suffixOf = (input: LiveSample.Sampled["input"]) => (input.houseLetter !== "" ? input.houseLetter : input.addition).toUpperCase()
+/** What Drimmelen's calendar page posts for the unit (`Units.pageLetter`): its letter in upper case; never an addition. Not the SDK's rule. */
+const suffixOf = (input: LiveSample.Sampled["input"]) => Units.pageLetter(input.houseLetter)
 
 /** Kliko's own fixed reason for a unit whose two calendars differ (`Client.toUnavailable`). */
 const isUnitUnclear = (error: { readonly _tag: string }) => error._tag === "CollectorUnavailable" && "reason" in error && error.reason === "unitUnclear"
@@ -181,9 +188,17 @@ const letterAndAddition = (collectorId: string, raw: Raw, input: LiveSample.Samp
       tallies.combined.push(JSON.stringify(both) === JSON.stringify(letterDays) ? "same" : "differs")
     })
 
-/** For a unit Kliko withheld: the oracle's unit and bare answers must differ, or Kliko withheld one it could have shown. */
+/**
+ * For a unit Kliko withheld: the page's answer for the unit and the bare number's must differ, or Kliko withheld one
+ * it could have shown. A unit with an addition and no letter cannot be asked on the page (it has no addition field),
+ * so the oracle cannot judge it: it is counted as withheld (`withheldAdditionOnly` too), within the same bound.
+ */
 const withheld = (collectorId: string, raw: Raw, input: LiveSample.Sampled["input"], today: string, tallies: Tallies) =>
   Effect.gen(function*() {
+    if (suffixOf(input) === "") {
+      tallies.additionOnly.push("withheld")
+      return "unitWithheld" satisfies Outcome
+    }
     const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(input) }, today)
     yield* letterAndAddition(collectorId, raw, input, site, today, tallies)
     yield* Effect.sleep("1 second")
@@ -262,7 +277,7 @@ const PACE = "3 seconds"
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], combined: [], stopped: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], combined: [], additionOnly: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
@@ -280,6 +295,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       unitSameAsBare: tallies.units.length,
       unitDiffers: count(outcomes, "unitDiffers"),
       unitWithheld: count(outcomes, "unitWithheld"),
+      withheldAdditionOnly: tallies.additionOnly.length,
       letterAdditionSame: Arr.filter(tallies.combined, (c) => c === "same").length,
       letterAdditionDiffers: Arr.filter(tallies.combined, (c) => c === "differs").length,
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
@@ -354,8 +370,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, stratum: "units", ...tally })
       faithful(tally)
-      // After the published year runs out, units are judged only as run out, like their bare numbers.
-      assert.isAbove(tally.unitSameAsBare + tally.unitWithheld + tally.runOut, 0, "some sampled unit has a calendar to compare with its bare number")
+      // At least one unit shows its bare number's days, and few are withheld (`units.ts`).
+      assert.deepStrictEqual(Units.unitProblems(tally), [], "units: some show their bare number's days, at most one in ten withheld")
       assert.strictEqual(
         tally.unitSameAsBare + tally.unitWithheld + tally.runOut + tally.missed,
         tally.tried,
