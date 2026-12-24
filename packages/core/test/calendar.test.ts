@@ -11,6 +11,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import * as Cause from "effect/Cause"
@@ -230,6 +231,57 @@ describe("Calendar.pickups", () => {
       assert.strictEqual(error._tag, "InvalidParameters")
       yield* calendar.pickups(located, { from, to: PlainDate.addDays(from, 731) })
     }))
+
+  it.effect.prop(
+    "takes a range of at most two years, and no question asks a collector for more, across a switch too",
+    {
+      from: Schema.Int.check(Schema.isBetween({ minimum: -400, maximum: 400 })),
+      length: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3000 })),
+      // Half the lengths sit within three days of the limit, so both sides of it come up every run.
+      atEdge: Schema.Boolean,
+      edge: Schema.Int.check(Schema.isBetween({ minimum: -3, maximum: 3 }))
+    },
+    ({ atEdge, edge, from, length }) =>
+      Effect.gen(function*() {
+        yield* at("2027-01-01T10:00:00Z")
+        const muni = Testing.testMunicipality
+        const spans = yield* Ref.make<ReadonlyArray<number>>([])
+        const recording = (fake: Collector.WasteCollector): Collector.WasteCollector => ({
+          ...fake,
+          schedules: (query) => Effect.andThen(Ref.update(spans, (s) => [...s, PlainDate.daysBetween(query.from, query.to)]), fake.schedules(query))
+        })
+        const before = yield* Testing.makeFake({
+          id: "old",
+          coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-03"), to: "Nieuw" }] }
+        })
+        const after = yield* Testing.makeFake({
+          id: "new",
+          coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-01-04") }] }
+        })
+        const calendar = yield* calendarOver(recording(before), recording(after))
+        const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        const today = PlainDate.PlainDate.make("2027-01-01")
+        const days = atEdge ? Calendar.MAX_PICKUPS_RANGE_DAYS + edge : length
+        const range = { from: PlainDate.addDays(today, from), to: PlainDate.addDays(today, from + days) }
+        const tooLong = days > Calendar.MAX_PICKUPS_RANGE_DAYS
+        for (const exit of [yield* Effect.exit(Effect.asVoid(calendar.pickups(house, range))), yield* Effect.exit(Effect.asVoid(calendar.answer(house, range)))]) {
+          if (tooLong) assert.strictEqual(Exit.isFailure(exit) ? Option.getOrUndefined(Exit.findErrorOption(exit))?._tag : "succeeded", "InvalidParameters")
+          else assert.isTrue(Exit.isSuccess(exit), `a range of ${days} days is answered`)
+        }
+        yield* calendar.knownUntil(house, range)
+        yield* calendar.unresolved(house, range)
+        yield* calendar.upcoming(house, { days: Math.min(days, Calendar.MAX_RANGE_DAYS) })
+        yield* calendar.next(house)
+        yield* calendar.answerNext(house)
+        yield* calendar.on(house, range.from)
+        const asked = yield* Ref.get(spans)
+        assert.isAbove(asked.length, 0)
+        for (const span of asked) assert.isAtMost(span, Calendar.MAX_PICKUPS_RANGE_DAYS, "one schedules question")
+      })
+,
+    // Eight questions over two collectors a run; half the runs sit at the limit, so 40 still try both sides of it often.
+    { arbitrary: { runs: 40 } }
+  )
 })
 
 describe("Calendar.knownUntil", () => {

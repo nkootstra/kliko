@@ -333,6 +333,41 @@ describe("ResponseCache", () => {
     }))
 })
 
+describe("ResponseCache is transparent for addresses, unit by unit", () => {
+  const query = Schema.Struct({
+    houseNumber: Schema.Literals([1, 2]),
+    houseLetter: Schema.UndefinedOr(Schema.Literals(["A"])),
+    addition: Schema.UndefinedOr(Schema.Literals(["1", "2"]))
+  })
+
+  it.effect.prop(
+    "for any sequence of questions, each is answered as an uncached Calendar answers it",
+    { queries: Schema.Array(query).check(Schema.isMaxLength(6)) },
+    ({ queries }) =>
+      Effect.gen(function*() {
+        const fake = yield* Testing.makeFake()
+        // A collector that answers per unit, the way MijnAfvalwijzer does: it knows the bare numbers, no unit.
+        const perUnit: Collector.WasteCollector = {
+          ...fake,
+          findAddresses: (q) => q.addition === undefined ? fake.findAddresses(q) : Effect.fail(Collector.notFoundFor(q))
+        }
+        // Every question is followed by the same number without its addition, so a unit's answer is always
+        // followed by a question it must not answer.
+        const asked = Arr.flatMap(queries, (q) => [q, { ...q, addition: undefined }])
+        const outcomes = Effect.flatMap(Effect.service(Calendar.Calendar), (calendar) =>
+          Effect.forEach(asked, (q) =>
+            calendar.resolve({ postCode: "0000ZZ", ...q }).pipe(
+              Effect.match({ onFailure: (error): string => error._tag, onSuccess: (home): string => home.address.id })
+            )))
+        const uncached = yield* outcomes.pipe(
+          Effect.provide(Calendar.layerOf(perUnit).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator())))
+        )
+        assert.deepStrictEqual(yield* cached(perUnit, outcomes), uncached)
+      }),
+    { arbitrary: { runs: 15 } }
+  )
+})
+
 describe("ResponseCache with several collectors", () => {
   it.effect("one collector's 'not found' never answers for another, on the first ask or from the cache", () =>
     Effect.gen(function*() {
@@ -583,6 +618,130 @@ describe("ResponseCache across New Year", () => {
     }).pipe(Effect.scoped))
 })
 
+describe("ResponseCache across New Year, for every instant", () => {
+  const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+  const minute = 60_000
+  /** New Year's midnight in Amsterdam (23:00 UTC on 31 December, winter time), as epoch milliseconds. */
+  const newYear = (year: number) => DateTime.toEpochMillis(DateTime.makeUnsafe(`${year - 1}-12-31T23:00:00Z`))
+  const home = (schedules: Testing.FakeEntry["schedules"]) => [{ address: Testing.testAddress("1000000001", "1", null, null), schedules }]
+
+  it.effect.prop(
+    "a window read a moment ago is read again exactly when New Year's midnight in Amsterdam lies between",
+    {
+      year: between(2026, 2035),
+      // From three hours before midnight to an hour after it: 23:30 UTC on 31 December is already the new year.
+      first: between(-180, 60),
+      gap: between(1, 179)
+    },
+    ({ first, gap, year }) =>
+      Effect.gen(function*() {
+        const t1 = newYear(year) + first * minute
+        yield* TestClock.setTime(t1)
+        const start = PlainDate.toEpochDay(PlainDate.PlainDate.make(`${year - 1}-11-01`))
+        const dates = Arr.map(Arr.range(0, 60), (week) => PlainDate.fromEpochDay(start + 7 * week))
+        const fake = yield* Testing.makeFake({ entries: home([{ type: PickupType.Grey, dates }]) })
+        const reads = yield* cached(
+          fake,
+          Effect.gen(function*() {
+            const { calendar, home } = yield* ask
+            yield* calendar.upcoming(home, { days: 7 })
+            const before = (yield* fake.calls).schedules
+            yield* TestClock.setTime(t1 + gap * minute)
+            yield* calendar.upcoming(home, { days: 7 })
+            return (yield* fake.calls).schedules - before
+          })
+        )
+        const crossed = first < 0 && first + gap >= 0
+        assert.strictEqual(reads, crossed ? 1 : 0, crossed ? "a new year: read again" : "the same year, under 12 hours: fresh")
+      }),
+    { arbitrary: { runs: 60 } }
+  )
+
+  it.effect.prop(
+    "a question after midnight never joins a read begun before it, and whichever ends last, the window kept is the later read's",
+    {
+      year: between(2026, 2035),
+      // Both reads within an InFlight deadline (30 s) of each other, so the earlier one is still current and writes.
+      ahead: between(1, 29_000),
+      after: between(0, 28_998),
+      order: Schema.Literals(["earlier ends first", "later ends first"])
+    },
+    ({ after, ahead, order, year }) =>
+      Effect.gen(function*() {
+        const midnight = newYear(year)
+        const behind = after % (30_000 - ahead)
+        const day = PlainDate.PlainDate.make(`${year}-01-02`)
+        const fake = yield* Testing.makeFake({ entries: home([{ type: PickupType.Grey, dates: [day] }]) })
+        const latch = Deferred.make<void>()
+        const [begunA, releaseA, begunB, releaseB] = yield* Effect.all([latch, latch, latch, latch])
+        const calls = yield* Ref.make(0)
+        // Cuts its answer at the end of the year it is asked in, as Reinis does: a read begun on 31 December lists
+        // no January day. Read A hangs until let go; read B too, when the earlier read is to end first.
+        const yearly: Collector.WasteCollector = {
+          ...fake,
+          schedules: (query) =>
+            Effect.gen(function*() {
+              const end = `${PlainDate.toParts(yield* PlainDate.today()).year}-12-31`
+              const n = yield* Ref.getAndUpdate(calls, (k) => k + 1)
+              if (n === 0) yield* Effect.andThen(Deferred.succeed(begunA, undefined), Deferred.await(releaseA))
+              if (n === 1) {
+                yield* Deferred.succeed(begunB, undefined)
+                if (order === "earlier ends first") yield* Deferred.await(releaseB)
+              }
+              const all = yield* fake.schedules(query)
+              return Arr.map(all, (s) => ({ ...s, dates: Arr.filter(s.dates, (d) => d <= end) }))
+            })
+        }
+        yield* TestClock.setTime(midnight - ahead - minute)
+        const calendar = yield* Layer.build(
+          Calendar.layerOf(yearly).pipe(
+            Layer.provide(ResponseCache.layer({ secret })),
+            Layer.provide(Testing.layerLocator()),
+            Layer.provide(KVS.layerMemory)
+          )
+        )
+        const { home: located } = yield* Effect.provide(ask, calendar)
+        const onDay = Effect.provide(
+          Effect.flatMap(Effect.service(Calendar.Calendar), (c) => Effect.map(c.on(located, day), Arr.map(PickupType.key))),
+          calendar
+        )
+        // A waiter looks every 10 ms of the test clock; the sealed store takes real time.
+        const settle = <A, E>(fiber: Fiber.Fiber<A, E>) =>
+          Effect.raceFirst(Fiber.join(fiber), Effect.forever(Effect.andThen(TestClock.adjust("10 millis"), TestClock.withLive(Effect.sleep("5 millis")))))
+
+        yield* TestClock.setTime(midnight - ahead)
+        const earlier = yield* Effect.forkChild(onDay)
+        yield* Deferred.await(begunA)
+        yield* TestClock.setTime(midnight + behind)
+        const later = yield* Effect.forkChild(onDay)
+        const ownRead = yield* Effect.raceFirst(
+          Effect.as(Deferred.await(begunB), true),
+          Effect.as(TestClock.withLive(Effect.sleep("1 second")), false)
+        )
+        assert.isTrue(ownRead, "the question after midnight read on its own")
+        const answers = order === "later ends first"
+          ? yield* Effect.gen(function*() {
+            const b = yield* settle(later)
+            yield* Deferred.succeed(releaseA, undefined)
+            return { a: yield* settle(earlier), b }
+          })
+          : yield* Effect.gen(function*() {
+            yield* Deferred.succeed(releaseA, undefined)
+            const a = yield* settle(earlier)
+            yield* Deferred.succeed(releaseB, undefined)
+            return { a, b: yield* settle(later) }
+          })
+        assert.deepStrictEqual(answers, { a: [], b: ["GREY"] }, "each question has its own read's answer")
+        assert.strictEqual(yield* Ref.get(calls), 2)
+        // Past fresh and the collector down: the stored window is served stale, and it is the later read's.
+        yield* fake.setDown(true)
+        yield* TestClock.setTime(midnight + behind + 13 * 60 * minute)
+        assert.deepStrictEqual(yield* onDay, ["GREY"], "the window kept is the one read after midnight")
+      }).pipe(Effect.scoped),
+    { arbitrary: { runs: 12 } }
+  )
+})
+
 describe("ResponseCache under failure", () => {
   it.effect("serves a window fetched in late December through New Year, though the far end moved past it", () =>
     Effect.gen(function*() {
@@ -736,6 +895,54 @@ describe("ResponseCache under failure", () => {
       )
       assert.strictEqual(pickups.length, 3)
     }))
+})
+
+describe("ResponseCache under failure, for every fetch day", () => {
+  const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+  const hour = 3_600_000
+  const staleLimit = 12 * hour + 7 * 24 * hour
+  // Every day from 20 to 31 December: the window fetched then is cut to the end of next year, short of later questions.
+  const lateDecember = Arr.flatMap(Arr.range(2025, 2030), (year) =>
+    Arr.map(Arr.range(20, 31), (day) => PlainDate.toEpochDay(PlainDate.PlainDate.make(`${year}-12-${day}`))))
+
+  it.effect.prop(
+    "a window fetched on any day is served through an outage until it is 7 days and 12 hours old, asking once per call",
+    {
+      fetchDay: Schema.Union([between(20_000, 22_000), Schema.Literals(lateDecember)]),
+      minute: between(0, 1439),
+      into: Schema.Union([between(0, staleLimit), Schema.Literals([0, 12 * hour, staleLimit])])
+    },
+    ({ fetchDay, into, minute }) =>
+      Effect.gen(function*() {
+        const fetchedAt = fetchDay * 86_400_000 + minute * 60_000
+        yield* TestClock.setTime(fetchedAt)
+        const dates = Arr.map(Arr.range(-10, 60), (week) => PlainDate.fromEpochDay(fetchDay + 7 * week))
+        const fake = yield* Testing.makeFake({
+          entries: [{ address: Testing.testAddress("1000000001", "1", null, null), schedules: [{ type: PickupType.Grey, dates }] }]
+        })
+        yield* cached(
+          fake,
+          Effect.gen(function*() {
+            const { calendar, home } = yield* ask
+            yield* calendar.knownUntil(home)
+            yield* fake.setDown(true)
+            yield* TestClock.setTime(fetchedAt + into)
+            const today = yield* PlainDate.today()
+            const next = Option.getOrThrow(Arr.findFirst(dates, (d) => d >= today))
+            const before = (yield* fake.calls).schedules
+            // A narrow question first, then knownUntil, which asks up to a year and a day ahead of today: past a
+            // late-December window's end.
+            const exit = yield* Effect.exit(
+              ResponseCache.perRequest(Effect.all([calendar.on(home, next), calendar.knownUntil(home)]))
+            )
+            assert.isTrue(Exit.isSuccess(exit), "the stored window is served, never a failure")
+            if (Exit.isSuccess(exit)) assert.deepStrictEqual(Arr.map(exit.value[0], PickupType.key), ["GREY"], "with the days it holds")
+            assert.isAtMost((yield* fake.calls).schedules - before, 1, "the down collector is asked once per call")
+          })
+        )
+      }),
+    { arbitrary: { runs: 40 } }
+  )
 })
 
 describe("ResponseCache's schedule window", () => {
@@ -1457,6 +1664,53 @@ describe("ResponseCache for a collector whose empty answer can be an outage (emp
         })
       )
     }))
+
+  const minute = 60_000
+  const staleLimit = 12 * 60 * minute + 7 * 24 * 60 * minute
+  it.effect.prop(
+    "whatever the window and however long the collector has been down, the window is answered exactly while it is fresh or may be stale",
+    {
+      // Every bound by construction, a millisecond either side: five minutes, 12 hours, 12 hours and 7 days. A third of
+      // the deltas fall between the empty window's five minutes and the dated one's 12 hours, where the two differ.
+      delta: Schema.Union([
+        Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: staleLimit + 60 * minute })),
+        Schema.Literals([0, 5 * minute - 1, 5 * minute, 5 * minute + 1, 12 * 60 * minute, 12 * 60 * minute + 1, staleLimit, staleLimit + 1]),
+        Schema.Int.check(Schema.isBetween({ minimum: 5 * minute + 1, maximum: 12 * 60 * minute }))
+      ])
+    },
+    ({ delta }) =>
+      // Every shape of window at every delta.
+      Effect.forEach(["empty", "dated", "unresolvedOnly"] as const, (shape) => Effect.gen(function*() {
+        yield* at("2026-12-10T08:00:00Z")
+        const schedules = {
+          empty: [],
+          dated: [{ type: PickupType.Grey, dates: [PlainDate.PlainDate.make("2026-12-21")] }],
+          unresolvedOnly: [unresolvedSchedule(PickupType.Paper, "start_date_unknown")]
+        }[shape]
+        const fake = yield* Testing.makeFake({ entries: [{ address: Testing.testAddress("1000000001", "1", null, null), schedules }] })
+        // A fixed day and the types Kliko cannot date: the same answer from the window whenever it is asked.
+        const answer = Effect.gen(function*() {
+          const { calendar, home } = yield* ask
+          const day = yield* calendar.on(home, PlainDate.PlainDate.make("2026-12-21"))
+          const undated = yield* calendar.unresolved(home)
+          return [Arr.map(day, PickupType.key), Arr.map(undated, (u) => PickupType.key(u.type))]
+        })
+        yield* cached(
+          doubting(fake),
+          Effect.gen(function*() {
+            const first = yield* answer
+            yield* fake.setDown(true)
+            yield* TestClock.adjust(Duration.millis(delta))
+            const later = yield* Effect.exit(answer)
+            const fresh = delta <= (shape === "empty" ? 5 * minute : 12 * 60 * minute)
+            const stale = shape !== "empty" && delta <= staleLimit
+            if (fresh || stale) assert.deepStrictEqual(later, Exit.succeed(first), "the window, as first answered")
+            else assert.isTrue(Exit.isFailure(later) && Cause.squash(later.cause) instanceof CollectorUnavailable, "the outage, never 'no pickups'")
+          })
+        )
+      }), { discard: true }),
+    { arbitrary: { runs: 12 } }
+  )
 })
 
 describe("ResponseCache across a change of a collector's rules (its cacheVersion)", () => {
