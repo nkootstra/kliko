@@ -350,6 +350,35 @@ describe("MCP server", () => {
       assert.isUndefined(late.put_out_tonight.find((p) => p.type === "PACKAGES")?.not_before_now)
     }).pipe(Effect.scoped))
 
+  it.effect("judges tonight's bins at the time the call starts, even when the calendar read ends after midnight", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [{
+            type: PickupType.Packages,
+            dates: [PlainDate.PlainDate.make("2026-12-11")],
+            putOut: { from: "EveningBefore", instruction: "Op de avond ervoor vanaf 20.00 uur.", earliest: "20:00" }
+          }]
+        }]
+      })
+      // The calendar read takes long enough to carry the clock past midnight in Amsterdam.
+      const slow: Testing.FakeCollector = {
+        ...fake,
+        schedules: (query) => Effect.andThen(TestClock.adjust("5 seconds"), fake.schedules(query))
+      }
+      const calendar = Calendar.layerOf(slow).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      type Bins = { today: string; put_out_tonight: Array<{ type: string; not_before_now?: boolean }> }
+      // 23:59:58 in Amsterdam on 10 December: 20:00 has passed, so tomorrow's bin may go out now.
+      yield* at("2026-12-10T22:59:58Z")
+      const bins = (yield* call(client, "get_bins_to_put_out", { postcode: "0000ZZ", house_number: 1 })).structuredContent as Bins
+      assert.strictEqual(bins.today, "2026-12-10")
+      const packages = bins.put_out_tonight.find((p) => p.type === "PACKAGES")
+      assert.isDefined(packages)
+      assert.isUndefined(packages?.not_before_now, "never \"not before 20:00\" at 23:59")
+    }).pipe(Effect.scoped))
+
   it.effect("never tells a resident to put out a type Kliko can't classify, but does put out a declared one", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T18:00:00Z")

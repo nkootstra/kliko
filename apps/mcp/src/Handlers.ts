@@ -19,6 +19,7 @@ import {
   type UpcomingPickup
 } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
@@ -646,7 +647,11 @@ export const HandlersLive = KlikoTools.toLayer(
 
       get_bins_to_put_out: Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
         const { at, label } = yield* resolve(args)
-        const today = yield* PlainDate.today()
+        // Today and the time from one reading of the clock, taken before the calendar is read: a read that ends
+        // after midnight must not judge tonight's bins against the new day's time.
+        const instant = yield* DateTime.now
+        const today = PlainDate.fromDateTime(instant, PlainDate.amsterdam())
+        const now = PlainDate.localTimeOf(instant, PlainDate.amsterdam())
         // Tonight and tomorrow: on a switch's last evening, tomorrow's collection is the next collector's.
         const answer = yield* answerOf(at, { from: today, to: PlainDate.addDays(today, 1) })
         const pickups = upcomingOf(answer, today)
@@ -655,7 +660,6 @@ export const HandlersLive = KlikoTools.toLayer(
             Arr.filter(pickups, (p) => keep(p.type) && (day === undefined || p.daysFromToday === day)),
             toToolPickup
           )
-        const now = yield* PlainDate.nowLocalTime()
         const whereOut = (evening: boolean) =>
           Arr.map(
             Arr.filter(pickups, (p) =>
