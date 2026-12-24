@@ -37,7 +37,7 @@ describe("live-run: merge", () => {
   it("never passes a run on the packages that did finish", () => {
     const { markdown, passed } = summarise(merge([of("opzet", "passed"), stalled]), [])
     assert.isFalse(passed)
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes when Vitest failed outside any test, though every test passed", () => {
@@ -46,7 +46,7 @@ describe("live-run: merge", () => {
     assert.isFalse(merged.success)
     const { markdown, passed } = summarise(merged, [])
     assert.isFalse(passed)
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes a package whose every live test was skipped", () => {
@@ -64,7 +64,7 @@ describe("live-run: merge", () => {
     const { markdown, passed } = summarise(merge([of("opzet", "passed"), skipped]), [])
     assert.isFalse(passed)
     assert.include(markdown, "- rova: none of its live tests ran")
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("never passes a package, or a night, on the offline tests in its live.test.ts", () => {
@@ -108,7 +108,7 @@ describe("live-run: merge", () => {
     assert.match(markdown, /^# Live check: FAILED \(incomplete\)\n/)
     assert.include(markdown, "1 line of the live tests' counts could not be read")
     assert.include(markdown, "- rova: none of its live tests ran")
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("an unfinished package alone makes the run incomplete", () =>

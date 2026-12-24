@@ -151,3 +151,63 @@ describe("live.yml: the live-check issue", () => {
     assert.isFalse(issueStep("# Live check: FAILED (incomplete)\n").some((line) => line.startsWith("issue close")))
   }, 30_000)
 })
+
+describe("live.yml: the maintenance snapshot carries over what a run did not judge", () => {
+  const fetchStep = "Fetch the last nights' counts (baseline) and maintenance snapshots"
+  /** A step's `env:` values, with `${{ runner.temp }}` as `folder`. */
+  const stepEnv = (name: string, folder: string): Record<string, string> => {
+    const step = steps.find((s) => s.startsWith(`      - name: ${name}\n`)) ?? ""
+    const block = step.split("\n        env:\n")[1]?.split(/\n {8}\S/)[0] ?? ""
+    return Object.fromEntries(Array.from(block.matchAll(/^ {10}(\w+): (.*)$/gm), (m) => [m[1] ?? "", (m[2] ?? "").replaceAll("${{ runner.temp }}", folder)]))
+  }
+
+  it("fetches the earlier snapshots on every run, cancelled or failed included, and gives both readers the same folder", () => {
+    const step = steps.find((s) => s.startsWith(`      - name: ${fetchStep}\n`)) ?? ""
+    assert.match(step, /\n {8}if: always\(\)\n/, "a cancelled run judges nothing and must still carry every task over")
+    const folder = "/runner"
+    const tasksJson = stepEnv("Export the maintenance snapshot", folder)["KLIKO_LIVE_PREVIOUS"]
+    assert.strictEqual(tasksJson, "/runner/previous")
+    assert.strictEqual(stepEnv("Open, update or close the live-check issue", folder)["KLIKO_LIVE_PREVIOUS"], tasksJson, "the issue's table and the artifact read the same snapshots")
+    assert.notMatch(workflow, /permissions:[\s\S]*?actions: write/)
+  })
+
+  it("carries every task over from the last readable snapshot when the run wrote no summary", () => {
+    const folder = mkdtempSync(join(tmpdir(), "live-tasks-test-"))
+    try {
+      // 300: no artifact (a runner lost); 200: written by a cancelled run before carry-over (no tasks, not "none");
+      // 100: a failed run's.
+      const artifacts = join(folder, "artifacts")
+      const put = (run: string, snapshot: unknown) => {
+        execFileSync("mkdir", ["-p", join(artifacts, run)])
+        writeFileSync(join(artifacts, run, "live-tasks.json"), JSON.stringify(snapshot))
+      }
+      put("200", { version: 1, run: "200", status: "incomplete", tasks: [] })
+      put("100", {
+        version: 1, run: "100", status: "failed", seed: 1, samples: 6,
+        tasks: [{ id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp" }]
+      })
+      writeFileSync(
+        join(folder, "gh"),
+        `#!/bin/sh\ncase "$1 $2" in\n"run list") printf '300\\n200\\n100\\n';;\n"run download") [ "$5" = live-tasks ] && [ -f '${artifacts}'/"$3"/live-tasks.json ] || exit 1; mkdir -p "$7"; cp '${artifacts}'/"$3"/live-tasks.json "$7"/;;\nesac\n`
+      )
+      chmodSync(join(folder, "gh"), 0o755)
+      writeFileSync(join(folder, "fetch.sh"), script(fetchStep))
+      const cwd = fileURLToPath(new URL("../../../", import.meta.url))
+      const env = { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder }
+      execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env })
+      // The export step's own command, as the runner gets it, with its env; no summary.md was written.
+      const exportStep = steps.find((s) => s.startsWith("      - name: Export the maintenance snapshot\n")) ?? ""
+      const command = /\n {8}run: (.+)\n?/.exec(exportStep)?.[1] ?? ""
+      assert.include(command, "--tasks-json")
+      execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
+      const snapshot = JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8"))
+      assert.deepStrictEqual(snapshot.previous, { run: "200", complete: false, problems: [{ run: "300", problem: "missing" }] })
+      assert.strictEqual(snapshot.status, "incomplete")
+      assert.deepStrictEqual(snapshot.tasks, [
+        { id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100" }
+      ])
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  }, 30_000)
+})

@@ -27,7 +27,8 @@
 #
 # A failing run opens (or updates) one issue labelled `live-check`, for a person
 # or a bot to pick up; `.github/live-check.md` is the brief. A passing run
-# closes it.
+# closes it. Its open tasks are kept as the `live-tasks` artifact for 30 days; a
+# check a run did not judge carries over from the last one, as not rechecked.
 name: Live check
 
 on:
@@ -87,17 +88,24 @@ jobs:
             burgerportaal omrin montferland rd4 opzet reinis mijnafvalwijzer afvalinfolijn deafvalapp amsterdam ximmio icalendar irado mijnafvalhulp klikogroep rova straatbeeld circulus \
             && status=0 || status=$?
           echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
-      - name: Fetch the last nights' counts (baseline)
+      - name: Fetch the last nights' counts (baseline) and maintenance snapshots
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
         # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
+        # Their live-tasks artifacts too, with the runs newest first in previous/runs: the open tasks a run
+        # does not judge carry over from them. Also on a cancelled or failed run, which judges none; a
+        # missing one is reported, never read as "no tasks".
+        if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/baseline"
-          for id in $(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId'); do
+          mkdir -p "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/previous"
+          ids=$(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId')
+          for id in $ids; do
             gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
+            gh run download "$id" --name live-tasks --dir "$RUNNER_TEMP/previous/$id" >/dev/null 2>&1 || true
           done
+          printf '%s\n' $ids > "$RUNNER_TEMP/previous/runs"
       - name: Summarise (counts only)
         env:
           KLIKO_LIVE_BASELINE: ${{ runner.temp }}/baseline
@@ -119,6 +127,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
         run: |
           summary="$RUNNER_TEMP/summary.md"
           written=true
@@ -133,13 +142,13 @@ jobs:
             # No summary (cancelled, timed out, or the summary failed): nothing is known about tonight. The body keeps
             # the last summary's failures and tasks with their first runs, so none of them looks resolved.
             if [ "$written" = false ]; then
-              gh issue comment "$issue" --body "This run wrote no summary, so it shows nothing about the failures above, which are from the last run that did: $RUN_URL"
+              gh issue comment "$issue" --body "This run wrote no summary, so it shows nothing about the failures above, which are from the last run that did. Its live-tasks snapshot keeps every open task, as not rechecked: $RUN_URL"
               exit 0
             fi
           fi
           { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
           # A failed setup may leave Bun unavailable. Still post the original failure.
-          bun scripts/live-summary.ts --tasks "$RUNNER_TEMP/before.md" "$summary" >> "$RUNNER_TEMP/body.md" || true
+          bun scripts/live-summary.ts --tasks "$summary" >> "$RUNNER_TEMP/body.md" || true
           gh label create live-check --color B60205 --description "The nightly live check is failing" --force >/dev/null
           if [ -z "$issue" ]; then
             gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
@@ -154,7 +163,9 @@ jobs:
         id: maintenance
         if: always()
         continue-on-error: true
-        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/before.md" "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
+        env:
+          KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
+        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
       - name: Keep the maintenance snapshot
         if: always() && steps.maintenance.outcome == 'success'
         continue-on-error: true

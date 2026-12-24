@@ -259,7 +259,7 @@ describe("live summary: PDOK refusing a draw", () => {
   })
 
   it("exports every refused test as Refused, never Failing with a replay", () => {
-    const snapshot = maintenanceSnapshot("", markdown, "101", 77, 6)
+    const snapshot = maintenanceSnapshot(markdown, "101", [], 77, 6)
     const verdicts = Object.fromEntries(snapshot.tasks.map((t) => [t.check, t.verdict]))
     assert.deepStrictEqual(verdicts, {
       "live: Testdorp (HTTP 429)": "Refused",
@@ -270,7 +270,7 @@ describe("live summary: PDOK refusing a draw", () => {
       "live: Testdorp": "Failing",
       "live: Teststad # watch": "Due"
     })
-    const tasks = maintenanceTasks("", markdown, "101")
+    const tasks = maintenanceTasks(markdown, "101")
     assert.include(tasks, "| 101 | Refused | deafvalapp: live: Testdorp is not ours (HTTP 429) |")
     assert.include(tasks, "For Refused, do not replay")
   })
@@ -544,31 +544,31 @@ describe("live-check maintenance tasks", () => {
   const failing = summarise(results("failed"), [], 42).markdown
   const repeated = failing.replace("- opzet: live: Testdorp", "- opzet: live: Testdorp\n- opzet: live: Testdorp")
   const due = failing.replace("## Failed", "## Failed\n### Due")
-  const previous = failing + maintenanceTasks("", failing, "101")
+  const previous = failing + maintenanceTasks(failing, "101")
+  const priors = [{ run: "101", text: JSON.stringify(maintenanceSnapshot(failing, "101")) }]
 
   it("keeps the first run for a continuing failure without notifying on repeats", () => {
-    const tasks = maintenanceTasks(previous, repeated, "102")
+    const tasks = maintenanceTasks(repeated, "102", priors)
     assert.include(tasks, "Latest run: 102")
-    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp |").length, 2)
+    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp | yes |").length, 2)
     assert.isFalse(failuresChanged(previous, repeated + tasks))
   })
 
   it("starts a fresh task on a change of verdict and drops resolved tasks", () => {
-    const tasks = maintenanceTasks(previous, due, "102")
-    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp |")
+    const tasks = maintenanceTasks(due, "102", priors)
+    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp | yes |")
     assert.notInclude(tasks, "101")
     assert.isTrue(failuresChanged(previous, due + tasks))
-    assert.strictEqual(maintenanceTasks(previous, summarise(results("passed"), []).markdown, "102"), "")
+    assert.strictEqual(maintenanceTasks(summarise(results("passed"), []).markdown, "102", priors), "")
   })
 
   it("keeps the original report when the appendix would overflow the issue body", () => {
-    assert.isEmpty(maintenanceTasks(previous, failing.padEnd(65_400), "102"))
+    assert.isEmpty(maintenanceTasks(failing.padEnd(65_400), "102", priors))
   })
 
   it("never republishes free text from the previous issue body or assertion details", () => {
-    const edited = previous.replace("| 101 |", "| private |")
-    const tasks = maintenanceTasks(edited, failing + "\n## Notes\n- private", "102")
-    assert.include(tasks, "| 102 | Failing | opzet: live: Testdorp |")
+    const tasks = maintenanceTasks(failing + "\n## Notes\n- private", "102", priors)
+    assert.include(tasks, "| 101 | Failing | opzet: live: Testdorp | yes |")
     assert.notInclude(tasks, "private")
   })
 })

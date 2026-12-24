@@ -170,6 +170,10 @@ export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>
     return [...drawn, ...tagged]
   })
 
+/** The check a package's line names when the package did not finish, or ran no live test: nothing is known about its other checks. */
+export const DID_NOT_FINISH = "its live tests did not finish"
+export const NONE_RAN = "none of its live tests ran"
+
 /** The summary's Markdown, and whether the run passed: some live test ran in every package, none failed and PDOK refused no draw. */
 export const summarise = (
   results: Results,
@@ -243,10 +247,10 @@ export const summarise = (
     }
     // Under this heading, so the issue's comparison (changeKey) sees a package that stops finishing.
     if (unfinished.length > 0) {
-      out.push("### Did not finish: stopped at the time limit, or crashed; nothing is known about its municipalities", "", ...unfinished.map((name) => `- ${name}: its live tests did not finish`), "")
+      out.push("### Did not finish: stopped at the time limit, or crashed; nothing is known about its municipalities", "", ...unfinished.map((name) => `- ${name}: ${DID_NOT_FINISH}`), "")
     }
     if (noneRan.length > 0) {
-      out.push("### No live test ran: skipped, or the file failed to load; nothing is known about its municipalities", "", ...noneRan.map((name) => `- ${name}: none of its live tests ran`), "")
+      out.push("### No live test ran: skipped, or the file failed to load; nothing is known about its municipalities", "", ...noneRan.map((name) => `- ${name}: ${NONE_RAN}`), "")
     }
     if (due.length > 0) out.push("### Due: a dated reminder or a publication, see .github/live-check.md", "", ...due.map(line), "")
     if (broken.length > 0) out.push(...(due.length > 0 || unfinished.length > 0 || noneRan.length > 0 || refusals.length > 0 ? ["### Failing: look at it", ""] : []), ...broken.map(line), "")
@@ -449,41 +453,198 @@ export const changeKey = (markdown: string, withWatches = true, withGroups = wit
   return [...new Set(keyed.out)].sort().join("\n")
 }
 
-/** Only the previous run number can carry over from the editable issue body. */
-export const maintenanceSnapshot = (before: string, summary: string, run: string, seed?: number, samples?: number) => {
-  const keys = changeKey(summary, false, true)
-  const first = new Map<string, string>()
-  for (const match of before.matchAll(/^\| (\d{1,20}) \| ((?:Due|Failing|Refused) \| .+) \|$/gm)) {
-    if (match[1] && match[2]) first.set(match[2], match[1])
-  }
-  const tasks = keys.split("\n").filter(Boolean).map((key) => {
-    const verdict = key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing"
-    const label = key.replace(/^(due |refused )?- /, "").replaceAll("|", " / ")
-    const id = `${verdict} | ${label}`
-    const split = label.indexOf(": ")
-    const pkg = label.slice(0, split)
-    const check = split < 0 ? label : label.slice(split + 2)
-    return { id, firstRun: first.get(id) ?? run, verdict, package: split > 0 && /^[a-z0-9-]+$/.test(pkg) ? pkg : null, check }
-  })
-  const status = summary.startsWith("# Live check: passed\n") ? "passed"
-    : summary.startsWith("# Live check: FAILED\n") && tasks.length ? "failed" : "incomplete"
-  return { version: 1, run, status, seed, samples, tasks }
+/** One open maintenance task in the `live-tasks` snapshot (`.github/live-check.md`, "Maintenance snapshot"). */
+export interface MaintenanceTask {
+  readonly id: string
+  readonly firstRun: string
+  readonly verdict: string
+  readonly package: string | null
+  readonly check: string
+  /** Whether this run judged the check. False: its package did not finish or ran no live test, or the run wrote no summary. */
+  readonly rechecked: boolean
+  /** The last run that judged the check and found it failing; this run when `rechecked`. */
+  readonly lastRechecked: string
 }
 
-export const maintenanceTasks = (before: string, summary: string, run: string): string => {
-  const { tasks } = maintenanceSnapshot(before, summary, run)
-  if (tasks.length === 0 || !/^\d+$/.test(run)) return ""
-  const rows = tasks.map(({ firstRun, id }) => `| ${firstRun} | ${id} |`)
+/** An earlier completed run, newest first, and its `live-tasks.json` as downloaded (undefined: no artifact). */
+export interface PriorRun {
+  readonly run: string
+  readonly text: string | undefined
+}
+
+/**
+ * Where the open tasks before this run came from: the newest snapshot read (`run`), whether every task open before
+ * this run is known (`complete`: no newer run skipped, and a complete record reached), and each earlier run whose
+ * snapshot could not be used, newest first.
+ * `unlisted`: the earlier runs could not be listed at all. Never read as "no tasks".
+ */
+export interface PreviousSnapshot {
+  readonly run: string | null
+  readonly complete: boolean
+  readonly problems: ReadonlyArray<{ readonly run: string | null; readonly problem: "missing" | "unreadable" | "unlisted" }>
+}
+
+const RUN = /^\d{1,20}$/
+const PACKAGE = /^[a-z0-9-]+$/
+
+/** A task's fields from its verdict and scrubbed label (`<package>: <check>`); a label that names no valid package gets `null`. */
+const taskFields = (verdict: string, rawLabel: string) => {
+  // Scrubbed again, whatever it came from: no digit run or postcode reaches the issue or the artifact.
+  const label = scrub(rawLabel).replaceAll("|", " / ").replace(/[\r\n]+/g, " ")
+  const split = label.indexOf(": ")
+  const pkg = label.slice(0, split)
+  return { id: `${verdict} | ${label}`, verdict, package: split > 0 && PACKAGE.test(pkg) ? pkg : null, check: split < 0 ? label : label.slice(split + 2) }
+}
+
+const PriorTask = Schema.Struct({
+  id: Schema.String,
+  firstRun: Schema.String,
+  verdict: Schema.String,
+  package: Schema.NullOr(Schema.String),
+  check: Schema.String,
+  rechecked: Schema.optionalKey(Schema.Boolean),
+  lastRechecked: Schema.optionalKey(Schema.String)
+})
+const PriorSnapshot = Schema.Struct({
+  version: Schema.Literal(1),
+  run: Schema.String,
+  status: Schema.String,
+  tasks: Schema.Array(PriorTask),
+  previous: Schema.optionalKey(Schema.Struct({ complete: Schema.Boolean }))
+})
+type Prior = { readonly run: string; readonly status: string; readonly complete: boolean; readonly tasks: ReadonlyArray<MaintenanceTask> }
+
+/** An earlier snapshot as data: decoded, every label rebuilt and scrubbed, every run number checked. Any bad part: unreadable as a whole. */
+const readPrior = (text: string): Prior | undefined => {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  const decoded = Option.getOrUndefined(Schema.decodeUnknownOption(PriorSnapshot)(json))
+  if (decoded === undefined || !RUN.test(decoded.run)) return undefined
+  const tasks: Array<MaintenanceTask> = []
+  for (const task of decoded.tasks) {
+    const lastRechecked = task.lastRechecked ?? decoded.run
+    if (!/^[A-Z][a-z]{1,30}$/.test(task.verdict) || !task.id.startsWith(`${task.verdict} | `) || !RUN.test(task.firstRun) || !RUN.test(lastRechecked)) return undefined
+    // A task written before carry-over was always judged in its own run.
+    tasks.push({ ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)), firstRun: task.firstRun, rechecked: task.rechecked ?? true, lastRechecked })
+  }
+  // Every task open before it, or only the checks it judged: a run that passed or failed judged every check; an
+  // incomplete one only if it carried the rest over from a complete record (a snapshot from before carry-over did not).
+  const complete = decoded.status === "passed" || decoded.status === "failed" || decoded.previous?.complete === true
+  return { run: decoded.run, status: decoded.status, complete, tasks }
+}
+
+/** The packages a run did not judge: named under "Did not finish" or "No live test ran"; `"all"` when it judged none or did not say which. */
+const notJudged = (tasks: ReadonlyArray<Pick<MaintenanceTask, "package" | "check">>, judgedAny: boolean): ReadonlySet<string> | "all" => {
+  const named = new Set(tasks.filter((t) => t.package !== null && (t.check === DID_NOT_FINISH || t.check === NONE_RAN)).map((t) => t.package ?? ""))
+  return !judgedAny || named.size === 0 ? "all" : named
+}
+
+/**
+ * This run's open tasks: the checks it reported failing, each keeping the first run of an earlier task with its ID,
+ * and every earlier task it did not judge, carried over as not rechecked with its first and last rechecked runs.
+ * An earlier task of a package that ran drops out: its check passed or no longer exists.
+ */
+const carryOver = (
+  judged: ReadonlyArray<Omit<MaintenanceTask, "firstRun" | "rechecked" | "lastRechecked">>,
+  skipped: ReadonlySet<string> | "all",
+  before: ReadonlyArray<MaintenanceTask>,
+  run: string
+): ReadonlyArray<MaintenanceTask> => {
+  const earlier = new Map(before.map((task) => [task.id, task]))
+  const ids = new Set(judged.map((task) => task.id))
+  const now = judged.map((task) => ({ ...task, firstRun: earlier.get(task.id)?.firstRun ?? run, rechecked: true, lastRechecked: run }))
+  const carried = before.filter((task) => !ids.has(task.id) && (skipped === "all" || (task.package !== null && skipped.has(task.package))))
+    .map((task) => ({ ...task, rechecked: false }))
+  return [...now, ...carried].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+/**
+ * The tasks open before this run, from the earlier runs' snapshots (newest first): the newest readable one, and
+ * when that one is incomplete without a complete record under it, the older ones it then carries from.
+ */
+export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined): { readonly tasks: ReadonlyArray<MaintenanceTask>; readonly previous: PreviousSnapshot } => {
+  if (priors === undefined) return { tasks: [], previous: { run: null, complete: false, problems: [{ run: null, problem: "unlisted" }] } }
+  const problems: Array<PreviousSnapshot["problems"][number]> = []
+  for (const [index, { run, text }] of priors.entries()) {
+    const prior = text === undefined ? undefined : readPrior(text)
+    if (prior === undefined) {
+      problems.push({ run: RUN.test(run) ? run : null, problem: text === undefined ? "missing" : "unreadable" })
+      continue
+    }
+    // A newer run skipped: a task it opened, of a package that did not run since, may be missing.
+    if (prior.complete) return { tasks: prior.tasks, previous: { run: prior.run, complete: problems.length === 0, problems } }
+    // Incomplete, and nothing complete under it: its judged checks, and what it did not judge from the runs before it.
+    // Its own carried tasks stand beside the older runs' (they may hold what those no longer do); its judged checks
+    // keep the first runs it gave them.
+    const older = openBefore(priors.slice(index + 1))
+    const judged = prior.tasks.filter((task) => task.rechecked)
+    const own = new Map(prior.tasks.map((task) => [task.id, task]))
+    const before = [...older.tasks.filter((task) => !own.has(task.id)), ...prior.tasks.filter((task) => !task.rechecked)]
+    const tasks = carryOver(judged, notJudged(judged, judged.length > 0), before, prior.run)
+      .map((task) => (task.rechecked ? { ...task, firstRun: own.get(task.id)?.firstRun ?? task.firstRun } : task))
+    return { tasks, previous: { run: prior.run, complete: problems.length === 0 && older.previous.complete, problems: [...problems, ...older.previous.problems] } }
+  }
+  return { tasks: [], previous: { run: null, complete: false, problems } }
+}
+
+/**
+ * The maintenance snapshot (`live-tasks.json`). First runs and the tasks this run did not judge come from the earlier
+ * runs' snapshots (`openBefore`), never from the editable issue body.
+ */
+export const maintenanceSnapshot = (summary: string, run: string, priors?: ReadonlyArray<PriorRun>, seed?: number, samples?: number) => {
+  const written = /^# Live check: (passed|FAILED|FAILED \(incomplete\))\n/.exec(summary)
+  const keys = written === null ? "" : changeKey(summary, false, true)
+  const judged = keys.split("\n").filter(Boolean).map((key) =>
+    taskFields(key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing", key.replace(/^(due |refused )?- /, "")))
+  // The packages whose live tests ran: a "Per platform" row with tests that ran.
+  const platforms = summary.split("\n## Per platform\n")[1]?.split("\n## ")[0] ?? ""
+  const ran = [...platforms.matchAll(/^\| ([a-z0-9-]+) \| (\d+) \|/gm)].some((m) => Number(m[2]) > 0)
+  const incomplete = written?.[1] === "FAILED (incomplete)"
+  // Carried over: every task when the run wrote no summary or ran nothing; when it is incomplete, the named packages'
+  // tasks, or every task when it names none (the cause is not tied to a package).
+  const skipped = written === null || !ran ? "all" : incomplete ? notJudged(judged, true) : new Set<string>()
+  const { tasks: before, previous } = openBefore(priors)
+  const tasks = carryOver(judged, skipped, before, run)
+  const status = written?.[1] === "passed" ? "passed" : written?.[1] === "FAILED" && judged.length > 0 ? "failed" : "incomplete"
+  return { version: 1, run, status, seed, samples, previous, tasks }
+}
+
+export const maintenanceTasks = (summary: string, run: string, priors?: ReadonlyArray<PriorRun>): string => {
+  const { tasks, previous } = maintenanceSnapshot(summary, run, priors)
+  if (tasks.length === 0 || !RUN.test(run)) return ""
+  const rows = tasks.map(({ firstRun, id, rechecked, lastRechecked }) => `| ${firstRun} | ${id} | ${rechecked ? "yes" : `no, last in ${lastRechecked}`} |`)
   const appendix = [
-    "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict.`, "",
+    "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict. A check this run did not judge (its package did not finish or ran no live test, or the run wrote no summary) stays open, not rechecked.`, "",
+    ...(previous.complete ? [] : [`${previousProblem(previous)} First runs may restart here, and a task of a package that did not run tonight may be missing.`, ""]),
     "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
     "For Failing, replay the check with the seed above and compare the collector's answer. Add a failing regression test before fixing a defect.",
     "For Refused, do not replay: PDOK refused the runner's draws. Wait until PDOK answers again, and never draw around a refusal.",
     "Follow AGENTS.md and .github/live-check.md. Keep the existing verification rules and confirm the affected check passes.", "",
-    "| First run | Verdict | Package and check |", "| --- | --- | --- |", ...rows, ""
+    "| First run | Verdict | Package and check | Rechecked |", "| --- | --- | --- | --- |", ...rows, ""
   ].join("\n")
   // Leave room for the workflow's run URL and brief in the issue body.
   return summary.length + appendix.length > 65_000 ? "" : appendix
+}
+
+/** One line on why the earlier tasks are not fully known: run numbers and fixed words only. */
+export const previousProblem = (previous: PreviousSnapshot): string => {
+  const what = previous.problems.map(({ run, problem }) =>
+    problem === "unlisted" ? "the earlier runs could not be listed" : `run ${run ?? "?"}'s snapshot is ${problem}`)
+  return `The earlier tasks are not fully known: ${what.length > 0 ? what.join("; ") : "no earlier snapshot was found"}${previous.run === null ? "" : ` (read: run ${previous.run})`}.`
+}
+
+/** The earlier runs' snapshots as the workflow downloads them: `<dir>/runs` (run IDs, newest first) and `<dir>/<run>/live-tasks.json`. */
+export const loadPriors = (dir: string | undefined): ReadonlyArray<PriorRun> | undefined => {
+  const list = dir === undefined || dir === "" ? "" : join(dir, "runs")
+  if (list === "" || !existsSync(list)) return undefined
+  return readFileSync(list, "utf8").split("\n").map((line) => line.trim()).filter((run) => RUN.test(run)).map((run) => {
+    const file = join(dir ?? "", run, "live-tasks.json")
+    return { run, text: existsSync(file) ? readFileSync(file, "utf8") : undefined }
+  })
 }
 
 /** Whether the failures (or a watch's verdict) changed since the issue's last body; watches count only once that body has them. */
@@ -512,14 +673,20 @@ export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> 
 }
 
 if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(process.argv[2] ?? "")) {
-  const [before = "", after = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
+  const [first = "", second = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
   const run = process.env["GITHUB_RUN_ID"] ?? ""
+  // The earlier runs' snapshots, as the workflow downloads them (KLIKO_LIVE_PREVIOUS): the one source of first runs
+  // and of the tasks a run did not judge, for the issue's table and the artifact alike.
+  const priors = loadPriors(process.env["KLIKO_LIVE_PREVIOUS"])
   if (process.argv[2] === "--tasks-json") {
     const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
     const samples = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""))
-    console.log(JSON.stringify(maintenanceSnapshot(before, after, run, seed, samples)))
-  } else if (process.argv[2] === "--tasks") console.log(maintenanceTasks(before, after, run))
-  else console.log(failuresChanged(before, after) ? "changed" : "same")
+    const snapshot = maintenanceSnapshot(first, run, priors, seed, samples)
+    // Reported in the log too: run numbers and fixed words only.
+    if (!snapshot.previous.complete) console.error(previousProblem(snapshot.previous))
+    console.log(JSON.stringify(snapshot))
+  } else if (process.argv[2] === "--tasks") console.log(maintenanceTasks(first, run, priors))
+  else console.log(failuresChanged(first, second) ? "changed" : "same")
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
   const results: Results = existsSync(resultsPath) ? JSON.parse(readFileSync(resultsPath, "utf8")) : {}

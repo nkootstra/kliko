@@ -23,7 +23,7 @@ describe("live-run and live-summary: a counts line cut off", () => {
     assert.strictEqual(unreadable, 2)
     const { markdown, passed } = summarise({ ...passing, unreadableReports: 1 }, reports)
     assert.isFalse(passed)
-    assert.strictEqual(maintenanceSnapshot("", markdown, "1").status, "incomplete")
+    assert.strictEqual(maintenanceSnapshot(markdown, "1").status, "incomplete")
   })
 
   it("keeps the night's summary, and the next package's counts", () => {
