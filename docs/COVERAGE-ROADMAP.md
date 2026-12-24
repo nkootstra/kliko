@@ -62,7 +62,7 @@ The following groups account for the 33 municipalities outside that scenario. Th
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
-| MijnAfvalwijzer | 9 | Six failed surveys, Roermond, Sint-Michielsgestel and Tynaarlo. Keep Tynaarlo out while pages without a town also lack a calendar. |
+| MijnAfvalwijzer | 9 | Six failed surveys, Roermond, Sint-Michielsgestel and Tynaarlo. Tynaarlo failed one of two seeds on 24 December (5 of 120 pages unreadable) and MijnAfvalwijzer has none of its paper days; it waits for a paper notice and the owner's answer on the other heading form. |
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
 | Other publication checks | 7 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer, Drimmelen and Montferland. |
 | BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden needs a verified organisation id. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
