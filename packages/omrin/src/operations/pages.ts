@@ -6,7 +6,7 @@
  * calendar that follows needs the same page. So a read page is kept for 30
  * seconds (`Upstream.keepAnswers`), and `schedules` reads that one instead of
  * filling in Omrin's form a second time: four requests for a new address, not
- * eight (see the decision row in `VERIFICATION.md`).
+ * eight (the owner's decision of 24 December 2026, see `VERIFICATION.md`).
  *
  * What is kept is the decoded lookup and calendar, in this Worker's memory,
  * never in a store and never logged: no cookie, token or page. Only a known
