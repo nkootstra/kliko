@@ -9,9 +9,12 @@
  * - the codes of PDOK's postcode document (`type:postcode`, through the locator Kliko routes by)
  * - GAD's `gemeenteId` for the address (which Opzet's lookup checks against `served`)
  *
+ * It also counts PDOK's address documents under 1696 once (`oldHolds`) and reports it beside the towns' holds summed:
+ * before the move the two should be equal (the town list is complete); after it `oldHolds` should be 0.
+ *
  * Three outcomes (`wijdemerenSwitch.verdict`); only `moved` passes:
- * - moved: at least 30 homes at 0402 in all three
- * - not moved: any 1696 anywhere
+ * - moved: at least 30 homes at 0402 in all three, and no address document left under 1696
+ * - not moved: any 1696 anywhere, including any address document still under 1696
  * - cannot judge: a refusal, an outage, too few homes, or a home unknown at GAD or placed elsewhere
  *
  * Skipped unless both `KLIKO_LIVE=1` and `KLIKO_SWITCHCHECK=wijdemeren` are set. Hold the `opzet` platform lock, taken
@@ -21,8 +24,9 @@
  *     bunx vitest run --project opzet test/live-wijdemeren.test.ts
  *   KLIKO_SWITCHCHECK_HOMES=30 KLIKO_SWITCHCHECK_DRAWS=60 ...   # the defaults
  *
- * Bounded and paced: six town counts, then at most `KLIKO_SWITCHCHECK_DRAWS` homes. Each home takes three requests
- * about a second apart: PDOK's address, PDOK's postcode, GAD. The first refusal (403, 429), outage or unreadable answer
+ * Bounded and paced: seven counts first (six towns, and 1696), then at most `KLIKO_SWITCHCHECK_DRAWS` draws. Each
+ * home takes three requests about a second apart: PDOK's address draw, PDOK's postcode (the locator makes one search,
+ * `Pdok.ts` `municipalities`), GAD. An address drawn twice is asked once (`repeat`), so no home counts twice. The first refusal (403, 429), outage or unreadable answer
  * stops the check at once, and it reports `cannotJudge` with the reason in fixed words. Counts only, in one line;
  * addresses stay in memory.
  */
@@ -38,6 +42,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { defaults } from "../src/Config.ts"
 import { deployments } from "../src/Deployment.ts"
@@ -45,7 +50,7 @@ import { matches } from "../src/operations/findAddresses.ts"
 import { makeCaller } from "../src/operations/request.ts"
 import { noRetries } from "../src/Retry.ts"
 import * as Wire from "../src/schemas/Wire.ts"
-import { gadCode, type Home, MAX_DRAWS, MIN_HOMES, tally, TOWNS, townAt, verdict } from "./wijdemerenSwitch.ts"
+import { gadCode, type Home, MAX_DRAWS, MIN_HOMES, OLD, tally, TOWNS, townAt, verdict } from "./wijdemerenSwitch.ts"
 
 const http = FetchHttpClient.layer
 const PACE = "1100 millis"
@@ -64,14 +69,14 @@ const Doc = Schema.Struct({
 })
 const Docs = Schema.Struct({ response: Schema.Struct({ numFound: Schema.Number, docs: Schema.Array(Doc) }) })
 
-/** One page of PDOK's address documents in a town, by name, never by municipality code. */
-const townSearch = (town: string, rows: number, start: number) =>
+/** One page of PDOK's address documents in a town (by name, never by municipality code), or under a code. */
+const townSearch = (town: string, rows: number, start: number, filter: string = `woonplaatsnaam:"${town}"`) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     const request = HttpClientRequest.get(Pdok.BASE_URL).pipe(
       HttpClientRequest.setUrlParams({
         q: "*",
-        fq: ["type:adres", LiveSample.WITH_POSTCODE, `woonplaatsnaam:"${town}"`],
+        fq: ["type:adres", LiveSample.WITH_POSTCODE, filter],
         fl: "postcode,huisnummer,huisletter,huisnummertoevoeging,gemeentecode",
         rows: String(rows),
         start: String(start)
@@ -92,7 +97,8 @@ const checkHome = (
   holds: ReadonlyArray<number>,
   draws: LiveSample.Draws,
   locator: Locator.Interface,
-  gad: (path: string) => Effect.Effect<ReadonlyArray<Wire.AddressData>, Stopped>
+  gad: (path: string) => Effect.Effect<ReadonlyArray<Wire.AddressData>, Stopped>,
+  seen: Ref.Ref<ReadonlySet<string>>
 ) =>
   Effect.gen(function*() {
     const total = Arr.reduce(holds, 0, (a, b) => a + b)
@@ -104,6 +110,10 @@ const checkHome = (
       return { miss: "drawEmpty" } as Home
     }
     const d = doc.value
+    // In memory only: the key is an address.
+    const key = `${d.postcode} ${d.huisnummer} ${d.huisletter ?? ""} ${d.huisnummertoevoeging ?? ""}`
+    if ((yield* Ref.get(seen)).has(key)) return { miss: "repeat" } as Home
+    yield* Ref.update(seen, (all) => new Set([...all, key]))
     const query = yield* Effect.option(Address.toQuery({
       postCode: (d.postcode ?? "").replace(/\s+/g, "").toUpperCase(),
       houseNumber: String(d.huisnummer),
@@ -145,26 +155,34 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_SWITCHCH
       const draws = yield* Effect.flatMap(LiveSample.runSeed, LiveSample.makeDraws)
       const homes: Array<Home> = []
       const holds: Array<number> = []
+      const seen = yield* Ref.make<ReadonlySet<string>>(new Set())
+      let oldHolds: number | null = null
       const run = Effect.gen(function*() {
         for (const town of TOWNS) holds.push((yield* townSearch(town, 0, 0)).numFound)
+        oldHolds = (yield* townSearch("", 0, 0, `gemeentecode:${OLD}`)).numFound
         const tooLarge = Arr.filter(holds, (n) => n > MAX_START).length
         if (tooLarge > 0) return yield* new Stopped({ reason: `${tooLarge} town(s) past PDOK's offset limit` })
         if (Arr.reduce(holds, 0, (a, b) => a + b) === 0) return yield* new Stopped({ reason: "PDOK knows no address in these towns" })
-        while (homes.length < maxDraws && tally(homes).homes < wanted) homes.push(yield* checkHome(holds, draws, locator, gad))
+        while (homes.length < maxDraws && tally(homes).homes < wanted) homes.push(yield* checkHome(holds, draws, locator, gad, seen))
       })
       const stopped = yield* run.pipe(
         Effect.as(Option.none<string>()),
         Effect.catchTag("Stopped", (e) => Effect.succeed(Option.some(e.reason)))
       )
       const all = tally(homes)
-      const v = verdict(all, Option.isSome(stopped))
+      // An unknown 1696 count (the check stopped before it) is not 0: it cannot let "moved" through.
+      const v = verdict(all, Option.isSome(stopped) || oldHolds === null, oldHolds ?? 0)
+      const townsSum = Arr.reduce(holds, 0, (a, b) => a + b)
       LiveSample.report({
         switchcheck: "Wijdemeren (1696) into Hilversum (0402)",
         verdict: v,
         holds: Object.fromEntries(Arr.map(TOWNS, (town, i) => [town, holds[i] ?? null])),
+        townsSum,
+        oldHolds,
+        townsComplete: oldHolds === null || oldHolds === 0 ? "not provable (1696 count unknown or 0)" : oldHolds === townsSum,
         ...all,
         ...Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ stopped: r }) })
       })
       assert.strictEqual(v, "moved", `${v}${Option.match(stopped, { onNone: () => "", onSome: (r) => ` (stopped: ${r})` })}: ${JSON.stringify(all)}`)
-    }).pipe(Effect.provide(http)), (maxDraws + 6) * 5_000 + 30_000)
+    }).pipe(Effect.provide(http)), (maxDraws + 7) * 5_000 + 30_000)
 })

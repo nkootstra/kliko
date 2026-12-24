@@ -24,7 +24,8 @@ export interface Placed {
   readonly gad: string
 }
 
-export type Home = Placed | { readonly miss: "drawEmpty" | "notAQuery" }
+/** `repeat`: an address drawn before in this run, never asked or counted twice. */
+export type Home = Placed | { readonly miss: "drawEmpty" | "repeat" | "notAQuery" }
 
 export interface Tally {
   readonly drawn: number
@@ -63,17 +64,23 @@ export const MAX_DRAWS = 60
 /**
  * - `moved`: at least {@link MIN_HOMES} homes, every one 0402 in both PDOK document types and at GAD, and the check
  *   ran to the end. The only outcome that lets #332 and #158 go ahead.
- * - `notMoved`: any source still says 1696 for any home. Evidence, even from a check that stopped early.
+ * - `notMoved`: any source still says 1696 for any home, or PDOK still has address documents under 1696 at all
+ *   (`oldHolds` > 0). Evidence, even from a check that stopped early.
  * - `cannotJudge`: anything else: the check stopped (a refusal, an outage), too few homes, nothing ran, or a home
  *   placed elsewhere, without a GAD code or unknown at GAD (none of which proves the move).
  */
 export type Verdict = "moved" | "notMoved" | "cannotJudge"
 
-export const verdict = (t: Tally, stopped: boolean): Verdict => {
+/**
+ * `oldHolds` is PDOK's count of address documents under 1696, asked once. Before the move it should equal the towns'
+ * holds summed (the town list is complete: compare both in the report); after the move it should be 0. Any address
+ * still under 1696 is evidence the move is not finished, whichever town it is in, so `moved` needs it to be 0.
+ */
+export const verdict = (t: Tally, stopped: boolean, oldHolds: number): Verdict => {
   const withOld = (record: Readonly<Record<string, number>>) =>
     Arr.reduce(Object.entries(record), 0, (n, [codes, count]) => n + (codes.split("+").includes(OLD) ? count : 0))
   const old = withOld(t.address) + withOld(t.postcode) + withOld(t.gad)
-  if (old > 0) return "notMoved"
+  if (old > 0 || oldHolds > 0) return "notMoved"
   const allNew = t.homes > 0 && (t.address[NEW] ?? 0) === t.homes && (t.postcode[NEW] ?? 0) === t.homes && (t.gad[NEW] ?? 0) === t.homes
   return !stopped && t.homes >= MIN_HOMES && allNew ? "moved" : "cannotJudge"
 }

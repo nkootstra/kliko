@@ -11,49 +11,54 @@ const homes = (n: number, home: Home = moved): ReadonlyArray<Home> => Arr.makeBy
 
 describe("verdict", () => {
   it(`moved: ${MIN_HOMES} homes at 0402 in both PDOK document types and at GAD`, () =>
-    assert.strictEqual(verdict(tally(homes(MIN_HOMES)), false), "moved"))
+    assert.strictEqual(verdict(tally(homes(MIN_HOMES)), false, 0), "moved"))
 
   it("not moved: one home still 1696 in the address documents", () =>
-    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, address: OLD }]), false), "notMoved"))
+    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, address: OLD }]), false, 0), "notMoved"))
 
   it("not moved: one postcode document still 1696, alone or beside 0402", () => {
-    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, postcode: [OLD] }]), false), "notMoved")
-    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, postcode: [NEW, OLD] }]), false), "notMoved")
+    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, postcode: [OLD] }]), false, 0), "notMoved")
+    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, postcode: [NEW, OLD] }]), false, 0), "notMoved")
   })
 
   it("not moved: GAD still gives 1696 for one home, or for one unit at its number", () => {
-    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, gad: OLD }]), false), "notMoved")
-    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, gad: `${NEW}+${OLD}` }]), false), "notMoved")
+    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, gad: OLD }]), false, 0), "notMoved")
+    assert.strictEqual(verdict(tally([...homes(MIN_HOMES), { ...moved, gad: `${NEW}+${OLD}` }]), false, 0), "notMoved")
+  })
+
+  it("not moved while PDOK still has any address document under 1696, every sampled home at 0402 or not", () => {
+    assert.strictEqual(verdict(tally(homes(MIN_HOMES)), false, 1), "notMoved")
+    assert.strictEqual(verdict(tally([]), true, 10_531), "notMoved")
   })
 
   it("not moved even from a check that stopped early: 1696 is evidence", () =>
-    assert.strictEqual(verdict(tally([{ ...moved, gad: OLD }]), true), "notMoved"))
+    assert.strictEqual(verdict(tally([{ ...moved, gad: OLD }]), true, 0), "notMoved"))
 
   it("cannot judge: a check that stopped (a refusal, an outage), however many homes", () =>
-    assert.strictEqual(verdict(tally(homes(MIN_HOMES)), true), "cannotJudge"))
+    assert.strictEqual(verdict(tally(homes(MIN_HOMES)), true, 0), "cannotJudge"))
 
   it("cannot judge: too few homes, or nothing ran", () => {
-    assert.strictEqual(verdict(tally(homes(MIN_HOMES - 1)), false), "cannotJudge")
-    assert.strictEqual(verdict(tally([]), false), "cannotJudge")
-    assert.strictEqual(verdict(tally(homes(MIN_HOMES * 2, { miss: "drawEmpty" })), false), "cannotJudge")
+    assert.strictEqual(verdict(tally(homes(MIN_HOMES - 1)), false, 0), "cannotJudge")
+    assert.strictEqual(verdict(tally([]), false, 0), "cannotJudge")
+    assert.strictEqual(verdict(tally(homes(MIN_HOMES * 2, { miss: "drawEmpty" })), false, 0), "cannotJudge")
   })
 
   it("cannot judge: a home unknown at GAD, without a GAD code, without a postcode document, or placed elsewhere", () => {
     for (const odd of [{ ...moved, gad: "notFound" }, { ...moved, gad: "none" }, { ...moved, postcode: [] }, { ...moved, address: "0363" }]) {
-      assert.strictEqual(verdict(tally([...homes(MIN_HOMES), odd]), false), "cannotJudge")
+      assert.strictEqual(verdict(tally([...homes(MIN_HOMES), odd]), false, 0), "cannotJudge")
     }
   })
 })
 
 describe("tally", () => {
   it("counts each source's codes per home, and the misses", () =>
-    assert.deepStrictEqual(tally([moved, { address: OLD, postcode: [NEW, OLD], gad: "notFound" }, { miss: "drawEmpty" }]), {
-      drawn: 3,
+    assert.deepStrictEqual(tally([moved, { address: OLD, postcode: [NEW, OLD], gad: "notFound" }, { miss: "drawEmpty" }, { miss: "repeat" }]), {
+      drawn: 4,
       homes: 2,
       address: { [NEW]: 1, [OLD]: 1 },
       postcode: { [NEW]: 1, [`${NEW}+${OLD}`]: 1 },
       gad: { [NEW]: 1, notFound: 1 },
-      misses: { drawEmpty: 1 }
+      misses: { drawEmpty: 1, repeat: 1 }
     }))
 })
 
