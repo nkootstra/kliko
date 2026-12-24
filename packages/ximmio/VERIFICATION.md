@@ -459,3 +459,14 @@ The nightly run of 24 December ([51499206615](https://github.com/nkootstra/kliko
 Together 1 of 52 homes with a calendar lacks 2027. The second fresh sample was added after the first had passed, to narrow the share; it was not drawn in answer to a failure. More than half of the sampled homes have no kerbside calendar.
 
 **The owner's decision (24 December 2026): Diemen stays served.** As for Leidschendam-Voorburg, this is about this one case only, not a tolerance: Ximmio's rule (no home without next year) and the live test stay as they are, so a sample that draws such a home still fails and has to be looked at.
+
+## One address under two ids (24 December 2026)
+
+A one-off count (seed 2412251, local scratch test, counts only): per served tenant, 30 random PDOK homes plus 15 with a letter or addition, one `FetchAdress` each, and for an address listed under more than one id one `GetCalendar` per id over a year. 14 tenants, 630 homes, 630 Ximmio requests, no refusal.
+
+| | Asked | Listed once | Twice, same calendar | Twice, different calendar | More than twice | Rows, none exactly the unit | Not found | Code 164 | Failed |
+|---|---|---|---|---|---|---|---|---|---|
+| Random homes | 420 | 391 | 0 | 0 | 0 | 4 | 22 | 3 | 0 |
+| Homes with a letter or addition | 210 | 132 | 0 | 0 | 0 | 26 | 43 | 9 | 0 |
+
+No address of the 523 Ximmio lists was listed under two ids (fewer than about 0.6% at 95% confidence). Since then the SDK answers such an address as unreadable, never with the first row's days (`test/duplicates.test.ts`).
