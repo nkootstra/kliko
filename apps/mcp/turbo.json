@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/INSTALL.md",
+        "$TURBO_ROOT$/docs/INVENTORY.md",
+        "$TURBO_ROOT$/docs/inventory/**",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.github/live-tasks.schema.json",
+        "$TURBO_ROOT$/packages/*/test/live.test.ts",
+        "$TURBO_ROOT$/packages/burgerportaal/test/emptyShare.ts",
+        "$TURBO_ROOT$/packages/burgerportaal/test/neighbours.ts"
+      ]
+    }
+  }
+}
