@@ -27,7 +27,8 @@
 #
 # A failing run opens (or updates) one issue labelled `live-check`, for a person
 # or a bot to pick up; `.github/live-check.md` is the brief. A passing run
-# closes it.
+# closes it. Its open tasks are kept as the `live-tasks` artifact for 30 days; a
+# check a run did not judge carries over from the last one, as not rechecked.
 name: Live check
 
 on:
@@ -68,6 +69,17 @@ jobs:
         # home can be drawn again locally with the seed alone. The seed is not an address; the
         # summary prints it. 30 bits, never 0.
         run: echo "KLIKO_LIVE_SEED=$(( RANDOM * 32768 + RANDOM + 1 ))" >> "$GITHUB_ENV"
+      - name: Decide the weekly checks
+        # On a Monday run, or when asked for. The weekday is the run's creation's (UTC), the same for every attempt, so
+        # a Monday run re-run on Tuesday still runs them. If GitHub gives nothing, the clock's Monday decides; such a
+        # re-run reads its own first attempt as missing (next step) and so cannot close the issue.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEEKLY_INPUT: ${{ inputs.weekly }}
+        run: |
+          day=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdateiso8601 | gmtime | .[6]' 2>/dev/null) || day=""
+          case "$day" in [0-6]) ;; *) day=$(date -u +%w) ;; esac
+          if [ "$day" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then echo "KLIKO_LIVE_WEEKLY=1" >> "$GITHUB_ENV"; fi
       - name: Run the live tests (output discarded)
         env:
           KLIKO_LIVE: "1"
@@ -77,27 +89,41 @@ jobs:
           MONTFERLAND_API_KEY: ${{ secrets.MONTFERLAND_API_KEY }}
           # Read-only, for the GitHub API in the weekly app-code watch.
           GITHUB_TOKEN: ${{ github.token }}
-          WEEKLY_INPUT: ${{ inputs.weekly }}
-        # Failures are reported by the next step; this one must never print.
-        # The weekly checks run on Mondays' run, or when asked for.
+        # Failures are reported by the next step; this one must never print. KLIKO_LIVE_WEEKLY comes from the step before.
         run: |
-          if [ "$(date -u +%u)" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then export KLIKO_LIVE_WEEKLY=1; fi
           # Slowest first. 105 minutes leaves the 120-minute job time to report what did finish.
           bun scripts/live-run.ts "$RUNNER_TEMP/live-results.json" 105 \
             burgerportaal omrin montferland rd4 opzet reinis mijnafvalwijzer afvalinfolijn deafvalapp amsterdam ximmio icalendar irado mijnafvalhulp klikogroep rova straatbeeld circulus \
             && status=0 || status=$?
           echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
-      - name: Fetch the last nights' counts (baseline)
+      - name: Fetch the last nights' counts (baseline) and maintenance snapshots
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
         # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
+        # Their live-tasks artifacts too, with the runs newest first in previous/runs: the open tasks a run
+        # does not judge carry over from them. Also on a cancelled or failed run, which judges none; a
+        # missing one is reported, never read as "no tasks". A re-run (attempt 2 or later) lists its own run first and
+        # never downloads it: which attempt's snapshot GitHub would hand over is not shown, so it reads as missing, and a
+        # re-run cannot close the issue.
+        if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/baseline"
-          for id in $(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId'); do
+          mkdir -p "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/previous"
+          # A failed listing stops here: no previous/runs, read as "unlisted", never as no earlier runs.
+          listed=$(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId')
+          ids=$(printf '%s\n' $listed | grep -vx "$GITHUB_RUN_ID" || true)
+          for id in $ids; do
             gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
+            if ! gh run download "$id" --name live-tasks --dir "$RUNNER_TEMP/previous/$id" >/dev/null 2>&1; then
+              # No unexpired live-tasks artifact at all (none was kept, or it expired): marked, so it reads as `absent`.
+              # A failed lookup marks nothing: the snapshot is then reported missing.
+              kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "live-tasks" and (.expired | not))] | length' 2>/dev/null) || kept=""
+              if [ "$kept" = 0 ]; then mkdir -p "$RUNNER_TEMP/previous/$id" && touch "$RUNNER_TEMP/previous/$id/none"; fi
+            fi
           done
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then ids="$GITHUB_RUN_ID $ids"; fi
+          printf '%s\n' $ids > "$RUNNER_TEMP/previous/runs"
       - name: Summarise (counts only)
         env:
           KLIKO_LIVE_BASELINE: ${{ runner.temp }}/baseline
@@ -119,27 +145,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
         run: |
           summary="$RUNNER_TEMP/summary.md"
           written=true
           [ -s "$summary" ] || { written=false; echo "# Live check: FAILED (no summary was written)" > "$summary"; }
           issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty')
+          passed=false
           if head -1 "$summary" | grep -q 'passed'; then
-            [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
-            exit 0
+            # Closed only when the snapshot is `passed`: an earlier task this run did not recheck (a skipped test), or
+            # earlier tasks it could not read, keep the issue open.
+            status=$(bun scripts/live-summary.ts --status "$summary" "$RUNNER_TEMP/live-results.json") || status="unknown"
+            if [ "$status" = passed ]; then
+              [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
+              exit 0
+            fi
+            [ -n "$issue" ] || exit 0
+            passed=true
           fi
           if [ -n "$issue" ]; then
             gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
             # No summary (cancelled, timed out, or the summary failed): nothing is known about tonight. The body keeps
             # the last summary's failures and tasks with their first runs, so none of them looks resolved.
             if [ "$written" = false ]; then
-              gh issue comment "$issue" --body "This run wrote no summary, so it shows nothing about the failures above, which are from the last run that did: $RUN_URL"
+              gh issue comment "$issue" --body "This run wrote no summary, so it shows nothing about the failures above, which are from the last run that did. Its live-tasks snapshot keeps every open task, as not rechecked: $RUN_URL"
               exit 0
             fi
           fi
           { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
           # A failed setup may leave Bun unavailable. Still post the original failure.
-          bun scripts/live-summary.ts --tasks "$RUNNER_TEMP/before.md" "$summary" >> "$RUNNER_TEMP/body.md" || true
+          bun scripts/live-summary.ts --tasks "$summary" "$RUNNER_TEMP/live-results.json" >> "$RUNNER_TEMP/body.md" || true
           gh label create live-check --color B60205 --description "The nightly live check is failing" --force >/dev/null
           if [ -z "$issue" ]; then
             gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
@@ -148,13 +183,19 @@ jobs:
             # --changed, counts left out), so a long outage stays one quiet issue.
             changed=$(bun scripts/live-summary.ts --changed "$RUNNER_TEMP/before.md" "$summary" || echo changed)
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
-            [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+            if [ "$passed" = true ]; then
+              [ "$changed" = changed ] && gh issue comment "$issue" --body "This run passed, but did not recheck every open task or could not read the earlier ones (see below), so the issue stays open: $RUN_URL" || true
+            else
+              [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+            fi
           fi
       - name: Export the maintenance snapshot
         id: maintenance
         if: always()
         continue-on-error: true
-        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/before.md" "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
+        env:
+          KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
+        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/live-results.json" > "$RUNNER_TEMP/live-tasks.json"
       - name: Keep the maintenance snapshot
         if: always() && steps.maintenance.outcome == 'success'
         continue-on-error: true

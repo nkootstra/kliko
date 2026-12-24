@@ -104,21 +104,30 @@ const script = (name: string) => {
 
 describe("live.yml: the live-check issue", () => {
   /** Runs the issue step with `gh` stubbed (issue 130 open, unless `open` is false); what it asked `gh` to do. */
-  const issueStep = (summary: string | undefined, open = true) => {
+  const issueStep = (summary: string | undefined, open = true, setup?: (folder: string) => void) => {
     const folder = mkdtempSync(join(tmpdir(), "live-issue-test-"))
     try {
-      writeFileSync(join(folder, "before.md"), "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n")
+      // The open issue's body, as `gh issue view` gives it (the step saves it as before.md).
+      writeFileSync(join(folder, "issue.md"), "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n")
       writeFileSync(
         join(folder, "gh"),
-        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") ${open ? "echo 130" : ":"};; "issue view") cat '${join(folder, "before.md")}';; esac\nexit 0\n`
+        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") ${open ? "echo 130" : ":"};; "issue view") cat '${join(folder, "issue.md")}';; esac\nexit 0\n`
       )
       chmodSync(join(folder, "gh"), 0o755)
       if (summary !== undefined) writeFileSync(join(folder, "summary.md"), summary)
+      setup?.(folder)
       writeFileSync(join(folder, "step.sh"), script("Open, update or close the live-check issue"))
       execFileSync("bash", ["-e", join(folder, "step.sh")], {
         cwd: fileURLToPath(new URL("../../../", import.meta.url)),
         stdio: "ignore",
-        env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, RUN_URL: "https://example.invalid/run" }
+        env: {
+          ...process.env,
+          PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`,
+          RUNNER_TEMP: folder,
+          RUN_URL: "https://example.invalid/run",
+          KLIKO_LIVE_PREVIOUS: join(folder, "previous"),
+          GITHUB_RUN_ID: "102"
+        }
       })
       const body = existsSync(join(folder, "body.md")) ? readFileSync(join(folder, "body.md"), "utf8") : ""
       return Object.assign(readFileSync(join(folder, "gh.log"), "utf8").split("\n").filter(Boolean), { body })
@@ -146,8 +155,194 @@ describe("live.yml: the live-check issue", () => {
     assert.isFalse(asked.some((line) => line.startsWith("issue close")))
   }, 30_000)
 
+  it("keeps the issue open, the run green, when a passing run skipped a check an open task names", () => {
+    // Monday's weekly check failed (run 101); tonight it was skipped and everything else passed.
+    const setup = (skipped: boolean) => (folder: string) => {
+      execFileSync("mkdir", ["-p", join(folder, "previous", "101")])
+      writeFileSync(join(folder, "previous", "runs"), "101\n")
+      writeFileSync(join(folder, "previous", "101", "live-tasks.json"), JSON.stringify({
+        version: 1, run: "101", status: "failed",
+        tasks: [{ id: "Failing | amsterdam: live: weekly survey", firstRun: "101", verdict: "Failing", package: "amsterdam", check: "live: weekly survey" }]
+      }))
+      writeFileSync(join(folder, "live-results.json"), JSON.stringify({
+        testResults: [{ name: "/x/packages/amsterdam/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "passed" }, { fullName: "live: weekly survey", status: skipped ? "skipped" : "passed" }] }]
+      }))
+    }
+    const kept = issueStep("# Live check: passed\n", true, setup(true))
+    assert.isFalse(kept.some((line) => line.startsWith("issue close")), "a skipped check is no recovery")
+    assert.isTrue(kept.some((line) => line.startsWith("issue edit 130 --body-file")))
+    assert.include(kept.body, "| 101 | Failing | amsterdam: live: weekly survey | no, last in 101 |")
+    assert.isTrue(kept.some((line) => line.startsWith("issue comment 130 --body This run passed, but did not recheck every open task")), kept.join("\n"))
+    // Once the check passes, the issue closes.
+    assert.isTrue(issueStep("# Live check: passed\n", true, setup(false)).some((line) => line.startsWith("issue close 130")))
+  }, 30_000)
+
+  /** No earlier run listed: nothing earlier is open. */
+  const noEarlier = (folder: string) => {
+    execFileSync("mkdir", ["-p", join(folder, "previous")])
+    writeFileSync(join(folder, "previous", "runs"), "")
+  }
+
+  it("keeps the issue open on a passing night whose earlier snapshots could not be listed, and on one whose table overflows", () => {
+    assert.isFalse(issueStep("# Live check: passed\n").some((line) => line.startsWith("issue close")), "unlisted: the earlier tasks are unknown")
+    // Over 65,000 characters the table is left out, but the snapshot still holds the skipped task: no close.
+    const long = `# Live check: passed\n\n${"x".repeat(65_100)}\n`
+    const asked = issueStep(long, true, (folder) => {
+      execFileSync("mkdir", ["-p", join(folder, "previous", "101")])
+      writeFileSync(join(folder, "previous", "runs"), "101\n")
+      writeFileSync(join(folder, "previous", "101", "live-tasks.json"), JSON.stringify({
+        version: 1, run: "101", status: "failed",
+        tasks: [{ id: "Failing | amsterdam: live: weekly survey", firstRun: "101", verdict: "Failing", package: "amsterdam", check: "live: weekly survey" }]
+      }))
+      writeFileSync(join(folder, "live-results.json"), JSON.stringify({
+        testResults: [{ name: "/x/packages/amsterdam/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "passed" }, { fullName: "live: weekly survey", status: "skipped" }] }]
+      }))
+    })
+    assert.notInclude(asked.body, "## Maintenance tasks", "the table overflowed")
+    assert.isFalse(asked.some((line) => line.startsWith("issue close")))
+  }, 30_000)
+
+  it("comments when a failing run's failures changed, and not when they did not", () => {
+    assert.isTrue(issueStep("# Live check: FAILED\n\n## Failed\n\n- rova: live: Testdorp\n", true, noEarlier).some((line) => line.startsWith("issue comment 130 --body The failures changed: https://example.invalid/run")))
+    assert.isFalse(issueStep("# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n", true, noEarlier).some((line) => line.startsWith("issue comment")))
+  }, 30_000)
+
   it("closes the issue only on a passing summary", () => {
-    assert.isTrue(issueStep("# Live check: passed\n").some((line) => line.startsWith("issue close 130")))
+    assert.isTrue(issueStep("# Live check: passed\n", true, noEarlier).some((line) => line.startsWith("issue close 130")))
     assert.isFalse(issueStep("# Live check: FAILED (incomplete)\n").some((line) => line.startsWith("issue close")))
+  }, 30_000)
+})
+
+describe("live.yml: the maintenance snapshot carries over what a run did not judge", () => {
+  const fetchStep = "Fetch the last nights' counts (baseline) and maintenance snapshots"
+  /** A step's `env:` values, with `${{ runner.temp }}` as `folder`. */
+  const stepEnv = (name: string, folder: string): Record<string, string> => {
+    const step = steps.find((s) => s.startsWith(`      - name: ${name}\n`)) ?? ""
+    const block = step.split("\n        env:\n")[1]?.split(/\n {8}\S/)[0] ?? ""
+    return Object.fromEntries(Array.from(block.matchAll(/^ {10}(\w+): (.*)$/gm), (m) => [m[1] ?? "", (m[2] ?? "").replaceAll("${{ runner.temp }}", folder)]))
+  }
+
+  it("fetches the earlier snapshots on every run, cancelled or failed included, and gives both readers the same folder", () => {
+    const step = steps.find((s) => s.startsWith(`      - name: ${fetchStep}\n`)) ?? ""
+    assert.match(step, /\n {8}if: always\(\)\n/, "a cancelled run judges nothing and must still carry every task over")
+    const folder = "/runner"
+    const tasksJson = stepEnv("Export the maintenance snapshot", folder)["KLIKO_LIVE_PREVIOUS"]
+    assert.strictEqual(tasksJson, "/runner/previous")
+    assert.strictEqual(stepEnv("Open, update or close the live-check issue", folder)["KLIKO_LIVE_PREVIOUS"], tasksJson, "the issue's table and the artifact read the same snapshots")
+    assert.notMatch(workflow, /permissions:[\s\S]*?actions: write/)
+  })
+
+  it("carries every task over from the last readable snapshot when the run wrote no summary", () => {
+    const folder = mkdtempSync(join(tmpdir(), "live-tasks-test-"))
+    try {
+      // 300: no artifact (a runner lost); 200: written by a cancelled run before carry-over (no tasks, not "none");
+      // 100: a failed run's.
+      const artifacts = join(folder, "artifacts")
+      const put = (run: string, snapshot: unknown) => {
+        execFileSync("mkdir", ["-p", join(artifacts, run)])
+        writeFileSync(join(artifacts, run, "live-tasks.json"), JSON.stringify(snapshot))
+      }
+      put("200", { version: 1, run: "200", status: "incomplete", tasks: [] })
+      put("100", {
+        version: 1, run: "100", status: "failed", seed: 1, samples: 6,
+        tasks: [{ id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp" }]
+      })
+      writeFileSync(
+        join(folder, "gh"),
+        `#!/bin/sh\ncase "$1 $2" in\n"run list") printf '300\\n200\\n100\\n';;\n"api repos/test/kliko/actions/runs/300/artifacts") [ -n "$API_KEPT" ] && echo "$API_KEPT";;\n"run download") [ "$5" = live-tasks ] && [ -f '${artifacts}'/"$3"/live-tasks.json ] || exit 1; mkdir -p "$7"; cp '${artifacts}'/"$3"/live-tasks.json "$7"/;;\nesac\n`
+      )
+      chmodSync(join(folder, "gh"), 0o755)
+      writeFileSync(join(folder, "fetch.sh"), script(fetchStep))
+      const cwd = fileURLToPath(new URL("../../../", import.meta.url))
+      const env = { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_REPOSITORY: "test/kliko" }
+      execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env })
+      // The export step's own command, as the runner gets it, with its env; no summary.md was written.
+      const exportStep = steps.find((s) => s.startsWith("      - name: Export the maintenance snapshot\n")) ?? ""
+      const command = /\n {8}run: (.+)\n?/.exec(exportStep)?.[1] ?? ""
+      assert.include(command, "--tasks-json")
+      execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
+      const snapshot = JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8"))
+      assert.deepStrictEqual(snapshot.previous, { run: "200", complete: false, problems: [{ run: "300", problem: "missing" }] })
+      // GitHub lists no live-tasks artifact for 300 (none kept, or expired): newer than the snapshot read, so a failure
+      // it saw may be missing.
+      execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env: { ...env, API_KEPT: "0" } })
+      execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
+      assert.deepStrictEqual(JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8")).previous, { run: "200", complete: false, problems: [{ run: "300", problem: "absent" }] })
+      assert.strictEqual(snapshot.status, "incomplete")
+      assert.deepStrictEqual(snapshot.tasks, [
+        { id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100" }
+      ])
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  }, 30_000)
+})
+
+describe("live.yml: a re-run", () => {
+  const cwd = fileURLToPath(new URL("../../../", import.meta.url))
+  /** Runs a step's script with `gh` and `date` stubbed; the folder it ran in (also when the script failed), for the caller to read and remove. */
+  const runStep = (name: string, gh: string, env: Record<string, string>) => {
+    const folder = mkdtempSync(join(tmpdir(), "live-rerun-test-"))
+    writeFileSync(join(folder, "gh"), `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\n${gh}\n`)
+    // The clock's weekday, as `date -u +%u` and `+%w` print it.
+    writeFileSync(join(folder, "date"), "#!/bin/sh\necho \"$CLOCK_DAY\"\n")
+    for (const file of ["gh", "date"]) chmodSync(join(folder, file), 0o755)
+    writeFileSync(join(folder, "step.sh"), script(name))
+    writeFileSync(join(folder, "env"), "")
+    try {
+      execFileSync("bash", ["-e", join(folder, "step.sh")], {
+        cwd,
+        stdio: "ignore",
+        env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_ENV: join(folder, "env"), GITHUB_REPOSITORY: "test/kliko", GITHUB_RUN_ID: "400", ...env }
+      })
+    } catch {
+      // A step that stops early (continue-on-error in the workflow): the caller reads what it left.
+    }
+    return folder
+  }
+
+  it("takes the weekday for the weekly checks from the run's creation, the same for every attempt", () => {
+    // `gh api …/runs/400 --jq …` prints the creation's weekday (0 Sunday, 1 Monday); "fail" when GitHub gives nothing.
+    const weekly = (created: string, clock: string, input = "") => {
+      const gh = created === "fail" ? "exit 1" : `case "$1 $2" in "api repos/test/kliko/actions/runs/400") echo ${created};; esac`
+      const folder = runStep("Decide the weekly checks", gh, { CLOCK_DAY: clock, WEEKLY_INPUT: input })
+      try {
+        return readFileSync(join(folder, "env"), "utf8").includes("KLIKO_LIVE_WEEKLY=1")
+      } finally {
+        rmSync(folder, { recursive: true })
+      }
+    }
+    assert.isTrue(weekly("1", "2"), "a Monday run re-run on Tuesday still runs them")
+    assert.isFalse(weekly("2", "1"), "a Tuesday run re-run on Monday does not")
+    assert.isTrue(weekly("fail", "1"), "GitHub gives nothing: the clock's Monday")
+    assert.isFalse(weekly("fail", "3"))
+    assert.isTrue(weekly("3", "3", "true"), "asked for")
+    const tests = steps.find((s) => s.startsWith("      - name: Run the live tests (output discarded)\n")) ?? ""
+    assert.notInclude(tests, "date -u", "the tests' step no longer reads the clock")
+  }, 30_000)
+
+  it("reads its own run's snapshot as missing, so a passing re-run cannot close the issue", () => {
+    const gh = `case "$1 $2" in "run list") printf '300\\n200\\n';; "run download") exit 1;; "api repos/test/kliko/actions/runs/300/artifacts"|"api repos/test/kliko/actions/runs/200/artifacts") echo 0;; esac`
+    const fetch = "Fetch the last nights' counts (baseline) and maintenance snapshots"
+    const first = runStep(fetch, gh, { GITHUB_RUN_ATTEMPT: "1" })
+    const again = runStep(fetch, gh, { GITHUB_RUN_ATTEMPT: "2" })
+    try {
+      assert.deepStrictEqual(readFileSync(join(first, "previous", "runs"), "utf8").split("\n").filter(Boolean), ["300", "200"])
+      assert.deepStrictEqual(readFileSync(join(again, "previous", "runs"), "utf8").split("\n").filter(Boolean), ["400", "300", "200"])
+      assert.isFalse(existsSync(join(again, "previous", "400", "none")), "never marked as keeping none")
+      assert.isFalse(readFileSync(join(again, "gh.log"), "utf8").includes("runs/400/artifacts"))
+      // A passing night after it: its own run is missing, so not `passed`.
+      writeFileSync(join(again, "summary.md"), "# Live check: passed\n")
+      const status = execFileSync("bun", ["scripts/live-summary.ts", "--status", join(again, "summary.md"), ""], { cwd, env: { ...process.env, GITHUB_RUN_ID: "400", KLIKO_LIVE_PREVIOUS: join(again, "previous") } }).toString().trim()
+      assert.strictEqual(status, "incomplete")
+    } finally {
+      rmSync(first, { recursive: true })
+      rmSync(again, { recursive: true })
+    }
+    // The earlier runs could not be listed: no list at all (read as unlisted), on a re-run too.
+    const failed = runStep(fetch, `case "$1 $2" in "run list") exit 1;; esac`, { GITHUB_RUN_ATTEMPT: "2" })
+    const unlisted = !existsSync(join(failed, "previous", "runs"))
+    rmSync(failed, { recursive: true })
+    assert.isTrue(unlisted, "a failed listing writes no list")
   }, 30_000)
 })
