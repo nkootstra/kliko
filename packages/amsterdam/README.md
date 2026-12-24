@@ -48,7 +48,7 @@ Kliko's address id is `postcode:number:letter:addition` with Amsterdam's own let
 
 - sends exactly what was typed and never drops a letter or addition to find a calendar;
 - accepts a lone letter that Amsterdam holds as an addition, and the reverse (`2H` finds the ground floor `2-H`), and shows it as typed;
-- drops units Amsterdam marks as not residential (`gebruiksdoelWoonfunctie: false`: shops, offices), so they are not found;
+- drops units Amsterdam marks as not residential (`gebruiksdoelWoonfunctie: false`: shops, offices), so they are not found. A lone letter finds the unit with that addition (and the reverse) only when the typed unit does not itself exist as a non-home: if `7H` is a shop, `7H` is not found, even with a home at `7-H`, which is found as `7-H`;
 - lists every residential unit at a bare number, so the `Calendar` asks which one; a bare number with one home resolves to it;
 - checks that every row is about the address asked for, and that a unit's rows all carry one BAG id.
 
