@@ -8,7 +8,7 @@ import { Address, PickupType, PlainDate } from "@kliko/core"
 import { LiveOutcome } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import { MijnAfvalwijzer, Registry, toCollector } from "../src/index.ts"
+import { MijnAfvalwijzer, Registry, Testing, toCollector } from "../src/index.ts"
 import * as Tynaarlo from "./tynaarlo.ts"
 
 const tynaarlo = Arr.findFirst(Registry.entries, (e) => e.id === "tynaarlo")
@@ -32,6 +32,53 @@ describe("Tynaarlo: pages whose heading names no town and which have no calendar
       assert.strictEqual(error.issue, `(root): ${Tynaarlo.NO_TOWN_ISSUE}`)
       assert.isTrue(Tynaarlo.isNoTownPage(LiveOutcome.failed(error)))
     }).pipe(Effect.provide(MijnAfvalwijzer.layerTest({ "/nl/0000ZZ/7/": { street: "Teststraat", town: "", entries: [] } }))))
+
+  const unreadable = (page: Testing.FakePage) =>
+    Effect.gen(function*() {
+      assert.isTrue(tynaarlo._tag === "Some", "Tynaarlo is an entry of its own")
+      if (tynaarlo._tag !== "Some") return yield* Effect.die("no Tynaarlo entry")
+      const sdk = yield* MijnAfvalwijzer
+      const collector = toCollector(tynaarlo.value, sdk.forEntry(tynaarlo.value), sdk.register)
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: 7 }))
+      const error = yield* Effect.flip(collector.findAddresses(query))
+      assert.strictEqual(error._tag, "CollectorUnavailable", "never not found, never an address with no pickups")
+      if (error._tag !== "CollectorUnavailable") return yield* Effect.die("not unavailable")
+      assert.isFalse(error.transient, "lasting: asking again will not help")
+      assert.strictEqual(error.reason, "unreadable")
+      return LiveOutcome.failed(error)
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest({ "/nl/0000ZZ/7/": page })))
+  const days = Testing.defaultEntries
+
+  it.effect("a heading with only the house number and postcode and no day: a lasting 'cannot read', set apart", () =>
+    Effect.gen(function*() {
+      const outcome = yield* unreadable({ street: "", town: "", entries: [] })
+      assert.include(outcome, Tynaarlo.NO_STREET_ISSUE)
+      assert.isTrue(Tynaarlo.isNoTownPage(outcome))
+    }))
+
+  it.effect("either form with days, and any other heading, still fail: never set apart", () =>
+    Effect.gen(function*() {
+      const bareWithDays = yield* unreadable({ street: "", town: "", entries: days })
+      assert.include(bareWithDays, "the page heading names no street and no town")
+      assert.isFalse(Tynaarlo.isNoTownPage(bareWithDays), "a page with only number and postcode but with days")
+      // A town but no street: another heading form, which the exception does not name.
+      const odd = yield* unreadable({ street: "", town: "TESTDORP", entries: [] })
+      assert.include(odd, "the page heading is not in the expected form")
+      assert.isFalse(Tynaarlo.isNoTownPage(odd), "a heading with a town but no street")
+    }))
+
+  it("both forms count under the one bound: 6 in 60 passes, 7 fails, however they mix", () => {
+    const noTown = `failed:unreadable: unreadable page; issue: (root): ${Tynaarlo.NO_TOWN_ISSUE}`
+    const noStreet = `failed:unreadable: unreadable page; issue: (root): ${Tynaarlo.NO_STREET_ISSUE}`
+    const six = Tynaarlo.splitFailed("1730", [noTown, noTown, noStreet, noStreet, noStreet, noStreet])
+    assert.deepStrictEqual(six, { failed: [], noTownPages: 6 })
+    assert.isTrue(Tynaarlo.noTownWithin(six.noTownPages, 60))
+    const seven = Tynaarlo.splitFailed("1730", [noTown, noTown, noTown, noStreet, noStreet, noStreet, noStreet])
+    assert.isFalse(Tynaarlo.noTownWithin(seven.noTownPages, 60))
+    assert.throws(() => Tynaarlo.check({ tried: 60, noTownPages: seven.noTownPages, stoppedTypes: {} }, "1730"), /look at it: 7 of 60/)
+    // Elsewhere neither form is set apart.
+    assert.deepStrictEqual(Tynaarlo.splitFailed("1680", [noStreet]), { failed: [noStreet], noTownPages: 0 })
+  })
 
   it("are set apart in Tynaarlo only; elsewhere such a page still fails the municipality", () => {
     const page = `failed:unreadable: unreadable page; issue: (root): ${Tynaarlo.NO_TOWN_ISSUE}`

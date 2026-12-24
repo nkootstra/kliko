@@ -2,10 +2,13 @@
  * Tynaarlo's rules in the live test (`live.test.ts`), in a module of their own so `tynaarlo.test.ts` checks them
  * offline. Both hold for Tynaarlo (1730) only; see `VERIFICATION.md`, "Tynaarlo (1730)".
  *
- * 1. Pages whose heading names no town and which have no calendar. The SDK answers such an address "Kliko cannot
- *    read this calendar" (lasting), never "not found" or "no pickups" (`schemas/Page.ts`). Elsewhere one such page is
- *    a failed lookup and fails the municipality. In Tynaarlo the owner accepted them on 24 December 2026, amending
- *    the decision of 17 December 2026, as long as they stay rare: more than 3 in 30 sampled homes fails the test.
+ * 1. Pages whose heading names no town and which have no calendar, in two forms: a street but no town, and only
+ *    the house number and postcode (no street either). The SDK answers such an address "Kliko cannot read this
+ *    calendar" (lasting), never "not found" or "no pickups" (`schemas/Page.ts`). Elsewhere one such page is a failed
+ *    lookup and fails the municipality. In Tynaarlo the owner accepted the first form on 24 December 2026, amending
+ *    the decision of 17 December 2026, and the second the same day (told it was 5 of 120 pages), as long as both
+ *    together stay rare: more than 3 in 30 sampled homes fails the test. Either form with days, and any other
+ *    heading, still fails.
  * 2. Paper. Tynaarlo's paper is collected by clubs, and on 24 December 2026 its own page had no 2027 dates for 5 of
  *    9 routes. Kliko has no notice for a type that stops (MijnAfvalwijzer has no `leftOut`), so a home whose paper
  *    stops would silently lose it. The test counts each home's paper and fails on any home whose paper stops.
@@ -20,12 +23,15 @@ export const CODE = "1730"
 /** The owner's decision that allows such pages in Tynaarlo. */
 export const DECIDED = "2026-12-24"
 
-/** The SDK's own fixed wording for such a page (`schemas/Page.ts`); `tynaarlo.test.ts` checks it against the SDK. */
+/** The SDK's own fixed wording for such pages (`schemas/Page.ts`); `tynaarlo.test.ts` checks both against the SDK. */
 export const NO_TOWN_ISSUE = "the page heading names no town and the page has no calendar"
+export const NO_STREET_ISSUE = "the page heading names no street and no town and the page has no calendar"
 
-/** A home's outcome (`LiveOutcome.failed`) that is such a page: its issue (after a schema path such as `(root): `) is this one. */
-export const isNoTownPage = (outcome: string): boolean =>
-  outcome.startsWith("failed:") && /; issue: (?:\S+: )?(.*)$/.exec(outcome)?.[1] === NO_TOWN_ISSUE
+/** A home's outcome (`LiveOutcome.failed`) that is such a page: its issue (after a schema path such as `(root): `) is one of these. */
+export const isNoTownPage = (outcome: string): boolean => {
+  const issue = /; issue: (?:\S+: )?(.*)$/.exec(outcome)?.[1]
+  return outcome.startsWith("failed:") && (issue === NO_TOWN_ISSUE || issue === NO_STREET_ISSUE)
+}
 
 /** Such pages allowed among `tried` homes: 3 in 30 (6 in 60), and 1 for the nightly six. */
 export const noTownAllowed = (tried: number): number => Math.max(1, Math.floor(tried / 10))
