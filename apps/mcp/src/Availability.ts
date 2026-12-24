@@ -68,3 +68,18 @@ export const coalesceLoads: Config.Config<boolean> = optionalString("KLIKO_COALE
     onSome: () => Config.Boolean("KLIKO_COALESCE_LOADS")
   }))
 )
+
+/** The values that switch {@link precache} on. Any other value, `off` included, leaves it off. */
+const PRECACHE_ON: ReadonlyArray<string> = ["on", "true", "yes", "1"]
+
+/**
+ * `KLIKO_PRECACHE`: whether a calendar answered from the cache while getting old is read again after the answer
+ * (`Precache.ts`). On only for `on`, `true`, `yes` or `1` (any case). Unset, blank, `off` and any other value are
+ * off and never fail the deploy: a typo leaves the Worker as it was. Read when the Worker is built.
+ */
+export const precache: Config.Config<boolean> = optionalString("KLIKO_PRECACHE").pipe(
+  Config.map(Option.match({
+    onNone: () => false,
+    onSome: (value) => Arr.contains(PRECACHE_ON, value.toLowerCase())
+  }))
+)

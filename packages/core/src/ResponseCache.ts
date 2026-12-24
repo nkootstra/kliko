@@ -39,6 +39,15 @@
  *   to `ceil((fresh + staleFor) / 1 day)` days (8): over New Year, `knownUntil`
  *   asks a day past a window fetched in late December. It is served for what it
  *   covers, not refused.
+ * - Given `refreshAfter`, a schedule window answered from the store that is
+ *   older than it is answered as it is (it is still fresh) and read again
+ *   through `defer`, so the next question finds a young one. At most once per
+ *   window every {@link REFRESH_PAUSE} in one isolate, and after a refresh that
+ *   stored nothing not for {@link REFRESH_PAUSE_UNSTORED}. A refresh that fails
+ *   changes nothing. One that comes back empty never replaces a window that
+ *   still lists a pickup from today on (nor does a doubtfully empty one, from
+ *   an `emptyScheduleFresh` collector): the stored window stays fresh until its
+ *   time is up, and then the ordinary read decides, as without a refresh.
  * - Nothing readable is stored: keys are HMACs and values are encrypted
  *   (see `SealedStore.ts`), so the store never holds a postcode or address.
  * - The cache never fails a request: store errors and undecodable entries
@@ -100,6 +109,8 @@ export interface Options {
   readonly notFoundFresh: Duration.Duration
   /** Schedules are refetched after this. */
   readonly scheduleFresh: Duration.Duration
+  /** A schedule window older than this is read again after it is used, before it expires. Unset: only once it has expired. */
+  readonly refreshAfter: Duration.Duration | undefined
   /** How long past `fresh` an entry may still be served when the collector is down. */
   readonly staleFor: Duration.Duration
   /** How far the schedule window ends, counted from the first of the current month. */
@@ -132,6 +143,7 @@ export const defaults: Options = {
   addressFresh: Duration.days(30),
   notFoundFresh: Duration.hours(1),
   scheduleFresh: Duration.hours(12),
+  refreshAfter: undefined,
   staleFor: Duration.days(7),
   windowDays: 430,
   // As far ahead as any Calendar question reaches (`Calendar.MAX_RANGE_DAYS`).
@@ -144,6 +156,20 @@ export const defaults: Options = {
   coalesce: true,
   inFlight: {}
 }
+
+/**
+ * How long one isolate waits before it refreshes the same window again: longer than KV takes to show a write
+ * everywhere (about a minute), so questions that still read the old window do not each ask the collector.
+ */
+export const REFRESH_PAUSE: Duration.Duration = Duration.minutes(5)
+
+/**
+ * How long one isolate waits before it refreshes a window again after a refresh of it stored nothing: it failed, or
+ * its answer was not to replace the window (empty while the window lists days ahead, or doubtfully empty). An outage,
+ * a rate limit or a collector answering empty then costs a few attempts per address a day, not one every
+ * {@link REFRESH_PAUSE}. The window it was to renew is still fresh meanwhile; once it expires, the ordinary read asks.
+ */
+export const REFRESH_PAUSE_UNSTORED: Duration.Duration = Duration.hours(1)
 
 /** A schedule window as one request saw it: its bounds and what the collector lists in them. */
 interface ScheduleWindow {
@@ -208,6 +234,10 @@ const slice = (schedules: ReadonlyArray<PickupSchedule>, from: PlainDate.PlainDa
     (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
 
+/** Whether a window lists a pickup on `today` or later, or one Kliko cannot date. */
+const listsAhead = (schedules: ReadonlyArray<PickupSchedule>, today: PlainDate.PlainDate): boolean =>
+  Arr.some(schedules, (schedule) => schedule.unresolved !== undefined || Arr.some(schedule.dates, (date) => date >= today))
+
 /** Whether a window lists no pickup at all: no dated schedule and none Kliko cannot date. */
 const isEmpty = (schedules: ReadonlyArray<PickupSchedule>): boolean =>
   !Arr.some(schedules, (schedule) => schedule.unresolved !== undefined || Arr.isReadonlyArrayNonEmpty(schedule.dates))
@@ -265,6 +295,26 @@ export const make = Effect.fn("ResponseCache.make")(function*(
   const locatorFetches = yield* shared<ReadonlyArray<Municipality>, LocatorUnavailable>()
   const addressFetches = yield* shared<Arr.NonEmptyReadonlyArray<Address>, AddressNotFound | NotListed | CollectorUnavailable>()
   const windowFetches = yield* shared<ScheduleWindow, CollectorUnavailable>()
+
+  /**
+   * Until when (epoch milliseconds) this isolate refreshes no window again, by key: {@link REFRESH_PAUSE} from the
+   * start of a refresh, {@link REFRESH_PAUSE_UNSTORED} from one that stored nothing. Keys hold an address id, so this stays
+   * in memory: never stored or logged. Entries past their time go at the next refresh, or with the isolate.
+   */
+  const refreshes = yield* Ref.make<Record.ReadonlyRecord<string, number>>({})
+
+  /** Whether `key` may be refreshed now, noting that it is: one held back until later is not. */
+  const claimRefresh = (key: string): Effect.Effect<boolean> =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      Ref.modify(refreshes, (every) => {
+        const held = Record.filter(every, (until) => now < until)
+        return Record.has(held, key) ? [false, held] as const : [true, { ...held, [key]: now + Duration.toMillis(REFRESH_PAUSE) }] as const
+      }))
+
+  /** Holds `key` back for {@link REFRESH_PAUSE_UNSTORED} from now: its refresh stored nothing. */
+  const holdUnstored = (key: string): Effect.Effect<void> =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      Ref.update(refreshes, (every) => ({ ...every, [key]: now + Duration.toMillis(REFRESH_PAUSE_UNSTORED) })))
 
   const read = <A>(key: string, codec: Schema.Codec<A, string, never, never>) =>
     store.get(key).pipe(
@@ -432,6 +482,64 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       const key = `${own}:schedule:${query.addressId}`
       // In an outage a stored window may fall short of the far end by the days a window can be stale.
       const staleDays = Math.ceil(Duration.toDays(Duration.sum(settings.scheduleFresh, settings.staleFor)))
+      // A collector whose empty answer can be an outage (`emptyScheduleFresh`): an empty window is believed only
+      // briefly and never served stale, so a wrong "no pickups" cannot outlive the outage that caused it.
+      const doubtful = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) =>
+        collector.emptyScheduleFresh !== undefined && isEmpty(entry.schedules)
+      /** The whole window from the collector, shared with concurrent questions and stored if `storable`. */
+      const fetchWindow = (storable: (window: ScheduleWindow) => boolean) =>
+        Effect.flatMap(DateTime.now, (fetchedAt) =>
+          collector.schedules({ ...query, from, to }).pipe(
+            Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
+            // A read begun before New Year's midnight and ended after it does not write over a window read since: best
+            // effort (a store read just before the write, only for such a read; see the header).
+            Effect.tap((window) =>
+              Effect.flatMap(DateTime.now, (now) =>
+                storable(window)
+                  ? write(
+                    key,
+                    ScheduleJson,
+                    { fetchedAt, from, to, schedules: window.schedules },
+                    yearOf(now) > yearOf(fetchedAt) ? (stored) => yearOf(stored.fetchedAt) > yearOf(fetchedAt) : undefined
+                  )
+                  : Effect.void)
+            ),
+            // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
+            // A read begun in an earlier year is never joined (its key holds the year): as for the store above,
+            // last year's answer can lack days that are shown now.
+            (fetch) =>
+              windowFetches.take(`${key}:${PlainDate.toParts(today).year}`, fetch, {
+                expired: () => waitedTooLong(collector.name),
+                usable: (w) => w.from <= query.from && w.to >= query.to
+              })
+          ))
+      /**
+       * Reads a window past `refreshAfter` again, after the answer (`defer`). Not part of the call that set it off,
+       * and never its failure: the stored window stays, fresh until its time is up.
+       */
+      /** Whether a refreshed window may replace `entry`: not doubtfully empty, nor empty while `entry` lists days ahead. */
+      const renews = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) => (window: ScheduleWindow): boolean =>
+        !doubtful(window) && !(isEmpty(window.schedules) && listsAhead(entry.schedules, today))
+      const refreshAhead = (entry: { readonly fetchedAt: DateTime.Utc; readonly schedules: ReadonlyArray<PickupSchedule> }): Effect.Effect<void> =>
+        settings.refreshAfter === undefined
+          ? Effect.void
+          : Effect.flatMap(within(entry.fetchedAt, settings.refreshAfter), (young) =>
+            young ? Effect.void : Effect.flatMap(claimRefresh(key), (mine) =>
+              mine
+                ? settings.defer(CallEvents.unrecorded(fetchWindow(renews(entry)).pipe(
+                  Effect.matchEffect({
+                    onFailure: (error) =>
+                      Effect.andThen(
+                        holdUnstored(key),
+                        Effect.logInfo("ResponseCache: refresh ahead failed", { source: collector.id, reason: error.reason })
+                      ),
+                    onSuccess: (taken) =>
+                      renews(entry)(taken.value)
+                        ? Effect.logInfo("ResponseCache: refreshed ahead", { source: collector.id })
+                        : Effect.andThen(holdUnstored(key), Effect.logInfo("ResponseCache: refresh ahead kept the stored window", { source: collector.id }))
+                  })
+                )))
+                : Effect.void))
       /** The window from the store if it covers the query and is fresh, else from the collector. */
       const load = Effect.gen(function*() {
         const stored = yield* read(key, ScheduleJson)
@@ -439,10 +547,6 @@ export const make = Effect.fn("ResponseCache.make")(function*(
           stored,
           (entry) => entry.from <= query.from && entry.to >= query.to
         )
-        // A collector whose empty answer can be an outage (`emptyScheduleFresh`): an empty window is believed only
-        // briefly and never served stale, so a wrong "no pickups" cannot outlive the outage that caused it.
-        const doubtful = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) =>
-          collector.emptyScheduleFresh !== undefined && isEmpty(entry.schedules)
         const freshFor = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) =>
           collector.emptyScheduleFresh !== undefined && isEmpty(entry.schedules) ? collector.emptyScheduleFresh : settings.scheduleFresh
         const staleCovering = Option.filter(
@@ -460,30 +564,13 @@ export const make = Effect.fn("ResponseCache.make")(function*(
               (ok) => ok ? Option.some(entry) : Option.none()
             )
         })
-        if (Option.isSome(fresh)) return yield* Effect.as(noted(lookup, "hit"), fresh.value)
+        if (Option.isSome(fresh)) {
+          yield* noted(lookup, "hit")
+          yield* refreshAhead(fresh.value)
+          return fresh.value
+        }
 
-        const fetchedAt = yield* DateTime.now
-        return yield* collector.schedules({ ...query, from, to }).pipe(
-          // A read begun before New Year's midnight and ended after it does not write over a window read since: best
-          // effort (a store read just before the write, only for such a read; see the header).
-          Effect.tap((schedules) =>
-            Effect.flatMap(DateTime.now, (now) =>
-              write(
-                key,
-                ScheduleJson,
-                { fetchedAt, from, to, schedules },
-                yearOf(now) > yearOf(fetchedAt) ? (stored) => yearOf(stored.fetchedAt) > yearOf(fetchedAt) : undefined
-              ))
-          ),
-          Effect.map((schedules): ScheduleWindow => ({ from, to, schedules })),
-          // A window fetched for another day's bounds (across midnight) is used only if it covers this question.
-          // A read begun in an earlier year is never joined (its key holds the year): as for the store above,
-          // last year's answer can lack days that are shown now.
-          (fetch) =>
-            windowFetches.take(`${key}:${PlainDate.toParts(today).year}`, fetch, {
-              expired: () => waitedTooLong(collector.name),
-              usable: (w) => w.from <= query.from && w.to >= query.to
-            }),
+        return yield* fetchWindow(() => true).pipe(
           (fetch) =>
             orStale(
               fetch,

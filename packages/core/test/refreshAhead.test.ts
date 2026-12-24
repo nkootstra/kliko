@@ -1,0 +1,236 @@
+/**
+ * `ResponseCache`'s `refreshAfter`: a schedule window that is used while it is getting old is answered as it is
+ * and read again afterwards, so the next question does not wait. Off, a window is read again only once it expired.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import * as KVS from "effect/persistence/KeyValueStore"
+import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
+import { TestClock } from "effect/testing"
+import { Calendar, CallEvents, type Collector, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
+
+const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
+const start = "2026-12-14T08:00:00Z"
+const REFRESH_AFTER = Duration.hours(6)
+
+/** A memory store that takes the first write under each key and ignores the rest. */
+const lagging: Layer.Layer<KVS.KeyValueStore> = Layer.effect(
+  KVS.KeyValueStore,
+  Effect.map(Effect.service(KVS.KeyValueStore), (inner) =>
+    KVS.KeyValueStore.of({
+      ...inner,
+      set: (key, value) => Effect.flatMap(inner.has(key), (held) => held ? Effect.void : inner.set(key, value))
+    }))
+).pipe(Layer.provide(KVS.layerMemory))
+
+/**
+ * A cached calendar over a fake; deferred work queues until `drain` runs it, as `waitUntil` runs it after the answer.
+ * `lagging`: the store keeps showing the first value written under a key, as KV can for a while after a write.
+ */
+const setup = (
+  options: { readonly refreshAfter?: Duration.Duration; readonly emptyScheduleFresh?: Duration.Duration; readonly lagging?: boolean } = {}
+) =>
+  Effect.gen(function*() {
+    yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(start)))
+    const fake = yield* Testing.makeFake()
+    // Each window read counts one request for the current call, as `Upstream.send` does.
+    const counted: Collector.WasteCollector = { ...fake, schedules: (query) => Effect.andThen(CallEvents.attempt("ok"), fake.schedules(query)) }
+    const collector: Collector.WasteCollector = options.emptyScheduleFresh === undefined ? counted : { ...counted, emptyScheduleFresh: options.emptyScheduleFresh }
+    const queued = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([])
+    const context = yield* Layer.build(
+      Calendar.layerOf(collector).pipe(
+        Layer.provide(ResponseCache.layer({
+          secret,
+          refreshAfter: options.refreshAfter,
+          defer: (work) => Ref.update(queued, (all) => [...all, work])
+        })),
+        Layer.provide(Testing.layerLocator()),
+        Layer.provide(options.lagging === true ? lagging : KVS.layerMemory)
+      )
+    )
+    const drain: Effect.Effect<void> = Effect.flatMap(Ref.getAndSet(queued, []), (work) =>
+      Arr.isReadonlyArrayNonEmpty(work) ? Effect.andThen(Effect.forEach(work, (w) => w, { discard: true }), Effect.suspend(() => drain)) : Effect.void)
+    const asked = Effect.map(fake.calls, (calls) => calls.schedules)
+    const days = Effect.gen(function*() {
+      const calendar = yield* Calendar.Calendar
+      const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+      const today = yield* PlainDate.today()
+      return Arr.map(yield* calendar.pickups(home, { from: today, to: PlainDate.addDays(today, 60) }), (pickup) => pickup.date)
+    }).pipe(Effect.provide(context))
+    return { fake, asked, drain, days, queued: Ref.get(queued) }
+  })
+
+describe("refreshAfter", () => {
+  it.effect("a window past it is answered at once and read again after the answer, so it never expires while asked about at least every 12 hours", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 1)
+
+      yield* TestClock.adjust("7 hours")
+      const answer = yield* days
+      assert.isAbove(answer.length, 0)
+      assert.strictEqual(yield* asked, 1, "answered from the store: the collector is not asked before the answer")
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "asked after it")
+
+      // 18 hours after the first read: expired without the refresh, 11 hours old with it.
+      yield* TestClock.adjust("11 hours")
+      yield* days
+      assert.strictEqual(yield* asked, 2, "answered from the refreshed window")
+    }).pipe(Effect.scoped))
+
+  it.effect("a window no older than it is left alone, and unset nothing is read ahead", () =>
+    Effect.gen(function*() {
+      const on = yield* setup({ refreshAfter: REFRESH_AFTER })
+      yield* on.days
+      yield* on.drain
+      yield* TestClock.adjust("6 hours")
+      yield* on.days
+      assert.lengthOf(yield* on.queued, 0)
+
+      const off = yield* setup()
+      yield* off.days
+      yield* off.drain
+      yield* TestClock.adjust("11 hours")
+      yield* off.days
+      assert.lengthOf(yield* off.queued, 0)
+    }).pipe(Effect.scoped))
+
+  it.effect("however often an old window is asked about, a refresh that succeeds is repeated once per pause at most", () =>
+    Effect.gen(function*() {
+      const pause = Duration.toSeconds(ResponseCache.REFRESH_PAUSE)
+      // Seconds between questions: many inside one pause, one just short of it, exactly at it, and past it.
+      const sequences: ReadonlyArray<ReadonlyArray<number>> = [
+        [0, 0, 1, 10, 60, 120],
+        [pause - 1, 1, pause - 1, 1],
+        [pause, pause, 0, pause],
+        [400, 30, 400, 270, 1]
+      ]
+      for (const gaps of sequences) {
+        // Each refresh succeeds and is written, but the store keeps showing the old window, as KV can for a while:
+        // only the pause holds the next refresh back.
+        const { asked, days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER, lagging: true })
+        yield* days
+        yield* drain
+        yield* TestClock.adjust("7 hours")
+        yield* days
+        yield* drain
+        let sinceLast = 0
+        let expected = 2
+        for (const gap of gaps) {
+          yield* TestClock.adjust(Duration.seconds(gap))
+          sinceLast += gap
+          yield* days
+          yield* drain
+          if (sinceLast >= pause) {
+            expected += 1
+            sinceLast = 0
+          }
+          assert.strictEqual(yield* asked, expected, JSON.stringify(gaps))
+        }
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("a refresh that fails changes nothing, and is not tried again for an hour: the window is served until it expires", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      const before = yield* days
+      yield* drain
+      yield* fake.setDown(true)
+      yield* TestClock.adjust("7 hours")
+      assert.deepStrictEqual(yield* days, before)
+      yield* drain
+      assert.strictEqual(yield* asked, 2)
+      assert.deepStrictEqual(yield* days, before, "the failure is not remembered")
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "not asked again at once")
+      yield* TestClock.adjust(Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(1)))
+      assert.deepStrictEqual(yield* days, before)
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "nor after the pause a success would wait")
+      yield* TestClock.adjust(Duration.subtract(ResponseCache.REFRESH_PAUSE_UNSTORED, Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(2))))
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "nor a second before the hour is up")
+      yield* TestClock.adjust(Duration.seconds(2))
+      assert.deepStrictEqual(yield* days, before)
+      yield* drain
+      assert.strictEqual(yield* asked, 3, "asked again once it is")
+    }).pipe(Effect.scoped))
+
+  it.effect("an empty refresh never replaces a window that still lists days ahead; after 12 hours the ordinary read decides", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      const before = yield* days
+      yield* drain
+      assert.isAbove(before.length, 0)
+      yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+      yield* TestClock.adjust("7 hours")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "read again after the answer")
+      yield* TestClock.adjust("4 hours")
+      assert.deepStrictEqual(yield* days, before, "the stored window stays, fresh until its 12 hours are up")
+      yield* TestClock.adjust("61 minutes")
+      assert.deepStrictEqual(yield* days, [], "then the collector's answer stands, as without a refresh")
+    }).pipe(Effect.scoped))
+
+  it.effect("a refresh whose answer is not stored is not tried again for an hour either", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      yield* days
+      yield* drain
+      yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+      yield* TestClock.adjust("361 minutes")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2)
+      for (let minutes = 6; minutes < 60; minutes += 6) {
+        yield* TestClock.adjust("6 minutes")
+        yield* days
+        yield* drain
+      }
+      assert.strictEqual(yield* asked, 2, "not every pause, while the stored window stays fresh")
+      yield* TestClock.adjust("7 minutes")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 3, "once the hour is up")
+    }).pipe(Effect.scoped))
+
+  it.effect("a doubtfully empty refresh never replaces the days it was to renew", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER, emptyScheduleFresh: Duration.minutes(5) })
+      const before = yield* days
+      yield* drain
+      // The outage that looks like "no pickups" (Ximmio, 18 December 2026).
+      yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+      yield* TestClock.adjust("7 hours")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2)
+      assert.deepStrictEqual(yield* days, before)
+    }).pipe(Effect.scoped))
+
+  it.effect("is no part of the call that set it off: that call is one hit, with no request", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      yield* days
+      yield* drain
+      yield* TestClock.adjust("7 hours")
+      const outcomes = yield* Ref.make<ReadonlyArray<string>>([])
+      const requests = yield* Ref.make(-1)
+      // Drained inside the call, the worst case: even then nothing of it is recorded.
+      yield* CallEvents.collect(Effect.andThen(days, drain), (events, _exit, attempts) =>
+        Effect.andThen(Ref.set(outcomes, Arr.map(events, (e) => `${e.kind} ${e.outcome}`)), Ref.set(requests, CallEvents.total(attempts))))
+      assert.strictEqual(yield* asked, 2, "the refresh did read the window")
+      assert.deepStrictEqual(yield* Ref.get(outcomes), ["municipality hit", "address hit", "schedule hit"])
+      assert.strictEqual(yield* Ref.get(requests), 0, "its request is not counted for this call")
+    }).pipe(Effect.scoped))
+})

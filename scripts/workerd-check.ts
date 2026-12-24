@@ -6,6 +6,10 @@
  *
  *   bun run test:workerd
  *
+ * A second Worker (`precache.ts`) runs the cache's refresh after the answer through Alchemy's per-event bridge,
+ * over a KV namespace binding and a slow upstream (`precacheUpstream.ts`); `PC_MODE=inline` or `PC_MODE=fork`
+ * replaces the Worker's `waitUntil` hand-off, to see those cases fail.
+ *
  * Uses the Worker's compatibility date and flags. Exits non-zero when any
  * case fails. Prints case names, counts and error tags only.
  */
@@ -27,7 +31,12 @@ const bundle = async (entry: string, out: string) => {
   await writeFile(join(dir, out), await output.text())
 }
 
-await Promise.all([bundle("harness.ts", "harness.js"), bundle("fixtures.ts", "fixtures.js")])
+await Promise.all([
+  bundle("harness.ts", "harness.js"),
+  bundle("fixtures.ts", "fixtures.js"),
+  bundle("precache.ts", "precache.js"),
+  bundle("precacheUpstream.ts", "precacheUpstream.js")
+])
 
 const port = 18_000 + Math.floor(Math.random() * 1_000)
 const worker = (module: string, extra = "") => `(
@@ -43,8 +52,13 @@ const config :Workerd.Config = (
   services = [
     (name = "harness", worker = ${worker("harness.js", `globalOutbound = "fixtures",`)}),
     (name = "fixtures", worker = ${worker("fixtures.js")}),
+    (name = "precache", worker = ${worker("precache.js", `globalOutbound = "precacheUpstream", bindings = [(name = "CACHE", kvNamespace = "precacheUpstream")],`)}),
+    (name = "precacheUpstream", worker = ${worker("precacheUpstream.js")}),
   ],
-  sockets = [(name = "http", address = "127.0.0.1:${port}", http = (), service = "harness")],
+  sockets = [
+    (name = "http", address = "127.0.0.1:${port}", http = (), service = "harness"),
+    (name = "precache", address = "127.0.0.1:${port + 1}", http = (), service = "precache"),
+  ],
 );
 `
 )
@@ -201,6 +215,114 @@ const inFlightCrossRequest = async (): Promise<ReadonlyArray<{ name: string; ok:
   return [shared, stranded]
 }
 
+interface PrecacheStats {
+  readonly started: number
+  readonly finished: number
+  readonly puts: number
+}
+
+/** `precache.ts`'s cache: `PC_MODE=inline` or `fork` swaps the Worker's `waitUntil` hand-off out, to see these fail. */
+const precacheMode = process.env["PC_MODE"] ?? "alchemy"
+const precacheBase = `http://127.0.0.1:${port + 1}`
+const precacheStats = (): Promise<PrecacheStats> => fetch(`${precacheBase}/stats`).then((r) => r.json() as Promise<PrecacheStats>)
+const askPrecache = (query: string, signal?: AbortSignal): Promise<Asked & { readonly after?: string; readonly outcome?: string }> =>
+  fetch(`${precacheBase}/ask?mode=${precacheMode}&${query}`, signal === undefined ? {} : { signal }).then(
+    (response) => response.json() as Promise<Asked>,
+    () => ({ ok: false, error: "aborted" })
+  )
+/** The stats once `ok` holds, or as they are at `ms`. */
+const precacheUntil = async (ok: (s: PrecacheStats) => boolean, ms: number): Promise<PrecacheStats> => {
+  const end = Date.now() + ms
+  const look = async (): Promise<PrecacheStats> => {
+    const s = await precacheStats()
+    if (ok(s) || Date.now() > end) return s
+    await after(50)
+    return look()
+  }
+  return look()
+}
+/** How long the harness keeps a window fresh (`scheduleFresh`, 10 s), and how long `warm` lets it age first. */
+const PRECACHE_FRESH = 10_000
+const PRECACHE_AGED = 3_000
+/**
+ * Reads `home`'s window once and waits until it is stored, then 3 s, well past its refresh age (1 s). Returns when it
+ * was seen stored: no later than the window was read, so 10 s on it has expired, while a refresh set off now stays
+ * fresh 3 s longer than that. The margins are seconds each way, so a busy machine does not tip a case.
+ */
+const warm = async (home: string): Promise<number> => {
+  const before = await precacheStats()
+  await askPrecache(`home=${home}&ms=10`)
+  await precacheUntil((s) => s.puts > before.puts, 5_000)
+  const stored = Date.now()
+  await after(PRECACHE_AGED)
+  return stored
+}
+/** Waits until `ms` after `since`: past the first window's freshness, within the refreshed one's. */
+const until = (since: number, ms: number): Promise<void> => after(Math.max(0, ms - (Date.now() - since)))
+
+/**
+ * A calendar read again after the answer (`refreshAfter`), through Alchemy's per-event bridge and the Worker's
+ * `waitUntil`, with a KV binding as the store: the answer is sent while the upstream still holds the refresh; the
+ * refresh then finishes and is stored (a question after the first window expired is a hit); a question that misses
+ * during the refresh shares it, with one upstream read for both, and can fetch afterwards; and a client that drops
+ * its request does not stop it.
+ */
+const precacheCases = async (): Promise<ReadonlyArray<{ name: string; ok: boolean; detail: string }>> => {
+  const t0 = await warm("sent")
+  const s0 = await precacheStats()
+  // The upstream holds the refresh 4 s: the answer has that long to arrive first.
+  const answer = await askPrecache("home=sent&ms=4000")
+  const s1 = await precacheStats()
+  const s2 = await precacheUntil((s) => s.puts > s0.puts && s.finished > s0.finished, 8_000)
+  await until(t0, PRECACHE_FRESH + 500)
+  const s3 = await precacheStats()
+  const later = await askPrecache("home=sent&ms=10")
+  const s4 = await precacheStats()
+  const inFlight = answer.ok && answer.outcome === "hit" && s1.started === s0.started + 1 && s1.finished === s0.finished && s1.puts === s0.puts
+  const sent = {
+    name: "pre-cache: an old calendar is answered while the upstream still holds its refresh",
+    ok: inFlight,
+    detail: `answered (${answer.outcome}) in ${answer.ms} ms; refresh ${inFlight ? "still in flight" : "not in flight"} at the answer`
+  }
+  const stored = {
+    name: "pre-cache: the refresh outlives the answer and is stored under waitUntil",
+    ok: s2.finished === s0.finished + 1 && s2.puts === s0.puts + 1 && later.ok && later.outcome === "hit" && s4.started === s3.started,
+    detail: `${s2.finished - s0.finished} refresh finished, ${s2.puts - s0.puts} stored; after the first window expired: ${later.outcome}, ${s4.started - s3.started} upstream read`
+  }
+
+  // The upstream holds the refresh 12 s, so it is still running when the first window expires.
+  const j0at = await warm("join")
+  const j0 = await precacheStats()
+  const trigger = await askPrecache("home=join&ms=12000")
+  await until(j0at, PRECACHE_FRESH + 500)
+  const jm = await precacheStats()
+  const joined = await askPrecache("home=join&ms=10&after=1")
+  const j1 = await precacheUntil((s) => s.puts > j0.puts && s.finished > j0.finished, 8_000)
+  await after(500)
+  const j2 = await precacheStats()
+  const shared = {
+    name: "pre-cache: a question that misses during the refresh shares it, and fetches afterwards",
+    ok: trigger.ok && trigger.outcome === "hit" && jm.started - j0.started === 1 && jm.finished === j0.finished &&
+      joined.ok && joined.outcome === "shared" && joined.after === "ok" && j2.started - j0.started === 1 && j1.puts - j0.puts === 1,
+    detail: `${joined.ok ? `answered (${joined.outcome}) in ${joined.ms} ms` : `failed: ${joined.error}`}, ${j2.started - j0.started} upstream read for both, ${j1.puts - j0.puts} stored`
+  }
+
+  // The request stays open after the window (`hold`); the client drops it once the refresh has reached the upstream.
+  const a0 = await warm("abort").then(() => precacheStats())
+  const abort = new AbortController()
+  const asked = askPrecache("home=abort&ms=1500&hold=3000", abort.signal)
+  await precacheUntil((s) => s.started > a0.started, 3_000)
+  abort.abort()
+  const gone = await asked
+  const a1 = await precacheUntil((s) => s.puts > a0.puts, 5_000)
+  const dropped = {
+    name: "pre-cache: a refresh set off by a request the client drops still finishes and is stored",
+    ok: gone.error === "aborted" && a1.started - a0.started === 1 && a1.puts - a0.puts === 1,
+    detail: `request ${gone.error === "aborted" ? "dropped" : "not dropped"}; ${a1.started - a0.started} started, ${a1.finished - a0.finished} finished, ${a1.puts - a0.puts} stored`
+  }
+  return [sent, stored, shared, dropped]
+}
+
 const exitCode = await waitUntilUp(Date.now() + 30_000)
   .then(() => fetch(`http://127.0.0.1:${port}/run`))
   .then((response) => response.text())
@@ -209,7 +331,8 @@ const exitCode = await waitUntilUp(Date.now() + 30_000)
       ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
       ...(await crossRequest()),
       ...(await mawCrossRequest()),
-      ...(await inFlightCrossRequest())
+      ...(await inFlightCrossRequest()),
+      ...(await precacheCases())
     ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
