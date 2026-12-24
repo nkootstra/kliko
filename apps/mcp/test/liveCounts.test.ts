@@ -8,6 +8,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import * as Schema from "effect/Schema"
 import { maintenanceSnapshot, readReports, summarise } from "../../../scripts/live-summary.ts"
 
 const passing = {
@@ -71,4 +72,32 @@ describe("live-run and live-summary: a counts line cut off", () => {
       rmSync(folder, { recursive: true })
     }
   }, 30_000)
+})
+
+describe("live-summary: any counts file, some lines cut off", () => {
+  // A counts line: an object written whole or cut off somewhere inside, a line that is JSON but no object, or a blank one.
+  const line = Schema.Union([
+    Schema.Struct({
+      object: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Int])),
+      cut: Schema.UndefinedOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 })))
+    }),
+    Schema.Struct({ other: Schema.Literals(["[1]", "3", "null", '"text"', "true"]) }),
+    Schema.Struct({ blank: Schema.Literals(["", "  "]) })
+  ])
+  /** The line as written: a cut one keeps a strict prefix of its JSON, at least its opening brace. */
+  const written = (l: typeof line.Type): string => {
+    if ("blank" in l) return l.blank
+    if ("other" in l) return l.other
+    const json = JSON.stringify(l.object)
+    return l.cut === undefined ? json : json.slice(0, 1 + (l.cut % (json.length - 1)))
+  }
+
+  it.prop("reads every whole object in order, counts every other line that is not blank, and never passes with one", { lines: Schema.Array(line) }, ({ lines }) => {
+    const { reports, unreadable } = readReports(lines.map(written).join("\n"))
+    const whole = lines.flatMap((l) => ("object" in l && l.cut === undefined ? [JSON.stringify(l.object)] : []))
+    const unread = lines.filter((l) => "other" in l || ("object" in l && l.cut !== undefined)).length
+    assert.deepStrictEqual(reports.map((r) => JSON.stringify(r)), whole)
+    assert.strictEqual(unreadable, unread)
+    if (unreadable > 0) assert.isFalse(summarise({ ...passing, unreadableReports: unreadable }, reports).passed)
+  })
 })

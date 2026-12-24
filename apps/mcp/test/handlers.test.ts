@@ -1,10 +1,14 @@
 /** What the model reads when something goes wrong: one message per core error, no provider payloads. */
 import { assert, describe, it } from "@effect/vitest"
-import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PickupType, PlainDate, PostCode, Testing } from "@kliko/core"
+import { AddressNotFound, AmbiguousAddress, Calendar, CollectorUnavailable, FailureReason, HouseNumber, InvalidParameters, LocatorUnavailable, Municipality, NotCovered, NotListed, PickupType, PlainDate, PostCode, Testing } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure, toToolUnresolved } from "../src/Handlers.ts"
+import * as Result from "effect/Result"
+import * as Schema from "effect/Schema"
+import { Caller } from "../src/Caller.ts"
+import { chooseAddress, collectorChange, gapFields, ISSUES_URL, nothingToSay, partialOf, toToolFailure, toToolUnresolved } from "../src/Handlers.ts"
 
 const coverage = { served: [Testing.testMunicipality], excluded: [] }
 const TODAY = PlainDate.PlainDate.make("2026-12-14")
@@ -230,6 +234,48 @@ describe("toToolFailure", () => {
     Effect.sync(() => {
       const failure = explain(new CollectorUnavailable({ collector: "Twente Milieu", transient: false, reason: "refused", detail: "rejected 0000ZZ 1" }))
       assert.notInclude(JSON.stringify(failure), "0000ZZ")
+    }))
+})
+
+describe("transient or lasting, for any reason and detail", () => {
+  it.effect.prop(
+    "says to try again in a few minutes exactly when the failure is transient",
+    { kind: Schema.Literals(["collector", "locator"]), transient: Schema.Boolean, reason: FailureReason, detail: Schema.String },
+    ({ detail, kind, reason, transient }) =>
+      Effect.sync(() => {
+        const failure = explain(
+          kind === "collector"
+            ? new CollectorUnavailable({ collector: "Elsewhere Afval", transient, reason, detail })
+            : new LocatorUnavailable({ locator: "PDOK", transient, reason, detail })
+        )
+        assert.strictEqual(JSON.stringify(failure).includes("few minutes"), transient, JSON.stringify(failure))
+      })
+  )
+})
+
+describe("chooseAddress", () => {
+  const DEFAULT = { postCode: "0000ZZ", houseNumber: 2 }
+  const either = <A>(value: A): ReadonlyArray<A | undefined> => [undefined, value]
+  // Every combination (2^4 address parts x owner or guest x default or none): few enough to try them all.
+  const cases = Arr.flatMap(either("0000ZZ"), (postcode) =>
+    Arr.flatMap(either(1), (house_number) =>
+      Arr.flatMap(either("A"), (house_letter) =>
+        Arr.flatMap(either("1"), (addition) =>
+          Arr.flatMap([true, false], (owner) =>
+            Arr.map([true, false], (hasDefault) => ({ args: { postcode, house_number, house_letter, addition }, owner, hasDefault })))))))
+
+  it.effect("answers for the default address only for the owner, with one set, when no address part was given", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(cases.length, 64)
+      for (const { args, hasDefault, owner } of cases) {
+        const caller = owner ? Caller.Owner() : Caller.Guest({ clientKey: "guest" })
+        const chosen = yield* Effect.result(chooseAddress(args, caller, hasDefault ? Option.some(DEFAULT) : Option.none()))
+        const nothingGiven = Object.values(args).every((part) => part === undefined)
+        const isDefault = Result.isSuccess(chosen) && chosen.success.isDefault
+        assert.strictEqual(isDefault, owner && hasDefault && nothingGiven, JSON.stringify({ args, owner, hasDefault }))
+        // Whatever it answers for that is not the default is exactly the address given.
+        if (Result.isSuccess(chosen) && !isDefault) assert.strictEqual(chosen.success.input.houseNumber, 1)
+      }
     }))
 })
 

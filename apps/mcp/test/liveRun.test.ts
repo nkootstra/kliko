@@ -8,8 +8,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import * as Schema from "effect/Schema"
 import { merge, pooled, runUntil } from "../../../scripts/live-run.ts"
-import { failuresChanged, maintenanceSnapshot, summarise } from "../../../scripts/live-summary.ts"
+import { failuresChanged, maintenanceSnapshot, NONE_RAN, summarise } from "../../../scripts/live-summary.ts"
 
 const of = (name: string, status: "passed" | "failed") => ({
   package: name,
@@ -122,6 +123,38 @@ describe("live-run: merge", () => {
     const before = summarise(merge([of("opzet", "failed"), of("burgerportaal", "passed")]), []).markdown
     const after = summarise(merge([of("opzet", "failed"), stalled]), []).markdown
     assert.isTrue(failuresChanged(before, after))
+  })
+})
+
+describe("live-summary: a package none of whose live tests ran", () => {
+  // Nights where nothing failed: each package's file holds live tests and offline ones, passed, skipped or pending.
+  const file = Schema.Struct({
+    pkg: Schema.Literals(["opzet", "omrin", "rd4", "ximmio"]),
+    assertions: Schema.Array(Schema.Struct({
+      describe: Schema.Literals(["live", "live: Testdorp", "offline"]),
+      status: Schema.Literals(["passed", "skipped", "pending"])
+    }))
+  })
+
+  it.prop("passes exactly when every package ran a live test, and names each one that did not", { files: Schema.Array(file) }, ({ files }) => {
+    const results = {
+      success: true,
+      numFailedTests: 0,
+      numFailedTestSuites: 0,
+      vitestExit: 0,
+      testResults: files.map((f) => ({
+        name: `/x/packages/${f.pkg}/test/live.test.ts`,
+        status: "passed",
+        assertionResults: f.assertions.map((a) => ({ ancestorTitles: [a.describe], fullName: `${a.describe} Testdorp`, status: a.status }))
+      }))
+    }
+    const { markdown, passed } = summarise(results, [])
+    const packages = [...new Set(files.map((f) => f.pkg))]
+    const ranLive = (pkg: string) =>
+      files.some((f) => f.pkg === pkg && f.assertions.some((a) => a.describe !== "offline" && a.status === "passed"))
+    const none = packages.filter((pkg) => !ranLive(pkg))
+    assert.strictEqual(passed, packages.length > 0 && none.length === 0, markdown)
+    for (const pkg of none) assert.include(markdown, `- ${pkg}: ${NONE_RAN}`)
   })
 })
 

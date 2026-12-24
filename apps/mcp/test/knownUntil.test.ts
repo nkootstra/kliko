@@ -231,3 +231,47 @@ describe("the bins to put out in the evenings before New Year", () => {
       assert.include(bins.unavailable?.[0]?.message ?? "", "ask again in a few minutes")
     }).pipe(Effect.scoped))
 })
+
+describe("calendar_known_until around New Year", () => {
+  /** Every calendar tool's answer, as the model gets it. */
+  const answers = (client: Effect.Success<ReturnType<typeof connect>>, address: Record<string, string>) =>
+    Effect.gen(function*() {
+      const tools = yield* client.listTools()
+      const content = (name: string, args: Record<string, unknown>) =>
+        Effect.gen(function*() {
+          const tool = tools.find((t) => t.name === name)
+          assert.isDefined(tool, name)
+          const result = yield* client.callTool({ tool, arguments: { ...address, ...args } })
+          assert.isFalse(result.isError ?? false, name)
+          return [name, result.structuredContent as Record<string, unknown>] as const
+        })
+      return [
+        yield* content("get_next_pickup", {}),
+        yield* content("get_upcoming_pickups", { days: 14 }),
+        yield* content("get_pickup_calendar", {}),
+        yield* content("get_bins_to_put_out", {}),
+        yield* content("get_pickups_on_date", { date: "2027-01-05" })
+      ]
+    })
+
+  // A calendar that runs out on 22 December, a flat with no kerbside days, and a full calendar (Rd4): each one collector.
+  const homes = [home, flat, { postcode: "0010ZZ", house_number: "1" }]
+
+  /** Every calendar tool carries the key at this moment, and the range tools agree on it for each home. */
+  const agreeAt = (minutes: number) =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T00:00:00Z")) + minutes * 60_000)
+      const client = yield* clientOver(KeyValueStore.layerMemory)
+      for (const address of homes) {
+        const all = yield* answers(client, address)
+        for (const [name, content] of all) assert.isTrue("calendar_known_until" in content, `${name} lacks calendar_known_until`)
+        const ranges = all.filter(([name]) => name !== "get_pickups_on_date").map(([name, content]) => [name, content["calendar_known_until"]])
+        const [first] = ranges
+        for (const range of ranges) assert.deepStrictEqual(range[1], first?.[1], `${minutes}: ${JSON.stringify(ranges)}`)
+      }
+    }).pipe(Effect.scoped)
+
+  it.effect("so do they on either side of Amsterdam midnight after the last day of the calendar that runs out, and at New Year", () =>
+    // 23:00 UTC on 22 and 31 December is midnight in Amsterdam.
+    Effect.forEach([2 * 1440 + 1379, 2 * 1440 + 1380, 11 * 1440 + 1379, 11 * 1440 + 1380], agreeAt, { discard: true }))
+})
