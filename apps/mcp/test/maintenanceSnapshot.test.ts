@@ -352,3 +352,169 @@ describe("incomplete live runs", () => {
     assert.deepStrictEqual(snapshot.tasks.map((task) => task.id), ["Failing | opzet: live: Testdorp", "Failing | rova: none of its live tests ran"])
   })
 })
+
+describe("live maintenance tasks an earlier run already settled", () => {
+  const weekly = "live: Amsterdam weekly survey"
+  type Outcome = "passed" | "failed" | "skipped" | "due"
+  const file = (pkg: string, tests: Record<string, Outcome>) => ({
+    name: `/repo/packages/${pkg}/test/live.test.ts`,
+    assertionResults: Object.entries(tests).map(([fullName, s]) => ({
+      status: s === "due" ? "failed" : s,
+      fullName,
+      failureMessages: s === "failed" ? ["private detail"] : s === "due" ? ["AssertionError: due: private detail"] : []
+    }))
+  })
+  /** A night: the weekly survey's outcome, Opzet's, and whether ROVA finished. */
+  const night = (survey: Outcome, { opzet = "passed", rova = true }: { readonly opzet?: Outcome; readonly rova?: boolean } = {}) => {
+    const results = {
+      testResults: [file("amsterdam", { "live: Amsterdam": "passed", [weekly]: survey }), file("opzet", { "live: Testdorp": opzet }), ...(rova ? [file("rova", { "live: Teststad": "passed" })] : [])],
+      unfinished: rova ? [] : ["rova"],
+      packages: ["amsterdam", "opzet", "rova"]
+    }
+    return { summary: summarise(results, [], 42, 6).markdown, results }
+  }
+  type Step = {
+    readonly run: number
+    readonly night?: ReturnType<typeof night>
+    /** Kept no snapshot. */
+    readonly absent?: true
+    /** Wrote no summary (cancelled). */
+    readonly noSummary?: true
+    /** Could not list the earlier runs. */
+    readonly unlisted?: true
+    /** Earlier runs whose snapshot this run could not download. */
+    readonly missing?: ReadonlyArray<number>
+  }
+  /** Runs the steps in order, each reading the last 7 runs as the workflow does; each run's snapshot. */
+  const replay = (steps: ReadonlyArray<Step>) => {
+    let kept: Array<PriorRun> = []
+    const out = new Map<number, ReturnType<typeof maintenanceSnapshot>>()
+    for (const step of steps) {
+      const run = String(step.run)
+      if (step.absent === true) {
+        kept = [{ run, text: undefined, absent: true }, ...kept]
+        continue
+      }
+      const history = step.unlisted === true ? undefined : kept.slice(0, 7).map((e) => (step.missing?.includes(Number(e.run)) === true ? { run: e.run, text: undefined } : e))
+      const snapshot = step.noSummary === true
+        ? maintenanceSnapshot("", run, history, 42, 6)
+        : maintenanceSnapshot(step.night?.summary ?? "", run, history, 42, 6, step.night?.results)
+      out.set(step.run, snapshot)
+      kept = [{ run, text: JSON.stringify(snapshot) }, ...kept]
+    }
+    return out
+  }
+  const open = (snapshot: ReturnType<typeof maintenanceSnapshot> | undefined) =>
+    (snapshot?.tasks ?? []).map((t) => `${t.id} first ${t.firstRun} ${t.rechecked ? "rechecked" : "not rechecked"} last ${t.lastRechecked}`)
+  const survey = (first: number, rechecked: boolean, last: number, verdict = "Failing") =>
+    `${verdict} | amsterdam: ${weekly} first ${first} ${rechecked ? "rechecked" : "not rechecked"} last ${last}`
+
+  it("1: a task the run knew and no longer lists stays closed, and the gap is still reported", () => {
+    for (const opzet of ["passed", "failed"] as const) {
+      const runs = replay([{ run: 100, night: night("failed") }, { run: 101, absent: true }, { run: 102, night: night("passed", { opzet }) }, { run: 103, night: night("skipped") }])
+      assert.deepStrictEqual(open(runs.get(103)), [], opzet)
+      assert.deepStrictEqual(runs.get(103)?.previous.problems, [{ run: "101", problem: "absent" }], opzet)
+      assert.strictEqual(runs.get(103)?.status, "incomplete", opzet)
+    }
+    // Run 101 carried the task from 100 and was missing at 102, which read 100 and passed it: settled, though 101 now reads.
+    const carried = replay([
+      { run: 100, night: night("failed") },
+      { run: 101, night: night("skipped") },
+      { run: 102, night: night("passed"), missing: [101] },
+      { run: 103, night: night("skipped") }
+    ])
+    assert.deepStrictEqual(open(carried.get(103)), [])
+  })
+
+  it("2: a new failure after a known pass gets a new first run", () => {
+    const runs = replay([{ run: 100, night: night("failed") }, { run: 101, absent: true }, { run: 102, night: night("passed") }, { run: 103, night: night("failed") }])
+    assert.deepStrictEqual(open(runs.get(103)), [survey(103, true, 103)])
+  })
+
+  it("3: a replaced verdict does not return", () => {
+    const runs = replay([{ run: 100, night: night("failed") }, { run: 101, absent: true }, { run: 102, night: night("due") }, { run: 103, night: night("skipped") }])
+    assert.deepStrictEqual(open(runs.get(103)), [survey(102, false, 102, "Due")])
+  })
+
+  it("4: a task a run lists as not rechecked is never dropped by reading it, to the end of the window", () => {
+    // L1: run 101 kept no snapshot; 102 skips the survey and ROVA does not finish. Kept through 109, after 100 and 101 left the window.
+    const steps: Array<Step> = [{ run: 100, night: night("failed") }, { run: 101, absent: true }, { run: 102, night: night("skipped", { rova: false }) }]
+    for (let run = 103; run <= 109; run++) steps.push({ run, night: night("skipped") })
+    const runs = replay(steps)
+    for (let run = 103; run <= 109; run++) {
+      assert.deepStrictEqual(open(runs.get(run)), [survey(100, false, 100)], String(run))
+      assert.strictEqual(runs.get(run)?.status, "incomplete", String(run))
+    }
+    // L2: run 101 ran (it skipped the survey too), but its snapshot was missing at 102 and at 103.
+    const l2 = replay([
+      { run: 100, night: night("failed") },
+      { run: 101, night: night("skipped") },
+      { run: 102, night: night("skipped", { rova: false }), missing: [101] },
+      { run: 103, night: night("skipped"), missing: [101] }
+    ])
+    assert.deepStrictEqual(open(l2.get(103)), [survey(100, false, 100)])
+  })
+
+  it("5: a task the run could not know is kept", () => {
+    // Opened at 101, whose snapshot 102 could not download; readable at 103. L3: ROVA also did not finish at 102.
+    for (const rova of [true, false]) {
+      const runs = replay([
+        { run: 100, night: night("passed") },
+        { run: 101, night: night("failed") },
+        { run: 102, night: night("skipped", { rova }), missing: [101] },
+        { run: 103, night: night("skipped") }
+      ])
+      assert.deepStrictEqual(open(runs.get(103)), [survey(101, false, 101)], String(rova))
+      assert.strictEqual(runs.get(103)?.status, "incomplete", String(rova))
+    }
+  })
+
+  it("6: a run that could not list the earlier runs closes nothing earlier", () => {
+    // L4: ROVA also did not finish at 102.
+    for (const rova of [true, false]) {
+      const runs = replay([{ run: 100, night: night("failed") }, { run: 102, night: night("skipped", { rova }), unlisted: true }, { run: 103, night: night("skipped") }])
+      assert.deepStrictEqual(open(runs.get(103)), [survey(100, false, 100)], String(rova))
+      assert.strictEqual(runs.get(103)?.status, "incomplete", String(rova))
+    }
+  })
+
+  it("7: a run without a summary closes nothing", () => {
+    const runs = replay([{ run: 100, night: night("failed") }, { run: 101, absent: true }, { run: 102, noSummary: true }, { run: 103, night: night("skipped") }])
+    assert.deepStrictEqual(open(runs.get(102)), [survey(100, false, 100)])
+    assert.deepStrictEqual(open(runs.get(103)), [survey(100, false, 100)])
+  })
+
+  it("8: an old snapshot without previous does not hide older tasks", () => {
+    const history = [
+      { run: "102", text: legacy("102", "incomplete", []) },
+      { run: "100", text: legacy("100", "failed", [{ id: `Failing | amsterdam: ${weekly}`, firstRun: "100" }]) }
+    ]
+    const tonight = night("skipped")
+    assert.deepStrictEqual(open(maintenanceSnapshot(tonight.summary, "103", history, 42, 6, tonight.results)), [survey(100, false, 100)])
+  })
+
+  it("9: the gap stays incomplete until it leaves the 7-run window, then ends", () => {
+    const steps: Array<Step> = [{ run: 100, night: night("passed") }, { run: 101, absent: true }]
+    for (let run = 102; run <= 109; run++) steps.push({ run, night: night("passed") })
+    const runs = replay(steps)
+    for (let run = 102; run <= 108; run++) assert.strictEqual(runs.get(run)?.status, "incomplete", String(run))
+    assert.strictEqual(runs.get(109)?.status, "passed")
+  })
+
+  it("10: a task judged again keeps its first run across the gap", () => {
+    const runs = replay([{ run: 99, night: night("failed") }, { run: 100, absent: true }, { run: 101, night: night("failed") }, { run: 102, night: night("failed") }, { run: 103, night: night("failed") }])
+    assert.deepStrictEqual(open(runs.get(103)), [survey(99, true, 103)])
+  })
+
+  it("11: a known run that later fails to download does not revive what it closed", () => {
+    const runs = replay([
+      { run: 99, night: night("failed") },
+      { run: 100, night: night("passed") },
+      { run: 101, absent: true },
+      { run: 102, night: night("passed") },
+      { run: 103, night: night("skipped"), missing: [100] }
+    ])
+    assert.deepStrictEqual(open(runs.get(103)), [])
+    assert.strictEqual(runs.get(103)?.status, "incomplete")
+  })
+})

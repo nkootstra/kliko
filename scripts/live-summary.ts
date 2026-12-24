@@ -522,9 +522,18 @@ const PriorSnapshot = Schema.Struct({
   run: Schema.String,
   status: Schema.String,
   tasks: Schema.Array(PriorTask),
-  previous: Schema.optionalKey(Schema.Struct({ complete: Schema.Boolean }))
+  previous: Schema.optionalKey(Schema.Struct({
+    complete: Schema.Boolean,
+    run: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    problems: Schema.optionalKey(Schema.Array(Schema.Struct({ run: Schema.NullOr(Schema.String) })))
+  }))
 })
-type Prior = { readonly run: string; readonly status: string; readonly complete: boolean; readonly tasks: ReadonlyArray<MaintenanceTask> }
+/**
+ * What a snapshot that records `previous` knew of the runs before it: the snapshot it read (`run`) and the runs it could
+ * not read (`gaps`), or `gaps` undefined when it could know none of them (the earlier runs could not be listed).
+ */
+type Known = { readonly run: string | null; readonly gaps: ReadonlySet<string> | undefined }
+type Prior = { readonly run: string; readonly status: string; readonly complete: boolean; readonly tasks: ReadonlyArray<MaintenanceTask>; readonly known?: Known }
 
 /** An earlier snapshot as data: decoded, every label rebuilt and scrubbed, every run number checked. Any bad part: unreadable as a whole. */
 const readPrior = (text: string): Prior | undefined => {
@@ -546,7 +555,10 @@ const readPrior = (text: string): Prior | undefined => {
   // A snapshot that records `previous` is complete only when it knew every task open before it: a failing run judges
   // only the tests that ran, not the ones it skipped. One from before `previous`: passed or failed judged every check.
   const complete = decoded.previous === undefined ? decoded.status === "passed" || decoded.status === "failed" : decoded.previous.complete
-  return { run: decoded.run, status: decoded.status, complete, tasks }
+  if (decoded.previous === undefined) return { run: decoded.run, status: decoded.status, complete, tasks }
+  const { run = null, problems } = decoded.previous
+  const gaps = problems === undefined || problems.some((p) => p.run === null) ? undefined : new Set(problems.map((p) => p.run ?? ""))
+  return { run: decoded.run, status: decoded.status, complete, tasks, known: { run, gaps } }
 }
 
 /** Which earlier tasks an older snapshot did not judge (it keeps no results): its named packages', or all when it named none. */
@@ -612,7 +624,25 @@ const carryOver = (
   const now = judged.map((task) => ({ ...task, firstRun: earlier.get(task.id)?.firstRun ?? run, rechecked: true, lastRechecked: run }))
   const carried = before.filter((task) => !ids.has(task.id) && keep(task))
     .map((task) => ({ ...task, rechecked: false }))
-  return [...now, ...carried].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return [...now, ...carried].sort(byId)
+}
+
+const byId = (a: Pick<MaintenanceTask, "id">, b: Pick<MaintenanceTask, "id">) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/**
+ * The tasks a snapshot that records `previous` could not know, from the older runs as they read now: the tasks of the
+ * runs it could not read, less those of the snapshot it read, which it knew and settled. Every older task when it
+ * could list none of the earlier runs.
+ */
+const unknownTo = (known: Known, older: ReadonlyArray<PriorRun>, olderTasks: ReadonlyArray<MaintenanceTask>): ReadonlyArray<MaintenanceTask> => {
+  const { gaps } = known
+  if (gaps === undefined) return olderTasks
+  const read = (run: string | null) => {
+    const text = older.find((prior) => prior.run === run)?.text
+    return text === undefined ? [] : readPrior(text)?.tasks ?? []
+  }
+  const settled = new Set(read(known.run).map((task) => task.id))
+  return [...gaps].flatMap(read).filter((task) => !settled.has(task.id))
 }
 
 /**
@@ -637,16 +667,26 @@ export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined, below = 
     }
     // A newer run skipped: a task it opened, of a package that did not run since, may be missing.
     if (prior.complete) return { tasks: prior.tasks, previous: { run: prior.run, complete: problems.length === 0, problems } }
-    // Incomplete, and nothing complete under it: its judged checks, and what it did not judge from the runs before it.
-    // Its own carried tasks stand beside the older runs' (they may hold what those no longer do); its judged checks
-    // keep the first runs it gave them.
     const older = openBefore(priors.slice(index + 1), true)
+    const previous: PreviousSnapshot = { run: prior.run, complete: problems.length === 0 && older.previous.complete, problems: [...problems, ...older.previous.problems] }
+    // Incomplete, and it records what it read: its own list stands in full (it judged what it knew with real results);
+    // the older runs add only what it could not know. A check only an unread run had stays open even if this run
+    // passed it, since its snapshot looks the same either way.
+    if (prior.known !== undefined) {
+      // Newest first: a task two unread runs hold comes from the newer one.
+      const tasks = new Map(prior.tasks.map((task) => [task.id, task]))
+      for (const task of unknownTo(prior.known, priors.slice(index + 1), older.tasks)) if (!tasks.has(task.id)) tasks.set(task.id, task)
+      return { tasks: [...tasks.values()].sort(byId), previous }
+    }
+    // Incomplete, from before `previous`, and nothing complete under it: its judged checks, and what it did not judge
+    // from the runs before it. Its own carried tasks stand beside the older runs' (they may hold what those no longer
+    // do); its judged checks keep the first runs it gave them.
     const judged = prior.tasks.filter((task) => task.rechecked)
     const own = new Map(prior.tasks.map((task) => [task.id, task]))
     const before = [...older.tasks.filter((task) => !own.has(task.id)), ...prior.tasks.filter((task) => !task.rechecked)]
     const tasks = carryOver(judged, notJudged(judged, judged.length > 0), before, prior.run)
       .map((task) => (task.rechecked ? { ...task, firstRun: own.get(task.id)?.firstRun ?? task.firstRun } : task))
-    return { tasks, previous: { run: prior.run, complete: problems.length === 0 && older.previous.complete, problems: [...problems, ...older.previous.problems] } }
+    return { tasks, previous }
   }
   // No complete record within the runs listed: what is older is out of reach, so only a snapshot that exists and could
   // not be read leaves the earlier tasks unknown. No earlier snapshot at all, or only expired ones: known to be none.
