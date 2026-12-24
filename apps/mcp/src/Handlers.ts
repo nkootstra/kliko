@@ -672,6 +672,7 @@ export const HandlersLive = KlikoTools.toLayer(
           put_out_tonight: whereOut(true),
           put_out_tomorrow: whereOut(false),
           collected_today: where(PickupType.isKerbside, 0),
+          calendar_known_until: Option.getOrNull(answer.knownUntil),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified),
           ...unresolvedOf(answer),

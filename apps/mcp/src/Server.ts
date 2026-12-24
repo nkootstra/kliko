@@ -114,9 +114,10 @@ const BinsTonightPrompt = McpServer.prompt({
         "(with my postcode and house number if you know them), then answer in one or two short sentences. " +
         "Anything under put_out_tomorrow goes out tomorrow, not tonight: say when, quoting put_out. " +
         "If a pickup has not_before_now, say it may go out from put_out_from tonight, not now. " +
-        "If nothing is collected tomorrow and there are no unresolved_schedules, say so and mention the next pickup " +
-        "from get_next_pickup. If there are unresolved_schedules, never say nothing is collected: pass on each one's " +
-        "message. " +
+        "If calendar_known_until is before tomorrow, tomorrow's collections are not published yet: say so, never " +
+        "that nothing is collected. Otherwise, if nothing is collected tomorrow and there are no unresolved_schedules, " +
+        "say so and mention the next pickup from get_next_pickup. If there are unresolved_schedules, never say nothing " +
+        "is collected: pass on each one's message. " +
         "Anything under check_with_collector is not a bin to put out as far as Kliko knows: name it as the " +
         "collector does and suggest checking with the collector."
     )

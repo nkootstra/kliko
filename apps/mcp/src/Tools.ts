@@ -329,7 +329,8 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
 
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
-    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\".",
+    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\". " +
+      "When tomorrow is after calendar_known_until, its days are not published yet: say it isn't known, never that nothing goes out.",
   parameters: Schema.Struct(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
@@ -342,6 +343,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
         "tonight. Tell the resident to put it out tomorrow as put_out says"
     ),
     collected_today: Schema.Array(ToolPickup),
+    calendar_known_until: KnownUntil,
     mobile_drop_off: described(
       Schema.Array(ToolPickup),
       "Today or tomorrow, a truck parks nearby where the resident can bring waste. Not a bin to put out"

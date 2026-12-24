@@ -105,6 +105,23 @@ describe("a calendar that has run out", () => {
       assert.deepStrictEqual(yield* ask(yield* clientOver(store), home), ["2026-12-22", "2026-12-22", "2026-12-22"])
     }).pipe(Effect.scoped))
 
+  it.effect("the bins to put out on New Year's Eve say how far it is known, so nothing tonight is not read as no pickup tomorrow", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-31T19:00:00Z") // 20:00 on 31 December in Amsterdam
+      const bins = (address: Record<string, string>) =>
+        Effect.map(call(client, "get_bins_to_put_out", address), (answer) => answer as typeof answer & { readonly put_out_tonight: ReadonlyArray<unknown> })
+      const client = yield* clientOver(KeyValueStore.layerMemory)
+      const ranOutHome = yield* bins(home)
+      assert.deepStrictEqual(ranOutHome.put_out_tonight, [])
+      // 1 January is after the last known day: not published, never "no pickup".
+      assert.strictEqual(ranOutHome.calendar_known_until, "2026-12-22")
+      assert.isNull((yield* bins(flat)).calendar_known_until)
+      // A full calendar with nothing on 1 January answers the same bins, and tells them apart by this field only.
+      const full = yield* bins({ postcode: "0010ZZ", house_number: "1" })
+      assert.deepStrictEqual(full.put_out_tonight, [])
+      assert.strictEqual(full.calendar_known_until, "2027-12-20")
+    }).pipe(Effect.scoped))
+
   it.effect("looks back about two months, no further", () =>
     Effect.gen(function*() {
       // 62 days after 22 December is 22 February.
