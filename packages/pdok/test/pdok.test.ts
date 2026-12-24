@@ -12,6 +12,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
@@ -183,6 +184,36 @@ describe("Pdok, a host that hangs", () => {
       assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
       assert.strictEqual(yield* Ref.get(asked), 2, "a third attempt would start at 10 s, inside the listing's 20 s")
     }))
+
+  it.effect.prop(
+    "under any retry of n times d apart, the locator and a register page are each asked twice at most, then a transient outage",
+    {
+      times: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
+      spacing: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3_000 }))
+    },
+    ({ times, spacing }) =>
+      Effect.gen(function*() {
+        const retry = Schedule.spaced(Duration.millis(spacing)).pipe(Schedule.upTo({ times }))
+        const asked = yield* Ref.make(0)
+        const client = HttpClient.make(() => Effect.andThen(Ref.update(asked, (n) => n + 1), Effect.never))
+        const locator = yield* Pdok.make({ retry }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+        const register = yield* Pdok.makeRegister({ retry }).pipe(Effect.provideService(HttpClient.HttpClient, client))
+        const outcomes = yield* Effect.forEach([Effect.asVoid(locator.municipalities(postCode)), Effect.asVoid(register.addresses(postCode))], (call) =>
+          Effect.gen(function*() {
+            yield* Ref.set(asked, 0)
+            const fiber = yield* Effect.forkChild(Effect.flip(call))
+            // Far past three timeouts and two waits (15 s + 6 s), and the listing's 20 s: a third ask would show.
+            yield* TestClock.adjust("1 minute")
+            const error = yield* Fiber.join(fiber)
+            return [error._tag, error.transient, yield* Ref.get(asked)]
+          }))
+        // The first page hangs, so the listing never reads another: its asks are the first page's.
+        const expected = ["LocatorUnavailable", true, Math.min(times + 1, 2)]
+        assert.deepStrictEqual(outcomes, [expected, expected])
+      }),
+    // Two outcomes (no retry, or one), and every spacing fits a 5 s attempt: 30 runs try both many times.
+    { arbitrary: { runs: 30 } }
+  )
 })
 
 describe("Pdok as the address register", () => {
@@ -268,6 +299,87 @@ describe("Pdok as the address register", () => {
       assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
       assert.isAtMost((yield* spent.seen).length, 1 + 9 + 6)
     }))
+
+  /** Between `least` and `most`, both included. */
+  const upTo = (least: number, most: number) => Schema.Int.check(Schema.isBetween({ minimum: least, maximum: most }))
+
+  /** Docs `start` to `start + 100` of `count` (only the slice, so a 5,000-address listing stays cheap), counted as `numFound`. */
+  const pageOf = (count: number, start: number, numFound: number) => ({
+    status: 200,
+    body: JSON.stringify({
+      response: {
+        numFound,
+        start,
+        docs: Array.from({ length: Math.max(0, Math.min(100, count - start)) }, (_, i) => ({ huisnummer: start + i + 1, straatnaam: "Teststraat", woonplaatsnaam: "Testdorp", gemeentecode: "9999" }))
+      }
+    })
+  })
+
+  it.effect.prop(
+    "any later page counting otherwise than the first is a transient change, never a list, even when the docs add up",
+    // Built so the page is always a later one and the change never zero.
+    // Up to ten pages: the rule needs a later page, not a long listing, and every page is read and decoded before the
+    // counts are compared, so up to Pdok.MAX_ADDRESSES (24 pages a run on average) took 2.8 to 6.6 s on CI.
+    { count: upTo(101, 1_000), pick: upTo(0, 1_000), size: upTo(1, 50), down: Schema.Boolean },
+    ({ count, pick, size, down }) =>
+      Effect.gen(function*() {
+        const pages = Math.ceil(count / 100)
+        const moved = (1 + (pick % (pages - 1))) * 100
+        const delta = down ? -size : size
+        const { register } = yield* registerAnswering((_, url) => {
+          const start = Number(url.searchParams.get("start") ?? "0")
+          return pageOf(count, start, start === moved ? count + delta : count)
+        })
+        const result = yield* Effect.result(register.addresses(postCode))
+        assert.deepStrictEqual(
+          Result.isFailure(result) ? [result.failure._tag, result.failure.transient, result.failure.detail] : `a list of ${Result.isSuccess(result) ? result.success.length : 0}`,
+          ["LocatorUnavailable", true, "the register changed while it was read"]
+        )
+      }),
+    { arbitrary: { runs: 30 } }
+  )
+
+  it.effect.prop(
+    "a listing retries each page at most twice and six times in all: the full list exactly when that suffices",
+    {
+      pages: upTo(1, 15),
+      last: upTo(1, 100),
+      // Each one is a 503 on page `token % pages` before it answers: totals around the budget of six by construction.
+      tokens: Schema.Array(upTo(0, 14)).check(Schema.isMaxLength(9)),
+      // A third of the time one page past its own limit (503 three times), a third of the time seven 503s with none
+      // past it (2, 2, 2 and 1 on the first four pages): only the listing's budget of six refuses those, and the
+      // tokens alone reach that in about one run in twenty.
+      shape: Schema.Literals(["tokens", "over", "budget"]),
+      at: upTo(0, 14)
+    },
+    ({ pages, last, tokens, shape, at }) =>
+      Effect.gen(function*() {
+        const count = (pages - 1) * 100 + last
+        const failures = Array.from({ length: pages }, (_, p) => tokens.filter((t) => t % pages === p).length)
+        if (shape === "over") failures[at % pages] = 3
+        if (shape === "budget" && pages >= 4) failures.splice(0, pages, ...Array.from({ length: pages }, (_, p) => [2, 2, 2, 1][p] ?? 0))
+        const spent = failures.reduce((a, b) => a + b, 0)
+        const fine = Math.max(...failures) <= 2 && spent <= 6
+        const asked: Record<string, number> = {}
+        const { register, seen } = yield* registerAnswering((_, url) => {
+          const start = Number(url.searchParams.get("start") ?? "0")
+          asked[start] = (asked[start] ?? 0) + 1
+          return (asked[start] ?? 0) <= (failures[start / 100] ?? 0) ? { status: 503, body: "" } : pageOf(count, start, count)
+        })
+        const result = yield* Effect.result(register.addresses(postCode))
+        const requests = (yield* seen).length
+        assert.isAtMost(requests, pages + 6, JSON.stringify(failures))
+        if (fine) {
+          assert.isTrue(Result.isSuccess(result), JSON.stringify(failures))
+          assert.strictEqual(Result.isSuccess(result) ? result.success.length : -1, count)
+          assert.strictEqual(requests, pages + spent)
+        } else {
+          assert.isTrue(Result.isFailure(result), JSON.stringify(failures))
+          assert.deepStrictEqual(Result.isFailure(result) ? [result.failure._tag, result.failure.transient] : [], ["LocatorUnavailable", true])
+        }
+      }),
+    { arbitrary: { runs: 50 } }
+  )
 
   it.effect("reads a postcode just past the old limit of 1,000 in 11 requests", () =>
     Effect.gen(function*() {
