@@ -10,7 +10,7 @@ import { HttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { Rova, Testing } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, strictVerdict } from "./crossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, reported, strictVerdict } from "./crossCheck.ts"
 import { type Home, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const YEAR = 2027
@@ -302,5 +302,28 @@ describe("planFor", () => {
   it("keeps Leusden's plan as #388 ran it, and names De Bilt's", () => {
     assert.deepStrictEqual(LEUSDEN, { id: "leusden", code: "0327", name: "Leusden", before: "Remondis", gripRefusal: "stop", strict: false })
     assert.deepStrictEqual(DE_BILT, { id: "debilt", code: "0310", name: "De Bilt", before: "PreZero", gripRefusal: "readCalendar", strict: true })
+  })
+})
+
+describe("Leusden's report: homes with a stream MijnAfvalwijzer cannot name", () => {
+  // Each home: rest, GFT, paper and PMD through 2026 plus a stream no rule maps, all at ROVA in 2027 but that one.
+  // The unnamed stream is left out of the baseline, so every home reads complete and the verdict is pass, as #388 ran it.
+  it.effect("are counted in Leusden's report, and the verdict is unchanged", () =>
+    Effect.gen(function*() {
+      const judged = yield* Effect.forEach(Arr.makeBy(30, (i) => i + 1), (n) => judge(LEUSDEN, n))
+      const homes = Arr.map(judged, (j): Home => j.home)
+      assert.deepStrictEqual(Arr.dedupe(Arr.map(judged, outcome)), ["complete"])
+      assert.strictEqual(verdict(tally(homes)), "pass")
+      assert.deepStrictEqual(reported(LEUSDEN, extra(judged)), { unmapped: 30 })
+      // De Bilt's strict plan, over the same homes, cannot pass on them.
+      assert.strictEqual(strictVerdict(tally(homes), extra(judged)), "unknown")
+      assert.deepStrictEqual(reported(DE_BILT, extra(judged)), { unmapped: 30, gripRefused: { unpublished: 0, published: 0 } })
+    }).pipe(Effect.provide(sites(
+      Object.fromEntries(Arr.makeBy(30, (i) => [`/nl/0000ZZ/${i + 1}/`, page2026([{ date: "2026-11-20", code: "zzzonbekend", label: "Onbekende stroom" }])])),
+      rovaClient(Object.fromEntries(Arr.makeBy(30, (i) => [`0000ZZ:${i + 1}:`, home(rova2027)])))
+    ))))
+
+  it("reports none for Leusden when every stream is named", () => {
+    assert.deepStrictEqual(reported(LEUSDEN, extra(times(30, complete))), { unmapped: 0 })
   })
 })

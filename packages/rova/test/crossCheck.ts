@@ -109,6 +109,13 @@ export const extra = (judged: ReadonlyArray<Judged>): Extra => ({
 })
 
 /**
+ * What a plan's report line holds besides the tally: a strict plan's counts in full; Leusden's only `unmapped`, so a
+ * reader can see a stream MijnAfvalwijzer could not name (left out of the baseline) though its verdict ignores it. A
+ * Leusden pass counts as evidence only with `unmapped` 0.
+ */
+export const reported = (plan: Plan, x: Extra): Partial<Extra> => (plan.strict ? x : { unmapped: x.unmapped })
+
+/**
  * - `noBaseline`: as Leusden's: fewer than 30 compared homes. Never a pass.
  * - `gaps`: Leusden's gaps, short gaps included (`leusdenCrossCheck.ts`).
  * - `unknown`: it would pass, but a home had a type no rule maps, or GRIP refused a home ROVA has days for: one side
