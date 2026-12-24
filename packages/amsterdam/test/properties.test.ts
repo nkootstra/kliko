@@ -312,8 +312,9 @@ describe("listings", () => {
         if (differ) disagree(twice.readings)
         else assert.deepStrictEqual(twice.readings, once.readings)
       }),
-    // Two lookups through the fake table a run: 30 runs instead of 100 (2.7 s on CI).
-    { arbitrary: { runs: 30 } }
+    // Two lookups through the fake table a run: 30 runs instead of 100. Still 2.2 s on a CI run of main, about
+    // 1.3 s on a fast one: CI runs differ up to 4x, so its own limit.
+    { arbitrary: { runs: 30 }, timeout: 15_000 }
   )
 
   it.effect.prop(
