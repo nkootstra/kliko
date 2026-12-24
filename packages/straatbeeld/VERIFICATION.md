@@ -11,7 +11,7 @@ This file records how each municipality in `src/Registry.ts` was proven or left 
 | Does it need a key, login, cookie or CAPTCHA? | No. `POST https://drimmelen.api.straatbeeld.online/v1/waste-calendar` answers without any. It also needs no `Origin` header. |
 | Terms of use, API terms, licence? | None published that allow or forbid reuse. Rechecked on 20 December 2026: the Drimmelen calendar's own bundle carries no terms, disclaimer or copyright text, and Solid Digital's general terms (`soliddigital.nl/algemene-voorwaarden`, PDF version 1.1 of 1 April 2024) are a supplier contract with its customers (the "Wederpartij"), silent on residents using the public calendar. |
 | Rate limit? | None published or signalled. |
-| Decision | **The owner's decision (14 December 2026): proceed** with the API that Straatbeeld's own calendar page and app use. Only what is publicly reachable without credentials is used. Nothing is extracted from the app, and there is no impersonation: no browser user agent, no `Origin` header, no app secret. Kliko makes one lookup and one calendar request per question, then answers from its encrypted cache, and every answer credits Straatbeeld and the municipality. If Straatbeeld or Drimmelen objects, the collector comes out; `KLIKO_DISABLED_PROVIDERS=straatbeeld` pauses it at once. Confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads (`xirixiz/homeassistant-afvalwijzer` reads this same endpoint with a plain JSON POST; `mampfes/hacs_waste_collection_schedule` reads it with a forged `Origin`, which Kliko does not copy). Permission is settled; only publication blocks Drimmelen. |
+| Decision | **The owner's decision (14 December 2026): proceed** with the API that Straatbeeld's own calendar page and app use. Only what is publicly reachable without credentials is used. Nothing is extracted from the app, and there is no impersonation: no browser user agent, no `Origin` header, no app secret. Kliko makes one lookup and one calendar request per question, then answers from its encrypted cache, and every answer credits Straatbeeld and the municipality. If Straatbeeld or Drimmelen objects, the collector comes out; `KLIKO_DISABLED_PROVIDERS=straatbeeld` pauses it at once. Confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads (`xirixiz/homeassistant-afvalwijzer` reads this same endpoint with a plain JSON POST; `mampfes/hacs_waste_collection_schedule` reads it with a forged `Origin`, which Kliko does not copy). Permission is settled. |
 
 Nothing private is asked for: no report, account or waste pass.
 
@@ -19,11 +19,15 @@ Nothing private is asked for: no report, account or waste pass.
 
 Certificate transparency logs (via certspotter) list the hosts `drimmelen.*`, `geertruidenberg.*` and `demo.*` under `straatbeeld.online`. Nothing else was looked for: the only names tried by hand were six neighbouring municipalities and one made-up name, and none of them resolve.
 
-- **Drimmelen (1719): left out until 2027 is published.** `drimmelen.api.straatbeeld.online` serves the calendar. Its `v1/public/default-organisation` names "Gemeente Drimmelen", and the live test checks that.
+- **Drimmelen (1719): left out while Kliko checks its calendar.** `drimmelen.api.straatbeeld.online` serves the calendar. Its `v1/public/default-organisation` names "Gemeente Drimmelen", and the live test checks that.
 - **Geertruidenberg (0779): not on Straatbeeld for its calendar.** `geertruidenberg.api.straatbeeld.online` serves Geertruidenberg's organisation, but its calendar endpoint answers 500 (twice). Geertruidenberg's waste calendar is on Opzet, which Kliko already serves (`packages/opzet`). Straatbeeld is its public-space reporting app only. It is not in this registry, so Opzet stays the one collector there.
 - **demo**: no API host.
 
-## No 2027 yet: Drimmelen left out
+## 2027 published, still left out
+
+Seen on 24 December 2026: Drimmelen's 2027 calendar is in Straatbeeld. In that day's admission run (seed 2412272), 30 of 30 random homes had 2027 days, all equal to Straatbeeld's. Drimmelen stays left out: 1 of 30 units got a calendar of its own (see "Addresses"), and Kliko does not answer for Drimmelen until a fresh run passes. Its reason in the registry says Kliko is still checking the calendar.
+
+## Before 2027: Drimmelen left out
 
 On 14 December 2026 every sampled Drimmelen home's calendar ran from today through 30 December 2026, under `"2026": { "December": … }` only. Seven variants of an optional year or date parameter, in the body and the query, changed nothing. Straatbeeld's admin tool (its public bundle, read only) keeps calendar "datasets" per year with an "activate" action, so 2027 should appear once Drimmelen activates it. Drimmelen's own site gives no date. Rechecked on 20 December 2026 (1 home drawn from PDOK, 1 request): 3 days listed, all in 2026.
 

@@ -938,13 +938,14 @@ describe("MCP server", () => {
       assert.include(text(montferland), "only through February")
     }).pipe(Effect.scoped))
 
-  it.effect("says Kliko leaves Drimmelen out until Straatbeeld lists its next year", () =>
+  it.effect("says Kliko leaves Drimmelen out while it checks Straatbeeld's calendar, never that 2027 is unpublished", () =>
     Effect.gen(function*() {
       yield* at("2026-12-20T18:00:00Z")
       const client = yield* connect(yield* serve())
       const drimmelen = yield* call(client, "get_next_pickup", { postcode: "0191ZZ", house_number: 1 })
       assert.include(text(drimmelen), "Gemeente Drimmelen collects in Drimmelen, but Kliko does not answer for it")
-      assert.include(text(drimmelen), "not published its 2027 calendar in Straatbeeld")
+      assert.include(text(drimmelen), "Kliko is still checking it")
+      assert.notInclude(text(drimmelen), "not published")
     }).pipe(Effect.scoped))
 
   it.effect("answers for Oude IJsselstreek and Maassluis homes on Kliko Groep, crediting it, with each calendar's note", () =>
