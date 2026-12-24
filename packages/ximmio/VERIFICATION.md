@@ -403,4 +403,4 @@ The nightly run of 24 December ([51499206615](https://github.com/nkootstra/kliko
 
 Together 1 of 52 homes with a calendar lacks 2027. The second fresh sample was added after the first had passed, to narrow the share; it was not drawn in answer to a failure. More than half of the sampled homes have no kerbside calendar.
 
-Ximmio's rule allows no home without next year, and that has not changed. Whether Diemen stays served with this one case is the owner's decision, as it was for Leidschendam-Voorburg. Until then nothing in the registry changes.
+**The owner's decision (24 December 2026): Diemen stays served.** As for Leidschendam-Voorburg, this is about this one case only, not a tolerance: Ximmio's rule (no home without next year) and the live test stay as they are, so a sample that draws such a home still fails and has to be looked at.
