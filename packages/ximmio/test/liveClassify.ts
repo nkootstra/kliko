@@ -124,9 +124,7 @@ export const classify = (
     const pickups = Arr.filter(all, (p) => p.date >= from)
     // Every day the tenant publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
-    fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, from, to), shown))
-    // Drawn in one municipality, routed to another of the tenant's (a postcode across the border): counted apart.
-    if (code !== "" && at.municipality.code !== code) routedOther.push(at.municipality.code)
+    const compared = CoreTesting.compareDays(yield* publishedDays(tenant, at, from, to), shown)
     // Left-out bins, against the oracle's own read of the whole year, at the one tenant with a `leftOut` entry: only
     // homes routed to Oudewater may have any (Woerden, on the same tenant, is the control), and Kliko must name
     // exactly those. Other tenants are not asked again (offline tests cover them). No verdict changes.
@@ -144,6 +142,11 @@ export const classify = (
       const note = leftOutNote(said, found)
       if (note !== undefined) leftOut.push(note)
     }
+    // Recorded after the last read: a read that fails sends the home to `retryFailedOnce`, which judges it again
+    // from the start, so a count taken before it would count the home twice.
+    fidelity.push(compared)
+    // Drawn in one municipality, routed to another of the tenant's (a postcode across the border): counted apart.
+    if (code !== "" && at.municipality.code !== code) routedOther.push(at.municipality.code)
     // Dated types no rule maps: Kliko can't say whether each is a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count, as in the other platforms' checks: a home whose only entries are a

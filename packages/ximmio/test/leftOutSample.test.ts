@@ -9,6 +9,7 @@ import { Calendar, Municipality, ResponseCache, Testing as CoreTesting } from "@
 import { LiveSample } from "@kliko/pdok/testing"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
@@ -37,20 +38,30 @@ const data: Testing.FakeData = {
   }
 }
 
-/** PDOK holding four addresses, every row 0000ZZ 1; the tenant's API the in-memory Ximmio. */
-const client = HttpClient.make((request, url) => {
-  if (!url.hostname.endsWith("pdok.nl")) return Testing.respond([data])(request, url)
-  const docs = url.searchParams.get("rows") === "0" ? [] : [{ postcode: "0000ZZ", huisnummer: 1 }]
-  const body = JSON.stringify({ response: { numFound: 4, start: Number(url.searchParams.get("start")), docs } })
-  return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status: 200, headers: { "content-type": "application/json" } })))
-})
+/**
+ * PDOK holding four addresses, every row 0000ZZ 1; the tenant's API the in-memory Ximmio. The oracle's raw reads
+ * come here too (the SDK's go to `Ximmio.layerTest`): with `failing`, those numbered in it answer 500 once.
+ */
+const clientOf = (failing: ReadonlyArray<number> = []) => {
+  let oracleReads = 0
+  return HttpClient.make((request, url) => {
+    if (!url.hostname.endsWith("pdok.nl")) {
+      oracleReads += 1
+      if (failing.includes(oracleReads)) return Effect.succeed(Testing.jsonResponse(request, 500, {}))
+      return Testing.respond([data])(request, url)
+    }
+    const docs = url.searchParams.get("rows") === "0" ? [] : [{ postcode: "0000ZZ", huisnummer: 1 }]
+    const body = JSON.stringify({ response: { numFound: 4, start: Number(url.searchParams.get("start")), docs } })
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status: 200, headers: { "content-type": "application/json" } })))
+  })
+}
 
-const layer = (postCodeIn: ReadonlyArray<Municipality.Municipality>) =>
+const layer = (postCodeIn: ReadonlyArray<Municipality.Municipality>, failing: ReadonlyArray<number> = []) =>
   Calendar.layer(collectorsFor([tenant])).pipe(
     Layer.provide(Ximmio.layerTest(data)),
     Layer.provide(ResponseCache.layerNone),
     Layer.provide(CoreTesting.layerLocator({ "0000ZZ": postCodeIn })),
-    Layer.merge(Layer.succeed(HttpClient.HttpClient, client))
+    Layer.merge(Layer.succeed(HttpClient.HttpClient, clientOf(failing)))
   )
 
 const draw = (code: string) =>
@@ -76,4 +87,19 @@ describe("the live test's left-out bins, by the municipality Kliko routed the ho
     Effect.gen(function*() {
       assert.deepStrictEqual(yield* draw("0632"), { tried: 3, leftOut: 0, leftOutWrong: 0, routedElsewhere: 0 })
     }).pipe(Effect.provide(layer([woerden]))))
+
+  it.effect("counts a home whose last read fails once and answers on the retry once, in its days and where it was routed", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-24T09:00:00Z")))
+      yield* LiveSample.resetRefusal
+      // Drawn in Woerden, routed to Oudewater. The oracle reads each home twice: its days, then its whole 2027 calendar
+      // for left-out bins, the last read. The first home's 2027 read fails once, so that home is judged again 2 s on.
+      const fiber = yield* Effect.forkChild(sample(tenant, "0632", 3))
+      yield* TestClock.adjust("3 seconds")
+      const tally = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(
+        { tried: tally.tried, flaky: tally.flaky.length, sameDaysAsPublished: tally.sameDaysAsPublished, differentDays: tally.differentDays, routedElsewhere: tally.routedElsewhere, leftOut: tally.leftOut },
+        { tried: 3, flaky: 1, sameDaysAsPublished: 3, differentDays: [], routedElsewhere: 3, leftOut: 3 }
+      )
+    }).pipe(Effect.provide(layer([oudewater], [2]))))
 })
