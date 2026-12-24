@@ -29,12 +29,16 @@ describe("address ids", () => {
     }))
 })
 
-/** Letters and additions whose suffixes collide by construction: letter A with addition 2 and addition A2 are both `A2`. */
-const unit = Schema.Struct({ houseLetter: Schema.Literals(["", "A", "B"]), addition: Schema.Literals(["", "2", "A2", "B2"]) })
+/**
+ * Letters and additions whose suffixes collide by construction: letter A with addition 2 and addition A2 are both
+ * `A2`, and letter A alone and addition A alone are both `A`.
+ */
+const unit = Schema.Struct({ houseLetter: Schema.Literals(["", "A", "B"]), addition: Schema.Literals(["", "2", "A", "A2", "B2"]) })
 type Unit = typeof unit.Type
 const suffixOf = (u: Unit) => `${u.houseLetter}${u.addition}`
-/** The unit spelled the other way, when the alphabet has one: A + 2 and A2, B + 2 and B2. */
+/** The unit spelled the other way, when the alphabet has one: A + 2 and A2, B + 2 and B2, letter A and addition A. */
 const twins: ReadonlyArray<readonly [Unit, Unit]> = [
+  [{ houseLetter: "A", addition: "" }, { houseLetter: "", addition: "A" }],
   [{ houseLetter: "A", addition: "2" }, { houseLetter: "", addition: "A2" }],
   [{ houseLetter: "B", addition: "2" }, { houseLetter: "", addition: "B2" }]
 ]

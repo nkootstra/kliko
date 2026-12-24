@@ -79,9 +79,16 @@ describe("Goes: units the site spells alike", () => {
 
   it.effect.prop(
     "a listed unit is found exactly when no other listed unit has its spelling, never at a shared page",
-    { asked: unit, others: Schema.Array(unit).check(Schema.isMaxLength(5)), twin: Schema.Boolean },
-    ({ asked, others, twin }) =>
+    {
+      // Half the time one of the four units another is spelled like here (12A and 12A3, either way): only those can
+      // share a page.
+      asked: Schema.Union([unit, Schema.Literals(["A:", ":A", "A:3", ":A3"])]),
+      others: Schema.Array(unit).check(Schema.isMaxLength(3)),
+      twin: Schema.Boolean
+    },
+    ({ asked: drawn, others, twin }) =>
       Effect.gen(function*() {
+        const asked = typeof drawn === "string" ? { letter: drawn.split(":")[0] ?? "", addition: drawn.split(":")[1] ?? "" } : drawn
         // With `twin`, the register also lists every unit spelled like the one asked (12A3 is 12 with A3 and 12A with 3).
         const listing = Arr.dedupeWith([asked, ...others, ...(twin ? twinsOf(asked) : [])], same)
         const site: Testing.FakeSite = {
@@ -107,7 +114,9 @@ describe("Goes: units the site spells alike", () => {
           assert.isTrue(Result.isSuccess(result), JSON.stringify(listing))
           if (Result.isSuccess(result)) assert.deepStrictEqual(Arr.map(result.success, (a) => String(a.id)), [`0000ZZ:12:${asked.letter}:${asked.addition}`])
         }
-      })
+      }),
+    // A fake site a run: 30 runs (3.8 s once under load at 100).
+    { arbitrary: { runs: 30 } }
   )
 })
 

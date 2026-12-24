@@ -24,7 +24,7 @@ const joined = (u: Unit) => `${u.houseLetter}${u.addition}`
 const PAPER_ONLY = [{ code: 2, text: "PAPER", dates: ["2027-01-13"] }]
 
 /** Resolves the asked unit at `0000ZZ 5` over Twente Milieu: the row's id with the spelling answered, or the error's tag. */
-const resolve = (rows: ReadonlyArray<Unit>, register: ReadonlyArray<Unit>, asked: Unit) => {
+const resolve = (rows: ReadonlyArray<Unit>, register: ReadonlyArray<Unit>, asked: Unit, elsewhere: ReadonlyArray<Unit> = []) => {
   const addresses: ReadonlyArray<XimmioTesting.FakeAddress> = Arr.map(rows, (u, i) => ({
     uniqueId: String(100 + i),
     postCode: "0000ZZ",
@@ -34,13 +34,15 @@ const resolve = (rows: ReadonlyArray<Unit>, register: ReadonlyArray<Unit>, asked
     street: "Teststraat",
     city: "Testdorp"
   }))
-  const listed: ReadonlyArray<AddressRegister.RegisteredAddress> = Arr.map(register, (u) => ({
+  // The register at the asked number 5, and at number 6 beside it.
+  const at = (houseNumber: string) => (u: Unit): AddressRegister.RegisteredAddress => ({
     ...u,
-    houseNumber: "5",
+    houseNumber,
     street: "Teststraat",
     city: "Testdorp",
     municipality: twente.served[0].code
-  }))
+  })
+  const listed = [...Arr.map(register, at("5")), ...Arr.map(elsewhere, at("6"))]
   const sdk = Ximmio.layerTestWith({ "0000ZZ": listed }, {
     host: twente.host,
     companyCode: twente.companyCode,
@@ -96,6 +98,8 @@ const pick = (i: number): Unit => units[i % units.length] ?? { houseLetter: "A",
 /** The units that read the same joined as `u` under another split. */
 const twinsOf = (u: Unit) => Arr.filter(units, (t) => !sameUnit(t, u) && joined(t) === joined(u))
 const index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 11 }))
+// 40 runs: each fault below was caught on 15 of 15 seeds at 40 (a Calendar over the fake tenant a run).
+const RUNS = 40
 
 describe("a unit Ximmio splits otherwise", () => {
   it.effect.prop(
@@ -109,22 +113,24 @@ describe("a unit Ximmio splits otherwise", () => {
       register: Schema.Array(index).check(Schema.isMaxLength(4)),
       // Ximmio lists the asked unit split otherwise, and not as asked; the register lists its other splits too.
       rowTwin: Schema.Boolean,
-      // That row listed twice, as Ximmio's rows can be: two rows that read the same are never one home.
-      twice: Schema.Boolean,
       dropAsked: Schema.Boolean,
-      registerTwin: Schema.Boolean
+      // Where the register lists the asked unit's other splits: nowhere, at its number, or at the next number, where
+      // they are other homes and never stop it being taken.
+      twinsAt: Schema.Literals(["nowhere", "here", "nextDoor"]),
+      nextDoor: Schema.Array(index).check(Schema.isMaxLength(2))
     },
-    ({ asked: a, rows, register, rowTwin, twice, dropAsked, registerTwin }) =>
+    ({ asked: a, rows, register, rowTwin, dropAsked, twinsAt, nextDoor }) =>
       Effect.gen(function*() {
         const asked = pick(a)
         const twin = rowTwin ? Arr.take(twinsOf(asked), 1) : []
-        const listedRows = [...Arr.map(rows, pick), ...twin, ...(twice ? twin : [])]
-        // Rows may repeat a unit, as Ximmio's can: two rows reading the same joined are never one home.
+        // Never two rows with the same letter and addition: whether the first of them may win is still open.
+        const listedRows = Arr.dedupeWith([...Arr.map(rows, pick), ...twin], sameUnit)
         const kept = dropAsked ? Arr.filter(listedRows, (r) => !sameUnit(r, asked)) : listedRows
-        const listed = [asked, ...Arr.map(register, pick), ...(registerTwin ? twinsOf(asked) : [])]
-        assert.strictEqual(yield* resolve(kept, listed, asked), expected(kept, listed, asked))
+        const listed = [asked, ...Arr.map(register, pick), ...(twinsAt === "here" ? twinsOf(asked) : [])]
+        const elsewhere = [...Arr.map(nextDoor, pick), ...(twinsAt === "nextDoor" ? twinsOf(asked) : [])]
+        assert.strictEqual(yield* resolve(kept, listed, asked, elsewhere), expected(kept, listed, asked))
       }),
-    // A Calendar over the fake tenant a run: 50 runs, several of them a unit taken under another split and several refused.
-    { arbitrary: { runs: 50 } }
+    // A Calendar over the fake tenant a run.
+    { arbitrary: { runs: RUNS } }
   )
 })

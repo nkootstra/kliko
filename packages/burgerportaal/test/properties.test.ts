@@ -129,11 +129,16 @@ describe("toSchedules", () => {
           ...Arr.map(list, (e) => ({ date: day(e.offset), fraction: e.fraction }))
         ]
         const got = Arr.flatMap(toSchedules(entry, "0000", entries), (s) => Arr.map(s.dates, (d) => `${d} ${PickupType.key(s.type)}`))
-        const want = Arr.dedupe(Arr.flatMap(entries, (e) =>
-          Option.match(BurgerportaalPickupType.fromCode(e.date >= from ? { ...codes, ...remap } : codes, e.fraction), {
-            onNone: () => [],
-            onSome: (type) => [`${e.date} ${PickupType.key(type)}`]
-          })))
+        // Written out, not read through the SDK: each code's key before the switch (KCA skipped, a code the table
+        // lacks under its own name), and from the switch the remapped key where there is one (SKIP: no day).
+        const before: Readonly<Record<string, string | undefined>> = { GFT: "GREEN", PAPIER: "PAPER", KERST: "TREE", KCA: undefined, ONBEKEND: "ONBEKEND" }
+        const remapped: Readonly<Record<string, string | undefined>> = remap
+        const keyOn = (date: PlainDate.PlainDate, fraction: string) =>
+          date >= from && fraction in remapped ? (remapped[fraction] === "SKIP" ? undefined : remapped[fraction]) : before[fraction]
+        const want = Arr.dedupe(Arr.flatMap(entries, (e) => {
+          const key = keyOn(e.date, e.fraction)
+          return key === undefined ? [] : [`${e.date} ${key}`]
+        }))
         assert.deepStrictEqual(Arr.sort(got, byString), Arr.sort(want, byString))
       })
   )
