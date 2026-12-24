@@ -5,8 +5,8 @@
  * Offline tests drive it over both SDKs' fakes (`crossCheck.test.ts`). Counts in, counts out: never an address.
  *
  * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check, and its report line is unchanged.
- * De Bilt's plan adds three rules, because the home it exists to find looks different there, because a type
- * MijnAfvalwijzer cannot name would leave the baseline unseen, and because a trimmed page must not hide a gap:
+ * De Bilt's plan adds two rules, because the home it exists to find looks different there, and because a type
+ * MijnAfvalwijzer cannot name would leave the baseline unseen:
  *
  * - **GRIP's refusal.** The De Bilt home ROVA knew with no 2027 day was refused by ROVA's GRIP endpoint (500
  *   `ADDRESS_INVALID`, `VERIFICATION.md`, "De Bilt"), and the SDK fails such a home, which under Leusden's plan would stop
@@ -18,9 +18,8 @@
  *   stream at ROVA would read `complete`. A compared home with an unmapped type in the baseline (MijnAfvalwijzer) or in
  *   the year (ROVA) is counted `unmapped`, and the check cannot pass. At MijnAfvalwijzer this holds for every home found
  *   there, also one with no or a short baseline.
- * - **Short baselines.** A page that shows no regular day before 1 December is not compared (`REACH`), but the types it
- *   shows must each have a day at ROVA in the year, or the home is a short gap (`shortGaps`), and the check has gaps.
- *   Such a home never counts towards the 30.
+ * Short baselines are judged alike for both plans in `leusdenCrossCheck.ts`: the types a trimmed page shows must each
+ * have a day at ROVA, or the home is a short gap.
  */
 import { Address, Collector, PickupType, PlainDate } from "@kliko/core"
 import { MijnAfvalwijzer, Registry as MawRegistry } from "@kliko/mijnafvalwijzer"
@@ -30,7 +29,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Rova, RovaPickupType, Wire } from "../src/index.ts"
-import { type AtRova, baseline, compare, type Days, type Home, type Tally, typesWithin, type Verdict, verdict } from "./leusdenCrossCheck.ts"
+import { type AtRova, compare, type Days, type Home, type Tally, type Verdict, verdict } from "./leusdenCrossCheck.ts"
 
 /** What to do when ROVA's GRIP endpoint refuses a home the address endpoint knows. */
 export type GripRefusal = "stop" | "readCalendar"
@@ -86,31 +85,11 @@ export const hasUnmapped = (home: Home, maw: ReadonlyArray<Days>, rova: AtRova, 
     (home.outcome !== "noBaseline" && home.outcome !== "shortBaseline" && rova.kind === "known" &&
       unmappedWithin(rova.days, `${year}-01-01`, `${year}-12-31`)))
 
-/** A short-baseline home that ROVA lacks a shown regular stream for, by ROVA's answer: a gap, apart from full ones. */
-export type ShortGap = "shortEmptyAtRova" | "shortLoseType" | "shortUnknownAtRova" | "shortElsewhereAtRova"
-
-/**
- * A short baseline (`leusdenCrossCheck.ts`, `REACH`) is not compared because types whose last pickup has passed may
- * be missing from it. That guards only against missing a loss; the types it does show are real. So for a strict plan
- * every shown regular type needs a day at ROVA in the year, as for a full baseline, or the home is a short gap. It
- * still never counts towards the 30 compared homes.
- */
-export const shortGap = (home: Home, maw: ReadonlyArray<Days>, rova: AtRova, year: number): ShortGap | undefined => {
-  if ("miss" in home || home.outcome !== "shortBaseline") return undefined
-  if (rova.kind === "unknown") return "shortUnknownAtRova"
-  if (rova.kind === "elsewhere") return "shortElsewhereAtRova"
-  const has = typesWithin(rova.days, `${year}-01-01`, `${year}-12-31`)
-  if (has.length === 0) return "shortEmptyAtRova"
-  return Arr.some(baseline(maw, year), (k) => !Arr.contains(has, k)) ? "shortLoseType" : undefined
-}
-
 /** One home's judgement, with what a strict plan counts besides. */
 export interface Judged {
   readonly home: Home
   readonly unmapped: boolean
   readonly gripRefused?: "unpublished" | "published"
-  /** A strict plan only. */
-  readonly shortGap?: ShortGap
 }
 
 /** A strict plan's counts besides Leusden's tally. */
@@ -119,8 +98,6 @@ export interface Extra {
   readonly unmapped: number
   /** Homes GRIP refused, by whether ROVA's calendar held days for them. */
   readonly gripRefused: { readonly unpublished: number; readonly published: number }
-  /** Short-baseline homes ROVA lacks a shown stream for (see {@link shortGap}), by kind; never among the 30. */
-  readonly shortGaps: Readonly<Record<string, number>>
 }
 
 export const extra = (judged: ReadonlyArray<Judged>): Extra => ({
@@ -128,14 +105,12 @@ export const extra = (judged: ReadonlyArray<Judged>): Extra => ({
   gripRefused: {
     unpublished: Arr.filter(judged, (j) => j.gripRefused === "unpublished").length,
     published: Arr.filter(judged, (j) => j.gripRefused === "published").length
-  },
-  shortGaps: Arr.reduce(judged, {} as Readonly<Record<string, number>>, (all, j) =>
-    j.shortGap === undefined ? all : { ...all, [j.shortGap]: (all[j.shortGap] ?? 0) + 1 })
+  }
 })
 
 /**
  * - `noBaseline`: as Leusden's: fewer than 30 compared homes. Never a pass.
- * - `gaps`: Leusden's gaps, or a short gap ({@link shortGap}).
+ * - `gaps`: Leusden's gaps, short gaps included (`leusdenCrossCheck.ts`).
  * - `unknown`: it would pass, but a home had a type no rule maps, or GRIP refused a home ROVA has days for: one side
  *   could not be read in full, so never a pass.
  * - `pass`: otherwise.
@@ -145,7 +120,6 @@ export type StrictVerdict = Verdict | "unknown"
 export const strictVerdict = (t: Tally, x: Extra): StrictVerdict => {
   const v = verdict(t)
   if (v !== "pass") return v
-  if (Arr.some(Object.values(x.shortGaps), (n) => n > 0)) return "gaps"
   return x.unmapped > 0 || x.gripRefused.published > 0 ? "unknown" : v
 }
 
@@ -209,13 +183,7 @@ export const judgeHome = (plan: Plan, year: number, rovaId: number, input: Addre
     yield* pace
     const judged = (rovaSide: AtRova, gripRefused?: "unpublished" | "published"): Judged => {
       const home = compare(before, rovaSide, year)
-      const gap = plan.strict ? shortGap(home, before, rovaSide, year) : undefined
-      return {
-        home,
-        unmapped: hasUnmapped(home, before, rovaSide, year),
-        ...(gripRefused === undefined ? {} : { gripRefused }),
-        ...(gap === undefined ? {} : { shortGap: gap })
-      }
+      return { home, unmapped: hasUnmapped(home, before, rovaSide, year), ...(gripRefused === undefined ? {} : { gripRefused }) }
     }
     if (Option.isNone(found)) return judged({ kind: "unknown" })
     if (found.value.rovaMunicipalityId !== rovaId) return judged({ kind: "elsewhere" })

@@ -50,9 +50,9 @@ describe("compare", () => {
     assert.strictEqual(compare(late2026, known(days("TREE", "2027-01-09")), 2027).outcome, "emptyAtRova")
   })
 
-  it("a page that shows no regular day before 1 December is a short baseline, never compared", () => {
+  it("a page that shows no regular day before 1 December, with every shown type at ROVA, is a short baseline, never compared", () => {
     const lastDays = [days("GREY", "2026-12-30"), days("GREEN", "2026-12-31")]
-    assert.deepStrictEqual(compare(lastDays, known(), 2027), { outcome: "shortBaseline", lost: [], earliest: "2026-12-30" })
+    assert.deepStrictEqual(compare(lastDays, all2027, 2027), { outcome: "shortBaseline", lost: [], earliest: "2026-12-30" })
   })
 
   it("a home ROVA does not know, or places elsewhere, is its own outcome", () => {
@@ -121,4 +121,44 @@ describe("verdict", () => {
 
   it("fails on a home ROVA does not know", () =>
     assert.strictEqual(verdict(tally([...complete(MIN_BASELINE), compare(late2026, { kind: "unknown" }, 2027)])), "gaps"))
+})
+
+describe("a short baseline: the types it shows must each have a day at ROVA, or the home is a short gap", () => {
+  /** A page trimmed to December: rest, GFT and PMD shown, no day before 1 December. */
+  const december = [days("GREY", "2026-12-04"), days("GREEN", "2026-12-07", "2026-12-21"), days("PACKAGES", "2026-12-11")]
+
+  it("ROVA knows the home with no 2027 day: a short gap, empty at ROVA, every shown type lost", () =>
+    assert.deepStrictEqual(compare(december, known(), 2027), {
+      outcome: "shortEmptyAtRova",
+      lost: ["GREY", "GREEN", "PACKAGES"],
+      earliest: "2026-12-04"
+    }))
+
+  it("ROVA has days but not for a shown type: a short gap, losing that type", () =>
+    assert.deepStrictEqual(compare(december, known(days("GREY", "2027-01-08"), days("GREEN", "2027-01-04")), 2027), {
+      outcome: "shortLoseType",
+      lost: ["PACKAGES"],
+      earliest: "2026-12-04"
+    }))
+
+  it("ROVA does not know the home, or places it elsewhere: a short gap of its own kind", () => {
+    assert.strictEqual(compare(december, { kind: "unknown" }, 2027).outcome, "shortUnknownAtRova")
+    assert.strictEqual(compare(december, { kind: "elsewhere" }, 2027).outcome, "shortElsewhereAtRova")
+  })
+
+  it("ROVA has every shown type: still a short baseline, nothing lost (a type the page no longer shows may be missing)", () =>
+    assert.deepStrictEqual(compare(december, all2027, 2027), { outcome: "shortBaseline", lost: [], earliest: "2026-12-04" }))
+
+  it("a short gap makes the run gaps, and is never one of the 30 compared homes", () => {
+    const homes = [...Arr.makeBy(MIN_BASELINE, () => compare(late2026, all2027, 2027)), compare(december, known(), 2027)]
+    const t = tally(homes)
+    assert.deepStrictEqual([t.baseline, t.dropped, t.outcomes["shortEmptyAtRova"]], [MIN_BASELINE, 1, 1])
+    assert.strictEqual(verdict(t), "gaps")
+  })
+
+  it("a run that had gaps keeps them: the rule only adds gaps, so seed 2412266's gaps stay gaps", () => {
+    const before = [...Arr.makeBy(MIN_BASELINE, () => compare(late2026, all2027, 2027)), compare(late2026, known(), 2027)]
+    assert.strictEqual(verdict(tally(before)), "gaps")
+    assert.strictEqual(verdict(tally([...before, compare(december, all2027, 2027), compare(december, known(), 2027)])), "gaps")
+  })
 })
