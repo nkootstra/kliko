@@ -602,3 +602,19 @@ describe("live summary: collections that stop while others go on", () => {
     assert.notInclude(summarise(results("passed"), [reports[1] ?? {}, reports[2] ?? {}]).markdown, "Collections that stop")
   })
 })
+
+describe("live summary: Amsterdam's weekly survey", () => {
+  const weekly = (markdown: string) => markdown.split("## Amsterdam, weekly checks")[1]?.split("\n## ")[0] ?? ""
+
+  it("says how far a survey cut off got, and that nothing was judged", () => {
+    const { markdown } = summarise(results("failed"), [
+      { code: "9999", stratum: "weekly survey", incomplete: true, pagesRead: 41, pages: 59, rows: 410000, requests: 41 }
+    ])
+    assert.include(weekly(markdown), "- Whole-table survey: cut off after 41 of 59 pages (410000 rows read); no rule value was judged.")
+  })
+
+  it("counts the rule values of a survey that finished", () => {
+    const { markdown } = summarise(results("passed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59 }])
+    assert.include(weekly(markdown), "- Whole-table survey: 84 rule values read.")
+  })
+})

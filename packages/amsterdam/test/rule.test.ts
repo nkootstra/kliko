@@ -471,6 +471,11 @@ describe("a date list with its year (24 December 2026: `Data 2027 : …`)", () =
     assert.deepStrictEqual(datesOrTag(ROUTES[3]!, "2026-12-26", undefined, later), in2027(ROUTES[3]!))
   })
 
+  it("a list two years ahead stays undated, even with real Fridays and the notice", () => {
+    // 7 January, 4 February and 3 March 2028 are Fridays; on 24 December 2026 that year is neither this one nor the next.
+    assert.strictEqual(datesOrTag("Data 2028 : 7-1 / 4-2 / 3-3", "2026-12-24", undefined, ROLCONTAINERS), "Unresolved(date list for no current year)")
+  })
+
   it("a notice Kliko cannot read leaves the row undated", () => {
     assert.strictEqual(datesOrTag(ROUTES[3]!, "2026-12-24", undefined, { ...ROLCONTAINERS, notice: "Op 25 december legen we geen rolcontainers." }), "Unresolved(dated notice)")
   })

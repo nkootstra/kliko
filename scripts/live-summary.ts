@@ -391,7 +391,11 @@ export const summarise = (
   const weekly = reports.filter((r) => r["stratum"] === "weekly survey" || r["stratum"] === "Amsterdam app code")
   if (weekly.length > 0) {
     out.push("", "## Amsterdam, weekly checks", "")
-    for (const r of weekly.filter((r) => r["stratum"] === "weekly survey")) out.push(`- Whole-table survey: ${count(r, "values")} rule values read.`)
+    for (const r of weekly.filter((r) => r["stratum"] === "weekly survey")) {
+      out.push(r["incomplete"] === true
+        ? `- Whole-table survey: cut off after ${count(r, "pagesRead")} of ${count(r, "pages")} pages (${count(r, "rows")} rows read); no rule value was judged.`
+        : `- Whole-table survey: ${count(r, "values")} rule values read.`)
+    }
     for (const u of listOf("unknownRuleValues")) out.push(`  - Not read: ${u.replace(/\|/g, " / ")}`)
     for (const r of weekly.filter((r) => r["stratum"] === "Amsterdam app code")) out.push(`- Amsterdam App code: ${count(r, "files")} files watched.`)
     for (const f of listOf("changedAppFiles")) out.push(`  - Changed: \`${f}\` in github.com/Amsterdam/aapp_api_services`)
