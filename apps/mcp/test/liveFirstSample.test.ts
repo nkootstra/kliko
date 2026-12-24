@@ -18,12 +18,17 @@ export const unwiredSamples = (source: string): ReadonlyArray<string> =>
       : []
   )
 
+/** The lines of a tally that count the whole draw (`sampled`) instead of the homes judged: cut off, they don't add up to `tried`. */
+export const countsWholeDraw = (source: string): ReadonlyArray<string> =>
+  source.split("\n").flatMap((line, at) => /\bsampled\.(filter|length)\b|Arr\.\w+\(sampled, \(x\)/.test(line) ? [`line ${at + 1}: ${line.trim()}`] : [])
+
 const sourceOf = (name: string) => readFileSync(fileURLToPath(new URL(`../../../packages/${name}/test/live.test.ts`, import.meta.url)), "utf8")
 
 describe("the live tests' first samples write how far they got", () => {
   it.each(PACKAGES)("%s: every sample is a first sample with its progress, or a recheck", (name) => {
     const source = sourceOf(name)
     assert.deepStrictEqual(unwiredSamples(source), [])
+    assert.deepStrictEqual(countsWholeDraw(source), [])
     assert.include(source, "LiveSample.firstSample(")
     assert.include(source, `from "./liveLimits.ts"`)
   })
@@ -35,5 +40,10 @@ describe("the live tests' first samples write how far they got", () => {
       `const recheck = yield* LiveSample.recheckSample((n) => sample(entry, { code }, n))`
     ].join("\n")
     assert.deepStrictEqual(unwiredSamples(source), ["line 1: const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)"])
+  })
+
+  it("would catch a tally that counts the whole draw, and leaves one over the homes judged alone", () => {
+    const source = "withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,\nwithSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,"
+    assert.deepStrictEqual(countsWholeDraw(source), ["line 1: withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,"])
   })
 })

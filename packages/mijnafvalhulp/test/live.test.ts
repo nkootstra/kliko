@@ -331,10 +331,10 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number, p
     // The shared sampler: a failed or empty draw is drawn again, a short sample fails (`SampleShort`, counts only), and
     // PDOK refusing a draw (403, 429) ends it at once, never drawn around.
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
       asked: samples,
       tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(stopped),
@@ -347,7 +347,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number, p
       // Homes shown Afvalhulp's other page in place of their calendar, and that page's shapes (never its text).
       noCalendar: Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")).length,
       noCalendarPages: Arr.map(Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")), (o) => o.slice("noCalendar:".length)),
-      plainTried: Arr.filter(sampled, (x) => !x.hasSuffix).length,
+      plainTried: Arr.filter(judged, (x) => !x.hasSuffix).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
       unknownTypes: Arr.dedupe(seen),

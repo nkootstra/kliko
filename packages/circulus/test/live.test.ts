@@ -200,9 +200,9 @@ const sample = (code: string, samples: number, progress: (sofar: Tally) => void 
     const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* Circulus
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
       tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(stopped),
