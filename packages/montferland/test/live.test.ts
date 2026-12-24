@@ -71,13 +71,13 @@ const sdk = Montferland.layerWith({ requestTimeout: Duration.sum(MontferlandConf
 /** Left out until next year's paper is published in full: sampled as if served. */
 const PENDING: ReadonlyArray<string> = ["1955"]
 
+/** Why the full sample's tests skip on a lighter night. */
+const LIGHTER_NIGHT = `the lighter paper watch runs tonight; the full sample on weekly nights and every night from ${Watches.FULL_FROM}`
+
 /**
  * Mondays' run (or one asked for), or an admission-size sample (30 homes, `KLIKO_LIVE_SAMPLES=30`): a pending
  * municipality gets the full sample then, also before `Watches.FULL_FROM`.
  */
-/** Why the full sample's tests skip on a lighter night. */
-const LIGHTER_NIGHT = `the lighter paper watch runs tonight; the full sample on weekly nights and every night from ${Watches.FULL_FROM}`
-
 const FULL_ASKED = process.env["KLIKO_LIVE_WEEKLY"] === "1" || Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4") >= LiveSample.RECHECK_HOMES
 
 /** Every entry with its pending municipalities served: what serving them would show. */
@@ -390,7 +390,7 @@ const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
       Effect.gen(function*() {
         const at = yield* calendar.resolve(s.input)
         if (at.collector.id !== collectorId) return "failed:elsewhere"
-        const pickups = yield* calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) })
+        const pickups = yield* calendar.pickups(at, Watches.PAPER_RANGE)
         return Watches.judge(Arr.map(Arr.filter(pickups, (p) => PickupType.key(p.type) === "PAPER"), (p) => p.date))
       }).pipe(
         Effect.catch((error): Effect.Effect<string> =>
@@ -456,7 +456,7 @@ const watchOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
         }
         const at = resolved.success
         if (at.collector.id !== collectorId) return "elsewhere" satisfies Watched
-        const listed = yield* Effect.result(calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) }))
+        const listed = yield* Effect.result(calendar.pickups(at, Watches.PAPER_RANGE))
         const site = yield* siteDays(s.input, [Watches.CHECK_MONTH])
         if (site === null) return yield* new OracleError({ what: "the month views refuse an address Kliko found" })
         if (listed._tag === "Failure") {
@@ -507,12 +507,8 @@ const watchOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
 
 /** What every lighter night must show: nothing failed, the month view's days in March 2027 exactly, nothing elsewhere. */
 const watchFaithful = (tally: Effect.Success<ReturnType<typeof watchOnly>>) => {
-  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-  assert.deepStrictEqual(tally.differentDays, [], `Kliko shows exactly the afvalwijzer's days and streams in the month view of ${Watches.CHECK_MONTH.year}-0${Watches.CHECK_MONTH.month}`)
-  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-  assert.strictEqual(tally.oracleFindsKlikoMisses, 0, "no address the afvalwijzer signs in is 'not found' in Kliko")
-  assert.strictEqual(tally.noDaysSiteHas, 0, "no address Kliko lists no day for has days on the afvalwijzer")
-  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every name the afvalwijzer prints is mapped or known")
+  // Every rule in one place (`Watches.lighterBroken`), unit-tested apart from the site.
+  assert.deepStrictEqual(Watches.lighterBroken(tally, KNOWN_UNMAPPED), [], "every rule of the lighter watch holds")
 }
 
 /** About 45 requests per home at two seconds apart, and room for one retry. */

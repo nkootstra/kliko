@@ -75,6 +75,33 @@ export const CHECK_MONTH = { year: PAPER_YEAR, month: 3 } as const
 export const inCheckMonth = (days: ReadonlyArray<string>): ReadonlyArray<string> =>
   Arr.filter(days, (day) => day.startsWith(`${CHECK_MONTH.year}-${String(CHECK_MONTH.month).padStart(2, "0")}-`))
 
+/** The days the watch reads a home's paper from, the recheck and the lighter watch alike: all of {@link PAPER_YEAR}. */
+export const PAPER_RANGE = { from: PlainDate.firstOfYear(PAPER_YEAR), to: PlainDate.lastOfYear(PAPER_YEAR) } as const
+
+/** What a lighter night counts, for {@link lighterBroken}. */
+export interface Lighter {
+  readonly failed: ReadonlyArray<string>
+  readonly differentDays: ReadonlyArray<string>
+  readonly elsewhere: number
+  readonly oracleFindsKlikoMisses: number
+  readonly noDaysSiteHas: number
+  readonly unknownTypes: ReadonlyArray<string>
+}
+
+/**
+ * The rules a lighter night breaks, in fixed words (none: it holds): nothing failed, the month view's days in
+ * {@link CHECK_MONTH} exactly, nothing elsewhere, nothing the site signs in that Kliko misses, no home without days in
+ * Kliko that has days in the month view, and every stream name mapped or known.
+ */
+export const lighterBroken = (tally: Lighter, knownUnmapped: ReadonlyArray<string>): ReadonlyArray<string> => [
+  ...(tally.failed.length > 0 ? [`lookups failed: ${tally.failed.join("; ")}`] : []),
+  ...(tally.differentDays.length > 0 ? [`days differ from the month view of ${CHECK_MONTH.year}-0${CHECK_MONTH.month}: ${tally.differentDays.join("; ")}`] : []),
+  ...(tally.elsewhere > 0 ? [`${tally.elsewhere} resolved at another collector`] : []),
+  ...(tally.oracleFindsKlikoMisses > 0 ? [`${tally.oracleFindsKlikoMisses} signed in by the afvalwijzer, "not found" in Kliko`] : []),
+  ...(tally.noDaysSiteHas > 0 ? [`${tally.noDaysSiteHas} with no day in Kliko and days on the afvalwijzer`] : []),
+  ...Arr.map(Arr.filter(tally.unknownTypes, (name) => !Arr.contains(knownUnmapped, name)), (name) => `a stream no rule maps: ${name}`)
+]
+
 /** What the watch needs from a live sample. */
 export interface Sampled {
   readonly paper: ReadonlyArray<Paper>
