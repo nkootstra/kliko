@@ -327,6 +327,7 @@
       "devDependencies": {
         "@effect/vitest": "4.2.1",
         "@kliko/core": "workspace:*",
+        "@kliko/mijnafvalwijzer": "workspace:*",
         "@kliko/pdok": "workspace:*",
         "@types/node": "26.6.12",
         "effect": "4.2.1",
