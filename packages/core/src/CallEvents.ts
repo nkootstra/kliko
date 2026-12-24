@@ -111,6 +111,10 @@ export const attempt = (outcome: AttemptOutcome): Effect.Effect<void> =>
 /** Records `event` for the current call; nothing when no call is collecting. */
 export const record = (event: Event): Effect.Effect<void> => update((all) => ({ ...all, events: [...all.events, event] }))
 
+/** Runs `effect` outside the current call: work done for later questions (a refresh ahead) is not part of this call's line. */
+export const unrecorded = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.provideService(effect, Current, Option.none())
+
 /**
  * Runs `effect` as one call, collecting its events and counting its requests
  * to upstream, and hands them with the call's exit to `done` when it ends

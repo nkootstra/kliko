@@ -7,7 +7,8 @@
  * run (the Worker finishes them after the answer, through `waitUntil`), and
  * `detach`: how a load that concurrent questions share runs, so it outlives
  * the request that started it (the Worker's `waitUntil` too); `coalesce`
- * switches that sharing off (`KLIKO_COALESCE_LOADS`).
+ * switches that sharing off (`KLIKO_COALESCE_LOADS`), and `precache` reads a
+ * calendar in use again after the answer (`KLIKO_PRECACHE`, see Precache.ts).
  */
 import { Calendar, ResponseCache, type SealedStore } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
@@ -19,21 +20,30 @@ import type { KeyValueStore } from "effect/persistence/KeyValueStore"
 import type * as Redacted from "effect/Redacted"
 import type { Provider } from "./Availability.ts"
 import * as Collectors from "./Collectors.ts"
+import * as Precache from "./Precache.ts"
 
-export const layer = (options: {
+/** What the Worker passes in. */
+export interface Options {
   readonly disabled: ReadonlyArray<Provider>
   readonly cacheSecret: Redacted.Redacted<SealedStore.CacheSecret>
   readonly defer: (write: Effect.Effect<void>) => Effect.Effect<void>
   readonly coalesce?: boolean
+  readonly precache?: boolean
   readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
-}): Layer.Layer<Calendar.Calendar, Config.ConfigError, KeyValueStore | HttpClient.HttpClient> =>
+}
+
+/** The response cache's options: with `precache` off or absent, exactly the secret, `defer`, `coalesce` and `detach`. */
+export const cacheOptions = (options: Options): Parameters<typeof ResponseCache.layer>[0] => ({
+  secret: options.cacheSecret,
+  defer: options.defer,
+  ...Precache.cacheOptions(options.precache === true),
+  ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }),
+  ...(options.detach === undefined ? {} : { inFlight: { detach: options.detach } })
+})
+
+export const layer = (options: Options): Layer.Layer<Calendar.Calendar, Config.ConfigError, KeyValueStore | HttpClient.HttpClient> =>
   Calendar.layer(Collectors.enabled(options.disabled)).pipe(
     Layer.provide(Collectors.sdks),
     Layer.provide(Pdok.layer()),
-    Layer.provide(ResponseCache.layer({
-      secret: options.cacheSecret,
-      defer: options.defer,
-      ...(options.coalesce === undefined ? {} : { coalesce: options.coalesce }),
-      ...(options.detach === undefined ? {} : { inFlight: { detach: options.detach } })
-    }))
+    Layer.provide(ResponseCache.layer(cacheOptions(options)))
   )

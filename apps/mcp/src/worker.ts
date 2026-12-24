@@ -50,6 +50,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     const settings = yield* Settings.config
     const disabled = yield* Availability.disabled
     const coalesce = yield* Availability.coalesceLoads
+    const precache = yield* Availability.precache
 
     const inRuntime = <A, E>(effect: Effect.Effect<A, E, RuntimeContext>) =>
       Effect.flatMap(Deferred.await(runtime), (context) => Effect.provideService(effect, RuntimeContext, context))
@@ -82,7 +83,7 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     // others even if that request is aborted (see InFlight.ts; proven in workerd by `bun run test:workerd`).
     // Outside an event it runs in this request, which still answers the others unless this one is aborted.
     const detach = underWaitUntil("InFlight: could not hand a shared fetch to waitUntil; running it in this request")
-    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach }).pipe(
+    const answers = Answers.layer({ disabled, cacheSecret: settings.cacheSecret, defer, coalesce, detach, precache }).pipe(
       Layer.provide(Layer.succeed(KeyValueStore, store)),
       Layer.provide(FetchHttpClient.layer)
     )
