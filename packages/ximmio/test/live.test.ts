@@ -24,8 +24,8 @@ import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import { collectors, Tenant, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
-import { sample, type SampleTally } from "./liveClassify.ts"
-import { pendingRechecks, recheckDue } from "./rechecks.ts"
+import { leftOutByOracle, leftOutNote, oracleReadsLeftOut, sample, type SampleTally } from "./liveClassify.ts"
+import { LEFT_OUT_RECHECKS, pendingRechecks, recheckDue } from "./rechecks.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -51,8 +51,14 @@ const FIRST_LIMIT = LiveSample.firstLimit(SAMPLES)
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but next year's pickups (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
-const strict = (tally: { readonly failed: ReadonlyArray<string>; readonly differentDays: ReadonlyArray<string>; readonly unknownTypes: ReadonlyArray<string> }) => {
+export const strict = (tally: {
+  readonly failed: ReadonlyArray<string>
+  readonly differentDays: ReadonlyArray<string>
+  readonly unknownTypes: ReadonlyArray<string>
+  readonly leftOutWrong: number
+}) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.strictEqual(tally.leftOutWrong, 0, "Kliko names a bin left out of 2027 exactly where Ximmio's calendar leaves it out, only in Oudewater")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the tenant publishes")
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
 }
@@ -120,6 +126,45 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated ACV rechecks", (
       PublicationWatch.remind({ watch: `${name} recheck after ${after}`, code, due })
       assert.isFalse(due, `due: survey ${survey} for ${name} (see .github/live-check.md)`)
     }))
+})
+
+describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated leftOut rechecks", () => {
+  it.live.each(LEFT_OUT_RECHECKS)("$name: leftOut recheck after $after", ({ name, code, after, survey }) =>
+    Effect.gen(function*() {
+      const due = recheckDue(after, yield* PlainDate.today())
+      PublicationWatch.remind({ watch: `${name} leftOut recheck after ${after}`, code, due })
+      assert.isFalse(due, `due: ${survey} (see .github/live-check.md)`)
+    }))
+})
+
+describe("the oracle's own reading of left-out bins (offline)", () => {
+  const entry = (text: string, ...days: ReadonlyArray<string>) => ({ _pickupTypeText: text, pickupDates: days.map((d) => `${d}T00:00:00`) })
+
+  it("finds a type left out only where 2027 has a household bin's day and none of the type or a bin that holds it", () => {
+    assert.deepStrictEqual(leftOutByOracle([entry("PAPER", "2027-01-13")]), ["GREEN", "GREY", "PACKAGES"])
+    assert.deepStrictEqual(leftOutByOracle([entry("PAPER", "2027-01-13"), entry("packagesbag ", "2027-01-06")]), ["GREEN", "GREY"])
+    assert.deepStrictEqual(leftOutByOracle([entry("PAPER", "2027-01-13"), entry("BULKYRESTWASTE", "2027-01-06")]), ["GREEN"])
+    assert.deepStrictEqual(leftOutByOracle([entry("GREY", "2026-12-31"), entry("PAPER", "2027-01-13")]), ["GREEN", "GREY", "PACKAGES"])
+    assert.deepStrictEqual(leftOutByOracle([entry("GREY", "2026-12-31")]), [])
+    assert.deepStrictEqual(leftOutByOracle([entry("TREE", "2027-01-09")]), [])
+    assert.deepStrictEqual(leftOutByOracle([entry("PAPER", "2027-01-13"), entry("GREY", "2027-01-12"), entry("GREEN", "2027-01-05"), entry("PACKAGES", "2027-01-06")]), [])
+  })
+
+  it("reads a home by the municipality Kliko routed it to, never the one it was drawn in", () => {
+    assert.isTrue(oracleReadsLeftOut("0589"))
+    assert.isFalse(oracleReadsLeftOut("0632"))
+  })
+
+  it("fails a night where Kliko names other types than the oracle finds, in Oudewater or in Woerden", () => {
+    assert.strictEqual(leftOutNote(["GREEN", "GREY"], ["GREEN", "GREY"]), "said")
+    assert.isUndefined(leftOutNote([], []))
+    assert.strictEqual(leftOutNote([], ["GREY"]), "wrong")
+    assert.strictEqual(leftOutNote(["GREY"], []), "wrong")
+    assert.strictEqual(leftOutNote(["GREY"], ["GREEN", "GREY"]), "wrong")
+    const tally = { failed: [], differentDays: [], unknownTypes: [], leftOutWrong: 0 }
+    strict(tally)
+    assert.throws(() => strict({ ...tally, leftOutWrong: 1 }), /left out of 2027/)
+  })
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_LIVE_POSTCODE"] === undefined)(

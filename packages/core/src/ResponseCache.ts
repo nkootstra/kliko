@@ -463,7 +463,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         if (Option.isSome(fresh)) return yield* Effect.as(noted(lookup, "hit"), fresh.value)
 
         const fetchedAt = yield* DateTime.now
-        return yield* collector.schedules({ addressId: query.addressId, from, to }).pipe(
+        return yield* collector.schedules({ ...query, from, to }).pipe(
           // A read begun before New Year's midnight and ended after it does not write over a window read since: best
           // effort (a store read just before the write, only for such a read; see the header).
           Effect.tap((schedules) =>

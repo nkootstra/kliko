@@ -51,6 +51,20 @@ export const Start = Schema.Struct({
 export interface Start extends Schema.Schema.Type<typeof Start> {}
 
 /**
+ * Types a tenant's calendar for `year` leaves out for some homes in one municipality it serves, though the
+ * municipality does not say their collection ends. When a home's calendar has days of a household bin in that year
+ * and none of a listed type (nor of a combined bin that holds it), the home gets that type as a collection without
+ * further days (`no_further_days`): "check with your collector", never silence. By municipality, as the `Calendar`
+ * routed the address: the tenant's own lookup names only a town.
+ */
+export const LeftOut = Schema.Struct({
+  municipality: Municipality.Municipality,
+  types: Schema.NonEmptyArray(Schema.Literals(["GREY", "GREEN", "PACKAGES"])),
+  year: Schema.Int
+})
+export interface LeftOut extends Schema.Schema.Type<typeof LeftOut> {}
+
+/**
  * What a tenant answers 164 to when it does not know the address: `address`, the address lookup only (a calendar
  * for an id that does not exist is empty, as at every other tenant); `addressAndCalendar`, both.
  */
@@ -71,6 +85,8 @@ export const Tenant = Schema.Struct({
   excluded: Schema.Array(Municipality.Exclusion),
   /** Served municipalities the tenant starts collecting in on a known day. */
   starts: Schema.optionalKey(Schema.NonEmptyArray(Start)),
+  /** Served municipalities where its calendar for a year leaves some types out for some homes (see {@link LeftOut}). */
+  leftOut: Schema.optionalKey(Schema.NonEmptyArray(LeftOut)),
   /**
    * Set for a tenant that answers an address it does not know with 164, the code Ximmio also sends during an
    * outage. `fetchAddress` then tells the two apart. Absent: an unknown address is an empty list.
@@ -258,6 +274,12 @@ export const tenants: Arr.NonEmptyReadonlyArray<Tenant> = [
     verifiedAt: VERIFIED,
     served: [m("0632", "Woerden"), m("0589", "Oudewater")],
     excluded: [],
+    // Woerden's own service takes over GFT, PMD and residual waste in Oudewater from 1 January 2027 (Woerdense
+    // Courant, 17 June 2026), and oudewater.nl gives every home a residual day in the week of 11 January 2027 (read
+    // 24 December 2026). Yet for 12 of 36 sampled Oudewater homes Ximmio's 2027 calendar has paper and no GREEN or
+    // GREY (7 of them no PACKAGES either). The owner's decision of 24 December 2026, for Oudewater only; see `VERIFICATION.md`, "Oudewater's bins in 2027". Remove this entry once
+    // 30 fresh Oudewater homes show none of the three stopping at New Year (`test/rechecks.ts`).
+    leftOut: [{ municipality: m("0589", "Oudewater"), types: ["GREY", "GREEN", "PACKAGES"], year: 2027 }],
     sources: ["https://www.woerden.nl/afvalkalender"]
   }),
   tenant({

@@ -3,7 +3,7 @@ import { PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
 import { Tenant } from "../src/index.ts"
-import { pendingRechecks, RECHECKS, recheckDue } from "./rechecks.ts"
+import { LEFT_OUT_RECHECKS, pendingRechecks, RECHECKS, recheckDue } from "./rechecks.ts"
 
 describe("ACV rechecks", () => {
   it("dates every reminder with a real, zero-padded ISO date: a mistyped one would never fall due", () => {
@@ -27,5 +27,13 @@ describe("ACV rechecks", () => {
     const acv = Tenant.tenants.find((t) => t.id === "acv")
     const excluded = Arr.map(acv?.excluded ?? [], (e) => e.municipality.code)
     assert.deepStrictEqual(Arr.filter(RECHECKS, (r) => !Arr.contains(excluded, r.code)), [])
+  })
+})
+
+describe("leftOut rechecks", () => {
+  it("dates one reminder for every leftOut entry in the registry, and none for an entry removed", () => {
+    for (const r of LEFT_OUT_RECHECKS) assert.isTrue(Schema.is(PlainDate.PlainDate)(r.after), `${r.name}: ${r.after}`)
+    const listed = Arr.flatMap(Tenant.tenants, (t) => Arr.map(t.leftOut ?? [], (rule) => rule.municipality.code))
+    assert.deepStrictEqual(Arr.map(LEFT_OUT_RECHECKS, (r) => r.code), listed)
   })
 })
