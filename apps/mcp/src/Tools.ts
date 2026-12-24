@@ -151,9 +151,9 @@ const UnavailableDays = Schema.optionalKey(described(
 /** Present only where the collector's calendar lists some addresses or collections only (Rotterdam: homes with their own bins). */
 const PartialCalendar = Schema.optionalKey(described(
   Schema.String,
-  "The collector's calendar here leaves some collections out (they go to neighbourhood containers, say): what it " +
-    "leaves out and where to look instead. A type not in pickups is not \"not collected\": tell the resident as this " +
-    "says whenever they ask about a type, a day or a week"
+  "The collector's calendar here leaves some collections out (they go to neighbourhood containers, or local clubs " +
+    "collect them, say): what it leaves out and where to look instead. A type not in pickups is not \"not collected\": " +
+    "tell the resident as this says whenever they ask about a type, a day or a week, also when nothing is coming up"
 ))
 
 /** Present only when the collector hands this address's municipality over on a known day. */

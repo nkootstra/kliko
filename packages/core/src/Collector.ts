@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { exactMatch, type Interface as Register, type RegisteredAddress } from "./AddressRegister.ts"
 import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, NotListed } from "./errors.ts"
-import type { Exclusion, Municipality, PendingStart, Unlisted } from "./Municipality.ts"
+import type { Exclusion, Municipality, PendingStart, Uncarried, Unlisted } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -122,6 +122,12 @@ export interface Coverage {
    * Anywhere else a collector's `NotListed` is answered as `AddressNotFound`.
    */
   readonly unlisted?: ReadonlyArray<Unlisted> | undefined
+  /**
+   * Served municipalities whose calendar does not carry some collections at all (the owner's decision): their
+   * note goes with every answer for a home there without a day of those types. Read when the question is
+   * answered, never stored.
+   */
+  readonly uncarried?: ReadonlyArray<Uncarried> | undefined
 }
 
 /** The days a collector answers for a municipality: its `starts` and `handovers` entries for it. */
@@ -219,7 +225,8 @@ export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
   "verifiedAt",
   "website",
   "name",
-  "attribution"
+  "attribution",
+  "uncarried"
 ]
 
 const byKey = Order.mapInput(Order.String, ([key]: readonly [string, unknown]) => key)

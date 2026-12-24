@@ -54,7 +54,7 @@ import {
   type ResolveError
 } from "./errors.ts"
 import { Locator } from "./Locator.ts"
-import type { Municipality, PendingStart, PreviousCollector } from "./Municipality.ts"
+import type { Municipality, PendingStart, PreviousCollector, Uncarried } from "./Municipality.ts"
 import {
   EMPTY_IN_JANUARY,
   type Pickup,
@@ -167,6 +167,8 @@ export interface Answer {
    * located address's own `partial` covers the days before).
    */
   readonly nextPartial: Option.Option<NextPartial>
+  /** As `uncarried`: the notes of collections the located collector's calendar does not carry for this home. */
+  readonly uncarried: ReadonlyArray<string>
 }
 
 /** The next collector's partial listing, for the days after a switch. */
@@ -282,6 +284,13 @@ export class Calendar extends Context.Service<Calendar, {
     at: Located,
     type?: PickupType.PickupType | undefined
   ) => Effect.Effect<{ readonly next: Option.Option<UpcomingPickup>; readonly answer: Answer }, CalendarError>
+  /**
+   * The notes of collections the located collector's calendar does not carry in this municipality
+   * (`Coverage.uncarried`), each unless the home's calendar holds a day of one of its types, from
+   * {@link LOOKBACK_DAYS} back to a year ahead. Read from the registry when asked, never stored, so a cached or
+   * stale calendar carries them too. A collector that cannot answer leaves every note in: Kliko then knows no day.
+   */
+  readonly uncarried: (at: Located) => Effect.Effect<ReadonlyArray<string>>
 }>()("@kliko/core/Calendar") {}
 
 /**
@@ -903,6 +912,20 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     )
   })
 
+  /** `Calendar.uncarried`: the registry's notes for the located municipality, less those the home's days answer. */
+  const uncarriedOf = (at: Located): Effect.Effect<ReadonlyArray<string>> => {
+    const declared: ReadonlyArray<Uncarried> = Arr.flatMap(collectors, (c: WasteCollector): ReadonlyArray<Uncarried> =>
+      c.id === at.collector.id ? c.coverage.uncarried ?? [] : [])
+    const rules = Arr.filter(declared, (u) => u.municipality.code === at.municipality.code)
+    if (!Arr.isReadonlyArrayNonEmpty(rules)) return Effect.succeed([])
+    // The same window as knownUntil, so the cache answers all three from one entry. A collector that cannot answer
+    // leaves every note in: Kliko then knows no day.
+    return Effect.map(Effect.orElseSucceed(ownYear(at), () => Option.none()), (own) => {
+      const dated = Arr.flatMap(Option.getOrElse(own, () => []), (s) => Arr.isReadonlyArrayNonEmpty(s.dates) ? [PickupType.key(s.type)] : [])
+      return Arr.dedupe(Arr.map(Arr.filter(rules, (rule) => !Arr.some(rule.types, (type) => Arr.contains(dated, type))), (rule) => rule.note))
+    })
+  }
+
   /** The next collector's note, when the range reaches its days and its calendar lists some addresses only there. */
   const nextPartialOf = (q: Asked, asked: DateRange): Effect.Effect<Option.Option<NextPartial>, InvalidParameters> =>
     Effect.map(nextReached(q, asked), (next) =>
@@ -922,7 +945,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         gaps: gapsOf(parts),
         knownUntil: yield* knownUntilOf(q, range),
         unresolved: yield* unresolvedOf(q, range),
-        nextPartial: yield* nextPartialOf(q, range)
+        nextPartial: yield* nextPartialOf(q, range),
+        uncarried: yield* uncarriedOf(q.at)
       } satisfies Answer
     })
 
@@ -1013,7 +1037,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     knownUntil,
     unresolved,
     answer,
-    answerNext
+    answerNext,
+    uncarried: uncarriedOf
   })
 })
 

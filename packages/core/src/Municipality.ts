@@ -5,6 +5,7 @@
  * provider.
  */
 import * as Schema from "effect/Schema"
+import { KnownPickupTypeKey } from "./PickupType.ts"
 import { PlainDate } from "./PlainDate.ts"
 
 /** The four-digit CBS municipality code, e.g. `0153` for Enschede. */
@@ -82,3 +83,17 @@ export const Unlisted = Schema.Struct({
   note: Schema.NonEmptyString
 })
 export interface Unlisted extends Schema.Schema.Type<typeof Unlisted> {}
+
+/**
+ * A served municipality where the collector's calendar does not carry some collections at all (paper collected by
+ * local clubs, say), the owner's decision. Kliko never reads such a type's absence as "not collected": `note` is
+ * shown with every answer for a home there whose calendar holds no day of these types. A home whose calendar does
+ * hold one gets no note. It changes no address answer and no day.
+ */
+export const Uncarried = Schema.Struct({
+  municipality: Municipality,
+  types: Schema.NonEmptyArray(KnownPickupTypeKey),
+  /** Shown to people: what the calendar does not carry, who collects it, and where to look instead. */
+  note: Schema.NonEmptyString
+})
+export interface Uncarried extends Schema.Schema.Type<typeof Uncarried> {}

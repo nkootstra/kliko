@@ -27,6 +27,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import * as Limits from "./liveLimits.ts"
+import * as Uncarried from "./uncarried.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
@@ -189,7 +190,8 @@ const classify = (
   seen: Array<string>,
   fidelity: Array<string>,
   shortTypes: Array<string>,
-  stopped: Array<ReadonlyArray<string>>
+  stopped: Array<ReadonlyArray<string>>,
+  uncarriedShown: Array<ReadonlyArray<string>>
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -198,6 +200,8 @@ const classify = (
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
     const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
+    // Types the entry declares its calendar does not carry (`uncarried`): none may show up.
+    uncarriedShown.push(Uncarried.shownTypes(deployment, all))
     const pickups = Arr.filter(all, (p) => p.date >= today)
     // The page is read again here (test only): for the codes no rule covers, and as the oracle.
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
@@ -255,6 +259,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
+    const uncarriedShown: Array<ReadonlyArray<string>> = []
     const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled) => {
       const outcomes = CoreTesting.outcomesOf(retried)
       return {
@@ -263,6 +268,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
         nextYear: count(outcomes, "nextYear"),
         thisYearOnly: count(outcomes, "thisYearOnly"),
         stoppedTypes: CoreTesting.countStopped(stopped),
+        uncarriedShown: Arr.filter(uncarriedShown, Arr.isReadonlyArrayNonEmpty).length,
         noSchedule: count(outcomes, "noSchedule"),
         elsewhere: count(outcomes, "elsewhere"),
         missedPlain: count(outcomes, "missedPlain"),
@@ -282,7 +288,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     return yield* LiveSample.judgeEach(
       sampled,
       (s) => {
-        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped))
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped, uncarriedShown))
         return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
       },
       tallyOf,
@@ -298,6 +304,8 @@ interface Tally {
   readonly nextYear: number
   readonly thisYearOnly: number
   readonly stoppedTypes: Readonly<Record<string, number>>
+  /** Homes with a day of a type the entry declares its calendar does not carry (`uncarried`): must be 0. */
+  readonly uncarriedShown: number
   readonly noSchedule: number
   readonly elsewhere: number
   readonly missedPlain: number
@@ -321,6 +329,7 @@ const PARTIAL_PACE = "4 seconds"
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
 const strict = (tally: Tally, partial: boolean) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  Uncarried.check(tally)
   assert.strictEqual(tally.notListedButShown, 0, "NotListed only for an address the site itself does not know")
   if (partial) {
     // Where the calendar lists some addresses only, every sampled address (a real one, from PDOK) either has the

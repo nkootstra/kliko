@@ -329,11 +329,13 @@ export const collectsToday = (at: Calendar.Located): string | null =>
 
 /**
  * What a calendar that lists some collections only leaves out, for every answer about an address there: the located
- * collector's note, and the next collector's for the days after a switch, when the answer reaches them.
+ * collector's note, the next collector's for the days after a switch, when the answer reaches them, and the notes of
+ * collections the calendar does not carry for this home (`Calendar.uncarried`, the answer's own when there is one).
  */
 export const partialOf = (
   at: Calendar.Located,
-  answer?: Calendar.Answer
+  answer?: Calendar.Answer,
+  uncarried: ReadonlyArray<string> = answer?.uncarried ?? []
 ): { readonly partial_calendar?: string } => {
   const after = Option.flatMap(Option.fromNullishOr(answer), (a) => a.nextPartial)
   const notes = Arr.dedupe([
@@ -341,7 +343,8 @@ export const partialOf = (
     ...Option.match(after, {
       onNone: () => [],
       onSome: ({ collector, from, note }) => [at.partial?.note === note ? note : `From ${from} (${collector}): ${note}`]
-    })
+    }),
+    ...uncarried
   ])
   return Arr.isReadonlyArrayNonEmpty(notes) ? { partial_calendar: Arr.join(notes, " ") } : {}
 }
@@ -596,7 +599,8 @@ export const HandlersLive = KlikoTools.toLayer(
     return {
       lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
         const { at, isDefault } = yield* resolve(args)
-        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at) }
+        const uncarried = yield* calendar.uncarried(at)
+        return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at, undefined, uncarried) }
       }),
 
       get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {

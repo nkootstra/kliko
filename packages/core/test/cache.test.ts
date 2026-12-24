@@ -1841,7 +1841,7 @@ describe("Collector.cacheVersion", () => {
     assert.notStrictEqual(Collector.cacheVersion(1, Entry, { ...entry, codes: { ...entry.codes, b: "PAPER" } }), base)
   })
 
-  it("leaves out exactly the ten reviewed fields: adding one is a decision this test makes visible", () => {
+  it("leaves out exactly the eleven reviewed fields: adding one is a decision this test makes visible", () => {
     assert.deepStrictEqual(Collector.NOT_IN_ANSWERS, [
       "served",
       "excluded",
@@ -1852,7 +1852,9 @@ describe("Collector.cacheVersion", () => {
       "verifiedAt",
       "website",
       "name",
-      "attribution"
+      "attribution",
+      // Read when the question is answered (`Calendar.uncarried`), never stored.
+      "uncarried"
     ])
   })
 
