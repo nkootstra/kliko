@@ -16,12 +16,19 @@
  * with: Straatbeeld's calendar page and app call the same endpoint, and offer
  * no file to download.
  *
- * A unit with a letter or addition that PDOK lists gets its postcode's
- * calendar (the owner's decision, see `findAddresses`). For each unit the
- * oracle asks Straatbeeld with the letter and addition, as a person would type
- * them in its form, compares the days, and checks that Straatbeeld still gives
- * the unit exactly its bare number's answer. If Straatbeeld starts telling
- * units apart, the test fails with "due", so the rule is looked at again.
+ * A unit with a letter or addition that PDOK lists gets its days only when
+ * Straatbeeld gives it the same days as its bare number; otherwise Kliko
+ * shows nothing (`unitUnclear`, see `operations/answers.ts`). For each unit
+ * the oracle asks Straatbeeld with the letter (as a person types it in the
+ * calendar page's form, which takes one letter; a unit with an addition only
+ * is asked as the page can ask it, as its bare number), and as the bare
+ * number. Where the two agree, Kliko must
+ * show exactly those days (`unitSameAsBare`). Where they differ, Kliko must
+ * show nothing and say why (`unitWithheld`). Kliko showing days for such a
+ * unit (`unitDiffers`), or withholding one whose two answers agree, fails.
+ * The oracle asks as Drimmelen's page posts (one letter, upper case, no
+ * addition), not with the SDK's rule. At least one unit must show its days,
+ * and at most one in ten may be withheld (`units.ts`).
  *
  * Addresses and responses are never written down or logged: only counts are,
  * and the names of streams no rule covers.
@@ -45,6 +52,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Registry, Straatbeeld, toCollector } from "../src/index.ts"
+import * as Units from "./units.ts"
 import * as Watches from "./watches.ts"
 
 const http = FetchHttpClient.layer
@@ -80,7 +88,8 @@ type Outcome =
   | "runOut" // resolved; Kliko says "not published yet" and Straatbeeld lists no day from today either
   | "elsewhere" // resolved at another collector
   | "missed" // not found; Straatbeeld has no calendar for its postcode either
-  | "unitDiffers" // a unit Straatbeeld answers differently from its bare number: the units rule needs a new look
+  | "unitDiffers" // a unit Straatbeeld answers differently from its bare number, and Kliko showed days for it
+  | "unitWithheld" // a unit Straatbeeld answers differently from its bare number, and Kliko showed nothing (unitUnclear)
   | "oracleFindsKlikoMisses" // a plain address Kliko does not find, but Straatbeeld has a calendar for
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
@@ -107,8 +116,7 @@ const hostFor = (collectorId: string) => Option.match(Arr.findFirst(Registry.ent
 
 /**
  * The oracle: Straatbeeld's answer for an address, as `date|stream` from today, or `null` when it
- * answers 422 (no calendar). Built from PDOK's address; the letter and addition go in
- * `house_letter` together, as a person would type them in Straatbeeld's form.
+ * answers 422 (no calendar). Built from PDOK's address; `suffix` goes in `house_letter` (see `suffixOf`).
  */
 const oracleDays = (collectorId: string, input: { readonly postCode: string; readonly houseNumber: number; readonly suffix: string }, today: string) =>
   Effect.gen(function*() {
@@ -151,11 +159,54 @@ interface Tallies {
   readonly lastDays: Array<string>
   /** Units whose answer equals their bare number's. */
   readonly units: Array<"same">
+  /** Units with an addition and no letter that Kliko withheld: the page cannot ask them, so the oracle cannot judge. */
+  readonly additionOnly: Array<"withheld">
+  /** Evidence only: units with a letter and an addition, whether letter and addition together get the letter's days. */
+  readonly combined: Array<"same" | "differs">
   /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
   readonly stopped: Array<ReadonlyArray<string>>
 }
 
-const suffixOf = (input: LiveSample.Sampled["input"]) => `${input.houseLetter}${input.addition}`
+/** What Drimmelen's calendar page posts for the unit (`Units.pageLetter`): its letter in upper case; never an addition. Not the SDK's rule. */
+const suffixOf = (input: LiveSample.Sampled["input"]) => Units.pageLetter(input.houseLetter)
+
+/** Kliko's own fixed reason for a unit whose two calendars differ (`Client.toUnavailable`). */
+const isUnitUnclear = (error: { readonly _tag: string }) => error._tag === "CollectorUnavailable" && "reason" in error && error.reason === "unitUnclear"
+
+type Raw = { readonly postCode: string; readonly houseNumber: number }
+
+/**
+ * Evidence only, counted and never asserted: for a unit with a letter and an addition, whether Straatbeeld gives the
+ * two together (`A2`, as the 24 December 2026 sample sent them) the same days as the letter alone (what Kliko sends).
+ */
+const letterAndAddition = (collectorId: string, raw: Raw, input: LiveSample.Sampled["input"], letterDays: ReadonlyArray<string> | null, today: string, tallies: Tallies) =>
+  input.houseLetter === "" || input.addition === ""
+    ? Effect.void
+    : Effect.gen(function*() {
+      yield* Effect.sleep("1 second")
+      const both = yield* oracleDays(collectorId, { ...raw, suffix: `${input.houseLetter}${input.addition}`.toUpperCase() }, today)
+      tallies.combined.push(JSON.stringify(both) === JSON.stringify(letterDays) ? "same" : "differs")
+    })
+
+/**
+ * For a unit Kliko withheld: the page's answer for the unit and the bare number's must differ, or Kliko withheld one
+ * it could have shown. A unit with an addition and no letter cannot be asked on the page (it has no addition field),
+ * so the oracle cannot judge it: it is counted as withheld (`withheldAdditionOnly` too), within the same bound.
+ */
+const withheld = (collectorId: string, raw: Raw, input: LiveSample.Sampled["input"], today: string, tallies: Tallies) =>
+  Effect.gen(function*() {
+    if (suffixOf(input) === "") {
+      tallies.additionOnly.push("withheld")
+      return "unitWithheld" satisfies Outcome
+    }
+    const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(input) }, today)
+    yield* letterAndAddition(collectorId, raw, input, site, today, tallies)
+    yield* Effect.sleep("1 second")
+    const bare = yield* oracleDays(collectorId, { ...raw, suffix: "" }, today)
+    return (JSON.stringify(bare) !== JSON.stringify(site)
+      ? "unitWithheld"
+      : "failed:oracle Kliko withheld a unit Straatbeeld answers as its bare number") satisfies Outcome
+  })
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
   Effect.gen(function*() {
@@ -165,6 +216,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const resolved = yield* Effect.result(calendar.resolve(sampled.input))
     if (resolved._tag === "Failure") {
       const error = resolved.failure
+      if (sampled.hasSuffix && isUnitUnclear(error)) return yield* withheld(collectorId, raw, sampled.input, today, tallies)
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
       const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)
       return (site === null ? "missed" : "oracleFindsKlikoMisses") satisfies Outcome
@@ -175,6 +227,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const listed = yield* Effect.result(calendar.pickups(at, { from: today, to }))
     if (listed._tag === "Failure") {
       const error = listed.failure
+      if (sampled.hasSuffix && isUnitUnclear(error)) return yield* withheld(collectorId, raw, sampled.input, today, tallies)
       // Our own fixed wording (Client.toUnavailable): the year Straatbeeld published has run out.
       if (error._tag !== "CollectorUnavailable" || !error.detail.endsWith(Watches.NOT_PUBLISHED)) return yield* Effect.fail(error)
       return Watches.ranOut(yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)) satisfies Outcome
@@ -184,7 +237,8 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const site = yield* oracleDays(collectorId, { ...raw, suffix: suffixOf(sampled.input) }, today)
     if (site === null) return yield* new OracleError({ what: "Straatbeeld has no calendar for an address Kliko found" })
     if (sampled.hasSuffix) {
-      // Straatbeeld must still answer the unit exactly as its bare number: that is why the postcode's calendar is the unit's.
+      // Kliko shows a unit's days only when Straatbeeld answers it exactly as its bare number.
+      yield* letterAndAddition(collectorId, raw, sampled.input, site, today, tallies)
       yield* Effect.sleep("1 second")
       const bare = yield* oracleDays(collectorId, { ...raw, suffix: "" }, today)
       if (JSON.stringify(bare) !== JSON.stringify(site)) return "unitDiffers" satisfies Outcome
@@ -213,13 +267,17 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Up to three requests to Straatbeeld per address (lookup, days, oracle), a second apart at least. */
+/**
+ * Requests to Straatbeeld per address: Kliko's lookup (one for a bare number, two for a unit; its calendar reads the
+ * kept answers), then the oracle's (one, or two for a unit, three with a letter and an addition, a second apart).
+ * At most five, about one a second.
+ */
 const PACE = "3 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], stopped: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], combined: [], additionOnly: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
@@ -236,6 +294,10 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       missed: count(outcomes, "missed"),
       unitSameAsBare: tallies.units.length,
       unitDiffers: count(outcomes, "unitDiffers"),
+      unitWithheld: count(outcomes, "unitWithheld"),
+      withheldAdditionOnly: tallies.additionOnly.length,
+      letterAdditionSame: Arr.filter(tallies.combined, (c) => c === "same").length,
+      letterAdditionDiffers: Arr.filter(tallies.combined, (c) => c === "differs").length,
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
       flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
@@ -260,11 +322,7 @@ const faithful = (tally: Tally) => {
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams Straatbeeld lists")
   assert.strictEqual(tally.oracleFindsKlikoMisses, 0, "no plain address Straatbeeld has a calendar for is 'not found' in Kliko")
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-  assert.strictEqual(
-    tally.unitDiffers,
-    0,
-    "due: Straatbeeld now answers a unit differently from its bare number. Look at the units rule again (see VERIFICATION.md)"
-  )
+  assert.strictEqual(tally.unitDiffers, 0, "Kliko shows no days for a unit Straatbeeld answers differently from its bare number")
   // An unmapped stream is "check with your collector": a new one must be looked at, not passed quietly.
   assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every stream Straatbeeld dates is mapped or known")
 }
@@ -304,7 +362,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 
-/** Units with a letter or addition: their postcode's calendar, and Straatbeeld must still not tell them apart. */
+/** Units with a letter or addition: their bare number's days where Straatbeeld agrees, nothing where it does not. */
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
   it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality }) =>
     Effect.gen(function*() {
@@ -312,9 +370,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, stratum: "units", ...tally })
       faithful(tally)
-      // After the published year runs out, units are judged only as run out, like their bare numbers.
-      assert.isAbove(tally.unitSameAsBare + tally.runOut, 0, "some sampled unit has a calendar to compare with its bare number")
-      assert.strictEqual(tally.unitSameAsBare + tally.runOut + tally.missed, tally.tried, "every unit resolves with its bare number's answer, or its postcode has no calendar")
+      // At least one unit shows its bare number's days, and few are withheld (`units.ts`).
+      assert.deepStrictEqual(Units.unitProblems(tally), [], "units: some show their bare number's days, at most one in ten withheld")
+      assert.strictEqual(
+        tally.unitSameAsBare + tally.unitWithheld + tally.runOut + tally.missed,
+        tally.tried,
+        "every unit shows its bare number's days, shows nothing where Straatbeeld answers it otherwise, or its postcode has no calendar"
+      )
     }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
 })
 
@@ -345,7 +407,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Straatbeeld's own answ
   it.live("a house number and a unit the register does not list are AddressNotFound, though Straatbeeld answers for any number and letter", () =>
     Effect.gen(function*() {
       const [entry] = Registry.entries
-      const promoted = toCollector({ ...entry, served: Arr.map(entry.excluded, (x) => x.municipality), excluded: [] }, yield* Straatbeeld)
+      const promoted = toCollector({ ...entry, served: [...entry.served, ...Arr.map(entry.excluded, (x) => x.municipality)], excluded: [] }, yield* Straatbeeld)
       const sampled = yield* LiveSample.someAddress({ code: "1719" })
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(

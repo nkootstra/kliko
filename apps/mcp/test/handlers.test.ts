@@ -18,6 +18,20 @@ const askFor = (municipality: string) =>
   "the municipality, never the postcode or house number)."
 
 describe("toToolFailure", () => {
+  it.effect("a unit whose calendar differs from its house number's: neither set, never not found or no pickups, ask the collector itself", () =>
+    Effect.sync(() => {
+      const failure = explain(new CollectorUnavailable({ collector: "Gemeente Testdorp", transient: false, reason: "unitUnclear", detail: "address: reworded" }))
+      assert.strictEqual(failure.reason, "unitUnclear")
+      assert.strictEqual(
+        failure.error,
+        "Gemeente Testdorp's calendar gives this home (a house number with a letter or addition) other days than the same " +
+          "house number without them, and Kliko cannot tell which days are right."
+      )
+      assert.include(failure.hint ?? "", "Tell the user to ask Gemeente Testdorp itself which days apply to their home.")
+      assert.include(failure.hint ?? "", "never say nothing is collected there or that the address is unknown")
+      for (const wrong of ["cannot read", "own calendar", "few minutes", "No address found"]) assert.notInclude(JSON.stringify(failure), wrong)
+    }))
+
   it.effect("names the collector that is down, and says to try again", () =>
     Effect.sync(() => {
       const failure = explain(new CollectorUnavailable({ collector: "Elsewhere Afval", transient: true, reason: "upstreamError", detail: "fetchAddress: HTTP 503 for 0000ZZ" }))
@@ -256,6 +270,20 @@ describe("gapFields", () => {
       assert.notInclude(message, "check the address")
       assert.include(message, ISSUES_URL)
       assert.isUndefined(fields.unavailable)
+    }))
+
+  it.effect("days of a unit whose calendar differs from its house number's: neither set, ask the collector itself", () =>
+    Effect.sync(() => {
+      const unclear = new CollectorUnavailable({ collector: "Gemeente Testdorp", transient: false, reason: "unitUnclear", detail: "calendar: reworded" })
+      const fields = gapFields([Calendar.Gap.Unavailable({ days, collector: "Gemeente Testdorp", error: unclear })])
+      const gap = fields.unavailable?.[0]
+      assert.strictEqual(gap?.reason, "unitUnclear")
+      const message = gap?.message ?? ""
+      assert.include(message, "Kliko has no data for these days: Gemeente Testdorp's calendar gives this home")
+      assert.include(message, "Kliko cannot tell which days are right")
+      assert.include(message, "Tell the user to ask Gemeente Testdorp itself which days apply")
+      assert.include(message, "Don't give the user either set of days")
+      for (const wrong of ["cannot read", "own calendar", "few minutes", "reworded"]) assert.notInclude(message, wrong)
     }))
 
   it.effect("days a collector cannot answer for, for longer than an outage: cannot be read, the issues page, never ask again", () =>

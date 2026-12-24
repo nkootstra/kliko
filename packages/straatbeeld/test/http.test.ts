@@ -1,6 +1,8 @@
 /**
  * The wire: the deployment's fixed host, a POST with the postcode and number
- * in the body (never the URL), no letter, no `Origin`, no redirects followed,
+ * in the body (never the URL), the bare number with no letter and a unit also
+ * with its letter or addition, each answer reused by the calendar that
+ * follows, no `Origin`, no redirects followed,
  * no tracing; Straatbeeld's exact 422 "no data" message as the only "not
  * found", and every other answer (another 422, another status, a page that is
  * not JSON, JSON in another shape, a date that disagrees with where it is
@@ -8,7 +10,8 @@
  * and never carrying the address.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PlainDate } from "@kliko/core"
+import { Address, PlainDate, Testing as CoreTesting } from "@kliko/core"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
@@ -65,23 +68,34 @@ describe("requests", () => {
       }])
     }))
 
-  it.effect("a unit is asked by its postcode and number only: Straatbeeld ignores the letter", () =>
+  const body = (houseNumber: string, houseLetter: string | null) => JSON.stringify({ postal_code: "0000ZZ", house_number: houseNumber, house_letter: houseLetter })
+
+  it.effect("a unit is asked as its bare number, then with its letter in upper case; the addition is not sent with a letter", () =>
     Effect.gen(function*() {
-      const { result, seen } = yield* outcome([known], Retry.noRetries, { postCode: "0000ZZ", houseNumber: "4", houseLetter: "A", addition: "2" })
+      const { result, seen } = yield* outcome([known], Retry.noRetries, { postCode: "0000ZZ", houseNumber: "4", houseLetter: "a", addition: "2" })
       assert.strictEqual(result, "found")
-      assert.deepStrictEqual(seen.map((s) => s.body), [JSON.stringify({ postal_code: "0000ZZ", house_number: "4", house_letter: null })])
+      assert.deepStrictEqual(seen.map((s) => s.body), [body("4", null), body("4", "A")])
     }))
 
-  // The lookup and the calendar are separate calls from the Calendar, and the SDK keeps no state
-  // across them: a cold question asks Straatbeeld twice, with the same body. Pinned, so a change that
-  // adds a request is seen.
-  it.effect("a cold lookup and calendar make exactly two requests, both for the same address", () =>
+  it.effect("a unit with an addition and no letter is asked with its addition, the only way to name it", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      const register = { "0000ZZ": [{ houseNumber: "6", houseLetter: "", addition: "BIS", street: "Teststraat", city: "Testdorp", municipality: CoreTesting.testMunicipality.code }] }
+      const { layer, seen } = yield* scripted([known], Retry.noRetries, { ...Testing.defaultStraatbeeld, register })
+      const found = yield* lookup({ postCode: "0000ZZ", houseNumber: "6", addition: "bis" }).pipe(Effect.map(() => "found"), Effect.provide(layer))
+      assert.strictEqual(found, "found")
+      assert.deepStrictEqual((yield* seen).map((s) => s.body), [body("6", null), body("6", "BIS")])
+    }))
+
+  /** The bodies Straatbeeld saw for a cold lookup of `input`, then its calendar, `gap` apart. */
+  const question = (input: Address.AddressInput, gap: Duration.Input = 0) =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
       const { layer, seen } = yield* scripted([known])
       const days = yield* Effect.gen(function*() {
         const collector = toCollector(Registry.entries[0], yield* Straatbeeld)
-        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery(input)))
+        yield* TestClock.adjust(gap)
         return yield* collector.schedules({
           addressId: address.id,
           from: PlainDate.PlainDate.make("2026-12-14"),
@@ -89,9 +103,52 @@ describe("requests", () => {
         })
       }).pipe(Effect.provide(layer))
       assert.isAbove(days.length, 0)
-      const bodies = (yield* seen).map((s) => s.body)
-      assert.strictEqual(bodies.length, 2)
-      assert.strictEqual(bodies[0], bodies[1])
+      return (yield* seen).map((s) => s.body)
+    })
+
+  // Pinned, so a change that adds a request is seen: the calendar reads the lookup's kept answers.
+  it.effect("a cold lookup and calendar make one request for a bare number and two for a unit", () =>
+    Effect.gen(function*() {
+      assert.deepStrictEqual(yield* question({ postCode: "0000ZZ", houseNumber: "1" }), [body("1", null)])
+      assert.deepStrictEqual(yield* question({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" }), [body("2", null), body("2", "A")])
+    }))
+
+  it.effect("a unit whose second request fails is a short outage: never unitUnclear, never the first answer's days", () =>
+    Effect.gen(function*() {
+      const unit = { postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" }
+      for (const failed of [{ transportError: true } as const, { text: "busy", status: 503 }]) {
+        const { result } = yield* outcome([known, failed], Retry.noRetries, unit)
+        assert.isTrue(result.startsWith("unavailable(transient): address: "), result)
+        assert.notInclude(result, "unitUnclear")
+      }
+      // The bare number's request failing first is the same outage; the unit is not asked after it.
+      const first = yield* outcome([{ text: "busy", status: 503 }, known], Retry.noRetries, unit)
+      assert.isTrue(first.result.startsWith("unavailable(transient): address: "), first.result)
+      assert.strictEqual(first.seen.length, 1)
+    }))
+
+  it.effect("a unit's calendar whose second request fails is a short outage too, never the bare number's days", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_14)
+      // The lookup's two answers, then, past the 30 seconds they are kept, the bare number again and a 503 for the unit.
+      const { layer } = yield* scripted([known, known, known, { text: "busy", status: 503 }])
+      const result = yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.entries[0], yield* Straatbeeld)
+        const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" })))
+        yield* TestClock.adjust("31 seconds")
+        return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") })
+      }).pipe(
+        Effect.map((schedules) => `days: ${schedules.length}`),
+        Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable(${e.transient ? "transient" : "lasting"}, ${e.reason}): ${e.detail}`)),
+        Effect.provide(layer)
+      )
+      assert.isTrue(result.startsWith("unavailable(transient, upstreamError): calendar: "), result)
+    }))
+
+  it.effect("kept answers last 30 seconds: a calendar asked later asks Straatbeeld again", () =>
+    Effect.gen(function*() {
+      const bodies = yield* question({ postCode: "0000ZZ", houseNumber: "2", houseLetter: "A" }, "31 seconds")
+      assert.deepStrictEqual(bodies, [body("2", null), body("2", "A"), body("2", null), body("2", "A")])
     }))
 })
 
@@ -195,11 +252,11 @@ describe("answers", () => {
 })
 
 describe("calendar", () => {
-  /** The days after a lookup, with `calendarReply` as Straatbeeld's second answer, on 14 December 2026. */
+  /** The days after a lookup, with `calendarReply` as Straatbeeld's answer (read once, kept for the calendar), on 14 December 2026. */
   const daysAfterLookup = (calendarReply: Reply) =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
-      const { layer } = yield* scripted([known, calendarReply])
+      const { layer } = yield* scripted([calendarReply])
       return yield* Effect.gen(function*() {
         const collector = toCollector(Registry.entries[0], yield* Straatbeeld)
         const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
@@ -239,6 +296,8 @@ describe("calendar", () => {
       const result = yield* Effect.gen(function*() {
         const collector = toCollector(Registry.entries[0], yield* Straatbeeld)
         const [address] = yield* collector.findAddresses(yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" })))
+        // Past the 30 seconds an answer is kept, so the calendar asks again.
+        yield* TestClock.adjust("31 seconds")
         return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") })
       }).pipe(
         Effect.map(() => "days"),

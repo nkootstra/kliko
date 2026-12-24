@@ -9,7 +9,7 @@
  * answers "not published yet" and Straatbeeld lists no day from today either,
  * between the last day of the year and the next year's activation); a home
  * with nothing to judge (not found, no bin, elsewhere, a unit answered
- * differently) is unjudged. Failed lookups count as
+ * differently, shown or withheld) is unjudged. Failed lookups count as
  * failures, by their fixed outcome text.
  */
 import { PublicationWatch } from "@kliko/pdok/testing"

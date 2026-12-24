@@ -118,7 +118,7 @@ const Source = Schema.optionalKey(
 const Reason = Schema.optionalKey(described(
   FailureReason,
   "What kind of failure this is, for programs: timeout, network, rateLimited, upstreamError, refused, unreadable, " +
-    "noDays, notPublished, tooManyAddresses, switchedOff, outOfArea, addressGone or waitedTooLong. reason may gain " +
+    "noDays, notPublished, tooManyAddresses, switchedOff, outOfArea, addressGone, unitUnclear or waitedTooLong. reason may gain " +
     "values over time; clients should treat an unknown value as a general failure. Tell the resident what message " +
     "or error says, not this"
 ))

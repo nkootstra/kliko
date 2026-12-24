@@ -8,7 +8,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Address, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import { collectors, Registry, Straatbeeld, type Testing, toCollector, toSchedules } from "../src/index.ts"
+import { collectors, Registry, Straatbeeld, Testing, toCollector, toSchedules } from "../src/index.ts"
 import { scripted } from "./helpers.ts"
 
 const query = (input: Address.AddressInput) => Effect.orDie(Address.toQuery(input))
@@ -77,6 +77,69 @@ describe("findAddresses", () => {
       const error = yield* Effect.flip((yield* collector).findAddresses(yield* query({ postCode: "0070ZZ", houseNumber: 1 })))
       assert.strictEqual(error._tag, "AddressNotFound")
     }).pipe(Effect.provide(Straatbeeld.layerTest())))
+})
+
+describe("units Straatbeeld gives other days than their bare number", () => {
+  // As on 24 December 2026: the bare number has one calendar, its letter (and anything Straatbeeld does not
+  // recognise) gets the postcode's other one. Kliko cannot tell which is the unit's, so it shows neither.
+  const bareDays = Testing.defaultEntries
+  const otherDays: ReadonlyArray<Testing.FakeEntry> = [...Testing.defaultEntries, { name: "gft", date: "2027-01-06" }]
+  const told: Testing.FakeStraatbeeld = { ...Testing.defaultStraatbeeld, schedules: { "0000ZZ": otherDays }, own: { "0000ZZ 2": bareDays } }
+  const all = range("2026-12-01", "2027-12-31")
+  const failureOf = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
+    Effect.map(Effect.flip(effect), (e) => ("reason" in e ? `${e._tag}: ${String(e.reason)}, ${"transient" in e && e.transient ? "transient" : "lasting"}` : e._tag))
+
+  it.effect("the unit is unavailable (unitUnclear, lasting), never not found and never one of the two calendars", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      assert.strictEqual(yield* failureOf(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))), "CollectorUnavailable: unitUnclear, lasting")
+      assert.strictEqual(yield* failureOf(c.schedules({ addressId: id("0000ZZ:2:A:"), ...all })), "CollectorUnavailable: unitUnclear, lasting")
+    }).pipe(Effect.provide(Straatbeeld.layerTest(told))))
+
+  it.effect("its bare number keeps its own days, never the unit's, though the unit was asked just before", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      yield* Effect.flip(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" })))
+      const [bare] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2 }))
+      const shown = Arr.flatMap(yield* c.schedules({ addressId: bare.id, ...all }), (s) => s.dates)
+      assert.notInclude(Arr.map(shown, String), "2027-01-06")
+      assert.strictEqual(shown.length, Arr.dedupe(Arr.map(bareDays, (e) => `${e.date}|${e.name}`)).length)
+    }).pipe(Effect.provide(Straatbeeld.layerTest(told))))
+
+  it.effect("a unit's calendar never reads its bare number's kept answer in place of its own", () =>
+    Effect.gen(function*() {
+      const c = yield* collector
+      yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2 }))
+      assert.strictEqual(yield* failureOf(c.schedules({ addressId: id("0000ZZ:2:A:"), ...all })), "CollectorUnavailable: unitUnclear, lasting")
+    }).pipe(Effect.provide(Straatbeeld.layerTest(told))))
+
+  it.effect("a calendar for one and none for the other is unavailable too, never not found", () =>
+    Effect.gen(function*() {
+      const unitIn = (fake: Testing.FakeStraatbeeld) =>
+        Effect.gen(function*() {
+          const c = yield* collector
+          return yield* failureOf(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" })))
+        }).pipe(Effect.provide(Straatbeeld.layerTest(fake)))
+      // The bare number has a calendar; the letter gets the 422 of a postcode with none.
+      assert.strictEqual(yield* unitIn({ ...Testing.defaultStraatbeeld, schedules: {}, own: { "0000ZZ 2": bareDays } }), "CollectorUnavailable: unitUnclear, lasting")
+      // And the other way round: the letter has a calendar, the bare number none.
+      assert.strictEqual(yield* unitIn({ ...Testing.defaultStraatbeeld, schedules: {}, own: { "0000ZZ 2A": bareDays } }), "CollectorUnavailable: unitUnclear, lasting")
+    }))
+
+  it.effect("a unit Straatbeeld has no calendar for, asked either way, is not found", () =>
+    Effect.gen(function*() {
+      const none: Testing.FakeStraatbeeld = { ...Testing.defaultStraatbeeld, schedules: {} }
+      const c = yield* Effect.provide(collector, Straatbeeld.layerTest(none))
+      assert.strictEqual(yield* failureOf(c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))), "AddressNotFound")
+    }))
+
+  it.effect("the same days in another order are the same calendar", () =>
+    Effect.gen(function*() {
+      const reversed: Testing.FakeStraatbeeld = { ...Testing.defaultStraatbeeld, own: { "0000ZZ 2A": Arr.reverse(bareDays) } }
+      const c = yield* Effect.provide(collector, Straatbeeld.layerTest(reversed))
+      const [unit] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))
+      assert.strictEqual(unit.id, id("0000ZZ:2:A:"))
+    }))
 })
 
 describe("schedules", () => {

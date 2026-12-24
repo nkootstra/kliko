@@ -84,7 +84,8 @@ export const REASON_CLASSES: Readonly<Record<string, SignalClass>> = {
   notPublished: "publication",
   tooManyAddresses: "look at it",
   switchedOff: "look at it",
-  addressGone: "look at it"
+  addressGone: "look at it",
+  unitUnclear: "look at it"
 }
 
 /** A reason Kliko's errors carry today, or one listed above ahead of its arrival. */

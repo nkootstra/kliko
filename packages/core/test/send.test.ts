@@ -380,7 +380,8 @@ describe("Upstream.toUnavailable", () => {
           ["switchedOff", false],
           ["outOfArea", false],
           ["waitedTooLong", true],
-          ["addressGone", false]
+          ["addressGone", false],
+          ["unitUnclear", false]
         ]
       )
     }))
