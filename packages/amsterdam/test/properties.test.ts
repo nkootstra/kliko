@@ -332,7 +332,9 @@ describe("listings", () => {
         assert.deepStrictEqual(mixed.found, Exit.succeed([ID]))
         // The business listing's rules differ, so reading both would be refused as a disagreement.
         assert.deepStrictEqual(mixed.readings, once.readings)
-      })
+      }),
+    // Two lookups through the fake table a run: 30 runs instead of 100 (1.3 s on one CI run, over 5 s on another).
+    { arbitrary: { runs: 30 } }
   )
 })
 
