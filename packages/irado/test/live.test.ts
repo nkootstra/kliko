@@ -37,6 +37,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
 import { collectors, Irado, Registry, toCollector } from "../src/index.ts"
+import * as Redraw from "./redraw.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Irado.layer.pipe(Layer.provide(http))
@@ -153,6 +154,8 @@ interface Tallies {
   readonly empty: Array<"emptyOnBoth" | "emptyInKlikoOnly">
   /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
   readonly stopped: Array<ReadonlyArray<string>>
+  /** For each home Kliko found, the streams it dates (Kliko's names) and the streams the website dates (the oracle's). */
+  readonly streams: Array<{ readonly kliko: ReadonlyArray<string>; readonly website: ReadonlyArray<string> }>
 }
 
 const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies, path: string) =>
@@ -179,6 +182,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     tallies.months.push(site.months)
     if (shown.length === 0) tallies.empty.push(site.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
     tallies.fidelity.push(CoreTesting.compareDays(Arr.filter(site.days, (d) => d.slice(0, 10) <= to), shown))
+    tallies.streams.push({ kliko: Arr.dedupe(Arr.map(shown, (d) => d.slice(11))), website: Arr.dedupe(Arr.map(site.days, (d) => d.slice(11))) })
     tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type))
     if (regular.length === 0) return "noSchedule" satisfies Outcome
@@ -205,16 +209,47 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Two requests to the endpoint and two to the website per address, a second apart at least. */
 const PACE = "3 seconds"
 
-/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
-const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
+/** Homes per stream name (names and counts only): how many sampled homes have at least one day of it. */
+const homesPerStream = (lists: ReadonlyArray<ReadonlyArray<string>>): Record<string, number> =>
+  Object.fromEntries(Arr.map(Arr.dedupe(Arr.flatten(lists)).sort(), (name) => [name, Arr.filter(lists, (l) => l.includes(name)).length]))
+
+/**
+ * Asks about `samples` random addresses in an area, one at a time; returns counts only. Where `Redraw.CAP` applies
+ * (`redraw`), and none of those homes has next year's days nor fails the night, it draws one more random home at a
+ * time, compared like the others, until one has them or the cap is reached (see `redraw.ts`).
+ */
+const sample = (collectorId: string, area: LiveSample.Area, samples: number, redraw = false) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [] }
+    const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [], streams: [] }
+    const path = PAGES[area.code] ?? PAGE
+    /** One home through Kliko and the website, as the redraw sees it: its outcome, and whether it kept every rule. */
+    const ask = (s: LiveSample.Sampled) =>
+      Effect.gen(function*() {
+        const before = { fidelity: tallies.fidelity.length, empty: tallies.empty.length, seen: tallies.seen.length }
+        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, path)).pipe(Effect.tap(() => Effect.sleep(PACE)))
+        const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f === "same") &&
+          tallies.empty.slice(before.empty).every((e) => e === "emptyOnBoth") &&
+          Arr.difference(tallies.seen.slice(before.seen), KNOWN_UNMAPPED).length === 0
+        return { outcome, faithful }
+      })
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, PAGES[area.code] ?? PAGE)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const first = yield* Effect.forEach(sampled, ask)
+    const room = redraw && Redraw.needed(first) ? Redraw.room(area.code, first.length) : 0
+    const redrawn = room === 0
+      ? undefined
+      : yield* Redraw.untilFound(
+        Effect.map(
+          Effect.flatMap(LiveSample.randomAddresses(area, 1), (drawn) => Effect.forEach(drawn, ask)),
+          (homes): { readonly outcome: Outcome; readonly faithful: boolean } => homes[0] ?? { outcome: "failed:no home drawn", faithful: false }
+        ),
+        room
+      )
+    const outcomes: ReadonlyArray<Outcome> = Arr.map([...first, ...(redrawn?.homes ?? [])], (h) => h.outcome)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      // Homes the redraw added (`withSuffix` counts the night's own sample only), and why it stopped.
+      ...(redrawn === undefined ? {} : { redrawn: redrawn.homes.length, redrawStop: redrawn.stop }),
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(tallies.stopped),
@@ -230,7 +265,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       unknownTypes: Arr.dedupe(tallies.seen),
       websiteMonths: Arr.dedupe(tallies.months),
       sameDaysAsWebsite: Arr.filter(tallies.fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
+      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
+      klikoStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.kliko)),
+      websiteStreams: homesPerStream(Arr.map(tallies.streams, (s) => s.website))
     }
   })
 
@@ -259,11 +296,17 @@ const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (m
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(served)("$collector: $municipality.name", ({ collector, municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
+      const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted, true)
       report({ code: municipality.code, ...tally })
       faithful(tally)
-      assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
-    }).pipe(Effect.provide(stack)), timeoutFor(SAMPLES))
+      assert.isAbove(
+        tally.nextYear,
+        0,
+        tally.redrawStop === "cap"
+          ? `no home with next year's pickups in ${tally.tried} random homes, the redraw's cap (see redraw.ts)`
+          : "random addresses here resolve with next year's pickups"
+      )
+    }).pipe(Effect.provide(stack)), timeoutFor(Math.max(SAMPLES, ...Object.values(Redraw.CAP)))) // each case's limit: the largest redraw's
 })
 
 /** Units with an addition, which Irado's register often lacks: counted apart, and held to the website's answer. */
