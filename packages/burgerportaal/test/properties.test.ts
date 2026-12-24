@@ -56,6 +56,31 @@ describe("exact units", () => {
         assert.deepStrictEqual(exactRow([{ ...row(query, wanted), housenumber: Number(query.houseNumber) + 1 }], key), [])
       })
   )
+
+  it.effect.prop(
+    "a letter with an addition (`L X`) and an addition alone that reads the same (`LX`) each get their own row by written form",
+    {
+      query: Address.AddressQuery,
+      letter: Schema.Literals([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]),
+      addition: Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,3}$/)),
+      swap: Schema.Boolean,
+      lower: Schema.Boolean
+    },
+    ({ query, letter, addition, swap, lower }) =>
+      Effect.sync(() => {
+        const cased = (text: string) => (lower ? text.toLowerCase() : text)
+        const spaced = row(query, cased(`${letter} ${addition}`))
+        const joined = row(query, cased(`${letter}${addition}`))
+        const rows = swap ? [joined, spaced] : [spaced, joined]
+        const both = { ...keyOf(query), houseLetter: letter, addition }
+        const alone = { ...keyOf(query), houseLetter: "", addition: `${letter}${addition}` }
+        assert.deepStrictEqual(exactRow(rows, both), [spaced])
+        assert.deepStrictEqual(exactRow(rows, alone), [joined])
+        // A second row written the same way can't be told apart from the first.
+        assert.deepStrictEqual(exactRow([...rows, { ...spaced, addressId: "2" }], both), [])
+        assert.deepStrictEqual(exactRow([...rows, { ...joined, addressId: "2" }], alone), [])
+      })
+  )
 })
 
 const raw = Schema.Struct({
@@ -78,6 +103,40 @@ describe("toSchedules", () => {
       assert.deepStrictEqual(Arr.sort(got, byString), Arr.sort(want, byString))
       for (const s of schedules) assert.deepStrictEqual(s.dates, Arr.sort(Arr.dedupe(s.dates), PlainDate.Order))
     }))
+
+  const later = Schema.Literals(["GREY", "GREY_PACKAGES", "PAPER", "SKIP"])
+  it.effect.prop(
+    "each day is read under the code table in force that day",
+    {
+      list: Schema.Array(raw),
+      switchAt: offset,
+      remap: Schema.Struct({
+        GFT: later,
+        PAPIER: Schema.optionalKey(later),
+        KERST: Schema.optionalKey(later),
+        KCA: Schema.optionalKey(later)
+      })
+    },
+    ({ list, switchAt, remap }) =>
+      Effect.sync(() => {
+        const codes = { GFT: "GREEN", PAPIER: "PAPER", KERST: "TREE", KCA: "SKIP" } as const
+        const from = day(switchAt)
+        const entry = testEntry({ codes, codesFrom: { from, codes: remap } })
+        // GFT always means something else from the switch: a GFT day on each side of it is always there.
+        const entries = [
+          { date: day(switchAt - 1), fraction: "GFT" },
+          { date: from, fraction: "GFT" },
+          ...Arr.map(list, (e) => ({ date: day(e.offset), fraction: e.fraction }))
+        ]
+        const got = Arr.flatMap(toSchedules(entry, "0000", entries), (s) => Arr.map(s.dates, (d) => `${d} ${PickupType.key(s.type)}`))
+        const want = Arr.dedupe(Arr.flatMap(entries, (e) =>
+          Option.match(BurgerportaalPickupType.fromCode(e.date >= from ? { ...codes, ...remap } : codes, e.fraction), {
+            onNone: () => [],
+            onSome: (type) => [`${e.date} ${PickupType.key(type)}`]
+          })))
+        assert.deepStrictEqual(Arr.sort(got, byString), Arr.sort(want, byString))
+      })
+  )
 
   const own = { from: "EveningBefore", instruction: "De eigen regel van de gemeente.", earliest: "20:00" } as const
   const shared = { from: "SameDay", instruction: "De regel van de hele organisatie." } as const

@@ -15,9 +15,11 @@ import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
-import { Circulus, Registry, Retry, Testing, toCollector } from "../src/index.ts"
+import { Circulus, Page, Registry, Retry, Testing, toCollector } from "../src/index.ts"
 
 type Reply =
   | { readonly fake: true }
@@ -249,6 +251,59 @@ describe("answers", () => {
         assert.match(other.result, /^unavailable\(lasting\): register: unreadable response/)
       }
     }))
+
+  it.effect.prop(
+    "a unit written with extra words never hides the unit asked for, and never turns a miss into 'not found'",
+    {
+      query: Address.AddressQuery,
+      tail: Schema.String.check(Schema.isPattern(/^[a-z]+ [a-z]\/[a-z] \d[a-z]$/)),
+      oddFirst: Schema.Boolean,
+      // Free text, or tokens after the number as units are written (some readable, some with a slash): the first
+      // alone would almost never give a readable unit.
+      anything: Schema.Union([Schema.String, Schema.String.check(Schema.isPattern(/^(?: [A-Za-z0-9/]{1,4}){0,3}$/))])
+    },
+    ({ anything, oddFirst, query, tail }) =>
+      Effect.gen(function*() {
+        const home: Testing.FakeHome = {
+          postCode: query.postCode,
+          houseNumber: Number(query.houseNumber),
+          ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
+          ...(query.addition === undefined ? {} : { addition: query.addition }),
+          street: "Teststraat",
+          town: "TESTDORP",
+          municipalityId: 2,
+          municipality: "Apeldoorn"
+        }
+        const input: Address.AddressInput = {
+          postCode: query.postCode,
+          houseNumber: query.houseNumber,
+          ...(query.houseLetter === undefined ? {} : { houseLetter: query.houseLetter }),
+          ...(query.addition === undefined ? {} : { addition: query.addition })
+        }
+        // The shape seen live in Voorst, for this number and postcode: no letter or addition can be written so.
+        const odd = { address: `Teststraat ${query.houseNumber} ${tail}, ${query.postCode} TESTDORP`, authenticationUrl: "/authenticate/zipcode/odd" }
+        const key = { postCode: query.postCode, houseNumber: query.houseNumber }
+        // Whatever follows the number, a unit the SDK can read is one written for this number.
+        const text = `Teststraat ${query.houseNumber}${anything}, ${query.postCode} TESTDORP`
+        if (Option.isSome(Page.readWritten(text, key))) assert.isTrue(Page.isForNumber(text, key), text)
+        const listed = (unit: { readonly address: string; readonly authenticationUrl: string }) => ({
+          success: true,
+          customData: { addresses: oddFirst ? [odd, unit] : [unit, odd] }
+        })
+        const script = (unit: { readonly address: string; readonly authenticationUrl: string }) => (n: number): Reply =>
+          n === 1 ? { json: listed(unit) } : n === 2 ? { text: "", status: 302 } : { text: page(Testing.written(home, "Testdorp")) }
+        // The unit asked for is chosen past the odd one, through its own link.
+        const asked = yield* run(script({ address: Testing.written(home), authenticationUrl: "/authenticate/zipcode/asked" }), Retry.noRetries, input)
+        assert.strictEqual(asked.result, "found", odd.address)
+        assert.strictEqual(asked.seen[1]?.url, "https://mijn.circulus.nl/authenticate/zipcode/asked")
+        // Only another unit beside the odd one: the odd one may be the unit asked for, so never "not found".
+        const other = { ...home, addition: `${query.addition ?? ""}9` }
+        const miss = yield* run(script({ address: Testing.written(other), authenticationUrl: "/authenticate/zipcode/other" }), Retry.noRetries, input)
+        assert.match(miss.result, /^unavailable\(lasting\): register: unreadable response/, odd.address)
+      }),
+    // Two sessions over the fake site a run; every run has the odd unit, so 25 runs are plenty (2.1 s at 50 on CI).
+    { arbitrary: { runs: 25 } }
+  )
 
   it.effect("the calendar without a session is unavailable, never 'no pickups'", () =>
     Effect.gen(function*() {
