@@ -1,5 +1,5 @@
 import provinces from "../docs/inventory/provinces.json" with { type: "json" }
-import { Inventory } from "../packages/core/src/index.ts"
+import { CoverageReport, Inventory } from "../packages/core/src/index.ts"
 
 type MunicipalityRow = ReturnType<typeof Inventory.rows>[number]
 
@@ -25,6 +25,13 @@ export const provinceTotals = (rows: ReadonlyArray<MunicipalityRow>) => {
   if (byCode.size > 0) throw new Error(`Municipalities without a province: ${[...byCode.keys()].join(", ")}`)
   return totals
 }
+
+/** Each province with its municipalities' research rows, for the README's list. */
+export const provincesOf = (file: Inventory.File): ReadonlyArray<CoverageReport.Province> =>
+  provinceTotals(Inventory.rows([], file)).map(({ name }) => {
+    const codes = new Set(Object.entries(provinces).find(([province]) => province === name)?.[1])
+    return { name, municipalities: file.rows.filter((row) => codes.has(row.code)) }
+  })
 
 const populationFormat = new Intl.NumberFormat("en-US")
 
