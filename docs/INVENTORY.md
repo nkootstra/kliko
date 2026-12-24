@@ -12,11 +12,11 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 <!-- inventory:start (generated from the provider registries and docs/inventory/municipalities.json; run `bun run inventory`) -->
 
-342 municipalities (CBS, Gebieden in Nederland 2026 (table 86247NED); on 1 January 2027 there are 341 (86438NED): Wijdemeren (1696) joins Hilversum (Stb. 2026, 208)), 18,202,147 inhabitants (CBS StatLine 37230ned, end of October 2026).
+341 municipalities (CBS, Gebieden in Nederland 2027, table 86438NED), 18,202,147 inhabitants (CBS StatLine 37230ned, end of October 2026, grouped by the 2027 boundaries. Hilversum (0402) includes Wijdemeren (1696), 94,420 + 24,621).
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 295 | 15,167,580 |
+| admitted | 294 | 15,167,580 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
@@ -41,7 +41,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
 | Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
 | Utrecht | 26 | 1,421,296 | 746,703 | 0 | 74,781 | 76,141 | 523,671 |
-| Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
+| Noord-Holland | 43 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
 | Zuid-Holland | 50 | 3,899,689 | 2,841,289 | 714,090 | 0 | 0 | 344,310 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
 | Noord-Brabant | 56 | 2,687,978 | 2,529,364 | 0 | 65,316 | 0 | 93,298 |
@@ -63,7 +63,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | MijnAfvalwijzer | admitted | 46 | 2,084,787 |
 | MijnAfvalwijzer | partial | 1 | 676,562 |
 | Omrin | admitted | 18 | 631,202 |
-| Opzet | admitted | 102 | 5,318,174 |
+| Opzet | admitted | 101 | 5,318,174 |
 | Opzet | future-dated | 2 | 49,860 |
 | ROVA | admitted | 21 | 812,928 |
 | ROVA | upcoming-unverified | 2 | 76,141 |
@@ -223,7 +223,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0397 | Heemstede | 27,628 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0399 | Heiloo | 24,633 | admitted | Mijn Afval Zaken (BUCH) (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0400 | Den Helder | 56,699 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0402 | Hilversum | 94,420 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
+| 0402 | Hilversum | 119,041 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
 | 0405 | Hoorn | 76,543 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0406 | Huizen | 41,573 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
 | 0415 | Landsmeer | 11,688 | sdk-not-admitted | Gemeente Landsmeer (Afvalinfolijn), left out | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. | Remondis | Afvalinfolijn (landsmeer.afvalinfolijn.nl, GSD), the current calendar | https://publieksbalie.landsmeer.nl/producten/afvalkalender |  | not yet (14 Dec) | 2027 not published | the nightly check fails with "due" once it appears | 2026-12-17 (verified) | https://publieksbalie.landsmeer.nl/producten/afvalkalender |
@@ -376,7 +376,6 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1681 | Borger-Odoorn | 26,210 | future-dated | Area Reiniging (Ximmio), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
 | 1690 | De Wolden | 24,724 | admitted | Area Reiniging (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 1695 | Noord-Beveland | 8,126 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1696 | Wijdemeren | 24,621 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ | 2027-01-01: joins Hilversum (0402) | 2027 published (checked 17 Dec) | none | drop from GAD's served once PDOK and GAD both give its addresses Hilversum (0402), after 1 January | 2026-12-17 (verified) | https://zoek.officielebekendmakingen.nl/stb-2026-208.html |
 | 1699 | Noordenveld | 31,923 | admitted | Gemeente Noordenveld (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 1700 | Twenterand | 34,241 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 1701 | Westerveld | 20,144 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |

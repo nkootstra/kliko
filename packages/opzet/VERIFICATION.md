@@ -430,6 +430,12 @@ The last regular pickups fall between 17 and 31 December 2027.
 
 The homes with no schedule (62 of 420) get Kliko's existing answer that no kerbside pickups are scheduled there. The 14 December recheck found a similar share (23 of 198). All seven move to `served`. With none left out, the "GAD's next calendar" watch is removed, as `.github/live-check.md` prescribed. Its look-back machinery (`watches.ts`, `liveClassify.ts`'s `lookBack`) stays, tested offline, for the next year-turn watch.
 
+## Wijdemeren joins Hilversum
+
+On 1 January 2027, [Wijdemeren joins Hilversum](https://zoek.officielebekendmakingen.nl/stb-2026-208.html). [CBS keeps 0402 and retires 1696](https://www.cbs.nl/nl-nl/onze-diensten/methoden/classificaties/overig/gemeentelijke-indelingen-per-jaar/indeling-per-jaar/gemeentelijke-indeling-op-1-januari-2027). The inventory groups the October 2026 populations under 0402. GAD already serves Hilversum.
+
+Before deployment, verify that PDOK and GAD both place former Wijdemeren addresses in Hilversum. Record the counts here. Deploy [the locator cache change](https://github.com/nkootstra/kliko/pull/332) first. Otherwise a cached postcode can still route to 1696 after it leaves the registry.
+
 ## Venray, admitted 15 December 2026
 
 Venray (0984) was left out because the municipality had not published its 2027 calendar. On 14 December 2026 it had, for most addresses but not every one. Random PDOK addresses, picked at run time, asked at Venray's deployment (counts only):
