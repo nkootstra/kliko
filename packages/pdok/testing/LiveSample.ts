@@ -507,15 +507,21 @@ export const recheckLimit = (perAddressMillis: number): number => RECHECK_DRAWS 
 /** The least time a first sample gets: the nightly limit of six homes, as it was before it scaled (Opzet's and Ximmio's 180 s). */
 export const FIRST_LEAST = 180_000
 
+/** The nightly run's addresses per municipality (`KLIKO_LIVE_SAMPLES` in `live.yml`): the size a first sample's least time is for. */
+export const NIGHTLY_SAMPLES = 6
+
 /** The time a first sample gets per address asked for: 30 s, so six homes keep exactly `FIRST_LEAST`. */
-export const FIRST_PER_ADDRESS = 30_000
+export const FIRST_PER_ADDRESS = FIRST_LEAST / NIGHTLY_SAMPLES
 
 /**
- * A first sample's own time limit for `samples` addresses: `FIRST_PER_ADDRESS` each, never less than `FIRST_LEAST`.
- * A fixed 180 s cut off every 100-home admission sample before it wrote its counts (Venray and
- * Leidschendam-Voorburg, 23 December 2026), so the limit grows with the sample; the nightly six homes keep 180 s.
+ * A first sample's own time limit for `samples` addresses: never less than `least`, the nightly six homes' limit
+ * (`FIRST_LEAST` unless a package's was longer: Circulus's 300 s, Afvalhulp's 900 s), and beyond six homes the time
+ * each home gets in the nightly run (`least` / `NIGHTLY_SAMPLES`: 30 s for 180 s), so a larger sample is never held
+ * tighter, home for home, than the nightly one. A fixed 180 s cut off every 100-home admission sample before it wrote
+ * its counts (Venray and Leidschendam-Voorburg, 23 December 2026).
  */
-export const firstLimit = (samples: number): number => Math.max(FIRST_LEAST, samples * FIRST_PER_ADDRESS)
+export const firstLimit = (samples: number, least: number = FIRST_LEAST): number =>
+  Math.max(least, Math.ceil((samples * least) / NIGHTLY_SAMPLES))
 
 /**
  * Why a sample stopped before it was judged, in fixed words: `timeout` at its limit, an error's tag (with PDOK's
@@ -535,7 +541,7 @@ export const stoppedWording = <E>(cause: Cause.Cause<E>): string =>
  * nested under `sofar`, which nothing that reads the counts reads: a sample cut off is never a pass and never
  * admission evidence, only a record of how far it got. No `sofar` when it stopped before it had drawn its homes.
  */
-export const incompleteLine = <T extends Tally<T>>(reason: string, asked: number, sofar: Option.Option<T>): Record<string, unknown> => ({
+export const incompleteLine = <T extends object>(reason: string, asked: number, sofar: Option.Option<T>): Record<string, unknown> => ({
   tried: 0,
   failed: [`stopped: ${reason}`],
   incomplete: reason,
@@ -544,25 +550,29 @@ export const incompleteLine = <T extends Tally<T>>(reason: string, asked: number
 })
 
 /**
- * Judges sampled homes one after another, and after each one hands `progress` the tally of the homes judged so far
- * (`tallyOf` over their outcomes); before the first, the tally of none. Returns the tally of all of them. A home
- * still being judged when the sample stops is in no tally given out.
+ * Judges sampled homes (each with its index), `concurrency` at a time (one after another by default), and after each one hands `progress`
+ * the tally of the homes judged so far (`tallyOf` over their outcomes, in the homes' order); before the first, the
+ * tally of none. Returns the tally of all of them, the outcomes in the homes' order, as `Effect.forEach` collects
+ * them. A home still being judged when the sample stops is in no outcome given out; with `concurrency` above one, a
+ * count `tallyOf` reads from elsewhere (a list a home's judging fills as it goes) can hold part of a home in hand.
  */
 export const judgeEach = <S, O, T, E, R>(
   homes: ReadonlyArray<S>,
-  judgeOne: (home: S) => Effect.Effect<O, E, R>,
+  judgeOne: (home: S, index: number) => Effect.Effect<O, E, R>,
   tallyOf: (outcomes: ReadonlyArray<O>) => T,
-  progress: (sofar: T) => void
+  progress: (sofar: T) => void,
+  concurrency = 1
 ): Effect.Effect<T, E, R> =>
   Effect.suspend(() => {
-    const outcomes: Array<O> = []
-    progress(tallyOf(outcomes))
-    return Effect.forEach(homes, (home) =>
-      Effect.flatMap(judgeOne(home), (outcome) =>
+    const slots: Array<Option.Option<O>> = Arr.map(homes, () => Option.none())
+    const judged = () => tallyOf(Arr.getSomes(slots))
+    progress(judged())
+    return Effect.forEach(homes, (home, i) =>
+      Effect.flatMap(judgeOne(home, i), (outcome) =>
         Effect.sync(() => {
-          outcomes.push(outcome)
-          progress(tallyOf(outcomes))
-        })), { discard: true }).pipe(Effect.map(() => tallyOf(outcomes)))
+          slots[i] = Option.some(outcome)
+          progress(judged())
+        })), { concurrency, discard: true }).pipe(Effect.map(judged))
   })
 
 /**
@@ -571,7 +581,7 @@ export const judgeEach = <S, O, T, E, R>(
  * failure, an interruption or a defect), `write` gets `incompleteLine` with the last tally handed over, and the
  * failure goes on, so the test fails all the same. `onError` writes on an interruption too, which `tapCause` would skip.
  */
-export const firstSample = <T extends Tally<T>, E, R>(
+export const firstSample = <T extends object, E, R>(
   asked: number,
   limit: number,
   run: (progress: (sofar: T) => void) => Effect.Effect<T, E, R>,

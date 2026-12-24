@@ -26,6 +26,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
+import * as Limits from "./liveLimits.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
@@ -243,8 +244,11 @@ const classify = (
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (deployment: Registry.Entry, code: string, samples: number) =>
+/**
+ * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
+ * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
+const sample = (deployment: Registry.Entry, code: string, samples: number, progress: (sofar: Tally) => void = () => {}) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === code)
@@ -252,17 +256,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
-    // one address at a time, with a pause after each, keeps it near one request a second.
-    const outcomes = yield* Effect.forEach(
-      sampled,
-      (s) => {
-        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped))
-        return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
-      },
-      { concurrency: partial ? 1 : 2 }
-    )
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>) => ({
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
@@ -280,27 +274,47 @@ const sample = (deployment: Registry.Entry, code: string, samples: number) =>
       thisYearOnlyTypes: Arr.dedupe(shortTypes),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    }
+    })
+    // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
+    // one address at a time, with a pause after each, keeps it near one request a second.
+    return yield* LiveSample.judgeEach(
+      sampled,
+      (s) => {
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped))
+        return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
+      },
+      tallyOf,
+      progress,
+      partial ? 1 : 2
+    )
   })
 
-type Tally = Effect.Success<ReturnType<typeof sample>>
+/** One sample's counts (`sample`): counts and lists of tags; never an address. */
+interface Tally {
+  readonly tried: number
+  readonly withSuffix: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stoppedTypes: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly notListed: number
+  readonly notListedButShown: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownPairs: ReadonlyArray<string>
+  readonly thisYearOnlyTypes: ReadonlyArray<string>
+  readonly sameDaysAsPublished: number
+  readonly differentDays: ReadonlyArray<string>
+}
 
-/** The first sample's time limit, as before the recheck; a recheck gets its own (forced once: 56 addresses in 81 s). */
-const FIRST_LIMIT = 180_000
+/** `KLIKO_LIVE_SAMPLES` addresses per municipality (6 nightly, 30 or more to admit): read here too, for the test's timeout. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
-/** The pause after each address of a partial entry, and the time each address gets in its limits (paced, sequential). */
+/** The pause after each address of a partial entry (paced, sequential). */
 const PARTIAL_PACE = "4 seconds"
-const PARTIAL_PER_ADDRESS = 10_000
-
-/**
- * Where the calendar lists some addresses only, a recheck draws this many
- * times the usual addresses per round, so its rounds (at most 3 x 60 = 180
- * addresses) reach 30 homes with a calendar: Rotterdam's four proof runs had
- * one in about three (42 in 119).
- */
-const PARTIAL_DRAW_FACTOR = 2
-/** The usual recheck's limit (5 s an address drawn); a partial entry's is scaled with its draws. */
-const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
 const strict = (tally: Tally, partial: boolean) => {
@@ -337,9 +351,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // Where the calendar lists some addresses only (Rotterdam: about 1 home in 5), 30 at least, so a sample
       // nearly always holds a home with a calendar (none in 30: about 1 night in 400).
       const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === municipality.code)
-      const samples = Math.max(yield* LiveSample.samplesWanted, partial ? LiveSample.TOLERANCE : 0)
-      const tally = yield* sample(deployment, municipality.code, samples).pipe(
-        Effect.timeout(partial ? samples * PARTIAL_PER_ADDRESS : FIRST_LIMIT)
+      const wanted = yield* LiveSample.samplesWanted
+      const samples = partial ? Limits.partialSamples(wanted) : wanted
+      // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+      const tally = yield* LiveSample.firstSample(
+        samples,
+        Limits.firstLimit(wanted, partial),
+        (progress: (sofar: Tally) => void) => sample(deployment, municipality.code, samples, progress),
+        (line) => LiveSample.report({ entry: deployment.id, code: municipality.code, ...line })
       )
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
       // (about 1 in 200 across the platform). The rule here, agreed for this platform: at most
@@ -354,15 +373,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const homes = tally.nextYear + tally.thisYearOnly
       const first = LiveSample.nextYearVerdict({ asked: partial ? homes : samples, ...tally }, "first")
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
-      const draws = partial ? PARTIAL_DRAW_FACTOR : 1
+      const draws = partial ? Limits.PARTIAL_DRAW_FACTOR : 1
       const recheck = yield* LiveSample.recheckSample((n) => sample(deployment, municipality.code, n * draws)).pipe(
-        Effect.timeout(partial ? LiveSample.recheckLimit(PARTIAL_PER_ADDRESS) * draws : RECHECK_LIMIT)
+        Effect.timeout(partial ? Limits.PARTIAL_RECHECK_LIMIT : Limits.RECHECK_LIMIT)
       )
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
       strict(recheck, partial)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS * draws, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
-    }).pipe(Effect.provide(stack)), Math.max(FIRST_LIMIT + RECHECK_LIMIT, (LiveSample.TOLERANCE + LiveSample.recheckLimit(1) * PARTIAL_DRAW_FACTOR) * PARTIAL_PER_ADDRESS) + 10_000)
+    }).pipe(Effect.provide(stack)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
