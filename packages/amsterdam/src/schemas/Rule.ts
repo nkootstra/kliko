@@ -29,7 +29,19 @@
  * |                                   |          | name (`..._vanaf_27januari_2023_...`)          |
  * | `2-1 / 30-1 / ...` (day-month)    | 4        | exactly those days, in the one year (this or   |
  * |                                   |          | next) where every date falls on the weekday    |
+ * | `Data 2027 : 1-1 / 29-1 / ...`    | 4        | exactly those days, in the year the text       |
+ * |                                   |          | states (this one; see below for next year)     |
  * | `oneven week`                     | 4        | Unresolved: which odd weeks is not said        |
+ *
+ * A date list says nothing about the days before its first date. On 24
+ * December 2026 Amsterdam replaced its 2026 lists with 2027 ones (`Data 2027 :
+ * …`), so the bin's last days of 2026 are no longer published anywhere Kliko
+ * reads, and no date is ever worked out from the list's rhythm. Until the
+ * list's year starts, a list for next year (stated or not) is unresolved
+ * (`date list for next year`), as the bin was before the list could be read:
+ * never 2027 days with a silently empty end of December. A list whose year has
+ * ended, or is further off, is unresolved too (`date list for no current
+ * year`): its end would otherwise cut every collection of the unit there.
  *
  * Even and odd weeks are ISO week numbers, the Dutch standard. They are
  * certain within a week-year, and across the turn into a year after a
@@ -96,6 +108,7 @@ export type RecurrenceProblem =
   | "4-weekly start date on another weekday"
   | "frequency"
   | "date list for no current year"
+  | "date list for next year"
   | "interval"
 
 /** Why a kerbside row's dates cannot be worked out: a fixed label, never upstream text. */
@@ -262,6 +275,8 @@ export const normalizeFrequency = (text: string | null): string =>
 const EVEN = ["even weken", "even week", "op de even weken", "op de even week"]
 const ODD = ["oneven weken", "oneven week", "op de oneven weken", "op de oneven week"]
 const DATE_LIST = /^\d{1,2}-\d{1,2}( \/ \d{1,2}-\d{1,2})*$/
+/** A day-month list with its year, as `normalizeFrequency` leaves `Data 2027 : 1-1 / 29-1 / … / 31-12 `. */
+const STATED_LIST = /^data (\d{4}) : (\d{1,2}-\d{1,2}(?: \/ \d{1,2}-\d{1,2})*)$/
 
 /** The start date in a route name such as `..._vanaf_27januari_2023_...`, if there is one. */
 export const anchorOf = (routeName: string | null): Option.Option<PlainDate.PlainDate> => {
@@ -273,6 +288,25 @@ export const anchorOf = (routeName: string | null): Option.Option<PlainDate.Plai
 }
 
 /**
+ * A day-month list (`2-1 / 30-1`) in one year: every date a real day on a
+ * listed weekday, in order. `None` if any is not.
+ */
+const datesIn = (
+  text: string,
+  days: Arr.NonEmptyReadonlyArray<Weekday>,
+  year: number
+): Option.Option<Arr.NonEmptyReadonlyArray<PlainDate.PlainDate>> => {
+  const parts = Arr.map(text.split("/"), (item) => Arr.map(item.trim().split("-"), Number))
+  const dates = Arr.map(parts, ([day, month]) => PlainDate.fromParts({ year, month: month ?? 0, day: day ?? 0 }))
+  const all = Arr.getSomes(dates)
+  return all.length === dates.length &&
+      Arr.every(all, (date) => Arr.contains(days, PlainDate.isoWeekday(date))) &&
+      Arr.every(Arr.zip(all, Arr.drop(all, 1)), ([a, b]) => a < b)
+    ? Arr.match(all, { onEmpty: () => Option.none(), onNonEmpty: Option.some })
+    : Option.none()
+}
+
+/**
  * A day-month list in the one year (this one or the next) where every date
  * is a real day on a listed weekday, in order. `None` if no year or both fit.
  */
@@ -281,19 +315,28 @@ export const listYear = (
   days: Arr.NonEmptyReadonlyArray<Weekday>,
   today: PlainDate.PlainDate
 ): Option.Option<Arr.NonEmptyReadonlyArray<PlainDate.PlainDate>> => {
-  const parts = Arr.map(text.split("/"), (item) => Arr.map(item.trim().split("-"), Number))
-  const inYear = (year: number) => {
-    const dates = Arr.map(parts, ([day, month]) => PlainDate.fromParts({ year, month: month ?? 0, day: day ?? 0 }))
-    const all = Arr.getSomes(dates)
-    return all.length === dates.length &&
-        Arr.every(all, (date) => Arr.contains(days, PlainDate.isoWeekday(date))) &&
-        Arr.every(Arr.zip(all, Arr.drop(all, 1)), ([a, b]) => a < b)
-      ? Arr.match(all, { onEmpty: () => Option.none(), onNonEmpty: Option.some })
-      : Option.none()
-  }
   const year = PlainDate.toParts(today).year
-  const fits = Arr.getSomes([inYear(year), inYear(year + 1)])
+  const fits = Arr.getSomes([datesIn(text, days, year), datesIn(text, days, year + 1)])
   return fits.length === 1 ? Option.fromNullishOr(fits[0]) : Option.none()
+}
+
+/**
+ * A list that states its year (`data 2027 : 1-1 / 29-1`): its dates in that
+ * year, never another, when that year is this one or the next. `None` for any
+ * other text, a date that is not a real day on a listed weekday in that year,
+ * dates out of order, or another year.
+ */
+export const statedList = (
+  frequency: string,
+  days: Arr.NonEmptyReadonlyArray<Weekday>,
+  today: PlainDate.PlainDate
+): Option.Option<Arr.NonEmptyReadonlyArray<PlainDate.PlainDate>> => {
+  const match = STATED_LIST.exec(frequency)
+  if (match === null) return Option.none()
+  const [, stated, list] = match
+  const year = PlainDate.toParts(today).year
+  const listed = Number(stated)
+  return list === undefined || (listed !== year && listed !== year + 1) ? Option.none() : datesIn(list, days, listed)
 }
 
 /** The recurrence a row's frequency describes, or the fixed reason it can't be read. */
@@ -326,10 +369,15 @@ export const readRecurrence = (
     return Result.fail("frequency")
   }
   if (interval === "4") {
-    if (DATE_LIST.test(frequency)) {
-      return Option.match(listYear(frequency, days, today), {
+    if (DATE_LIST.test(frequency) || STATED_LIST.test(frequency)) {
+      const listed = DATE_LIST.test(frequency) ? listYear(frequency, days, today) : statedList(frequency, days, today)
+      return Option.match(listed, {
         onNone: () => Result.fail("date list for no current year"),
-        onSome: (dates) => Result.succeed(Recurrence.Listed({ dates }))
+        // The days before the list's first are not in it (see the module comment): none is given until its year starts.
+        onSome: (dates) =>
+          PlainDate.toParts(dates[0]).year > PlainDate.toParts(today).year
+            ? Result.fail("date list for next year")
+            : Result.succeed(Recurrence.Listed({ dates }))
       })
     }
     // Every 4 weeks with no dates (blank, or only "even/odd week"): which 4th week is not said.
