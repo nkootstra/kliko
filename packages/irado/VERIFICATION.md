@@ -78,6 +78,8 @@ A made-up house number (99999) and a made-up addition (ZZ9) at a real Schiedam a
 
 **22 December 2026.** The Rotterdam neighbour test failed again with seed `93331159` from [run 51031732477](https://github.com/nkootstra/kliko/actions/runs/51031732477). Irado recognised one plain address out of four. Its API and website calendar both showed zero days. The `Calendar` with PDOK and only the Irado collectors returned `NotCovered` for that address. Recognition by Irado alone does not establish household collection or change routing.
 
+**24 December 2026.** It failed once more, with seed `148142354` from [run 51499206615](https://github.com/nkootstra/kliko/actions/runs/51499206615): one of four Rotterdam addresses is known to Irado, without a day in the next 400. A rerun at the same seed gave the same counts.
+
 The neighbour test still requires four refusals. For unexpected matches it checks the lookup's calendar from today through 400 days ahead, as in the served checks. The report distinguishes matches with and without dates from lookup errors. A match with dates requires checking Irado's website and PDOK routing before drawing conclusions about coverage.
 
 ### Breaking the rules once
