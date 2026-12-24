@@ -244,8 +244,9 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
 
 export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   description:
-    "What is collected on one specific day. A day after calendar_known_until is not published yet: " +
-    "say it isn't known, never that nothing is collected.",
+    "What is collected on one specific day. After calendar_known_until Kliko knows no pickup and the next calendar " +
+    "may not be published yet, so an empty day there is not known to be free of pickups: say Kliko knows no " +
+    "collection that day and to check with the collector, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
@@ -301,8 +302,9 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
 
 export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
   description:
-    "The full collection calendar for the coming months, grouped by month. Months after calendar_known_until " +
-    "are not published yet, not free of pickups.",
+    "The full collection calendar for the coming months, grouped by month. After calendar_known_until Kliko knows " +
+    "no pickup and the next calendar may not be published yet, so an empty month there is not known to be free of " +
+    "pickups: never say nothing is collected then.",
   parameters: Schema.Struct({
     ...AddressParams,
     months: Schema.optionalKey(

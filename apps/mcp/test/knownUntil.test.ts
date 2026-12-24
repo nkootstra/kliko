@@ -152,6 +152,15 @@ const instructions = (client: Effect.Success<ReturnType<typeof connect>>) =>
     return { tool: tool.description ?? "", prompt: JSON.stringify((yield* client.getPrompt({ prompt })).messages) }
   })
 
+/** The descriptions of the tools that answer a day or months, which can reach past calendar_known_until. */
+const rangeDescriptions = (client: Effect.Success<ReturnType<typeof connect>>) =>
+  Effect.map(client.listTools(), (tools) =>
+    ["get_pickups_on_date", "get_pickup_calendar"].map((name) => {
+      const tool = tools.find((t) => t.name === name)
+      assert.isDefined(tool, name)
+      return [name, tool.description ?? ""] as const
+    }))
+
 /**
  * The shared host hands Middelburg over after 31 December; Middelburg's own host, which answers from 1 January,
  * is down. Every other host answers.
@@ -186,7 +195,8 @@ describe("the bins to put out in the evenings before New Year", () => {
 
   it.effect("the tool and the prompt claim only what Kliko knows about a tomorrow after the last known pickup", () =>
     Effect.gen(function*() {
-      const said = yield* instructions(yield* clientOver(KeyValueStore.layerMemory))
+      const client = yield* clientOver(KeyValueStore.layerMemory)
+      const said = yield* instructions(client)
       for (const text of [said.tool, said.prompt]) {
         // A day without a listed pickup may still be published: never "not published", never a flat "nothing".
         assert.include(text, "if calendar_known_until is not null and before tomorrow")
@@ -198,6 +208,14 @@ describe("the bins to put out in the evenings before New Year", () => {
         assert.notInclude(text, "not published yet: say")
         // A gap's own message wins: it says whether to ask again or elsewhere.
         assert.include(text, "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise")
+      }
+      // A day or a month after the last known pickup: the same claim, and no more.
+      for (const [name, text] of yield* rangeDescriptions(client)) {
+        assert.include(text, "After calendar_known_until Kliko knows no pickup and the next calendar may not be published yet", name)
+        assert.include(text, "is not known to be free of pickups", name)
+        assert.match(text, /never (say )?(that )?nothing is collected/, name)
+        assert.notInclude(text, "is not published yet", name)
+        assert.notInclude(text, "are not published yet", name)
       }
     }).pipe(Effect.scoped))
 
