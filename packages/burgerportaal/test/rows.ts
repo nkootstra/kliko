@@ -82,6 +82,12 @@ export const describeRows = (
  * The data API's rows for one unit's number, as `describeRows` tells them. One anonymous account for the whole
  * diagnostic: build it once with `make`, then ask per unit.
  */
+/** The fixed words of the defect a 429 stops a pass with: the live test reads it as a refusal (`refusal.ts`). */
+export const RATE_LIMITED = "the data API answered 429 (too many requests): the pass stops"
+
+/** Whether a defect is a pass stopping at a 429 ({@link RATE_LIMITED}), never any other. */
+export const isRateLimitedDefect = (defect: unknown): boolean => defect instanceof Error && defect.message === RATE_LIMITED
+
 export const make = Effect.gen(function*() {
   const inner = yield* HttpClient.HttpClient
   const options = yield* BurgerportaalConfig
@@ -92,7 +98,7 @@ export const make = Effect.gen(function*() {
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
       // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
-      if (response.status === 429) return yield* Effect.die(new Error("the data API answered 429 (too many requests): the pass stops"))
+      if (response.status === 429) return yield* Effect.die(new Error(RATE_LIMITED))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
       // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
@@ -157,7 +163,7 @@ export const makeConvention = Effect.gen(function*() {
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
       // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
-      if (response.status === 429) return yield* Effect.die(new Error("the data API answered 429 (too many requests): the pass stops"))
+      if (response.status === 429) return yield* Effect.die(new Error(RATE_LIMITED))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
       // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.

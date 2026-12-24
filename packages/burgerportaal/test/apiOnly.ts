@@ -35,6 +35,14 @@ export interface Run {
   readonly apiOnly: number
 }
 
+/**
+ * The homes a sample judged: those it tried, less the ones that failed (a stopped home included, `refusal.ts`) and the
+ * ones that answered only on their second try (`flaky`), which no outcome counts. A night-wide bound counts these
+ * only: 2 homes known to the data API only among 10 judged and 190 stopped is 2 of 10, never 2 of 200.
+ */
+export const judgedHomes = (tally: { readonly tried: number; readonly failed: ReadonlyArray<string>; readonly flaky: ReadonlyArray<string> }): number =>
+  tally.tried - tally.failed.length - tally.flaky.length
+
 /** Per collector, the night's sums over all its tests: tried and `apiOnly`, in the order the collectors first ran. */
 export const perCollector = (runs: ReadonlyArray<Run>): ReadonlyArray<Run> =>
   runs.reduce<ReadonlyArray<Run>>((sums, run) =>
