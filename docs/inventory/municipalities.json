@@ -2210,8 +2210,8 @@
    "platform": "Straatbeeld",
    "calendar": "https://drimmelen.nl/afval/afvalkalender",
    "publication": "yes: 30 of 30 random homes list 2027 days, all equal to Straatbeeld's (24 December 2026, seed 2412272)",
-   "blocker": "1 of 30 units gets other days from Straatbeeld than its bare number, and which is right is unknown (24 December 2026); permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published)",
-   "nextAction": "held until the unit fix is merged (a unit whose two calendars differ gets neither); then admit only if two runs at 30 homes and 30 units on fresh seeds both pass",
+   "blocker": "none: admitted after two passing runs on fresh seeds (24 December 2026, seeds 2412281 and 2412282); permission settled (the owner's decision of 14 December 2026)",
+   "nextAction": "serve once the owner agrees (draft admission PR)",
    "evidence": "verified",
    "checked": "2026-12-24",
    "source": "https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online"

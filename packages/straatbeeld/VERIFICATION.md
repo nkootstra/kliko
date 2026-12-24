@@ -19,11 +19,24 @@ Nothing private is asked for: no report, account or waste pass.
 
 Certificate transparency logs (via certspotter) list the hosts `drimmelen.*`, `geertruidenberg.*` and `demo.*` under `straatbeeld.online`. Nothing else was looked for: the only names tried by hand were six neighbouring municipalities and one made-up name, and none of them resolve.
 
-- **Drimmelen (1719): left out while Kliko checks its calendar.** `drimmelen.api.straatbeeld.online` serves the calendar. Its `v1/public/default-organisation` names "Gemeente Drimmelen", and the live test checks that.
+- **Drimmelen (1719): served** (admitted on 24 December 2026, see "Admission, 24 December 2026"). `drimmelen.api.straatbeeld.online` serves the calendar. Its `v1/public/default-organisation` names "Gemeente Drimmelen", and the live test checks that.
 - **Geertruidenberg (0779): not on Straatbeeld for its calendar.** `geertruidenberg.api.straatbeeld.online` serves Geertruidenberg's organisation, but its calendar endpoint answers 500 (twice). Geertruidenberg's waste calendar is on Opzet, which Kliko already serves (`packages/opzet`). Straatbeeld is its public-space reporting app only. It is not in this registry, so Opzet stays the one collector there.
 - **demo**: no API host.
 
-## 2027 published, still left out
+## Admission, 24 December 2026
+
+After the unit fix (#427), two runs of the full live test with Drimmelen served locally, on fresh seeds, from a home connection, about one request a second (`KLIKO_LIVE_SAMPLES=30`, 8 of 8 tests passed each time):
+
+| Seed | Stratum | Tried | Next year | This year only | Not found (Straatbeeld none either) | Units same as bare | Withheld | Withheld, addition only | Letter+addition same / differ | Same days as Straatbeeld | Failed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2412281 | random | 30 | 29 | 0 | 1 | 3 of 3 | 0 | 0 | 1 / 0 | 29 of 29 | 0 |
+| 2412281 | units | 30 | 29 | 0 | 1 | 29 | 0 | 0 | 6 / 0 | 29 of 29 | 0 |
+| 2412282 | random | 30 | 28 | 0 | 2 | 5 of 5 | 0 | 0 | 0 / 0 | 28 of 28 | 0 |
+| 2412282 | units | 30 | 25 | 0 | 5 | 25 | 0 | 0 | 1 / 0 | 25 of 25 | 0 |
+
+In both runs: `noSchedule`, `runOut`, `elsewhere`, `unitDiffers` and `oracleFindsKlikoMisses` 0; the only unmapped stream `kerstboom`; last listed days 2027-12-27 to 2027-12-31; neighbours Geertruidenberg, Oosterhout, Breda and Moerdijk 4 of 4 each with no calendar at Drimmelen's host; made-up number and addition "not found"; the host names Drimmelen. No unit was withheld in 60 sampled, against 1 in 30 on 24 December before the fix. Seven units with a letter and an addition got the same days with both together as with the letter alone, so the SDK's choice to send the letter alone held for every such unit sampled.
+
+## 2027 published, then held for the unit fix
 
 Seen on 24 December 2026: Drimmelen's 2027 calendar is in Straatbeeld. In that day's admission run (seed 2412272), 30 of 30 random homes had 2027 days, all equal to Straatbeeld's. Drimmelen stays left out: 1 of 30 units got other days than its bare number (see "Addresses"), and Kliko does not answer for Drimmelen until the unit fix is merged and two runs on fresh seeds pass. Its reason in the registry says Kliko is still checking the calendar.
 
@@ -128,4 +141,4 @@ Drimmelen's text, quoted for every stream: "Zorg ervoor dat uw afval voor 7.00 u
 
 ## Workers
 
-Not checked yet. Drimmelen is left out, so the Worker never asks Straatbeeld. The SDK runs inside workerd against the local fixture (`bun run test:workerd`). Whether Straatbeeld answers Cloudflare's network is checked by the PR preview's smoke test once Drimmelen is served.
+Not checked yet from Cloudflare: until this admission the Worker never asked Straatbeeld. The SDK runs inside workerd against the local fixture (`bun run test:workerd`). Whether Straatbeeld answers Cloudflare's network is checked by the PR preview's smoke test once Drimmelen is served.

@@ -59,7 +59,7 @@ const http = FetchHttpClient.layer
 const sdk = Straatbeeld.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
 
 /** Keep the January cutoff for the admission runs with Drimmelen served locally. */
-const PENDING: ReadonlyArray<string> = ["1719"]
+const PENDING: ReadonlyArray<string> = []
 
 /** Every entry with its pending municipalities served: what serving them would show. */
 const candidates = Effect.map(Effect.service(Straatbeeld), (api) =>
