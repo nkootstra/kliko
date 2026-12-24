@@ -504,6 +504,89 @@ export const RECHECK_DRAWS = RECHECK_HOMES * RECHECK_ROUNDS
  */
 export const recheckLimit = (perAddressMillis: number): number => RECHECK_DRAWS * perAddressMillis
 
+/** The least time a first sample gets: the nightly limit of six homes, as it was before it scaled (Opzet's and Ximmio's 180 s). */
+export const FIRST_LEAST = 180_000
+
+/** The time a first sample gets per address asked for: 30 s, so six homes keep exactly `FIRST_LEAST`. */
+export const FIRST_PER_ADDRESS = 30_000
+
+/**
+ * A first sample's own time limit for `samples` addresses: `FIRST_PER_ADDRESS` each, never less than `FIRST_LEAST`.
+ * A fixed 180 s cut off every 100-home admission sample before it wrote its counts (Venray and
+ * Leidschendam-Voorburg, 23 December 2026), so the limit grows with the sample; the nightly six homes keep 180 s.
+ */
+export const firstLimit = (samples: number): number => Math.max(FIRST_LEAST, samples * FIRST_PER_ADDRESS)
+
+/**
+ * Why a sample stopped before it was judged, in fixed words: `timeout` at its limit, an error's tag (with PDOK's
+ * status when it refused a draw, `failureTag`), `interrupted` or `defect`; never a message or a value, which can
+ * hold an address.
+ */
+export const stoppedWording = <E>(cause: Cause.Cause<E>): string =>
+  Option.match(Cause.findErrorOption(cause), {
+    onSome: (error) => Cause.isTimeoutError(error) ? "timeout" : failureTag(error),
+    onNone: () => Cause.hasInterrupts(cause) ? "interrupted" : "defect"
+  })
+
+/**
+ * The line a first sample writes when it stops before it is judged. At the top it is a sample that judged nothing:
+ * `tried: 0` and one failure, `stopped: <reason>` (BurgerPortaal's stopped line), so the nightly summary lists it as
+ * a failure and never counts its homes, and `incomplete` names the reason. The homes judged before it stopped are
+ * nested under `sofar`, which nothing that reads the counts reads: a sample cut off is never a pass and never
+ * admission evidence, only a record of how far it got. No `sofar` when it stopped before it had drawn its homes.
+ */
+export const incompleteLine = (reason: string, asked: number, sofar: Option.Option<Tally>): Record<string, unknown> => ({
+  tried: 0,
+  failed: [`stopped: ${reason}`],
+  incomplete: reason,
+  asked,
+  ...(Option.isSome(sofar) ? { sofar: sofar.value } : {})
+})
+
+/**
+ * Judges sampled homes one after another, and after each one hands `progress` the tally of the homes judged so far
+ * (`tallyOf` over their outcomes); before the first, the tally of none. Returns the tally of all of them. A home
+ * still being judged when the sample stops is in no tally given out.
+ */
+export const judgeEach = <S, O, T, E, R>(
+  homes: ReadonlyArray<S>,
+  judgeOne: (home: S) => Effect.Effect<O, E, R>,
+  tallyOf: (outcomes: ReadonlyArray<O>) => T,
+  progress: (sofar: T) => void
+): Effect.Effect<T, E, R> =>
+  Effect.suspend(() => {
+    const outcomes: Array<O> = []
+    progress(tallyOf(outcomes))
+    return Effect.forEach(homes, (home) =>
+      Effect.flatMap(judgeOne(home), (outcome) =>
+        Effect.sync(() => {
+          outcomes.push(outcome)
+          progress(tallyOf(outcomes))
+        })), { discard: true }).pipe(Effect.map(() => tallyOf(outcomes)))
+  })
+
+/**
+ * A first sample of `asked` addresses under one deadline, `limit` (`firstLimit`). `run` gets a `progress` callback
+ * to hand the tally of the homes judged so far (`judgeEach`). If the sample stops for any reason (its limit, a
+ * failure, an interruption or a defect), `write` gets `incompleteLine` with the last tally handed over, and the
+ * failure goes on, so the test fails all the same. `onError` writes on an interruption too, which `tapCause` would skip.
+ */
+export const firstSample = <T extends Tally, E, R>(
+  asked: number,
+  limit: number,
+  run: (progress: (sofar: Tally) => void) => Effect.Effect<T, E, R>,
+  write: (line: Record<string, unknown>) => void
+): Effect.Effect<T, E | Cause.TimeoutError, R> =>
+  Effect.suspend(() => {
+    const latest: Array<Tally> = []
+    return run((sofar) => {
+      latest[0] = sofar
+    }).pipe(
+      Effect.timeout(Duration.millis(limit)),
+      Effect.onError((cause) => Effect.sync(() => write(incompleteLine(stoppedWording(cause), asked, Arr.head(latest)))))
+    )
+  })
+
 /** Counts a verdict reads: addresses asked for (`KLIKO_LIVE_SAMPLES`), homes with next year, homes with this year only. */
 export interface NextYearCounts {
   readonly asked: number

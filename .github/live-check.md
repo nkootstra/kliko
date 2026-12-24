@@ -49,6 +49,8 @@ KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=6 KLIKO_LIVE_SEED=<seed> KLIKO_LIVE_REPORT=/tmp/
   bunx vitest run --project mijnafvalwijzer test/live.test.ts -t "<municipality name>"
 ```
 
+Opzet's and Ximmio's first sample gets 30 s a home, never less than 180 s (`LiveSample.firstLimit`), so an admission sample of 100 homes has 50 minutes. One still cut off, by its limit or anything else, writes a line with `incomplete` (the reason, `timeout` for the limit), `tried: 0` and the failure `stopped: <reason>`, with the homes judged so far nested under `sofar`, and its test fails. Such a line is never a pass and never admission evidence: rerun the sample whole, at the same seed.
+
 A test draws on its area's key (the municipality, plus the stratum's filter), and each draw takes the key's next index within one test file. `-t` draws the night's homes only when no test it skips drew on the same key earlier in the file. That holds for every served municipality's first sample, which is its key's first user. It does not hold for:
 
 - a later test on the same area (neighbour, own-answers and watch tests that sample a served municipality);

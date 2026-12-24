@@ -104,8 +104,11 @@ describe("guardUndated", () => {
 type Tally = Effect.Success<ReturnType<typeof sample>>
 
 
-/** The first sample's time limit, as before the recheck; a recheck gets its own. */
-const FIRST_LIMIT = 180_000
+/** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 or more to admit): read here too, for the tests' timeouts. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** The first sample's time limit, growing with the sample (`LiveSample.firstLimit`: 180 s for six homes); a recheck gets its own. */
+const FIRST_LIMIT = LiveSample.firstLimit(SAMPLES)
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but next year's calendar (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
@@ -202,7 +205,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
           // The first sample and any recheck ask through the same stack, so dated switches are honoured in both.
           const ask = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             effect.pipe(Effect.provide(stackOver(collectorsFor(deploymentsFor(Deployment.deployments, deployment, municipality, today)))))
-          const tally = yield* ask(sample(deployment, municipality, samples)).pipe(Effect.timeout(FIRST_LIMIT))
+          // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+          const tally = yield* LiveSample.firstSample(
+            samples,
+            FIRST_LIMIT,
+            (progress) => ask(sample(deployment, municipality, samples, Option.none(), progress)),
+            (line) => LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...line })
+          )
           // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
           LiveSample.report({ deployment: deployment.id, code: municipality.code, preview, ...tally })
           strict(tally)
@@ -298,10 +307,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("l
     const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [], handovers: [], starts: [] }
     return Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(candidate, Municipality.make(code, code), samples)
+      // A survey of 30 or more homes outlasted a fixed 180 s; cut off, it writes how far it got, marked incomplete.
+      const tally = yield* LiveSample.firstSample(
+        samples,
+        FIRST_LIMIT,
+        (progress) => sample(candidate, Municipality.make(code, code), samples, Option.none(), progress),
+        (line) => LiveSample.report({ deployment: deployment.id, code, candidate: true, ...line })
+      )
       LiveSample.report({ deployment: deployment.id, code, candidate: true, ...tally })
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
-  }, 180_000)
+  }, FIRST_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {
@@ -328,6 +343,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
 /** Homes asked each night per partly published municipality: enough to find one still waiting where many do. */
 const PARTLY_HOMES = 4
 
+/** The watch's first draw: four homes, whatever `KLIKO_LIVE_SAMPLES` says, so 180 s as before. */
+const WATCH_LIMIT = LiveSample.firstLimit(PARTLY_HOMES)
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published municipalities", () => {
   const cases = Arr.flatMap(Watches.PARTLY_PUBLISHED, (w) =>
     Option.match(Arr.findFirst(Deployment.deployments, (d) => d.id === w.deployment), {
@@ -343,7 +361,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
     // A home with no pickups left is judged by the deployment's calendar for the year before the one it waits for.
     const draw = (n: number) => sample(candidate, municipality, n, Option.some(year - 1))
     return Effect.gen(function*() {
-      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(FIRST_LIMIT))
+      const first = yield* draw(PARTLY_HOMES).pipe(Effect.timeout(WATCH_LIMIT))
       LiveSample.report({ deployment: deployment.id, code: municipality.code, stratum: `${year} partly published watch`, ...first })
       // Where few homes wait, four without one is luck as often as not: a clean four is judged again at 30 fresh homes, on those alone.
       const { counts, recheck, tally } = yield* PublicationWatch.recheckIfDue(first, Watches.gadCounts, draw).pipe(Effect.timeout(RECHECK_LIMIT))
@@ -362,7 +380,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
         )
       )
     }).pipe(Effect.provide(stackOver(collectorsFor([candidate]))))
-  }, FIRST_LIMIT + RECHECK_LIMIT + 10_000)
+  }, WATCH_LIMIT + RECHECK_LIMIT + 10_000)
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own answers", () => {

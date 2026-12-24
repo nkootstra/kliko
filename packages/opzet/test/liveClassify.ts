@@ -193,12 +193,16 @@ export const drawsFor = (
     ? LiveSample.namespaced(source, deployment.id)
     : source
 
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
+/**
+ * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
+ * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
 export const sample = (
   deployment: Deployment.Deployment,
   municipality: Municipality.Municipality,
   samples: number,
-  lookBack: Option.Option<number> = Option.none()
+  lookBack: Option.Option<number> = Option.none(),
+  progress: (sofar: SampleTally) => void = () => {}
 ) =>
   Effect.gen(function*() {
     const code = municipality.code
@@ -210,11 +214,7 @@ export const sample = (
     const fidelity: Array<string> = []
     const dated: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    const outcomes = yield* Effect.forEach(
-      sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped))
-    )
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>): SampleTally => ({
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
@@ -235,6 +235,34 @@ export const sample = (
       datedStreams: Arr.dedupe(dated),
       // The range of "last listed pickup" across homes: shows a calendar that stops early.
       lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
-    }
+    })
+    return yield* LiveSample.judgeEach(
+      sampled,
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped)),
+      tallyOf,
+      progress
+    )
   })
 
+/** One sample's counts (`sample`): counts, lists of tags or fixed wording, counts by type; never an address. */
+export interface SampleTally {
+  readonly tried: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stopped: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly noScheduleLastYear: number
+  readonly unknownAhead: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownTypes: ReadonlyArray<string>
+  readonly withPickupsThisYear: number
+  readonly sameDaysAsPublished: number
+  readonly differentDays: ReadonlyArray<string>
+  readonly datedStreams: ReadonlyArray<string>
+  readonly lastPickup: ReadonlyArray<string>
+  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
+}

@@ -27,6 +27,7 @@ import { Pdok } from "@kliko/pdok"
 import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
@@ -36,7 +37,8 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import { collectors, Tenant, Ximmio } from "../src/index.ts"
+import { TestClock } from "effect/testing"
+import { collectors, Tenant, Testing, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 
@@ -143,8 +145,11 @@ const classify = (
     })
   )
 
-/** The first sample's time limit, as before the recheck; a recheck gets its own. */
-const FIRST_LIMIT = 180_000
+/** `KLIKO_LIVE_SAMPLES` homes per municipality (6 nightly, 30 or more to admit): read here too, for the test's timeout. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** The first sample's time limit, growing with the sample (`LiveSample.firstLimit`: 180 s for six homes); a recheck gets its own. */
+const FIRST_LIMIT = LiveSample.firstLimit(SAMPLES)
 const RECHECK_LIMIT = LiveSample.recheckLimit(5_000)
 
 /** Every rule but next year's pickups (see `judge.ts`): these fail at once, on the first sample and on a recheck. */
@@ -160,8 +165,11 @@ const spanOf = (days: ReadonlyArray<string>): Array<string> =>
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
+/**
+ * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
+ * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
+const sample = (tenant: Tenant.Tenant, code: string, samples: number, progress: (sofar: SampleTally) => void = () => {}) =>
   Effect.gen(function*() {
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const unknown: Array<string> = []
@@ -169,8 +177,7 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped)))
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>): SampleTally => ({
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
@@ -186,8 +193,62 @@ const sample = (tenant: Tenant.Tenant, code: string, samples: number) =>
       thisYearOnlyTypes: Arr.dedupe(shortTypes),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    }
+    })
+    return yield* LiveSample.judgeEach(
+      sampled,
+      (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped)),
+      tallyOf,
+      progress
+    )
   })
+
+/** One sample's counts (`sample`): counts, lists of tags, counts by type; never an address. */
+interface SampleTally {
+  readonly tried: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stopped: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownTypes: ReadonlyArray<string>
+  readonly lastPickup: ReadonlyArray<string>
+  readonly thisYearOnlyTypes: ReadonlyArray<string>
+  readonly sameDaysAsPublished: number
+  readonly differentDays: ReadonlyArray<string>
+  readonly [key: string]: number | ReadonlyArray<string> | Readonly<Record<string, number>>
+}
+
+describe("the first sample hands over its counts home by home (offline, over the fakes)", () => {
+  const [tenant] = Tenant.tenants
+  const municipality = tenant.served[0]
+  // PDOK holding four addresses, every row 0000ZZ 1; the tenant's API the in-memory Ximmio.
+  const client = HttpClient.make((request, url) => {
+    if (!url.hostname.endsWith("pdok.nl")) return Testing.respond([Testing.defaultData])(request, url)
+    const docs = url.searchParams.get("rows") === "0" ? [] : [{ postcode: "0000ZZ", huisnummer: 1 }]
+    const body = JSON.stringify({ response: { numFound: 4, start: Number(url.searchParams.get("start")), docs } })
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status: 200, headers: { "content-type": "application/json" } })))
+  })
+  const offline = Calendar.layer(collectors).pipe(
+    Layer.provide(Ximmio.layerTest()),
+    Layer.provide(ResponseCache.layerNone),
+    Layer.provide(CoreTesting.layerLocator(municipality === undefined ? {} : { "0000ZZ": [municipality] })),
+    Layer.merge(Layer.succeed(HttpClient.HttpClient, client))
+  )
+
+  it.effect("after each home the counts of the homes judged so far, the last the sample's own", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T11:00:00Z")))
+      const seen: Array<LiveSample.Tally> = []
+      const tally = yield* sample(tenant, municipality?.code ?? "", 3, (sofar) => seen.push(sofar))
+      assert.deepStrictEqual(seen.map((t) => t["tried"]), [0, 1, 2, 3])
+      assert.deepStrictEqual(seen.at(-1), tally)
+      assert.strictEqual(tally.nextYear, 3, "the fake's home has next year's days, so the sample was really judged")
+    }).pipe(Effect.provide(offline)))
+})
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   const cases = Arr.flatMap(Tenant.tenants, (tenant) => Arr.map(tenant.served, (m) => [tenant, m] as const))
@@ -195,7 +256,13 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(cases)("%s: %s", ([tenant, municipality]) =>
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
-      const tally = yield* sample(tenant, municipality.code, samples).pipe(Effect.timeout(FIRST_LIMIT))
+      // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+      const tally = yield* LiveSample.firstSample(
+        samples,
+        FIRST_LIMIT,
+        (progress) => sample(tenant, municipality.code, samples, progress),
+        (line) => LiveSample.report({ tenant: tenant.id, code: municipality.code, ...line })
+      )
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md.
       LiveSample.report({ tenant: tenant.id, code: municipality.code, ...tally })
       strict(tally)
