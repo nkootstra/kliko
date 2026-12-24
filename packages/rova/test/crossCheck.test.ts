@@ -142,6 +142,114 @@ const complete: Judged = { home: { outcome: "complete", lost: [], earliest: "202
 const times = (n: number, j: Judged): ReadonlyArray<Judged> => Arr.makeBy(n, () => j)
 const judgeAll = (judged: ReadonlyArray<Judged>) => strictVerdict(tally(Arr.map(judged, (j): Home => j.home)), extra(judged))
 
+/** A page that drops the year's past dates: only December 2026 is left, so the home is a short baseline. */
+const december2026: MawTesting.FakePage = {
+  street: "Teststraat",
+  town: "TESTDORP",
+  entries: [
+    { date: "2026-12-04", code: "restafval", label: "Restafval" },
+    { date: "2026-12-07", code: "gft", label: "Groente, Fruit en Tuinafval" },
+    { date: "2026-12-16", code: "papier", label: "Papier en karton" },
+    { date: "2026-12-11", code: "pmd", label: "Plastic, Metalen en Drankkartons" }
+  ]
+}
+
+/** A page whose only late-2026 streams carry labels no rule maps. */
+const unmappedOnly: MawTesting.FakePage = {
+  street: "Teststraat",
+  town: "TESTDORP",
+  entries: Arr.map(MawTesting.every("2026-10-02", 14, "2026-12-31"), (date) => ({ date, code: "zzzonbekend", label: "Onbekende stroom" }))
+}
+
+const treeOnly: MawTesting.FakePage = { street: "Teststraat", town: "TESTDORP", entries: [{ date: "2026-12-28", code: "kerstbomen", label: "Kerstbomen" }] }
+const noDays: MawTesting.FakePage = { street: "Teststraat", town: "TESTDORP", entries: [] }
+
+/** 30 complete homes and this one, judged as De Bilt's run would. */
+const withThirty = (j: Judged) => judgeAll([...times(MIN_BASELINE, complete), j])
+
+/** ROVA's 2027 calendar without PMD, a stream December's page shows. */
+const rova2027NoPmd = Arr.filter(rova2027, (e) => e.code !== "PMD")
+
+describe("judgeHome: a short baseline ROVA lacks a shown stream for is a short gap, never counted towards the 30", () => {
+  it.effect("December only, GRIP refused, ROVA's calendar empty: a short gap, empty at ROVA; the run has gaps", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(outcome(j), "shortBaseline")
+      assert.strictEqual(j.shortGap, "shortEmptyAtRova")
+      assert.strictEqual(j.gripRefused, "unpublished")
+      assert.strictEqual(withThirty(j), "gaps")
+      assert.strictEqual(tally([...times(MIN_BASELINE, complete), j].map((x) => x.home)).baseline, MIN_BASELINE)
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home([]) }, ["0000ZZ:1:"])))))
+
+  it.effect("December only, ROVA knows the home with no 2027 day: a short gap, empty at ROVA; gaps", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(j.shortGap, "shortEmptyAtRova")
+      assert.strictEqual(withThirty(j), "gaps")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home([]) })))))
+
+  it.effect("December only, ROVA has days but not for PMD, which the page shows: a short gap, losing a type; gaps", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(j.shortGap, "shortLoseType")
+      assert.strictEqual(withThirty(j), "gaps")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home(rova2027NoPmd) })))))
+
+  it.effect("December only, ROVA does not know the home: a short gap, unknown at ROVA; gaps", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(j.shortGap, "shortUnknownAtRova")
+      assert.strictEqual(withThirty(j), "gaps")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({})))))
+
+  it.effect("December only, ROVA places the home in another of its municipalities: a short gap, elsewhere; gaps", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(j.shortGap, "shortElsewhereAtRova")
+      assert.strictEqual(withThirty(j), "gaps")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": { ...home(rova2027), rovaId: 21 } })))))
+
+  it.effect("December only, ROVA has every shown stream: a short baseline, no gap, not counted; the run passes", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(outcome(j), "shortBaseline")
+      assert.isUndefined(j.shortGap)
+      assert.strictEqual(withThirty(j), "pass")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home(rova2027) })))))
+
+  it.effect("Leusden's plan keeps #388's rule in this PR: December only and empty at ROVA stays a short baseline, no gap", () =>
+    Effect.gen(function*() {
+      const j = yield* judge(LEUSDEN)
+      assert.strictEqual(outcome(j), "shortBaseline")
+      assert.isUndefined(j.shortGap)
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home([]) })))))
+})
+
+describe("judgeHome: unmapped late-2026 streams block a pass even when nothing else is compared", () => {
+  it.effect("only unmapped streams, ROVA does not know the home: unmapped, and the run is unknown", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.strictEqual(outcome(j), "noBaseline")
+      assert.isTrue(j.unmapped)
+      assert.strictEqual(withThirty(j), "unknown")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": unmappedOnly }, rovaClient({})))))
+
+  it.effect("only unmapped streams, ROVA knows the home with no 2027 day: unmapped, unknown", () =>
+    Effect.gen(function*() {
+      const j = yield* judge()
+      assert.isTrue(j.unmapped)
+      assert.strictEqual(withThirty(j), "unknown")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": unmappedOnly }, rovaClient({ "0000ZZ:1:": home([]) })))))
+
+  it.effect("a home with no days, or with only a Christmas-tree round, does not block a pass", () =>
+    Effect.gen(function*() {
+      const none = yield* judge(DE_BILT, 1)
+      const tree = yield* judge(DE_BILT, 2)
+      assert.deepStrictEqual([outcome(none), none.unmapped, outcome(tree), tree.unmapped], ["noBaseline", false, "noBaseline", false])
+      assert.strictEqual(judgeAll([...times(MIN_BASELINE, complete), none, tree]), "pass")
+    }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": noDays, "/nl/0000ZZ/2/": treeOnly }, rovaClient({ "0000ZZ:1:": home([]) })))))
+})
+
 describe("De Bilt's verdict", () => {
   it("30 complete homes, each side read in full: pass", () => assert.strictEqual(judgeAll(times(MIN_BASELINE, complete)), "pass"))
 
@@ -174,8 +282,14 @@ describe("De Bilt's verdict", () => {
 
   it("counts the unmapped and refused homes for the report", () =>
     assert.deepStrictEqual(
-      extra([complete, { ...complete, unmapped: true }, { ...complete, gripRefused: "published" }, { ...complete, gripRefused: "unpublished" }]),
-      { unmapped: 1, gripRefused: { unpublished: 1, published: 1 } }
+      extra([
+        complete,
+        { ...complete, unmapped: true },
+        { ...complete, gripRefused: "published" },
+        { ...complete, gripRefused: "unpublished" },
+        { home: { outcome: "shortBaseline", lost: [], earliest: "2026-12-04" }, unmapped: false, shortGap: "shortLoseType" }
+      ]),
+      { unmapped: 1, gripRefused: { unpublished: 1, published: 1 }, shortGaps: { shortLoseType: 1 } }
     ))
 })
 

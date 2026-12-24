@@ -107,10 +107,10 @@ const crossCheck = (plan: Plan, draws: number) =>
       "noBaseline",
       `fewer than ${MIN_BASELINE} homes could be compared: regular days at MijnAfvalwijzer in October to December ${year - 1} ` +
         `on a page reaching back before 1 December. After New Year, or on trimmed pages, there is nothing to compare. ` +
-        `Never admit on it. Counts: ${JSON.stringify(all)}`
+        `Never admit on it. Counts: ${JSON.stringify(plan.strict ? { ...all, ...x } : all)}`
     )
     assert.notStrictEqual(v, "unknown", `a compared home had an unmapped type, or GRIP refused a home ROVA has days for: ${JSON.stringify({ ...all, ...x })}`)
-    assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify(all)}`)
+    assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify(plan.strict ? { ...all, ...x } : all)}`)
   })
 
 const selected = Option.map(planFor({ live: process.env["KLIKO_LIVE"], crosscheck: process.env["KLIKO_CROSSCHECK"] }), (p) => p.id)
