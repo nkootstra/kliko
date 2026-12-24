@@ -4,7 +4,7 @@
  * when no home had paper to judge or a lookup failed.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { PlainDate } from "@kliko/core"
+import { PlainDate, Testing as CoreTesting } from "@kliko/core"
 import { readFileSync } from "node:fs"
 import { PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -101,5 +101,60 @@ describe("the live test's wiring of the paper watch", () => {
   })
   it("reads every day Kliko listed into read, unfiltered by today", () => {
     assert.include(source, "    const read = Arr.dedupe(Arr.map(listed.success, (p) => `${p.date}|${PickupType.key(p.type)}`))\n")
+  })
+})
+
+describe("the lighter watch before the expected publication", () => {
+  const day = (iso: string) => PlainDate.PlainDate.make(iso)
+
+  it("runs the full sample when asked for, and every night from 25 January 2027", () => {
+    assert.isFalse(Watches.fullSampleOn(day("2026-12-24"), false))
+    assert.isFalse(Watches.fullSampleOn(day("2027-01-24"), false))
+    assert.isTrue(Watches.fullSampleOn(day("2026-12-28"), true), "a weekly night or a 30-home run before then asks the full sample")
+    assert.isTrue(Watches.fullSampleOn(day("2027-01-25"), false))
+    assert.isTrue(Watches.fullSampleOn(day("2027-03-01"), false))
+  })
+
+  it("compares March 2027, every stream, and nothing else", () => {
+    assert.deepStrictEqual(
+      Watches.inCheckMonth(["2027-02-27|PAPER", "2027-03-01|GREY", "2027-03-27|PAPER", "2027-04-24|PAPER", "2026-03-28|PAPER"]),
+      ["2027-03-01|GREY", "2027-03-27|PAPER"]
+    )
+  })
+
+  it("fails a home whose calendar Kliko stops reading after February, where the watch alone would say 'not yet'", () => {
+    // The afvalwijzer has published the whole year; Kliko's reading stops in February.
+    const kliko = ["2027-01-23|PAPER", "2027-02-27|PAPER", "2027-02-02|GREY"]
+    const site = ["2027-03-02|GREY", "2027-03-27|PAPER"]
+    assert.strictEqual(Watches.judge(Arr.map(Arr.filter(kliko, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))), "short")
+    assert.notStrictEqual(CoreTesting.compareDays(site, Watches.inCheckMonth(kliko)), "same")
+    // Read in full, the same home is the same as the month view.
+    assert.strictEqual(CoreTesting.compareDays(site, Watches.inCheckMonth([...kliko, ...site])), "same")
+  })
+})
+
+describe("the live test's wiring of the lighter watch", () => {
+  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+
+  it("gates both the main sample and the units on fullSampleOn, asked for on weekly nights and at admission size", () => {
+    assert.strictEqual(source.split("if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {").length - 1, 2)
+    // Skipped, never passed, so a check the full sample failed stays open on lighter nights.
+    assert.strictEqual(source.split("return yield* Effect.sync(() => ctx.skip(LIGHTER_NIGHT))").length - 1, 2)
+    // The lighter watch has a test name of its own, and runs only when the full sample does not.
+    assert.include(source, '"$collector: $municipality.name, lighter paper watch"')
+    assert.include(source, "if (Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {\n        return yield* Effect.sync(() => ctx.skip(")
+    // An admission run at 30 homes always gets the full sample, whatever the date.
+    assert.include(source, "const FULL_ASKED = process.env[\"KLIKO_LIVE_WEEKLY\"] === \"1\" || Number(process.env[\"KLIKO_LIVE_SAMPLES\"] ?? \"4\") >= LiveSample.RECHECK_HOMES\n")
+  })
+
+  it("compares each lighter home with the month view of CHECK_MONTH, and fails the night on a difference", () => {
+    assert.include(source, "const site = yield* siteDays(s.input, [Watches.CHECK_MONTH])\n")
+    assert.include(source, "const march = CoreTesting.compareDays(site, Watches.inCheckMonth(days))\n")
+    assert.include(source, "watchFaithful(light)\n")
+    assert.include(source, "assert.deepStrictEqual(tally.differentDays, [], `Kliko shows exactly the afvalwijzer's days and streams in the month view")
+  })
+
+  it("judges the lighter night's paper from all of 2027, as the recheck does", () => {
+    assert.include(source, "calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) })")
   })
 })
