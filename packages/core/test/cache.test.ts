@@ -654,7 +654,8 @@ describe("ResponseCache across New Year, for every instant", () => {
         const crossed = first < 0 && first + gap >= 0
         assert.strictEqual(reads, crossed ? 1 : 0, crossed ? "a new year: read again" : "the same year, under 12 hours: fresh")
       }),
-    { arbitrary: { runs: 60 } }
+    // 3.3 s on a slow CI run, about 1.4 s on a fast one: CI runs differ up to 4x, so its own limit.
+    { arbitrary: { runs: 60 }, timeout: 15_000 }
   )
 
   it.effect.prop(
