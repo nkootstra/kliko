@@ -85,9 +85,10 @@ export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArr
       Answer.$is("NoContent")(answered)
         ? Effect.succeed<ReadonlyArray<CalendarEntry>>([])
         : jsonOf("grip")(answered).pipe(
-          // Asked only about an address ROVA knew: if it no longer does, the calendar can't be trusted.
+          // Asked only about an address ROVA's lookup found: GRIP refusing it leaves the calendar incomplete, so it can't
+          // be shown. Said as seen: in every refusal checked live, the address endpoint still knew the home (VERIFICATION.md).
           Effect.catchTag("UnknownAddress", () =>
-            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "ROVA no longer knows this address", reason: "addressGone" }))),
+            Effect.fail(new UpstreamDecodeError({ operation: "grip", issue: "GRIP refuses an address ROVA's lookup found", reason: "addressGone" }))),
           Effect.flatMap(Upstream.decodeWith("grip", GripLocation)),
           Effect.map((grip) =>
             Arr.map(
