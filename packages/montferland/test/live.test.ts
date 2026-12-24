@@ -9,6 +9,14 @@
  * fails with "due" once no sampled home's paper stops by February 2027
  * (see `watches.ts`).
  *
+ * Until Montferland's expected publication (`Watches.FULL_FROM`, 25 January
+ * 2027), only weekly nights (`KLIKO_LIVE_WEEKLY`) and admission-size runs (30
+ * homes) ask the full sample below.
+ * The other nights run a lighter watch: each home's 2027 days through the full
+ * stack, compared with the month view of March 2027 only, and no app, no other
+ * month and no units (about 21 requests a home instead of about 51; see
+ * `watchOnly`). Admission still needs the full run at 30 homes.
+ *
  * Two oracles, neither through the SDK:
  *
  * - the afvalwijzer's month views (`kalender.aspx`, "Jaaroverzicht"): their
@@ -62,6 +70,12 @@ const sdk = Montferland.layerWith({ requestTimeout: Duration.sum(MontferlandConf
 
 /** Left out until next year's paper is published in full: sampled as if served. */
 const PENDING: ReadonlyArray<string> = ["1955"]
+
+/**
+ * Mondays' run (or one asked for), or an admission-size sample (30 homes, `KLIKO_LIVE_SAMPLES=30`): a pending
+ * municipality gets the full sample then, also before `Watches.FULL_FROM`.
+ */
+const FULL_ASKED = process.env["KLIKO_LIVE_WEEKLY"] === "1" || Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4") >= LiveSample.RECHECK_HOMES
 
 /** Every entry with its pending municipalities served: what serving them would show. */
 const candidates = Effect.map(Effect.service(Montferland), (api) =>
@@ -400,6 +414,104 @@ const paperOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
     }
   })
 
+/** One home on a lighter night: its paper in 2027, or what kept it from being judged. */
+type Watched =
+  | Watches.Paper
+  | "elsewhere"
+  | "missed" // not found; the afvalwijzer refuses it too
+  | "oracleFindsKlikoMisses"
+  | "noDaysSiteHas" // Kliko lists no day in 2027, the month view lists some in March
+  | `differs:${string}` // Kliko's days in March 2027 are not the month view's
+  | `failed:${string}`
+  | `flaky:${string}`
+
+/**
+ * The lighter nightly watch before Montferland's expected publication (`Watches.fullSampleOn`). Each home's 2027
+ * goes through the full stack (PDOK, Kliko's collector), as the recheck reads it, and is compared with the
+ * afvalwijzer's month view of March 2027 (`Watches.CHECK_MONTH`), every stream. An address Kliko does not find is
+ * checked on the site's form, as the full sample does. That is about 21 requests a home: two PDOK draws, the
+ * locator, Kliko's find (4) and its 2027 calendar (6), and the month view (8). The full sample takes about 51: the
+ * same, plus the 2026 calendar (3), twelve more month views (24, and 2 for the 2026 tab) and the app (1). The March
+ * comparison is what keeps the watch honest. If Kliko stopped reading the printable calendar after February, every
+ * home would stay "short" and the watch "not yet". The month view then shows days in March that Kliko lacks, and the
+ * night fails. Counts only.
+ */
+const watchOnly = (collectorId: string, area: LiveSample.Area, samples: number) =>
+  Effect.gen(function*() {
+    const calendar = yield* Calendar.Calendar
+    const today = yield* PlainDate.today()
+    const sampled = yield* LiveSample.randomAddresses(area, samples)
+    const seen: Array<string> = []
+    const nextYear: Array<"yes"> = []
+    const judgeOne = (s: LiveSample.Sampled) =>
+      Effect.gen(function*() {
+        const resolved = yield* Effect.result(calendar.resolve(s.input))
+        if (resolved._tag === "Failure") {
+          const error = resolved.failure
+          if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
+          return ((yield* siteDays(s.input, [])) === null ? "missed" : "oracleFindsKlikoMisses") satisfies Watched
+        }
+        const at = resolved.success
+        if (at.collector.id !== collectorId) return "elsewhere" satisfies Watched
+        const listed = yield* Effect.result(calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) }))
+        const site = yield* siteDays(s.input, [Watches.CHECK_MONTH])
+        if (site === null) return yield* new OracleError({ what: "the month views refuse an address Kliko found" })
+        if (listed._tag === "Failure") {
+          const error = listed.failure
+          // Our own fixed wording (Client.toUnavailable): no day is published for the address.
+          if (error._tag !== "CollectorUnavailable" || error.reason !== "notPublished") return yield* Effect.fail(error)
+          return (site.length > 0 ? "noDaysSiteHas" : "none") satisfies Watched
+        }
+        const days = Arr.dedupe(Arr.map(listed.success, (p) => `${p.date}|${PickupType.key(p.type)}`))
+        const march = CoreTesting.compareDays(site, Watches.inCheckMonth(days))
+        if (march !== "same") return `differs:${march}` satisfies Watched
+        seen.push(...Arr.map(Arr.filter(listed.success, (p) => p.date >= today && PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
+        const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
+        if (Arr.some(listed.success, (p) => p.date > reach)) nextYear.push("yes")
+        return Watches.judge(Arr.map(Arr.filter(days, (d) => d.endsWith("|PAPER")), (d) => d.slice(0, 10))) satisfies Watched
+      }).pipe(
+        Effect.catch((error): Effect.Effect<Watched> =>
+          Effect.succeed(
+            // Our own fixed wording, never response content: safe to count.
+            error._tag === "CollectorUnavailable"
+              ? LiveOutcome.failed(error) satisfies Watched
+              : error._tag === "OracleError"
+              ? `failed:oracle ${error.what}` satisfies Watched
+              : `failed:${error._tag}` satisfies Watched
+          ))
+      )
+    const judged = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(judgeOne(s)))
+    const paper = Arr.filter(judged, (j): j is Watches.Paper => j === "full" || j === "short" || j === "none")
+    return {
+      tried: judged.length,
+      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      nextYear: nextYear.length,
+      missed: Arr.filter(judged, (j) => j === "missed").length,
+      oracleFindsKlikoMisses: Arr.filter(judged, (j) => j === "oracleFindsKlikoMisses").length,
+      noDaysSiteHas: Arr.filter(judged, (j) => j === "noDaysSiteHas").length,
+      elsewhere: Arr.filter(judged, (j) => j === "elsewhere").length,
+      failed: Arr.filter(judged, (j) => j.startsWith("failed:")),
+      flaky: Arr.filter(judged, (j) => j.startsWith("flaky:")),
+      unknownTypes: Arr.dedupe(seen),
+      sameDaysInCheckMonth: Arr.filter(judged, (j) => j === "full" || j === "short" || j === "none").length,
+      differentDays: Arr.filter(judged, (j) => j.startsWith("differs:")),
+      paper,
+      paperFull: Arr.filter(paper, (p) => p === "full").length,
+      paperShort: Arr.filter(paper, (p) => p === "short").length,
+      paperNone: Arr.filter(paper, (p) => p === "none").length
+    }
+  })
+
+/** What every lighter night must show: nothing failed, the month view's days in March 2027 exactly, nothing elsewhere. */
+const watchFaithful = (tally: Effect.Success<ReturnType<typeof watchOnly>>) => {
+  assert.deepStrictEqual(tally.failed, [], "no lookup failed")
+  assert.deepStrictEqual(tally.differentDays, [], `Kliko shows exactly the afvalwijzer's days and streams in the month view of ${Watches.CHECK_MONTH.year}-0${Watches.CHECK_MONTH.month}`)
+  assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
+  assert.strictEqual(tally.oracleFindsKlikoMisses, 0, "no address the afvalwijzer signs in is 'not found' in Kliko")
+  assert.strictEqual(tally.noDaysSiteHas, 0, "no address Kliko lists no day for has days on the afvalwijzer")
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every name the afvalwijzer prints is mapped or known")
+}
+
 /** About 45 requests per home at two seconds apart, and room for one retry. */
 const timeoutFor = (samples: number) => 300_000 + samples * 200_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
@@ -447,38 +559,58 @@ const listed = Arr.flatMap(Registry.entries, (entry) => [
   }))
 ])
 
+/**
+ * The paper watch on a pending municipality's first sample (the full one or the lighter one): "due" only when 30
+ * fresh homes agree, read through the SDK alone (the oracles already ran on the first sample).
+ */
+const paperWatch = (
+  collector: string,
+  municipality: { readonly code: string; readonly name: string },
+  first: { readonly tried: number; readonly missed: number; readonly paper: ReadonlyArray<Watches.Paper>; readonly failed: ReadonlyArray<string> },
+  appNote: string
+) =>
+  Effect.gen(function*() {
+    const watch = `${municipality.name} paper next year`
+    const sampled = Watches.reach({ paper: first.paper, failed: first.failed })
+    // A small nightly sample can miss the homes still short: "due" only when 30 fresh homes say so too.
+    const recheck = PublicationWatch.verdict(sampled) === "due" && first.tried < LiveSample.RECHECK_HOMES
+      ? yield* Effect.map(paperOnly(collector, { code: municipality.code }, LiveSample.RECHECK_HOMES), (more) => {
+        report({ code: municipality.code, pending: true, recheck: true, ...more, paper: undefined })
+        return Option.some(more)
+      })
+      : Option.none()
+    const judged = Option.getOrElse(recheck, () => first)
+    const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }, Watches.RECHECK_MIN_FULL) : sampled
+    const verdict = PublicationWatch.verdict(watched)
+    PublicationWatch.report({ watch, code: municipality.code, counts: watched, verdict })
+    assert.strictEqual(
+      verdict,
+      "notYet",
+      PublicationWatch.message(
+        verdict,
+        watched,
+        `no sampled home's paper stops by February ${Watches.PAPER_YEAR} (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
+          `${appNote}, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
+          `${BEFORE_SERVING} Then prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`
+      )
+    )
+  })
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pending municipality", () => {
   it.live.each(listed)("$collector: $municipality.name", ({ collector, municipality, pending }) =>
     Effect.gen(function*() {
+      if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {
+        // Before the expected publication: the lighter watch (see `watchOnly`), its own row in the summary.
+        const light = yield* watchOnly(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
+        report({ code: municipality.code, pending, stratum: "paper watch", ...light, paper: undefined })
+        watchFaithful(light)
+        return yield* paperWatch(collector, municipality, light, `The app was not asked tonight (it is on weekly nights and from ${Watches.FULL_FROM})`)
+      }
       const tally = yield* sample(collector, { code: municipality.code }, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, pending, ...tally, appDiffersCount: tally.appDiffers.length, paper: undefined })
       faithful(tally, pending)
       if (pending) {
-        const watch = `${municipality.name} paper next year`
-        const first = Watches.reach({ paper: tally.paper, failed: tally.failed })
-        // A small nightly sample can miss the homes still short: "due" only when 30 fresh homes say so too.
-        // The recheck reads paper only, through the SDK (the oracles already ran on the nightly sample).
-        const recheck = PublicationWatch.verdict(first) === "due" && tally.tried < LiveSample.RECHECK_HOMES
-          ? yield* Effect.map(paperOnly(collector, { code: municipality.code }, LiveSample.RECHECK_HOMES), (more) => {
-            report({ code: municipality.code, pending, recheck: true, ...more, paper: undefined })
-            return Option.some(more)
-          })
-          : Option.none()
-        const judged = Option.getOrElse(recheck, () => tally)
-        const watched = Option.isSome(recheck) ? Watches.reach({ paper: judged.paper, failed: judged.failed }, Watches.RECHECK_MIN_FULL) : first
-        const verdict = PublicationWatch.verdict(watched)
-        PublicationWatch.report({ watch, code: municipality.code, counts: watched, verdict })
-        assert.strictEqual(
-          verdict,
-          "notYet",
-          PublicationWatch.message(
-            verdict,
-            watched,
-            `no sampled home's paper stops by February ${Watches.PAPER_YEAR} (${Option.isSome(recheck) ? "rechecked at 30 fresh homes" : "at 30 homes or more"}). ` +
-              `${tally.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first, and ${judged.missed} of ${judged.tried} real homes were refused. ` +
-              `${BEFORE_SERVING} Then prove ${municipality.name} at 30 samples and serve it (see .github/live-check.md)`
-          )
-        )
+        yield* paperWatch(collector, municipality, tally, `${tally.appDiffers.length} homes where the app and the afvalwijzer disagree must be explained first`)
       } else {
         assert.isAtMost(tally.missed, MAX_MISSED, "no real home is refused by the afvalwijzer, unless the owner decides otherwise")
         assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
@@ -493,6 +625,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served or pendin
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or addition", () => {
   it.live.each(listed)("$collector: $municipality.name, units", ({ collector, municipality, pending }) =>
     Effect.gen(function*() {
+      if (pending && !Watches.fullSampleOn(yield* PlainDate.today(), FULL_ASKED)) {
+        // Units decide nothing for the paper watch: a pending municipality's are sampled with the full sample only.
+        report({ code: municipality.code, stratum: "units", skipped: `pending: units are sampled on weekly nights, and every night from ${Watches.FULL_FROM}` })
+        return
+      }
       const area = { code: municipality.code, filter: "(huisletter:[* TO *] OR huisnummertoevoeging:[* TO *])" }
       const tally = yield* sample(collector, area, yield* LiveSample.samplesWanted)
       report({ code: municipality.code, stratum: "units", ...tally, appDiffersCount: tally.appDiffers.length, paper: undefined })

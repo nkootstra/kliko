@@ -47,6 +47,34 @@ export const judge = (paperDays: ReadonlyArray<string>): Paper => {
 export const readFrom = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
   PlainDate.toParts(today).year === PAPER_YEAR ? PlainDate.firstOfYear(PAPER_YEAR) : today
 
+/**
+ * The first night the full sample runs every night again: Monday 25 January 2027, the week Montferland expects every
+ * home's 2027 paper to be complete ("in de laatste week van januari", montferland.info/afval). Before it, nights
+ * run the lighter watch ({@link fullSampleOn}).
+ */
+export const FULL_FROM = "2027-01-25"
+
+/**
+ * Whether tonight's check asks the full sample: both strata, the month views from today through 2027 and the app.
+ * It does when the run asks for it (`asked`: a weekly night, `KLIKO_LIVE_WEEKLY` on Mondays, or an admission-size
+ * sample of 30 homes) and every night from {@link FULL_FROM}. On other nights before then it runs the lighter watch:
+ * each home's 2027 paper through Kliko, and the month view of {@link CHECK_MONTH} only.
+ */
+export const fullSampleOn = (today: PlainDate.PlainDate, asked: boolean): boolean => asked || today >= FULL_FROM
+
+/**
+ * The month the lighter watch compares in full with the afvalwijzer's month view: the first after February in
+ * {@link PAPER_YEAR}. The homes with their paper in full on 17 December 2026 had about 13 paper days a year, about one
+ * every four weeks, so March has paper for them. Every stream is compared that month, not only paper: a printable
+ * calendar Kliko stops reading after February, which would keep every home "short" and the watch "not yet" for good,
+ * fails the night here instead.
+ */
+export const CHECK_MONTH = { year: PAPER_YEAR, month: 3 } as const
+
+/** The days (`YYYY-MM-DD|TYPE`) that fall in {@link CHECK_MONTH}. */
+export const inCheckMonth = (days: ReadonlyArray<string>): ReadonlyArray<string> =>
+  Arr.filter(days, (day) => day.startsWith(`${CHECK_MONTH.year}-${String(CHECK_MONTH.month).padStart(2, "0")}-`))
+
 /** What the watch needs from a live sample. */
 export interface Sampled {
   readonly paper: ReadonlyArray<Paper>
