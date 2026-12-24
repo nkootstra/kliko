@@ -21,7 +21,7 @@ Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. O
 The owner decided on 24 December 2026 to keep two served municipalities and leave one out:
 
 - **Oudewater** stays served. About a third of sampled homes have no 2027 GFT, residual or PMD day in Ximmio's calendar yet, and those homes are told that Kliko does not know whether the collection goes on ([#389](https://github.com/nkootstra/kliko/pull/389)). Recheck 30 homes after 4 January.
-- **Diemen** stays served for one home without 2027 days, as Leidschendam-Voorburg did on 23 December. This is not a tolerance. Recheck both in January.
+- **Diemen** stays served for one home without 2027 days, as Leidschendam-Voorburg did on 23 December. This is not a tolerance. The January rechecks of both are a recommendation, not part of the decision.
 - **Oost Gelre** stays out until a new attempt in January. Each recheck on 22 and 24 December had one failed lookup.
 
 Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
