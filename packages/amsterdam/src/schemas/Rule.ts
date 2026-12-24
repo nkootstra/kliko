@@ -62,6 +62,7 @@ import { type PutOut, PickupType, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Data from "effect/Data"
 import * as Option from "effect/Option"
+import * as Rec from "effect/Record"
 import * as Result from "effect/Result"
 import * as IsoWeek from "../IsoWeek.ts"
 import { clean, type RuleRow } from "./Wire.ts"
@@ -222,7 +223,7 @@ const windowDay = (text: string | null): Option.Option<PlainDate.PlainDate> => {
 export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate.PlainDate>> => {
   // With or without its closing full stop: Amsterdam serves both.
   const text = (clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase().replace(/\.$/, "")
-  const notice = DATED_NOTICES[`${text}.`]
+  const notice = Option.getOrUndefined(Rec.get(DATED_NOTICES, `${text}.`))
   if (notice === undefined || !notice.routes.includes(clean(row.afvalwijzerBasisroutetypeCode) ?? "")) return Option.none()
   const named = notice.days
   return Option.flatMap(
@@ -239,7 +240,7 @@ export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate
 /** The days of the week a row lists, or `None` if any is not a weekday. */
 export const readDays = (text: string | null): Option.Option<Arr.NonEmptyReadonlyArray<Weekday>> => {
   const names = Arr.map((text ?? "").split(","), (name) => name.trim().toLowerCase())
-  const days = Arr.getSomes(Arr.map(names, (name) => Option.fromNullishOr(WEEKDAYS[name])))
+  const days = Arr.getSomes(Arr.map(names, (name) => Rec.get(WEEKDAYS, name)))
   return days.length === names.length
     ? Arr.match(Arr.dedupe(days), {
       onEmpty: () => Option.none<Arr.NonEmptyReadonlyArray<Weekday>>(),
@@ -264,7 +265,7 @@ export const readPutOutFrom = (
 ): Option.Option<PutOut["from"]> => {
   const lower = text.toLowerCase()
   if (/^tussenf?\s/.test(lower)) return Option.some("SameDay")
-  const named = Arr.getSomes(Arr.map(lower.match(/\p{L}+/gu) ?? [], (word) => Option.fromNullishOr(WEEKDAYS[word])))
+  const named = Arr.getSomes(Arr.map(lower.match(/\p{L}+/gu) ?? [], (word) => Rec.get(WEEKDAYS, word)))
   const allowed = [...days, ...Arr.map(days, weekdayBefore)]
   return Arr.match(named, {
     onEmpty: () => Option.none(),
@@ -290,7 +291,7 @@ export const anchorOf = (routeName: string | null): Option.Option<PlainDate.Plai
   const match = /vanaf_?(\d{1,2})_?([a-z]+)_?(\d{4})/i.exec(routeName ?? "")
   if (match === null) return Option.none()
   const [, day, name, year] = match
-  const month = Option.flatMap(Option.fromNullishOr(name), (name) => Option.fromNullishOr(MONTHS[name.toLowerCase()]))
+  const month = Option.flatMap(Option.fromNullishOr(name), (name) => Rec.get(MONTHS, name.toLowerCase()))
   return Option.flatMap(month, (month) => PlainDate.fromParts({ year: Number(year), month, day: Number(day) }))
 }
 
@@ -425,12 +426,12 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   const fraction = clean(row.afvalwijzerFractieCode) ?? "(none)"
   const route = clean(row.afvalwijzerBasisroutetypeCode)
   if (route === null) return Reading.NoPickup({ fraction, reason: "containers" })
-  const noPickup = NO_PICKUP[route]
+  const noPickup = Option.getOrUndefined(Rec.get(NO_PICKUP, route))
   if (noPickup !== undefined) return Reading.NoPickup({ fraction, reason: noPickup })
   // The days Amsterdam's own apps show (`Ophaaldagen2`, not `Ophaaldagen`): none listed, nothing to show
   // (underground systems such as OAT, and businesses).
   if (clean(row.afvalwijzerOphaaldagen2) === null) return Reading.NoPickup({ fraction, reason: "no days listed" })
-  const kerbside = KERBSIDE[`${fraction}|${route}`]
+  const kerbside = Option.getOrUndefined(Rec.get(KERBSIDE, `${fraction}|${route}`))
   if (kerbside === undefined) return Reading.Unresolved({ fraction, reason: "fraction and route type", type: undefined })
   // A notice whose window ended before today no longer leaves the schedule out, even while Amsterdam still
   // lists it: the row reads as its normal schedule again (the owner's decision of 19 December 2026). A notice

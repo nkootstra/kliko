@@ -413,6 +413,26 @@ describe("a notice whose window is over (the owner's decision of 19 December 202
   })
 })
 
+describe("upstream text that happens to name a built-in object property", () => {
+  const bags = (fields: Partial<Testing.FakeRule>): Testing.FakeRule => ({
+    fraction: "Rest",
+    route: "ZAKKENRT",
+    interval: "1",
+    frequency: "",
+    days: "dinsdag, vrijdag",
+    putOut: "Tussen 06.00 en 07.30 uur",
+    ...fields
+  })
+
+  it.each([
+    ["a route type", bags({ route: "constructor" }), "Unresolved(fraction and route type)"],
+    ["a weekday", bags({ days: "constructor" }), "Unresolved(weekday)"],
+    ["a weekday among real ones", bags({ days: "dinsdag, __proto__" }), "Unresolved(weekday)"]
+  ] as const)("is read as unknown text in %s", (_, rule, tag) => {
+    assert.strictEqual(tagOf(readAs(rule)), tag)
+  })
+})
+
 describe("a date list with its year (24 December 2026: `Data 2027 : …`)", () => {
   /** The four texts Amsterdam serves, as it writes them (the third with its trailing space). */
   const ROUTES = [
