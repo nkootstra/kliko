@@ -24,7 +24,7 @@ import * as Afvalinfolijn from "@kliko/afvalinfolijn"
 import * as Amsterdam from "@kliko/amsterdam"
 import * as Burgerportaal from "@kliko/burgerportaal"
 import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, InFlight, Municipality, PickupSchedule, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
+import { Address, type Collector, InFlight, PickupSchedule, PlainDate, PostCode, SealedStore, Testing as CoreTesting, Upstream } from "@kliko/core"
 import * as DeAfvalApp from "@kliko/deafvalapp"
 import * as Irado from "@kliko/irado"
 import * as ICalendar from "@kliko/icalendar"
@@ -53,6 +53,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import { montferlandServing, servingUtrecht } from "./serving.ts"
 
 interface Result {
   readonly name: string
@@ -149,18 +150,7 @@ const platform = <R>(
 const fetchLayer = FetchHttpClient.layer
 const noKey = ConfigProvider.layer(ConfigProvider.fromUnknown({}))
 const withKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ AMSTERDAM_API_KEY: "test-key-not-real" }))
-/** Every organisation serving the fake's municipality, so the checks see a served one withdrawn and answered. */
-const servingUtrecht: readonly [Burgerportaal.Registry.Entry, ...Array<Burgerportaal.Registry.Entry>] = [
-  { ...Burgerportaal.Registry.entries[0], served: [Municipality.make("0344", "Utrecht")] },
-  ...Burgerportaal.Registry.entries.slice(1).map((entry) => ({ ...entry, served: [Municipality.make("0344", "Utrecht")] }))
-]
-
 const burgerportaalKey = ConfigProvider.layer(ConfigProvider.fromUnknown({ BURGERPORTAAL_API_KEY: Burgerportaal.Testing.FAKE_API_KEY }))
-/** Montferland's entry serving the fake's municipality: none is served until a live test proves it. */
-const montferlandServing = Effect.map(Effect.service(Montferland.Montferland), (sdk) => [
-  Montferland.toCollector({ ...Montferland.Registry.entries[0], served: [Municipality.make("1955", "Montferland")], excluded: [] }, sdk)
-])
-
 const platforms: ReadonlyArray<Effect.Effect<Result>> = [
   platform("Ximmio", Ximmio.collectors, Ximmio.Ximmio.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(fetchLayer))),
   platform("Opzet", Opzet.collectors, Opzet.Opzet.layer.pipe(Layer.provide(fetchLayer))),
