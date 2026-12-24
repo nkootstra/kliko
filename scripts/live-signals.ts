@@ -292,12 +292,17 @@ const kindsOf = (r: Report, scrub: Scrub): ReadonlyArray<string> =>
     : [...list(r, "failed"), ...list(r, "flaky"), ...(typeof r["stopped"] === "string" ? [`stopped: ${r["stopped"]}`] : [])]
       .map((o) => `${entryOf(r, scrub)}: ${failureKind(o)}`)
 
-/** Tonight's counts, scrubbed, for the baseline. Rechecks and lines that are not a sample are left out, as in the signals. */
+/**
+ * Tonight's counts, scrubbed, for the baseline. Rechecks and lines that are not a sample are left out, as in the
+ * signals, and so is a line that judged no home (`tried: 0`: a sample stopped before it was judged, BurgerPortaal's
+ * stopped line or `LiveSample.incompleteLine`): as `tried: 0, failed: 1` it would count as minus one judged home in
+ * every later night's baseline. Its failure still counts tonight, in the signals and in `kinds`.
+ */
 export const nightCounts = (reports: ReadonlyArray<Report>, scrub: Scrub, bar: Bar): NightCounts => ({
   version: 2,
   bar,
   areas: reports
-    .filter((r) => typeof r["tried"] === "number" && r["recheck"] !== true && !notASample(r))
+    .filter((r) => typeof r["tried"] === "number" && r["tried"] > 0 && r["recheck"] !== true && !notASample(r))
     .map((r): AreaCounts => {
       const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
       return {
@@ -357,7 +362,8 @@ const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts
     // outage (every home failing) is a failure line, never a fall in homes with next year.
     const judged = a.tried - a.failed
     if (judged <= 0) return []
-    const past = nights.flatMap((n) => n.areas.filter((b) => b.area === a.area).map((b) => ({ ...b, bar: n.bar })))
+    // A past night's area that judged no home (a stopped line kept by a baseline written before `nightCounts` left it out) is no baseline.
+    const past = nights.flatMap((n) => n.areas.filter((b) => b.area === a.area && b.tried > 0).map((b) => ({ ...b, bar: n.bar })))
     const judgedOf = (b: AreaCounts) => b.tried - b.failed
     const sum = (f: (b: AreaCounts) => number, of: ReadonlyArray<AreaCounts>) => of.reduce((s, b) => s + f(b), 0)
     // This year only and next year depend on the bar: compared only with nights under tonight's.

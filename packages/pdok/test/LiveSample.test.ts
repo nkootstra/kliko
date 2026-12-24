@@ -822,3 +822,88 @@ describe("LiveSample.parseSeed and runSeed", () => {
       assert.isTrue(Number.isInteger(seed) && seed >= 1 && seed <= LiveSample.MAX_SEED)
     }))
 })
+
+describe("LiveSample.firstLimit: the first sample's limit grows with the sample", () => {
+  it("keeps the nightly's 180 s for six homes and fewer", () => {
+    assert.strictEqual(LiveSample.firstLimit(6), 180_000)
+    assert.strictEqual(LiveSample.firstLimit(4), 180_000)
+    assert.strictEqual(LiveSample.firstLimit(1), 180_000)
+  })
+
+  it("gives an admission sample 30 s a home: 100 homes get 50 minutes, not 3", () => {
+    assert.strictEqual(LiveSample.firstLimit(30), 900_000)
+    assert.strictEqual(LiveSample.firstLimit(100), 3_000_000)
+  })
+})
+
+describe("LiveSample.firstSample: a first sample cut off writes how far it got, marked incomplete, and fails", () => {
+  type Outcome = "nextYear" | "thisYearOnly"
+  /** Every tenth home has this year only; the rest next year. */
+  const outcomeOf = (home: number): Outcome => home % 10 === 9 ? "thisYearOnly" : "nextYear"
+  const tallyOf = (outcomes: ReadonlyArray<Outcome>) => ({
+    tried: outcomes.length,
+    nextYear: outcomes.filter((o) => o === "nextYear").length,
+    thisYearOnly: outcomes.filter((o) => o === "thisYearOnly").length
+  })
+  /** A sample of `asked` homes, each judged in `perHome` milliseconds, as a live test's `sample` judges them. */
+  const sampleOf = (asked: number, perHome: number) => (progress: (sofar: LiveSample.Tally) => void) =>
+    LiveSample.judgeEach(Arr.range(0, asked - 1), (home) => Effect.as(Effect.sleep(perHome), outcomeOf(home)), tallyOf, progress)
+  const run = (asked: number, perHome: number, lines: Array<Record<string, unknown>>) =>
+    LiveSample.firstSample(asked, LiveSample.firstLimit(asked), sampleOf(asked, perHome), (line) => lines.push(line))
+
+  it.effect("a 100-home admission sample at 25 s a home finishes and writes no incomplete line", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      // 2,500 s in all: far past the old fixed 180 s, within 100 × 30 s.
+      const fiber = yield* Effect.forkChild(run(100, 25_000, lines))
+      yield* TestClock.adjust(LiveSample.firstLimit(100))
+      const tally = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(tally, { tried: 100, nextYear: 90, thisYearOnly: 10 })
+      assert.deepStrictEqual(lines, [])
+    }))
+
+  it.effect("cut off at its limit, it writes the homes judged so far, never the one in hand, and still fails", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      // 45 s a home: 66 homes judged by 3,000 s, the 67th half done.
+      const fiber = yield* Effect.forkChild(run(100, 45_000, lines))
+      yield* TestClock.adjust(LiveSample.firstLimit(100))
+      const error = yield* Effect.flip(Fiber.join(fiber))
+      assert.isTrue(Cause.isTimeoutError(error), "the test fails at the limit")
+      assert.deepStrictEqual(lines, [{
+        tried: 0,
+        failed: ["stopped: timeout"],
+        incomplete: "timeout",
+        asked: 100,
+        sofar: { tried: 66, nextYear: 60, thisYearOnly: 6 }
+      }])
+    }))
+
+  it.effect("the nightly's six homes are cut off at 180 s, as before", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const fiber = yield* Effect.forkChild(run(6, 40_000, lines))
+      yield* TestClock.adjust(179_999)
+      assert.deepStrictEqual(lines, [], "still running just before 180 s")
+      yield* TestClock.adjust(1)
+      yield* Effect.flip(Fiber.join(fiber))
+      assert.deepStrictEqual(lines.map((line) => [line["incomplete"], line["sofar"]]), [["timeout", { tried: 4, nextYear: 4, thisYearOnly: 0 }]])
+    }))
+
+  it.effect("PDOK refusing the draws: its status in fixed words, and no counts, since no home was drawn", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const refused = new LiveSample.SampleShort({ wanted: 6, got: 2, failed: 1, empty: 0, refused: 429 })
+      yield* Effect.flip(LiveSample.firstSample(6, LiveSample.firstLimit(6), () => Effect.fail(refused), (line) => lines.push(line)))
+      assert.deepStrictEqual(lines, [{ tried: 0, failed: ["stopped: SampleShort HTTP 429"], incomplete: "SampleShort HTTP 429", asked: 6 }])
+    }))
+
+  it.effect("interrupted (the test's own timeout), it writes how far it got", () =>
+    Effect.gen(function*() {
+      const lines: Array<Record<string, unknown>> = []
+      const fiber = yield* Effect.forkChild(run(100, 10_000, lines))
+      yield* TestClock.adjust(25_000)
+      yield* Fiber.interrupt(fiber)
+      assert.deepStrictEqual(lines, [{ tried: 0, failed: ["stopped: interrupted"], incomplete: "interrupted", asked: 100, sofar: { tried: 2, nextYear: 2, thisYearOnly: 0 } }])
+    }))
+})
