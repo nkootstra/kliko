@@ -148,12 +148,15 @@ export const amsterdam = (): DateTime.TimeZone => DateTime.zoneMakeNamedUnsafe(A
 export const today = (zone?: DateTime.TimeZone): Effect.Effect<PlainDate> =>
   Effect.map(DateTime.now, (now) => fromDateTime(now, zone ?? amsterdam()))
 
+/** The wall-clock time of an instant, as seen in `zone`, as `HH:MM`. */
+export const localTimeOf = (dateTime: DateTime.DateTime, zone: DateTime.TimeZone): string => {
+  const parts = DateTime.toParts(DateTime.setZone(dateTime, zone))
+  return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
+}
+
 /** The wall-clock time now in `zone` (Amsterdam by default), as `HH:MM`. */
 export const nowLocalTime = (zone?: DateTime.TimeZone): Effect.Effect<string> =>
-  Effect.map(DateTime.now, (now) => {
-    const parts = DateTime.toParts(DateTime.setZone(now, zone ?? amsterdam()))
-    return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
-  })
+  Effect.map(DateTime.now, (now) => localTimeOf(now, zone ?? amsterdam()))
 
 /**
  * The instant at which the wall clock in `zone` shows `hours:minutes` on `date`.
