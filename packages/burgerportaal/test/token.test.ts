@@ -39,7 +39,47 @@ const google = Effect.gen(function*() {
   return { tokens, asked: Ref.get(asked) }
 })
 
+/** Google's sign-in hosts: a sign-up answers; the first refresh never answers, every later one is refused (403: the key). */
+const refusingGoogle = Effect.gen(function*() {
+  const asked = yield* Ref.make<ReadonlyArray<string>>([])
+  const client = HttpClient.make((request, url) =>
+    Effect.gen(function*() {
+      const kind = url.pathname.endsWith("accounts:signUp") ? "signUp" : "refresh"
+      const list = yield* Ref.updateAndGet(asked, (all) => [...all, kind])
+      if (kind === "refresh" && list.filter((k) => k === "refresh").length === 1) return yield* Effect.never
+      if (kind === "refresh") return HttpClientResponse.fromWeb(request, new Response("{}", { status: 403, headers: { "content-type": "application/json" } }))
+      return HttpClientResponse.fromWeb(request, new Response(`{"idToken":"id-1","refreshToken":"refresh-1","expiresIn":"3600","localId":"u"}`, {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }))
+    })
+  )
+  const tokens = yield* makeTokens(client, { ...defaults, apiKey: Option.some(Redacted.make(FAKE_API_KEY)) }, noRetries)
+  return { tokens, asked: Ref.get(asked) }
+})
+
 describe("token keeper", () => {
+  it.effect("an interrupted sign-in never replaces the cooldown a refused key started meanwhile", () =>
+    Effect.gen(function*() {
+      yield* TestClock.setTime(DEC_15)
+      const { tokens, asked } = yield* refusingGoogle
+      yield* tokens.current
+      // Within five minutes of expiry: the next lookup refreshes, and that refresh never answers.
+      yield* TestClock.adjust("56 minutes")
+      const interrupted = yield* Effect.forkChild(tokens.current)
+      yield* TestClock.adjust("1 second")
+      // Another lookup waits for the lock, then signs in itself once the first lets go, and Google refuses the key.
+      const waiting = yield* Effect.forkChild(Effect.flip(tokens.current))
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.interrupt(interrupted)
+      const refused = yield* Fiber.join(waiting)
+      assert.strictEqual(refused._tag, "UpstreamHttpError", "the waiting lookup is told the key is refused")
+      assert.deepStrictEqual(yield* asked, ["signUp", "refresh", "refresh"])
+      const next = yield* Effect.flip(tokens.current)
+      assert.strictEqual(next._tag, "UpstreamHttpError", "the next lookup is still told the key is refused, not a timeout")
+      assert.deepStrictEqual(yield* asked, ["signUp", "refresh", "refresh"], "Google is not asked again during the cooldown")
+    }))
+
   it.effect("a lookup interrupted during a refresh starts the cooldown, even when a refused token was dropped meanwhile", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_15)
