@@ -3,6 +3,7 @@
  * no calendar are set apart in Tynaarlo only and bounded at 3 in 30, and no Tynaarlo home's paper may stop.
  */
 import { assert, describe, it } from "@effect/vitest"
+import { readFileSync } from "node:fs"
 import { Address, PickupType, PlainDate } from "@kliko/core"
 import { LiveOutcome } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
@@ -76,5 +77,15 @@ describe("Tynaarlo: the live test's check", () => {
 
   it("elsewhere sets no page apart and leaves paper to the other rules", () => {
     Tynaarlo.check({ tried: 30, noTownPages: 0, stoppedTypes: { PAPER: 1 } }, "1680")
+  })
+})
+
+describe("Tynaarlo: the live test runs the check", () => {
+  // live.test.ts runs only with KLIKO_LIVE=1, so its source is read: `strict` must call the check on every tally.
+  it("calls Tynaarlo.check(tally, code) in strict, and passes every municipality's code to strict", () => {
+    const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+    const strict = source.slice(source.indexOf("const strict = "), source.indexOf("describe.skipIf"))
+    assert.include(strict, "Tynaarlo.check(tally, code)")
+    assert.strictEqual(source.match(/strict\((tally|recheck), partial, municipality\.code\)/g)?.length, 2)
   })
 })
