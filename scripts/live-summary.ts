@@ -553,8 +553,9 @@ const readPrior = (text: string): Prior | undefined => {
     tasks.push({ ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)), firstRun: task.firstRun, rechecked: task.rechecked ?? true, lastRechecked })
   }
   // A snapshot that records `previous` is complete only when it knew every task open before it: a failing run judges
-  // only the tests that ran, not the ones it skipped. One from before `previous`: passed or failed judged every check.
-  const complete = decoded.previous === undefined ? decoded.status === "passed" || decoded.status === "failed" : decoded.previous.complete
+  // only the tests that ran, not the ones it skipped. One from before `previous` never is, whatever its status: that
+  // writer carried no task over, so it lists only the checks its run judged, and the walk reads past it.
+  const complete = decoded.previous?.complete === true
   if (decoded.previous === undefined) return { run: decoded.run, status: decoded.status, complete, tasks }
   const { run = null, problems } = decoded.previous
   const gaps = problems === undefined || problems.some((p) => p.run === null) ? undefined : new Set(problems.map((p) => p.run ?? ""))

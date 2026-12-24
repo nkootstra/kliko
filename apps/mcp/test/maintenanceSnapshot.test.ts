@@ -506,6 +506,33 @@ describe("live maintenance tasks an earlier run already settled", () => {
     assert.deepStrictEqual(open(runs.get(103)), [survey(99, true, 103)])
   })
 
+  /** A snapshot as main's writer made it, before carry-over: only the checks the run judged, no `previous`. */
+  const old = (run: number, tonight: ReturnType<typeof night>): PriorRun => {
+    const status = tonight.summary.startsWith("# Live check: passed\n") ? "passed" : tonight.summary.startsWith("# Live check: FAILED\n") ? "failed" : "incomplete"
+    const tasks = maintenanceSnapshot(tonight.summary, String(run), [], 42, 6, tonight.results).tasks
+      .map(({ id, firstRun, verdict, package: pkg, check }) => ({ id, firstRun, verdict, package: pkg, check }))
+    return { run: String(run), text: JSON.stringify({ version: 1, run: String(run), status: tasks.length === 0 && status === "failed" ? "incomplete" : status, seed: 42, samples: 6, tasks }) }
+  }
+
+  it.each([["failed on Opzet", "failed"], ["passed everything", "passed"]] as const)("reads past every snapshot from before carry-over, whatever its status: none knew every open task (old 102 %s)", (_, opzet) => {
+    const history = [old(102, night("skipped", { opzet })), old(101, night("failed"))]
+    const tonight = night("skipped")
+    const snapshot = maintenanceSnapshot(tonight.summary, "103", history, 42, 6, tonight.results)
+    assert.deepStrictEqual(open(snapshot), [survey(101, false, 101)])
+    assert.strictEqual(snapshot.status, "incomplete")
+  })
+
+  it("ends the first nights after the switch in passed once every open check passed", () => {
+    const history = [old(102, night("skipped")), old(101, night("skipped", { opzet: "failed" })), old(100, night("passed"))]
+    for (const tonight of [night("passed"), night("skipped")]) {
+      const snapshot = maintenanceSnapshot(tonight.summary, "103", history, 42, 6, tonight.results)
+      assert.deepStrictEqual(snapshot.previous, { run: "102", complete: true, problems: [] })
+      assert.strictEqual(snapshot.status, "passed")
+      const next = maintenanceSnapshot(tonight.summary, "104", [{ run: "103", text: JSON.stringify(snapshot) }, ...history], 42, 6, tonight.results)
+      assert.strictEqual(next.status, "passed")
+    }
+  })
+
   it("11: a known run that later fails to download does not revive what it closed", () => {
     const runs = replay([
       { run: 99, night: night("failed") },
