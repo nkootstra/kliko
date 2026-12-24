@@ -2277,10 +2277,10 @@
    "platform": "MijnAfvalwijzer",
    "calendar": "https://www.tynaarlo.nl/afval/afvalinzameling",
    "publication": "2027 published: 19 of 19 homes with a calendar have 2027 (21 Dec)",
-   "blocker": "a sampled page whose heading names no town has no day: unreadable (the decision of 17 December), 1 of 30 on 21 December",
-   "nextAction": "recheck with KLIKO_LIVE_CODES; admit only when no such page is sampled",
+   "blocker": "seed 2412292 failed on 24 December: 5 of 120 pages unreadable (4 name no town, 1 heading in another form); no sampled home has a paper day while clubs collect paper",
+   "nextAction": "a paper notice, the owner's answer on the other heading form, then two fresh seeds chosen in advance",
    "evidence": "verified",
-   "checked": "2026-12-21",
+   "checked": "2026-12-24",
    "source": "https://www.tynaarlo.nl/afval/afvalinzameling",
    "klikoPlatform": "MijnAfvalwijzer"
   },
