@@ -36,10 +36,15 @@
  * A date list says nothing about the days before its first date. On 24
  * December 2026 Amsterdam replaced its 2026 lists with 2027 ones (`Data 2027 :
  * …`), so the bin's last days of 2026 are no longer published anywhere Kliko
- * reads, and no date is ever worked out from the list's rhythm. Until the
- * list's year starts, a list for next year (stated or not) is unresolved
- * (`date list for next year`), as the bin was before the list could be read:
- * never 2027 days with a silently empty end of December. A list whose year has
+ * reads, and no date is ever worked out from the list's rhythm. So a list for
+ * next year (stated or not) is dated before its year starts only when nothing
+ * is left unknown: every listed weekday from today to 31 December is a day the
+ * row's own dated notice says there is no collection (or none is left). On 24
+ * December 2026 every such row carried "Op 25 en 26 december en 1 januari
+ * legen we geen rolcontainers", and Friday 25 December was the only listed
+ * weekday left. Otherwise it is unresolved until its year starts (`date list
+ * for next year`): never 2027 days with a silently empty end of December. A
+ * list whose year has
  * ended, or is further off, is unresolved too (`date list for no current
  * year`): its end would otherwise cut every collection of the unit there.
  *
@@ -215,7 +220,9 @@ const windowDay = (text: string | null): Option.Option<PlainDate.PlainDate> => {
  * the notice is not one Kliko reads (see `DATED_NOTICES`).
  */
 export const noticeSkips = (row: RuleRow): Option.Option<ReadonlyArray<PlainDate.PlainDate>> => {
-  const notice = DATED_NOTICES[(clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase()]
+  // With or without its closing full stop: Amsterdam serves both.
+  const text = (clean(row.afvalwijzerAfvalkalenderMelding) ?? "").toLowerCase().replace(/\.$/, "")
+  const notice = DATED_NOTICES[`${text}.`]
   if (notice === undefined || !notice.routes.includes(clean(row.afvalwijzerBasisroutetypeCode) ?? "")) return Option.none()
   const named = notice.days
   return Option.flatMap(
@@ -339,11 +346,24 @@ export const statedList = (
   return list === undefined || (listed !== year && listed !== year + 1) ? Option.none() : datesIn(list, days, listed)
 }
 
+/** Whether every listed weekday from `today` to 31 December is one of `skips` (true when none is left). */
+const restOfYearSkipped = (
+  days: Arr.NonEmptyReadonlyArray<Weekday>,
+  today: PlainDate.PlainDate,
+  skips: ReadonlyArray<PlainDate.PlainDate>
+): boolean => {
+  const end = PlainDate.lastOfYear(PlainDate.toParts(today).year)
+  const left = Arr.makeBy(PlainDate.daysBetween(today, end) + 1, (i) => PlainDate.addDays(today, i))
+  return Arr.every(Arr.filter(left, (date) => Arr.contains(days, PlainDate.isoWeekday(date))), (date) => Arr.contains(skips, date))
+}
+
 /** The recurrence a row's frequency describes, or the fixed reason it can't be read. */
 export const readRecurrence = (
   row: RuleRow,
   days: Arr.NonEmptyReadonlyArray<Weekday>,
-  today: PlainDate.PlainDate
+  today: PlainDate.PlainDate,
+  /** The days the row's dated notice says there is no collection (see `noticeSkips`). */
+  skips: ReadonlyArray<PlainDate.PlainDate> = []
 ): Result.Result<Recurrence, RecurrenceProblem> => {
   const frequency = normalizeFrequency(row.afvalwijzerAfvalkalenderFrequentie)
   const interval = clean(row.afvalwijzerPerXWeken)
@@ -373,9 +393,10 @@ export const readRecurrence = (
       const listed = DATE_LIST.test(frequency) ? listYear(frequency, days, today) : statedList(frequency, days, today)
       return Option.match(listed, {
         onNone: () => Result.fail("date list for no current year"),
-        // The days before the list's first are not in it (see the module comment): none is given until its year starts.
+        // The days before the list's first are not in it (see the module comment): a list for next year is
+        // dated only when every listed weekday left this year is one the row's notice skips.
         onSome: (dates) =>
-          PlainDate.toParts(dates[0]).year > PlainDate.toParts(today).year
+          PlainDate.toParts(dates[0]).year > PlainDate.toParts(today).year && !restOfYearSkipped(days, today, skips)
             ? Result.fail("date list for next year")
             : Result.succeed(Recurrence.Listed({ dates }))
       })
@@ -434,7 +455,7 @@ export const read = (row: RuleRow, today: PlainDate.PlainDate): Reading => {
   return Option.match(readDays(row.afvalwijzerOphaaldagen2), {
     onNone: () => Reading.Unresolved({ fraction, reason: "weekday", type: kerbside.type }),
     onSome: (days) => {
-      return Result.match(readRecurrence(row, days, today), {
+      return Result.match(readRecurrence(row, days, today, skips.value), {
         onFailure: (reason) => Reading.Unresolved({ fraction, reason, type: kerbside.type }),
         onSuccess: (recurrence) => {
           const putOutText = clean(row.afvalwijzerBuitenzettenVanafTot)

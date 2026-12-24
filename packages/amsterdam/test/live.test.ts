@@ -294,10 +294,10 @@ const oracle = (row: RawRow, today: string): Oracle => {
   // ophaaldag weer buiten." (grof afval), "… legen we geen rolcontainers." (rolcontainers). The days are
   // named in Dutch ("25 en 26 december en 1 januari"), each skipped where it falls in the row's own window.
   const noCollection = (["ZAKKENRT", "ZAKWITROOD", "ZAKKENROOD", "ZAKKENRT24"].includes(route)
-    ? notice.match(/^Op (.+) halen we geen afvalzakken op\.$/)
+    ? notice.match(/^Op (.+) halen we geen afvalzakken op\.?$/)
     : null) ??
-    (route === "GROFVAST" ? notice.match(/^Op (.+) halen we geen grof afval op\. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten\.$/) : null) ??
-    (route === "ROLCONTAIN" ? notice.match(/^Op (.+) legen we geen rolcontainers\.$/) : null)
+    (route === "GROFVAST" ? notice.match(/^Op (.+) halen we geen grof afval op\. Zet uw grof afval op de eerstvolgende ophaaldag weer buiten\.?$/) : null) ??
+    (route === "ROLCONTAIN" ? notice.match(/^Op (.+) legen we geen rolcontainers\.?$/) : null)
   const named = (noCollection?.[1] ?? "").split(/ en | |, /).reduce<{ days: Array<string>; pending: Array<number> } | null>(
     (acc, word) => {
       if (acc === null) return null
@@ -383,8 +383,13 @@ const oracle = (row: RawRow, today: string): Oracle => {
     const fitting = candidates.filter(fits)
     if (fitting.length !== 1) return { kind: "undatable" }
     const listYear = fitting[0] ?? 0
-    // Before its year starts the list says nothing about the bin's last days of this year: Kliko leaves it undated.
-    if (listYear > year) return { kind: "undatable" }
+    // Before its year starts the list says nothing about the bin's last days of this year: dated only when the
+    // row's own notice skips every collection weekday left this year (or none is left), else undatable.
+    if (listYear > year) {
+      const left: Array<number> = []
+      for (let ms = toMs(today); ms <= Date.UTC(year, 11, 31); ms += DAY) if (onDay(ms)) left.push(ms)
+      if (!left.every((ms) => skipDays.includes(fromMs(ms)))) return { kind: "undatable" }
+    }
     const listed = pairs.map((p) => fromMs(Date.UTC(listYear, Number(p?.[2]) - 1, Number(p?.[1]))))
     return dated(`${listYear}-12-31`, (ms) => listed.includes(fromMs(ms)))
   }
