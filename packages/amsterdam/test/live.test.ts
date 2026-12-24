@@ -528,11 +528,7 @@ const sample = (stratum: Stratum, samples: number) =>
  * Reasons Kliko may give for leaving a schedule out, as accepted in
  * VERIFICATION.md. A new one fails the check: it means the data changed.
  */
-const KNOWN_UNRESOLVED: ReadonlyArray<string> = [
-  "4-weekly without a start date",
-  // Paper lists for next year, published before it starts (24 December 2026: "Data 2027 : …"): undated until 1 January.
-  "date list for next year"
-]
+const KNOWN_UNRESOLVED: ReadonlyArray<string> = ["4-weekly without a start date"]
 
 /** The same, read when the tests are defined: a stratum's time limit grows with its samples (rare strata draw slowly). */
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4") || 4

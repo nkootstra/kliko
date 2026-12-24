@@ -94,7 +94,7 @@ These schedules get no days, ever. When the row's waste type is known (only its 
 | Reason | Rows |
 | --- | --- |
 | `4-weekly without a start date` | Residual waste in Weesp every 4 weeks, with "oneven week" or no frequency and no dates: which 4th week is not said (Amsterdam's own app ignores the 4 and shows it every odd week or every week) |
-| `date list for next year` | Paper every 4 weeks on a list for next year, before that year starts (24 to 31 December 2026: `Data 2027 : …`): the list has no days before its first, so the bin's last days of this year are not known (reason `rule_not_understood` in the tools). Dated from 1 January |
+| `date list for next year` | Paper every 4 weeks on a list for next year, before that year starts (24 to 31 December 2026: `Data 2027 : …`): the list has no days before its first, so the bin's last days of this year are not known (reason `rule_not_understood` in the tools). Dated from 1 January. Not yet accepted by the live check (open for the owner) |
 
 Any other reason (a new route type with days listed, frequency text, notice or put-out text) fails the nightly check. A row with no days in `afvalwijzerOphaaldagen2` is no pickup whatever its route, as in Amsterdam's own apps.
 
