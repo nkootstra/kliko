@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **<!-- count:platforms -->16<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam, Vlaardingen and Capelle aan den IJssel, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->17<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **<!-- count:platforms -->17<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam and Vlaardingen, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->17<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 307 municipalities through 116 collectors on 16 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
+Kliko answers for 307 municipalities through 116 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
 
 ### Find your municipality
 
@@ -101,12 +101,12 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | [Gelderland](#gelderland) | 42 | 51 |
 | [Groningen](#groningen) | 9 | 10 |
 | [Limburg](#limburg) | 29 | 31 |
-| [Noord-Brabant](#noord-brabant) | 53 | 56 |
+| [Noord-Brabant](#noord-brabant) | 54 | 56 |
 | [Noord-Holland](#noord-holland) | 41 | 44 |
 | [Overijssel](#overijssel) | 24 | 25 |
 | [Utrecht](#utrecht) | 19 | 26 |
 | [Zeeland](#zeeland) | 12 | 13 |
-| [Zuid-Holland](#zuid-holland) | 46 | 50 |
+| [Zuid-Holland](#zuid-holland) | 45 | 50 |
 
 ### Drenthe
 
@@ -286,7 +286,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Cranendonck | Yes | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
 | Deurne | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
 | Dongen | Yes | [Gemeente Dongen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Drimmelen | No ([why](#left-out-and-why)) | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Straatbeeld |
+| Drimmelen | Yes | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Straatbeeld |
 | Eersel | Yes | [Gemeente Eersel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Eindhoven | Yes | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
 | Etten-Leur | Yes | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
@@ -466,7 +466,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Alphen aan den Rijn | Yes | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
 | Barendrecht | Yes | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
 | Bodegraven-Reeuwijk | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Capelle aan den IJssel | Yes | [Irado](https://www.irado.nl/capelle/afvalkalender) | Irado |
+| Capelle aan den IJssel | No ([why](#left-out-and-why)) | [Irado](https://www.irado.nl/afvalkalender) | Irado |
 | Delft | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Dordrecht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Goeree-Overflakkee | Yes | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
@@ -531,7 +531,7 @@ Left out, though the collector uses the same system:
 | Municipality | Collector | Why |
 | --- | --- | --- |
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
-| Drimmelen | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Drimmelen's 2027 calendar is in Straatbeeld (seen 2026-12-24), and Kliko is still checking it before it answers for Drimmelen. See https://drimmelen.afvalkalender.straatbeeld.online. |
+| Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |
 | Edam-Volendam | [Gemeente Edam-Volendam](https://www.edam-volendam.nl/afvalkalender) | Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender. |
 | Ede | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
@@ -911,7 +911,7 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Pdf.ts         #   The printable calendar's PDF, read strictly
 │   ├── VERIFICATION.md            #   The municipality's permission, how Montferland was checked
 │   └── README.md                  #   SDK docs, how the live API behaves
-├── packages/straatbeeld/          # @kliko/straatbeeld: Effect SDK for Straatbeeld Online's calendar API (Drimmelen left out while Kliko checks its calendar)
+├── packages/straatbeeld/          # @kliko/straatbeeld: Effect SDK for Straatbeeld Online's calendar API (Drimmelen)
 │   ├── src/Registry.ts            #   One entry per deployment: its host, streams and put-out rules
 │   ├── src/schemas/Wire.ts        #   The API's JSON calendar, read strictly
 │   ├── VERIFICATION.md            #   The owner's decision, how Drimmelen was checked, why units get their postcode's calendar
@@ -1015,7 +1015,7 @@ bunx vitest run packages/core/test/cache.test.ts
 
 ## Limitations
 
-- **<!-- count:platforms -->16<!-- /count --> platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, Omrin, Afvalhulp, BurgerPortaal and Kliko Groep's portals, and Borsele's and Goes's own calendar files, are wired up (Montferland's afvalwijzer and Straatbeeld have SDKs too, but serve no municipality yet), and only municipalities that passed the check. Some are left out, most of them until their collector's 2027 calendar is complete; [Coverage](#coverage) gives the reason for each.
+- **<!-- count:platforms -->17<!-- /count --> platforms, for now.** Only collectors on Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam's open data, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, Omrin, Afvalhulp, BurgerPortaal, Kliko Groep's portals and Straatbeeld, and Borsele's and Goes's own calendar files, are wired up (Montferland's afvalwijzer has an SDK too, but serves no municipality yet), and only municipalities that passed the check. Some are left out, most of them until their collector's 2027 calendar is complete; [Coverage](#coverage) gives the reason for each.
 - **One collector per municipality.** Routing is by municipality, so a municipality split between two collectors can't be served until the split can be told apart; such municipalities are left out.
 - **Some calendars run only a few months ahead.** Dar and Saver publish a quarter at a time (through March 2027 as of December 2026). Answers say how far the calendar is known (`calendar_known_until`).
 - **Empty calendars are real.** Addresses without kerbside collection (flats with shared containers, offices, holiday homes) return no pickups. In a few municipalities that is close to half of all addresses. In January, at MijnAfvalwijzer, DeAfvalApp, Irado and Afvalinfolijn, which keep no history across New Year, an empty calendar is answered "check with your collector" instead, since the new year may not be published yet.

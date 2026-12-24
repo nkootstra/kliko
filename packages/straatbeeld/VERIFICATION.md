@@ -36,6 +36,15 @@ After the unit fix (#427), two runs of the full live test with Drimmelen served 
 
 In both runs: `noSchedule`, `runOut`, `elsewhere`, `unitDiffers` and `oracleFindsKlikoMisses` 0; the only unmapped stream `kerstboom`; last listed days 2027-12-27 to 2027-12-31; neighbours Geertruidenberg, Oosterhout, Breda and Moerdijk 4 of 4 each with no calendar at Drimmelen's host; made-up number and addition "not found"; the host names Drimmelen. No unit was withheld in 60 sampled, against 1 in 30 on 24 December before the fix. Seven units with a letter and an addition got the same days with both together as with the letter alone, so the SDK's choice to send the letter alone held for every such unit sampled.
 
+**Real addresses Straatbeeld does not know.** 3 of 60 random homes and 6 of 60 units in these two runs are real addresses: the national register lists each of them exactly, in Drimmelen. Straatbeeld has no calendar for their postcode (its 422 "no data" answer). Kliko answers them "No address found … check the postcode and house number". That wording is misleading for them: the address is right, and the hint sends the resident to look for a typo that is not there. It is not "no pickups", but nor does it say where to look. This PR changes no code for it. The alternative is the core's `NotListed` wording ("… is an address in Drimmelen, but Gemeente Drimmelen's calendar does not list it", with a reason that says where to look), through an approved `unlisted` rule. It would take:
+
+- an `unlisted` entry for Drimmelen in `src/Registry.ts` (`listed`, `reason`, `note`), wired into the collector's `coverage`, with the owner's approval as AGENTS.md requires;
+- the SDK answering `NotListed` (through `Collector.confirmUnlisted`, or directly) where the register matches exactly and Straatbeeld answers 422;
+- accepting two side effects: the `note` is shown with every Drimmelen answer (`partial_calendar`), and the coverage list shows Drimmelen as listing some addresses only;
+- a reason Kliko can stand behind. Why Straatbeeld lacks these postcodes is unknown (no source read), so it could only say that Drimmelen's calendar does not list the address and to ask the municipality.
+
+AGENTS.md's condition, an exact register match in the municipality, can be met: the SDK already asks the register first and asks Straatbeeld only for an exact match, and the register places these addresses in Drimmelen (1719).
+
 ## 2027 published, then held for the unit fix
 
 Seen on 24 December 2026: Drimmelen's 2027 calendar is in Straatbeeld. In that day's admission run (seed 2412272), 30 of 30 random homes had 2027 days, all equal to Straatbeeld's. Drimmelen stays left out: 1 of 30 units got other days than its bare number (see "Addresses"), and Kliko does not answer for Drimmelen until the unit fix is merged and two runs on fresh seeds pass. Its reason in the registry says Kliko is still checking the calendar.
