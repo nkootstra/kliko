@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { Rova, Testing } from "../src/index.ts"
 import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, strictVerdict } from "./crossCheck.ts"
-import { type Home, MIN_BASELINE, tally } from "./leusdenCrossCheck.ts"
+import { type Home, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const YEAR = 2027
 const DE_BILT_ID = 26
@@ -174,8 +174,7 @@ describe("judgeHome: a short baseline ROVA lacks a shown stream for is a short g
   it.effect("December only, GRIP refused, ROVA's calendar empty: a short gap, empty at ROVA; the run has gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge()
-      assert.strictEqual(outcome(j), "shortBaseline")
-      assert.strictEqual(j.shortGap, "shortEmptyAtRova")
+      assert.strictEqual(outcome(j), "shortEmptyAtRova")
       assert.strictEqual(j.gripRefused, "unpublished")
       assert.strictEqual(withThirty(j), "gaps")
       assert.strictEqual(tally([...times(MIN_BASELINE, complete), j].map((x) => x.home)).baseline, MIN_BASELINE)
@@ -184,28 +183,28 @@ describe("judgeHome: a short baseline ROVA lacks a shown stream for is a short g
   it.effect("December only, ROVA knows the home with no 2027 day: a short gap, empty at ROVA; gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge()
-      assert.strictEqual(j.shortGap, "shortEmptyAtRova")
+      assert.strictEqual(outcome(j), "shortEmptyAtRova")
       assert.strictEqual(withThirty(j), "gaps")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home([]) })))))
 
   it.effect("December only, ROVA has days but not for PMD, which the page shows: a short gap, losing a type; gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge()
-      assert.strictEqual(j.shortGap, "shortLoseType")
+      assert.strictEqual(outcome(j), "shortLoseType")
       assert.strictEqual(withThirty(j), "gaps")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home(rova2027NoPmd) })))))
 
   it.effect("December only, ROVA does not know the home: a short gap, unknown at ROVA; gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge()
-      assert.strictEqual(j.shortGap, "shortUnknownAtRova")
+      assert.strictEqual(outcome(j), "shortUnknownAtRova")
       assert.strictEqual(withThirty(j), "gaps")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({})))))
 
   it.effect("December only, ROVA places the home in another of its municipalities: a short gap, elsewhere; gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge()
-      assert.strictEqual(j.shortGap, "shortElsewhereAtRova")
+      assert.strictEqual(outcome(j), "shortElsewhereAtRova")
       assert.strictEqual(withThirty(j), "gaps")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": { ...home(rova2027), rovaId: 21 } })))))
 
@@ -213,15 +212,14 @@ describe("judgeHome: a short baseline ROVA lacks a shown stream for is a short g
     Effect.gen(function*() {
       const j = yield* judge()
       assert.strictEqual(outcome(j), "shortBaseline")
-      assert.isUndefined(j.shortGap)
       assert.strictEqual(withThirty(j), "pass")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home(rova2027) })))))
 
-  it.effect("Leusden's plan keeps #388's rule in this PR: December only and empty at ROVA stays a short baseline, no gap", () =>
+  it.effect("Leusden's plan shares the rule: December only and empty at ROVA is a short gap, and its run has gaps", () =>
     Effect.gen(function*() {
       const j = yield* judge(LEUSDEN)
-      assert.strictEqual(outcome(j), "shortBaseline")
-      assert.isUndefined(j.shortGap)
+      assert.strictEqual(outcome(j), "shortEmptyAtRova")
+      assert.strictEqual(verdict(tally([...times(MIN_BASELINE, complete), j].map((x) => x.home))), "gaps")
     }).pipe(Effect.provide(sites({ "/nl/0000ZZ/1/": december2026 }, rovaClient({ "0000ZZ:1:": home([]) })))))
 })
 
@@ -286,10 +284,9 @@ describe("De Bilt's verdict", () => {
         complete,
         { ...complete, unmapped: true },
         { ...complete, gripRefused: "published" },
-        { ...complete, gripRefused: "unpublished" },
-        { home: { outcome: "shortBaseline", lost: [], earliest: "2026-12-04" }, unmapped: false, shortGap: "shortLoseType" }
+        { ...complete, gripRefused: "unpublished" }
       ]),
-      { unmapped: 1, gripRefused: { unpublished: 1, published: 1 }, shortGaps: { shortLoseType: 1 } }
+      { unmapped: 1, gripRefused: { unpublished: 1, published: 1 } }
     ))
 })
 
