@@ -2,7 +2,7 @@
 
 An Effect-native SDK for [Straatbeeld Online](https://straatbeeld.online)'s waste calendar, and the `WasteCollector`s on it for `@kliko/core`. Straatbeeld is a public-space and waste platform that Solid Digital (`soliddigital.nl`) runs for Dutch municipalities. Each municipality gets its own hosts. Drimmelen's waste calendar runs on it: residents use [drimmelen.afvalkalender.straatbeeld.online](https://drimmelen.afvalkalender.straatbeeld.online) and the Drimmelen app.
 
-**Drimmelen is served** from Straatbeeld (pending the owner's yes; see `VERIFICATION.md`). Its 2027 calendar is published since 24 December 2026, and two admission runs on fresh seeds passed that evening. A unit Straatbeeld gives other days than its bare house number gets no days (`unitUnclear`, below).
+**Drimmelen is served** from Straatbeeld, by the owner's decision of 24 December 2026 (see `VERIFICATION.md`). Its 2027 calendar is published since 24 December 2026, and two admission runs on fresh seeds passed that evening. A unit Straatbeeld gives other days than its bare house number gets no days (`unitUnclear`, below).
 
 ```ts
 import { Registry, Straatbeeld } from "@kliko/straatbeeld"
