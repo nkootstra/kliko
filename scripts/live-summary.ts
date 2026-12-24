@@ -633,6 +633,9 @@ const byId = (a: Pick<MaintenanceTask, "id">, b: Pick<MaintenanceTask, "id">) =>
  * The tasks a snapshot that records `previous` could not know, from the older runs as they read now: the tasks of the
  * runs it could not read, less those of the snapshot it read, which it knew and settled. Every older task when it
  * could list none of the earlier runs.
+ * A known limit, accepted, not an oversight: a check an unread run held (under any verdict) that has passed since comes
+ * back as open, not rechecked, once that run's snapshot reads, also when the snapshot read is gone by then. It errs
+ * only towards open, until the check's test runs again.
  */
 const unknownTo = (known: Known, older: ReadonlyArray<PriorRun>, olderTasks: ReadonlyArray<MaintenanceTask>): ReadonlyArray<MaintenanceTask> => {
   const { gaps } = known
