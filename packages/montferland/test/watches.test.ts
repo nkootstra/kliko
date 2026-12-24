@@ -151,10 +151,37 @@ describe("the live test's wiring of the lighter watch", () => {
     assert.include(source, "const site = yield* siteDays(s.input, [Watches.CHECK_MONTH])\n")
     assert.include(source, "const march = CoreTesting.compareDays(site, Watches.inCheckMonth(days))\n")
     assert.include(source, "watchFaithful(light)\n")
-    assert.include(source, "assert.deepStrictEqual(tally.differentDays, [], `Kliko shows exactly the afvalwijzer's days and streams in the month view")
   })
 
-  it("judges the lighter night's paper from all of 2027, as the recheck does", () => {
-    assert.include(source, "calendar.pickups(at, { from: PlainDate.firstOfYear(Watches.PAPER_YEAR), to: PlainDate.lastOfYear(Watches.PAPER_YEAR) })")
+})
+
+describe("the lighter watch's leftovers", () => {
+  const clean: Watches.Lighter = { failed: [], differentDays: [], elsewhere: 0, oracleFindsKlikoMisses: 0, noDaysSiteHas: 0, unknownTypes: [] }
+
+  it("reads all of 2027, never only its first months", () => {
+    assert.deepStrictEqual(Watches.PAPER_RANGE, { from: "2027-01-01", to: "2027-12-31" })
+  })
+
+  it("breaks on each rule alone, and holds when none is broken", () => {
+    assert.deepStrictEqual(Watches.lighterBroken(clean, []), [])
+    assert.strictEqual(Watches.lighterBroken({ ...clean, failed: ["failed:x"] }, []).length, 1)
+    assert.strictEqual(Watches.lighterBroken({ ...clean, differentDays: ["differs:1 missing, 0 extra"] }, []).length, 1)
+    assert.strictEqual(Watches.lighterBroken({ ...clean, elsewhere: 1 }, []).length, 1)
+    assert.strictEqual(Watches.lighterBroken({ ...clean, oracleFindsKlikoMisses: 1 }, []).length, 1)
+    assert.strictEqual(Watches.lighterBroken({ ...clean, noDaysSiteHas: 1 }, []).length, 1)
+    assert.strictEqual(Watches.lighterBroken({ ...clean, unknownTypes: ["Glas"] }, []).length, 1)
+    assert.deepStrictEqual(Watches.lighterBroken({ ...clean, unknownTypes: ["Glas"] }, ["Glas"]), [], "a known unmapped name passes")
+  })
+
+  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+
+  it("reads 2027 through PAPER_RANGE in the lighter watch and the recheck, and nowhere by hand", () => {
+    assert.strictEqual(source.split("calendar.pickups(at, Watches.PAPER_RANGE)").length - 1, 2)
+    assert.notInclude(source, "PlainDate.firstOfYear(Watches.PAPER_YEAR)")
+    assert.notInclude(source, "PlainDate.lastOfYear(Watches.PAPER_YEAR)")
+  })
+
+  it("judges each lighter night with lighterBroken", () => {
+    assert.include(source, "assert.deepStrictEqual(Watches.lighterBroken(tally, KNOWN_UNMAPPED), [], \"every rule of the lighter watch holds\")")
   })
 })
