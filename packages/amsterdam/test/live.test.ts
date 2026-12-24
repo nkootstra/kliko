@@ -428,7 +428,6 @@ type Outcome =
   | "missedSuffix" // the same, with a letter or addition
   | "conflictingListings" // listed twice as a home, with different rules: Kliko refuses, as it should
   | `failed:${string}`
-  | `flaky:${string}`
 
 interface Tally {
   readonly fidelity: Array<string>
@@ -507,7 +506,8 @@ const sample = (stratum: Stratum, samples: number) =>
   Effect.gen(function*() {
     const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [] }
     const sampled = yield* stratum.sample(samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, tally)), { concurrency: 2 })
+    const retried = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, tally)), { concurrency: 2 })
+    const outcomes = CoreTesting.outcomesOf(retried)
     return {
       tried: outcomes.length,
       withSuffix: sampled.filter((s) => s.hasSuffix).length,
@@ -520,7 +520,7 @@ const sample = (stratum: Stratum, samples: number) =>
       missedSuffix: count(outcomes, "missedSuffix"),
       conflictingListings: count(outcomes, "conflictingListings"),
       failed: outcomes.filter((o) => o.startsWith("failed:")),
-      flaky: outcomes.filter((o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       sameDaysAsRules: tally.fidelity.filter((f) => f === "same").length,
       differentDays: tally.fidelity.filter((f) => f !== "same"),
       differentTypes: tally.differentTypes,

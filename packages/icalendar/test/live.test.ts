@@ -68,7 +68,6 @@ type Outcome =
   | "notListedPlain" // NotListed (Borsele: a real address its calendar does not list), no letter or addition; its own form agrees
   | "notListedSuffix" // the same, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /**
  * Names no rule maps, seen and accepted as "check with your collector" (see VERIFICATION.md): Goes's
@@ -402,18 +401,20 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     // Units with an addition, counted on their own: resolved, not found, and the same days as the PDFs.
     const additions = { tried: 0, resolved: 0, notFound: 0, sameDaysAsPublished: 0 }
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       Effect.gen(function*() {
         const before = fidelity.length
-        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, sharedPicture, stopped))
+        const judged = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, sharedPicture, stopped))
+        const outcome = judged.outcome
         if ((s.input.addition ?? "") !== "") {
           additions.tried += 1
           if (outcome === "nextYear" || outcome === "thisYearOnly" || outcome === "noSchedule") additions.resolved += 1
           if (outcome === "missedSuffix") additions.notFound += 1
           if (fidelity.length > before && fidelity[fidelity.length - 1] === "same") additions.sameDaysAsPublished += 1
         }
-        return outcome
+        return judged
       }).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     // The run's control: the site's own form must know one home Kliko found (`siteForm.ts`).
     const found = sampled.find((_, i) => {
       const o = outcomes[i]
@@ -448,7 +449,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       // Kliko got a redirect for a linked year's file, twice, and the site's own link for that same year redirects as well (`outcome.ts`).
       upstream302: Arr.filter(outcomes, isUpstream302).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       // Homes with a picture drawn for two streams: compared only as far as the page lists days.

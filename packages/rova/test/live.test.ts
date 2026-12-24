@@ -69,7 +69,6 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
@@ -239,27 +238,30 @@ const sample = (code: string, samples: number, progress: (sofar: Tally) => void 
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const homes = Arr.map(sampled, () => GripDiagnostic.slot())
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
-      tried: outcomes.length,
-      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      dropOffOnly: count(outcomes, "dropOffOnly"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
-      daysBeforeStart: early.length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
-      gripRefused: GripDiagnostic.tally(homes)
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled): Tally => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        tried: outcomes.length,
+        withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        noSchedule: count(outcomes, "noSchedule"),
+        dropOffOnly: count(outcomes, "dropOffOnly"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownPairs: Arr.dedupe(seen),
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        // Homes with days ROVA lists before its first day here: hidden, counted to show the window does its work.
+        daysBeforeStart: early.length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+        // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
+        gripRefused: GripDiagnostic.tally(homes)
+      }
+    }
     return yield* LiveSample.judgeEach(sampled, (s, i) =>
       CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot())), tallyOf, progress, 2)
   })

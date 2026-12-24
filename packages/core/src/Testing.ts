@@ -259,21 +259,39 @@ export const layerRegister = (
 ): Layer.Layer<AddressRegister> => Layer.effect(AddressRegister, makeRegister(postCodes))
 
 /**
- * For live checks: asks once more when a lookup failed. A failure that doesn't
- * repeat comes back as `flaky:<reason>`, to count and report without failing the
- * check; one that repeats stays `failed:<reason>`. A real change upstream (new
- * markup, a new field) fails both times, a one-off bad answer doesn't. The
- * second ask waits `wait` (2 seconds unless a provider's pace asks for more).
+ * One home's verdict after {@link retryFailedOnce}: `outcome` is judged like any other, the second try's when the
+ * first failed, and `flaky` is `flaky:<first reason>` when the first try failed and the second did not.
+ */
+export interface Retried<O extends string> {
+  readonly outcome: O
+  readonly flaky: Option.Option<`flaky:${string}`>
+}
+
+/**
+ * For live checks: asks once more when a lookup failed. A failure that doesn't repeat is reported as `flaky` without
+ * failing the check, and the second answer is the home's outcome, judged like any other: a home that timed out and
+ * then shows other days, resolves at another collector, is not found or has no days counts as exactly that, never
+ * only as flaky. A failure that repeats stays `failed:<reason>` (the second's). A real change upstream (new markup, a
+ * new field) fails both times, a one-off bad answer doesn't. The second ask waits `wait` (2 seconds unless a
+ * provider's pace asks for more). Count with {@link outcomesOf} and {@link flakyOf}: each home once.
  */
 export const retryFailedOnce = <O extends string, R>(
   attempt: Effect.Effect<O, never, R>,
   wait: Duration.Input = "2 seconds"
-): Effect.Effect<O | `flaky:${string}`, never, R> =>
-  Effect.flatMap(attempt, (first): Effect.Effect<O | `flaky:${string}`, never, R> =>
+): Effect.Effect<Retried<O>, never, R> =>
+  Effect.flatMap(attempt, (first): Effect.Effect<Retried<O>, never, R> =>
     first.startsWith("failed:")
-      ? Effect.map(Effect.delay(attempt, wait), (second): O | `flaky:${string}` =>
-        second.startsWith("failed:") ? second : `flaky:${first.slice("failed:".length)}`)
-      : Effect.succeed(first))
+      ? Effect.map(Effect.delay(attempt, wait), (second): Retried<O> => ({
+        outcome: second,
+        flaky: second.startsWith("failed:") ? Option.none() : Option.some<`flaky:${string}`>(`flaky:${first.slice("failed:".length)}`)
+      }))
+      : Effect.succeed({ outcome: first, flaky: Option.none() }))
+
+/** Each home's judged outcome, in order (see {@link retryFailedOnce}). */
+export const outcomesOf = <O extends string>(retried: ReadonlyArray<Retried<O>>): Array<O> => Arr.map(retried, (r) => r.outcome)
+
+/** The homes whose first try failed and second answered, as `flaky:<first reason>`, in order (see {@link retryFailedOnce}). */
+export const flakyOf = (retried: ReadonlyArray<Retried<string>>): Array<`flaky:${string}`> => Arr.getSomes(Arr.map(retried, (r) => r.flaky))
 
 /**
  * For live checks: whether Kliko shows exactly the days a collector publishes,

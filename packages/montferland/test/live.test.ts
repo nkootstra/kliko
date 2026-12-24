@@ -108,7 +108,6 @@ type Outcome =
   | "missed" // not found; the afvalwijzer refuses it too
   | "oracleFindsKlikoMisses" // not found in Kliko, but the afvalwijzer signs it in
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream names no rule maps, seen and accepted as "check with your collector". None so far. */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = []
@@ -349,7 +348,8 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], app: [], paper: [], noDaysSiteHas: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)))
+    const retried = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)))
+    const outcomes = CoreTesting.outcomesOf(retried)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -362,7 +362,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       missed: count(outcomes, "missed"),
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(tallies.seen),
       sameDaysAsAfvalwijzer: Arr.filter(tallies.fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same"),
@@ -426,7 +426,6 @@ type Watched =
   | "noDaysSiteHas" // Kliko lists no day in 2027, the month view lists some in March
   | `differs:${string}` // Kliko's days in March 2027 are not the month view's
   | `failed:${string}`
-  | `flaky:${string}`
 
 /**
  * The lighter nightly watch before Montferland's expected publication (`Watches.fullSampleOn`). Each home's 2027
@@ -483,7 +482,9 @@ const watchOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
               : `failed:${error._tag}` satisfies Watched
           ))
       )
-    const judged = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(judgeOne(s)))
+    const retried = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(judgeOne(s)))
+    // Each home by its last answer: a home that timed out and then differs, is elsewhere or short counts as that.
+    const judged = CoreTesting.outcomesOf(retried)
     const paper = Arr.filter(judged, (j): j is Watches.Paper => j === "full" || j === "short" || j === "none")
     return {
       tried: judged.length,
@@ -494,7 +495,7 @@ const watchOnly = (collectorId: string, area: LiveSample.Area, samples: number) 
       noDaysSiteHas: Arr.filter(judged, (j) => j === "noDaysSiteHas").length,
       elsewhere: Arr.filter(judged, (j) => j === "elsewhere").length,
       failed: Arr.filter(judged, (j) => j.startsWith("failed:")),
-      flaky: Arr.filter(judged, (j) => j.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(seen),
       sameDaysInCheckMonth: Arr.filter(judged, (j) => j === "full" || j === "short" || j === "none").length,
       differentDays: Arr.filter(judged, (j) => j.startsWith("differs:")),

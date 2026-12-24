@@ -68,7 +68,6 @@ type Outcome =
   | "notListedSuffix" // a real address Afvalhulp does not list, with a letter or addition
   | `noCalendar:${string}` // accepted, then Afvalhulp's other page in place of the calendar, again 30 s later (`allowance.ts`); its shape
   | `failed:${string}`
-  | `flaky:${string}`
 
 /** The containers: only these prove a household calendar. */
 const CONTAINERS: ReadonlyArray<string> = ["GREY", "GREEN", "PAPER", "PACKAGES", "GREY_PACKAGES"]
@@ -331,33 +330,36 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number, p
     // The shared sampler: a failed or empty draw is drawn again, a short sample fails (`SampleShort`, counts only), and
     // PDOK refusing a draw (403, 429) ends it at once, never drawn around.
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
-      asked: samples,
-      tried: outcomes.length,
-      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      notListedPlain: count(outcomes, "notListedPlain"),
-      notListedSuffix: count(outcomes, "notListedSuffix"),
-      // Homes shown Afvalhulp's other page in place of their calendar, and that page's shapes (never its text).
-      noCalendar: Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")).length,
-      noCalendarPages: Arr.map(Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")), (o) => o.slice("noCalendar:".length)),
-      plainTried: Arr.filter(judged, (x) => !x.hasSuffix).length,
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownTypes: Arr.dedupe(seen),
-      unmatchedNames: Arr.dedupe(unmatched),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // Days in the file past its last full year, not compared; and days Kliko shows there (must be 0).
-      fileDaysAhead: Arr.reduce(ahead, 0, (a, b) => a + b),
-      shownAhead: Arr.reduce(extraAhead, 0, (a, b) => a + b)
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled): Tally => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        asked: samples,
+        tried: outcomes.length,
+        withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        noSchedule: count(outcomes, "noSchedule"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        notListedPlain: count(outcomes, "notListedPlain"),
+        notListedSuffix: count(outcomes, "notListedSuffix"),
+        // Homes shown Afvalhulp's other page in place of their calendar, and that page's shapes (never its text).
+        noCalendar: Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")).length,
+        noCalendarPages: Arr.map(Arr.filter(outcomes, (o) => o.startsWith("noCalendar:")), (o) => o.slice("noCalendar:".length)),
+        plainTried: Arr.filter(judged, (x) => !x.hasSuffix).length,
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownTypes: Arr.dedupe(seen),
+        unmatchedNames: Arr.dedupe(unmatched),
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+        // Days in the file past its last full year, not compared; and days Kliko shows there (must be 0).
+        fileDaysAhead: Arr.reduce(ahead, 0, (a, b) => a + b),
+        shownAhead: Arr.reduce(extraAhead, 0, (a, b) => a + b)
+      }
+    }
     // One at a time: the site sees about one request a second.
     return yield* LiveSample.judgeEach(
       sampled,

@@ -92,7 +92,6 @@ type Outcome =
   | "unitWithheld" // a unit Straatbeeld answers differently from its bare number, and Kliko showed nothing (unitUnclear)
   | "oracleFindsKlikoMisses" // a plain address Kliko does not find, but Straatbeeld has a calendar for
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /**
  * Stream names no rule maps, seen and accepted as "check with your collector": `kerstboom`, one January day in the
@@ -279,8 +278,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], units: [], combined: [], additionOnly: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     const lastDays = Arr.sort(Arr.filter(tallies.lastDays, (d) => d !== ""), (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0))
     return {
       tried: outcomes.length,
@@ -300,7 +300,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       letterAdditionDiffers: Arr.filter(tallies.combined, (c) => c === "differs").length,
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(tallies.seen),
       lastDayRange: lastDays.length === 0 ? [] : [lastDays[0], lastDays[lastDays.length - 1]],
       sameDaysAsStraatbeeld: Arr.filter(tallies.fidelity, (f) => f === "same").length,
