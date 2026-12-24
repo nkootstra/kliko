@@ -18,9 +18,10 @@
  * address: nothing from it but day numbers, column positions and stream names
  * is ever read.
  *
- * Omrin publishes no rate limit. A home costs about thirteen requests: eight
- * from Kliko (finding it: the lookup and the form's three steps; its calendar:
- * the same four again, in a session of its own), two PDFs a second apart, and
+ * Omrin publishes no rate limit. A home costs about nine requests, thirteen at
+ * most: four from Kliko (finding it: the lookup and the form's three steps; its
+ * calendar reads the page the find has just read, or, more than 30 seconds
+ * later, the same four again), two PDFs a second apart, and
  * the oracle's own form session for the notes (three); then the test waits
  * eight seconds before the next home, about one request a second on average.
  * An address the lookup does not know costs one request from Kliko.
@@ -614,7 +615,7 @@ const msSummary = (ms: ReadonlyArray<number>) => {
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** The wait after each home (about thirteen requests): about one request a second on average. */
+/** The wait after each home (nine to thirteen requests): about one request a second on average, at most. */
 const PACE = "8 seconds"
 
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
