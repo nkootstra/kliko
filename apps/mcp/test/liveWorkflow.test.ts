@@ -278,7 +278,8 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
       assert.deepStrictEqual(snapshot.tasks, [
         {
           id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100",
-          rerun: null, docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }
+          // Run 100's draw, which a rerun of this check needs; not the snapshot's own (tonight's).
+          rerun: null, docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }, seed: 1, samples: 6
         }
       ])
     } finally {

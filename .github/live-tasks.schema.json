@@ -167,6 +167,16 @@
           ],
           "pattern": "^([^\\\\$`\"!0-9\\r\\n]|\\\\[.*+?^{}()|\\[\\]d])+$"
         },
+        "seed": {
+          "description": "The sampling seed of the lastRechecked run, which rerun needs to draw the same homes; for a task this run did not recheck it differs from the snapshot's own seed. Left out when not known: then do not pair rerun with the snapshot's seed. Added within version 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "samples": {
+          "description": "Homes per municipality in the lastRechecked run, which rerun needs with seed. Left out when not known. Added within version 1.",
+          "type": "integer",
+          "minimum": 1
+        },
         "docs": {
           "description": "The package's README and VERIFICATION, from its name alone, or null without a package. Added within version 1.",
           "type": [

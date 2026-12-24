@@ -496,6 +496,12 @@ export interface MaintenanceTask {
   readonly rerun: string | null
   /** The package's README and VERIFICATION, from its name alone; null without a valid package. */
   readonly docs: { readonly readme: string; readonly verification: string } | null
+  /**
+   * The seed and sample size of the `lastRechecked` run, which `rerun` needs to draw the same homes; left out when not
+   * known. A carried task's differ from the snapshot's own, which are tonight's.
+   */
+  readonly seed?: number
+  readonly samples?: number
 }
 
 /** An earlier completed run, newest first, and its `live-tasks.json` as downloaded (undefined: no artifact). */
@@ -521,6 +527,12 @@ export interface PreviousSnapshot {
 }
 
 const RUN = /^\d{1,20}$/
+
+/** A task's `seed` and `samples`, each only when known. */
+const draw = (seed: number | undefined, samples: number | undefined) => ({
+  ...(seed === undefined ? {} : { seed }),
+  ...(samples === undefined ? {} : { samples })
+})
 const PACKAGE = /^[a-z0-9-]+$/
 
 /** A task's fields from its verdict and scrubbed label (`<package>: <check>`); a label that names no valid package gets `null`. */
@@ -568,12 +580,16 @@ const PriorTask = Schema.Struct({
   check: Schema.String,
   rechecked: Schema.optionalKey(Schema.Boolean),
   lastRechecked: Schema.optionalKey(Schema.String),
-  rerun: Schema.optionalKey(Schema.NullOr(Schema.String))
+  rerun: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  seed: Schema.optionalKey(Schema.Number),
+  samples: Schema.optionalKey(Schema.Number)
 })
 const PriorSnapshot = Schema.Struct({
   version: Schema.Literal(1),
   run: Schema.String,
   status: Schema.String,
+  seed: Schema.optionalKey(Schema.Number),
+  samples: Schema.optionalKey(Schema.Number),
   tasks: Schema.Array(PriorTask),
   previous: Schema.optionalKey(Schema.Struct({
     complete: Schema.Boolean,
@@ -604,8 +620,19 @@ const readPrior = (text: string): Prior | undefined => {
     const rerun = task.rerun ?? null
     if (!/^[A-Z][a-z]{1,30}$/.test(task.verdict) || !task.id.startsWith(`${task.verdict} | `) || !RUN.test(task.firstRun) || !RUN.test(lastRechecked)) return undefined
     if (rerun !== null && !RERUN.test(rerun)) return undefined
+    // The draw its rerun needs: its own, or, written before tasks kept one, the snapshot's when it was judged in that run.
+    const seed = task.seed ?? (lastRechecked === decoded.run ? decoded.seed : undefined)
+    const samples = task.samples ?? (lastRechecked === decoded.run ? decoded.samples : undefined)
+    if (![seed, samples].every((n) => n === undefined || (Number.isInteger(n) && n >= 1))) return undefined
     // A task written before carry-over was always judged in its own run.
-    tasks.push({ ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)), firstRun: task.firstRun, rechecked: task.rechecked ?? true, lastRechecked, rerun })
+    tasks.push({
+      ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)),
+      firstRun: task.firstRun,
+      rechecked: task.rechecked ?? true,
+      lastRechecked,
+      rerun,
+      ...draw(seed, samples)
+    })
   }
   // A snapshot that records `previous` is complete only when it knew every task open before it: a failing run judges
   // only the tests that ran, not the ones it skipped. One from before `previous` never is, whatever its status: that
@@ -773,7 +800,7 @@ export const maintenanceSnapshot = (
   const commands = rerunCommands(summary)
   const judged = keys.split("\n").filter(Boolean).map((key) => {
     const task = taskFields(key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing", key.replace(/^(due |refused )?- /, ""))
-    return { ...task, rerun: rerunOf(task, commands) }
+    return { ...task, rerun: rerunOf(task, commands), ...draw(seed, samples) }
   })
   // Carried over: every task when the run wrote no summary; otherwise as tonight's results show (`keepOpen`).
   const { tasks: before, previous } = openBefore(priors)
