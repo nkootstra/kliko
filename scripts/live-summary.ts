@@ -172,6 +172,12 @@ export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>
     return [...drawn, ...tagged]
   })
 
+/** A neighbour check's slowest lookup (its `ms`, whole milliseconds), as fixed words; nothing when `ms` holds no such number. */
+const slowest = (ms: unknown): ReadonlyArray<string> => {
+  const taken = (Array.isArray(ms) ? ms : []).filter((n): n is number => Number.isInteger(n) && n >= 0)
+  return taken.length === 0 ? [] : [`slowest lookup ${Math.max(...taken)} ms`]
+}
+
 /** The check a package's line names when the package did not finish, or ran no live test: nothing is known about its other checks. */
 export const DID_NOT_FINISH = "its live tests did not finish"
 export const NONE_RAN = "none of its live tests ran"
@@ -365,7 +371,12 @@ export const summarise = (
       const notFound = ["missed", "missedPlain", "missedSuffix"].reduce((n, k) => n + (typeof r[k] === "number" ? (r[k] as number) : 0), 0)
       // A flaky lookup failed once and answered when asked again: listed, but it doesn't fail the run.
       // differentDays: homes where Kliko's days differ from the collector's own (counts only).
-      const failures = ["failed", "flaky", "differentDays"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))).join(", ")
+      // verdicts: a neighbour check's lookups that were not refused (BurgerPortaal's fixed words, such as
+      // "CollectorUnavailable (timeout)" or "found"), with its slowest lookup, so a timeout and a found address differ.
+      const failures = [
+        ...["failed", "flaky", "differentDays", "verdicts"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))),
+        ...(Array.isArray(r["verdicts"]) && r["verdicts"].length > 0 ? slowest(r["ms"]) : [])
+      ].join(", ")
       // A tolerant municipality whose nightly sample broke 1 in 30 was asked again about fresh homes
       // and judged on those alone (LiveSample.nextYearVerdict): its own row, after the first.
       const recheck = r["recheck"] === true ? " (recheck)" : ""

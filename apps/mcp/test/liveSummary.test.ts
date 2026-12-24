@@ -451,6 +451,24 @@ describe("live summary: homes ROVA's GRIP refused", () => {
   })
 })
 
+describe("live summary: a neighbour check that was not refused", () => {
+  const row = (line: Record<string, unknown>) =>
+    (summarise(results("failed"), [line]).markdown.split("## Counts per municipality")[1] ?? "").split("\n").find((l) => l.startsWith("| burgerportaal: neighbour")) ?? ""
+
+  it("names each lookup that was not refused and the slowest lookup, so a timeout and a found address read apart", () => {
+    const base = { entry: "burgerportaal", code: "9999", stratum: "neighbour", collector: "testcollector", refused: 3, tried: 4 }
+    const timedOut = row({ ...base, verdicts: ["CollectorUnavailable (timeout)"], ms: [2244, 405, 604, 10704] })
+    assert.include(timedOut, "| CollectorUnavailable (timeout), slowest lookup 10704 ms |")
+    assert.include(row({ ...base, verdicts: ["found"], ms: [700, 300, 450, 520] }), "| found, slowest lookup 700 ms |")
+    // Fixed words only: a number in a verdict is scrubbed like any failure.
+    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (Teststraat 12)"], ms: [1] }), "| CollectorUnavailable (Teststraat #), slowest lookup 1 ms |")
+    // All refused: nothing to explain, and no timing that would move the row every night.
+    const clean = row({ ...base, refused: 4, verdicts: [], ms: [2244, 405, 604, 9000] })
+    assert.match(clean, /\| {2}\|$/, "an empty Failures column")
+    assert.notInclude(clean, "slowest")
+  })
+})
+
 describe("live summary: an upstream's HTTP status survives the scrub", () => {
   const failures = (failed: ReadonlyArray<string>) => {
     const { markdown } = summarise(results("failed"), [{ entry: "test", code: "9999", tried: 4, nextYear: 1, failed }])
