@@ -53,7 +53,6 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF", "BEST-tas"]
 
@@ -174,8 +173,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const fidelity: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, stopped)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -187,7 +187,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       missedPlain: count(outcomes, "missedPlain"),
       missedSuffix: count(outcomes, "missedSuffix"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")

@@ -30,7 +30,6 @@ export type Outcome =
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 export const NOT_REGULAR = Watches.NOT_REGULAR
 
@@ -224,28 +223,31 @@ export const sample = (
     const fidelity: Array<string> = []
     const dated: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>): SampleTally => ({
-      tried: outcomes.length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
-      unknownAhead: count(outcomes, "unknownAhead"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownTypes: Arr.dedupe(unknown),
-      withPickupsThisYear: thisYear.length,
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same"),
-      // Stream titles with a day, across the homes: names of waste streams, never an address.
-      datedStreams: Arr.dedupe(dated),
-      // The range of "last listed pickup" across homes: shows a calendar that stops early.
-      lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>): SampleTally => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        tried: outcomes.length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        noSchedule: count(outcomes, "noSchedule"),
+        noScheduleLastYear: count(outcomes, "noScheduleLastYear"),
+        unknownAhead: count(outcomes, "unknownAhead"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownTypes: Arr.dedupe(unknown),
+        withPickupsThisYear: thisYear.length,
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+        // Stream titles with a day, across the homes: names of waste streams, never an address.
+        datedStreams: Arr.dedupe(dated),
+        // The range of "last listed pickup" across homes: shows a calendar that stops early.
+        lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : []
+      }
+    }
     return yield* LiveSample.judgeEach(
       sampled,
       (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped)),

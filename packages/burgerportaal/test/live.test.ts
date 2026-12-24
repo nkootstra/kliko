@@ -98,7 +98,6 @@ type Outcome =
   | "portalFindsKlikoMisses" // not found by Kliko, but the portal shows a calendar for it
   | "apiOnly" // found and answered by Kliko; the portal lists no unit to choose (accepted by the owner, at most 1 in 30)
   | `failed:${string}` // anything else, by error tag or fixed wording, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 interface Tallies {
   readonly timing: ReturnType<typeof sampleTiming>
@@ -295,8 +294,9 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const attempt = (s: LiveSample.Sampled) =>
       pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
     // After a 429 a home is neither asked again nor followed by others (`latch`): each later one is STOPPED, unasked.
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(latch.guard(attempt(s)), PACE).pipe(Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     return {
       timing: tallies.timing.totals,
       tried: outcomes.length,
@@ -319,7 +319,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       apiOnly: count(outcomes, "apiOnly"),
       apiOnlyVerdicts: tallies.apiOnly,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(tallies.seen),
       unknownCodePairs: Arr.dedupe(tallies.pairs),
       sameDaysAsPortal: Arr.filter(tallies.fidelity, (f) => f === "same").length,
@@ -358,7 +358,8 @@ const night: Array<Run> = []
 /** Every sample's homes with no days tonight, per collector, municipality and stratum, summed below (`nightAllowed`). */
 const nightEmpty: Array<{ readonly collector: string; readonly stratum: string; readonly municipality: string; readonly tried: number; readonly empty: number }> = []
 const counted = (target: Target, stratum: string, tally: Tally) => {
-  // Judged homes only: a failed, stopped or flaky home is no evidence for or against a night-wide bound.
+  // Judged homes only: a failed or stopped home is no evidence for or against a night-wide bound. A flaky one is judged
+  // by its second answer.
   night.push({ collector: target.collector, tried: judgedHomes(tally), apiOnly: tally.apiOnly })
   // A stratum the owner accepted unproven is reported only: never in its collector's sum.
   if (isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)) return

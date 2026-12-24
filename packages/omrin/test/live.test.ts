@@ -83,7 +83,6 @@ type Outcome =
   | "pdfRefusesFound" // found by Kliko, no letter or addition, but Omrin's PDF refuses the address
   | "oracleUnavailable" // a unit found by Kliko whose PDF Omrin refuses (its own download link is broken): never a pass
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream names no rule maps, seen and accepted as "check with your collector" (see `schemas/PickupType.ts`). */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = [
@@ -634,20 +633,20 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [], stopped: [] }
-    const drawn: Array<{ readonly outcome: Outcome; readonly hasSuffix: boolean }> = []
+    const drawn: Array<{ readonly retried: CoreTesting.Retried<Outcome>; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
       tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
         ? Effect.void
         : LiveSample.someAddress(area).pipe(
           Effect.flatMap((s) =>
             CoreTesting.retryFailedOnce(classify(area.code, s, tallies)).pipe(
-              Effect.tap((outcome) => Effect.sync(() => drawn.push({ outcome, hasSuffix: s.hasSuffix })))
+              Effect.tap((retried) => Effect.sync(() => drawn.push({ retried, hasSuffix: s.hasSuffix })))
             )),
           Effect.tap(() => Effect.sleep(PACE)),
           Effect.flatMap(() => draw)
         ))
     yield* draw
-    const outcomes = Arr.map(drawn, (x) => x.outcome)
+    const outcomes = CoreTesting.outcomesOf(Arr.map(drawn, (x) => x.retried))
     return {
       wanted: samples,
       compared: tallies.fidelity.length,
@@ -674,7 +673,7 @@ const sample = (area: LiveSample.Area, samples: number) =>
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(Arr.map(drawn, (x) => x.retried)),
       unknownTypes: Arr.dedupe(tallies.seen),
       dropOffTypes: Arr.dedupe(tallies.dropOffs),
       samePdfDays: Arr.filter(tallies.fidelity, (f) => f === "same").length,

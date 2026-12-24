@@ -73,32 +73,42 @@ const judged = (iso: string, deployment: Deployment.Deployment, lookBack: Option
       CoreTesting.retryFailedOnce(classify(deployment, windowOf(deployment, muni), home, last, unknown, thisYear, fidelity, lookBack, dated, stopped))
     )
     yield* TestClock.adjust("3 seconds")
-    const outcome = yield* Fiber.join(fiber)
-    return { outcome: outcome.startsWith("flaky:") ? "flaky" : outcome, fidelity, thisYear: thisYear.length, last: last.length, stopped: stopped.length, dated }
+    const retried = yield* Fiber.join(fiber)
+    return { outcome: retried.outcome, flaky: Option.isSome(retried.flaky), fidelity, thisYear: thisYear.length, last: last.length, stopped: stopped.length, dated }
   })
 
 describe("Opzet's classify counts a home once", () => {
   it.effect("in a handover's last fortnight: nothing fails, one count of each", () =>
     Effect.gen(function*() {
       const r = yield* judged("2026-12-24T09:00:00Z", handingOver, Option.none())
-      assert.deepStrictEqual(r, { outcome: "nextYear", fidelity: ["same"], thisYear: 1, last: 1, stopped: 1, dated: ["plastic, blik & drinkpakken"] })
+      assert.deepStrictEqual(r, { outcome: "nextYear", flaky: false, fidelity: ["same"], thisYear: 1, last: 1, stopped: 1, dated: ["plastic, blik & drinkpakken"] })
     }).pipe(Effect.provide(layer(handingOver, Testing.defaultData, {}))))
 
   it.effect("in a handover's last fortnight: the read across the switch fails once, the retry answers, still one count of each", () =>
     Effect.gen(function*() {
       const r = yield* judged("2026-12-24T09:00:00Z", handingOver, Option.none())
-      assert.deepStrictEqual(r, { outcome: "flaky", fidelity: ["same"], thisYear: 1, last: 1, stopped: 1, dated: ["plastic, blik & drinkpakken"] })
+      assert.deepStrictEqual(r, { outcome: "nextYear", flaky: true, fidelity: ["same"], thisYear: 1, last: 1, stopped: 1, dated: ["plastic, blik & drinkpakken"] })
     }).pipe(Effect.provide(layer(handingOver, Testing.defaultData, { sdk: { path: "/kalender/2026", nth: 2 } }))))
 
   it.effect("in a watch: nothing fails, one count of each", () =>
     Effect.gen(function*() {
       const r = yield* judged("2027-01-02T11:00:00Z", hvc, Option.some(2026))
-      assert.deepStrictEqual(r, { outcome: "noScheduleLastYear", fidelity: ["same"], thisYear: 0, last: 0, stopped: 1, dated: [] })
+      assert.deepStrictEqual(r, { outcome: "noScheduleLastYear", flaky: false, fidelity: ["same"], thisYear: 0, last: 0, stopped: 1, dated: [] })
     }).pipe(Effect.provide(layer(hvc, runOut, {}))))
 
   it.effect("in a watch: the look back on last year fails once, the retry answers, still one count of each", () =>
     Effect.gen(function*() {
       const r = yield* judged("2027-01-02T11:00:00Z", hvc, Option.some(2026))
-      assert.deepStrictEqual(r, { outcome: "flaky", fidelity: ["same"], thisYear: 0, last: 0, stopped: 1, dated: [] })
+      assert.deepStrictEqual(r, { outcome: "noScheduleLastYear", flaky: true, fidelity: ["same"], thisYear: 0, last: 0, stopped: 1, dated: [] })
     }).pipe(Effect.provide(layer(hvc, runOut, { oracle: { path: "/kalender/2026", nth: 1 } }))))
+
+  // A home whose first read fails and whose second shows days this year and none next: the verdict the admission rule
+  // forbids. Judged as that, never only as flaky (before 25 December 2026 it read "flaky" and passed).
+  it.effect("a run-out calendar whose first read fails once is judged thisYearOnly by the retry's answer, and is flaky", () =>
+    Effect.gen(function*() {
+      const r = yield* judged("2026-12-24T09:00:00Z", hvc, Option.none())
+      assert.strictEqual(r.outcome, "thisYearOnly")
+      assert.isTrue(r.flaky)
+      assert.strictEqual(r.fidelity.length, 1, "counted once")
+    }).pipe(Effect.provide(layer(hvc, runOut, { sdk: { path: "/kalender/2026", nth: 1 } }))))
 })

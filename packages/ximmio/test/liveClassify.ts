@@ -27,7 +27,6 @@ export type Outcome =
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found or ambiguous, with a letter or addition
   | `failed:${string}` // anything else, twice in a row: a collector's failure by reason and detail, others by error tag
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const RawCalendar = Schema.Struct({
   dataList: Schema.NullOr(Schema.Array(Schema.Struct({ pickupDates: Schema.Array(Schema.String), _pickupTypeText: Schema.String })))
@@ -192,28 +191,31 @@ export const sample = (tenant: Tenant.Tenant, code: string, samples: number, pro
     const stopped: Array<ReadonlyArray<string>> = []
     const leftOut: Array<"said" | "wrong"> = []
     const routedOther: Array<string> = []
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>): SampleTally => ({
-      tried: outcomes.length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      // Homes told a bin is left out of 2027 (routed to Oudewater only), and homes where Kliko and the oracle disagree.
-      leftOut: Arr.filter(leftOut, (n) => n === "said").length,
-      leftOutWrong: Arr.filter(leftOut, (n) => n === "wrong").length,
-      // Homes drawn here but routed to another municipality of the tenant (by its CBS code): judged there.
-      routedElsewhere: routedOther.length,
-      noSchedule: count(outcomes, "noSchedule"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownTypes: Arr.dedupe(unknown),
-      lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : [],
-      thisYearOnlyTypes: Arr.dedupe(shortTypes),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>): SampleTally => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        tried: outcomes.length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        // Homes told a bin is left out of 2027 (routed to Oudewater only), and homes where Kliko and the oracle disagree.
+        leftOut: Arr.filter(leftOut, (n) => n === "said").length,
+        leftOutWrong: Arr.filter(leftOut, (n) => n === "wrong").length,
+        // Homes drawn here but routed to another municipality of the tenant (by its CBS code): judged there.
+        routedElsewhere: routedOther.length,
+        noSchedule: count(outcomes, "noSchedule"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownTypes: Arr.dedupe(unknown),
+        lastPickup: Arr.isArrayNonEmpty(last) ? [Arr.reduce(last, "9999", (a, b) => b < a ? b : a), Arr.reduce(last, "", (a, b) => b > a ? b : a)] : [],
+        thisYearOnlyTypes: Arr.dedupe(shortTypes),
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same")
+      }
+    }
     return yield* LiveSample.judgeEach(
       sampled,
       (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped, leftOut, code, routedOther)),

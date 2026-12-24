@@ -73,7 +73,6 @@ type Outcome =
   | "siteChoosesOtherUnit" // not found by Kliko; the site answers with another unit at the number
   | "siteFindsKlikoMisses" // not found by Kliko, but the site finds exactly this address
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream ids no rule maps, seen and accepted as "check with your collector". None so far. */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = []
@@ -355,8 +354,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], pageFidelity: [], routeFidelity: [], empty: [], publishedThrough: [], far: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -373,7 +373,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(tallies.seen),
       sameDaysAsPage: Arr.filter(tallies.pageFidelity, (f) => f === "same").length,
       differentFromPage: Arr.filter(tallies.pageFidelity, (f) => f !== "same"),
@@ -603,7 +603,7 @@ const nissewaardSample = (samples: number) =>
   Effect.map(
     Effect.flatMap(LiveSample.randomAddresses({ code: NISSEWAARD.code }, samples), (sampled) =>
       Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(nissewaardHome(s)).pipe(Effect.tap(() => Effect.sleep(PACE))))),
-    Watches.tally
+    (retried) => Watches.tally(CoreTesting.outcomesOf(retried), CoreTesting.flakyOf(retried))
   )
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Nissewaard's calendar for every home", () => {

@@ -99,7 +99,6 @@ type Outcome =
   | "unitNotFound" // a unit PDOK sampled that Kliko answers "not found" or NotListed with another reason
   | "oracleFindsKlikoMisses" // a plain address Kliko does not find, but Kliko Groep has a calendar for
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream codes no rule maps, seen and accepted as "check with your collector". None so far. */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = []
@@ -241,8 +240,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) =>
+    const retried = yield* Effect.forEach(sampled, (s) =>
       CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+    const outcomes = CoreTesting.outcomesOf(retried)
     const lastDays = Arr.sort(Arr.filter(tallies.lastDays, (d) => d !== ""), (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0))
     const plain = Arr.filter(Arr.zip(sampled, outcomes), ([s]) => !s.hasSuffix)
     return {
@@ -263,7 +263,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
       unitNotFound: count(outcomes, "unitNotFound"),
       oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(tallies.seen),
       lastDayRange: lastDays.length === 0 ? [] : [lastDays[0], lastDays[lastDays.length - 1]],
       sameDaysAsKlikoGroep: Arr.filter(tallies.fidelity, (f) => f === "same").length,

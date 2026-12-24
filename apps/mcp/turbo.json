@@ -13,6 +13,7 @@
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/.github/live-tasks.schema.json",
         "$TURBO_ROOT$/packages/*/test/live.test.ts",
+        "$TURBO_ROOT$/packages/*/test/liveClassify.ts",
         "$TURBO_ROOT$/packages/burgerportaal/test/emptyShare.ts",
         "$TURBO_ROOT$/packages/burgerportaal/test/neighbours.ts"
       ]

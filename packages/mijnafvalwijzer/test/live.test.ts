@@ -68,7 +68,6 @@ type Outcome =
   | "notListed" // a real address the calendar does not list (Rotterdam), and the site's own answer agrees
   | "notListedButShown" // NotListed, yet the site shows a calendar for it: a bug
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
@@ -256,25 +255,28 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled) => ({
-      tried: outcomes.length,
-      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      notListed: count(outcomes, "notListed"),
-      notListedButShown: count(outcomes, "notListedButShown"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen),
-      thisYearOnlyTypes: Arr.dedupe(shortTypes),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled) => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        tried: outcomes.length,
+        withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        noSchedule: count(outcomes, "noSchedule"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        notListed: count(outcomes, "notListed"),
+        notListedButShown: count(outcomes, "notListedButShown"),
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownPairs: Arr.dedupe(seen),
+        thisYearOnlyTypes: Arr.dedupe(shortTypes),
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same")
+      }
+    }
     // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
     // one address at a time, with a pause after each, keeps it near one request a second.
     return yield* LiveSample.judgeEach(

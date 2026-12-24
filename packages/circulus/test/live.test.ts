@@ -54,7 +54,6 @@ type Outcome =
   | "missedPlain" // not found, no letter or addition
   | "missedSuffix" // not found, with a letter or addition (Circulus often holds the bare number)
   | `failed:${string}`
-  | `flaky:${string}`
 
 /** The containers: only these prove a household calendar. */
 const CONTAINERS: ReadonlyArray<string> = ["GREY", "GREEN", "PAPER", "PACKAGES"]
@@ -200,23 +199,26 @@ const sample = (code: string, samples: number, progress: (sofar: Tally) => void 
     const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* Circulus
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
-      tried: outcomes.length,
-      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missedPlain: count(outcomes, "missedPlain"),
-      missedSuffix: count(outcomes, "missedSuffix"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
-      unknownPairs: Arr.dedupe(seen),
-      unmatchedNames: Arr.dedupe(unmatched),
-      sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    })
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled): Tally => {
+      const outcomes = CoreTesting.outcomesOf(retried)
+      return {
+        tried: outcomes.length,
+        withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
+        nextYear: count(outcomes, "nextYear"),
+        thisYearOnly: count(outcomes, "thisYearOnly"),
+        stoppedTypes: CoreTesting.countStopped(stopped),
+        noSchedule: count(outcomes, "noSchedule"),
+        elsewhere: count(outcomes, "elsewhere"),
+        missedPlain: count(outcomes, "missedPlain"),
+        missedSuffix: count(outcomes, "missedSuffix"),
+        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        flaky: CoreTesting.flakyOf(retried),
+        unknownPairs: Arr.dedupe(seen),
+        unmatchedNames: Arr.dedupe(unmatched),
+        sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
+        differentDays: Arr.filter(fidelity, (f) => f !== "same")
+      }
+    }
     return yield* LiveSample.judgeEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, stopped, api)), tallyOf, progress, 2)
   })
 

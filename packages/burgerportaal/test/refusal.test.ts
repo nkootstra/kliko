@@ -42,14 +42,17 @@ describe("the refusal latch", () => {
     Effect.gen(function*() {
       // Before: the refused home is asked again, and every later home twice, all into the limit.
       const before = limited(9)
-      const unlatched = yield* Effect.forEach(Arr.makeBy(20, () => 3), (n) => CoreTesting.retryFailedOnce(before.home(n), "0 millis"))
+      const unlatched = CoreTesting.outcomesOf(yield* Effect.forEach(Arr.makeBy(20, () => 3), (n) => CoreTesting.retryFailedOnce(before.home(n), "0 millis")))
       assert.strictEqual(before.asked.count, 9 + 17 * 2)
       assert.strictEqual(unlatched.filter((o) => o.startsWith("failed:")).length, 17)
 
       // After: the first 429 stops the run. The refused home's second try and every later home make no request.
       const after = limited(9)
       const latch = makeLatch()
-      const latched = yield* Effect.forEach(Arr.makeBy(20, () => 3), (n) => CoreTesting.retryFailedOnce(latch.guard(after.home(n)), "0 millis"))
+      const retried = yield* Effect.forEach(Arr.makeBy(20, () => 3), (n) => CoreTesting.retryFailedOnce(latch.guard(after.home(n)), "0 millis"))
+      const latched = CoreTesting.outcomesOf(retried)
+      // The refused home asked again answers its own 429, so it is no flaky lookup.
+      assert.deepStrictEqual(CoreTesting.flakyOf(retried), [])
       assert.strictEqual(after.asked.count, 10)
       assert.isTrue(latch.refused())
       assert.deepStrictEqual(latched.slice(0, 3), ["nextYear", "nextYear", "nextYear"])
@@ -106,8 +109,9 @@ describe("the night-wide bounds count judged homes only", () => {
     assert.isTrue(nightWithinBound({ collector: "rmn", tried: 200, apiOnly: 2 }))
   })
 
-  it("leaves out homes that answered only on their second try, which no outcome counts", () => {
-    assert.strictEqual(judgedHomes({ tried: 6, failed: [], flaky: ["flaky:address: timeout"] }), 5)
+  it("counts a home that answered only on its second try: its second answer is its outcome", () => {
+    assert.strictEqual(judgedHomes({ tried: 6, failed: [] }), 6)
+    assert.strictEqual(judgedHomes({ tried: 6, failed: ["failed:address: timeout"] }), 5)
   })
 })
 

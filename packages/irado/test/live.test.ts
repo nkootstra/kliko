@@ -60,7 +60,6 @@ type Outcome =
   | "missedSuffix" // not found, with a letter or addition; the website does not find it either
   | "siteFindsKlikoMisses" // not found by Kliko, but the website shows a calendar for it
   | `failed:${string}` // anything else, by error tag, twice in a row
-  | `flaky:${string}` // failed once, then answered: reported, not failing
 
 /** Stream names no rule maps, seen and accepted as "check with your collector". None so far. */
 const KNOWN_UNMAPPED: ReadonlyArray<string> = []
@@ -221,12 +220,16 @@ const homesPerStream = (lists: ReadonlyArray<ReadonlyArray<string>>): Record<str
 const sample = (collectorId: string, area: LiveSample.Area, samples: number, redraw = false) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [], streams: [] }
+    // The homes whose first try failed and second answered (`retryFailedOnce`), redrawn homes included.
+    const flaky: Array<string> = []
     const path = PAGES[area.code] ?? PAGE
     /** One home through Kliko and the website, as the redraw sees it: its outcome, and whether it kept every rule. */
     const ask = (s: LiveSample.Sampled) =>
       Effect.gen(function*() {
         const before = { fidelity: tallies.fidelity.length, empty: tallies.empty.length, seen: tallies.seen.length }
-        const outcome = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, path)).pipe(Effect.tap(() => Effect.sleep(PACE)))
+        const retried = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, path)).pipe(Effect.tap(() => Effect.sleep(PACE)))
+        flaky.push(...CoreTesting.flakyOf([retried]))
+        const outcome = retried.outcome
         const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f === "same") &&
           tallies.empty.slice(before.empty).every((e) => e === "emptyOnBoth") &&
           Arr.difference(tallies.seen.slice(before.seen), KNOWN_UNMAPPED).length === 0
@@ -263,7 +266,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
       emptyOnBoth: Arr.filter(tallies.empty, (e) => e === "emptyOnBoth").length,
       emptyInKlikoOnly: Arr.filter(tallies.empty, (e) => e === "emptyInKlikoOnly").length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: Arr.filter(outcomes, (o) => o.startsWith("flaky:")),
+      flaky,
       unknownTypes: Arr.dedupe(tallies.seen),
       websiteMonths: Arr.dedupe(tallies.months),
       sameDaysAsWebsite: Arr.filter(tallies.fidelity, (f) => f === "same").length,
