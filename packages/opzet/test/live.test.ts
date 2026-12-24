@@ -188,7 +188,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
 
   Arr.map(hostBlocks(cases), (block) =>
     describe(block.name, { concurrent: true }, () => {
-      it.live.each(block.cases)("%s: %s", ([deployment, municipality]) =>
+      it.live.each(Arr.map(block.cases, ([deployment, municipality]) => ({ deployment, municipality })))("$deployment.id: $municipality.name", ({ deployment, municipality }) =>
         Effect.gen(function*() {
           const samples = yield* LiveSample.samplesWanted
           // A deployment that starts here later, after another deployment, is asked alone until its first day.
@@ -247,7 +247,7 @@ const undatedCases = Arr.flatMap(Deployment.deployments, (deployment) =>
 
 // Skipped while no deployment lists one: a suite without tests fails the run.
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || undatedCases.length === 0)("live: streams listed as not dated yet", () => {
-  it.live.each(undatedCases)("%s: %s, %s not dated yet", ([deployment, municipality, icon]) =>
+  it.live.each(Arr.map(undatedCases, ([deployment, municipality, icon]) => ({ deployment, municipality, icon })))("$deployment.id: $municipality.name, $icon not dated yet", ({ deployment, municipality, icon }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
@@ -302,7 +302,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || undatedCases.length === 0)(
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || candidates.length === 0)("live: candidate municipalities", () => {
-  it.live.each(candidates)("%s: candidate %s", ([deployment, code]) => {
+  it.live.each(Arr.map(candidates, ([deployment, code]) => ({ deployment, code })))("$deployment.id: candidate $code", ({ deployment, code }) => {
     // Only the candidate: the deployment's own handovers and starts name municipalities this survey does not serve.
     const candidate: Deployment.Deployment = { ...deployment, served: [Municipality.make(code, code)], excluded: [], handovers: [], starts: [] }
     return Effect.gen(function*() {
@@ -323,7 +323,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalitie
   const servedCodes = Arr.flatMap(Deployment.deployments, (d) => Arr.map(d.served, (m) => m.code))
   const cases = Arr.flatMap(Deployment.deployments, (deployment) => Arr.map(deployment.excluded, (e) => [deployment, e.municipality] as const))
 
-  it.live.each(cases)("%s: %s never reaches the deployment that leaves it out", ([deployment, municipality]) =>
+  it.live.each(Arr.map(cases, ([deployment, municipality]) => ({ deployment, municipality })))("$deployment.id: $municipality.name never reaches the deployment that leaves it out", ({ deployment, municipality }) =>
     Effect.gen(function*() {
       const calendar = yield* Calendar.Calendar
       // PDOK sometimes returns no address for a random offset: draw again rather than fail.
@@ -356,7 +356,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: partly published munic
   it("every watched municipality is still left out at its deployment", () => assert.strictEqual(cases.length, Watches.PARTLY_PUBLISHED.length))
 
   // Asked at the deployment alone, like a candidate. See Watches.partlyCounts: not yet while any home waits.
-  it.live.each(cases)("%s: %s not due while a home waits for its calendar", ([deployment, municipality, year]) => {
+  it.live.each(Arr.map(cases, ([deployment, municipality, year]) => ({ deployment, municipality, year })))("$deployment.id: $municipality.name not due while a home waits for its calendar", ({ deployment, municipality, year }) => {
     const candidate: Deployment.Deployment = { ...deployment, served: [municipality], excluded: [], handovers: [], starts: [] }
     // A home with no pickups left is judged by the deployment's calendar for the year before the one it waits for.
     const draw = (n: number) => sample(candidate, municipality, n, Option.some(year - 1))
