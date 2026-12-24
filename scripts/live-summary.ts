@@ -175,11 +175,11 @@ export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>
 /**
  * A neighbour lookup's verdict as printed: only the closed shapes `neighbourVerdict` (packages/burgerportaal/test/
  * neighbours.ts) builds from `Upstream.toUnavailable`'s fixed details, such as "found", "CollectorUnavailable" or
- * "CollectorUnavailable (findAddresses: timeout)". Anything else, which could hold an address, is "other".
+ * "CollectorUnavailable (address: timeout)" or "CollectorUnavailable (switched off: no API key)". Anything else, which could hold an address, is "other".
  */
 export const neighbourWord = (verdict: unknown): string =>
   typeof verdict === "string" &&
-    /^(?:found|error|AmbiguousAddress|InvalidParameters|CollectorUnavailable(?: \([a-z][A-Za-z]*: (?:timeout|network|HTTP [1-5]\d\d|unreadable response)\))?)$/.test(verdict)
+    /^(?:found|error|AmbiguousAddress|InvalidParameters|CollectorUnavailable(?: \((?:[a-z][A-Za-z]*: (?:timeout|network|HTTP [1-5]\d\d|unreadable response)|switched off: no API key)\))?)$/.test(verdict)
     ? verdict
     : "other"
 

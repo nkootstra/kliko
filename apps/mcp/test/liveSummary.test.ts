@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
 import { LiveSample, PublicationWatch } from "../../../packages/pdok/testing/index.ts"
 import { neighbourVerdict } from "../../../packages/burgerportaal/test/neighbours.ts"
-import { Upstream } from "@kliko/core"
+import { CollectorUnavailable, Upstream } from "@kliko/core"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -460,7 +460,7 @@ describe("live summary: a neighbour check that was not refused", () => {
     (markdownOf(line).split("## Counts per municipality")[1] ?? "").split("\n").find((l) => l.startsWith("| burgerportaal: neighbour")) ?? ""
 
   it("names each lookup that was not refused and the slowest lookup, so a timeout and a found address read apart", () => {
-    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (signIn: timeout)"], ms: [2244, 405, 604, 10704] }), "| CollectorUnavailable (signIn: timeout), slowest lookup 10704 ms |")
+    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (address: timeout)"], ms: [2244, 405, 604, 10704] }), "| CollectorUnavailable (address: timeout), slowest lookup 10704 ms |")
     assert.include(row({ ...base, verdicts: ["found"], ms: [700, 300, 450, 520] }), "| found, slowest lookup 700 ms |")
     assert.include(row({ ...base, refused: 2, verdicts: ["CollectorUnavailable (calendar: HTTP 503)", "CollectorUnavailable"], ms: [1, 2, 3, 4] }), "| CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable, slowest lookup 4 ms |")
   })
@@ -472,9 +472,11 @@ describe("live summary: a neighbour check that was not refused", () => {
       new Upstream.UpstreamHttpError({ operation: "calendar", status: 503, retryAfterSeconds: null }),
       new Upstream.UpstreamDecodeError({ operation: "address", issue: "Teststraat 12 0000ZZ" })
     ].map((error) => neighbourVerdict(Upstream.toUnavailable("Testcollector", error)))
+    // Without the API key the portal is not asked (BurgerPortaal's `Client.ts`, `NotConfigured`).
+    const switchedOff = neighbourVerdict(new CollectorUnavailable({ collector: "Testcollector", transient: false, reason: "switchedOff", detail: "switched off: no API key" }))
     assert.include(
-      row({ ...base, refused: 0, verdicts, ms: [1, 2, 3, 4] }),
-      "| CollectorUnavailable (signIn: timeout), CollectorUnavailable (address: network), CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable (address: unreadable response), slowest lookup 4 ms |"
+      row({ ...base, refused: 0, verdicts: [...verdicts, switchedOff], ms: [1, 2, 3, 4, 5] }),
+      "| CollectorUnavailable (signIn: timeout), CollectorUnavailable (address: network), CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable (address: unreadable response), CollectorUnavailable (switched off: no API key), slowest lookup 5 ms |"
     )
   })
 
