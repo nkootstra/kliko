@@ -337,7 +337,8 @@ const unlistedIn = (coverage: Coverage, municipality: Municipality) =>
  * next; an answer, an ambiguous address or bad input stops the search. If
  * every collector missed, an outage among them outranks "not listed", which
  * outranks "not found": the collector that was down may serve the address,
- * and a real address is never answered as not found.
+ * and a real address is never answered as not found. An out-of-area answer
+ * (`outOfArea`) never replaces a real outage, before or after it.
  *
  * `NotListed` stands only where the registry says the collector lists some
  * addresses (`Coverage.unlisted`), with the registry's reason and the
@@ -379,8 +380,17 @@ const findAcross = (
       Effect.catchTags({
         AddressNotFound: (missed) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(missed))),
         NotListed: (unlisted) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(unlisted))),
+        // An outage is kept when the next collector says the address is not its own (not found, not listed, or
+        // out of its area), so a real outage never ends as "not found"; a real outage of the next wins over an
+        // out-of-area answer before it.
         CollectorUnavailable: (down) =>
-          attempt(collector).pipe(Effect.catchTags({ AddressNotFound: () => Effect.fail(down), NotListed: () => Effect.fail(down) }))
+          attempt(collector).pipe(
+            Effect.catchTags({ AddressNotFound: () => Effect.fail(down), NotListed: () => Effect.fail(down) }),
+            Effect.catchIf(
+              (error): error is CollectorUnavailable => Predicate.isTagged(error, "CollectorUnavailable") && error.reason === "outOfArea",
+              () => Effect.fail(down)
+            )
+          )
       })
     ))
 }

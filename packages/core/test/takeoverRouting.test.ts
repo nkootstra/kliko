@@ -269,4 +269,90 @@ describe("a postcode across a municipality taken over and one the earlier collec
       assert.strictEqual(yield* outcome(yield* calendarOver([x, y], a, b), 1), "a Testgemeente")
       assert.strictEqual(yield* outcome(yield* calendarOver([x, y], b, a), 1), "b Andergemeente")
     }))
+
+  it.effect("three municipalities: the old collector really down between two out-of-area answers is an outage, in either order", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old([x, y], [x])
+      const after = yield* taker("new", x)
+      const third = yield* Testing.makeFake({ id: "c", name: "Collector C", entries: [], coverage: { served: [z], excluded: [] } })
+      yield* after.setDown(true, "outOfArea")
+      yield* before.setDown(true, "network")
+      yield* third.setDown(true, "outOfArea")
+      for (const order of [[after, before, third], [after, third, before]] as const) {
+        const failed = yield* resolved(yield* calendarOver([x, y, z], ...order), 2)
+        assert.isTrue(
+          failed._tag === "Failure" && failed.failure._tag === "CollectorUnavailable" && failed.failure.reason === "network",
+          Arr.map(order, (c) => c.id).join(", ")
+        )
+      }
+    }))
+})
+
+/** Every list of `n` items drawn from `values`, in every order. */
+const sequences = <A>(values: ReadonlyArray<A>, n: number): ReadonlyArray<ReadonlyArray<A>> =>
+  n === 0 ? [[]] : Arr.flatMap(sequences(values, n - 1), (rest) => Arr.map(values, (v) => [v, ...rest]))
+
+/** Every order of `items`. */
+const permutations = <A>(items: ReadonlyArray<A>): ReadonlyArray<ReadonlyArray<A>> =>
+  items.length <= 1 ? [items] : Arr.flatMap(items, (item, i) => Arr.map(permutations([...items.slice(0, i), ...items.slice(i + 1)]), (rest) => [item, ...rest]))
+
+describe("no collector has the address: \"not found\" only when none was really down", () => {
+  type Says = "miss" | "outOfArea" | "down"
+  const municipalities = [x, y, z]
+
+  /** One collector per municipality, saying `says` for 0000ZZ 2; with `takeover`, the first takes `x` over from the second. */
+  const collectors = (says: ReadonlyArray<Says>, takeover: boolean) =>
+    Effect.forEach(says, (answer, i) =>
+      Effect.gen(function*() {
+        const m = municipalities[i] ?? z
+        const coverage: Collector.Coverage = takeover && i === 0
+          ? { served: [x], excluded: [], starts: [{ municipality: x, firstDay: d("2027-01-01") }] }
+          : takeover && i === 1
+          ? { served: [x, y], excluded: [], handovers: [{ municipality: x, lastDay: d("2026-12-31"), to: "Nieuw" }] }
+          : { served: [m], excluded: [] }
+        const fake = yield* Testing.makeFake({ id: `c${i}`, name: `Collector ${i}`, entries: [], coverage })
+        if (answer !== "miss") yield* fake.setDown(true, answer === "down" ? "network" : "outOfArea")
+        return fake
+      }))
+
+  it.effect("for every order of collectors that miss, say out of area or are really down, without and with a takeover", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      let cases = 0
+      for (const takeover of [false, true]) {
+        for (const n of takeover ? [2, 3] : [1, 2, 3]) {
+          for (const says of sequences<Says>(["miss", "outOfArea", "down"], n)) {
+            const listed = yield* collectors(says, takeover)
+            for (const order of permutations(listed)) {
+              const [first, ...rest] = order
+              if (first === undefined) continue
+              const result = yield* resolved(yield* calendarOver(municipalities.slice(0, n), first, ...rest), 2)
+              const label = `${takeover ? "takeover" : "plain"}: ${Arr.map(order, (c) => `${c.id}=${says[Number(c.id.slice(1))]}`).join(", ")}`
+              assert.strictEqual(result._tag, "Failure", label)
+              if (result._tag !== "Failure") continue
+              const failure = result.failure
+              const reason = failure._tag === "CollectorUnavailable" ? failure.reason : failure._tag
+              if (says.includes("down")) assert.strictEqual(reason, "network", label)
+              else if (takeover) assert.strictEqual(reason, "AddressNotFound", label)
+              // Without a takeover, as before: an out-of-area answer outranks "not found".
+              else assert.strictEqual(reason, says.includes("outOfArea") ? "outOfArea" : "AddressNotFound", label)
+              cases++
+            }
+          }
+        }
+      }
+      assert.strictEqual(cases, 183 + 180)
+    }))
+
+  it.effect("one collector alone, as before: a miss is not found, out of area and a real outage are outages", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      for (const [says, expected] of [["miss", "AddressNotFound"], ["outOfArea", "outOfArea"], ["down", "network"]] as const) {
+        const [only] = yield* collectors([says], false)
+        if (only === undefined) continue
+        const result = yield* resolved(yield* calendarOver([x], only), 2)
+        assert.strictEqual(result._tag === "Failure" ? (result.failure._tag === "CollectorUnavailable" ? result.failure.reason : result.failure._tag) : "found", expected)
+      }
+    }))
 })
