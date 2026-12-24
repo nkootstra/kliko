@@ -96,9 +96,12 @@ describe("request timeout settings", () => {
   it.effect.each(settings)("%s_REQUEST_TIMEOUT outside 1 to 60 seconds fails the layer, and one inside is taken", ([prefix, make]) =>
     Effect.gen(function*() {
       const build = (value: string) => make(`${prefix}_REQUEST_TIMEOUT`, value)
-      for (const refused of ["0 seconds", "90 seconds", "Infinity"]) {
+      // The millisecond either side of each bound, and the bounds themselves.
+      for (const refused of ["0 seconds", "999 millis", "60001 millis", "90 seconds", "Infinity"]) {
         assert.isFalse(yield* build(refused), `${prefix}_REQUEST_TIMEOUT=${refused} must be refused`)
       }
-      assert.isTrue(yield* build("12 seconds"))
+      for (const taken of ["1 second", "12 seconds", "60 seconds"]) {
+        assert.isTrue(yield* build(taken), `${prefix}_REQUEST_TIMEOUT=${taken} must be taken`)
+      }
     }))
 })

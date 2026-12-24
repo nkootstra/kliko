@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import * as Schema from "effect/Schema"
 import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, REASON_CLASSES, reasonClass, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
 import { FailureReason } from "../../../packages/core/src/index.ts"
 import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
@@ -236,6 +237,56 @@ describe("near-total rows", () => {
       row({ code: "9902", nextYear: 1, noSchedule: 5 })
     ])
     assert.include(text, "- [look at it] testcollector: 2 areas at once (one change across the entry?)")
+  })
+})
+
+describe("near-total rows, for any sample with nothing next year", () => {
+  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
+  const outcome = Schema.Literals(OUTCOMES)
+
+  it.prop(
+    "names a publication gap only when some home answered with a schedule, and does when one did and no other rule fired",
+    {
+      outcomes: Schema.Array(outcome).check(Schema.isMinLength(5), Schema.isMaxLength(40)),
+      // Half the samples have no home with a schedule by construction: those are the ones the rule is about.
+      withScheduled: Schema.Boolean
+    },
+    ({ outcomes, withScheduled }) => {
+      const homes = withScheduled ? outcomes : outcomes.map((o) => (o === "scheduled" ? "notListed" : o))
+      const n = (o: typeof OUTCOMES[number]) => homes.filter((h) => h === o).length
+      const tried = homes.length
+      const missed = n("missed") + n("missedPlain") + n("missedSuffix")
+      const report = row({
+        tried,
+        nextYear: 0,
+        missed: n("missed"),
+        missedPlain: n("missedPlain"),
+        missedSuffix: n("missedSuffix"),
+        noSchedule: n("noSchedule"),
+        notListed: n("notListed"),
+        notListedPlain: n("notListedPlain"),
+        notListedSuffix: n("notListedSuffix"),
+        failed: Array.from({ length: n("failed") }, () => "failed:timeout: calendar: timeout")
+      })
+      const publication = contractSignals([report], scrub).some((s) => s.class === "publication")
+      if (n("scheduled") === 0) assert.isFalse(publication, JSON.stringify(report))
+      // At most half without a schedule and at most half not found: far from "nearly all", so no earlier rule fires.
+      // Where an earlier rule starts is left to the fixed cases below, so this does not restate it.
+      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
+    }
+  )
+
+  // Either side of where an earlier rule (nearly all without a schedule, or nearly all not found) takes the row.
+  it.each([
+    ["5 of 6 without a schedule", { tried: 6, noSchedule: 5, notListed: 0 }, false],
+    ["4 of 6 without a schedule", { tried: 6, noSchedule: 4, notListed: 1 }, true],
+    ["10 of 12 without a schedule", { tried: 12, noSchedule: 10, notListed: 1 }, false],
+    ["9 of 12 without a schedule", { tried: 12, noSchedule: 9, notListed: 2 }, true],
+    ["5 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 2, notListed: 0 }, false],
+    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true]
+  ] as const)("%s, one home with a schedule: a publication gap is %s", (_, counts, gap) => {
+    const report = row({ nextYear: 0, missed: 0, notListedPlain: 0, notListedSuffix: 0, ...counts })
+    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication"), gap, JSON.stringify(report))
   })
 })
 
