@@ -548,18 +548,18 @@ describe("live-check maintenance tasks", () => {
   const priors = [{ run: "101", text: JSON.stringify(maintenanceSnapshot(failing, "101")) }]
 
   it("keeps the first run for a continuing failure without notifying on repeats", () => {
-    const tasks = maintenanceTasks(repeated, "102", priors)
+    const tasks = maintenanceTasks(repeated, "102", priors, results("failed"))
     assert.include(tasks, "Latest run: 102")
-    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp | yes |").length, 2)
+    assert.strictEqual(tasks.split("| 101 | Failing | opzet: live: Testdorp | yes, in 102 |").length, 2)
     assert.isFalse(failuresChanged(previous, repeated + tasks))
   })
 
   it("starts a fresh task on a change of verdict and drops resolved tasks", () => {
-    const tasks = maintenanceTasks(due, "102", priors)
-    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp | yes |")
+    const tasks = maintenanceTasks(due, "102", priors, results("failed"))
+    assert.include(tasks, "| 102 | Due | opzet: live: Testdorp | yes, in 102 |")
     assert.notInclude(tasks, "101")
     assert.isTrue(failuresChanged(previous, due + tasks))
-    assert.strictEqual(maintenanceTasks(summarise(results("passed"), []).markdown, "102", priors), "")
+    assert.strictEqual(maintenanceTasks(summarise(results("passed"), []).markdown, "102", priors, results("passed")), "")
   })
 
   it("keeps the original report when the appendix would overflow the issue body", () => {
@@ -567,8 +567,8 @@ describe("live-check maintenance tasks", () => {
   })
 
   it("never republishes free text from the previous issue body or assertion details", () => {
-    const tasks = maintenanceTasks(failing + "\n## Notes\n- private", "102", priors)
-    assert.include(tasks, "| 101 | Failing | opzet: live: Testdorp | yes |")
+    const tasks = maintenanceTasks(failing + "\n## Notes\n- private", "102", priors, results("failed"))
+    assert.include(tasks, "| 101 | Failing | opzet: live: Testdorp | yes, in 102 |")
     assert.notInclude(tasks, "private")
   })
 })

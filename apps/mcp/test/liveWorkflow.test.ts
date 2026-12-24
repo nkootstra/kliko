@@ -104,21 +104,30 @@ const script = (name: string) => {
 
 describe("live.yml: the live-check issue", () => {
   /** Runs the issue step with `gh` stubbed (issue 130 open, unless `open` is false); what it asked `gh` to do. */
-  const issueStep = (summary: string | undefined, open = true) => {
+  const issueStep = (summary: string | undefined, open = true, setup?: (folder: string) => void) => {
     const folder = mkdtempSync(join(tmpdir(), "live-issue-test-"))
     try {
-      writeFileSync(join(folder, "before.md"), "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n")
+      // The open issue's body, as `gh issue view` gives it (the step saves it as before.md).
+      writeFileSync(join(folder, "issue.md"), "# Live check: FAILED\n\n## Failed\n\n- opzet: live: Testdorp\n")
       writeFileSync(
         join(folder, "gh"),
-        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") ${open ? "echo 130" : ":"};; "issue view") cat '${join(folder, "before.md")}';; esac\nexit 0\n`
+        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\ncase "$1 $2" in "issue list") ${open ? "echo 130" : ":"};; "issue view") cat '${join(folder, "issue.md")}';; esac\nexit 0\n`
       )
       chmodSync(join(folder, "gh"), 0o755)
       if (summary !== undefined) writeFileSync(join(folder, "summary.md"), summary)
+      setup?.(folder)
       writeFileSync(join(folder, "step.sh"), script("Open, update or close the live-check issue"))
       execFileSync("bash", ["-e", join(folder, "step.sh")], {
         cwd: fileURLToPath(new URL("../../../", import.meta.url)),
         stdio: "ignore",
-        env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, RUN_URL: "https://example.invalid/run" }
+        env: {
+          ...process.env,
+          PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`,
+          RUNNER_TEMP: folder,
+          RUN_URL: "https://example.invalid/run",
+          KLIKO_LIVE_PREVIOUS: join(folder, "previous"),
+          GITHUB_RUN_ID: "102"
+        }
       })
       const body = existsSync(join(folder, "body.md")) ? readFileSync(join(folder, "body.md"), "utf8") : ""
       return Object.assign(readFileSync(join(folder, "gh.log"), "utf8").split("\n").filter(Boolean), { body })
@@ -144,6 +153,28 @@ describe("live.yml: the live-check issue", () => {
     const asked = issueStep("# Live check: FAILED\n\n## Failed\n\n- rova: live: Testdorp\n")
     assert.isTrue(asked.some((line) => line.startsWith("issue edit 130 --body-file")))
     assert.isFalse(asked.some((line) => line.startsWith("issue close")))
+  }, 30_000)
+
+  it("keeps the issue open, the run green, when a passing run skipped a check an open task names", () => {
+    // Monday's weekly check failed (run 101); tonight it was skipped and everything else passed.
+    const setup = (skipped: boolean) => (folder: string) => {
+      execFileSync("mkdir", ["-p", join(folder, "previous", "101")])
+      writeFileSync(join(folder, "previous", "runs"), "101\n")
+      writeFileSync(join(folder, "previous", "101", "live-tasks.json"), JSON.stringify({
+        version: 1, run: "101", status: "failed",
+        tasks: [{ id: "Failing | amsterdam: live: weekly survey", firstRun: "101", verdict: "Failing", package: "amsterdam", check: "live: weekly survey" }]
+      }))
+      writeFileSync(join(folder, "live-results.json"), JSON.stringify({
+        testResults: [{ name: "/x/packages/amsterdam/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status: "passed" }, { fullName: "live: weekly survey", status: skipped ? "skipped" : "passed" }] }]
+      }))
+    }
+    const kept = issueStep("# Live check: passed\n", true, setup(true))
+    assert.isFalse(kept.some((line) => line.startsWith("issue close")), "a skipped check is no recovery")
+    assert.isTrue(kept.some((line) => line.startsWith("issue edit 130 --body-file")))
+    assert.include(kept.body, "| 101 | Failing | amsterdam: live: weekly survey | no, last in 101 |")
+    assert.isTrue(kept.some((line) => line.startsWith("issue comment 130 --body This run passed, but did not recheck every open task")), kept.join("\n"))
+    // Once the check passes, the issue closes.
+    assert.isTrue(issueStep("# Live check: passed\n", true, setup(false)).some((line) => line.startsWith("issue close 130")))
   }, 30_000)
 
   it("closes the issue only on a passing summary", () => {

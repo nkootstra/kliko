@@ -21,18 +21,19 @@ const legacy = (run: string, status: string, tasks: ReadonlyArray<{ readonly id:
 describe("live maintenance JSON", () => {
   it("uses the same check identity and first run as the issue despite duplicates and seed changes", () => {
     const repeated = failed.replace("- opzet: live: Testdorp", "- opzet: live: Testdorp\n- opzet: live: Testdorp")
-    const snapshot = maintenanceSnapshot(repeated, "102", priors, 54, 6)
+    const snapshot = maintenanceSnapshot(repeated, "102", priors, 54, 6, results("failed", ""))
     assert.deepStrictEqual(snapshot, {
       version: 1, run: "102", status: "failed", seed: 54, samples: 6,
       previous: { run: "101", complete: true, problems: [] },
       tasks: [{ id: "Failing | opzet: live: Testdorp", firstRun: "101", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "102" }]
     })
-    assert.include(maintenanceTasks(repeated, "102", priors), "| 101 | Failing | opzet: live: Testdorp | yes |")
+    assert.include(maintenanceTasks(repeated, "102", priors, results("failed", "")), "| 101 | Failing | opzet: live: Testdorp | yes, in 102 |")
   })
 
   it("starts a separate task on a verdict change", () => {
-    const due = summarise(results("failed", "AssertionError: due: private detail"), []).markdown
-    const snapshot = maintenanceSnapshot(due, "103", priors)
+    const tonight = results("failed", "AssertionError: due: private detail")
+    const due = summarise(tonight, []).markdown
+    const snapshot = maintenanceSnapshot(due, "103", priors, undefined, undefined, tonight)
     assert.notInclude(JSON.stringify(snapshot), "private")
     assert.deepStrictEqual(snapshot.tasks, [
       { id: "Due | opzet: live: Testdorp", firstRun: "103", verdict: "Due", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "103" }
@@ -49,7 +50,7 @@ describe("live maintenance JSON", () => {
   })
 
   it("distinguishes a passing run from missing results", () => {
-    const passed = maintenanceSnapshot(summarise(results("passed", ""), []).markdown, "103", priors)
+    const passed = maintenanceSnapshot(summarise(results("passed", ""), []).markdown, "103", priors, undefined, undefined, results("passed", ""))
     assert.strictEqual(passed.status, "passed")
     assert.isEmpty(passed.tasks)
     assert.strictEqual(maintenanceSnapshot("# Live check: FAILED (no summary was written)", "103", priors).status, "incomplete")
@@ -58,73 +59,124 @@ describe("live maintenance JSON", () => {
 })
 
 describe("live maintenance tasks a run did not judge", () => {
+  type Status = "passed" | "failed" | "skipped"
   /** One package's live test file with its tests' outcomes. */
-  const file = (pkg: string, tests: Record<string, "passed" | "failed">) => ({
+  const file = (pkg: string, tests: Record<string, Status>, status?: string) => ({
     name: `/repo/packages/${pkg}/test/live.test.ts`,
-    assertionResults: Object.entries(tests).map(([fullName, status]) => ({ status, fullName, failureMessages: status === "failed" ? ["private detail"] : [] }))
+    ...(status === undefined ? {} : { status }),
+    assertionResults: Object.entries(tests).map(([fullName, s]) => ({ status: s, fullName, failureMessages: s === "failed" ? ["private detail"] : [] }))
   })
-  const night = (files: ReadonlyArray<ReturnType<typeof file>>, unfinished: ReadonlyArray<string> = []) =>
-    summarise({ testResults: files, unfinished }, [], 42, 6).markdown
+  /** A night as the workflow has it: the summary and the results it was written from. */
+  const night = (files: ReadonlyArray<ReturnType<typeof file>>, unfinished: ReadonlyArray<string> = []) => {
+    const results = { testResults: files, unfinished }
+    return { summary: summarise(results, [], 42, 6).markdown, results }
+  }
   const rova = file("rova", { "live: Testdorp": "passed" })
-  /** The issue table's rows: first run, ID and whether rechecked. */
+  /** The issue table's rows: first run, ID and whether rechecked, each with its run. */
   const table = (appendix: string) =>
-    [...appendix.matchAll(/^\| (\d+) \| ((?:Due|Failing|Refused) \| .+) \| (yes|no, last in \d+) \|$/gm)].map((m) => `${m[1]} ${m[2]} ${m[3]}`)
+    [...appendix.matchAll(/^\| (\d+) \| ((?:Due|Failing|Refused) \| .+) \| ((?:yes, in|no, last in) \d+) \|$/gm)].map((m) => `${m[1]} ${m[2]} ${m[3]}`)
   const rows = (snapshot: ReturnType<typeof maintenanceSnapshot>) =>
-    snapshot.tasks.map((t) => `${t.firstRun} ${t.id} ${t.rechecked ? "yes" : `no, last in ${t.lastRechecked}`}`)
+    snapshot.tasks.map((t) => `${t.firstRun} ${t.id} ${t.rechecked ? "yes, in" : "no, last in"} ${t.lastRechecked}`)
+  /** Runs the nights one after another, each reading the snapshots before it; each night's status and rows. */
+  const replay = (nights: ReadonlyArray<{ readonly run: string; readonly summary: string; readonly results?: ReturnType<typeof night>["results"] }>, start: ReadonlyArray<PriorRun> = []) => {
+    let history = start
+    return nights.map(({ run, summary, results }) => {
+      const snapshot = maintenanceSnapshot(summary, run, history, 42, 6, results)
+      // The issue's table and the artifact agree, row for row.
+      if (snapshot.tasks.length > 0) assert.deepStrictEqual(table(maintenanceTasks(summary, run, history, results)), rows(snapshot), run)
+      history = [{ run, text: JSON.stringify(snapshot) }, ...history]
+      return { status: snapshot.status, rows: rows(snapshot) }
+    })
+  }
 
   it("replays failed, cancelled without a summary, partial, failed and passed, each run reading the last one's snapshot", () => {
-    const nights = [
-      { run: "101", summary: night([file("opzet", { "live: Testdorp": "failed" }), file("burgerportaal", { "live: Teststad": "failed" }), rova]) },
+    assert.deepStrictEqual(replay([
+      { run: "101", ...night([file("opzet", { "live: Testdorp": "failed" }), file("burgerportaal", { "live: Teststad": "failed" }), rova]) },
       // Cancelled: the workflow writes this stub (or nothing) and leaves the issue body as it was.
       { run: "102", summary: "# Live check: FAILED (no summary was written)\n" },
       // BurgerPortaal stopped at the time limit; Opzet ran and still fails.
-      { run: "103", summary: night([file("opzet", { "live: Testdorp": "failed" }), rova], ["burgerportaal"]) },
-      { run: "104", summary: night([file("opzet", { "live: Testdorp": "passed" }), file("burgerportaal", { "live: Teststad": "failed" }), rova]) },
-      { run: "105", summary: night([file("opzet", { "live: Testdorp": "passed" }), file("burgerportaal", { "live: Teststad": "passed" }), rova]) }
-    ]
-    let history: ReadonlyArray<PriorRun> = []
-    const seen: Array<{ readonly status: string; readonly rows: ReadonlyArray<string> }> = []
-    for (const { run, summary } of nights) {
-      const snapshot = maintenanceSnapshot(summary, run, history)
-      assert.isTrue(snapshot.previous.complete || run === "101", `run ${run} found the open tasks before it`)
-      // The issue's table and the artifact agree, row for row.
-      if (snapshot.tasks.length > 0) assert.deepStrictEqual(table(maintenanceTasks(summary, run, history)), rows(snapshot), run)
-      seen.push({ status: snapshot.status, rows: rows(snapshot) })
-      history = [{ run, text: JSON.stringify(snapshot) }, ...history]
-    }
-    assert.deepStrictEqual(seen, [
-      { status: "failed", rows: ["101 Failing | burgerportaal: live: Teststad yes", "101 Failing | opzet: live: Testdorp yes"] },
+      { run: "103", ...night([file("opzet", { "live: Testdorp": "failed" }), rova], ["burgerportaal"]) },
+      { run: "104", ...night([file("opzet", { "live: Testdorp": "passed" }), file("burgerportaal", { "live: Teststad": "failed" }), rova]) },
+      { run: "105", ...night([file("opzet", { "live: Testdorp": "passed" }), file("burgerportaal", { "live: Teststad": "passed" }), rova]) }
+    ]), [
+      { status: "failed", rows: ["101 Failing | burgerportaal: live: Teststad yes, in 101", "101 Failing | opzet: live: Testdorp yes, in 101"] },
       // Nothing judged: both stay open, never a pass and never new.
       { status: "incomplete", rows: ["101 Failing | burgerportaal: live: Teststad no, last in 101", "101 Failing | opzet: live: Testdorp no, last in 101"] },
       // Opzet rechecked; BurgerPortaal's check carried, beside its "did not finish".
       {
         status: "incomplete",
         rows: [
-          "103 Failing | burgerportaal: its live tests did not finish yes",
+          "103 Failing | burgerportaal: its live tests did not finish yes, in 103",
           "101 Failing | burgerportaal: live: Teststad no, last in 101",
-          "101 Failing | opzet: live: Testdorp yes"
+          "101 Failing | opzet: live: Testdorp yes, in 103"
         ]
       },
       // Opzet's check passed and drops out; BurgerPortaal's keeps its first run.
-      { status: "failed", rows: ["101 Failing | burgerportaal: live: Teststad yes"] },
+      { status: "failed", rows: ["101 Failing | burgerportaal: live: Teststad yes, in 104"] },
       { status: "passed", rows: [] }
     ])
   })
 
-  it("carries every task when the run wrote no summary or no package ran", () => {
-    for (const summary of ["", "# Live check: FAILED (no summary was written)\n", summarise({}, []).markdown]) {
+  it("keeps a package whose name has a digit: rd4's tasks carry over like any other", () => {
+    const old = legacy("100", "failed", [{ id: "Failing | rd4: live: Testdorp", firstRun: "90" }, { id: "Failing | burgerportaal: live: Teststad", firstRun: "90" }])
+    const both = night([rova], ["rd4", "burgerportaal"])
+    assert.deepStrictEqual(replay([{ run: "101", ...both }], [{ run: "100", text: old }]), [{
+      status: "incomplete",
+      rows: [
+        "101 Failing | burgerportaal: its live tests did not finish yes, in 101",
+        "90 Failing | burgerportaal: live: Teststad no, last in 100",
+        "101 Failing | rd4: its live tests did not finish yes, in 101",
+        "90 Failing | rd4: live: Testdorp no, last in 100"
+      ]
+    }])
+    const task = maintenanceSnapshot(both.summary, "101", [{ run: "100", text: old }], 42, 6, both.results).tasks.find((t) => t.check === "live: Testdorp")
+    assert.strictEqual(task?.package, "rd4")
+  })
+
+  it("keeps a task whose test was skipped, and closes nothing on a passing night that skipped it", () => {
+    // Amsterdam's weekly survey: fails on Monday, skipped from Tuesday, passes the next Monday.
+    const weekly = "live: Amsterdam weekly survey"
+    const amsterdam = (status: Status) => file("amsterdam", { "live: Amsterdam": "passed", [weekly]: status })
+    assert.deepStrictEqual(replay([
+      { run: "101", ...night([amsterdam("failed"), rova]) },
+      { run: "102", ...night([amsterdam("skipped"), rova]) },
+      { run: "103", ...night([amsterdam("skipped"), rova]) },
+      { run: "108", ...night([amsterdam("passed"), rova]) }
+    ]), [
+      { status: "failed", rows: [`101 Failing | amsterdam: ${weekly} yes, in 101`] },
+      // The run passed (it stays green), but it proves nothing about the skipped check: incomplete, so the issue stays open.
+      { status: "incomplete", rows: [`101 Failing | amsterdam: ${weekly} no, last in 101`] },
+      { status: "incomplete", rows: [`101 Failing | amsterdam: ${weekly} no, last in 101`] },
+      { status: "passed", rows: [] }
+    ])
+    assert.match(night([amsterdam("skipped"), rova]).summary, /^# Live check: passed\n/)
+  })
+
+  it("keeps a task when its test did not run for any other reason, and drops it once the test is gone", () => {
+    const start = [{ run: "100", text: legacy("100", "failed", [{ id: "Failing | burgerportaal: live: Teststad", firstRun: "90" }]) }]
+    // Its own "none of its live tests ran" line, where that holds, is a task of its own: left out here.
+    const after = (...files: ReadonlyArray<ReturnType<typeof file>>) => replay([{ run: "101", ...night([...files, rova]) }], start)[0]?.rows.filter((r) => !r.includes("none of its"))
+    const kept = ["90 Failing | burgerportaal: live: Teststad no, last in 100"]
+    // `ctx.skip`, or a `beforeAll` that failed and left its tests skipped.
+    assert.deepStrictEqual(after(file("burgerportaal", { "live: Teststad": "skipped", "live: Testdorp": "passed" })), kept)
+    assert.deepStrictEqual(after(file("burgerportaal", { "live: Teststad": "skipped" }, "failed")), kept)
+    // The file failed to load: none of its names are known.
+    assert.deepStrictEqual(after(file("burgerportaal", {}, "failed")), kept)
+    // A package with no results at all: nothing is known.
+    assert.deepStrictEqual(after(), kept)
+    // Its package ran in full and has no such test any more (renamed): the check no longer exists.
+    assert.deepStrictEqual(after(file("burgerportaal", { "live: Testdorp": "passed" })), [])
+    // A named cause beside an unnamed one (a failure no assertion shows): still per test.
+    const mixed = { testResults: [file("burgerportaal", { "live: Teststad": "skipped" }), rova], unfinished: ["opzet"], numFailedTests: 1 }
+    assert.deepStrictEqual(replay([{ run: "101", summary: summarise(mixed, [], 42, 6).markdown, results: mixed }], start)[0]?.rows.filter((r) => r.includes("Teststad")), kept)
+  })
+
+  it("carries every task when the run wrote no summary, or its results are missing", () => {
+    for (const summary of ["", "# Live check: FAILED (no summary was written)\n", summarise({}, []).markdown, summarise(results("passed", ""), []).markdown]) {
       const snapshot = maintenanceSnapshot(summary, "102", priors)
       assert.strictEqual(snapshot.status, "incomplete")
       assert.deepStrictEqual(snapshot.tasks.map((t) => [t.id, t.firstRun, t.rechecked, t.lastRechecked]), [["Failing | opzet: live: Testdorp", "101", false, "101"]], summary)
     }
-  })
-
-  it("carries every task of an incomplete run that names no package, and none of a complete run's", () => {
-    // vitest counted a failure no assertion shows: which check it was is not known.
-    const unexplained = summarise({ ...results("passed", ""), numFailedTests: 1 }, []).markdown
-    assert.deepStrictEqual(maintenanceSnapshot(unexplained, "102", priors).tasks.map((t) => t.rechecked), [false])
-    // A complete run that no longer has the package: its check no longer exists.
-    assert.isEmpty(maintenanceSnapshot(night([rova]), "102", priors).tasks)
   })
 
   it("reads past a snapshot from before carry-over that an incomplete run wrote", () => {

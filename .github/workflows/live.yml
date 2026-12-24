@@ -133,9 +133,16 @@ jobs:
           written=true
           [ -s "$summary" ] || { written=false; echo "# Live check: FAILED (no summary was written)" > "$summary"; }
           issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty')
+          passed=false
           if head -1 "$summary" | grep -q 'passed'; then
-            [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
-            exit 0
+            # Passing, but an earlier task this run did not recheck (a skipped test) stays open: the issue too.
+            open_tasks=$(bun scripts/live-summary.ts --tasks "$summary" "$RUNNER_TEMP/live-results.json") || open_tasks="unknown"
+            if [ -z "$open_tasks" ]; then
+              [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
+              exit 0
+            fi
+            [ -n "$issue" ] || exit 0
+            passed=true
           fi
           if [ -n "$issue" ]; then
             gh issue view "$issue" --json body --jq .body > "$RUNNER_TEMP/before.md"
@@ -148,7 +155,7 @@ jobs:
           fi
           { cat "$summary"; printf '\n\nRun: %s\n\nBrief for whoever picks this up: `.github/live-check.md`.\n' "$RUN_URL"; } > "$RUNNER_TEMP/body.md"
           # A failed setup may leave Bun unavailable. Still post the original failure.
-          bun scripts/live-summary.ts --tasks "$summary" >> "$RUNNER_TEMP/body.md" || true
+          bun scripts/live-summary.ts --tasks "$summary" "$RUNNER_TEMP/live-results.json" >> "$RUNNER_TEMP/body.md" || true
           gh label create live-check --color B60205 --description "The nightly live check is failing" --force >/dev/null
           if [ -z "$issue" ]; then
             gh issue create --title "Live check failing" --label live-check --body-file "$RUNNER_TEMP/body.md"
@@ -157,7 +164,11 @@ jobs:
             # --changed, counts left out), so a long outage stays one quiet issue.
             changed=$(bun scripts/live-summary.ts --changed "$RUNNER_TEMP/before.md" "$summary" || echo changed)
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
-            [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+            if [ "$passed" = true ]; then
+              [ "$changed" = changed ] && gh issue comment "$issue" --body "This run passed, but did not recheck every open task (see the table), so the issue stays open until a run does: $RUN_URL" || true
+            else
+              [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
+            fi
           fi
       - name: Export the maintenance snapshot
         id: maintenance
@@ -165,7 +176,7 @@ jobs:
         continue-on-error: true
         env:
           KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
-        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/live-tasks.json"
+        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/live-results.json" > "$RUNNER_TEMP/live-tasks.json"
       - name: Keep the maintenance snapshot
         if: always() && steps.maintenance.outcome == 'success'
         continue-on-error: true
