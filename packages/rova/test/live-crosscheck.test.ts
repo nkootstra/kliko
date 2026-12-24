@@ -6,16 +6,20 @@
  * (`leusdenCrossCheck.ts`). #84's second admission check; the first is the 30-home live run. Skipped unless both
  * `KLIKO_LIVE=1` and `KLIKO_CROSSCHECK=leusden` are set.
  *
- *   L=/private/tmp/claude-501/s/717988926667/scratchpad/wave3/locks
- *   mkdir $L/rova && mkdir $L/mijnafvalwijzer && \
  *   KLIKO_LIVE=1 KLIKO_CROSSCHECK=leusden KLIKO_LIVE_SEED=<seed> KLIKO_LIVE_REPORT=/tmp/leusden.jsonl \
- *     bunx vitest run --project rova test/live-crosscheck.test.ts; rmdir $L/rova $L/mijnafvalwijzer
+ *     bunx vitest run --project rova test/live-crosscheck.test.ts
  *   KLIKO_CROSSCHECK_HOMES=30 KLIKO_CROSSCHECK_DRAWS=90 KLIKO_CROSSCHECK_YEAR=2027 ...   # the defaults
+ *
+ * Run it holding both the `rova` and the `mijnafvalwijzer` platform lock, each taken by you and released only by you
+ * (a wrapper with one trap per lock does this; never remove a lock you did not take).
  *
  * Run it on or before 31 December of the year before. A MijnAfvalwijzer page holds the current and next calendar
  * year only (`packages/mijnafvalwijzer/src/operations/schedules.ts`), so from 1 January the baseline is gone. Some
  * municipalities' pages also drop this year's past dates, so the earlier in December, the more baseline. Without at
- * least 30 baseline homes the check fails as "no baseline", never passes.
+ * least 30 compared homes the check fails as "no baseline", never passes. A home is compared only when its page still
+ * shows a regular day before 1 December; the report gives how far back the pages reach (`earliest`, a date only, and
+ * `reachBeforeDecember`) and how many homes were left out (`dropped`). An address drawn twice is asked once
+ * (`repeat`), so no home counts twice towards the 30.
  *
  * Both sites are asked directly, past the registries: Leusden is not in MijnAfvalwijzer's registry, and ROVA's
  * collector refuses it until it is served. About one request a second. Any failure other than "not found" stops the
@@ -33,6 +37,7 @@ import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Registry, Rova } from "../src/index.ts"
 import { compare, type Days, type Home, MAX_DRAWS, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
@@ -63,7 +68,7 @@ const toDays = (schedules: ReadonlyArray<{ readonly type: PickupType.PickupType;
   Arr.map(schedules, (s) => ({ key: PickupType.key(s.type), unverified: PickupType.isUnverified(s.type), dates: s.dates }))
 
 /** One home: drawn, asked at MijnAfvalwijzer for the year before's last quarter, and at ROVA for the year. */
-const checkHome = (year: number, rovaId: number) =>
+const checkHome = (year: number, rovaId: number, seen: Ref.Ref<ReadonlySet<string>>) =>
   Effect.gen(function*() {
     const maw = (yield* MijnAfvalwijzer).forEntry(leusdenAtMaw)
     const rova = yield* Rova
@@ -73,6 +78,10 @@ const checkHome = (year: number, rovaId: number) =>
     yield* Effect.sleep(PACE)
     if (Option.isNone(drawn)) return { miss: "drawEmpty" } as Home
     const s = drawn.value
+    // In memory only: the key is an address.
+    const key = `${s.input.postCode} ${s.input.houseNumber} ${s.input.houseLetter} ${s.input.addition}`
+    if ((yield* Ref.get(seen)).has(key)) return { miss: "repeat" } as Home
+    yield* Ref.update(seen, (all) => new Set([...all, key]))
     const query = yield* Address.toQuery({ ...s.input, houseNumber: String(s.input.houseNumber) }).pipe(
       Effect.mapError(() => new Stopped({ reason: "a drawn address is not a valid query" }))
     )
@@ -87,7 +96,8 @@ const checkHome = (year: number, rovaId: number) =>
     if (Option.isNone(picked)) return { miss: "unitMissing" } as Home
     const before = yield* maw.schedules({
       addressId: picked.value.id,
-      from: PlainDate.PlainDate.make(`${year - 1}-10-01`),
+      // The whole year before, so the report shows how far back the page reaches; the baseline is October on.
+      from: PlainDate.PlainDate.make(`${year - 1}-01-01`),
       to: PlainDate.lastOfYear(year - 1)
     }).pipe(Effect.mapError((e) => new Stopped({ reason: `mijnafvalwijzer schedules: ${e._tag}` })))
     // MijnAfvalwijzer's page was read once for both (`PAGE_TTL`): no pause needed before ROVA.
@@ -122,8 +132,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_CROSSCHE
       if (Option.isNone(rovaId)) return
       // Each home is kept as it comes, so a check that stops still reports what it has.
       const homes: Array<Home> = []
+      const seen = yield* Ref.make<ReadonlySet<string>>(new Set())
       const run = Effect.gen(function*() {
-        while (homes.length < draws && tally(homes).baseline < wanted) homes.push(yield* checkHome(year, rovaId.value))
+        while (homes.length < draws && tally(homes).baseline < wanted) homes.push(yield* checkHome(year, rovaId.value, seen))
       })
       const stopped = yield* run.pipe(
         Effect.as(Option.none<string>()),
@@ -142,8 +153,9 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_CROSSCHE
       assert.notStrictEqual(
         v,
         "noBaseline",
-        `fewer than ${MIN_BASELINE} homes had regular days at MijnAfvalwijzer in October to December ${year - 1}: the page ` +
-          `no longer shows them (after New Year, or trimmed), so nothing can be compared. Never admit on it. Counts: ${JSON.stringify(all)}`
+        `fewer than ${MIN_BASELINE} homes could be compared: regular days at MijnAfvalwijzer in October to December ${year - 1} ` +
+          `on a page reaching back before 1 December. After New Year, or on trimmed pages, there is nothing to compare. ` +
+          `Never admit on it. Counts: ${JSON.stringify(all)}`
       )
       assert.strictEqual(v, "pass", `homes with late-${year - 1} days missing at ROVA, or losing a type: ${JSON.stringify(all)}`)
     }).pipe(Effect.provide(sites)), draws * 6_000 + 30_000)
