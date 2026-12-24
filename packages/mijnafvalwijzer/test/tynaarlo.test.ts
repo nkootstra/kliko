@@ -1,0 +1,80 @@
+/**
+ * Tynaarlo's two rules in the live test (`tynaarlo.ts`), offline: pages whose heading names no town and which have
+ * no calendar are set apart in Tynaarlo only and bounded at 3 in 30, and no Tynaarlo home's paper may stop.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import { Address, PickupType, PlainDate } from "@kliko/core"
+import { LiveOutcome } from "@kliko/pdok/testing"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { MijnAfvalwijzer, Registry, toCollector } from "../src/index.ts"
+import * as Tynaarlo from "./tynaarlo.ts"
+
+const tynaarlo = Arr.findFirst(Registry.entries, (e) => e.id === "tynaarlo")
+const day = (date: string, type: PickupType.KnownPickupTypeKey) => ({ date: PlainDate.PlainDate.make(date), type: PickupType.fromKey(type) })
+const today = PlainDate.PlainDate.make("2026-12-24")
+
+describe("Tynaarlo: pages whose heading names no town and which have no calendar", () => {
+  it.effect("answer a lasting 'cannot read' with the issue the live test sets apart, never 'not found'", () =>
+    Effect.gen(function*() {
+      assert.isTrue(tynaarlo._tag === "Some", "Tynaarlo is an entry of its own")
+      if (tynaarlo._tag !== "Some") return
+      const sdk = yield* MijnAfvalwijzer
+      const collector = toCollector(tynaarlo.value, sdk.forEntry(tynaarlo.value), sdk.register)
+      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: 7 }))
+      const error = yield* Effect.flip(collector.findAddresses(query))
+      assert.strictEqual(error._tag, "CollectorUnavailable")
+      if (error._tag !== "CollectorUnavailable") return
+      assert.isFalse(error.transient, "lasting: asking again will not help")
+      assert.strictEqual(error.reason, "unreadable")
+      assert.strictEqual(error.collector, "Gemeente Tynaarlo")
+      assert.strictEqual(error.issue, `(root): ${Tynaarlo.NO_TOWN_ISSUE}`)
+      assert.isTrue(Tynaarlo.isNoTownPage(LiveOutcome.failed(error)))
+    }).pipe(Effect.provide(MijnAfvalwijzer.layerTest({ "/nl/0000ZZ/7/": { street: "Teststraat", town: "", entries: [] } }))))
+
+  it("are set apart in Tynaarlo only; elsewhere such a page still fails the municipality", () => {
+    const page = `failed:unreadable: unreadable page; issue: (root): ${Tynaarlo.NO_TOWN_ISSUE}`
+    const other = "failed:timeout: findAddresses: timeout"
+    assert.deepStrictEqual(Tynaarlo.splitFailed("1730", [page, other, page]), { failed: [other], noTownPages: 2 })
+    assert.deepStrictEqual(Tynaarlo.splitFailed("1680", [page, other]), { failed: [page, other], noTownPages: 0 })
+  })
+
+  it("may be at most 3 in 30 (6 in 60, 1 in the nightly six): one more fails with 'look at it'", () => {
+    assert.deepStrictEqual([Tynaarlo.noTownWithin(3, 30), Tynaarlo.noTownWithin(4, 30)], [true, false])
+    assert.deepStrictEqual([Tynaarlo.noTownWithin(6, 60), Tynaarlo.noTownWithin(7, 60)], [true, false])
+    assert.deepStrictEqual([Tynaarlo.noTownWithin(1, 6), Tynaarlo.noTownWithin(2, 6)], [true, false])
+  })
+})
+
+describe("Tynaarlo: paper", () => {
+  it("counts each home's paper by year", () => {
+    const shapes = [
+      Tynaarlo.paperShape([day("2026-12-12", "PAPER"), day("2027-01-16", "PAPER"), day("2027-02-01", "GREY")], today),
+      Tynaarlo.paperShape([day("2026-12-09", "PAPER"), day("2027-03-01", "GREY")], today),
+      Tynaarlo.paperShape([day("2027-01-21", "PAPER")], today),
+      Tynaarlo.paperShape([day("2027-01-05", "GREY")], today)
+    ]
+    assert.deepStrictEqual(shapes, ["bothYears", "thisYearOnly", "nextYearOnly", "none"])
+    assert.deepStrictEqual(Tynaarlo.countPaper(shapes), { paperBothYears: 1, paperThisYearOnly: 1, paperNextYearOnly: 1, paperNone: 1 })
+    assert.deepStrictEqual(Tynaarlo.countPaper([]), { paperBothYears: 0, paperThisYearOnly: 0, paperNextYearOnly: 0, paperNone: 0 })
+  })
+
+  it("fails Tynaarlo on any home whose paper stops, and leaves other municipalities to their own rules", () => {
+    assert.strictEqual(Tynaarlo.paperStopped("1730", { PAPER: 1, GREEN: 2 }), 1)
+    assert.strictEqual(Tynaarlo.paperStopped("1730", { GREEN: 2 }), 0)
+    assert.strictEqual(Tynaarlo.paperStopped("1680", { PAPER: 4 }), 0)
+  })
+})
+
+describe("Tynaarlo: the live test's check", () => {
+  const clean = { tried: 30, noTownPages: 3, stoppedTypes: { GREEN: 1 } }
+  it("passes a clean Tynaarlo tally and fails one more page, or one stopped paper, with its own message", () => {
+    Tynaarlo.check(clean, "1730")
+    assert.throws(() => Tynaarlo.check({ ...clean, noTownPages: 4 }, "1730"), /look at it: 4 of 30/)
+    assert.throws(() => Tynaarlo.check({ ...clean, stoppedTypes: { PAPER: 1 } }, "1730"), /no Tynaarlo home's paper stops/)
+  })
+
+  it("elsewhere sets no page apart and leaves paper to the other rules", () => {
+    Tynaarlo.check({ tried: 30, noTownPages: 0, stoppedTypes: { PAPER: 1 } }, "1680")
+  })
+})

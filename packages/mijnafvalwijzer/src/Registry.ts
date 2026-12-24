@@ -290,6 +290,16 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "smallingerland", code: "0090", name: "Smallingerland" }),
   // stadskanaal.nl/inwoners/afval/kalender links MijnAfvalwijzer and a printable 2027 calendar (read 2026-12-17).
   municipality({ id: "stadskanaal", code: "0037", name: "Stadskanaal", verifiedAt: "2026-12-17" }),
+  // tynaarlo.nl/afval/afvalinzameling links "de afvalkalender 2026/2027 op Mijnafvalwijzer.nl" (read 2026-12-24). A page
+  // whose heading names no town and which has no calendar answers "cannot read", never "no pickups": the owner's
+  // decision of 24 December 2026, for Tynaarlo only, bounded in the live test (see VERIFICATION.md, "Tynaarlo").
+  municipality({
+    id: "tynaarlo",
+    code: "1730",
+    name: "Tynaarlo",
+    website: "https://www.tynaarlo.nl/afval/afvalinzameling",
+    verifiedAt: "2026-12-24"
+  }),
   municipality({
     id: "veendam",
     code: "0047",
