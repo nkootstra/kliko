@@ -46,14 +46,14 @@ import * as Layer from "effect/Layer"
 import { Burgerportaal, collectorsOf, Registry, toCollector } from "../src/index.ts"
 import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbours.ts"
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
-import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
+import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, judgedHomes, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
 import { KNOWN_UNMAPPED, oracleLabel } from "./labels.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
-import { makeLatch, STOPPED } from "./refusal.ts"
+import { diagnosticRefusal, makeLatch, STOPPED } from "./refusal.ts"
 import * as Rows from "./rows.ts"
 import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
@@ -358,14 +358,15 @@ const night: Array<Run> = []
 /** Every sample's homes with no days tonight, per collector, municipality and stratum, summed below (`nightAllowed`). */
 const nightEmpty: Array<{ readonly collector: string; readonly stratum: string; readonly municipality: string; readonly tried: number; readonly empty: number }> = []
 const counted = (target: Target, stratum: string, tally: Tally) => {
-  night.push({ collector: target.collector, tried: tally.tried, apiOnly: tally.apiOnly })
+  // Judged homes only: a failed, stopped or flaky home is no evidence for or against a night-wide bound.
+  night.push({ collector: target.collector, tried: judgedHomes(tally), apiOnly: tally.apiOnly })
   // A stratum the owner accepted unproven is reported only: never in its collector's sum.
   if (isUnproven(EMPTY_ACCEPTED, target.collector, target.municipality.code, stratum)) return
   nightEmpty.push({
     collector: target.collector,
     stratum,
     municipality: target.municipality.code,
-    tried: tally.tried,
+    tried: judgedHomes(tally),
     empty: tally.emptyOnBoth + tally.emptyUnreadable
   })
 }
@@ -553,9 +554,13 @@ describe.runIf(LIVE)("live", () => {
             ? Effect.succeed(`${collector}: no entry`)
             : latch.refused()
             ? Effect.succeed(`${collector}: ${STOPPED}`)
-            : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep(PACE)))
+            // Guarded: a 429 here stops the pass and, through the latch, every lookup after it.
+            : latch.guard(diagnosticRefusal(Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`))).pipe(
+              Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
+            )
         })
         report({ stratum: "missed units", rows: seen })
+        assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the diagnostic stopped (see refusal.ts)")
       }), 120_000)
 
     // Opt-in (`KLIKO_LIVE_SHAPES=1`): whether each organisation's data API writes a letter and an addition with a
@@ -590,6 +595,7 @@ describe.runIf(LIVE)("live", () => {
     // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
     // homes tonight, summed over its tests above (they run first, in order).
     it.each(Arr.map(Arr.dedupe(Arr.map(served, (s) => s.collector)), (collector) => ({ collector })))("$collector: at most 1 in 30 of its homes tonight known to the data API only", ({ collector }) => {
+      assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the night's homes are not all judged, so this bound cannot pass")
       const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
       assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
     })
@@ -600,6 +606,7 @@ describe.runIf(LIVE)("live", () => {
       Arr.map([RANDOM, ...Arr.map(STRATA, (s) => s.name)], (stratum) => ({ collector, stratum }))))(
       "$collector: $stratum tonight, homes with no days within the bound",
       ({ collector, stratum }) => {
+        assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the night's homes are not all judged, so this bound cannot pass")
         const rows = nightEmpty.filter((r) => r.collector === collector && r.stratum === stratum)
         const allowed = nightAllowed(EMPTY_ACCEPTED, collector, stratum, rows)
         const empty = rows.reduce((sum, r) => sum + r.empty, 0)

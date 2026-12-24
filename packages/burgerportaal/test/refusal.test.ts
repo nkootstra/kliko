@@ -7,7 +7,10 @@ import { Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { readFileSync } from "node:fs"
-import { isRateLimited, makeLatch, STOPPED } from "./refusal.ts"
+import * as Exit from "effect/Exit"
+import { judgedHomes, nightWithinBound, perCollector } from "./apiOnly.ts"
+import { DIAGNOSTIC_REFUSED, diagnosticRefusal, isRateLimited, makeLatch, STOPPED } from "./refusal.ts"
+import { RATE_LIMITED } from "./rows.ts"
 
 /** A 21south that answers the first `allowed` requests and refuses every later one with 429; counts what it was asked. */
 const limited = (allowed: number) => {
@@ -74,7 +77,49 @@ describe("the live test's wiring of the refusal latch", () => {
     assert.include(source, "? Effect.succeed(`${collector}: ${STOPPED}`)")
   })
 
-  it("waits PACE after a lookup only while 21south answers", () => {
-    assert.strictEqual(source.split("latch.refused() ? Effect.void : Effect.sleep(PACE)").length - 1, 3)
+  it("waits PACE after a lookup only while 21south answers (homes, neighbours, own answers, the diagnostic)", () => {
+    assert.strictEqual(source.split("latch.refused() ? Effect.void : Effect.sleep(PACE)").length - 1, 4)
+  })
+})
+
+describe("the diagnostic's own 429", () => {
+  it.effect("sets the latch, so nothing after it is asked; any other defect stays a defect", () =>
+    Effect.gen(function*() {
+      const latch = makeLatch()
+      const refused = yield* latch.guard(diagnosticRefusal(Effect.die(new Error(RATE_LIMITED))))
+      assert.strictEqual(refused, DIAGNOSTIC_REFUSED)
+      assert.isTrue(isRateLimited(refused))
+      assert.isTrue(latch.refused())
+      assert.strictEqual(yield* latch.guard(diagnosticRefusal(Effect.succeed("asked"))), STOPPED)
+      const other = yield* Effect.exit(diagnosticRefusal(Effect.die(new Error("something else"))))
+      assert.isTrue(Exit.hasDies(other))
+    }))
+})
+
+describe("the night-wide bounds count judged homes only", () => {
+  it("2 homes known to the data API only among 10 judged and 190 stopped is 2 of 10, and fails", () => {
+    const tally = { tried: 200, failed: Arr.makeBy(190, () => STOPPED), flaky: [] }
+    assert.strictEqual(judgedHomes(tally), 10)
+    const [sum] = perCollector([{ collector: "rmn", tried: judgedHomes(tally), apiOnly: 2 }])
+    assert.isFalse(sum !== undefined && nightWithinBound(sum))
+    // Counted over everything tried, the same night would read 2 of 200 and pass.
+    assert.isTrue(nightWithinBound({ collector: "rmn", tried: 200, apiOnly: 2 }))
+  })
+
+  it("leaves out homes that answered only on their second try, which no outcome counts", () => {
+    assert.strictEqual(judgedHomes({ tried: 6, failed: [], flaky: ["flaky:address: timeout"] }), 5)
+  })
+})
+
+describe("the live test's wiring of the night-wide bounds", () => {
+  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+
+  it("sums judged homes for both bounds, and fails both when 21south refused", () => {
+    assert.strictEqual(source.split("tried: judgedHomes(tally)").length - 1, 2)
+    assert.strictEqual(source.split("assert.isFalse(latch.refused(), \"21south answered HTTP 429 tonight: the night's homes are not all judged, so this bound cannot pass\")").length - 1, 2)
+  })
+
+  it("guards the missed-units diagnostic so its 429 sets the latch", () => {
+    assert.include(source, "latch.guard(diagnosticRefusal(Effect.map(ask(entry.organisationId, unit)")
   })
 })
