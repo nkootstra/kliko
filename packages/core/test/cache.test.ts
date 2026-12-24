@@ -715,11 +715,16 @@ describe("ResponseCache across New Year, for every instant", () => {
         yield* Deferred.await(begunA)
         yield* TestClock.setTime(midnight + behind)
         const later = yield* Effect.forkChild(onDay)
-        const ownRead = yield* Effect.raceFirst(
-          Effect.as(Deferred.await(begunB), true),
-          Effect.as(TestClock.withLive(Effect.sleep("1 second")), false)
+        // Until it reaches the collector itself, or ends: a question that joined the earlier read waits on it in
+        // steps of the test clock, and gives up at the InFlight deadline (30 s) without a call of its own.
+        yield* Effect.raceFirst(
+          Deferred.await(begunB),
+          Effect.raceFirst(
+            Effect.asVoid(Fiber.await(later)),
+            Effect.forever(Effect.andThen(TestClock.adjust("1 second"), TestClock.withLive(Effect.sleep("5 millis"))))
+          )
         )
-        assert.isTrue(ownRead, "the question after midnight read on its own")
+        assert.strictEqual(yield* Ref.get(calls), 2, "the question after midnight read on its own")
         const answers = order === "later ends first"
           ? yield* Effect.gen(function*() {
             const b = yield* settle(later)
