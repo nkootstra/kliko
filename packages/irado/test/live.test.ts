@@ -7,9 +7,10 @@
  * register lacks many of them), and asks the full stack (PDOK locator, the
  * Irado collectors) about them. Every sampled home's calendar is compared
  * with the month grid Irado's own website shows for it: the calendar form on
- * `www.irado.nl/afvalkalender`, one session per address with its own cookie
- * jar, read with this file's own parser and stream table, sharing no code
- * with the SDK. A unit Kliko cannot find is checked on the website too: the
+ * `www.irado.nl/afvalkalender`, or the municipality's own page where its
+ * residents are sent there (`/capelle/afvalkalender`), one session per address
+ * with its own cookie jar, read with this file's own parser and stream table,
+ * sharing no code with the SDK. A unit Kliko cannot find is checked on the website too: the
  * website must not find it either.
  *
  * Addresses, session cookies and responses are never written down or logged:
@@ -66,7 +67,10 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
 /** The website's stream classes as Kliko names them: the oracle's own table, not the SDK's. */
 const ORACLE_KEYS: Record<string, string> = { rest: "GREY", gft: "GREEN", papier: "PAPER" }
 
-const SITE = "https://www.irado.nl/afvalkalender"
+/** The path of Irado's calendar page: the general one, or the municipality's own where its residents are sent there. */
+const PAGE = "/afvalkalender"
+const PAGES: Record<string, string> = { "0502": "/capelle/afvalkalender" }
+const SITE = "https://www.irado.nl"
 const USER_AGENT = "kliko-irado-live-test (+https://github.com/nkootstra/kliko)"
 
 const MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
@@ -111,7 +115,7 @@ const readGrid = (html: string, today: string): Effect.Effect<{ readonly months:
  * with its own cookie jar, never shared, stored or logged; redirects are not followed. The house
  * number suffix goes in the website's one field, spelled as its placeholder shows (`a-2`).
  */
-const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
+const websiteDays = (input: LiveSample.Sampled["input"], today: string, path: string) =>
   Effect.gen(function*() {
     const jar = yield* Ref.make<ReadonlyArray<Cookies.Cookie>>([])
     const client = (yield* HttpClient.HttpClient).pipe(
@@ -119,7 +123,7 @@ const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
       HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", USER_AGENT)),
       HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
     )
-    const page = yield* client.get(SITE)
+    const page = yield* client.get(`${SITE}${path}`)
     if (page.status !== 200) return yield* new OracleError({ what: `form page HTTP ${page.status}` })
     const nonce = /name="wsa_calendar" value="([^"]+)"/.exec(yield* page.text)?.[1]
     if (nonce === undefined) return yield* new OracleError({ what: "no form token on the page" })
@@ -128,13 +132,13 @@ const websiteDays = (input: LiveSample.Sampled["input"], today: string) =>
     const suffix = input.houseLetter !== "" && input.addition !== ""
       ? `${input.houseLetter}-${input.addition}`
       : `${input.houseLetter}${input.addition}`
-    const answer = yield* client.execute(HttpClientRequest.post(SITE).pipe(HttpClientRequest.bodyUrlParams({
+    const answer = yield* client.execute(HttpClientRequest.post(`${SITE}${path}`).pipe(HttpClientRequest.bodyUrlParams({
       appointment_zipcode: postCode.slice(0, 4),
       appointment_zipcode_suffix: postCode.slice(4),
       appointment_housenumber: String(input.houseNumber),
       appointment_housenumber_suffix: suffix,
       wsa_calendar: nonce,
-      _wp_http_referer: "/afvalkalender"
+      _wp_http_referer: path
     })))
     if (answer.status !== 200) return yield* new OracleError({ what: `calendar HTTP ${answer.status}` })
     const grid = yield* readGrid(yield* answer.text, today)
@@ -151,7 +155,7 @@ interface Tallies {
   readonly stopped: Array<ReadonlyArray<string>>
 }
 
-const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
+const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies, path: string) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
     const today = yield* PlainDate.today()
@@ -160,7 +164,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
       const error = resolved.failure
       if (error._tag !== "AddressNotFound" && error._tag !== "AmbiguousAddress") return yield* Effect.fail(error)
       // Kliko says "not found": the website must not show a calendar either.
-      const site = yield* websiteDays(sampled.input, today)
+      const site = yield* websiteDays(sampled.input, today, path)
       if (site.known) return "siteFindsKlikoMisses" satisfies Outcome
       return (sampled.hasSuffix ? "missedSuffix" : "missedPlain") satisfies Outcome
     }
@@ -170,7 +174,7 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tal
     const pickups = yield* calendar.pickups(at, { from: today, to })
     // Every day and stream the website shows, and no other.
     const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    const site = yield* websiteDays(sampled.input, today)
+    const site = yield* websiteDays(sampled.input, today, path)
     if (!site.known) return yield* new OracleError({ what: "the website does not know an address Kliko found" })
     tallies.months.push(site.months)
     if (shown.length === 0) tallies.empty.push(site.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly")
@@ -207,7 +211,7 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const tallies: Tallies = { seen: [], fidelity: [], months: [], empty: [], stopped: [] }
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, PAGES[area.code] ?? PAGE)).pipe(Effect.tap(() => Effect.sleep(PACE))))
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,

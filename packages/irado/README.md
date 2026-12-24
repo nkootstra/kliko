@@ -1,6 +1,6 @@
 # @kliko/irado
 
-An Effect-native SDK for [Irado](https://www.irado.nl)'s public waste calendar, and the `WasteCollector`s on it for `@kliko/core`. Irado collects household waste in Capelle aan den IJssel, Schiedam and Vlaardingen; Kliko serves Schiedam and Vlaardingen.
+An Effect-native SDK for [Irado](https://www.irado.nl)'s public waste calendar, and the `WasteCollector`s on it for `@kliko/core`. Irado collects household waste in Capelle aan den IJssel, Schiedam and Vlaardingen; Kliko serves all three.
 
 ```ts
 import { Irado } from "@kliko/irado"
@@ -20,10 +20,11 @@ In Kliko the Worker never calls this directly. `collectors` is registered in `ap
 | --- | --- | --- |
 | Irado (`irado-schiedam`) | Schiedam | [irado.nl/afvalkalender](https://www.irado.nl/afvalkalender), the Irado App |
 | Irado (`irado-vlaardingen`) | Vlaardingen | the same |
+| Irado (`irado-capelle`) | Capelle aan den IJssel | [irado.nl/capelle/afvalkalender](https://www.irado.nl/capelle/afvalkalender) (the page the municipality links), the Irado App |
 
 Irado answers for every address alike and names no municipality. There is one entry per municipality only because Irado's put-out rules differ between them (see "Put-out rules"); residents see Irado in each.
 
-**Capelle aan den IJssel is left out** (listed under `excluded`, so Kliko says Irado collects there). Many of its homes use neighbourhood containers ("In de wijken zijn boven- en ondergrondse restafvalcontainers geplaatst", [capelle/afvalsoorten/restafval](https://www.irado.nl/capelle/afvalsoorten/restafval)), and in the live check none of 32 random homes had a calendar, on Kliko or on Irado's website. Every one agreed (empty on both), but no home with pickups could be compared, so the rule was not met. It can be admitted once a live run finds homes with pickups there and they match Irado's website.
+**Capelle aan den IJssel: most sampled homes have an empty calendar.** Many of its homes use neighbourhood containers ("In de wijken zijn boven- en ondergrondse restafvalcontainers geplaatst", [capelle/afvalsoorten/restafval](https://www.irado.nl/capelle/afvalsoorten/restafval)): 5 of 90 random homes had days in the live check of 24 December 2026, and every known home matched Irado's own Capelle page. On 14 December none of 32 had days, and Capelle was left out until then (see `VERIFICATION.md`). An empty calendar is answered "no kerbside pickups", as in Schiedam and Vlaardingen; in January "Kliko does not know" (see below).
 
 **Voorne aan Zee is not Irado's.** Irado works there since 2026, but only in the public space ("onkruid verwijderen", "zwerfafval opruimen", "bovengrondse afvalbakken legen in Hellevoetsluis en Oudenhoorn", [irado.nl/voorne-aan-zee](https://www.irado.nl/voorne-aan-zee)); it collects no household waste, and its calendar knows no address there. The municipality's own calendar page sends residents to the Reinis-app ([voorneaanzee.nl/afvalkalender](https://www.voorneaanzee.nl/afvalkalender)): Reinis collects there. It is not listed even as left out, because Kliko answers a left-out municipality with "Irado collects in Voorne aan Zee", which would be untrue. Kliko answers it through Reinis (`@kliko/reinis`).
 
@@ -37,7 +38,7 @@ Irado's site is WordPress. Its public REST namespace `wsa/v1` (`GET https://www.
 | | | `200 { valid: true, calendar_data: { pickups: { "2027": { "1": { "12": [{ date: "12/01/2027", type: "papier", year, month, day, … }] } } } } }`: the days from today on |
 | | | `200 { valid: true, calendar_data: { pickups: [] } }`: an address without a bin at the door |
 
-Irado's own website does not call this route: its calendar page (`/afvalkalender`) is a form posted back to WordPress (with a one-time `wsa_calendar` token), which draws the same calendar as a month grid. The REST route is the one machine-readable form of it. The live test reads the website's month grid as its oracle (see `VERIFICATION.md`).
+Irado's own website does not call this route: its calendar page (`/afvalkalender`, and per municipality, such as `/capelle/afvalkalender`) is a form posted back to WordPress (with a one-time `wsa_calendar` token), which draws the same calendar as a month grid. The REST route is the one machine-readable form of it. The live test reads the website's month grid as its oracle (see `VERIFICATION.md`).
 
 **What the live endpoint does** (observed December 2026):
 
@@ -88,6 +89,7 @@ Only from Irado's own text, per municipality (`src/Registry.ts`):
 | Municipality | Streams | Rule | Source |
 | --- | --- | --- | --- |
 | Vlaardingen | `gft`, `papier` | On the day, from 06:00: "Zet de minicontainer(s) op de ophaaldag tussen 6.00 en 7.30 uur ’s ochtends aan de stoeprand of op de verzamelplaats." | [vlaardingen/afvalwijzer](https://www.irado.nl/vlaardingen/afvalwijzer) |
+| Capelle aan den IJssel | `papier` | On the day, no earliest time stated: "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan." | [capelle/afvalsoorten/oud-papier](https://www.irado.nl/capelle/afvalsoorten/oud-papier) |
 | Schiedam | none | Paper is emptied in the evening by schools and associations in some districts ("Maandagavond: Sveaparken en Woudhoek", …) and by Irado in the morning elsewhere, and the calendar doesn't say which an address is | [schiedam/afvalsoorten/oud-papier](https://www.irado.nl/schiedam/afvalsoorten/oud-papier) |
 
-Irado publishes no time for residual waste or GFT in Schiedam, or for residual waste in Vlaardingen: those go out the evening before, as residents expect, and Kliko says Irado states no time.
+Irado publishes no time for residual waste or GFT in Schiedam and Capelle aan den IJssel, or for residual waste in Vlaardingen: those go out the evening before, as residents expect, and Kliko says Irado states no time.

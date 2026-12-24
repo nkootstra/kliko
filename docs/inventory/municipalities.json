@@ -1184,18 +1184,7 @@
   {
    "code": "0502",
    "name": "Capelle aan den IJssel",
-   "population": 69873,
-   "cluster": "Irado",
-   "collector": "Irado",
-   "platform": "Irado",
-   "calendar": "https://www.irado.nl/afvalkalender",
-   "publication": "unknown",
-   "blocker": "no pickups for any sampled address",
-   "nextAction": "ask Irado why Capelle has no calendar",
-   "evidence": "verified",
-   "checked": "2026-12-14",
-   "source": "https://www.irado.nl/afvalkalender",
-   "klikoPlatform": "Irado"
+   "population": 69873
   },
   {
    "code": "0503",

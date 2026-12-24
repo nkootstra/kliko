@@ -3,11 +3,11 @@
  *
  * Irado collects household waste for Capelle aan den IJssel, Schiedam and
  * Vlaardingen, and answers for all three alike through one endpoint that names
- * no municipality. Capelle aan den IJssel is left out: in the live test no
- * random home there had a calendar (most use neighbourhood containers), so no
- * home with pickups could be checked against Irado's website. The split into one entry per municipality follows what
+ * no municipality. The split into one entry per municipality follows what
  * differs: Irado's put-out rules. Each entry is named Irado, as residents know
- * it.
+ * it. Many Capelle homes use neighbourhood containers, so most random homes
+ * there have an empty calendar; the live test of 24 December 2026 found 5 of 90
+ * with pickups, all the same as Irado's own Capelle page (see `VERIFICATION.md`).
  *
  * `putOut` holds Irado's own rule per stream name, quoted as published, only
  * where Irado states one for that municipality (see `VERIFICATION.md`,
@@ -30,7 +30,7 @@ const HttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/, { expec
 
 export const Entry = Schema.Struct({
   /** The collector id: part of every cache key, so never change it. */
-  id: Schema.Literals(["irado-schiedam", "irado-vlaardingen"]),
+  id: Schema.Literals(["irado-schiedam", "irado-vlaardingen", "irado-capelle"]),
   name: Schema.NonEmptyString,
   /** Where residents find the calendar themselves. */
   website: HttpsUrl,
@@ -58,6 +58,9 @@ const WEBSITE = "https://www.irado.nl/afvalkalender"
 
 const ATTRIBUTION = "Calendar from Irado (irado.nl), read by Kliko. Kliko is not affiliated with Irado."
 
+/** Capelle aan den IJssel, paper (`/capelle/afvalsoorten/oud-papier`, 14 December 2026). No earliest time is stated. */
+const CAPELLE_PAPER = "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan."
+
 /** Vlaardingen, every minicontainer (`/vlaardingen/afvalwijzer`, 14 December 2026). */
 const VLAARDINGEN_MINICONTAINER = "Zet de minicontainer(s) op de ophaaldag tussen 6.00 en 7.30 uur ’s ochtends aan de stoeprand of op de verzamelplaats."
 
@@ -68,11 +71,7 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     website: WEBSITE,
     verifiedAt: VERIFIED,
     served: [m("0606", "Schiedam")],
-    excluded: [{
-      municipality: m("0502", "Capelle aan den IJssel"),
-      reason: "Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), " +
-        "so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender."
-    }],
+    excluded: [],
     attribution: ATTRIBUTION,
     // None: in Sveaparken, Woudhoek, Vlinderhoven, Gaarden and Schiedam West schools and associations
     // empty the paper kliko in the evening, elsewhere Irado does in the morning, and the calendar does
@@ -100,6 +99,24 @@ export const entries: Registry = Schema.decodeSync(Registry)([
       "https://www.irado.nl/vlaardingen/afvalwijzer",
       "https://www.irado.nl/vlaardingen/afvalsoorten/oud-papier",
       "https://www.irado.nl/vlaardingen/afvalsoorten/groente-fruit-tuinafval-en-etensresten"
+    ]
+  },
+  {
+    id: "irado-capelle",
+    name: "Irado",
+    // The municipality sends residents to Irado's Capelle page (capelleaandenijssel.nl/afval); the live test reads it.
+    website: "https://www.irado.nl/capelle/afvalkalender",
+    verifiedAt: "2026-12-24",
+    served: [m("0502", "Capelle aan den IJssel")],
+    excluded: [],
+    attribution: ATTRIBUTION,
+    // Irado publishes no time for residual waste or GFT in Capelle.
+    putOut: {
+      papier: { from: "SameDay", instruction: CAPELLE_PAPER }
+    },
+    sources: [
+      "https://www.irado.nl/capelle/afvalsoorten/oud-papier",
+      "https://www.irado.nl/capelle/afvalsoorten/restafval"
     ]
   }
 ])
