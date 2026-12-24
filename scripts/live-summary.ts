@@ -172,6 +172,23 @@ export const reportedRefusals = (reports: ReadonlyArray<Record<string, unknown>>
     return [...drawn, ...tagged]
   })
 
+/**
+ * A neighbour lookup's verdict as printed: only the closed shapes `neighbourVerdict` (packages/burgerportaal/test/
+ * neighbours.ts) builds from `Upstream.toUnavailable`'s fixed details, such as "found", "CollectorUnavailable" or
+ * "CollectorUnavailable (address: timeout)" or "CollectorUnavailable (switched off: no API key)". Anything else, which could hold an address, is "other".
+ */
+export const neighbourWord = (verdict: unknown): string =>
+  typeof verdict === "string" &&
+    /^(?:found|error|AmbiguousAddress|InvalidParameters|CollectorUnavailable(?: \((?:[a-z][A-Za-z]*: (?:timeout|network|HTTP [1-5]\d\d|unreadable response)|switched off: no API key)\))?)$/.test(verdict)
+    ? verdict
+    : "other"
+
+/** A neighbour check's slowest lookup (its `ms`, whole milliseconds), as fixed words; nothing when `ms` holds no such number. */
+const slowest = (ms: unknown): ReadonlyArray<string> => {
+  const taken = (Array.isArray(ms) ? ms : []).filter((n): n is number => Number.isInteger(n) && n >= 0)
+  return taken.length === 0 ? [] : [`slowest lookup ${Math.max(...taken)} ms`]
+}
+
 /** The check a package's line names when the package did not finish, or ran no live test: nothing is known about its other checks. */
 export const DID_NOT_FINISH = "its live tests did not finish"
 export const NONE_RAN = "none of its live tests ran"
@@ -365,7 +382,12 @@ export const summarise = (
       const notFound = ["missed", "missedPlain", "missedSuffix"].reduce((n, k) => n + (typeof r[k] === "number" ? (r[k] as number) : 0), 0)
       // A flaky lookup failed once and answered when asked again: listed, but it doesn't fail the run.
       // differentDays: homes where Kliko's days differ from the collector's own (counts only).
-      const failures = ["failed", "flaky", "differentDays"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))).join(", ")
+      // verdicts: a neighbour check's lookups that were not refused (fixed words only, `neighbourWord`), with its
+      // slowest lookup, so a timeout and a found address read apart.
+      const failures = [
+        ...["failed", "flaky", "differentDays"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))),
+        ...(Array.isArray(r["verdicts"]) && r["verdicts"].length > 0 ? [...r["verdicts"].map(neighbourWord), ...slowest(r["ms"])] : [])
+      ].join(", ")
       // A tolerant municipality whose nightly sample broke 1 in 30 was asked again about fresh homes
       // and judged on those alone (LiveSample.nextYearVerdict): its own row, after the first.
       const recheck = r["recheck"] === true ? " (recheck)" : ""
