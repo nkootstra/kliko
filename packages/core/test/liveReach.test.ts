@@ -3,7 +3,9 @@
  * two weeks out otherwise, moved (never lowered otherwise) by a dated switch.
  */
 import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { type Collector, Municipality, PickupType, PlainDate, Testing } from "../src/index.ts"
 
 const d = (date: string) => PlainDate.PlainDate.make(date)
@@ -42,6 +44,26 @@ describe("Testing.reach", () => {
     // A last day well after the bar changes nothing.
     assert.strictEqual(Testing.reach(d("2027-05-01"), window(undefined, "2027-06-30")), "2027-05-15")
   })
+})
+
+describe("Testing.reach, for any day", () => {
+  const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+  it.effect.prop(
+    "a last day caps the bar at two weeks before it and never raises it",
+    // The last day is drawn around the bar without one, so it falls on both sides of the cap and within two weeks of it.
+    { today: between(0, 2_900_000), first: Schema.NullOr(between(-30, 400)), last: between(-30, 60) },
+    ({ first, last, today }) =>
+      Effect.sync(() => {
+        const day = PlainDate.fromEpochDay(today)
+        const firstDay = first === null ? Option.none() : Option.some(PlainDate.addDays(day, first))
+        const open = Testing.reach(day, { firstDay, lastDay: Option.none() })
+        const lastDay = PlainDate.addDays(open, last)
+        const cap = PlainDate.addDays(lastDay, -14)
+        const capped = Testing.reach(day, { firstDay, lastDay: Option.some(lastDay) })
+        assert.strictEqual(capped, PlainDate.daysBetween(cap, open) > 0 ? cap : open)
+        assert.isAtLeast(PlainDate.daysBetween(capped, open), 0, "never past the bar without a last day")
+      })
+  )
 })
 
 describe("Testing.startsPassed", () => {

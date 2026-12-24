@@ -4,12 +4,15 @@
  * provably in flight together; waiters look on TestClock's time.
  */
 import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
+import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Ref from "effect/Ref"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { CollectorUnavailable, InFlight } from "../src/index.ts"
 
@@ -345,4 +348,37 @@ describe("InFlight laws", () => {
       yield* callers(1, shared.run("other", Effect.never, opts))
       assert.strictEqual(yield* shared.size, 1)
     }))
+
+  const between = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+  // Gaps on either side of the deadline by construction, and any gap up to 40 s.
+  const gap = Schema.Union([between(0, 40_000), Schema.Literals([0, 29_999, 30_000])])
+
+  it.effect.prop(
+    "for any schedule of loads that never settle, only keys asked within the last deadline hold an entry",
+    {
+      calls: Schema.Array(Schema.Struct({ key: between(0, 7), gap })).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
+      // A last caller under a key of its own, a deadline or more after the rest: every earlier entry is past it.
+      last: between(30_000, 40_000)
+    },
+    ({ calls, last }) =>
+      Effect.gen(function*() {
+        const shared = yield* InFlight.make<number, CollectorUnavailable>(deadline30)
+        const stuck = yield* gated(Effect.succeed(0))
+        const asked = yield* Ref.make<ReadonlyArray<{ readonly key: string; readonly at: number }>>([])
+        const ask = (key: string, wait: number) =>
+          Effect.gen(function*() {
+            yield* TestClock.adjust(Duration.millis(wait))
+            const now = yield* Clock.currentTimeMillis
+            yield* callers(1, shared.run(key, stuck.load, opts))
+            const recent = Arr.dedupe(Arr.map(Arr.filter(yield* Ref.updateAndGet(asked, Arr.append({ key, at: now })), (c) => now - c.at < 30_000), (c) => c.key))
+            const size = yield* shared.size
+            assert.isAtLeast(size, 1, "the caller just now is in flight")
+            assert.isAtMost(size, recent.length, `${size} entries, ${recent.length} keys asked within the deadline`)
+          })
+        yield* Effect.forEach(calls, (call) => ask(`k${call.key}`, call.gap), { discard: true })
+        yield* ask("last", last)
+        assert.strictEqual(yield* shared.size, 1)
+      }),
+    { arbitrary: { runs: 40 } }
+  )
 })

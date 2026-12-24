@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, SealedStore, Testing, unresolvedSchedule } from "../src/index.ts"
 
@@ -168,4 +169,63 @@ describe("an empty calendar in January, at a collector that declares emptyInJanu
       const { seen } = yield* setUp(false)
       assert.deepStrictEqual(yield* seen(50), { days: 0, knownUntil: null, unknown: [] })
     }).pipe(Effect.scoped))
+
+  it.effect.prop(
+    "is unknown exactly for an empty calendar asked in an Amsterdam January, whenever it was cached, and changes nothing else",
+    {
+      year: Schema.Literals([2026, 2027, 2028, 2029]),
+      // The window is cached in the 24 hours from noon UTC on 31 December or 31 January, and read up to 12 hours later,
+      // so the cache and the question fall on either side of midnight in Amsterdam (23:00 UTC).
+      boundary: Schema.Literals(["january", "february"]),
+      cachedAt: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1440 })),
+      readAfter: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 720 })),
+      shape: Schema.Literals(["empty", "dated", "undatedOnly"])
+    },
+    ({ boundary, cachedAt, readAfter, shape, year }) =>
+      Effect.gen(function*() {
+        const base = DateTime.toEpochMillis(DateTime.makeUnsafe(boundary === "january" ? `${year}-12-31T12:00:00Z` : `${year + 1}-01-31T12:00:00Z`))
+        const cached = base + cachedAt * 60_000
+        const asked = cached + readAfter * 60_000
+        const around = PlainDate.fromEpochDay(Math.floor(base / 86_400_000))
+        const schedules = shape === "empty"
+          ? []
+          : shape === "dated"
+          ? [{ type: PickupType.Grey, dates: Arr.makeBy(66, (i) => PlainDate.addDays(around, -60 + i * 7)) }]
+          : [unresolvedSchedule(PickupType.Paper, "not_published")]
+        const entry = [{ address: Arr.headNonEmpty(Testing.sampleEntries).address, schedules }]
+        // The declared collector is cached, as served; the reference without the declaration need not be.
+        const answerer = (declared: boolean) =>
+          Effect.gen(function*() {
+            const fake = yield* Testing.makeFake({ entries: entry })
+            const collector: Collector.WasteCollector = declared ? { ...fake, emptyInJanuary: true } : fake
+            const context = yield* Layer.build(
+              Calendar.layerOf(collector).pipe(
+                Layer.provide(declared ? ResponseCache.layer({ secret }) : ResponseCache.layerNone),
+                Layer.provide(Testing.layerLocator()),
+                Layer.provide(KVS.layerMemory)
+              )
+            )
+            const calendar = yield* Effect.provide(Effect.service(Calendar.Calendar), context)
+            return Effect.gen(function*() {
+              const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+              const today = yield* PlainDate.today()
+              return yield* calendar.answer(house, { from: today, to: PlainDate.addDays(today, 14) })
+            })
+          })
+        yield* TestClock.setTime(cached)
+        const flagged = yield* answerer(true)
+        const plain = yield* answerer(false)
+        yield* flagged
+        yield* TestClock.setTime(asked)
+        const withFlag = yield* flagged
+        const without = yield* plain
+        // Amsterdam is UTC+1 all winter, so its month is the UTC month an hour later.
+        const january = DateTime.getPartUtc(DateTime.makeUnsafe(asked + 3_600_000), "month") === 1
+        const isEmptyInJanuary = (u: { readonly reason: string }) => u.reason === "empty_in_january"
+        assert.strictEqual(Arr.filter(withFlag.unresolved, isEmptyInJanuary).length, january && shape === "empty" ? 1 : 0)
+        assert.deepStrictEqual({ ...withFlag, unresolved: Arr.filter(withFlag.unresolved, (u) => !isEmptyInJanuary(u)) }, without)
+        assert.isFalse(Arr.some(without.unresolved, isEmptyInJanuary))
+      }).pipe(Effect.scoped),
+    { arbitrary: { runs: 20 } }
+  )
 })
