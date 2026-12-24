@@ -665,8 +665,6 @@ export const HandlersLive = KlikoTools.toLayer(
         return {
           address: label,
           today,
-          ...sourceOf(at),
-          ...gapFields(answer.gaps),
           // Only what is known to go out at the door: never a drop-off truck, never an unmapped type,
           // and tonight only if the collector allows it out the evening before.
           put_out_tonight: whereOut(true),
@@ -674,9 +672,7 @@ export const HandlersLive = KlikoTools.toLayer(
           collected_today: where(PickupType.isKerbside, 0),
           mobile_drop_off: where(PickupType.PickupType.guards.MobileDropOff),
           check_with_collector: where(PickupType.isUnverified),
-          ...unresolvedOf(answer),
-          ...collectorChange(at),
-          ...partialOf(at, answer)
+          ...extrasOf(at, answer)
         }
       })
     }

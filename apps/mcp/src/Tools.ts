@@ -64,11 +64,13 @@ export type ToolPickup = typeof ToolPickup.Type
 
 const KnownUntil = described(
   Schema.NullOr(Schema.String),
-  "The last day (YYYY-MM-DD) pickups are published for, within a year. When the collector hands over (see " +
-    "collector_change), the next collector's last published day if this question reached its days and Kliko " +
-    "answers for it, else the handover's last day. When a collector that starts later cannot be reached, the " +
-    "day before its first day (see unavailable). Nothing after it is known yet. " +
-    "It can be before today: the calendar has run out and the next one is not published yet (often around the turn of the year). " +
+  "The last pickup date (YYYY-MM-DD) Kliko knows for this address, from two months back through a year ahead. When " +
+    "the collector hands over (see collector_change), the next collector's last listed pickup if this question " +
+    "reached its days and Kliko answers for it, else the handover's last day. When a collector that starts later " +
+    "cannot be reached, the day before its first day (see unavailable). Kliko knows no pickup after it, and the " +
+    "collector may not have published its calendar further yet, so a later day is not known to have no pickup. " +
+    "It can be before today: the last listed pickup has passed and the next calendar may not be published yet " +
+    "(often around the turn of the year). " +
     "null: no kerbside pickups are listed for this address in the past two months or the coming year: often flats that use shared " +
     "containers, but early in the year also a home whose collector no longer lists last year and has not published this year yet. " +
     "In January, where the collector keeps no history across New Year, such a home has an unresolved schedule " +
@@ -242,8 +244,9 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
 
 export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   description:
-    "What is collected on one specific day. A day after calendar_known_until is not published yet: " +
-    "say it isn't known, never that nothing is collected.",
+    "What is collected on one specific day. After calendar_known_until Kliko knows no pickup and the next calendar " +
+    "may not be published yet, so an empty day there is not known to be free of pickups: say Kliko knows no " +
+    "collection that day and to check with the collector, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
@@ -299,8 +302,9 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
 
 export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
   description:
-    "The full collection calendar for the coming months, grouped by month. Months after calendar_known_until " +
-    "are not published yet, not free of pickups.",
+    "The full collection calendar for the coming months, grouped by month. After calendar_known_until Kliko knows " +
+    "no pickup and the next calendar may not be published yet, so an empty month there is not known to be free of " +
+    "pickups: never say nothing is collected then.",
   parameters: Schema.Struct({
     ...AddressParams,
     months: Schema.optionalKey(
@@ -329,7 +333,11 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
 
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
-    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\".",
+    "Which bins to put at the curb tonight for tomorrow's collection, plus anything collected today. Use for \"which bin goes out tonight?\". " +
+      "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise, if calendar_known_until is " +
+      "not null and before tomorrow, no collection is listed for tomorrow and the last one Kliko knows is on " +
+      "calendar_known_until: the next calendar may not be published yet, so tell the resident to check with the " +
+      "collector, and never say flatly that nothing is collected tomorrow.",
   parameters: Schema.Struct(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
@@ -342,6 +350,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
         "tonight. Tell the resident to put it out tomorrow as put_out says"
     ),
     collected_today: Schema.Array(ToolPickup),
+    calendar_known_until: KnownUntil,
     mobile_drop_off: described(
       Schema.Array(ToolPickup),
       "Today or tomorrow, a truck parks nearby where the resident can bring waste. Not a bin to put out"
