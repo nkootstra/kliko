@@ -6,6 +6,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { changeKey, failuresChanged, maintenanceSnapshot, maintenanceTasks, rerunPattern, summarise } from "../../../scripts/live-summary.ts"
 import { LiveSample, PublicationWatch } from "../../../packages/pdok/testing/index.ts"
+import { neighbourVerdict } from "../../../packages/burgerportaal/test/neighbours.ts"
+import { Upstream } from "@kliko/core"
 
 const results = (status: "passed" | "failed") => ({
   testResults: [{ name: "/x/packages/opzet/test/live.test.ts", assertionResults: [{ fullName: "live: Testdorp", status }] }]
@@ -452,20 +454,43 @@ describe("live summary: homes ROVA's GRIP refused", () => {
 })
 
 describe("live summary: a neighbour check that was not refused", () => {
+  const base = { entry: "burgerportaal", code: "9999", stratum: "neighbour", collector: "testcollector", refused: 3, tried: 4 }
+  const markdownOf = (line: Record<string, unknown>) => summarise(results("failed"), [line]).markdown
   const row = (line: Record<string, unknown>) =>
-    (summarise(results("failed"), [line]).markdown.split("## Counts per municipality")[1] ?? "").split("\n").find((l) => l.startsWith("| burgerportaal: neighbour")) ?? ""
+    (markdownOf(line).split("## Counts per municipality")[1] ?? "").split("\n").find((l) => l.startsWith("| burgerportaal: neighbour")) ?? ""
 
   it("names each lookup that was not refused and the slowest lookup, so a timeout and a found address read apart", () => {
-    const base = { entry: "burgerportaal", code: "9999", stratum: "neighbour", collector: "testcollector", refused: 3, tried: 4 }
-    const timedOut = row({ ...base, verdicts: ["CollectorUnavailable (timeout)"], ms: [2244, 405, 604, 10704] })
-    assert.include(timedOut, "| CollectorUnavailable (timeout), slowest lookup 10704 ms |")
+    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (signIn: timeout)"], ms: [2244, 405, 604, 10704] }), "| CollectorUnavailable (signIn: timeout), slowest lookup 10704 ms |")
     assert.include(row({ ...base, verdicts: ["found"], ms: [700, 300, 450, 520] }), "| found, slowest lookup 700 ms |")
-    // Fixed words only: a number in a verdict is scrubbed like any failure.
-    assert.include(row({ ...base, verdicts: ["CollectorUnavailable (Teststraat 12)"], ms: [1] }), "| CollectorUnavailable (Teststraat #), slowest lookup 1 ms |")
-    // All refused: nothing to explain, and no timing that would move the row every night.
+    assert.include(row({ ...base, refused: 2, verdicts: ["CollectorUnavailable (calendar: HTTP 503)", "CollectorUnavailable"], ms: [1, 2, 3, 4] }), "| CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable, slowest lookup 4 ms |")
+  })
+
+  it("prints the verdicts BurgerPortaal's neighbour check builds from an outage as they are", () => {
+    const verdicts = [
+      new Upstream.TransportError({ operation: "signIn", reason: "timeout", detail: "no token" }),
+      new Upstream.TransportError({ operation: "address", reason: "network", detail: "reset" }),
+      new Upstream.UpstreamHttpError({ operation: "calendar", status: 503, retryAfterSeconds: null }),
+      new Upstream.UpstreamDecodeError({ operation: "address", issue: "Teststraat 12 0000ZZ" })
+    ].map((error) => neighbourVerdict(Upstream.toUnavailable("Testcollector", error)))
+    assert.include(
+      row({ ...base, refused: 0, verdicts, ms: [1, 2, 3, 4] }),
+      "| CollectorUnavailable (signIn: timeout), CollectorUnavailable (address: network), CollectorUnavailable (calendar: HTTP 503), CollectorUnavailable (address: unreadable response), slowest lookup 4 ms |"
+    )
+  })
+
+  it("prints fixed words only: a verdict of any other shape is \"other\", whatever it holds", () => {
+    for (const verdict of ["CollectorUnavailable (Teststraat 12)", "CollectorUnavailable (calendar: 0000ZZ)", "Teststraat", "found 0000ZZ"]) {
+      const printed = row({ ...base, verdicts: [verdict], ms: [1] })
+      assert.include(printed, "| other, slowest lookup 1 ms |", verdict)
+      assert.notMatch(printed, /Teststraat|0000ZZ|12/)
+    }
+  })
+
+  it("prints nothing when every lookup was refused, and a new verdict or timing is no change for the issue", () => {
     const clean = row({ ...base, refused: 4, verdicts: [], ms: [2244, 405, 604, 9000] })
     assert.match(clean, /\| {2}\|$/, "an empty Failures column")
     assert.notInclude(clean, "slowest")
+    assert.isFalse(failuresChanged(markdownOf({ ...base, verdicts: [], ms: [1, 2, 3, 4] }), markdownOf({ ...base, verdicts: ["found"], ms: [9000, 2, 3, 4] })))
   })
 })
 
