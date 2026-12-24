@@ -210,9 +210,15 @@ interface Lookup {
   readonly rows: ReadonlyArray<string>
 }
 
+/** Where a resident of a municipality no registry names finds their pickup days instead. */
+const officialPage = (research: Inventory.Research): string =>
+  Option.match(Option.fromUndefinedOr(research.calendar), { onNone: () => "|", onSome: (page) => `[official calendar page](${page}) |` })
+
 const lookup = (entries: ReadonlyArray<Entry>, served: ReadonlyArray<Row>, research: Inventory.Research): Lookup => {
   const rows = Arr.filter(served, (row) => row.municipality.code === research.code)
+  const paused = Arr.filter(entries, (e) => e.paused !== undefined && Arr.some(e.served, (s) => s.code === research.code))
   const named = Arr.flatMap(entries, (e) => [
+    ...(Arr.contains(paused, e) ? [{ municipality: research, entry: e, from: "" }] : []),
     ...Arr.map(e.excluded, (x) => ({ municipality: x.municipality, entry: e, from: "" })),
     ...Arr.map(e.upcoming ?? [], (u) => ({ municipality: u.municipality, entry: e, from: ` (from ${u.from}, not verified yet)` }))
   ]).filter((row) => row.municipality.code === research.code)
@@ -223,7 +229,7 @@ const lookup = (entries: ReadonlyArray<Entry>, served: ReadonlyArray<Row>, resea
     covered: false,
     rows: Arr.isReadonlyArrayNonEmpty(named)
       ? Arr.map(named, (row) => `| ${name} | ${answer} | ${link(row.entry)}${row.from} | ${row.entry.platform} |`)
-      : [`| ${name} | ${answer} | | |`]
+      : [`| ${name} | ${answer} | ${officialPage(research)} |`]
   })
   const covered = (answer: string): Lookup => ({
     name,
@@ -235,7 +241,12 @@ const lookup = (entries: ReadonlyArray<Entry>, served: ReadonlyArray<Row>, resea
     Match.when("partial", () => covered("Some addresses")),
     Match.when("future-dated", () => covered(Option.match(firstDay, { onNone: () => "Later", onSome: (day) => `From ${day}` }))),
     Match.when("upcoming-unverified", () => uncovered("Not yet ([planned](#announced-moves))")),
-    Match.when("sdk-not-admitted", () => uncovered(Arr.isReadonlyArrayNonEmpty(named) ? "No ([why](#left-out-and-why))" : "No ([details](docs/INVENTORY.md))")),
+    Match.when("sdk-not-admitted", () =>
+      uncovered(
+        Arr.isReadonlyArrayNonEmpty(paused)
+          ? "No ([paused](#left-out-and-why))"
+          : Arr.isReadonlyArrayNonEmpty(named) ? "No ([why](#left-out-and-why))" : "No ([details](docs/INVENTORY.md))"
+      )),
     Match.when("unsupported-platform", () => uncovered("No ([details](docs/INVENTORY.md))")),
     Match.when("unknown", () => uncovered("No ([details](docs/INVENTORY.md))")),
     Match.exhaustive

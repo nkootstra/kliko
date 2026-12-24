@@ -64,7 +64,7 @@ describe("coverage", () => {
       for (const [, , anchor] of overview) assert.include(headings, anchor)
     }))
 
-  it.effect("says per municipality whether Kliko covers it: yes, some addresses, from a day, planned, no with the reason, no", () =>
+  it.effect("says per municipality whether Kliko covers it: yes, some addresses, from a day, planned, no with the reason, paused, no", () =>
     Effect.sync(() => {
       const m = (code: string) => Municipality.make(code, `Testdorp ${code}`)
       const report: ReadonlyArray<CoverageReport.Entry> = [{
@@ -74,11 +74,14 @@ describe("coverage", () => {
         starts: [{ municipality: m("9993"), firstDay: "2027-01-01" }],
         upcoming: [{ municipality: m("9994"), from: "2027-02-01", until: "Vorige" }],
         excluded: [{ municipality: m("9995"), reason: "no calendar" }]
+      }, {
+        platform: "P", name: "Off", website: "https://p.example", verifiedAt: "2026-12-12", served: [m("9997")], excluded: [],
+        paused: { since: "2026-12-16", reason: "the owner's pause" }
       }]
-      const province = (name: string, all: ReadonlyArray<string>) => ({ name, municipalities: Arr.map(all, (code) => ({ code, name: `Testdorp ${code}`, population: 1 })) })
-      const markdown = CoverageReport.markdown(report, [province("Zuid", ["9996", "9995", "9994"]), province("Noord", ["9993", "9992", "9991"])])
+      const province = (name: string, all: ReadonlyArray<string>) => ({ name, municipalities: Arr.map(all, (code) => ({ code, name: `Testdorp ${code}`, population: 1, ...(code === "9998" ? { calendar: "https://dorp.example/afval" } : {}) })) })
+      const markdown = CoverageReport.markdown(report, [province("Zuid", ["9998", "9997", "9996", "9995", "9994"]), province("Noord", ["9993", "9992", "9991"])])
       const at = Arr.map([
-        "| [Noord](#noord) | 3 | 3 |\n| [Zuid](#zuid) | 0 | 3 |",
+        "| [Noord](#noord) | 3 | 3 |\n| [Zuid](#zuid) | 0 | 5 |",
         "### Noord",
         "| Testdorp 9991 | Yes | [Now](https://a.example) | A |",
         "| Testdorp 9992 | Some addresses | [Now](https://a.example) (homes with their own bins only) | A |",
@@ -86,7 +89,9 @@ describe("coverage", () => {
         "### Zuid",
         "| Testdorp 9994 | Not yet ([planned](#announced-moves)) | [Now](https://a.example) (from 2027-02-01, not verified yet) | A |",
         "| Testdorp 9995 | No ([why](#left-out-and-why)) | [Now](https://a.example) | A |",
-        "| Testdorp 9996 | No ([details](docs/INVENTORY.md)) | | |"
+        "| Testdorp 9996 | No ([details](docs/INVENTORY.md)) | | |",
+        "| Testdorp 9997 | No ([paused](#left-out-and-why)) | [Off](https://p.example) | P |",
+        "| Testdorp 9998 | No ([details](docs/INVENTORY.md)) | [official calendar page](https://dorp.example/afval) | |"
       ], (line) => {
         assert.include(markdown, line)
         return markdown.indexOf(line)
