@@ -324,7 +324,7 @@ export const summarise = (
     out.push(
       "## Collections that stop while the home's others go on (a report, never a verdict)",
       "",
-      "Homes with days of a type up to the cut-off (31 January in December, otherwise two weeks out, or the collector's own window) and none from then through a year ahead, while another kerbside type goes on; seasonal collections not counted, nor a stretch under eight weeks. Check whether the collector ended it or left it out. Expected, not new: Ermelo's paper (Omrin, left out of 2027, said so to residents) and Assen's GREY and PACKAGES (merged into GREY_PACKAGES from 2027).",
+      "Homes with days of a type up to the cut-off (31 January in December, otherwise two weeks out, or the collector's own window) and none from then through a year ahead, while another kerbside type goes on; seasonal collections not counted, nor a stretch under eight weeks. Check whether the collector ended it or left it out. Expected, not new: Ermelo's paper (Omrin, left out of 2027, said so to residents), Oudewater's GREEN, GREY and PACKAGES (Ximmio, left out of 2027 for some homes, said so to residents) and Assen's GREY and PACKAGES (merged into GREY_PACKAGES from 2027).",
       "",
       ...stopped.map((r) =>
         `- ${scrub(String(r["entry"] ?? r["tenant"] ?? r["deployment"] ?? "?"))}${typeof r["stratum"] === "string" ? `: ${scrub(r["stratum"])}` : ""}${r["recheck"] === true ? " (recheck)" : ""}, CBS ${String(r["code"] ?? "")}: ${stoppedOf(r).map(([type, n]) => `${scrub(type)} ${n}`).join(", ")} of ${count(r, "tried") || "?"} homes`),

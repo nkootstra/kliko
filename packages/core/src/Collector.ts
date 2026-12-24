@@ -32,6 +32,12 @@ export interface ScheduleQuery {
   readonly addressId: AddressId
   readonly from: PlainDate
   readonly to: PlainDate
+  /**
+   * The served municipality the `Calendar` found the address under, for a collector whose calendar it reads
+   * differently in one of the municipalities it serves (Ximmio's `leftOut`). Never part of a cache key: an address
+   * id is found under one municipality only. Absent when the collector is asked outside the `Calendar`.
+   */
+  readonly municipality?: Municipality
 }
 
 /**

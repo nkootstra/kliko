@@ -344,6 +344,61 @@ So Renkum and Wijk bij Duurstede are served and the other six are left out until
 
 The nightly live test catches a home without 2027 days only while its last 2026 day is within the 62-day look-back, and it never catches a home that loses one type. `test/rechecks.ts` makes the nightly check "due" for each of the six after 4 January 2027, with no requests. `test/live-survey.test.ts` repeats the type comparison on demand (see `.github/live-check.md`).
 
+## Oudewater's bins in 2027 (the owner's decision, 24 December 2026)
+
+From 1 January 2027 Woerden's own service collects GFT, PMD and residual waste in Oudewater ([Woerdense Courant, 17 June 2026](https://www.woerdensecourant.nl/nieuws/nieuws/467896/woerden-neemt-afvalinzameling-oudewater-over)). Paper is not part of the takeover. [oudewater.nl/Afval](https://www.oudewater.nl/Afval) (read 24 December 2026) says Christmas trees go out on the day residual waste is collected, Monday 11, Tuesday 12 or Wednesday 13 January 2027.
+
+Live runs on 24 December 2026, between 08:53 and 09:00, under the `ximmio` lock. Counts only. Each home's days in Kliko were compared with Ximmio's raw `GetCalendar` per type.
+
+| Run | Homes | Paper in 2027, no GREEN and no GREY | Also no PACKAGES | Kliko's days equal Ximmio's |
+| --- | ---: | ---: | ---: | --- |
+| Seed 148142354, same-seed rerun | 6 | 2 | 1 | 2 of 2 |
+| Seed 2412264, fresh | 30 | 10 | 6 | 10 of 10 |
+| **Pooled** | **36** | **12** | **7** | |
+
+**Proven:**
+
+- In every one of the 12 homes, Ximmio's own API lists no GREEN and no GREY day in 2027. In 7 of them it lists no PACKAGES day either.
+- Kliko shows exactly the days Ximmio publishes, per type, both the 2027 count and the last day.
+- All 12 homes have paper through December 2027.
+- All 12 have the same last 2026 days: GREEN 18 December, PACKAGES 28 December, GREY 31 December.
+- 9 of the 10 fresh homes are in the town of Oudewater and 1 is in Hekendorp. 4 of the 10 are units with a letter or an addition, so this is not a flats pattern.
+
+**Inferred, not proven:**
+
+- Woerden has not yet loaded 2027 routes for about a third of Oudewater's addresses.
+- Every home with a residual bin gets a residual day in the week of 11 January. That comes from the oudewater.nl sentence, not from Ximmio.
+- No page says collection ends for these homes.
+
+The triage report has one inconsistency. Its count says 7 of 12 homes have no PACKAGES, but its impact line says 4 of the 12 keep PACKAGES, where 12 − 7 = 5. The table above uses the counts.
+
+**What Kliko would do without a change.** From 1 January such a home sees only paper, and PACKAGES for some homes. Nothing tells it about its other bins.
+
+**The owner's decision (24 December 2026): Oudewater stays served, and Kliko answers "we don't know" for the types without 2027 days.** It covers Oudewater only and is no general rule: another municipality, or another type, needs a decision of its own. The alternative, moving Oudewater to `excluded` until Ximmio is complete, was not taken. Kliko lists the case under `leftOut` in `Tenant.ts`: Oudewater (0589), GREY, GREEN and PACKAGES, 2027. An Oudewater home whose 2027 calendar has a day of a household bin but none of one of these types gets that type as a collection without further days (`no_further_days`). This is Ermelo's reason and wording (Omrin), checked against the case:
+
+- It is true here. Ximmio's calendar for the address runs past the last day it lists for the type (31 December 2026 for GREY), and Kliko does not know whether the collection goes on, moves or stops. Kliko does not say "it is collected", and `not_published` would say exactly that.
+- A home on shared containers that never had a grey bin gets the same notice, because the rule cannot look at 2026, which Ximmio may drop after New Year. "The last day it lists for this collection, if it lists any" covers a home with no day at all. Kliko then claims no bin at the door and no collection, and only sends the resident to the collector or the municipality.
+
+How it decides:
+
+- **Where.** By the municipality the `Calendar` routed the address under (PDOK), passed to every `schedules` call as `municipality`, the next collector's across a switch included. Ximmio's address lookup names only a town, and Hekendorp is in Oudewater. The address id and the cache key do not change. A postcode that lies in both Woerden and Oudewater is routed as Woerden, the first one the tenant serves. That fails towards today's answer, never towards a false notice.
+- **Which days.** Ximmio answers only the days asked for, so the rule judges the whole of 2027. A question that touches 2027 is asked over the whole year, and only its own days are returned. A question that ends in 2026 still carries the notice, because `unresolved` always reads the year ahead, as Ermelo's does: "the days it does list hold, also any outside this answer".
+- **Merged types.** `GREY_PACKAGES` (Ximmio's `BULKYRESTWASTE`) holds GREY and PACKAGES. `PACKAGESBAG` and `PLASTIC` already read as PACKAGES.
+- **What counts as days.** Only a household bin (GREY, GREEN, PAPER, PACKAGES, GREY_PACKAGES) counts. A year with only a Christmas-tree round, or no day at all, says nothing; `knownUntil` covers that case.
+- **Cache.** The notice is part of the stored window and does not depend on the clock. A window stored in December is never fresh in January, so it is read again. In an outage it is served stale with the notice. `leftOut` is part of the tenant's cache version, so windows stored before the change are never read for this tenant, and removing the entry later changes the version again. `cacheRevision` stays 3, with the new source hash recorded. Under an unchanged registry entry the same Ximmio answer still gives the same schedule, because the rule exists only where an entry lists it. A bump would also empty the cache of the other 13 tenants days before New Year, leaving them no stale answer during an outage.
+- **Going away.** The notice goes away for a home once its stored window is read again after Ximmio dates the type (at most 12 hours). `test/rechecks.ts` makes the nightly check "due" after 4 January 2027. Then rerun 30 fresh Oudewater homes before mid-February, while the look-back still sees December 2026. Remove the entry once `stoppedTypes` shows no GREEN, GREY or PACKAGES: no home that had the type in December lacks it in 2027. Do not wait for `leftOut` 0, because a home that never had a type keeps the notice for good. How many such homes Oudewater has is not known: the report's collapsed counts give only types that stopped (one stopped home may never have had PACKAGES, which would explain 4 versus 5). A clean nightly sample of 6 proves nothing: with a third of homes affected, 6 clean homes happen about one night in eleven.
+
+**Live check.** The verdicts do not change. These homes already pass as "next year" because of their paper, and a home without any 2027 day still fails. At the one tenant with a `leftOut` entry (Woerden and Oudewater) the check now also reads Kliko's notices, and it reads Ximmio's raw 2027 calendar for every sampled Oudewater home, with its own copy of the rule by raw type text, and counts `leftOut` (homes where Kliko names exactly the types the oracle finds) and `leftOutWrong`. `leftOutWrong` must be 0, so a notice in Woerden fails the night, and so does a missing or wrong notice in Oudewater. The oracle reads a home by the municipality Kliko routed it to, not the one it was drawn in, so a home drawn in Oudewater whose postcode is routed as Woerden is never counted wrong; such homes are counted as `routedElsewhere`. Other tenants are covered by offline tests only, and are not asked again each night.
+
+Live run of the live test at this change (commit 594b7442), 24 December 2026, seed 2412265, 30 homes each, under the `ximmio` lock. Counts only. Both passed.
+
+| Municipality | Tried | With 2027 days | With the notice | `stoppedTypes` GREY | `stoppedTypes` GREEN | `stoppedTypes` PACKAGES | `leftOutWrong` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Oudewater (0589) | 30 | 29 | 4 | 4 | 3 | 3 | 0 |
+| Woerden (0632) | 30 | | 0 | | | | 0 |
+
+For Woerden only the tries and the notice counts were recorded. Homes affected in Oudewater so far: 12 of 36 on the triage runs and 4 of 30 on this run, 16 of 66 pooled. The seeds are drawn separately, so a home can be in more than one run. Every Oudewater home with the notice had it exactly where the oracle found the types left out, and no Woerden home had one.
+
 ## Left out
 
 | Municipality | Tenant | Why |

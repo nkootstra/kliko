@@ -709,7 +709,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const ownPickups = (at: Located, days: DateRange) =>
     Effect.flatMap(byId(at.collector.id), (collector) =>
       Effect.map(
-        collector.schedules({ addressId: at.address.id, from: days.from, to: days.to }),
+        collector.schedules({ addressId: at.address.id, from: days.from, to: days.to, municipality: at.municipality }),
         (schedules) => Arr.sort(Arr.filter(flatten(schedules), (pickup) => days.from <= pickup.date && pickup.date <= days.to), byDateThenType)
       ))
 
@@ -828,7 +828,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
   const ownYear = (at: Located): Effect.Effect<Option.Option<ReadonlyArray<PickupSchedule>>, CalendarError> =>
     Effect.flatMap(known, (days) =>
       Effect.flatMap(byId(at.collector.id), (collector) => {
-        const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days }), Option.some)
+        const published = Effect.map(collector.schedules({ addressId: at.address.id, ...days, municipality: at.municipality }), Option.some)
         return at.start === undefined
           ? published
           : published.pipe(
@@ -889,7 +889,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const theirs = yield* Option.match(next, {
       onNone: () => Effect.succeed<ReadonlyArray<PickupSchedule>>([]),
       onSome: (l) =>
-        Effect.flatMap(byId(l.collector.id), (c) => Effect.flatMap(c.schedules({ addressId: l.address.id, ...days }), (s) => asAnswered(c, s))).pipe(
+        Effect.flatMap(byId(l.collector.id), (c) => Effect.flatMap(c.schedules({ addressId: l.address.id, ...days, municipality: l.municipality }), (s) => asAnswered(c, s))).pipe(
           Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), []))
         )
     })

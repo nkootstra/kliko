@@ -30,8 +30,56 @@ export type Outcome =
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
 const RawCalendar = Schema.Struct({
-  dataList: Schema.NullOr(Schema.Array(Schema.Struct({ pickupDates: Schema.Array(Schema.String) })))
+  dataList: Schema.NullOr(Schema.Array(Schema.Struct({ pickupDates: Schema.Array(Schema.String), _pickupTypeText: Schema.String })))
 })
+
+/** Ximmio's raw answer for an address between two dates, with nothing of the SDK's. */
+const rawCalendar = (tenant: Tenant.Tenant, at: Calendar.Located, from: string, to: string) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    const request = yield* HttpClientRequest.post(`${tenant.host}/api/GetCalendar`).pipe(
+      HttpClientRequest.bodyJson({ companyCode: tenant.companyCode, uniqueAddressID: at.address.id, startDate: from, endDate: to })
+    )
+    return (yield* Effect.flatMap(client.execute(request), HttpClientResponse.schemaBodyJson(RawCalendar))).dataList ?? []
+  })
+
+/**
+ * The oracle's own copy of Oudewater's left-out bins (`leftOut` in `Tenant.ts`), by Ximmio's raw type texts: which
+ * of GREY, GREEN and PACKAGES are left out of a home's 2027 calendar. A combined bin holds what it combines.
+ */
+const LEFT_OUT = {
+  code: "0589",
+  year: "2027",
+  types: { GREY: ["GREY", "BULKYRESTWASTE"], GREEN: ["GREEN"], PACKAGES: ["PACKAGES", "PACKAGESBAG", "PLASTIC", "BULKYRESTWASTE"] },
+  bins: ["GREY", "GREEN", "PAPER", "PACKAGES", "PACKAGESBAG", "PLASTIC", "BULKYRESTWASTE"]
+} as const
+
+/**
+ * The types left out of the year by Ximmio's raw entries for it: the year has a day of a household bin, and none of
+ * the type or of a bin that holds it. Sorted.
+ */
+export const leftOutByOracle = (entries: ReadonlyArray<{ readonly pickupDates: ReadonlyArray<string>; readonly _pickupTypeText: string }>) => {
+  const texts = Arr.map(
+    Arr.filter(entries, (e) => e.pickupDates.some((d) => d.startsWith(`${LEFT_OUT.year}-`))),
+    (e) => e._pickupTypeText.trim().toUpperCase()
+  )
+  if (!texts.some((t) => (LEFT_OUT.bins as ReadonlyArray<string>).includes(t))) return []
+  return Arr.sort(
+    Object.entries(LEFT_OUT.types).filter(([, held]) => !held.some((t) => texts.includes(t))).map(([type]) => type),
+    Order.String
+  )
+}
+
+/** Whether Kliko names the same left-out types as the oracle ("said", "wrong"), or neither names any (none). */
+export const leftOutNote = (said: ReadonlyArray<string>, found: ReadonlyArray<string>) =>
+  said.join() !== found.join() ? "wrong" as const : found.length > 0 ? "said" as const : undefined
+
+/**
+ * Whether the oracle reads the home's raw 2027 calendar for left-out bins: only where Kliko routed the home to the
+ * municipality the rule names, never by the municipality it was drawn in (a postcode in both Woerden and Oudewater
+ * is routed as Woerden, where Kliko names nothing).
+ */
+export const oracleReadsLeftOut = (routed: string): boolean => routed === LEFT_OUT.code
 
 /**
  * The oracle: every day the tenant publishes for an address between two dates, read straight from
@@ -58,7 +106,10 @@ export const classify = (
   last: Array<string>,
   fidelity: Array<string>,
   shortTypes: Array<string>,
-  stopped: Array<ReadonlyArray<string>>
+  stopped: Array<ReadonlyArray<string>>,
+  leftOut: Array<"said" | "wrong"> = [],
+  code = "",
+  routedOther: Array<string> = []
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -74,6 +125,25 @@ export const classify = (
     // Every day the tenant publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
     fidelity.push(CoreTesting.compareDays(yield* publishedDays(tenant, at, from, to), shown))
+    // Drawn in one municipality, routed to another of the tenant's (a postcode across the border): counted apart.
+    if (code !== "" && at.municipality.code !== code) routedOther.push(at.municipality.code)
+    // Left-out bins, against the oracle's own read of the whole year, at the one tenant with a `leftOut` entry: only
+    // homes routed to Oudewater may have any (Woerden, on the same tenant, is the control), and Kliko must name
+    // exactly those. Other tenants are not asked again (offline tests cover them). No verdict changes.
+    if (tenant.leftOut !== undefined) {
+      const said = Arr.sort(
+        Arr.map(
+          Arr.filter(yield* calendar.unresolved(at, { from: today, to }), (u) => u.reason === "no_further_days"),
+          (u) => PickupType.key(u.type)
+        ),
+        Order.String
+      )
+      const found = oracleReadsLeftOut(at.municipality.code)
+        ? leftOutByOracle(yield* rawCalendar(tenant, at, `${LEFT_OUT.year}-01-01`, `${LEFT_OUT.year}-12-31`))
+        : []
+      const note = leftOutNote(said, found)
+      if (note !== undefined) leftOut.push(note)
+    }
     // Dated types no rule maps: Kliko can't say whether each is a bin to put out, so each must be looked at.
     unknown.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
     // Only regular bins count, as in the other platforms' checks: a home whose only entries are a
@@ -117,11 +187,18 @@ export const sample = (tenant: Tenant.Tenant, code: string, samples: number, pro
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
+    const leftOut: Array<"said" | "wrong"> = []
+    const routedOther: Array<string> = []
     const tallyOf = (outcomes: ReadonlyArray<Outcome>): SampleTally => ({
       tried: outcomes.length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(stopped),
+      // Homes told a bin is left out of 2027 (routed to Oudewater only), and homes where Kliko and the oracle disagree.
+      leftOut: Arr.filter(leftOut, (n) => n === "said").length,
+      leftOutWrong: Arr.filter(leftOut, (n) => n === "wrong").length,
+      // Homes drawn here but routed to another municipality of the tenant (by its CBS code): judged there.
+      routedElsewhere: routedOther.length,
       noSchedule: count(outcomes, "noSchedule"),
       elsewhere: count(outcomes, "elsewhere"),
       missedPlain: count(outcomes, "missedPlain"),
@@ -136,7 +213,7 @@ export const sample = (tenant: Tenant.Tenant, code: string, samples: number, pro
     })
     return yield* LiveSample.judgeEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped)),
+      (s) => CoreTesting.retryFailedOnce(classify(tenant, s, unknown, last, fidelity, shortTypes, stopped, leftOut, code, routedOther)),
       tallyOf,
       progress
     )
@@ -148,6 +225,9 @@ export interface SampleTally {
   readonly nextYear: number
   readonly thisYearOnly: number
   readonly stoppedTypes: Readonly<Record<string, number>>
+  readonly leftOut: number
+  readonly leftOutWrong: number
+  readonly routedElsewhere: number
   readonly noSchedule: number
   readonly elsewhere: number
   readonly missedPlain: number

@@ -369,6 +369,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * `0018ZZ` in Terneuzen (on Afvalhulp),
  * `0020ZZ` in Bergen (L) and `0021ZZ` in Oosterhout (both on Afvalinfolijn), `0022ZZ` in Landsmeer (left out),
  * `0030ZZ` in Vlaardingen and `0031ZZ` in Schiedam (Irado), `0032ZZ` in Voorne aan Zee (Reinis, no home there),
+ * `0050ZZ` in Oudewater and `0051ZZ` in Woerden (Gemeente Woerden en Oudewater, on Ximmio; no home there by default),
  * `0060ZZ` in Voorne aan Zee and `0061ZZ` in Nissewaard (Reinis; Nissewaard left out),
  * `0180ZZ` in De Bilt (upcoming at ROVA from 1 January 2027, not routed; PreZero, outside Kliko, until then),
  * `0183ZZ` in Oost Gelre (left out at ROVA since 18 December 2026),
@@ -402,6 +403,8 @@ export const register = {
   "0030ZZ": [Municipality.make("0622", "Vlaardingen")],
   "0031ZZ": [Municipality.make("0606", "Schiedam")],
   "0032ZZ": [Municipality.make("1992", "Voorne aan Zee")],
+  "0050ZZ": [Municipality.make("0589", "Oudewater")],
+  "0051ZZ": [Municipality.make("0632", "Woerden")],
   "0060ZZ": [Municipality.make("1992", "Voorne aan Zee")],
   "0061ZZ": [Municipality.make("1930", "Nissewaard")],
   "0180ZZ": [Municipality.make("0310", "De Bilt")],
@@ -425,13 +428,14 @@ export const register = {
  * The production wiring from worker.ts (Calendar over every collector of every
  * platform, less any switched off, behind the sealed cache) with the in-memory
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp, Borsele's site, Montferland's afvalwijzer, Straatbeeld and Kliko Groep,
- * register and KV. `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
+ * register and KV. `ximmio`, `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
  * its requests, say), `store` the KV (to share one cache between servers) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
  * requests share runs (a forked fiber by default; the Worker's `waitUntil` too).
  */
 export const calendarWith = (options: {
   readonly disabled?: ReadonlyArray<Provider>
+  readonly ximmio?: Layer.Layer<Ximmio>
   readonly opzet?: Layer.Layer<Opzet>
   readonly deafvalapp?: Layer.Layer<DeAfvalApp>
   readonly afvalinfolijn?: Layer.Layer<Afvalinfolijn>
@@ -445,7 +449,7 @@ export const calendarWith = (options: {
   Calendar.layer(Collectors.enabled(options.disabled ?? [])).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Ximmio.layerTest(),
+        options.ximmio ?? Ximmio.layerTest(),
         options.opzet ?? Opzet.layerTest(opzetData, prezeroData, darData, middelburgVlissingenData, middelburgData, bestData),
         MijnAfvalwijzer.layerTest(mijnAfvalwijzerSite),
         Rova.layerTest(rovaData),
