@@ -18,8 +18,8 @@ The generated totals reflect the registry entries as recorded. A registered firs
 | --- | ---: | ---: |
 | admitted | 295 | 15,167,580 |
 | partial | 5 | 833,124 |
-| future-dated | 6 | 184,317 |
-| upcoming-unverified | 2 | 76,141 |
+| future-dated | 7 | 216,677 |
+| upcoming-unverified | 1 | 43,781 |
 | sdk-not-admitted | 32 | 1,888,319 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
@@ -40,7 +40,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Overijssel | 25 | 1,206,850 | 1,182,529 | 0 | 0 | 0 | 24,321 |
 | Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
 | Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
-| Utrecht | 26 | 1,421,296 | 746,703 | 0 | 74,781 | 76,141 | 523,671 |
+| Utrecht | 26 | 1,421,296 | 746,703 | 0 | 107,141 | 43,781 | 523,671 |
 | Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
 | Zuid-Holland | 50 | 3,899,689 | 2,841,289 | 714,090 | 0 | 0 | 344,310 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
@@ -66,7 +66,8 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Opzet | admitted | 102 | 5,318,174 |
 | Opzet | future-dated | 2 | 49,860 |
 | ROVA | admitted | 21 | 812,928 |
-| ROVA | upcoming-unverified | 2 | 76,141 |
+| ROVA | future-dated | 1 | 32,360 |
+| ROVA | upcoming-unverified | 1 | 43,781 |
 | Rd4 | admitted | 13 | 468,048 |
 | Reinis | admitted | 1 | 75,251 |
 | Ximmio | admitted | 56 | 2,716,956 |
@@ -89,7 +90,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | ROVA | 1 | 43,781 | De Bilt (upcoming-unverified) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
-| ROVA (announced move) | 1 | 32,360 | Leusden (upcoming-unverified) |
+| ROVA (announced move) | 1 | 32,360 | Leusden (future-dated) |
 | ROVA (incomplete service) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
 | Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
@@ -192,7 +193,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0313 | Bunschoten | 23,048 | admitted | ROVA (ROVA) |  |  |  |  |  |  |  |  |  |  |
 | 0317 | Eemnes | 10,133 | admitted | GAD (Opzet) |  | GAD | Opzet (inzamelkalender.gad.nl) | https://www.gad.nl/praktische-informatie/inzamelkalender/ |  | 2027 published (checked 17 Dec) | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.gad.nl/ |
 | 0321 | Houten | 51,084 | future-dated | RMN (Reinigingsbedrijf Midden Nederland) (BurgerPortaal), from 2027-01-01 |  |  |  |  |  |  |  |  |  |  |
-| 0327 | Leusden | 32,360 | upcoming-unverified | ROVA (ROVA), announced from 2027-01-01 | until then Remondis; not routed until verified | Remondis -> ROVA | MijnAfvalwijzer -> ROVA | https://www.leusden.nl/rova | 2027-01-01: ROVA collects | ROVA's 2027 calendar is out | ROVA answers for Leusden only from 1 January (PR #84) | recheck on or after 1 January (PR #84) | 2026-12-14 (verified) | https://www.leusden.nl/rova |
+| 0327 | Leusden | 32,360 | future-dated | ROVA (ROVA), from 2027-01-01 |  | Remondis -> ROVA | MijnAfvalwijzer -> ROVA | https://www.leusden.nl/rova | 2027-01-01: ROVA collects | ROVA's 2027 calendar is out | ROVA answers for Leusden only from 1 January (PR #84) | recheck on or after 1 January (PR #84) | 2026-12-14 (verified) | https://www.leusden.nl/rova |
 | 0331 | Lopik | 14,700 | sdk-not-admitted |  |  | own service (H) | MijnAfvalwijzer | https://www.lopik.nl/data-afvalinzameling |  | 0 of 22 sampled calendars with regular pickups reached 2027 (21 Dec) | 2027 dates missing | repeat the MijnAfvalwijzer survey after publication | 2026-12-21 (verified) | https://www.lopik.nl/data-afvalinzameling |
 | 0335 | Montfoort | 13,813 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0339 | Renswoude | 5,970 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | ACV | Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender |  | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/ https://www.renswoude.nl/afvalinzameling |
