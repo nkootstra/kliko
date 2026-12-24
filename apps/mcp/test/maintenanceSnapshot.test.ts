@@ -8,7 +8,7 @@ const results = (status: string, message: string) => ({
   }]
 })
 const failed = summarise(results("failed", "private failure detail"), [], 42, 6).markdown
-const priors: ReadonlyArray<PriorRun> = [{ run: "101", text: JSON.stringify(maintenanceSnapshot(failed, "101")) }]
+const priors: ReadonlyArray<PriorRun> = [{ run: "101", text: JSON.stringify(maintenanceSnapshot(failed, "101", [])) }]
 const legacy = (run: string, status: string, tasks: ReadonlyArray<{ readonly id: string; readonly firstRun: string }>) =>
   JSON.stringify({
     version: 1, run, status, seed: 1, samples: 6,
@@ -232,6 +232,36 @@ describe("live maintenance tasks a run did not judge", () => {
       { run: "199", problem: "absent" }
     ])
     assert.deepStrictEqual(openBefore([history[0]!]).previous, { run: null, complete: true, problems: [] })
+  })
+
+  it("keeps the gap through a failing night, which skipped the weekly test, until the run without a snapshot leaves the window", () => {
+    const weekly = "live: Amsterdam weekly survey"
+    const amsterdam = (status: Status) => file("amsterdam", { "live: Amsterdam": "passed", [weekly]: status })
+    const opzet = (status: Status) => file("opzet", { "live: Testdorp": status })
+    // The workflow reads the last 7 completed runs, newest first; run 2 kept no snapshot.
+    let history: Array<PriorRun> = []
+    const run = (n: number, tonight: ReturnType<typeof night> | undefined) => {
+      const snapshot = tonight === undefined ? undefined : maintenanceSnapshot(tonight.summary, String(n), history.slice(0, 7), 42, 6, tonight.results)
+      history = [snapshot === undefined ? { run: String(n), text: undefined, absent: true } : { run: String(n), text: JSON.stringify(snapshot) }, ...history]
+      return snapshot
+    }
+    assert.strictEqual(run(1, night([amsterdam("passed"), opzet("passed"), rova]))?.status, "passed")
+    run(2, undefined) // The weekly survey failed; no snapshot was kept.
+    const third = run(3, night([amsterdam("skipped"), opzet("failed"), rova]))
+    assert.strictEqual(third?.status, "failed")
+    assert.isFalse(third?.previous.complete)
+    // The failing night judged Opzet, not the weekly survey: run 2's failure may still be open.
+    const fourth = run(4, night([amsterdam("skipped"), opzet("passed"), rova]))
+    assert.strictEqual(fourth?.status, "incomplete")
+    assert.deepStrictEqual(fourth?.previous.problems, [{ run: "2", problem: "absent" }])
+    // Failing nights in between, then passing nights: incomplete while run 2 is among the 7 runs read, passed after.
+    for (const n of [5, 6, 7, 8]) assert.strictEqual(run(n, night([amsterdam("skipped"), opzet("failed"), rova]))?.status, "failed")
+    const ninth = run(9, night([amsterdam("skipped"), opzet("passed"), rova]))
+    assert.strictEqual(ninth?.status, "incomplete", "run 2 is still read")
+    assert.deepStrictEqual(ninth?.tasks, [])
+    const tenth = run(10, night([amsterdam("skipped"), opzet("passed"), rova]))
+    assert.deepStrictEqual(tenth?.previous, { run: "9", complete: true, problems: [] })
+    assert.strictEqual(tenth?.status, "passed", "run 2 left the window: the known limit, the skipped survey's task is lost")
   })
 
   it("carries every task when the run wrote no summary, or its results are missing", () => {
