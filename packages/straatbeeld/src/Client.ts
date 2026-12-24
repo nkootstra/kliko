@@ -159,7 +159,7 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
 
 /**
  * Straatbeeld as collectors for `Calendar.layer`: one per registry entry. An
- * entry that serves nothing (Drimmelen until its next year is published)
+ * entry that serves nothing (Drimmelen, while Kliko checks its calendar)
  * only says why Kliko leaves its municipality out; it is never asked about an
  * address.
  */

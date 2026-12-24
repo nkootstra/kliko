@@ -25,7 +25,7 @@ Certificate transparency logs (via certspotter) list the hosts `drimmelen.*`, `g
 
 ## 2027 published, still left out
 
-Seen on 24 December 2026: Drimmelen's 2027 calendar is in Straatbeeld. In that day's admission run (seed 2412272), 30 of 30 random homes had 2027 days, all equal to Straatbeeld's. Drimmelen stays left out: 1 of 30 units got a calendar of its own (see "Addresses"), and Kliko does not answer for Drimmelen until a fresh run passes. Its reason in the registry says Kliko is still checking the calendar.
+Seen on 24 December 2026: Drimmelen's 2027 calendar is in Straatbeeld. In that day's admission run (seed 2412272), 30 of 30 random homes had 2027 days, all equal to Straatbeeld's. Drimmelen stays left out: 1 of 30 units got other days than its bare number (see "Addresses"), and Kliko does not answer for Drimmelen until the unit fix is merged and a fresh run passes. Its reason in the registry says Kliko is still checking the calendar.
 
 ## Before 2027: Drimmelen left out
 
@@ -49,7 +49,11 @@ So Straatbeeld is no address check, and the SDK asks the national register (PDOK
 
 **Units: the owner's decision (15 December 2026).** When the national register lists the exact unit (number, letter and addition), Kliko answers it with its postcode's calendar, as Drimmelen's own calendar page shows it. Anything the register does not list exactly is "not found", and Straatbeeld is asked nothing. The evidence that the calendar belongs to the postcode, not the house: in the probe above, 39 of 39 other numbers in a postcode and 20 of 20 made-up numbers got identical (day, stream) sets, and 12 of 12 units got exactly their bare number's answer. The unit keeps its own address id (`postcode:number:letter:addition`), so it is never cached as its bare number. About 1,828 of Drimmelen's addresses have a letter and 319 an addition, roughly 14% of the 14,999 PDOK lists.
 
-Until that decision (14 December 2026), units were "not found". The live test checks for every unit it draws that Kliko shows Straatbeeld's days for it and that Straatbeeld still gives it exactly its bare number's answer (`unitSameAsBare`). If that ever changes, it fails with "due" (`unitDiffers`).
+That evidence covers only what was sampled from 14 to 15 December 2026.
+
+**Units, 24 December 2026: the rule no longer holds.** In the admission run (seed 2412272), 30 units with a letter or addition: 28 got the same answer with their letter or addition as their bare number, 1 had no calendar either way, and 1 (a letter, no addition) got different days (81 against 80, with GFT and packaging on other days), the same again when asked a second time. In that postcode, the bare number and the numbers two above and two below got one calendar. The real letter (upper or lower case), the letter with "-1", a made-up letter and a made-up number with or without a letter all got the other. That looks like a default for whatever Straatbeeld does not recognise (inferred). Which calendar is right for that unit is unknown. Drimmelen's own calendar page posts the letter, so it shows that resident the second calendar. Drimmelen is held, left out, until the SDK no longer answers such a unit with either calendar (the unit fix) and a fresh run passes.
+
+Until the decision of 15 December 2026 (from 14 December 2026), units were "not found". The live test checks for every unit it draws that Kliko shows Straatbeeld's days for it and that Straatbeeld still gives it exactly its bare number's answer (`unitSameAsBare`). If that ever changes, it fails with "due" (`unitDiffers`).
 
 ## The rule
 
