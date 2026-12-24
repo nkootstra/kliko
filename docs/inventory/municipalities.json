@@ -1,6 +1,6 @@
 {
- "municipalities": "CBS, Gebieden in Nederland 2026 (table 86247NED); on 1 January 2027 there are 341 (86438NED): Wijdemeren (1696) joins Hilversum (Stb. 2026, 208)",
- "population": "CBS StatLine 37230ned, end of October 2026",
+ "municipalities": "CBS, Gebieden in Nederland 2027, table 86438NED",
+ "population": "CBS StatLine 37230ned, end of October 2026, grouped by the 2027 boundaries. Hilversum (0402) includes Wijdemeren (1696), 94,420 + 24,621",
  "rows": [
   {
    "code": "0014",
@@ -1007,7 +1007,7 @@
   {
    "code": "0402",
    "name": "Hilversum",
-   "population": 94420,
+   "population": 119041,
    "cluster": "GAD (Opzet)",
    "collector": "GAD",
    "platform": "Opzet (inzamelkalender.gad.nl)",
@@ -2133,23 +2133,6 @@
    "code": "1695",
    "name": "Noord-Beveland",
    "population": 8126
-  },
-  {
-   "code": "1696",
-   "name": "Wijdemeren",
-   "population": 24621,
-   "cluster": "GAD (Opzet)",
-   "collector": "GAD",
-   "platform": "Opzet (inzamelkalender.gad.nl)",
-   "calendar": "https://www.gad.nl/praktische-informatie/inzamelkalender/",
-   "publication": "2027 published (checked 17 Dec)",
-   "blocker": "none",
-   "nextAction": "drop from GAD's served once PDOK and GAD both give its addresses Hilversum (0402), after 1 January",
-   "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://zoek.officielebekendmakingen.nl/stb-2026-208.html",
-   "klikoPlatform": "Opzet",
-   "transition": "2027-01-01: joins Hilversum (0402)"
   },
   {
    "code": "1699",

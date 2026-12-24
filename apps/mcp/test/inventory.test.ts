@@ -29,10 +29,20 @@ describe("inventory", () => {
       assert.strictEqual(renderInventory(page, entries, file), page)
     }))
 
-  it.effect("lists every one of the 342 municipalities of 2026 exactly once", () =>
+  it.effect("lists every one of the 341 municipalities of 2027 exactly once", () =>
     Effect.sync(() => {
-      assert.strictEqual(file.rows.length, 342)
-      assert.strictEqual(Arr.dedupe(codes).length, 342, "no CBS code twice")
+      assert.strictEqual(file.rows.length, 341)
+      assert.strictEqual(Arr.dedupe(codes).length, 341, "no CBS code twice")
+      assert.strictEqual(Arr.dedupe([...codes, "1696"]).length, 342, "the 2026 list also had Wijdemeren")
+    }))
+
+  it.effect("counts the October 2026 population of Wijdemeren once, under Hilversum", () =>
+    Effect.sync(() => {
+      assert.strictEqual(statusOf("1696"), undefined)
+      assert.strictEqual(statusOf("0402"), "admitted")
+      const hilversum = file.rows.find((row) => row.code === "0402")
+      assert.strictEqual(hilversum?.population, 94_420 + 24_621)
+      assert.strictEqual(Arr.reduce(file.rows, 0, (sum, row) => sum + row.population), 18_202_147)
     }))
 
   it.effect("assigns each municipality and its population to one province across the Wijdemeren merger", () =>
@@ -76,7 +86,7 @@ describe("inventory", () => {
     Effect.sync(() => {
       const all = Inventory.rows(entries, file)
       const total = Arr.reduce(Inventory.counts(all), 0, (sum, [, n]) => sum + n)
-      assert.strictEqual(total, 342)
+      assert.strictEqual(total, 341)
       // The README counts a collector's dated start as served; the inventory calls it future-dated.
       const served = Arr.filter(all, (r) =>
         r.kliko.status === "admitted" || r.kliko.status === "partial" || r.kliko.status === "future-dated").length
