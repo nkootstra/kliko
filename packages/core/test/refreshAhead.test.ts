@@ -18,8 +18,23 @@ const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is
 const start = "2026-12-14T08:00:00Z"
 const REFRESH_AFTER = Duration.hours(6)
 
-/** A cached calendar over a fake; deferred work queues until `drain` runs it, as `waitUntil` runs it after the answer. */
-const setup = (options: { readonly refreshAfter?: Duration.Duration; readonly emptyScheduleFresh?: Duration.Duration } = {}) =>
+/** A memory store that takes the first write under each key and ignores the rest. */
+const lagging: Layer.Layer<KVS.KeyValueStore> = Layer.effect(
+  KVS.KeyValueStore,
+  Effect.map(Effect.service(KVS.KeyValueStore), (inner) =>
+    KVS.KeyValueStore.of({
+      ...inner,
+      set: (key, value) => Effect.flatMap(inner.has(key), (held) => held ? Effect.void : inner.set(key, value))
+    }))
+).pipe(Layer.provide(KVS.layerMemory))
+
+/**
+ * A cached calendar over a fake; deferred work queues until `drain` runs it, as `waitUntil` runs it after the answer.
+ * `lagging`: the store keeps showing the first value written under a key, as KV can for a while after a write.
+ */
+const setup = (
+  options: { readonly refreshAfter?: Duration.Duration; readonly emptyScheduleFresh?: Duration.Duration; readonly lagging?: boolean } = {}
+) =>
   Effect.gen(function*() {
     yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(start)))
     const fake = yield* Testing.makeFake()
@@ -35,7 +50,7 @@ const setup = (options: { readonly refreshAfter?: Duration.Duration; readonly em
           defer: (work) => Ref.update(queued, (all) => [...all, work])
         })),
         Layer.provide(Testing.layerLocator()),
-        Layer.provide(KVS.layerMemory)
+        Layer.provide(options.lagging === true ? lagging : KVS.layerMemory)
       )
     )
     const drain: Effect.Effect<void> = Effect.flatMap(Ref.getAndSet(queued, []), (work) =>
@@ -99,12 +114,11 @@ describe("refreshAfter", () => {
         [400, 30, 400, 270, 1]
       ]
       for (const gaps of sequences) {
-        const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+        // Each refresh succeeds and is written, but the store keeps showing the old window, as KV can for a while:
+        // only the pause holds the next refresh back.
+        const { asked, days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER, lagging: true })
         yield* days
         yield* drain
-        // Empty answers, which never replace a window listing days ahead: each refresh succeeds and renews nothing,
-        // so only the pause holds the next one back (as when KV shows the old window for a while).
-        yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
         yield* TestClock.adjust("7 hours")
         yield* days
         yield* drain
@@ -141,7 +155,7 @@ describe("refreshAfter", () => {
       assert.deepStrictEqual(yield* days, before)
       yield* drain
       assert.strictEqual(yield* asked, 2, "nor after the pause a success would wait")
-      yield* TestClock.adjust(Duration.subtract(ResponseCache.REFRESH_PAUSE_AFTER_FAILURE, Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(2))))
+      yield* TestClock.adjust(Duration.subtract(ResponseCache.REFRESH_PAUSE_UNSTORED, Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(2))))
       yield* days
       yield* drain
       assert.strictEqual(yield* asked, 2, "nor a second before the hour is up")
@@ -166,6 +180,28 @@ describe("refreshAfter", () => {
       assert.deepStrictEqual(yield* days, before, "the stored window stays, fresh until its 12 hours are up")
       yield* TestClock.adjust("61 minutes")
       assert.deepStrictEqual(yield* days, [], "then the collector's answer stands, as without a refresh")
+    }).pipe(Effect.scoped))
+
+  it.effect("a refresh whose answer is not stored is not tried again for an hour either", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      yield* days
+      yield* drain
+      yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+      yield* TestClock.adjust("361 minutes")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2)
+      for (let minutes = 6; minutes < 60; minutes += 6) {
+        yield* TestClock.adjust("6 minutes")
+        yield* days
+        yield* drain
+      }
+      assert.strictEqual(yield* asked, 2, "not every pause, while the stored window stays fresh")
+      yield* TestClock.adjust("7 minutes")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 3, "once the hour is up")
     }).pipe(Effect.scoped))
 
   it.effect("a doubtfully empty refresh never replaces the days it was to renew", () =>

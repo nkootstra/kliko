@@ -43,7 +43,7 @@
  *   older than it is answered as it is (it is still fresh) and read again
  *   through `defer`, so the next question finds a young one. At most once per
  *   window every {@link REFRESH_PAUSE} in one isolate, and after a refresh that
- *   failed not for {@link REFRESH_PAUSE_AFTER_FAILURE}; a refresh that fails
+ *   stored nothing not for {@link REFRESH_PAUSE_UNSTORED}. A refresh that fails
  *   changes nothing. One that comes back empty never replaces a window that
  *   still lists a pickup from today on (nor does a doubtfully empty one, from
  *   an `emptyScheduleFresh` collector): the stored window stays fresh until its
@@ -164,11 +164,12 @@ export const defaults: Options = {
 export const REFRESH_PAUSE: Duration.Duration = Duration.minutes(5)
 
 /**
- * How long one isolate waits before it refreshes a window again after a refresh of it failed: an outage or a rate
- * limit then costs a few attempts per address a day, not one every {@link REFRESH_PAUSE}. The window it was to renew
- * is still fresh meanwhile; once it expires, the ordinary read asks again.
+ * How long one isolate waits before it refreshes a window again after a refresh of it stored nothing: it failed, or
+ * its answer was not to replace the window (empty while the window lists days ahead, or doubtfully empty). An outage,
+ * a rate limit or a collector answering empty then costs a few attempts per address a day, not one every
+ * {@link REFRESH_PAUSE}. The window it was to renew is still fresh meanwhile; once it expires, the ordinary read asks.
  */
-export const REFRESH_PAUSE_AFTER_FAILURE: Duration.Duration = Duration.hours(1)
+export const REFRESH_PAUSE_UNSTORED: Duration.Duration = Duration.hours(1)
 
 /** A schedule window as one request saw it: its bounds and what the collector lists in them. */
 interface ScheduleWindow {
@@ -297,7 +298,7 @@ export const make = Effect.fn("ResponseCache.make")(function*(
 
   /**
    * Until when (epoch milliseconds) this isolate refreshes no window again, by key: {@link REFRESH_PAUSE} from the
-   * start of a refresh, {@link REFRESH_PAUSE_AFTER_FAILURE} from a failed one. Keys hold an address id, so this stays
+   * start of a refresh, {@link REFRESH_PAUSE_UNSTORED} from one that stored nothing. Keys hold an address id, so this stays
    * in memory: never stored or logged. Entries past their time go at the next refresh, or with the isolate.
    */
   const refreshes = yield* Ref.make<Record.ReadonlyRecord<string, number>>({})
@@ -310,10 +311,10 @@ export const make = Effect.fn("ResponseCache.make")(function*(
         return Record.has(held, key) ? [false, held] as const : [true, { ...held, [key]: now + Duration.toMillis(REFRESH_PAUSE) }] as const
       }))
 
-  /** Holds `key` back for {@link REFRESH_PAUSE_AFTER_FAILURE} from now: its refresh failed. */
-  const holdAfterFailure = (key: string): Effect.Effect<void> =>
+  /** Holds `key` back for {@link REFRESH_PAUSE_UNSTORED} from now: its refresh stored nothing. */
+  const holdUnstored = (key: string): Effect.Effect<void> =>
     Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      Ref.update(refreshes, (every) => ({ ...every, [key]: now + Duration.toMillis(REFRESH_PAUSE_AFTER_FAILURE) })))
+      Ref.update(refreshes, (every) => ({ ...every, [key]: now + Duration.toMillis(REFRESH_PAUSE_UNSTORED) })))
 
   const read = <A>(key: string, codec: Schema.Codec<A, string, never, never>) =>
     store.get(key).pipe(
@@ -516,22 +517,26 @@ export const make = Effect.fn("ResponseCache.make")(function*(
        * Reads a window past `refreshAfter` again, after the answer (`defer`). Not part of the call that set it off,
        * and never its failure: the stored window stays, fresh until its time is up.
        */
+      /** Whether a refreshed window may replace `entry`: not doubtfully empty, nor empty while `entry` lists days ahead. */
+      const renews = (entry: { readonly schedules: ReadonlyArray<PickupSchedule> }) => (window: ScheduleWindow): boolean =>
+        !doubtful(window) && !(isEmpty(window.schedules) && listsAhead(entry.schedules, today))
       const refreshAhead = (entry: { readonly fetchedAt: DateTime.Utc; readonly schedules: ReadonlyArray<PickupSchedule> }): Effect.Effect<void> =>
         settings.refreshAfter === undefined
           ? Effect.void
           : Effect.flatMap(within(entry.fetchedAt, settings.refreshAfter), (young) =>
             young ? Effect.void : Effect.flatMap(claimRefresh(key), (mine) =>
               mine
-                ? settings.defer(CallEvents.unrecorded(fetchWindow((window) =>
-                  !doubtful(window) && !(isEmpty(window.schedules) && listsAhead(entry.schedules, today))
-                ).pipe(
+                ? settings.defer(CallEvents.unrecorded(fetchWindow(renews(entry)).pipe(
                   Effect.matchEffect({
                     onFailure: (error) =>
                       Effect.andThen(
-                        holdAfterFailure(key),
+                        holdUnstored(key),
                         Effect.logInfo("ResponseCache: refresh ahead failed", { source: collector.id, reason: error.reason })
                       ),
-                    onSuccess: () => Effect.logInfo("ResponseCache: refreshed ahead", { source: collector.id })
+                    onSuccess: (taken) =>
+                      renews(entry)(taken.value)
+                        ? Effect.logInfo("ResponseCache: refreshed ahead", { source: collector.id })
+                        : Effect.andThen(holdUnstored(key), Effect.logInfo("ResponseCache: refresh ahead kept the stored window", { source: collector.id }))
                   })
                 )))
                 : Effect.void))
