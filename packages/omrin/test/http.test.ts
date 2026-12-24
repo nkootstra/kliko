@@ -231,6 +231,18 @@ describe("a calendar read right after its address was found", () => {
       assert.deepStrictEqual(Arr.map(lookups, (r) => new URL(r.url).pathname), ["/api/postcodeapi/0000ZZ/1", "/api/postcodeapi/0000ZZ/2/A1"])
     }))
 
+  it.effect("is the unit's own page when that unit was found: four requests, no second session", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.gen(function*() {
+        const c = yield* collector
+        const [address] = yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A", addition: "1" }))
+        assert.strictEqual(address.id, "0000ZZ:2:A:1")
+        yield* c.schedules({ addressId: address.id, ...january })
+      }).pipe(Effect.provide(layer))
+      assert.lengthOf(yield* seen, 4)
+    }))
+
   it.effect("is never the page of another unit at the same number", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* site()
