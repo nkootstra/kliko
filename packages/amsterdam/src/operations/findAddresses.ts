@@ -12,7 +12,8 @@
  *   has it as the addition (and the other way round): when no unit matches
  *   exactly, a lone letter also matches a unit whose addition is that letter,
  *   and a lone one-letter addition a unit whose letter it is. Never dropped:
- *   a unit without it is not found.
+ *   a unit without it is not found. A unit that matches exactly but is not a
+ *   home (see below) is not found either: the swap is never tried then.
  * - With neither, every unit, so the `Calendar` asks which one is meant.
  *
  * Units Amsterdam marks as not residential (`gebruiksdoelWoonfunctie` false,
@@ -112,7 +113,10 @@ export const findAddresses = (rows: Rows) =>
         Effect.annotateLogs({ count: units.length - homes.length })
       )
     }
-    const named = unitsFor(query, homes)
+    // Which unit is meant is decided among every unit at the number, homes or not: a unit with exactly the
+    // letter and addition typed that is not a home is not found, never swapped for a home spelled the other way.
+    const meant = Arr.map(unitsFor(query, units), (u) => idOf(keyOf(u)))
+    const named = Arr.filter(homes, (home) => meant.includes(idOf(keyOf(home))))
     const typed = Boolean(query.houseLetter ?? query.addition)
     const addresses = Arr.map(named, (unit): Address.Address => ({
       id: idOf(keyOf(unit)),

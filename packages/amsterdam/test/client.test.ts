@@ -121,6 +121,19 @@ describe("findAddresses", () => {
       assert.deepStrictEqual([ground.houseLetter, ground.addition], ["H", null])
     }).pipe(Effect.provide(Amsterdam.layerTest())))
 
+  it.effect("a shop whose letter was typed is not found, even next to a home with that letter as its addition", () =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(find({ postCode: "0000ZZ", houseNumber: 7, houseLetter: "H" }))
+      assert.strictEqual(error._tag, "AddressNotFound")
+      // The home is found by its own spelling.
+      const [ground] = yield* find({ postCode: "0000ZZ", houseNumber: 7, addition: "H" })
+      assert.strictEqual(ground.id, "0000ZZ:7::H")
+    }).pipe(Effect.provide(Amsterdam.layerTest({
+      ...Testing.defaultTable,
+      "0000ZZ:7:H:": { street: "Teststraat", city: "Testdorp", bagId: "0000000000000007", rules: Testing.bagRules, residential: false },
+      "0000ZZ:7::H": { street: "Teststraat", city: "Testdorp", bagId: "0000000000000008", rules: Testing.containerRules }
+    }))))
+
   it.effect("an unknown address and a shop (not residential) are not found", () =>
     Effect.gen(function*() {
       for (const input of [{ postCode: "0000ZZ", houseNumber: 99 }, { postCode: "0000ZZ", houseNumber: 4 }]) {
