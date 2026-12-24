@@ -385,6 +385,30 @@ const findAcross = (
 }
 
 /**
+ * Asks the collectors that serve today, as {@link findAcross}. A postcode can lie in a municipality one of them took
+ * over and in another that the collector which handed it over still serves (it is routed by that one). The address
+ * may then be in either, and the collector that handed it over may still list it: the one that took over is asked
+ * first. Found there, it answers. Missed there, the earlier collector is asked: the address is in the municipality
+ * that collector still serves. Down there, or ambiguous, or listed only in part (`NotListed`), the earlier collector
+ * is not asked: the address may be in the municipality it no longer serves, so its calendar is never passed off as
+ * this address's.
+ */
+const findServing = (
+  serving: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
+  query: AddressQuery,
+  today: PlainDate.PlainDate
+): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> => {
+  const tookOver = ([collector, m]: readonly [WasteCollector, Municipality]) =>
+    Arr.some(serving, ([other]) => other.id !== collector.id && Option.isSome(handedOver(other.coverage, m, today)))
+  const takers = Arr.filter(serving, tookOver)
+  const rest = Arr.filter(serving, (route) => !tookOver(route))
+  if (!Arr.isReadonlyArrayNonEmpty(takers) || !Arr.isReadonlyArrayNonEmpty(rest)) return findAcross(serving, query)
+  return findAcross(takers, query).pipe(
+    Effect.catchTag("AddressNotFound", (missed) => findAcross(rest, query).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(missed))))
+  )
+}
+
+/**
  * The municipality a collector answers for at an address, of those its
  * postcode lies in: the served one whose window holds today, else one it
  * starts serving later, else the first it serves (to say who took it over). A
@@ -617,7 +641,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     // The collector whose window holds today answers.
     const serving = Arr.filter(routes, ([collector, m]) => isWithin(windowOf(collector.coverage, m), today))
     if (Arr.isReadonlyArrayNonEmpty(serving)) {
-      const at = yield* findAcross(serving, query)
+      const at = yield* findServing(serving, query, today)
       return Option.match(handoverOf(at.collector.id, at.municipality), {
         onNone: () => at,
         onSome: (handover): Located => ({ ...at, handover })

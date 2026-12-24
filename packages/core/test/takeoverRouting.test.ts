@@ -1,0 +1,174 @@
+/**
+ * A postcode in two municipalities, one of which a collector took over from another that still serves the second:
+ * the collector that took over is asked first, so an address in the first is never answered from the calendar of
+ * the collector that handed it over. Uses the fake postcode 0000ZZ.
+ */
+import { assert, describe, it } from "@effect/vitest"
+import * as Arr from "effect/Array"
+import * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
+import { TestClock } from "effect/testing"
+import { Calendar, type Collector, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing } from "../src/index.ts"
+
+const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
+const d = (date: string) => PlainDate.PlainDate.make(date)
+
+/** Taken over on 1 January 2027. */
+const x = Testing.testMunicipality
+/** Still served by the collector that handed `x` over. */
+const y = Municipality.make("9998", "Andergemeente")
+const z = Municipality.make("9997", "Derdegemeente")
+
+const inX = Testing.testAddress("1000000001", "1", null, null)
+const inY = Testing.testAddress("1000000002", "2", null, null)
+const grey = [{ type: PickupType.Grey, dates: Testing.every("2026-12-03", 7, "2027-12-30") }]
+const paper = [{ type: PickupType.Paper, dates: Testing.every("2026-12-04", 7, "2027-12-31") }]
+
+/** The collector that served `x` and `y`, hands `x` over on 31 December and still lists both. */
+const old = (served: ReadonlyArray<Municipality.Municipality> = [x, y], handedOver: ReadonlyArray<Municipality.Municipality> = [x]) =>
+  Testing.makeFake({
+    id: "old",
+    name: "Old Collector",
+    entries: [{ address: inX, schedules: grey }, { address: inY, schedules: grey }],
+    coverage: {
+      served,
+      excluded: [],
+      handovers: Arr.map(handedOver, (m) => ({ municipality: m, lastDay: d("2026-12-31"), to: "Nieuw" }))
+    }
+  })
+
+/** The collector that takes `m` over on 1 January and lists `entries` (by default the address in `x`). */
+const taker = (id: string, m: Municipality.Municipality, entries: ReadonlyArray<Testing.FakeEntry> = [{ address: inX, schedules: paper }], extra: Partial<Collector.Coverage> = {}) =>
+  Testing.makeFake({
+    id,
+    name: `Collector ${id}`,
+    entries,
+    coverage: { served: [m], excluded: [], starts: [{ municipality: m, firstDay: d("2027-01-01") }], ...extra }
+  })
+
+const calendarOver = (municipalities: ReadonlyArray<Municipality.Municipality>, ...collectors: Arr.NonEmptyReadonlyArray<Collector.WasteCollector>) =>
+  Effect.flatMap(Testing.makeLocator({ "0000ZZ": municipalities }), (locator) =>
+    Effect.provide(
+      Effect.service(Calendar.Calendar),
+      Calendar.layerOf(...collectors).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Layer.succeed(Locator.Locator, locator))
+      )
+    ))
+
+const resolved = (calendar: Calendar.Calendar["Service"], houseNumber: number, houseLetter?: string) =>
+  Effect.result(Effect.map(calendar.resolve({ postCode: "0000ZZ", houseNumber, houseLetter }), (l) => `${l.collector.id} ${l.municipality.name}`))
+
+const outcome = (calendar: Calendar.Calendar["Service"], houseNumber: number, houseLetter?: string) =>
+  Effect.map(resolved(calendar, houseNumber, houseLetter), (r) => r._tag === "Success" ? r.success : r.failure._tag)
+
+describe("a postcode across a municipality taken over and one the earlier collector still serves", () => {
+  for (const order of ["old first", "new first"] as const) {
+    it.effect(`on the switch day (${order}), an address in the taken-over municipality is the new collector's, one in the other the old's`, () =>
+      Effect.gen(function*() {
+        yield* at("2027-01-01T10:00:00Z")
+        const before = yield* old()
+        const after = yield* taker("new", x)
+        const calendar = order === "old first" ? yield* calendarOver([x, y], before, after) : yield* calendarOver([x, y], after, before)
+        assert.strictEqual(yield* outcome(calendar, 1), "new Testgemeente")
+        assert.strictEqual(yield* outcome(calendar, 2), "old Andergemeente")
+        // The days shown for the address in x are the new collector's.
+        const house = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+        const days = yield* calendar.pickups(house, { from: d("2027-01-01"), to: d("2027-01-10") })
+        assert.isTrue(Arr.every(days, (p) => PickupType.equals(p.type, PickupType.Paper)) && days.length > 0)
+      }))
+
+    it.effect(`the day before the switch (${order}), the old collector answers for both`, () =>
+      Effect.gen(function*() {
+        yield* at("2026-12-31T10:00:00Z")
+        const before = yield* old()
+        const after = yield* taker("new", x)
+        const calendar = order === "old first" ? yield* calendarOver([x, y], before, after) : yield* calendarOver([x, y], after, before)
+        assert.strictEqual(yield* outcome(calendar, 1), "old Testgemeente")
+        assert.strictEqual((yield* after.calls).findAddresses, 0, "the new collector is not asked before its first day")
+      }))
+  }
+
+  it.effect("the new collector down: an outage, never the old collector's calendar, for either address", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old()
+      const after = yield* taker("new", x)
+      yield* after.setDown(true)
+      const calendar = yield* calendarOver([x, y], before, after)
+      assert.deepStrictEqual([yield* outcome(calendar, 1), yield* outcome(calendar, 2)], ["CollectorUnavailable", "CollectorUnavailable"])
+      const down = yield* resolved(calendar, 1)
+      assert.isTrue(down._tag === "Failure" && down.failure._tag === "CollectorUnavailable" && down.failure.transient)
+      assert.strictEqual((yield* before.calls).findAddresses, 0)
+    }))
+
+  it.effect("ambiguous at the new collector: ambiguous, and the old collector is not asked", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old()
+      const units = [
+        { address: Testing.testAddress("3000000001", "1", "A", null), schedules: paper },
+        { address: Testing.testAddress("3000000002", "1", "B", null), schedules: paper }
+      ]
+      const after = yield* taker("new", x, units)
+      const calendar = yield* calendarOver([x, y], before, after)
+      assert.strictEqual(yield* outcome(calendar, 1), "AmbiguousAddress")
+      assert.strictEqual((yield* before.calls).findAddresses, 0)
+    }))
+
+  it.effect("not listed at the new collector: its own NotListed, and the old collector is not asked", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old()
+      const unlisted: Municipality.Unlisted = {
+        municipality: x,
+        listed: "homes with their own bins only",
+        reason: "Testgemeente lists only homes with their own bins.",
+        note: "Any type not listed goes to neighbourhood containers."
+      }
+      // 0000ZZ 1 is in the register (Testgemeente), but the new collector's calendar does not list it.
+      const after = yield* Testing.makeFake({
+        id: "new",
+        name: "Collector new",
+        entries: [],
+        coverage: { served: [x], excluded: [], starts: [{ municipality: x, firstDay: d("2027-01-01") }], unlisted: [unlisted] },
+        register: yield* Testing.makeRegister()
+      })
+      const calendar = yield* calendarOver([x, y], before, after)
+      assert.strictEqual(yield* outcome(calendar, 1), "NotListed")
+      assert.strictEqual((yield* before.calls).findAddresses, 0)
+    }))
+
+  it.effect("two collectors taking over at once: each answers for its own address, the old one for what it still serves", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const inZ = Testing.testAddress("1000000003", "3", null, null)
+      const before = yield* Testing.makeFake({
+        id: "old",
+        name: "Old Collector",
+        entries: [{ address: inX, schedules: grey }, { address: inY, schedules: grey }, { address: inZ, schedules: grey }],
+        coverage: {
+          served: [x, y, z],
+          excluded: [],
+          handovers: [{ municipality: x, lastDay: d("2026-12-31"), to: "Een" }, { municipality: y, lastDay: d("2026-12-31"), to: "Twee" }]
+        }
+      })
+      const first = yield* taker("one", x)
+      const second = yield* taker("two", y, [{ address: inY, schedules: paper }])
+      const calendar = yield* calendarOver([x, y, z], before, first, second)
+      assert.deepStrictEqual(
+        [yield* outcome(calendar, 1), yield* outcome(calendar, 2), yield* outcome(calendar, 3)],
+        ["one Testgemeente", "two Andergemeente", "old Derdegemeente"]
+      )
+    }))
+
+  it.effect("without a handover, the collectors are asked in their listed order, as before", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const a = yield* Testing.makeFake({ id: "a", name: "A", entries: [{ address: inX, schedules: grey }], coverage: { served: [x], excluded: [] } })
+      const b = yield* Testing.makeFake({ id: "b", name: "B", entries: [{ address: inX, schedules: paper }], coverage: { served: [y], excluded: [] } })
+      assert.strictEqual(yield* outcome(yield* calendarOver([x, y], a, b), 1), "a Testgemeente")
+      assert.strictEqual(yield* outcome(yield* calendarOver([x, y], b, a), 1), "b Andergemeente")
+    }))
+})
