@@ -277,3 +277,72 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
     }
   }, 30_000)
 })
+
+describe("live.yml: a re-run", () => {
+  const cwd = fileURLToPath(new URL("../../../", import.meta.url))
+  /** Runs a step's script with `gh` and `date` stubbed; the folder it ran in (also when the script failed), for the caller to read and remove. */
+  const runStep = (name: string, gh: string, env: Record<string, string>) => {
+    const folder = mkdtempSync(join(tmpdir(), "live-rerun-test-"))
+    writeFileSync(join(folder, "gh"), `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\n${gh}\n`)
+    // The clock's weekday, as `date -u +%u` and `+%w` print it.
+    writeFileSync(join(folder, "date"), "#!/bin/sh\necho \"$CLOCK_DAY\"\n")
+    for (const file of ["gh", "date"]) chmodSync(join(folder, file), 0o755)
+    writeFileSync(join(folder, "step.sh"), script(name))
+    writeFileSync(join(folder, "env"), "")
+    try {
+      execFileSync("bash", ["-e", join(folder, "step.sh")], {
+        cwd,
+        stdio: "ignore",
+        env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_ENV: join(folder, "env"), GITHUB_REPOSITORY: "test/kliko", GITHUB_RUN_ID: "400", ...env }
+      })
+    } catch {
+      // A step that stops early (continue-on-error in the workflow): the caller reads what it left.
+    }
+    return folder
+  }
+
+  it("takes the weekday for the weekly checks from the run's creation, the same for every attempt", () => {
+    // `gh api …/runs/400 --jq …` prints the creation's weekday (0 Sunday, 1 Monday); "fail" when GitHub gives nothing.
+    const weekly = (created: string, clock: string, input = "") => {
+      const gh = created === "fail" ? "exit 1" : `case "$1 $2" in "api repos/test/kliko/actions/runs/400") echo ${created};; esac`
+      const folder = runStep("Decide the weekly checks", gh, { CLOCK_DAY: clock, WEEKLY_INPUT: input })
+      try {
+        return readFileSync(join(folder, "env"), "utf8").includes("KLIKO_LIVE_WEEKLY=1")
+      } finally {
+        rmSync(folder, { recursive: true })
+      }
+    }
+    assert.isTrue(weekly("1", "2"), "a Monday run re-run on Tuesday still runs them")
+    assert.isFalse(weekly("2", "1"), "a Tuesday run re-run on Monday does not")
+    assert.isTrue(weekly("fail", "1"), "GitHub gives nothing: the clock's Monday")
+    assert.isFalse(weekly("fail", "3"))
+    assert.isTrue(weekly("3", "3", "true"), "asked for")
+    const tests = steps.find((s) => s.startsWith("      - name: Run the live tests (output discarded)\n")) ?? ""
+    assert.notInclude(tests, "date -u", "the tests' step no longer reads the clock")
+  }, 30_000)
+
+  it("reads its own run's snapshot as missing, so a passing re-run cannot close the issue", () => {
+    const gh = `case "$1 $2" in "run list") printf '300\\n200\\n';; "run download") exit 1;; "api repos/test/kliko/actions/runs/300/artifacts"|"api repos/test/kliko/actions/runs/200/artifacts") echo 0;; esac`
+    const fetch = "Fetch the last nights' counts (baseline) and maintenance snapshots"
+    const first = runStep(fetch, gh, { GITHUB_RUN_ATTEMPT: "1" })
+    const again = runStep(fetch, gh, { GITHUB_RUN_ATTEMPT: "2" })
+    try {
+      assert.deepStrictEqual(readFileSync(join(first, "previous", "runs"), "utf8").split("\n").filter(Boolean), ["300", "200"])
+      assert.deepStrictEqual(readFileSync(join(again, "previous", "runs"), "utf8").split("\n").filter(Boolean), ["400", "300", "200"])
+      assert.isFalse(existsSync(join(again, "previous", "400", "none")), "never marked as keeping none")
+      assert.isFalse(readFileSync(join(again, "gh.log"), "utf8").includes("runs/400/artifacts"))
+      // A passing night after it: its own run is missing, so not `passed`.
+      writeFileSync(join(again, "summary.md"), "# Live check: passed\n")
+      const status = execFileSync("bun", ["scripts/live-summary.ts", "--status", join(again, "summary.md"), ""], { cwd, env: { ...process.env, GITHUB_RUN_ID: "400", KLIKO_LIVE_PREVIOUS: join(again, "previous") } }).toString().trim()
+      assert.strictEqual(status, "incomplete")
+    } finally {
+      rmSync(first, { recursive: true })
+      rmSync(again, { recursive: true })
+    }
+    // The earlier runs could not be listed: no list at all (read as unlisted), on a re-run too.
+    const failed = runStep(fetch, `case "$1 $2" in "run list") exit 1;; esac`, { GITHUB_RUN_ATTEMPT: "2" })
+    const unlisted = !existsSync(join(failed, "previous", "runs"))
+    rmSync(failed, { recursive: true })
+    assert.isTrue(unlisted, "a failed listing writes no list")
+  }, 30_000)
+})
