@@ -28,7 +28,7 @@ describe("live maintenance JSON", () => {
       previous: { run: "101", complete: true, problems: [] },
       tasks: [{
         id: "Failing | opzet: live: Testdorp", firstRun: "101", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "102",
-        rerun: "live: Testdorp", docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }
+        rerun: "live: Testdorp", docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }, seed: 54, samples: 6
       }]
     })
     assert.include(maintenanceTasks(repeated, "102", priors, results("failed", "")), "| 101 | Failing | opzet: live: Testdorp | yes, in 102 |")
@@ -327,7 +327,9 @@ describe("live maintenance tasks a run did not judge", () => {
     const task = snapshot.tasks[0]
     assert.strictEqual(task?.id, "Failing | opzet: live: Teststraat #, ####XX Testdorp  /  x y")
     assert.strictEqual(task?.check, "live: Teststraat #, ####XX Testdorp  /  x y")
-    const output = JSON.stringify(snapshot.tasks) + maintenanceTasks("", "102", [{ run: "101", text: planted }])
+    // The draw (`seed`, `samples`) is the only number a task carries besides run numbers: exactly run 101's, nothing else.
+    assert.include(task ?? {}, { seed: 1, samples: 6 })
+    const output = JSON.stringify(snapshot.tasks.map(({ seed: _seed, samples: _samples, ...rest }) => rest)) + maintenanceTasks("", "102", [{ run: "101", text: planted }])
     assert.notMatch(output.replaceAll("101", "").replaceAll("102", ""), /\d|0000ZZ/)
   })
 })
@@ -621,5 +623,49 @@ describe("live maintenance tasks an earlier run already settled", () => {
     ])
     assert.deepStrictEqual(open(runs.get(103)), [])
     assert.strictEqual(runs.get(103)?.status, "incomplete")
+  })
+})
+
+describe("live maintenance tasks: the draw a rerun needs", () => {
+  /** A night on which opzet's live tests did not finish, so its earlier tasks are carried, not rechecked. */
+  const unfinished = { testResults: [], unfinished: ["opzet"], packages: ["opzet"] }
+  const night = (seed: number) => summarise(unfinished, [], seed, 6).markdown
+  const task = (check: string, rechecked: boolean, lastRechecked: string) => ({
+    id: `Failing | opzet: ${check}`, firstRun: "100", verdict: "Failing", package: "opzet", check, rechecked, lastRechecked, rerun: check
+  })
+
+  it("keeps the seed and samples of the run that last judged a carried task, never tonight's", () => {
+    const first = maintenanceSnapshot(failed, "101", [], 42, 6, results("failed", ""))
+    assert.strictEqual(first.tasks[0]?.seed, 42)
+    const second = maintenanceSnapshot(night(77), "102", [{ run: "101", text: JSON.stringify(first) }], 77, 6, unfinished)
+    const carried = second.tasks.find((t) => t.check === "live: Testdorp")
+    assert.strictEqual(second.seed, 77)
+    assert.isFalse(carried?.rechecked)
+    assert.strictEqual(carried?.rerun, "live: Testdorp")
+    assert.strictEqual(carried?.seed, 42)
+    assert.strictEqual(carried?.samples, 6)
+    // And on through a further night: still run 101's draw.
+    const third = maintenanceSnapshot(night(88), "103", [{ run: "102", text: JSON.stringify(second) }], 88, 6, unfinished)
+    assert.strictEqual(third.tasks.find((t) => t.check === "live: Testdorp")?.seed, 42)
+  })
+
+  it("takes a snapshot's own seed only for the tasks it judged, from one written before tasks kept theirs", () => {
+    const older = JSON.stringify({
+      version: 1, run: "101", status: "failed", seed: 5, samples: 6, previous: { run: "100", complete: true, problems: [] },
+      tasks: [task("live: Testdorp", false, "100"), task("live: Teststad", true, "101")]
+    })
+    const carried = maintenanceSnapshot(night(77), "102", [{ run: "101", text: older }], 77, 6, unfinished).tasks
+    const dorp = carried.find((t) => t.check === "live: Testdorp")
+    assert.isUndefined(dorp?.seed)
+    assert.isUndefined(dorp?.samples)
+    assert.include(carried.find((t) => t.check === "live: Teststad") ?? {}, { seed: 5, samples: 6 })
+  })
+
+  it("reads a snapshot whose task draw is no positive whole number as unreadable", () => {
+    const bad = JSON.stringify({
+      version: 1, run: "101", status: "failed", previous: { run: "100", complete: true, problems: [] },
+      tasks: [{ ...task("live: Testdorp", true, "101"), seed: 0 }]
+    })
+    assert.deepStrictEqual(maintenanceSnapshot(night(77), "102", [{ run: "101", text: bad }], 77, 6, unfinished).previous.problems, [{ run: "101", problem: "unreadable" }])
   })
 })
