@@ -19,7 +19,7 @@ import { Montferland } from "@kliko/montferland"
 import { Straatbeeld } from "@kliko/straatbeeld"
 import { KlikoGroep } from "@kliko/klikogroep"
 import { Circulus } from "@kliko/circulus"
-import { Calendar, CoverageReport, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, CoverageReport, Inventory, Municipality, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import { MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
 import { Opzet } from "@kliko/opzet"
 import { Registry as RovaRegistry, Rova } from "@kliko/rova"
@@ -28,9 +28,15 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
+import * as Order from "effect/Order"
+import * as Schema from "effect/Schema"
+import { provincesOf } from "../../../scripts/inventory-provinces.ts"
 import { entries } from "../../../scripts/registries.ts"
 import * as Collectors from "../src/Collectors.ts"
 
+
+const inventory = Schema.decodeUnknownSync(Inventory.FileFromJson)(readFileSync(new URL("../../../docs/inventory/municipalities.json", import.meta.url), "utf8"))
+const provinces = provincesOf(inventory)
 
 const production = Calendar.layer(Collectors.all).pipe(
   Layer.provide(Layer.mergeAll(Ximmio.layerTest(), Opzet.layerTest(), MijnAfvalwijzer.layerTest(), Rova.layerTest(), Circulus.layerTest(), Amsterdam.layerTest(), Rd4.layerTest(), DeAfvalApp.layerTest(), Afvalinfolijn.layerTest(), Irado.layerTest(), Reinis.layerTest(), Burgerportaal.layerTest(), Omrin.layerTest(), MijnAfvalhulp.layerTest(), ICalendar.layerTest(), Montferland.layerTest(), Straatbeeld.layerTest(), KlikoGroep.layerTest())),
@@ -43,7 +49,49 @@ describe("coverage", () => {
     Effect.sync(() => {
       const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8")
       assert.include(readme, CoverageReport.START, "the README has a coverage section")
-      assert.strictEqual(CoverageReport.replaceIn(readme, entries), readme)
+      assert.strictEqual(CoverageReport.replaceIn(readme, entries, provinces), readme)
+    }))
+
+  it.effect("the README lists every Dutch municipality under one province, covered or not, adding up to the stated count", () =>
+    Effect.sync(() => {
+      const section = CoverageReport.markdown(entries, provinces)
+      const overview = Array.from(section.matchAll(/^\| \[(.+)\]\(#(.+)\) \| (\d+) \| (\d+) \|$/gm))
+      assert.strictEqual(Arr.reduce(overview, 0, (sum, m) => sum + Number(m[3])), CoverageReport.municipalityCount(entries))
+      assert.strictEqual(Arr.reduce(overview, 0, (sum, m) => sum + Number(m[4])), inventory.rows.length)
+      const codes = Arr.flatMap(provinces, (p) => Arr.map(p.municipalities, (m) => m.code))
+      assert.strictEqual(Arr.dedupe(codes).length, codes.length)
+      const headings = Array.from(section.matchAll(/^### (.+)$/gm), (m) => (m[1] ?? "").toLowerCase())
+      for (const [, , anchor] of overview) assert.include(headings, anchor)
+    }))
+
+  it.effect("says per municipality whether Kliko covers it: yes, some addresses, from a day, planned, no with the reason, no", () =>
+    Effect.sync(() => {
+      const m = (code: string) => Municipality.make(code, `Testdorp ${code}`)
+      const report: ReadonlyArray<CoverageReport.Entry> = [{
+        platform: "A", name: "Now", website: "https://a.example", verifiedAt: "2026-12-12",
+        served: [m("9991"), m("9992"), m("9993")],
+        unlisted: [{ municipality: m("9992"), listed: "homes with their own bins only" }],
+        starts: [{ municipality: m("9993"), firstDay: "2027-01-01" }],
+        upcoming: [{ municipality: m("9994"), from: "2027-02-01", until: "Vorige" }],
+        excluded: [{ municipality: m("9995"), reason: "no calendar" }]
+      }]
+      const province = (name: string, all: ReadonlyArray<string>) => ({ name, municipalities: Arr.map(all, (code) => ({ code, name: `Testdorp ${code}`, population: 1 })) })
+      const markdown = CoverageReport.markdown(report, [province("Zuid", ["9996", "9995", "9994"]), province("Noord", ["9993", "9992", "9991"])])
+      const at = Arr.map([
+        "| [Noord](#noord) | 3 | 3 |\n| [Zuid](#zuid) | 0 | 3 |",
+        "### Noord",
+        "| Testdorp 9991 | Yes | [Now](https://a.example) | A |",
+        "| Testdorp 9992 | Some addresses | [Now](https://a.example) (homes with their own bins only) | A |",
+        "| Testdorp 9993 | From 2027-01-01 | [Now](https://a.example) (from 2027-01-01) | A |",
+        "### Zuid",
+        "| Testdorp 9994 | Not yet ([planned](#announced-moves)) | [Now](https://a.example) (from 2027-02-01, not verified yet) | A |",
+        "| Testdorp 9995 | No ([why](#left-out-and-why)) | [Now](https://a.example) | A |",
+        "| Testdorp 9996 | No ([details](docs/INVENTORY.md)) | | |"
+      ], (line) => {
+        assert.include(markdown, line)
+        return markdown.indexOf(line)
+      })
+      assert.deepStrictEqual(at, Arr.sort(at, Order.Number), "in this order")
     }))
 
   it.effect("the counts in the README's and INSTALL.md's text are the registries' (run `bun run coverage` after changing one)", () =>

@@ -29,6 +29,7 @@ Read https://raw.githubusercontent.com/nkootstra/kliko/main/INSTALL.md and follo
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
 - [Coverage](#coverage)
+  - [Find your municipality](#find-your-municipality)
 - [Tools](#tools)
 - [Connecting a client](#connecting-a-client)
 - [Self-hosting](#self-hosting)
@@ -88,6 +89,430 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 Kliko answers for 306 municipalities through 115 collectors on 16 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23.
 
+### Find your municipality
+
+Each province lists all its municipalities, including the ones Kliko does not cover.
+
+| Province | Covered | Municipalities |
+| --- | ---: | ---: |
+| [Drenthe](#drenthe) | 11 | 12 |
+| [Flevoland](#flevoland) | 6 | 6 |
+| [Fryslân](#fryslân) | 15 | 18 |
+| [Gelderland](#gelderland) | 42 | 51 |
+| [Groningen](#groningen) | 9 | 10 |
+| [Limburg](#limburg) | 29 | 31 |
+| [Noord-Brabant](#noord-brabant) | 53 | 56 |
+| [Noord-Holland](#noord-holland) | 41 | 44 |
+| [Overijssel](#overijssel) | 24 | 25 |
+| [Utrecht](#utrecht) | 19 | 26 |
+| [Zeeland](#zeeland) | 12 | 13 |
+| [Zuid-Holland](#zuid-holland) | 45 | 50 |
+
+### Drenthe
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Aa en Hunze | Yes | [Gemeente Aa en Hunze](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Assen | Yes | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal |
+| Borger-Odoorn | From 2027-01-01 | [Area Reiniging](https://www.area-afval.nl/afvalkalender) (from 2027-01-01) | Ximmio |
+| Coevorden | Yes | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
+| De Wolden | Yes | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
+| Emmen | Yes | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
+| Hoogeveen | Yes | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
+| Meppel | Yes | [Gemeente Meppel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Midden-Drenthe | Yes | [Gemeente Midden-Drenthe](https://www.middendrenthe.nl/afval/ophaaldagen-afval) | MijnAfvalwijzer |
+| Noordenveld | Yes | [Gemeente Noordenveld](https://www.noordenveld.nl/ophaaldagen-afval) | MijnAfvalwijzer |
+| Tynaarlo | No ([details](docs/INVENTORY.md)) | | |
+| Westerveld | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+
+### Flevoland
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Almere | Yes | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) | Ximmio |
+| Dronten | Yes | [Gemeente Dronten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Lelystad | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Noordoostpolder | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Urk | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Zeewolde | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+
+### Fryslân
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Achtkarspelen | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Ameland | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Dantumadiel | Yes | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
+| De Fryske Marren | Yes | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
+| Harlingen | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Heerenveen | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Leeuwarden | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Noardeast-Fryslân | Yes | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
+| Ooststellingwerf | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Opsterland | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Schiermonnikoog | No ([why](#left-out-and-why)) | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Smallingerland | Yes | [Gemeente Smallingerland](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Súdwest-Fryslân | Yes | [Gemeente Súdwest-Fryslân](https://afvalkalender.sudwestfryslan.nl) | Opzet |
+| Terschelling | No ([why](#left-out-and-why)) | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Tytsjerksteradiel | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Vlieland | No ([details](docs/INVENTORY.md)) | | |
+| Waadhoeke | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Weststellingwerf | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+
+### Gelderland
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Aalten | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Apeldoorn | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Arnhem | Yes | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
+| Barneveld | No ([why](#left-out-and-why)) | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Berg en Dal | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Berkelland | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Beuningen | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Bronckhorst | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Brummen | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Buren | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Culemborg | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Doesburg | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Doetinchem | No ([details](docs/INVENTORY.md)) | | |
+| Druten | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Duiven | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Ede | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Elburg | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Epe | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Ermelo | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Harderwijk | No ([why](#left-out-and-why)) | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Hattem | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Heerde | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Heumen | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Lingewaard | Yes | [Gemeente Lingewaard](https://afvalwijzer.lingewaard.nl) | Opzet |
+| Lochem | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Maasdriel | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Montferland | No ([why](#left-out-and-why)) | [Gemeente Montferland](https://montferland.afvalwijzer.net) | Montferland afvalwijzer |
+| Neder-Betuwe | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Nijkerk | No ([why](#left-out-and-why)) | [Gemeente Nijkerk](https://www.nijkerk.eu/afvalkalender) | BurgerPortaal |
+| Nijmegen | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Nunspeet | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Oldebroek | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Oost Gelre | No ([why](#left-out-and-why)) | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Oude IJsselstreek | Some addresses | [Gemeente Oude IJsselstreek](https://www.oude-ijsselstreek.nl/afvalportaal) (addresses in Kliko Groep's own address list) | Kliko Groep |
+| Overbetuwe | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Putten | Yes | [Gemeente Putten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Renkum | Yes | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Rheden | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Rozendaal | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Scherpenzeel | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Tiel | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Voorst | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Wageningen | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| West Betuwe | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| West Maas en Waal | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Westervoort | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Wijchen | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Winterswijk | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Zaltbommel | Yes | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
+| Zevenaar | Yes | [Reinigingsdienst De Liemers](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Zutphen | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+
+### Groningen
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Eemsdelta | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Groningen | No ([why](#left-out-and-why)) | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | BurgerPortaal |
+| Het Hogeland | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Midden-Groningen | Yes | [Gemeente Midden-Groningen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Oldambt | Yes | [Gemeente Oldambt](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Pekela | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+| Stadskanaal | Yes | [Gemeente Stadskanaal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Veendam | Yes | [Gemeente Veendam](https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling) | MijnAfvalwijzer |
+| Westerkwartier | Yes | [Gemeente Westerkwartier](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Westerwolde | Yes | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
+
+### Limburg
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Beek | Yes | [RWM](https://rwm.nl) | Opzet |
+| Beekdaelen | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Beesel | Yes | [Gemeente Beesel](https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender) | MijnAfvalwijzer |
+| Bergen (L) | Yes | [Gemeente Bergen (L)](https://bergen.afvalinfolijn.nl) | Afvalinfolijn |
+| Brunssum | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Echt-Susteren | Yes | [RWM](https://rwm.nl) | Opzet |
+| Eijsden-Margraten | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Gennep | From 2027-01-01 | [Dar](https://afvalkalender.dar.nl) (from 2027-01-01; Remondis until then) | Opzet |
+| Gulpen-Wittem | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Heerlen | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Horst aan de Maas | Yes | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Kerkrade | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Landgraaf | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Leudal | Yes | [Gemeente Leudal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Maasgouw | Yes | [Gemeente Maasgouw](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Maastricht | Yes | [Gemeente Maastricht](https://mijnafval.maastricht.nl/kalender) | Rd4 |
+| Meerssen | Yes | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
+| Mook en Middelaar | Yes | [Dar](https://afvalkalender.dar.nl) | Opzet |
+| Nederweert | Yes | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Peel en Maas | Yes | [Gemeente Peel en Maas](https://afvalkalender.peelenmaas.nl) | Opzet |
+| Roerdalen | Yes | [Gemeente Roerdalen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Roermond | No ([details](docs/INVENTORY.md)) | | |
+| Simpelveld | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Sittard-Geleen | Yes | [RWM](https://rwm.nl) | Opzet |
+| Stein | Yes | [RWM](https://rwm.nl) | Opzet |
+| Vaals | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Valkenburg aan de Geul | Yes | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
+| Venlo | Yes | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) | Ximmio |
+| Venray | Yes | [Gemeente Venray](https://afvalkalender.venray.nl) | Opzet |
+| Voerendaal | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
+| Weert | No ([details](docs/INVENTORY.md)) | | |
+
+### Noord-Brabant
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| 's-Hertogenbosch | Yes | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Alphen-Chaam | Yes | [Gemeente Alphen-Chaam](https://www.alphen-chaam.nl/ophaaldagenafval) | MijnAfvalwijzer |
+| Altena | Yes | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
+| Asten | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Baarle-Nassau | Yes | [Gemeente Baarle-Nassau](https://www.baarle-nassau.nl/ophaaldagenafval) | MijnAfvalwijzer |
+| Bergeijk | Yes | [Gemeente Bergeijk](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Bergen op Zoom | Yes | [Saver](https://saver.nl) | Opzet |
+| Bernheze | Yes | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Best | From 2027-01-01 | [Gemeente Best](https://afvalkalender.gemeentebest.nl) (from 2027-01-01; Best's 2026 calendar on MijnAfvalwijzer until then) | Opzet |
+| Bladel | Yes | [Gemeente Bladel](https://www.bladel.nl/afvalwijzer) | MijnAfvalwijzer |
+| Boekel | Yes | [Gemeente Boekel](https://www.boekel.nl/inwoners-en-ondernemers/afval-en-milieu/afvalkalender/) | DeAfvalApp |
+| Boxtel | No ([details](docs/INVENTORY.md)) | | |
+| Breda | Yes | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
+| Cranendonck | Yes | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
+| Deurne | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Dongen | Yes | [Gemeente Dongen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Drimmelen | No ([why](#left-out-and-why)) | [Gemeente Drimmelen](https://drimmelen.afvalkalender.straatbeeld.online) | Straatbeeld |
+| Eersel | Yes | [Gemeente Eersel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Eindhoven | Yes | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
+| Etten-Leur | Yes | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
+| Geertruidenberg | Yes | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
+| Geldrop-Mierlo | Yes | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
+| Gemert-Bakel | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Gilze en Rijen | Yes | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
+| Goirle | Yes | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
+| Halderberge | Yes | [Saver](https://saver.nl) | Opzet |
+| Heeze-Leende | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Helmond | Yes | [Blink](https://www.deafvalapp.nl/calendar/kalender_start.jsp) | DeAfvalApp |
+| Heusden | Yes | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Hilvarenbeek | Yes | [Gemeente Hilvarenbeek](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Laarbeek | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Land van Cuijk | Yes | [Gemeente Land van Cuijk](https://www.gemeentelandvancuijk.nl/deafvalapp) | DeAfvalApp |
+| Loon op Zand | Yes | [Gemeente Loon op Zand](https://www.loonopzand.nl/afval/afvalwijzer) | MijnAfvalwijzer |
+| Maashorst | Yes | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | DeAfvalApp |
+| Meierijstad | Yes | [Gemeente Meierijstad](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Moerdijk | Yes | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
+| Nuenen, Gerwen en Nederwetten | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Oirschot | Yes | [Gemeente Oirschot](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Oisterwijk | From 2027-01-04 | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) (from 2027-01-04; Afvalstoffendienst until then) | BurgerPortaal |
+| Oosterhout | Yes | [Gemeente Oosterhout](https://afvalinzicht.nl) | Afvalinfolijn |
+| Oss | Yes | [Gemeente Oss](https://www.oss.nl/inwoners/afval-1/afvalinzameling_oss.htm) | MijnAfvalwijzer |
+| Reusel-De Mierden | Yes | [Gemeente Reusel-De Mierden](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Roosendaal | Yes | [Saver](https://saver.nl) | Opzet |
+| Rucphen | Yes | [Saver](https://saver.nl) | Opzet |
+| Sint-Michielsgestel | No ([details](docs/INVENTORY.md)) | | |
+| Someren | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Son en Breugel | Yes | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
+| Steenbergen | Yes | [Saver](https://saver.nl) | Opzet |
+| Tilburg | Yes | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
+| Valkenswaard | Yes | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
+| Veldhoven | Yes | [Gemeente Veldhoven](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Vught | Yes | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
+| Waalre | Yes | [Gemeente Waalre](https://afvalkalender.waalre.nl) | Opzet |
+| Waalwijk | Yes | [Gemeente Waalwijk](https://www.waalwijk.nl/afvalwijzer) | MijnAfvalwijzer |
+| Woensdrecht | Yes | [Saver](https://saver.nl) | Opzet |
+| Zundert | Yes | [Saver](https://saver.nl) | Opzet |
+
+### Noord-Holland
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Aalsmeer | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Alkmaar | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Amstelveen | Yes | [Gemeente Amstelveen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Amsterdam | Yes | [Gemeente Amsterdam](https://www.amsterdam.nl/afval/afvalwijzer/) | Amsterdam open data |
+| Bergen (NH) | Yes | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Beverwijk | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Blaricum | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Bloemendaal | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Castricum | Yes | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Den Helder | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Diemen | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Dijk en Waard | Yes | [Gemeente Dijk en Waard](https://www.dijkenwaard.nl/afval/afvalwijzer) | MijnAfvalwijzer |
+| Drechterland | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Edam-Volendam | No ([why](#left-out-and-why)) | [Gemeente Edam-Volendam](https://www.edam-volendam.nl/afvalkalender) | iCalendar |
+| Enkhuizen | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Gooise Meren | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Haarlem | Yes | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
+| Haarlemmermeer | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Heemskerk | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Heemstede | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Heiloo | Yes | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Hilversum | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Hollands Kroon | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hoorn | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Huizen | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Koggenland | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Landsmeer | No ([why](#left-out-and-why)) | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | Afvalinfolijn |
+| Laren | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Medemblik | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Oostzaan | Yes | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
+| Opmeer | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Ouder-Amstel | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Purmerend | Yes | [Gemeente Purmerend](https://afvalkalender.purmerend.nl) | Opzet |
+| Schagen | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Stede Broec | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Texel | No ([why](#left-out-and-why)) | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Uitgeest | Yes | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
+| Uithoorn | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Velsen | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Waterland | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Wijdemeren | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Wormerland | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zaanstad | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zandvoort | Yes | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
+
+### Overijssel
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Almelo | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Borne | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Dalfsen | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Deventer | Yes | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
+| Dinkelland | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Enschede | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Haaksbergen | No ([why](#left-out-and-why)) | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Hardenberg | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Hellendoorn | Yes | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) | Ximmio |
+| Hengelo | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Hof van Twente | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Kampen | Yes | [Gemeente Kampen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Losser | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Oldenzaal | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Olst-Wijhe | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Ommen | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Raalte | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Rijssen-Holten | Yes | [Gemeente Rijssen-Holten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Staphorst | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Steenwijkerland | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Tubbergen | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Twenterand | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Wierden | Yes | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
+| Zwartewaterland | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Zwolle | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+
+### Utrecht
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Amersfoort | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Baarn | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Bunnik | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Bunschoten | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| De Bilt | Not yet ([planned](#announced-moves)) | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01, not verified yet) | ROVA |
+| De Ronde Venen | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Eemnes | Yes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
+| Houten | From 2027-01-01 | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal |
+| IJsselstein | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Leusden | Not yet ([planned](#announced-moves)) | [ROVA](https://www.rova.nl/inzamelkalender) (from 2027-01-01, not verified yet) | ROVA |
+| Lopik | No ([details](docs/INVENTORY.md)) | | |
+| Montfoort | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Nieuwegein | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Oudewater | Yes | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
+| Renswoude | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Rhenen | Yes | [Gemeente Rhenen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Soest | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+| Stichtse Vecht | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Utrecht | No ([why](#left-out-and-why)) | [Gemeente Utrecht](https://21burgerportaal.mendixcloud.com/p/utrecht/landing/) | BurgerPortaal |
+| Utrechtse Heuvelrug | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Veenendaal | No ([why](#left-out-and-why)) | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
+| Vijfheerenlanden | Yes | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Wijk bij Duurstede | From 2027-01-01 | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) (from 2027-01-01; PreZero until then) | Ximmio |
+| Woerden | Yes | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
+| Woudenberg | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+| Zeist | Yes | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
+
+### Zeeland
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| Borsele | Some addresses | [Gemeente Borsele](https://afvalkalender.borsele.nl) (addresses on Borsele's own calendar site) | iCalendar |
+| Goes | Yes | [Gemeente Goes](https://afvalkalender.goes.nl) | iCalendar |
+| Hulst | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Kapelle | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Middelburg | Yes | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) (until 2026-12-31; only the calendar moves, to Gemeente Middelburg's own) | Opzet |
+| Middelburg | Yes | [Gemeente Middelburg](https://afvalwijzer.middelburg.nl) (from 2027-01-01) | Opzet |
+| Noord-Beveland | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Reimerswaal | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Schouwen-Duiveland | Yes | [Gemeente Schouwen-Duiveland](https://afvalkalender.schouwen-duiveland.nl) | Opzet |
+| Sluis | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Terneuzen | Some addresses | [Gemeente Terneuzen](https://www.terneuzen.nl/direct-regelen/de-afvalapp-afvalhulp/) (addresses in Afvalhulp's own address list) | Afvalhulp |
+| Tholen | Yes | [ZRD](https://zrd.nl) | Opzet |
+| Veere | No ([why](#left-out-and-why)) | [ZRD](https://zrd.nl) | Opzet |
+| Vlissingen | Yes | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | Opzet |
+
+### Zuid-Holland
+
+| Municipality | Covered | Collector | Platform |
+| --- | --- | --- | --- |
+| 's-Gravenhage | Yes | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |
+| Alblasserdam | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Albrandswaard | Yes | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
+| Alphen aan den Rijn | Yes | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
+| Barendrecht | Yes | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
+| Bodegraven-Reeuwijk | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Capelle aan den IJssel | No ([why](#left-out-and-why)) | [Irado](https://www.irado.nl/afvalkalender) | Irado |
+| Delft | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Dordrecht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Goeree-Overflakkee | Yes | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
+| Gorinchem | Yes | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Gouda | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Hardinxveld-Giessendam | Yes | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Hendrik-Ido-Ambacht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Hillegom | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Hoeksche Waard | Yes | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
+| Kaag en Braassem | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Katwijk | Yes | [Gemeente Katwijk](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Krimpen aan den IJssel | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Krimpenerwaard | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Lansingerland | Yes | [REMONDIS](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Leiden | No ([details](docs/INVENTORY.md)) | | |
+| Leiderdorp | No ([why](#left-out-and-why)) | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Leidschendam-Voorburg | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Lisse | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Maassluis | Some addresses | [Gemeente Maassluis](https://www.maassluis.nl/afval-app) (the minicontainers of homes at street level) | Kliko Groep |
+| Midden-Delfland | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Molenlanden | Yes | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
+| Nieuwkoop | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Nissewaard | No ([why](#left-out-and-why)) | [Reinis](https://reinis.nl/kalender) | Reinis |
+| Noordwijk | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
+| Oegstgeest | No ([details](docs/INVENTORY.md)) | | |
+| Papendrecht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Pijnacker-Nootdorp | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Ridderkerk | Yes | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
+| Rijswijk | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Rotterdam | Some addresses | [Gemeente Rotterdam](https://www.rotterdam.nl/ophaaldagen-afval) (homes with their own bins (kliko's) only) | MijnAfvalwijzer |
+| Schiedam | Yes | [Irado](https://www.irado.nl/afvalkalender) | Irado |
+| Sliedrecht | Yes | [Gemeente Sliedrecht](https://afvalkalender.sliedrecht.nl) | Opzet |
+| Teylingen | Yes | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
+| Vlaardingen | Yes | [Irado](https://www.irado.nl/afvalkalender) | Irado |
+| Voorne aan Zee | Yes | [Reinis](https://reinis.nl/kalender) | Reinis |
+| Voorschoten | Yes | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
+| Waddinxveen | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Wassenaar | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
+| Westland | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+| Zoetermeer | Yes | [Gemeente Zoetermeer](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Zoeterwoude | Yes | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Zuidplas | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
+| Zwijndrecht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
+
+### In numbers
+
 | What Kliko does | Municipalities |
 | --- | ---: |
 | Answers today, for every address | 295 |
@@ -99,315 +524,7 @@ Kliko answers for 306 municipalities through 115 collectors on 16 platforms (Xim
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
-| Municipality | Collector | Platform |
-| --- | --- | --- |
-| 's-Gravenhage | [Gemeente Den Haag](https://huisvuilkalender.denhaag.nl) | Opzet |
-| 's-Hertogenbosch | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
-| Aa en Hunze | [Gemeente Aa en Hunze](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Aalsmeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Aalten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Achtkarspelen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Alblasserdam | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Albrandswaard | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
-| Alkmaar | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Almelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Almere | [Gemeente Almere](https://www.almere.nl/afval/afvalkalender) | Ximmio |
-| Alphen aan den Rijn | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
-| Alphen-Chaam | [Gemeente Alphen-Chaam](https://www.alphen-chaam.nl/ophaaldagenafval) | MijnAfvalwijzer |
-| Altena | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
-| Ameland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Amersfoort | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Amstelveen | [Gemeente Amstelveen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Amsterdam | [Gemeente Amsterdam](https://www.amsterdam.nl/afval/afvalwijzer/) | Amsterdam open data |
-| Apeldoorn | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Arnhem | [PreZero](https://inzamelwijzer.prezero.nl) (until 2027-06-30, then ROVA) | Opzet |
-| Assen | [Gemeente Assen](https://21burgerportaal.mendixcloud.com/p/assen/landing/) | BurgerPortaal |
-| Asten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Baarle-Nassau | [Gemeente Baarle-Nassau](https://www.baarle-nassau.nl/ophaaldagenafval) | MijnAfvalwijzer |
-| Baarn | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Barendrecht | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
-| Beek | [RWM](https://rwm.nl) | Opzet |
-| Beekdaelen | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Beesel | [Gemeente Beesel](https://www.beesel.nl/inwoners/afval-en-milieu/afvalkalender) | MijnAfvalwijzer |
-| Berg en Dal | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Bergeijk | [Gemeente Bergeijk](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Bergen (L) | [Gemeente Bergen (L)](https://bergen.afvalinfolijn.nl) | Afvalinfolijn |
-| Bergen (NH) | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
-| Bergen op Zoom | [Saver](https://saver.nl) | Opzet |
-| Berkelland | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Bernheze | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
-| Best | [Gemeente Best](https://afvalkalender.gemeentebest.nl) (from 2027-01-01; Best's 2026 calendar on MijnAfvalwijzer until then) | Opzet |
-| Beuningen | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Beverwijk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Bladel | [Gemeente Bladel](https://www.bladel.nl/afvalwijzer) | MijnAfvalwijzer |
-| Blaricum | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Bloemendaal | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Bodegraven-Reeuwijk | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Boekel | [Gemeente Boekel](https://www.boekel.nl/inwoners-en-ondernemers/afval-en-milieu/afvalkalender/) | DeAfvalApp |
-| Borger-Odoorn | [Area Reiniging](https://www.area-afval.nl/afvalkalender) (from 2027-01-01) | Ximmio |
-| Borne | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Borsele | [Gemeente Borsele](https://afvalkalender.borsele.nl) (addresses on Borsele's own calendar site) | iCalendar |
-| Breda | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
-| Bronckhorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Brummen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Brunssum | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Bunnik | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Bunschoten | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Buren | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Castricum | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
-| Coevorden | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
-| Cranendonck | [Gemeente Cranendonck](https://afvalkalender.cranendonck.nl) | Opzet |
-| Culemborg | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Dalfsen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Dantumadiel | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
-| De Fryske Marren | [Gemeente De Fryske Marren](https://afvalkalender.defryskemarren.nl) | Opzet |
-| De Ronde Venen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| De Wolden | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
-| Delft | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Den Helder | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Deurne | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Deventer | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Diemen | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Dijk en Waard | [Gemeente Dijk en Waard](https://www.dijkenwaard.nl/afval/afvalwijzer) | MijnAfvalwijzer |
-| Dinkelland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Doesburg | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Dongen | [Gemeente Dongen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Dordrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Drechterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Dronten | [Gemeente Dronten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Druten | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Duiven | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Echt-Susteren | [RWM](https://rwm.nl) | Opzet |
-| Eemnes | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Eemsdelta | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Eersel | [Gemeente Eersel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Eijsden-Margraten | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Eindhoven | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
-| Elburg | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Emmen | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
-| Enkhuizen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Enschede | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Epe | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Ermelo | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Etten-Leur | [Afval3xBeter](https://afval3xbeter.nl) | Opzet |
-| Geertruidenberg | [Gemeente Geertruidenberg](https://afval.geertruidenberg.nl) | Opzet |
-| Geldrop-Mierlo | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
-| Gemert-Bakel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Gennep | [Dar](https://afvalkalender.dar.nl) (from 2027-01-01; Remondis until then) | Opzet |
-| Gilze en Rijen | [Gemeente Gilze en Rijen](https://www.gilzerijen.nl/ophaaldagenafval) | MijnAfvalwijzer |
-| Goeree-Overflakkee | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
-| Goes | [Gemeente Goes](https://afvalkalender.goes.nl) | iCalendar |
-| Goirle | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
-| Gooise Meren | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Gorinchem | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
-| Gouda | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Gulpen-Wittem | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Haarlem | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
-| Haarlemmermeer | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Halderberge | [Saver](https://saver.nl) | Opzet |
-| Hardenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Hardinxveld-Giessendam | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
-| Harlingen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Hattem | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Heemskerk | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Heemstede | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Heerde | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Heerenveen | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Heerlen | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Heeze-Leende | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Heiloo | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
-| Hellendoorn | [Gemeente Hellendoorn](https://www.hellendoorn.nl/afvalkalender) | Ximmio |
-| Helmond | [Blink](https://www.deafvalapp.nl/calendar/kalender_start.jsp) | DeAfvalApp |
-| Hendrik-Ido-Ambacht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Hengelo | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Het Hogeland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Heumen | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Heusden | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
-| Hillegom | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Hilvarenbeek | [Gemeente Hilvarenbeek](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Hilversum | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Hoeksche Waard | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
-| Hof van Twente | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Hollands Kroon | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Hoogeveen | [Area Reiniging](https://www.area-afval.nl/afvalkalender) | Ximmio |
-| Hoorn | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Houten | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) (from 2027-01-01; PreZero until then) | BurgerPortaal |
-| Huizen | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Hulst | [ZRD](https://zrd.nl) | Opzet |
-| IJsselstein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Kaag en Braassem | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Kampen | [Gemeente Kampen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Kapelle | [ZRD](https://zrd.nl) | Opzet |
-| Katwijk | [Gemeente Katwijk](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Kerkrade | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Koggenland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Krimpen aan den IJssel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Krimpenerwaard | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Laarbeek | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Land van Cuijk | [Gemeente Land van Cuijk](https://www.gemeentelandvancuijk.nl/deafvalapp) | DeAfvalApp |
-| Landgraaf | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Lansingerland | [REMONDIS](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Laren | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Leeuwarden | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Leidschendam-Voorburg | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Lelystad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Leudal | [Gemeente Leudal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Lingewaard | [Gemeente Lingewaard](https://afvalwijzer.lingewaard.nl) | Opzet |
-| Lisse | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Lochem | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Loon op Zand | [Gemeente Loon op Zand](https://www.loonopzand.nl/afval/afvalwijzer) | MijnAfvalwijzer |
-| Losser | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Maasdriel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Maasgouw | [Gemeente Maasgouw](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Maashorst | [Gemeente Maashorst](https://www.gemeentemaashorst.nl/inwoners/afval/afvalkalender/) | DeAfvalApp |
-| Maassluis | [Gemeente Maassluis](https://www.maassluis.nl/afval-app) (the minicontainers of homes at street level) | Kliko Groep |
-| Maastricht | [Gemeente Maastricht](https://mijnafval.maastricht.nl/kalender) | Rd4 |
-| Medemblik | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Meerssen | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
-| Meierijstad | [Gemeente Meierijstad](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Meppel | [Gemeente Meppel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Middelburg | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) (until 2026-12-31; only the calendar moves, to Gemeente Middelburg's own) | Opzet |
-| Middelburg | [Gemeente Middelburg](https://afvalwijzer.middelburg.nl) (from 2027-01-01) | Opzet |
-| Midden-Delfland | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Midden-Drenthe | [Gemeente Midden-Drenthe](https://www.middendrenthe.nl/afval/ophaaldagen-afval) | MijnAfvalwijzer |
-| Midden-Groningen | [Gemeente Midden-Groningen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Moerdijk | [Gemeente Breda](https://21burgerportaal.mendixcloud.com/p/breda/landing/) | BurgerPortaal |
-| Molenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
-| Montfoort | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Mook en Middelaar | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Neder-Betuwe | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Nederweert | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Nieuwegein | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Nieuwkoop | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Nijmegen | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Noardeast-Fryslân | [Ôffalkalinder](https://offalkalinder.nl) | Opzet |
-| Noord-Beveland | [ZRD](https://zrd.nl) | Opzet |
-| Noordenveld | [Gemeente Noordenveld](https://www.noordenveld.nl/ophaaldagen-afval) | MijnAfvalwijzer |
-| Noordoostpolder | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Noordwijk | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
-| Nuenen, Gerwen en Nederwetten | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Nunspeet | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Oirschot | [Gemeente Oirschot](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Oisterwijk | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) (from 2027-01-04; Afvalstoffendienst until then) | BurgerPortaal |
-| Oldambt | [Gemeente Oldambt](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Oldebroek | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Oldenzaal | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Olst-Wijhe | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Ommen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Oosterhout | [Gemeente Oosterhout](https://afvalinzicht.nl) | Afvalinfolijn |
-| Ooststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Oostzaan | [Gemeente Oostzaan](https://www.oostzaan.nl/afvalkalender) | Ximmio |
-| Opmeer | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Opsterland | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Oss | [Gemeente Oss](https://www.oss.nl/inwoners/afval-1/afvalinzameling_oss.htm) | MijnAfvalwijzer |
-| Oude IJsselstreek | [Gemeente Oude IJsselstreek](https://www.oude-ijsselstreek.nl/afvalportaal) (addresses in Kliko Groep's own address list) | Kliko Groep |
-| Ouder-Amstel | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Oudewater | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
-| Overbetuwe | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Papendrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Peel en Maas | [Gemeente Peel en Maas](https://afvalkalender.peelenmaas.nl) | Opzet |
-| Pekela | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Pijnacker-Nootdorp | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Purmerend | [Gemeente Purmerend](https://afvalkalender.purmerend.nl) | Opzet |
-| Putten | [Gemeente Putten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Raalte | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Reimerswaal | [ZRD](https://zrd.nl) | Opzet |
-| Renkum | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | Ximmio |
-| Reusel-De Mierden | [Gemeente Reusel-De Mierden](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Rheden | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Rhenen | [Gemeente Rhenen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Ridderkerk | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
-| Rijssen-Holten | [Gemeente Rijssen-Holten](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Rijswijk | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Roerdalen | [Gemeente Roerdalen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Roosendaal | [Saver](https://saver.nl) | Opzet |
-| Rotterdam | [Gemeente Rotterdam](https://www.rotterdam.nl/ophaaldagen-afval) (homes with their own bins (kliko's) only) | MijnAfvalwijzer |
-| Rozendaal | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Rucphen | [Saver](https://saver.nl) | Opzet |
-| Schagen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Schiedam | [Irado](https://www.irado.nl/afvalkalender) | Irado |
-| Schouwen-Duiveland | [Gemeente Schouwen-Duiveland](https://afvalkalender.schouwen-duiveland.nl) | Opzet |
-| Simpelveld | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Sittard-Geleen | [RWM](https://rwm.nl) | Opzet |
-| Sliedrecht | [Gemeente Sliedrecht](https://afvalkalender.sliedrecht.nl) | Opzet |
-| Sluis | [ZRD](https://zrd.nl) | Opzet |
-| Smallingerland | [Gemeente Smallingerland](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Soest | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Someren | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Son en Breugel | [Blink](https://www.mijnblink.nl/inwoners/afvalkalender) | Ximmio |
-| Stadskanaal | [Gemeente Stadskanaal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Staphorst | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Stede Broec | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Steenbergen | [Saver](https://saver.nl) | Opzet |
-| Steenwijkerland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Stein | [RWM](https://rwm.nl) | Opzet |
-| Stichtse Vecht | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Súdwest-Fryslân | [Gemeente Súdwest-Fryslân](https://afvalkalender.sudwestfryslan.nl) | Opzet |
-| Terneuzen | [Gemeente Terneuzen](https://www.terneuzen.nl/direct-regelen/de-afvalapp-afvalhulp/) (addresses in Afvalhulp's own address list) | Afvalhulp |
-| Teylingen | [PreZero](https://inzamelwijzer.prezero.nl) | Opzet |
-| Tholen | [ZRD](https://zrd.nl) | Opzet |
-| Tiel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Tilburg | [BAT (Brabants Afval Team)](https://21burgerportaal.mendixcloud.com/p/tilburg/landing/) | BurgerPortaal |
-| Tubbergen | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Twenterand | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Tytsjerksteradiel | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Uitgeest | [Mijn Afval Zaken (BUCH)](https://www.mijnafvalzaken.nl) | Opzet |
-| Uithoorn | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Urk | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Vaals | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Valkenburg aan de Geul | [Geul en Maas](https://app.geulenmaas.nl/kalender) | Rd4 |
-| Valkenswaard | [Cure](https://www.cure-afvalbeheer.nl) | MijnAfvalwijzer |
-| Veendam | [Gemeente Veendam](https://www.veendam.nl/Onderwerpen/Afval/Afvalinzameling) | MijnAfvalwijzer |
-| Veldhoven | [Gemeente Veldhoven](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Velsen | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Venlo | [Gemeente Venlo](https://www.venlo.nl/afvalkalender) | Ximmio |
-| Venray | [Gemeente Venray](https://afvalkalender.venray.nl) | Opzet |
-| Vijfheerenlanden | [Waardlanden](https://www.waardlanden.nl/inwoners/afval-en-grondstoffen/afvalkalender) | Ximmio |
-| Vlaardingen | [Irado](https://www.irado.nl/afvalkalender) | Irado |
-| Vlissingen | [Gemeenten Middelburg en Vlissingen](https://afvalwijzer.middelburgvlissingen.nl) | Opzet |
-| Voerendaal | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Voorne aan Zee | [Reinis](https://reinis.nl/kalender) | Reinis |
-| Voorschoten | [Gemeente Voorschoten](https://afvalkalender.voorschoten.nl) | Opzet |
-| Voorst | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Vught | [Afvalstoffendienst](https://afvalstoffendienst.nl) | Opzet |
-| Waadhoeke | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Waalre | [Gemeente Waalre](https://afvalkalender.waalre.nl) | Opzet |
-| Waalwijk | [Gemeente Waalwijk](https://www.waalwijk.nl/afvalwijzer) | MijnAfvalwijzer |
-| Waddinxveen | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Wassenaar | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
-| Waterland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| West Betuwe | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| West Maas en Waal | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Westerkwartier | [Gemeente Westerkwartier](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Westerveld | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Westervoort | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Westerwolde | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Westland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Weststellingwerf | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin |
-| Wierden | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Ximmio |
-| Wijchen | [Dar](https://afvalkalender.dar.nl) | Opzet |
-| Wijdemeren | [GAD](https://inzamelkalender.gad.nl) | Opzet |
-| Wijk bij Duurstede | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) (from 2027-01-01; PreZero until then) | Ximmio |
-| Winterswijk | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Woensdrecht | [Saver](https://saver.nl) | Opzet |
-| Woerden | [Gemeente Woerden en Oudewater](https://www.woerden.nl/afvalkalender) | Ximmio |
-| Wormerland | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Woudenberg | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Zaanstad | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Zaltbommel | [Avri](https://www.avri.nl/nl/inwoners/afval/afvalkalender) | Ximmio |
-| Zandvoort | [Spaarnelanden](https://afvalwijzer.spaarnelanden.nl) | Opzet |
-| Zeewolde | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Zeist | [RMN (Reinigingsbedrijf Midden Nederland)](https://21burgerportaal.mendixcloud.com/p/rmn/landing/) | BurgerPortaal |
-| Zevenaar | [Reinigingsdienst De Liemers](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Zoetermeer | [Gemeente Zoetermeer](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Zoeterwoude | [Gemeente Zoeterwoude](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Zuidplas | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Zundert | [Saver](https://saver.nl) | Opzet |
-| Zutphen | [Circulus](https://www.circulus.nl/afvalkalender/) | Circulus |
-| Zwartewaterland | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
-| Zwijndrecht | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
-| Zwolle | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
+### Left out, and why
 
 Left out, though the collector uses the same system:
 
@@ -437,6 +554,8 @@ Left out, though the collector uses the same system:
 | Veenendaal | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
 | Veere | [ZRD](https://zrd.nl) | ZRD has published the 2027 Veere calendar for only some addresses in its API (checked 2026-12-22). See https://zrd.nl. |
 | Wageningen | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
+
+### Announced moves
 
 Coming: announced moves to a collector Kliko serves, added once the new collector's calendar is verified:
 
