@@ -11,8 +11,9 @@
  * lookup and form both answer a made-up one with nothing (0 of 28 in
  * December 2026, see `VERIFICATION.md`).
  *
- * Finding an address asks the lookup only. Reading its calendar asks the
- * lookup again, then the form, then the result page, in one session.
+ * Finding an address asks the lookup, then the form, then the result page, in
+ * one session. The calendar it reads is kept for a moment (see `pages.ts`), so
+ * the question that follows does not ask again.
  *
  * The result page names no address in text, but its download links name the
  * one the session holds, exactly as the form was sent: they must name the
@@ -175,7 +176,7 @@ export type FindAddressesError = AddressNotFound | UpstreamError
  * whose years have no day yet is found (its days are not published), and any
  * other page without a year is unreadable.
  */
-export const findAddresses = (sessions: Sessions) =>
+export const findAddresses = (sessions: Sessions, keep: (key: Key, entered: Entered) => Effect.Effect<void>) =>
   Effect.fn("Omrin.findAddresses")(function*(
     query: Address.AddressQuery
   ): Effect.fn.Return<Address.Address, FindAddressesError> {
@@ -197,6 +198,7 @@ export const findAddresses = (sessions: Sessions) =>
           }))
     })
     if (Option.isNone(known)) return yield* Collector.notFoundFor(query)
+    yield* keep(key, known.value)
     const lookup = known.value.lookup
     return {
       id: idOf(key),

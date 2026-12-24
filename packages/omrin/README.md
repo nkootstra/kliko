@@ -40,7 +40,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 | Send | `POST /zelf-regelen/afvalkalender` (`ZipCode`, `HouseNr`, `HouseNrAddition`, the two tokens) | `302` to `?step=1` and an `UMB_SESSION` cookie |
 | Result | `GET /zelf-regelen/afvalkalender?step=1` | The calendar: a tab per year, a block per stream, each with the month tables |
 
-`findAddresses` asks the lookup, then, for an address it knows, runs the form in the same session and reads the result page (four requests; one when the lookup does not know the address). When that page is Omrin's unknown-address page, it asks once more in a new session (four more requests) before answering "not found". `schedules` runs all four steps in a session of its own; nothing is shared between sessions.
+`findAddresses` asks the lookup, then, for an address it knows, runs the form in the same session and reads the result page (four requests; one when the lookup does not know the address). When that page is Omrin's unknown-address page, it asks once more in a new session (four more requests) before answering "not found". The calendar it read is kept, decoded, for 30 seconds in memory (`src/operations/pages.ts`), and `schedules` reads that one. Without it, `schedules` runs all four steps in a session of its own; no cookie or token is ever shared between sessions.
 
 **What the live site does** (observed December 2026):
 
@@ -60,7 +60,7 @@ Omrin's site (Umbraco) shows a calendar through a form on [omrin.nl/zelf-regelen
 
 - **One host.** Every request goes to `https://www.omrin.nl` (`Config.HOST`). No host or URL comes from a caller or a response, and redirects are never followed: the form's redirect is checked and the result page asked for by its fixed path.
 - **A deadline per operation.** Each request has its own timeout (`OMRIN_REQUEST_TIMEOUT`, 10 s) and is retried at most once after it hangs (`Upstream.budgeted`), so one request can take about 20 s. A find chains up to 8 requests and a calendar 4, which could run far past the 30 s a caller waiting on a shared load waits (`InFlight`), and would hold the caller that started it all that time. So the whole operation has a deadline of 25 s (`OPERATION_DEADLINE`): past it, the operation is a transient outage, never "not found" or "no pickups".
-- **One session per lookup.** Each `schedules` call opens a cookie jar of its own (a `Ref`) and drops it at the end. Cookies, tokens and pages are never stored, shared, cached or logged.
+- **One session per lookup.** Each find, and each `schedules` call that reads the page itself, opens a cookie jar of its own (a `Ref`) and drops it at the end. Cookies, tokens and raw pages are never stored, shared, cached or logged. Only a known address's decoded lookup and calendar are kept, in memory, for 30 seconds.
 - **No address in traces or logs.** The client's own tracing is off for every request (URLs and bodies hold the address). Errors keep no body; decode errors say where a page broke without quoting it.
 - **Honest user agent.** `kliko-omrin/0.1.0 (+https://github.com/nkootstra/kliko)`, changeable with `OMRIN_USER_AGENT`. The SDK never imitates a browser.
 - **Bounded.** A timeout per attempt (`OMRIN_REQUEST_TIMEOUT`, 10 seconds by default), at most three retries for transient failures only, and a 2 MiB cap on every body.
