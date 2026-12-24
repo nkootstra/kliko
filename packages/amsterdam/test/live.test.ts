@@ -33,6 +33,8 @@ import { Address, Calendar, CollectorUnavailable, PickupType, PlainDate, Respons
 import { Pdok } from "@kliko/pdok"
 import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Clock from "effect/Clock"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
@@ -720,10 +722,31 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
       survey.add(first._embedded.afvalwijzer)
       // With one page, the first page's count is also the last page's.
       const atEnd = { count: atStart }
-      for (let number = 2; number <= Number(pages); number++) {
-        const page = yield* pageOf(number, number === Number(pages))
-        survey.add(page._embedded.afvalwijzer)
-        if (number === Number(pages)) atEnd.count = page.page.totalElements ?? 0
+      const read = { pages: 1 }
+      // At most about a request a second, and within a time for the table's size (survey.ts): cut off, it
+      // reports how many pages it read, marked incomplete, and fails, instead of ending without counts.
+      const rest = Effect.gen(function*() {
+        for (let number = 2; number <= Number(pages); number++) {
+          const started = yield* Clock.currentTimeMillis
+          const page = yield* pageOf(number, number === Number(pages))
+          survey.add(page._embedded.afvalwijzer)
+          read.pages = number
+          if (number === Number(pages)) atEnd.count = page.page.totalElements ?? 0
+          else yield* Effect.sleep(Duration.millis(Survey.pauseMs((yield* Clock.currentTimeMillis) - started)))
+        }
+      })
+      const finished = yield* Effect.timeoutOption(rest, Duration.millis(Survey.budgetMs(Number(pages))))
+      if (Option.isNone(finished)) {
+        report({
+          code: "0363",
+          stratum: "weekly survey",
+          incomplete: true,
+          pagesRead: read.pages,
+          pages: Number(pages),
+          rows: survey.ids().length,
+          requests: requests.count
+        })
+        assert.fail(`the survey was cut off after ${read.pages} of ${pages} pages (${Survey.budgetMs(Number(pages)) / 1_000} s)`)
       }
       assert.deepStrictEqual(
         Survey.completeness({ atStart, atEnd: atEnd.count }, survey.ids()),
@@ -762,7 +785,7 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         [],
         "rule values Kliko does not read (field = value: Kliko's reading). Map each in Rule.ts and the live oracle, or add the reason to KNOWN_UNRESOLVED (see .github/live-check.md)"
       )
-    }).pipe(Effect.provide(http)), 600_000)
+    }).pipe(Effect.provide(http)), Survey.TEST_TIMEOUT_MS)
 
   it.live("Amsterdam's own app still reads the table the way Kliko was compared with", () =>
     Effect.gen(function*() {

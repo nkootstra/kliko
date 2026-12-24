@@ -25,6 +25,20 @@ describe("the weekly survey's pages", () => {
   })
 })
 
+describe("the weekly survey's time", () => {
+  it("gives the table's 59 pages a page's average time each, inside the test's own limit with a minute to report", () => {
+    assert.strictEqual(Survey.budgetMs(59), 59 * 15_000)
+    assert.isBelow(Survey.budgetMs(59) + 60_000, Survey.TEST_TIMEOUT_MS + 1)
+    assert.strictEqual(Survey.budgetMs(Survey.MAX_PAGES), Survey.TEST_TIMEOUT_MS - 60_000, "a larger table is cut off before the test's limit")
+  })
+
+  it("never asks for the next page sooner than a second after the last one began", () => {
+    assert.strictEqual(Survey.pauseMs(200), 800)
+    assert.strictEqual(Survey.pauseMs(1_000), 0)
+    assert.strictEqual(Survey.pauseMs(29_000), 0)
+  })
+})
+
 describe("the weekly survey's values", () => {
   const pair = { route: "route", fraction: "fraction" }
   const rows = [
