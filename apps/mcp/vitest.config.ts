@@ -27,5 +27,6 @@ export default defineProject({
       "@kliko/ximmio": fileURLToPath(new URL("../../packages/ximmio/src/index.ts", import.meta.url))
     }
   },
-  test: { name: "mcp", include: ["test/**/*.test.ts"] }
+  // Time is virtual in tests, so this only stops a hang: a property test on a busy CI machine can pass 5 s.
+  test: { name: "mcp", include: ["test/**/*.test.ts"], testTimeout: 30_000 }
 })
