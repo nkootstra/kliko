@@ -298,11 +298,11 @@
    "collector": "Twente Milieu",
    "platform": "PDF per waste type (colour zones); personal calendar behind a login",
    "calendar": "https://www.twentemilieu.nl/haaksbergen/afval",
-   "publication": "not yet (PDFs say 2026)",
-   "blocker": "no per-address data in public; the Ximmio API has no dates",
-   "nextAction": "ask Twente Milieu to publish Haaksbergen in its API",
+   "publication": "2027 PDFs per waste type (drawn zones, no street list)",
+   "blocker": "no per-address data in public; the zones cannot be matched to an address; the Ximmio API had no dates on 15 December",
+   "nextAction": "Ximmio type survey with the January 2027 admissions; again after 1 June 2027 (app from mid-2027)",
    "evidence": "verified",
-   "checked": "2026-12-14",
+   "checked": "2026-12-24",
    "source": "https://www.twentemilieu.nl/haaksbergen/afval"
   },
   {
