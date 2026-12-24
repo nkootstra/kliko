@@ -28,10 +28,17 @@ import type * as SchemaAST from "effect/SchemaAST"
 
 /**
  * The first waste-guide anchor: every calendar entry comes before it, so
- * reading stops here. Only an optimization: without it, reading stops at the
- * size cap, and a year section cut off there fails to decode.
+ * reading stops here. Without it, reading stops at the size cap, and a
+ * calendar cut off there (within a year section or between two) fails as
+ * unreadable.
  */
 export const CALENDAR_END = /\bid=["']waste-/
+
+/**
+ * Where a year section begins. A read the size cap stops after one has begun, before {@link CALENDAR_END}, is a
+ * calendar cut short: the next year's section may be the part left unread.
+ */
+export const CALENDAR_START = /\bid=["']jaar-\d{4}/
 
 /** How many characters of a chunk boundary {@link CALENDAR_END} can span. */
 export const CALENDAR_END_LENGTH = 10

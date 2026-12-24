@@ -4,10 +4,13 @@
  * only when asking again can help.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address } from "@kliko/core"
+import { Address, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
 import * as TestClock from "effect/testing/TestClock"
 import { MijnAfvalwijzer, Registry, Retry, Testing, toCollector } from "../src/index.ts"
 import { type Reply, scripted, testPage } from "./helpers.ts"
@@ -144,5 +147,50 @@ describe("requests", () => {
       })
       const { result } = yield* outcome([{ body }])
       assert.strictEqual(result, "found")
+    }))
+
+  it.effect("a calendar the read cap cuts off between two year sections is unreadable, never a calendar short a year", () =>
+    Effect.gen(function*() {
+      const encoder = new TextEncoder()
+      /** The page in two chunks, parted at `at`, read with a cap of `at` characters: reading stops after the first. */
+      const capped = (html: string, at: number) =>
+        Effect.gen(function*() {
+          const chunks = [html.slice(0, at), html.slice(at)]
+          const client = HttpClient.make((request) =>
+            Effect.succeed(HttpClientResponse.fromWeb(
+              request,
+              new Response(
+                new ReadableStream<Uint8Array>({
+                  pull(controller) {
+                    const next = chunks.shift()
+                    if (next === undefined) controller.close()
+                    else controller.enqueue(encoder.encode(next))
+                  }
+                }),
+                { status: 200, headers: { "content-type": "text/html; charset=UTF-8" } }
+              )
+            )))
+          const layer = MijnAfvalwijzer.layerWith({ maxBytes: at }).pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+            Layer.provide(CoreTesting.layerRegister({}))
+          )
+          return yield* lookup.pipe(
+            Effect.map(() => "found"),
+            Effect.catchTags({
+              AddressNotFound: (e) => Effect.succeed(e._tag),
+              CollectorUnavailable: (e) => Effect.succeed(`unavailable(${e.transient ? "transient" : "lasting"})`)
+            }),
+            Effect.provide(layer)
+          )
+        })
+      const html = Testing.renderPage("/nl/0000ZZ/1/", testPage)
+      // The 2026 section is whole; the 2027 one has not begun, or only its tag has.
+      const next = html.indexOf("<div id=\"jaar-2027\"")
+      assert.isAbove(next, 0)
+      assert.strictEqual(yield* capped(html, next), "unavailable(lasting)")
+      assert.strictEqual(yield* capped(html, next + "<div id=\"jaar-20".length), "unavailable(lasting)")
+      // A page with no calendar at all (container homes) is read to the cap as it always was.
+      const empty = Testing.renderPage("/nl/0000ZZ/1/", { ...testPage, entries: [] })
+      assert.strictEqual(yield* capped(empty, empty.indexOf("<div id=\"waste-")), "found")
     }))
 })

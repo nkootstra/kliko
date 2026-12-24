@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect"
 import type * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Match from "effect/Match"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { HOST, type Options } from "../Config.ts"
@@ -29,7 +30,7 @@ import {
   type UpstreamHttpError
 } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
-import { CALENDAR_END, CALENDAR_END_LENGTH, type Page, PageFromHtml } from "../schemas/Page.ts"
+import { CALENDAR_END, CALENDAR_END_LENGTH, CALENDAR_START, type Page, PageFromHtml } from "../schemas/Page.ts"
 
 /** Where the site sends a postcode and number it does not know. */
 const UNKNOWN_ADDRESS = [`${HOST}/error`, "/error"]
@@ -41,13 +42,17 @@ export type Reader = (path: string) => Effect.Effect<Page, ReadError>
 
 /**
  * The HTML up to the end of the calendar, or up to `maxBytes` characters:
- * linear in the body, and the rest of the body is never downloaded.
+ * linear in the body, and the rest of the body is never downloaded. A
+ * calendar that has begun but not ended at `maxBytes` is unreadable: the cut
+ * may fall between two year sections, and a calendar short a year is never
+ * read as whole. A page with no calendar at all (container homes) is read up
+ * to `maxBytes` as it is.
  */
 export const calendarHtml = (
   operation: string,
   body: Stream.Stream<Uint8Array, unknown>,
   maxBytes: number
-): Effect.Effect<string, TransportError> =>
+): Effect.Effect<string, TransportError | UpstreamDecodeError> =>
   Stream.decodeText(body).pipe(
     // Carry the last few characters, so the marker is found across chunk boundaries.
     Stream.mapAccum(
@@ -60,9 +65,16 @@ export const calendarHtml = (
     ),
     Stream.takeUntil((part) => part.ended || part.size >= maxBytes),
     Stream.runCollect,
-    Effect.map((parts) => Arr.map(parts, (part) => part.chunk).join("")),
     // The connection broke mid-page: asking again may help.
-    Effect.mapError(() => new TransportError({ operation, reason: "network", detail: "the page body broke off" }))
+    Effect.mapError(() => new TransportError({ operation, reason: "network", detail: "the page body broke off" })),
+    Effect.flatMap((parts) => {
+      const html = Arr.map(parts, (part) => part.chunk).join("")
+      const last = Arr.last(parts)
+      const cut = Option.exists(last, (part) => !part.ended && part.size >= maxBytes)
+      return cut && CALENDAR_START.test(html)
+        ? Effect.fail(new UpstreamDecodeError({ operation, issue: `the calendar does not end within ${maxBytes} characters` }))
+        : Effect.succeed(html)
+    })
   )
 
 const decodePage = (operation: string) => (html: string) =>

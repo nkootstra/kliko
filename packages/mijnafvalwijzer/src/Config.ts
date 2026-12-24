@@ -20,8 +20,9 @@ export const DEFAULT_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(10)
 /**
  * The most of a page the SDK reads. A page runs to several megabytes, but its
  * calendar ends within the first ~650 KB (December 2026); the SDK stops
- * reading as soon as the calendar ends, and otherwise here. A year section
- * cut off by the cap fails to decode: never a calendar cut short.
+ * reading as soon as the calendar ends, and otherwise here. A calendar the
+ * cap cuts off, within a year section or between two, fails as unreadable:
+ * never a calendar cut short.
  */
 export const DEFAULT_MAX_BYTES = 2_000_000
 
