@@ -256,9 +256,9 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     const fidelity: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>) => ({
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled) => ({
       tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(stopped),

@@ -239,9 +239,9 @@ const sample = (code: string, samples: number, progress: (sofar: Tally) => void 
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const homes = Arr.map(sampled, () => GripDiagnostic.slot())
-    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>, judged: typeof sampled): Tally => ({
       tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
+      withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
       thisYearOnly: count(outcomes, "thisYearOnly"),
       stoppedTypes: CoreTesting.countStopped(stopped),

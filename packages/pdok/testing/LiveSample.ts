@@ -551,26 +551,29 @@ export const incompleteLine = <T extends object>(reason: string, asked: number, 
 
 /**
  * Judges sampled homes (each with its index), `concurrency` at a time (one after another by default), and after each one hands `progress`
- * the tally of the homes judged so far (`tallyOf` over their outcomes, in the homes' order); before the first, the
- * tally of none. Returns the tally of all of them, the outcomes in the homes' order, as `Effect.forEach` collects
+ * the tally of the homes judged so far (`tallyOf` over their outcomes and those homes themselves, both in the homes'
+ * order); before the first, the tally of none. A count of homes must read those homes, never the whole draw. Returns the tally of all of them, the outcomes in the homes' order, as `Effect.forEach` collects
  * them. A home still being judged when the sample stops is in no outcome given out; with `concurrency` above one, a
  * count `tallyOf` reads from elsewhere (a list a home's judging fills as it goes) can hold part of a home in hand.
  */
 export const judgeEach = <S, O, T, E, R>(
   homes: ReadonlyArray<S>,
   judgeOne: (home: S, index: number) => Effect.Effect<O, E, R>,
-  tallyOf: (outcomes: ReadonlyArray<O>) => T,
+  tallyOf: (outcomes: ReadonlyArray<O>, judged: ReadonlyArray<S>) => T,
   progress: (sofar: T) => void,
   concurrency = 1
 ): Effect.Effect<T, E, R> =>
   Effect.suspend(() => {
-    const slots: Array<Option.Option<O>> = Arr.map(homes, () => Option.none())
-    const judged = () => tallyOf(Arr.getSomes(slots))
+    const slots: Array<Option.Option<readonly [home: S, outcome: O]>> = Arr.map(homes, () => Option.none())
+    const judged = () => {
+      const done = Arr.getSomes(slots)
+      return tallyOf(Arr.map(done, ([, outcome]) => outcome), Arr.map(done, ([home]) => home))
+    }
     progress(judged())
     return Effect.forEach(homes, (home, i) =>
       Effect.flatMap(judgeOne(home, i), (outcome) =>
         Effect.sync(() => {
-          slots[i] = Option.some(outcome)
+          slots[i] = Option.some([home, outcome])
           progress(judged())
         })), { concurrency, discard: true }).pipe(Effect.map(judged))
   })

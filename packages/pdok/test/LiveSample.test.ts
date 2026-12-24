@@ -865,6 +865,26 @@ describe("LiveSample.judgeEach: two homes at a time, where a live test judged tw
       assert.deepStrictEqual(seen, [[], [1], [0, 1], [0, 1, 2], [0, 1, 2, 3]])
     }))
 
+  it.effect("hands over the homes judged, never the whole draw, so a cut-off tally adds up", () =>
+    Effect.gen(function*() {
+      const seen: Array<{ readonly tried: number; readonly withSuffix: number; readonly homes: ReadonlyArray<string> }> = []
+      // The first home takes longest, so the homes judged are not the first ones drawn.
+      const drawn = [{ id: "a", hasSuffix: true, takes: 20_000 }, { id: "b", hasSuffix: false, takes: 10_000 }, { id: "c", hasSuffix: true, takes: 20_000 }]
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach(
+          drawn,
+          (home) => Effect.as(Effect.sleep(home.takes), "nextYear"),
+          (outcomes, judged) => ({ tried: outcomes.length, withSuffix: judged.filter((x) => x.hasSuffix).length, homes: judged.map((x) => x.id) }),
+          (sofar) => seen.push(sofar),
+          2
+        )
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen, [{ tried: 0, withSuffix: 0, homes: [] }, { tried: 1, withSuffix: 0, homes: ["b"] }])
+      yield* TestClock.adjust(20_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), { tried: 3, withSuffix: 2, homes: ["a", "b", "c"] })
+    }))
+
   it.effect("one at a time by default, as Opzet's and Ximmio's samples judge", () =>
     Effect.gen(function*() {
       const seen: Array<ReadonlyArray<number>> = []
