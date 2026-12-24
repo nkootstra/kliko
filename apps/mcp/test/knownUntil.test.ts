@@ -271,7 +271,12 @@ describe("calendar_known_until around New Year", () => {
       }
     }).pipe(Effect.scoped)
 
-  it.effect("so do they on either side of Amsterdam midnight after the last day of the calendar that runs out, and at New Year", () =>
-    // 23:00 UTC on 22 and 31 December is midnight in Amsterdam.
-    Effect.forEach([2 * 1440 + 1379, 2 * 1440 + 1380, 11 * 1440 + 1379, 11 * 1440 + 1380], agreeAt, { discard: true }))
+  // On either side of Amsterdam midnight after the last day of the calendar that runs out, and at New Year: 23:00 UTC
+  // on 22 and 31 December is midnight in Amsterdam. One test a moment (15 calls each), so none nears the limit.
+  it.effect.each([
+    ["22 December, 23:59 in Amsterdam", 2 * 1440 + 1379],
+    ["23 December, 00:00 in Amsterdam", 2 * 1440 + 1380],
+    ["31 December, 23:59 in Amsterdam", 11 * 1440 + 1379],
+    ["1 January, 00:00 in Amsterdam", 11 * 1440 + 1380]
+  ] as const)("so do they at %s", ([, minutes]) => agreeAt(minutes))
 })

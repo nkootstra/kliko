@@ -127,13 +127,18 @@ describe("live-run: merge", () => {
 })
 
 describe("live-summary: a package none of whose live tests ran", () => {
-  // Nights where nothing failed: each package's file holds live tests and offline ones, passed, skipped or pending.
+  // Nights where nothing failed. Each file draws whether it ran a live test; its other tests are ones that never
+  // count: offline ones in any state, live ones skipped or pending. A file that ran gets one passed live test.
+  const filler = Schema.Union([
+    Schema.Struct({ describe: Schema.Literal("offline"), status: Schema.Literals(["passed", "skipped", "pending"]) }),
+    Schema.Struct({ describe: Schema.Literals(["live", "live: Testdorp"]), status: Schema.Literals(["skipped", "pending"]) })
+  ])
   const file = Schema.Struct({
     pkg: Schema.Literals(["opzet", "omrin", "rd4", "ximmio"]),
-    assertions: Schema.Array(Schema.Struct({
-      describe: Schema.Literals(["live", "live: Testdorp", "offline"]),
-      status: Schema.Literals(["passed", "skipped", "pending"])
-    }))
+    ran: Schema.Boolean,
+    live: Schema.Literals(["live", "live: Testdorp"]),
+    at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })),
+    others: Schema.Array(filler)
   })
 
   it.prop("passes exactly when every package ran a live test, and names each one that did not", { files: Schema.Array(file) }, ({ files }) => {
@@ -142,17 +147,18 @@ describe("live-summary: a package none of whose live tests ran", () => {
       numFailedTests: 0,
       numFailedTestSuites: 0,
       vitestExit: 0,
-      testResults: files.map((f) => ({
-        name: `/x/packages/${f.pkg}/test/live.test.ts`,
-        status: "passed",
-        assertionResults: f.assertions.map((a) => ({ ancestorTitles: [a.describe], fullName: `${a.describe} Testdorp`, status: a.status }))
-      }))
+      testResults: files.map((f) => {
+        const assertions = f.ran ? [...f.others.slice(0, f.at), { describe: f.live, status: "passed" }, ...f.others.slice(f.at)] : f.others
+        return {
+          name: `/x/packages/${f.pkg}/test/live.test.ts`,
+          status: "passed",
+          assertionResults: assertions.map((a) => ({ ancestorTitles: [a.describe], fullName: `${a.describe} Testdorp`, status: a.status }))
+        }
+      })
     }
     const { markdown, passed } = summarise(results, [])
     const packages = [...new Set(files.map((f) => f.pkg))]
-    const ranLive = (pkg: string) =>
-      files.some((f) => f.pkg === pkg && f.assertions.some((a) => a.describe !== "offline" && a.status === "passed"))
-    const none = packages.filter((pkg) => !ranLive(pkg))
+    const none = packages.filter((pkg) => !files.some((f) => f.pkg === pkg && f.ran))
     assert.strictEqual(passed, packages.length > 0 && none.length === 0, markdown)
     for (const pkg of none) assert.include(markdown, `- ${pkg}: ${NONE_RAN}`)
   })

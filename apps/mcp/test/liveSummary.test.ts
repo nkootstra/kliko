@@ -583,10 +583,11 @@ describe("live summary: the scrub, for any text", () => {
   )
 
   // Any text, with postcode-like runs and "HTTP <number>" runs (statuses, numbers that are none, a digit more) spliced in.
+  // Postcode-like runs are 0000 to 0999, which no Dutch postcode uses, so a printed counterexample is never a real one.
   const piece = Schema.Union([
     Schema.String,
     Schema.Struct({
-      digits: Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 9999 })),
+      digits: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 999 })),
       space: Schema.Boolean,
       letters: Schema.Literals(["ZZ", "AB", "XY"])
     }),
@@ -599,7 +600,7 @@ describe("live summary: the scrub, for any text", () => {
     typeof p === "string"
       ? p
       : "digits" in p
-      ? `${p.digits}${p.space ? " " : ""}${p.letters}`
+      ? `${String(p.digits).padStart(4, "0")}${p.space ? " " : ""}${p.letters}`
       : `HTTP ${p.http}${p.more ?? ""}`
 
   it.prop("leaves no digit outside an HTTP status, and no postcode", { pieces: Schema.Array(piece) }, ({ pieces }) => {

@@ -239,12 +239,25 @@ describe("near-total rows, for any sample with nothing next year", () => {
         failed: Array.from({ length: n("failed") }, () => "failed:timeout: calendar: timeout")
       })
       const publication = contractSignals([report], scrub).some((s) => s.class === "publication")
-      // "Nearly all" is at least five in six homes (the earlier rules: no schedule, not found).
-      const earlier = n("noSchedule") * 6 >= tried * 5 || missed * 6 >= tried * 5
       if (n("scheduled") === 0) assert.isFalse(publication, JSON.stringify(report))
-      else assert.strictEqual(publication, !earlier, JSON.stringify(report))
+      // At most half without a schedule and at most half not found: far from "nearly all", so no earlier rule fires.
+      // Where an earlier rule starts is left to the fixed cases below, so this does not restate it.
+      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
     }
   )
+
+  // Either side of where an earlier rule (nearly all without a schedule, or nearly all not found) takes the row.
+  it.each([
+    ["5 of 6 without a schedule", { tried: 6, noSchedule: 5, notListed: 0 }, false],
+    ["4 of 6 without a schedule", { tried: 6, noSchedule: 4, notListed: 1 }, true],
+    ["10 of 12 without a schedule", { tried: 12, noSchedule: 10, notListed: 1 }, false],
+    ["9 of 12 without a schedule", { tried: 12, noSchedule: 9, notListed: 2 }, true],
+    ["5 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 2, notListed: 0 }, false],
+    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true]
+  ] as const)("%s, one home with a schedule: a publication gap is %s", (_, counts, gap) => {
+    const report = row({ nextYear: 0, missed: 0, notListedPlain: 0, notListedSuffix: 0, ...counts })
+    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication"), gap, JSON.stringify(report))
+  })
 })
 
 describe("lines that are not a sample of a served area", () => {
