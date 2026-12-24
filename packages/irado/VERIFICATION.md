@@ -1,6 +1,6 @@
 # Verification
 
-How each municipality in `src/Registry.ts` was proven or left out, as counts only. No address, address id (`postcode:number:extension`), Irado address text, area code, cookie or response is recorded here or anywhere else. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or the feasibility probes, on 14 December 2026, with Irado's 2027 calendar already published.
+How each municipality in `src/Registry.ts` was proven or left out, as counts only. No address, address id (`postcode:number:extension`), Irado address text, area code, cookie or response is recorded here or anywhere else. Every number below comes from the live test's own reports (`KLIKO_LIVE_REPORT`) or the feasibility probes, on 14 December 2026 unless dated otherwise (Capelle aan den IJssel again on 24 December), with Irado's 2027 calendar already published.
 
 ## Permission and terms
 
@@ -21,7 +21,7 @@ Nothing private is asked for: no waste pass (afvalpas), bulky-waste appointment,
 
 ## Who the municipalities belong to
 
-- **Schiedam (0606), Vlaardingen (0622): served. Capelle aan den IJssel (0502): left out** (see "Capelle aan den IJssel" below). Irado collects household waste in all three. Its site has a section per municipality (`/capelle`, `/schiedam`, `/vlaardingen`) with the waste types, the calendar and the put-out rules, and its "Waar woon je?" menu lists them.
+- **Schiedam (0606), Vlaardingen (0622) and Capelle aan den IJssel (0502): served**, Capelle on the evidence of 24 December 2026 (see "Capelle aan den IJssel" below). Irado collects household waste in all three. Its site has a section per municipality (`/capelle`, `/schiedam`, `/vlaardingen`) with the waste types, the calendar and the put-out rules, and its "Waar woon je?" menu lists them.
 - **Voorne aan Zee (1992): not Irado's household waste.** Irado works there since 2026 in the public space only ([irado.nl/voorne-aan-zee](https://www.irado.nl/voorne-aan-zee): "onkruid verwijderen op straten …", "zwerfafval opruimen …", "bovengrondse afvalbakken legen in Hellevoetsluis en Oudenhoorn"). The municipality's own calendar page sends residents to the Reinis-app ("Bekijk wanneer uw afval wordt opgehaald … via de Reinis-app (voorheen AfvalWijzer)", [voorneaanzee.nl/afvalkalender](https://www.voorneaanzee.nl/afvalkalender)). Irado's endpoint knows none of its addresses: 4 of 4 random addresses `{"valid":false}` in the feasibility probe, and 4 of 4 "not found" in the live test. It is not in the registry at all, not even as left out: Kliko answers a left-out municipality with "Irado collects in Voorne aan Zee", which would be untrue. Kliko answers it through Reinis (`packages/reinis`).
 - **No overlap.** None of the three was served or left out by another collector in Kliko. The production calendar build (`apps/mcp/test/coverage.test.ts`) proves no municipality is claimed twice.
 
@@ -39,20 +39,22 @@ The same rule as Rd4, ROVA and Circulus, with no allowance. A municipality is se
 
 ## How it was checked
 
-`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/irado/test/live.test.ts`, 14 December 2026; Capelle aan den IJssel again with `KLIKO_LIVE_SAMPLES=24`, because none of its first 8 homes had a calendar; then Schiedam and Vlaardingen with `KLIKO_LIVE_SAMPLES=30` (3 seconds between homes), counting empty homes apart (`emptyOnBoth`, `emptyInKlikoOnly`).
+`KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=8 bunx vitest run packages/irado/test/live.test.ts`, 14 December 2026; Capelle aan den IJssel again with `KLIKO_LIVE_SAMPLES=24`, because none of its first 8 homes had a calendar; then Schiedam and Vlaardingen with `KLIKO_LIVE_SAMPLES=30` (3 seconds between homes), counting empty homes apart (`emptyOnBoth`, `emptyInKlikoOnly`). On 24 December 2026, Capelle aan den IJssel alone with `KLIKO_LIVE_SAMPLES=30` and then 60, on fresh seeds, against its own calendar page (see "Capelle aan den IJssel" below).
 
 ### Random addresses
 
 | Municipality | Tried | Next year's pickups | No bin at the door (empty on both) | Not found (website: not found either) | Elsewhere | Failed | Same days as the website |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Capelle aan den IJssel (left out) | 8 + 24 | 0 | 6 + 24 | 2 (plain numbers) | 0 | 0 | 6 + 24 of 30 (all empty) |
+| Capelle aan den IJssel, 14 December (left out) | 8 + 24 | 0 | 6 + 24 | 2 (plain numbers) | 0 | 0 | 6 + 24 of 30 (all empty) |
 | Schiedam | 8 | 5 | 2 | 1 | 0 | 0 | 7 of 7 |
 | Vlaardingen | 8 | 2 | 5 | 1 (with an addition) | 0 | 0 | 7 of 7 |
 | Schiedam, 30 samples | 29 | 15 | 6 (empty on both 6, in Kliko only 0) | 8 (3 plain, 5 with an addition) | 0 | 0 | 21 of 21 |
 | Vlaardingen, 30 samples, first run | 30 | 14 | 7 (empty on both 7, in Kliko only 0) | 3 (2 plain, 1 with an addition) | 0 | **6** | 21 of 21 |
 | Vlaardingen, 30 samples, again | 29 | 13 | 13 (empty on both 13, in Kliko only 0) | 3 (1 plain, 2 with an addition) | 0 | 0 | 26 of 26 |
+| Capelle aan den IJssel, 24 December, seed 2412271 | 30 | 2 | 24 (empty on both 24, in Kliko only 0) | 4 (plain numbers) | 0 | 0 | 26 of 26 |
+| Capelle aan den IJssel, 24 December, seed 2412273 | 60 | 3 | 50 (empty on both 50, in Kliko only 0) | 7 (2 plain, 5 with an addition) | 0 | 0 | 53 of 53 |
 
-In the second Capelle run the empty homes were counted apart: 24 of 24 were empty on Irado's website too (`emptyOnBoth` 24, `emptyInKlikoOnly` 0). The first 30-sample Vlaardingen run failed its "no lookup failed" check: Irado answered 6 lookups with HTTP 503 after every retry (and 1 more recovered on a retry), during the run. Kliko answered each as "can't be read right now", never as "not found" or "no pickups", and every home it did read matched the website. The run was repeated about ten minutes later and passed with none failed. No sampled home had pickups in 2026 but none in 2027. The website's grid ran 13 months (December 2026 to December 2027) for every known address.
+In the second Capelle run of 14 December the empty homes were counted apart: 24 of 24 were empty on Irado's website too (`emptyOnBoth` 24, `emptyInKlikoOnly` 0). The first 30-sample Vlaardingen run failed its "no lookup failed" check: Irado answered 6 lookups with HTTP 503 after every retry (and 1 more recovered on a retry), during the run. Kliko answered each as "can't be read right now", never as "not found" or "no pickups", and every home it did read matched the website. The run was repeated about ten minutes later and passed with none failed. No sampled home had pickups in 2026 but none in 2027. The website's grid ran 13 months (December 2026 to December 2027) for every known address.
 
 ### Units with an addition
 
@@ -60,7 +62,8 @@ Irado keeps its own address list, and many units with an addition in the nationa
 
 | Municipality | Tried | Found | Not found by Kliko | Of those, found by the website |
 | --- | ---: | ---: | ---: | ---: |
-| Capelle aan den IJssel | 7 | 0 | 7 | 0 |
+| Capelle aan den IJssel, 14 December | 7 | 0 | 7 | 0 |
+| Capelle aan den IJssel, 24 December, seed 2412271 | 30 | 2 (both without pickups; empty on the website too) | 28 | 0 |
 | Schiedam | 8 | 4 (1 with pickups, 3 without; same days as the website) | 4 | 0 |
 | Vlaardingen | 8 | 0 | 8 | 0 |
 
@@ -86,9 +89,26 @@ The neighbour test still requires four refusals. For unexpected matches it check
 
 Each rule's test was checked by breaking the rule: dropping the addition from the extension, reading a block page as "not found", skipping the date cross-check, removing Vlaardingen's GFT rule, mapping `kunststof` silently, reading an address Irado no longer knows as "no pickups", letting the fake fall back to the bare number, and dropping `Upstream.guard` each made unit tests fail. Shifting every day by a week in the SDK made the live test fail on `differentDays` (2 of 2 homes with pickups, against the website).
 
-## Capelle aan den IJssel: left out
+## Capelle aan den IJssel
 
-Irado collects household waste there, and Kliko agreed with Irado's website for every Capelle home it checked: 30 known homes, all empty on both, and 2 plain numbers and 7 units with an addition unknown to both. But not one of 32 random homes had a calendar, so no home with pickups could be compared with the website, and the rule ("addresses with a bin at the door have pickups after January 2027", checked against the website) was not met. It is listed under `excluded` on the Schiedam entry, so Kliko says Irado collects there and points to Irado's calendar. It can be admitted once a live run finds Capelle homes with pickups and they match the website; the put-out rule for its paper is already known (see "Put-out rules").
+**Served on the evidence of 24 December 2026**, as its own entry (`irado-capelle`), so Irado's paper rule for Capelle can be quoted without touching Schiedam.
+
+**14 December 2026: left out.** Irado collects household waste there, and Kliko agreed with Irado's website for every Capelle home it checked: 30 known homes, all empty on both, and 2 plain numbers and 7 units with an addition unknown to both. But not one of 32 random homes had a calendar, so no home with pickups could be compared with the website, and the rule ("addresses with a bin at the door have pickups after January 2027", checked against the website) was not met. It was listed under `excluded` on the Schiedam entry.
+
+**Why it was looked at again.** The municipality's own pages expect homes with minicontainers to have a personal Irado calendar with days ("Kijk in uw persoonlijke afvalkalender van Irado wanneer uw minicontainers worden geleegd rondom de feestdagen.", capelleaandenijssel.nl/openingstijden-feestdagen), and its waste page (capelleaandenijssel.nl/afval: "Irado haalt het afval op in Capelle aan den IJssel.") links Irado's Capelle page, `https://www.irado.nl/capelle/afvalkalender`, not the general `/afvalkalender`. The 14 December runs used the old sampler, which only reached the first 10,000 PDOK rows; PDOK holds 35,518 addresses in Capelle. That this explains why no home with days was found is likely, not proven.
+
+**24 December 2026: the rule met.** The live test, with the oracle now reading Capelle's own page (`/capelle/afvalkalender`), ran at a local commit (08eede3f, never pushed) with Capelle added to `served` inside the `irado-schiedam` entry. The collector code is the same for every entry; only the registry entry (and so the put-out rule) differs, and Capelle has had its own entry since. Two runs on fresh seeds (`KLIKO_LIVE_SAMPLES=30`, then 60; counts in the tables above):
+
+- 90 random homes: 5 with 2027 days, 74 empty on both, 11 unknown to both (6 plain numbers, 5 with a suffix).
+- 79 of 79 known homes showed exactly the days and streams of Irado's own Capelle page (`differentDays` 0, `emptyInKlikoOnly` 0, `siteFindsKlikoMisses` 0).
+- No lookup failed, none resolved elsewhere, none had pickups this year but none in 2027, and no stream came unmapped. The website's grid ran 13 months for every known address.
+- 30 units with an addition (first seed only): 2 empty on both, 28 unknown to both.
+
+**Neighbours.** The Rotterdam neighbour test's failures of 22 and 24 December (see "Neighbours") were one of four Rotterdam addresses that Irado's register knows, asked of the `irado-schiedam` collector directly, with no day in the next 400 (`found without dates`); the `Calendar` with PDOK and only the Irado collectors answered that address `NotCovered`, since no Irado entry serves Rotterdam (Kliko answers Rotterdam through MijnAfvalwijzer, not Irado). Capelle's homes are routed the same way, by PDOK's code 0502, so it has no bearing on Capelle. Capelle's other neighbours, Krimpen aan den IJssel and Zuidplas (both Cyclus, on Opzet), were not checked and are not added: the neighbour list is not every border (Midden-Delfland, which borders Schiedam and Vlaardingen, was never on it) but Rotterdam, the large neighbour of Schiedam and Capelle, and the two municipalities another integration (mampfes' waste collection schedule) lists as Irado's, Maassluis and Voorne aan Zee. No source recorded in this repository lists Krimpen or Zuidplas as Irado's.
+
+**Nightly check.** At the nightly sample of 6 homes, a share of 5 in 90 would find no home with next year's days on about 7 nights in 10. The rule ("at least one home with next year's pickups") stays; instead, for Capelle only, when the night's homes have none with days and none fails a rule, the live test draws one more random home at a time, each compared with Irado's Capelle page like the others, until one has next year's days, up to 80 homes in all (`test/redraw.ts`). Reaching 80 fails the night: at 5 in 90 that is about 1 night in 100 ((85/90)^80), the 1% BurgerPortaal's empty-share check allows itself; a 60-home cap would miss about 3 in 100. A night asks about 19 homes on average (about 110 requests, PDOK and Irado about half each) and at most 80 (about 480, 240 to Irado), 3 seconds apart. A home that fails a rule, or an outage, stops the redraw: the night fails as it is, and an outage is never counted as an empty calendar. The counts row reports `redrawCap` (from which the nightly summary expects Capelle's empty homes on a night that found one with days and where Kliko and Irado's page agree on every empty home, and only then), `redrawn`, `redrawStop`, and per stream how many homes Kliko and the website date it for (`klikoStreams`, `websiteStreams`), so the next run shows which streams Capelle's homes use; the runs of 24 December recorded no stream names, only that none was unmapped.
+
+**Empty calendars: the owner's decision of 24 December 2026.** A Capelle home Irado knows and answers with an empty calendar may be told "no kerbside pickups", as in Schiedam and Vlaardingen (in January, "Kliko does not know", as in all three). In Capelle 74 of 79 known random homes had an empty calendar. The decision covers only that answer: an address Irado does not know is "not found", and an outage or an answer Kliko cannot read is "unavailable", never "no pickups" (`test/http.test.ts`, "Capelle aan den IJssel").
 
 ## No bin at the door
 
@@ -100,7 +120,7 @@ A home Irado knows but lists no day for is answered "no kerbside pickups". Irado
 - Schiedam, residual waste: a kliko at home only for "een laagbouwwoning, een woning met een tuin/ achterom of andere grondgebonden woning"; others use the "boven- en ondergrondse restafvalcontainers".
 - Vlaardingen, GFT: "Heb je een voor- of achtertuin? Dan is de minicontainer voor gft het door de gemeente aangewezen inzamelmiddel."; residual waste goes in underground containers opened with an afvalpas.
 
-Every such home in the live test had an empty grid on Irado's website as well: each counts under "same days as the website" above, and the second Capelle run counted them apart (`emptyOnBoth` 24, `emptyInKlikoOnly` 0).
+Every such home in the live test had an empty grid on Irado's website as well: each counts under "same days as the website" above, and the second Capelle run of 14 December counted them apart (`emptyOnBoth` 24, `emptyInKlikoOnly` 0).
 
 ## Waste types
 
@@ -111,6 +131,6 @@ Streams seen with days: `rest`, `gft`, `papier`, in Schiedam and Vlaardingen. `k
 Recorded per municipality from Irado's own pages (14 December 2026); the served ones are quoted in `src/Registry.ts`:
 
 - **Vlaardingen, GFT and paper:** "Zet de minicontainer(s) op de ophaaldag tussen 6.00 en 7.30 uur ’s ochtends aan de stoeprand of op de verzamelplaats." (`/vlaardingen/afvalwijzer`): on the day, from 06:00.
-- **Capelle aan den IJssel, paper (not used while Capelle is left out):** "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan." (`/capelle/afvalsoorten/oud-papier`): on the day; no earliest time stated.
+- **Capelle aan den IJssel, paper:** "Bied de container voor 7.30 uur op de ophaaldag aan de straat of aanbiedplaats aan." (`/capelle/afvalsoorten/oud-papier`): on the day; no earliest time stated.
 - **Schiedam, paper: none.** "Maandagavond: Sveaparken en Woudhoek / Dinsdagavond: Vlinderhoven en Gaarden / Donderdagavond: Schiedam West" are emptied in the evening by schools and associations; "In de overige wijken leegt Irado … ’s ochtends de kliko’s. Bied dan de container voor 7.30 uur aan de weg …". The calendar doesn't say which an address is, so no rule is quoted.
 - No time is published for residual waste or GFT in Capelle and Schiedam, or residual waste in Vlaardingen.

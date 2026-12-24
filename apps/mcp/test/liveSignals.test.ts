@@ -151,6 +151,36 @@ describe("near-total rows", () => {
     assert.include(text, "- [contract change] meerlanden, CBS 9901: no schedule for 5 of 6 homes")
   })
 
+  describe("where the test expects most homes empty (Irado's Capelle aan den IJssel, its redraw)", () => {
+    // A night that drew 18 homes until one had next year's days; Kliko and Irado's page agreed on every empty one.
+    const capelle = { entry: "irado", code: "0502", tried: 18, nextYear: 1, noSchedule: 17, emptyOnBoth: 17, emptyInKlikoOnly: 0, redrawCap: 80, redrawn: 12, redrawStop: "found" }
+
+    it("says nothing about its empty homes on a night that passed", () => {
+      assert.notInclude(lines([row(capelle)]), "no schedule for")
+      // Nor when the night's own six already had a home with days: no redraw, the same expectation.
+      const { redrawn: _, redrawStop: __, ...noRedraw } = capelle
+      assert.notInclude(lines([row({ ...noRedraw, tried: 6, noSchedule: 5, emptyOnBoth: 5 })]), "no schedule for")
+    })
+
+    it("still names it when the redraw reached its cap, or found no home with days for another reason", () => {
+      assert.include(lines([row({ ...capelle, tried: 80, nextYear: 0, noSchedule: 78, emptyOnBoth: 78, redrawn: 74, redrawStop: "cap" })]), "irado, CBS 0502: no schedule for 78 of 80 homes")
+      // A home that failed a rule stopped the redraw before any home had days.
+      assert.include(lines([row({ ...capelle, tried: 7, nextYear: 0, noSchedule: 6, emptyOnBoth: 6, redrawn: 1, redrawStop: "unfaithful" })]), "no schedule for 6 of 7 homes")
+    })
+
+    it("still names it when an empty home in Kliko has days on Irado's page", () => {
+      assert.include(lines([row({ ...capelle, emptyOnBoth: 16, emptyInKlikoOnly: 1 })]), "irado, CBS 0502: no schedule for 17 of 18 homes")
+    })
+
+    it("keeps the signal for every other area, at the same collector too", () => {
+      const { redrawCap: _, redrawn: __, redrawStop: ___, ...plain } = capelle
+      assert.include(lines([row({ ...plain, code: "0606" })]), "irado, CBS 0606: no schedule for 17 of 18 homes")
+      assert.include(lines([row({ ...plain })]), "irado, CBS 0502: no schedule for 17 of 18 homes")
+      // Units at Capelle are not redrawn: their not-found homes are judged as before.
+      assert.include(lines([row({ entry: "irado", code: "0502", stratum: "units with an addition", nextYear: 0, missedSuffix: 6 })]), "not found for 6 of 6 homes")
+    })
+  })
+
   it("names an area where nearly every home is not found (Goes's units, 18 December 2026)", () => {
     const text = lines([row({ entry: "icalendar", stratum: "units with an addition", code: "9902", nextYear: 0, missedSuffix: 6 })])
     assert.include(text, "- [contract change] icalendar: units with an addition, CBS 9902: not found for 6 of 6 homes")

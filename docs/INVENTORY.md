@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 295 | 15,167,580 |
+| admitted | 296 | 15,237,453 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 32 | 1,888,319 |
+| sdk-not-admitted | 31 | 1,818,446 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 34 | 1,940,985 |
+| Without registered coverage or an announced move | 33 | 1,871,112 |
 
 ### Population by province
 
@@ -42,7 +42,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
 | Utrecht | 26 | 1,421,296 | 746,703 | 0 | 74,781 | 76,141 | 523,671 |
 | Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
-| Zuid-Holland | 50 | 3,899,689 | 2,841,289 | 714,090 | 0 | 0 | 344,310 |
+| Zuid-Holland | 50 | 3,899,689 | 2,911,162 | 714,090 | 0 | 0 | 274,437 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
 | Noord-Brabant | 56 | 2,687,978 | 2,529,364 | 0 | 65,316 | 0 | 93,298 |
 | Limburg | 31 | 1,139,154 | 1,007,755 | 0 | 18,010 | 0 | 113,389 |
@@ -58,7 +58,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | BurgerPortaal | future-dated | 2 | 84,550 |
 | Circulus | admitted | 13 | 573,689 |
 | DeAfvalApp | admitted | 4 | 263,214 |
-| Irado | admitted | 2 | 159,576 |
+| Irado | admitted | 3 | 229,449 |
 | Kliko Groep | partial | 2 | 77,160 |
 | MijnAfvalwijzer | admitted | 46 | 2,084,787 |
 | MijnAfvalwijzer | partial | 1 | 676,562 |
@@ -85,7 +85,6 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
-| Irado | 1 | 69,873 | Capelle aan den IJssel (sdk-not-admitted) |
 | ROVA | 1 | 43,781 | De Bilt (upcoming-unverified) |
 | iCalendar | 1 | 37,179 | Edam-Volendam (sdk-not-admitted) |
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
@@ -244,7 +243,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0484 | Alphen aan den Rijn | 117,884 | admitted | Gemeente Alphen aan den Rijn (Opzet) |  |  | Opzet (afvalkalender.alphenaandenrijn.nl); no GSD portal linked | https://www.alphenaandenrijn.nl/Afval/Afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.alphenaandenrijn.nl/Afval/Afvalkalender |
 | 0489 | Barendrecht | 48,999 | admitted | BAR-Afvalbeheer (BurgerPortaal) |  | BAR Afvalbeheer | BurgerPortaal | https://www.bar-afvalbeheer.nl/afvalkalender |  | 2027 published (checked 17 Dec); 0 of 30 sampled homes empty on both sides | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.bar-afvalbeheer.nl/afvalkalender |
 | 0498 | Drechterland | 20,519 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0502 | Capelle aan den IJssel | 69,873 | sdk-not-admitted | Irado (Irado), left out | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. | Irado | Irado | https://www.irado.nl/afvalkalender |  | unknown | no pickups for any sampled address | ask Irado why Capelle has no calendar | 2026-12-14 (verified) | https://www.irado.nl/afvalkalender |
+| 0502 | Capelle aan den IJssel | 69,873 | admitted | Irado (Irado) |  |  |  |  |  |  |  |  |  |  |
 | 0503 | Delft | 109,939 | admitted | Avalex (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0505 | Dordrecht | 123,484 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0512 | Gorinchem | 39,066 | admitted | Waardlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |

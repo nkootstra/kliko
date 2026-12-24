@@ -2,27 +2,29 @@
 
 ## Baseline on 24 December 2026
 
-The [coverage report](../README.md#coverage) counts **306 municipalities** after adding Area Reiniging and two of ACV's. It counts 115 collectors on 16 active platforms. Kliko implements 18 provider SDKs.
+The [coverage report](../README.md#coverage) counts **307 municipalities** after adding Area Reiniging, two of ACV's and Capelle aan den IJssel. It counts 116 collectors on 16 active platforms. Kliko implements 18 provider SDKs.
 
 The [coverage metrics](INVENTORY.md) use the October 2026 CBS snapshot of 342 municipalities and 18,202,147 residents.
 
 | Status | Municipalities | Residents |
 | --- | ---: | ---: |
-| Full | 295 | 15,167,580 |
+| Full | 296 | 15,237,453 |
 | Partial | 5 | 833,124 |
 | Future registered | 6 | 184,317 |
 | Announced without admission | 2 | 76,141 |
-| Other unsupported | 34 | 1,940,985 |
+| Other unsupported | 33 | 1,871,112 |
 
-Full coverage accounts for 83.33% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
+Full coverage accounts for 83.71% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
 
-Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 306. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
+Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 307. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
 
 The owner decided on 24 December 2026 to keep two served municipalities and leave one out:
 
 - **Oudewater** stays served. About a third of sampled homes have no 2027 GFT, residual or PMD day in Ximmio's calendar yet, and those homes are told that Kliko does not know whether the collection goes on ([#389](https://github.com/nkootstra/kliko/pull/389)). Recheck 30 homes after 4 January.
 - **Diemen** stays served for one home without 2027 days, as Leidschendam-Voorburg did on 23 December. This is not a tolerance. The January rechecks of both are a recommendation, not part of the decision.
 - **Oost Gelre** stays out until a new attempt in January. Each recheck on 22 and 24 December had one failed lookup.
+
+Capelle aan den IJssel is served through Irado on the evidence of 24 December: 5 of 90 random homes had 2027 days, and all 79 random homes Irado knew matched Irado's own Capelle page ([Irado](../packages/irado/VERIFICATION.md)). The owner decided on 24 December that an empty Irado calendar there may be told as "no kerbside pickups", as in Schiedam and Vlaardingen.
 
 Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
 
@@ -54,9 +56,9 @@ Keep both Wijdemeren drafts on hold until PDOK and GAD pass the check. Deploy [#
 
 ## What it takes to reach 320
 
-From the December baseline, both ROVA admissions and the Wijdemeren merger would give **307**. Reaching 320 would require 13 more admissions from 307, assuming no losses.
+From the December baseline, both ROVA admissions and the Wijdemeren merger would give **308**. Reaching 320 would require 12 more admissions from 308, assuming no losses.
 
-The following groups account for the 34 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
+The following groups account for the 33 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
@@ -64,11 +66,11 @@ The following groups account for the 34 municipalities outside that scenario. Th
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
 | Other publication checks | 7 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer, Drimmelen and Montferland. |
 | BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden needs a verified organisation id. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
-| ROVA and Irado | 2 | Oost Gelre had one failed lookup in each recheck, on 22 and 24 December, and stays out until January. Irado showed no pickups for sampled homes in Capelle aan den IJssel. |
+| ROVA | 1 | Oost Gelre had one failed lookup in each recheck, on 22 and 24 December, and stays out until January. |
 | ACV | 6 | Some homes with bins have no 2027 pickups in [ACV's calendar](../packages/ximmio/VERIFICATION.md) yet. |
 | Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. Haaksbergen's 2027 PDFs show drawn zones without a street list. |
 
-Even if the first three groups all passed, they would add 19 and take the total to 326. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
+Even if the first three groups all passed, they would add 19 and take the total to 327. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 
