@@ -199,6 +199,16 @@ const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
 const withSchedule = (r: Report, tried: number, missed: number, failed: number): number =>
   tried - failed - missed - num(r, "noSchedule") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
 
+/**
+ * A row whose own test expects most homes to have no schedule, and found what it needs anyway: the test reports
+ * `redrawCap` where it draws more homes until one has next year's days (Irado's Capelle aan den IJssel,
+ * `packages/irado/test/redraw.ts`). Expected only when that home was found (next year's days, the redraw not at its
+ * cap) and no empty home in Kliko has days on the collector's page (`emptyInKlikoOnly`). Every other row, and such a
+ * row on any other night, is judged as before.
+ */
+const emptyExpected = (r: Report): boolean =>
+  typeof r["redrawCap"] === "number" && r["redrawStop"] !== "cap" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0
+
 /** Areas where nearly every sampled home has no schedule, is not found, or has nothing next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const out: Array<Signal & { entry: string }> = []
@@ -210,7 +220,7 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
     const next = typeof r["nextYear"] === "number" ? r["nextYear"] : typeof r["dated"] === "number" ? r["dated"] : undefined
     const failed = list(r, "failed").length
     const area = areaOf(r, scrub)
-    if (nearlyAll(num(r, "noSchedule"), tried)) {
+    if (nearlyAll(num(r, "noSchedule"), tried) && !emptyExpected(r)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
     } else if (nearlyAll(missed, tried)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })

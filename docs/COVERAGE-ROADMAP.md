@@ -24,7 +24,7 @@ The owner decided on 24 December 2026 to keep two served municipalities and leav
 - **Diemen** stays served for one home without 2027 days, as Leidschendam-Voorburg did on 23 December. This is not a tolerance. The January rechecks of both are a recommendation, not part of the decision.
 - **Oost Gelre** stays out until a new attempt in January. Each recheck on 22 and 24 December had one failed lookup.
 
-Capelle aan den IJssel is served through Irado on the evidence of 24 December: 5 of 90 random homes had 2027 days, and all 79 random homes Irado knew matched Irado's own Capelle page ([Irado](../packages/irado/VERIFICATION.md)). The owner still has to decide whether an empty Irado calendar may be told as "no kerbside pickups" there.
+Capelle aan den IJssel is served through Irado on the evidence of 24 December: 5 of 90 random homes had 2027 days, and all 79 random homes Irado knew matched Irado's own Capelle page ([Irado](../packages/irado/VERIFICATION.md)). The owner decided on 24 December that an empty Irado calendar there may be told as "no kerbside pickups", as in Schiedam and Vlaardingen.
 
 Wijdemeren joins Hilversum on 1 January ([Stb. 2026, 208](https://zoek.officielebekendmakingen.nl/stb-2026-208.html)). The Netherlands then has 341 municipalities.
 
