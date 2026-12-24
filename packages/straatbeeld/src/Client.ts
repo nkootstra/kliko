@@ -15,7 +15,8 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, StraatbeeldConfig } from "./Config.ts"
-import type { NotPublished, UpstreamError } from "./errors.ts"
+import type { NotPublished, UnitUnclear, UpstreamError } from "./errors.ts"
+import { makeAnswers } from "./operations/answers.ts"
 import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError } from "./operations/findAddresses.ts"
 import { makeRequester } from "./operations/request.ts"
@@ -27,7 +28,7 @@ import { type FakeStraatbeeld, fakeHttpClient, fakeRegister } from "./Testing.ts
 
 /** One deployment's operations, on its own fixed API host. */
 export interface Deployment {
-  /** The address the query names, exactly as typed, if the national register lists that unit and Straatbeeld has its postcode's calendar (see `findAddresses`). */
+  /** The address the query names, exactly as typed, if the national register lists that unit and Straatbeeld has one calendar for it (see `findAddresses`). */
   readonly findAddresses: (query: Address.AddressQuery) => Effect.Effect<Address.Address, FindAddressesError>
   /** Straatbeeld's entries (a day and a stream name) for the address in a date range, as far as it has published them. */
   readonly calendar: (query: Collector.ScheduleQuery) => Effect.Effect<ReadonlyArray<Entry>, CalendarError>
@@ -63,10 +64,13 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Straa
     const options = yield* StraatbeeldConfig
     const policy = yield* Retry.Retry
     const register = yield* AddressRegister.AddressRegister
+    const requester = (host: string) => makeRequester(client, host, options, policy)
+    // One store of kept answers for the service, keyed by host too, so a lookup's answers reach the calendar that follows.
+    const answersAt = yield* makeAnswers(requester)
     return Straatbeeld.of({
       deployment: (entry) => {
-        const request = makeRequester(client, entry.host, options, policy)
-        return { findAddresses: findAddresses(request, register), calendar: calendar(request) }
+        const answers = answersAt(entry.host)
+        return { findAddresses: findAddresses(requester(entry.host), answers, register), calendar: calendar(answers) }
       }
     })
   }
@@ -96,14 +100,19 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
   )
 }
 
+/** Kliko's fixed wording for a unit Straatbeeld gives other days than its bare number (`UnitUnclear`). */
+export const UNIT_UNCLEAR = "the unit's calendar differs from its house number's"
+
 /**
  * What a consumer of `@kliko/core` sees when Straatbeeld or the register
  * fails: whether asking again may help, and a reason without response
  * content. An outage is never reported as "not found" or "no pickups".
  */
-export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable | NotPublished): CollectorUnavailable =>
+export const toUnavailable = (collector: string, error: UpstreamError | LocatorUnavailable | NotPublished | UnitUnclear): CollectorUnavailable =>
   Match.valueTags(error, {
     NotPublished: (e) => new CollectorUnavailable({ collector, transient: false, reason: "notPublished", detail: `${e.operation}: no day from today is published yet` }),
+    UnitUnclear: (e) =>
+      new CollectorUnavailable({ collector, transient: false, reason: "unitUnclear", detail: `${e.operation}: ${UNIT_UNCLEAR}` }),
     TransportError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e),
@@ -116,7 +125,7 @@ export const toUnavailable = (collector: string, error: UpstreamError | LocatorU
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 1
+export const cacheRevision = 2
 
 /**
  * A registry entry as a `WasteCollector`. Straatbeeld names no municipality:
@@ -126,8 +135,8 @@ export const cacheRevision = 1
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
   const deployment = api.deployment(entry)
-  const unavailable = (e: UpstreamError | LocatorUnavailable | NotPublished) => Effect.fail(toUnavailable(entry.name, e))
-  const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
+  const unavailable = (e: UpstreamError | LocatorUnavailable | NotPublished | UnitUnclear) => Effect.fail(toUnavailable(entry.name, e))
+  const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable, UnitUnclear: unavailable }
   return {
     id: entry.id,
     cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),

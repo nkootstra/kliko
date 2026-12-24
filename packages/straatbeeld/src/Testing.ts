@@ -1,10 +1,13 @@
 /**
  * An in-memory Straatbeeld deployment and address register, for tests.
  *
- * The deployment answers like the live one (December 2026): one calendar per
- * postcode, so any house number and any letter under a postcode it knows gets
- * that postcode's days, grouped by year and English month name (the live endpoint also writes Dutch ones); a postcode it
- * does not know gets a 422 with Straatbeeld's "no data" message. The register
+ * The deployment answers like the live one (December 2026): each postcode it
+ * knows has a calendar that any house number and any letter under it gets,
+ * unless the fake lists one of its own for that number and letter (`own`, as
+ * Straatbeeld did for a unit and its bare number on 24 December 2026). Days
+ * are grouped by year and English month name (the live endpoint also writes
+ * Dutch ones). A postcode it does not know gets a 422 with Straatbeeld's "no
+ * data" message. The register
  * lists the addresses under each postcode, as PDOK does. Addresses are on the
  * fake postcodes `0000ZZ` and `0070ZZ` (real postcodes start at 1000), in
  * Teststraat, Testdorp.
@@ -32,8 +35,13 @@ export interface FakeEntry {
 }
 
 export interface FakeStraatbeeld {
-  /** What the deployment lists, by postcode (`0000ZZ`). Any number under it gets the same. */
+  /** What the deployment lists, by postcode (`0000ZZ`). Any number and letter under it gets the same, unless `own` lists it. */
   readonly schedules: Readonly<Record<string, ReadonlyArray<FakeEntry>>>
+  /**
+   * Calendars of their own, by postcode, number and `house_letter` as sent (`0000ZZ 2` for the bare number,
+   * `0000ZZ 2A` with the letter): what such a request gets instead of its postcode's.
+   */
+  readonly own?: Readonly<Record<string, ReadonlyArray<FakeEntry>>>
   /** What the register lists, by postcode. */
   readonly register: Readonly<Record<string, ReadonlyArray<AddressRegister.RegisteredAddress>>>
 }
@@ -85,7 +93,9 @@ export const render = (list: ReadonlyArray<FakeEntry>): unknown => {
 const json = (request: HttpClientRequest.HttpClientRequest, status: number, body: unknown) =>
   HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }))
 
-const Body = Schema.fromJsonString(Schema.Struct({ postal_code: Schema.String, house_number: Schema.String }))
+const Body = Schema.fromJsonString(
+  Schema.Struct({ postal_code: Schema.String, house_number: Schema.String, house_letter: Schema.optionalKey(Schema.NullOr(Schema.String)) })
+)
 
 const bodyText = (request: HttpClientRequest.HttpClientRequest): string =>
   Match.value(request.body).pipe(
@@ -93,15 +103,18 @@ const bodyText = (request: HttpClientRequest.HttpClientRequest): string =>
     Match.orElse(() => "")
   )
 
-/** `POST /v1/waste-calendar`, as the live endpoint answers it: per postcode; an unknown one is a 422. */
+/** `POST /v1/waste-calendar`, as the live endpoint answers it: a number's or unit's own calendar, else its postcode's; an unknown postcode is a 422. */
 const calendar = (fake: FakeStraatbeeld, request: HttpClientRequest.HttpClientRequest) =>
   Option.match(Schema.decodeUnknownOption(Body)(bodyText(request)), {
     onNone: () => json(request, 422, { message: "The postal code field is required." }),
-    onSome: (body) =>
-      Option.match(Record.get(fake.schedules, body.postal_code.replace(/\s+/g, "").toUpperCase()), {
+    onSome: (body) => {
+      const postCode = body.postal_code.replace(/\s+/g, "").toUpperCase()
+      const unit = `${postCode} ${body.house_number}${(body.house_letter ?? "").toUpperCase()}`
+      return Option.match(Option.orElse(Record.get(fake.own ?? {}, unit), () => Record.get(fake.schedules, postCode)), {
         onNone: () => json(request, 422, { message: NO_DATA }),
         onSome: (list) => json(request, 200, render(list))
       })
+    }
   })
 
 /** The hosts the fake answers on: every registry entry's. */

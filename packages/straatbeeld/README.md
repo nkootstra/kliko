@@ -34,25 +34,26 @@ Each deployment has its own API host. The calendar page posts a form to its cale
 
 | Endpoint | Body (JSON) | Answer |
 | --- | --- | --- |
-| `POST https://<deployment>.api.straatbeeld.online/v1/waste-calendar` | `postal_code` (`1234AB`), `house_number` (a string), `house_letter` (`null`) | `200 { address, collections: { "2026": { "December": [{ date: { formatted: "2026-12-21", … }, data: [{ name: "rest", display_name, icon }] }] } }, first }`: the postcode's days from today |
+| `POST https://<deployment>.api.straatbeeld.online/v1/waste-calendar` | `postal_code` (`1234AB`), `house_number` (a string), `house_letter` (`null`, or one value for a unit, see below) | `200 { address, collections: { "2026": { "December": [{ date: { formatted: "2026-12-21", … }, data: [{ name: "rest", display_name, icon }] }] } }, first }`: the days from today for what was asked |
 | | | `422 {"message":"Geen afval data gevonden, controleer uw postcode en huisnummer."}`: no calendar for the postcode |
 
 The calendar page itself (an Angular app) posts to `https://api.straatbeeld.online/`, and its browser's `Origin` header picks the deployment. Without an `Origin` that host answers 404. The SDK uses the deployment's own host instead, which answers without one. It never sends an `Origin` and never imitates a browser.
 
 **What the live API does** (observed in Drimmelen, December 2026):
 
-- **One calendar per postcode.** Any house number under a postcode it knows gets that postcode's calendar, including a number that does not exist (20 of 20 made-up numbers got the same days as a real one). Other numbers in the same postcode got identical days (39 of 39).
-- **The letter is only echoed.** `house_letter` changes nothing: a unit's letter or addition, a made-up letter and no letter all get the same answer, and `address.house_letter` repeats whatever was sent.
+- **Mostly one calendar per postcode, not always.** Any house number under a postcode it knows gets a calendar, including a number that does not exist (20 of 20 made-up numbers got the same days as a real one, 14 December). Other numbers in the same postcode got identical days (39 of 39), and units with their letter or addition got their bare number's days (12 of 12 on 14 December, 28 of 30 on 24 December). But on 24 December one unit with a letter got other days than its bare number, twice. In its postcode the bare number and its neighbours got one calendar, and the real letter, a made-up letter and a made-up number got another: a default for what Straatbeeld does not recognise, it seems (inferred). Which is the unit's is unknown.
+- **`house_letter` can change the answer** (above). Drimmelen's own calendar page takes at most one letter and posts it in upper case. `address.house_letter` repeats whatever was sent.
 - **Unknown postcodes get a 422** with the message above. A few real postcodes get it too (2 of 12 sampled in the units probe; none of 20 random addresses).
 - **The calendar runs from today through the end of the active year.** On 14 December 2026 that was 30 December 2026. No `year` or date parameter changes it (seven variants tried). Past days are never listed. Straatbeeld's admin tool keeps calendar "datasets" per year and activates them, so 2027 appears once Drimmelen activates it.
 - **Days are grouped by year and month name**, English or Dutch (the 2027 calendar arrived under Dutch names, `"Januari"`, seen on 24 December 2026), each with its date as `YYYY-MM-DD` and the streams collected that day by name (`gft`, `papier`, `pbd`, `rest`). The response also carries the address echoed back, Dutch day and month names, icons and a "first pickup" sentence. The SDK reads none of these.
 - No key, cookie or login is needed. No rate limit is published or signalled.
 
-**Addresses.** Because Straatbeeld keys on the postcode, its answer is no address check. The SDK first asks the national register (PDOK's `AddressRegister`, by postcode only) for the exact unit: the same number, letter and addition, none dropped or added. Then:
+**Addresses.** Because Straatbeeld answers for any number, its answer is no address check. The SDK first asks the national register (PDOK's `AddressRegister`, by postcode only) for the exact unit: the same number, letter and addition, none dropped or added. Then:
 
 - anything the register does not list exactly is "not found", and Straatbeeld is asked nothing;
-- an address the register lists is asked of Straatbeeld once, by postcode and number. A 422 with the exact message above is "not found", never "no pickups";
-- a unit with a letter or addition the register lists gets its postcode's calendar, which is what Straatbeeld's own page shows it: the collector plans by postcode, and Straatbeeld can't express a unit (the owner's decision; see `VERIFICATION.md`). The unit keeps its own address id, never its bare number's;
+- a plain address the register lists is asked of Straatbeeld once, by postcode and number (`house_letter` empty). A 422 with the exact message above is "not found", never "no pickups";
+- a unit with a letter or addition the register lists is asked twice: as its bare number, and with its letter in `house_letter` (upper case, without the addition, as the page posts it; for a unit with both, a decision without live evidence yet), or its addition when it has no letter (the page cannot express one; it is the only way to ask about the unit). The same days from both: the unit gets them. Other days, or a calendar from one and a 422 from the other: Kliko cannot tell which is right and shows neither, as unavailable (`unitUnclear`: "ask the municipality which days apply"), never "not found", never "no pickups" and never one of the two. Both 422: "not found". If either request fails, it is an outage like any other. The unit keeps its own address id, never its bare number's;
+- each answer is kept in memory for 30 seconds (`Upstream.keepAnswers`), keyed by what was asked, letter included, so the calendar that follows the lookup asks nothing more: one request per question for a plain address, two for a unit;
 - the street and town come from the register.
 
 **A calendar with no day from today is not published.** Straatbeeld lists no past days, so the core's look-back cannot find a home's last published day. Between the end of the activated year and the next year's activation, an empty grid (or one with past days only) would otherwise read as "no pickups" for every home. The calendar answers it as `NotPublished`, which the collector reports as unavailable ("no day from today is published yet"), never "no pickups".
@@ -68,7 +69,7 @@ The calendar page itself (an Angular app) posts to `https://api.straatbeeld.onli
 
 ## Terms and permission
 
-Straatbeeld publishes no terms that allow or forbid reuse of the calendar. The owner decided on 14 December 2026 to use the API Straatbeeld's own calendar page and app use, publicly reachable without credentials. Kliko asks one lookup and one calendar request per question, then keeps the answer in its encrypted cache, and credits Straatbeeld and the municipality on every answer. See `VERIFICATION.md`.
+Straatbeeld publishes no terms that allow or forbid reuse of the calendar. The owner decided on 14 December 2026 to use the API Straatbeeld's own calendar page and app use, publicly reachable without credentials. Kliko asks one request per question for a plain address and two for a unit (its bare number and the unit itself; the calendar reuses the lookup's answers), then keeps the answer in its encrypted cache, and credits Straatbeeld and the municipality on every answer. See `VERIFICATION.md`.
 
 ## Waste types
 

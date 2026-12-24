@@ -14,6 +14,7 @@ import { Calendar, CollectorUnavailable, FailureReason, Locator, Municipality, P
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
 import { collectorsFor, Deployment, Opzet } from "@kliko/opzet"
+import { Registry as StraatbeeldRegistry, Straatbeeld, Testing as StraatbeeldTesting, toCollector as toStraatbeeldCollector } from "@kliko/straatbeeld"
 import { GuestLimiter } from "../src/Server.ts"
 import { bestData, connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
@@ -975,6 +976,32 @@ describe("MCP server", () => {
       assert.include(text(drimmelen), "Gemeente Drimmelen collects in Drimmelen, but Kliko does not answer for it")
       assert.include(text(drimmelen), "Kliko is still checking it")
       assert.notInclude(text(drimmelen), "not published")
+    }).pipe(Effect.scoped))
+
+  it.effect("a Straatbeeld unit whose calendar differs from its house number's gets neither, and is told to ask the municipality", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-20T18:00:00Z")
+      // Drimmelen's entry as if it served Testdorp; Straatbeeld gives 0000ZZ 2 one calendar and its letter A another.
+      const [entry] = StraatbeeldRegistry.entries
+      const served = { ...entry, served: [Testing.testMunicipality], excluded: [] }
+      const other = [...StraatbeeldTesting.defaultEntries, { name: "gft", date: "2027-01-06" }]
+      const fake = { ...StraatbeeldTesting.defaultStraatbeeld, schedules: { "0000ZZ": other }, own: { "0000ZZ 2": StraatbeeldTesting.defaultEntries } }
+      const calendar = Calendar.layer(Effect.map(Effect.service(Straatbeeld), (api) => [toStraatbeeldCollector(served, api)] as const)).pipe(
+        Layer.provide(Straatbeeld.layerTest(fake)),
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator())
+      )
+      const client = yield* connect(yield* serve({ calendar }))
+      const unit = yield* call(client, "get_upcoming_pickups", { postcode: "0000ZZ", house_number: 2, house_letter: "A", days: 30 })
+      const first = unit.content[0]
+      const answer = JSON.parse(first !== undefined && "text" in first ? first.text : "{}") as { readonly error?: string; readonly hint?: string; readonly reason?: string }
+      assert.strictEqual(answer.reason, "unitUnclear")
+      assert.include(answer.error ?? "", "Kliko cannot tell which days are right")
+      assert.include(answer.hint ?? "", "ask Gemeente Drimmelen itself which days apply")
+      assert.notMatch(text(unit), /20\d\d-\d\d-\d\d/, "no day of either calendar")
+      // Its bare number still gets its days.
+      const bare = yield* call(client, "get_upcoming_pickups", { postcode: "0000ZZ", house_number: 2, days: 30 })
+      assert.match(text(bare), /2026-12-2\d/)
     }).pipe(Effect.scoped))
 
   it.effect("answers for Oude IJsselstreek and Maassluis homes on Kliko Groep, crediting it, with each calendar's note", () =>

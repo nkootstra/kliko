@@ -198,6 +198,19 @@ const noData = "Kliko has no data for these days"
 const unreadable = (collector: string) => `Kliko cannot read ${collector}'s calendar for this address`
 const toItsOwn = (collector: string) => `Trying again will not help; point the user to ${collector}'s own calendar.`
 
+/**
+ * A unit the collector gives other days than its bare house number (`unitUnclear`): Kliko cannot tell which apply,
+ * so it shows neither, and sends the resident to the collector itself, not to its online calendar, which shows one of
+ * the two. Never "not found", never "no pickups".
+ */
+const unitUnclear = (collector: string) =>
+  `${collector}'s calendar gives this home (a house number with a letter or addition) other days than the same ` +
+  "house number without them, and Kliko cannot tell which days are right"
+const askUnit = (collector: string) =>
+  `Trying again will not help. Don't give the user either set of days, and never say nothing is collected there or ` +
+  `that the address is unknown. Tell the user to ask ${collector} itself which days apply to their home. The user ` +
+  `can report it at ${atIssues}.`
+
 /** A gap as the model reads it: never "nothing is collected" on its days. */
 const gapMessage = (gap: Calendar.Gap): string =>
   Calendar.Gap.$match(gap, {
@@ -220,6 +233,8 @@ const gapMessage = (gap: Calendar.Gap): string =>
       error.transient
         ? `${noData} right now: ${collector}'s calendar could not be reached. Never say nothing is collected; ask again ` +
           "in a few minutes."
+        : error.reason === "unitUnclear"
+        ? `${noData}: ${unitUnclear(collector)}. ${askUnit(collector)}`
         // Lasting (BurgerPortaal's empty calendar: shared containers or not published yet, Kliko can't tell; an
         // answer Kliko cannot read): asking again will not help.
         : `${noData}: ${unreadable(collector)}. Never say nothing is collected. ${toItsOwn(collector)} The user can ` +
@@ -280,7 +295,11 @@ export const noNextWhileDown = (next: Option.Option<unknown>, answer: Calendar.A
 
 /** What to do about days whose collector could not answer: the issues link is in the gap's message already. */
 const unavailableHint = ({ error }: { readonly error: CollectorUnavailable }) =>
-  error.transient ? "Ask again in a few minutes." : "Trying again will not help; tell the user as the message says."
+  error.transient
+    ? "Ask again in a few minutes."
+    : error.reason === "unitUnclear"
+    ? `Trying again will not help; tell the user as the message says, and ask ${error.collector} itself which days apply.`
+    : "Trying again will not help; tell the user as the message says."
 
 /** What to do about a gap in a range question. */
 const gapHint = (gap: Calendar.Gap): string =>
@@ -457,6 +476,8 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure(`${e.collector}'s calendar service is not answering right now.`, "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
+          : e.reason === "unitUnclear"
+          ? failure(`${unitUnclear(e.collector)}.`, askUnit(e.collector))
           // Lasting: an answer Kliko cannot read, or one it cannot tell from "no pickups" (BurgerPortaal's empty calendar).
           : failure(
             `${unreadable(e.collector)}.`,
