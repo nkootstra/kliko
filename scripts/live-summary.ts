@@ -466,6 +466,10 @@ export interface MaintenanceTask {
   readonly rechecked: boolean
   /** The last run that judged the check and found it failing; this run when `rechecked`. */
   readonly lastRechecked: string
+  /** The `-t` pattern that reruns the check alone (`rerunPattern`), or null: none was printed, or it could not be told apart. */
+  readonly rerun: string | null
+  /** The package's README and VERIFICATION, from its name alone; null without a valid package. */
+  readonly docs: { readonly readme: string; readonly verification: string } | null
 }
 
 /** An earlier completed run, newest first, and its `live-tasks.json` as downloaded (undefined: no artifact). */
@@ -502,10 +506,32 @@ const taskFields = (verdict: string, rawLabel: string) => {
   const pkg = rawLabel.slice(0, split)
   if (split <= 0 || !PACKAGE.test(pkg)) {
     const label = clean(rawLabel)
-    return { id: `${verdict} | ${label}`, verdict, package: null, check: label }
+    return { id: `${verdict} | ${label}`, verdict, package: null, check: label, docs: null }
   }
   const check = clean(rawLabel.slice(split + 2))
-  return { id: `${verdict} | ${pkg}: ${check}`, verdict, package: pkg, check }
+  const docs = { readme: `packages/${pkg}/README.md`, verification: `packages/${pkg}/VERIFICATION.md` }
+  return { id: `${verdict} | ${pkg}: ${check}`, verdict, package: pkg, check, docs }
+}
+
+/**
+ * A pattern as `rerunPattern` writes it, safe inside a shell's double quotes: no digit, `$`, backtick, `"`, `!` or line
+ * break, and a backslash only before a regex character it escapes, or in `\d+`.
+ */
+const RERUN = /^(?:[^\\$`"!\d\r\n]|\\[.*+?^{}()|[\]d])+$/
+
+/** The summary's "Rerun one failing test" commands: each one's package and `-t` pattern. */
+const rerunCommands = (summary: string) =>
+  Array.from(summary.matchAll(/^KLIKO_LIVE=1 .* --project ([a-z0-9-]+) \S+ -t "([^"\n]*)"$/gm), (m) => ({ pkg: m[1] ?? "", pattern: m[2] ?? "" }))
+    .filter(({ pattern }) => RERUN.test(pattern))
+
+/**
+ * The one pattern that reruns this check: a command of its package whose pattern, its " > " read as the space vitest
+ * joins a full name with, matches the scrubbed name (a masked number read as one digit). Null when none does, or more.
+ */
+const rerunOf = (task: Pick<MaintenanceTask, "package" | "check">, commands: ReturnType<typeof rerunCommands>): string | null => {
+  const name = task.check.replace(/#/g, "0")
+  const found = [...new Set(commands.filter(({ pkg, pattern }) => pkg === task.package && new RegExp(`^${pattern.replaceAll(" > ", " ")}$`).test(name)).map((c) => c.pattern))]
+  return found.length === 1 ? found[0] ?? null : null
 }
 
 const PriorTask = Schema.Struct({
@@ -515,7 +541,8 @@ const PriorTask = Schema.Struct({
   package: Schema.NullOr(Schema.String),
   check: Schema.String,
   rechecked: Schema.optionalKey(Schema.Boolean),
-  lastRechecked: Schema.optionalKey(Schema.String)
+  lastRechecked: Schema.optionalKey(Schema.String),
+  rerun: Schema.optionalKey(Schema.NullOr(Schema.String))
 })
 const PriorSnapshot = Schema.Struct({
   version: Schema.Literal(1),
@@ -548,9 +575,11 @@ const readPrior = (text: string): Prior | undefined => {
   const tasks: Array<MaintenanceTask> = []
   for (const task of decoded.tasks) {
     const lastRechecked = task.lastRechecked ?? decoded.run
+    const rerun = task.rerun ?? null
     if (!/^[A-Z][a-z]{1,30}$/.test(task.verdict) || !task.id.startsWith(`${task.verdict} | `) || !RUN.test(task.firstRun) || !RUN.test(lastRechecked)) return undefined
+    if (rerun !== null && !RERUN.test(rerun)) return undefined
     // A task written before carry-over was always judged in its own run.
-    tasks.push({ ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)), firstRun: task.firstRun, rechecked: task.rechecked ?? true, lastRechecked })
+    tasks.push({ ...taskFields(task.verdict, task.id.slice(task.verdict.length + 3)), firstRun: task.firstRun, rechecked: task.rechecked ?? true, lastRechecked, rerun })
   }
   // A snapshot that records `previous` is complete only when it knew every task open before it: a failing run judges
   // only the tests that ran, not the ones it skipped. One from before `previous` never is, whatever its status: that
@@ -703,20 +732,37 @@ export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined, below = 
  * The maintenance snapshot (`live-tasks.json`). First runs and the tasks this run did not judge come from the earlier
  * runs' snapshots (`openBefore`), never from the editable issue body.
  */
-export const maintenanceSnapshot = (summary: string, run: string, priors?: ReadonlyArray<PriorRun>, seed?: number, samples?: number, results?: Results) => {
+export const maintenanceSnapshot = (
+  summary: string,
+  run: string,
+  priors?: ReadonlyArray<PriorRun>,
+  seed?: number,
+  samples?: number,
+  results?: Results,
+  /** The open live-check issue, null when none is open; undefined when it could not be asked: the key is left out. */
+  issue?: number | null
+) => {
   const written = /^# Live check: (passed|FAILED|FAILED \(incomplete\))\n/.exec(summary)
   const keys = written === null ? "" : changeKey(summary, false, true)
-  const judged = keys.split("\n").filter(Boolean).map((key) =>
-    taskFields(key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing", key.replace(/^(due |refused )?- /, "")))
+  const commands = rerunCommands(summary)
+  const judged = keys.split("\n").filter(Boolean).map((key) => {
+    const task = taskFields(key.startsWith("due ") ? "Due" : key.startsWith("refused ") ? "Refused" : "Failing", key.replace(/^(due |refused )?- /, ""))
+    return { ...task, rerun: rerunOf(task, commands) }
+  })
   // Carried over: every task when the run wrote no summary; otherwise as tonight's results show (`keepOpen`).
   const { tasks: before, previous } = openBefore(priors)
+  // PDOK refused draws tonight, as summarise placed the refusal: the packages with a Refused task, or every package when
+  // it is only in the counts. Their carried tasks lose `rerun` too, as summarise prints no rerun command for them.
+  const refused = written !== null && /^### Refused by PDOK:/m.test(summary)
+  const refusedPackages = new Set(judged.filter((task) => task.verdict === "Refused").map((task) => task.package))
   const tasks = carryOver(judged, written === null ? () => true : keepOpen(results), before, run)
+    .map((task) => (refused && (refusedPackages.size === 0 || refusedPackages.has(task.package)) ? { ...task, rerun: null } : task))
   // A passing run that left an earlier task unrechecked proves nothing about it: incomplete, so the issue stays open
   // (the run itself stays green).
   // A passing run that left an earlier task unrechecked, or could not read the earlier tasks, proves nothing about them.
   const status = written?.[1] === "passed" ? (tasks.length === 0 && previous.complete ? "passed" : "incomplete")
     : written?.[1] === "FAILED" && judged.length > 0 ? "failed" : "incomplete"
-  return { version: 1, run, status, seed, samples, previous, tasks }
+  return { version: 1, run, status, seed, samples, ...(issue === undefined ? {} : { issue }), previous, tasks }
 }
 
 export const maintenanceTasks = (summary: string, run: string, priors?: ReadonlyArray<PriorRun>, results?: Results): string => {
@@ -801,7 +847,10 @@ if (import.meta.main && ["--tasks", "--tasks-json", "--status", "--changed"].inc
   if (process.argv[2] === "--tasks-json") {
     const seed = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SEED"] ?? ""))
     const samples = Option.getOrUndefined(LiveSample.parseSeed(process.env["KLIKO_LIVE_SAMPLES"] ?? ""))
-    const snapshot = maintenanceSnapshot(first, run, priors, seed, samples, results)
+    // The open live-check issue as the workflow found it: a number, "" for none open, unset when it could not ask.
+    const asked = process.env["KLIKO_LIVE_ISSUE"]
+    const issue = asked === undefined ? undefined : asked === "" ? null : /^\d{1,10}$/.test(asked) ? Number(asked) : undefined
+    const snapshot = maintenanceSnapshot(first, run, priors, seed, samples, results, issue)
     // Reported in the log too: run numbers and fixed words only.
     if (!snapshot.previous.complete) console.error(previousProblem(snapshot.previous))
     console.log(JSON.stringify(snapshot))

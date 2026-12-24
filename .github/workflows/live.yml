@@ -194,8 +194,13 @@ jobs:
         if: always()
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           KLIKO_LIVE_PREVIOUS: ${{ runner.temp }}/previous
-        run: bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/live-results.json" > "$RUNNER_TEMP/live-tasks.json"
+        # The snapshot names the open live-check issue ("" when none is open). When GitHub cannot be asked,
+        # KLIKO_LIVE_ISSUE stays unset and the snapshot leaves `issue` out, never reading the failure as "none open".
+        run: |
+          if issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty'); then export KLIKO_LIVE_ISSUE="$issue"; fi
+          bun scripts/live-summary.ts --tasks-json "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/live-results.json" > "$RUNNER_TEMP/live-tasks.json"
       - name: Keep the maintenance snapshot
         if: always() && steps.maintenance.outcome == 'success'
         continue-on-error: true
