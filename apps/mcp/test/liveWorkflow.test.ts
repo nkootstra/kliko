@@ -263,10 +263,11 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
       execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
       const snapshot = JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8"))
       assert.deepStrictEqual(snapshot.previous, { run: "200", complete: false, problems: [{ run: "300", problem: "missing" }] })
-      // GitHub lists no live-tasks artifact for 300 (none kept, or expired): passed over, nothing lost.
+      // GitHub lists no live-tasks artifact for 300 (none kept, or expired): newer than the snapshot read, so a failure
+      // it saw may be missing.
       execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env: { ...env, API_KEPT: "0" } })
       execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
-      assert.deepStrictEqual(JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8")).previous, { run: "200", complete: true, problems: [] })
+      assert.deepStrictEqual(JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8")).previous, { run: "200", complete: false, problems: [{ run: "300", problem: "absent" }] })
       assert.strictEqual(snapshot.status, "incomplete")
       assert.deepStrictEqual(snapshot.tasks, [
         { id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100" }

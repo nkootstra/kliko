@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { maintenanceSnapshot, maintenanceTasks, type PriorRun, summarise } from "../../../scripts/live-summary.ts"
+import { maintenanceSnapshot, maintenanceTasks, openBefore, type PriorRun, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: string, message: string) => ({
   testResults: [{
@@ -209,6 +209,29 @@ describe("live maintenance tasks a run did not judge", () => {
     assert.strictEqual(status([{ run: "101", text: undefined, absent: true }, { run: "100", text: undefined, absent: true }]), "passed")
     // An incomplete night says why in the issue even without a task.
     assert.include(maintenanceTasks(tonight.summary, "102", undefined, tonight.results), "the earlier runs could not be listed")
+  })
+
+  it("keeps a passing night incomplete when a run newer than the snapshot read kept no snapshot", () => {
+    // Run 199 failed Amsterdam's weekly survey and kept no live-tasks artifact; 198's snapshot is read and complete;
+    // tonight the weekly survey is skipped and the rest passes. 199's failure must not vanish and close the issue.
+    const weekly = "live: Amsterdam weekly survey"
+    const amsterdam = (status: Status) => file("amsterdam", { "live: Amsterdam": "passed", [weekly]: status })
+    const before = night([amsterdam("passed"), rova])
+    const history = [
+      { run: "199", text: undefined, absent: true },
+      { run: "198", text: JSON.stringify(maintenanceSnapshot(before.summary, "198", [], 42, 6, before.results)) }
+    ]
+    const tonight = night([amsterdam("skipped"), rova])
+    const snapshot = maintenanceSnapshot(tonight.summary, "200", history, 42, 6, tonight.results)
+    assert.deepStrictEqual(snapshot.previous, { run: "198", complete: false, problems: [{ run: "199", problem: "absent" }] })
+    assert.strictEqual(snapshot.status, "incomplete")
+    assert.include(maintenanceTasks(tonight.summary, "200", history, tonight.results), "run 199 kept no snapshot (read: run 198)")
+    // Every such run counts; with no snapshot read at all, none is a problem (nothing earlier to know).
+    assert.deepStrictEqual(openBefore([{ run: "201", text: undefined, absent: true }, ...history]).previous.problems, [
+      { run: "201", problem: "absent" },
+      { run: "199", problem: "absent" }
+    ])
+    assert.deepStrictEqual(openBefore([history[0]!]).previous, { run: null, complete: true, problems: [] })
   })
 
   it("carries every task when the run wrote no summary, or its results are missing", () => {

@@ -481,11 +481,13 @@ export interface PriorRun {
  * this run is known (`complete`: no newer run skipped, and a complete record reached), and each earlier run whose
  * snapshot could not be used, newest first.
  * `unlisted`: the earlier runs could not be listed at all. Never read as "no tasks".
+ * `absent`: a run newer than the snapshot read kept no snapshot (none uploaded, or expired), so a task it opened may
+ * be missing. Absent runs with no snapshot read at all are not problems: there is nothing earlier to know.
  */
 export interface PreviousSnapshot {
   readonly run: string | null
   readonly complete: boolean
-  readonly problems: ReadonlyArray<{ readonly run: string | null; readonly problem: "missing" | "unreadable" | "unlisted" }>
+  readonly problems: ReadonlyArray<{ readonly run: string | null; readonly problem: "missing" | "unreadable" | "unlisted" | "absent" }>
 }
 
 const RUN = /^\d{1,20}$/
@@ -583,6 +585,8 @@ export const keepOpen = (results: Results | undefined): KeepOpen => {
   return (task) => {
     if (task.check === DID_NOT_FINISH || task.check === NONE_RAN) return false
     if (task.package === null) return false
+    // Every live package runs each night. A future package filter must not drop the other packages' tasks: a package
+    // left out on purpose is not a package that no longer exists.
     if (asked !== undefined && !asked.has(task.package)) return false
     // A Refused line ends in PDOK's status (`(HTTP 429)`), which the test's own name lacks.
     const check = task.verdict === "Refused" ? task.check.replace(/ \(HTTP [1-5]\d\d\)$/, "") : task.check
@@ -619,8 +623,11 @@ export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined): { reado
   if (priors === undefined) return { tasks: [], previous: { run: null, complete: false, problems: [{ run: null, problem: "unlisted" }] } }
   const problems: Array<PreviousSnapshot["problems"][number]> = []
   for (const [index, { run, text, absent }] of priors.entries()) {
-    // A run that never kept a snapshot, or whose snapshot expired: nothing was lost that can still be read.
-    if (text === undefined && absent === true) continue
+    // A run that kept no snapshot (none uploaded, or expired): what it opened is unknown if an older snapshot is read.
+    if (text === undefined && absent === true) {
+      if (RUN.test(run)) problems.push({ run, problem: "absent" })
+      continue
+    }
     const prior = text === undefined ? undefined : readPrior(text)
     if (prior === undefined) {
       problems.push({ run: RUN.test(run) ? run : null, problem: text === undefined ? "missing" : "unreadable" })
@@ -641,7 +648,8 @@ export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined): { reado
   }
   // No complete record within the runs listed: what is older is out of reach, so only a snapshot that exists and could
   // not be read leaves the earlier tasks unknown. No earlier snapshot at all, or only expired ones: known to be none.
-  return { tasks: [], previous: { run: null, complete: problems.length === 0, problems } }
+  const kept = problems.filter((p) => p.problem !== "absent")
+  return { tasks: [], previous: { run: null, complete: kept.length === 0, problems: kept } }
 }
 
 /**
@@ -684,7 +692,7 @@ export const maintenanceTasks = (summary: string, run: string, priors?: Readonly
 /** One line on why the earlier tasks are not fully known: run numbers and fixed words only. */
 export const previousProblem = (previous: PreviousSnapshot): string => {
   const what = previous.problems.map(({ run, problem }) =>
-    problem === "unlisted" ? "the earlier runs could not be listed" : `run ${run ?? "?"}'s snapshot is ${problem}`)
+    problem === "unlisted" ? "the earlier runs could not be listed" : problem === "absent" ? `run ${run ?? "?"} kept no snapshot` : `run ${run ?? "?"}'s snapshot is ${problem}`)
   return `The earlier tasks are not fully known: ${what.length > 0 ? what.join("; ") : "no earlier snapshot was found"}${previous.run === null ? "" : ` (read: run ${previous.run})`}.`
 }
 
