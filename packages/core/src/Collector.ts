@@ -161,6 +161,15 @@ export interface WasteCollector {
    */
   readonly emptyScheduleFresh?: Duration.Duration
   /**
+   * For a collector that keeps no history across New Year (it lists days from today, or this year and next only):
+   * in January in Amsterdam, an address with no day at all is answered as one collection Kliko cannot date
+   * (`empty_in_january`: "Kliko does not know, check with your collector"), never as a home without kerbside
+   * pickups, since its calendar may simply not be published yet (the owner's decision of 23 December 2026). The Calendar decides it when the
+   * question is answered, from the clock, so the cache stores the collector's answer as given. Outside January,
+   * and for an address with any day, nothing changes. Absent: an empty calendar is read as it is all year.
+   */
+  readonly emptyInJanuary?: true
+  /**
    * Every address the query can mean: the building and, when the query omits
    * them, its units. Never an empty success: no match is `AddressNotFound`,
    * or `NotListed` for a real address in a municipality of `coverage.unlisted`

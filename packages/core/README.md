@@ -73,7 +73,7 @@ yield* calendar.pickups(home, { from, to })           // any range up to two yea
 - answers `LocatorUnavailable` when the locator is down: it never falls back to asking every collector.
 - picks the exact unit (`12A-2`), or fails with `AmbiguousAddress` and the candidates.
 
-`knownUntil(at)` is the last published pickup within a year, or none for an address without kerbside pickups.
+`knownUntil(at)` is the last published pickup within a year, or none for an address without kerbside pickups. A collector that keeps no history across New Year declares `emptyInJanuary`: in January in Amsterdam, `unresolved(at)` and every answer then list one collection Kliko cannot date (`empty_in_january`, type `ALL_COLLECTIONS`) for an address with no day at all, decided when the question is answered, never when the cache is filled.
 
 ## Caching
 

@@ -104,6 +104,8 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
     id: entry.id,
     cacheVersion: Collector.cacheVersion(cacheRevision, RegistryEntry, entry),
     name: entry.name,
+    // No history across New Year: in January an address with no day at all is unknown, never "no pickups".
+    emptyInJanuary: true,
     coverage: { served: entry.served, excluded: entry.excluded },
     attribution: entry.attribution,
     findAddresses: (query) => api.findAddresses(query).pipe(Effect.map(Arr.of), Effect.catchTags(upstream)),

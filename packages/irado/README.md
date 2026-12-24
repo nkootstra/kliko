@@ -44,7 +44,7 @@ Irado's own website does not call this route: its calendar page (`/afvalkalender
 - It answers 200 for a known and an unknown address alike. Only `valid` tells them apart.
 - The calendar runs from today to the end of the last published year (2027, complete, on 14 December 2026). There is no day before today, so a range in the past has none.
 - Days are grouped by year, month and day with unpadded keys. Each pickup repeats its date as `DD/MM/YYYY` and as `year`, `month`, `day`. `time` is midnight UTC, not Amsterdam: the SDK ignores it.
-- PHP writes an empty array as `[]`, so an address without pickups gets `pickups: []` where a calendar is an object.
+- PHP writes an empty array as `[]`, so an address without pickups gets `pickups: []` where a calendar is an object. The SDK reads it as an address without pickups at the door. In January (Amsterdam) the SDK's collectors declare `emptyInJanuary`, so the Calendar answers such an address "Kliko does not know, check with your collector" (`empty_in_january`) instead, since this year may not be published yet (the owner's decision of 23 December 2026).
 - The answer also holds the address as one line of text (`ServiceAddressFull`), Irado's area codes and a list of stream names. The SDK reads none of them.
 - **Suffixes.** Irado keeps its own address list, not the national register. The extension is matched exactly with case and separators ignored (`A-2`, `A2` and `a 2` are one unit); a bare number never answers for a unit, nor a unit for its bare number, nor a letter for a letter with an addition. Many units with an addition in the national register are unknown to Irado in every spelling, and Irado's website form does not find them either.
 - Answers took about two seconds. Irado publishes no rate limit.

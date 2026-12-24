@@ -157,6 +157,8 @@ export const toCollector = (entry: Entry, api: EntryApi, register: AddressRegist
     id: entry.id,
     cacheVersion: Collector.cacheVersion(cacheRevision, Entry, entry),
     name: entry.name,
+    // No history across New Year: in January an address with no day at all is unknown, never "no pickups".
+    emptyInJanuary: true,
     coverage: {
       served: entry.served,
       excluded: entry.excluded,

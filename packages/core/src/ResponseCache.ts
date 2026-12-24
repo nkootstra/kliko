@@ -514,6 +514,8 @@ export const make = Effect.fn("ResponseCache.make")(function*(
       ...(collector.attribution === undefined ? {} : { attribution: collector.attribution }),
       // Passed through so the wrapped collector still says what its empty answers mean; nothing reads it after the cache today.
       ...(collector.emptyScheduleFresh === undefined ? {} : { emptyScheduleFresh: collector.emptyScheduleFresh }),
+      // Read by the Calendar when it answers, after the cache: the stored answer is the collector's own.
+      ...(collector.emptyInJanuary === undefined ? {} : { emptyInJanuary: collector.emptyInJanuary }),
       findAddresses,
       schedules
     }

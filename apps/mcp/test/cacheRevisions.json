@@ -1,7 +1,7 @@
 {
   "afvalinfolijn": {
     "revision": 1,
-    "sources": "54b9670e851c93e186da0626d6ddfcc2a9898f86d3b99338d68b65fdff6ba3c3"
+    "sources": "ee8e3d656bef6bcf40959493a33e70ac426e4bcfac046322f4fd7c4b283fc7a8"
   },
   "amsterdam": {
     "revision": 3,
@@ -17,7 +17,7 @@
   },
   "deafvalapp": {
     "revision": 2,
-    "sources": "243bb7a71abf648deb8b52bcb7520b472e0e7d43d2e4b84c25e26c1bbfff8d15"
+    "sources": "b6dfe6f703d3b19fe620461f8573f4f52635251e1c7ecc9bbda46ad7a3e145fb"
   },
   "icalendar": {
     "revision": 5,
@@ -25,7 +25,7 @@
   },
   "irado": {
     "revision": 1,
-    "sources": "52c825759cee7e499f75d145ab82e2e976b64b8a24d0fa7d8491add7d4186bb4"
+    "sources": "bcf61f7bd2bf357a481574d74cc61f0f13167fd5713f0119b0fe8fe4394af0e9"
   },
   "klikogroep": {
     "revision": 2,
@@ -37,7 +37,7 @@
   },
   "mijnafvalwijzer": {
     "revision": 2,
-    "sources": "c8aa42ff29ed9620db34c252d0be4766eccbab4f603731f26fe658afd79c472c"
+    "sources": "85fde364b162db81e561566b7667120766450af07a74bd4589e3048453b79635"
   },
   "montferland": {
     "revision": 1,
