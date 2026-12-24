@@ -20,7 +20,7 @@ The summary's "Failed" section lists the tests whose message starts with "due" f
 
 ### Maintenance tasks
 
-The issue lists each open check once by package, scrubbed test name and verdict (Due, Failing, or Refused for a test PDOK's refusal stopped; never replay one of those). The first run is the start of the current sequence of reports with that key. The latest run supplies the seed and evidence. A changed verdict starts a new task. A repeated check can have a different cause, so compare the current counts and Contract signals before acting.
+The issue lists each open check once by package, scrubbed test name and verdict (Due, Failing, or Refused for a test PDOK's refusal stopped; never replay one of those). The first run is the start of the current sequence of reports with that key. The latest run supplies the seed and evidence; for a check it did not recheck, take the seed from the summary of the run named under Rechecked (its last run that judged it). A changed verdict starts a new task. A repeated check can have a different cause, so compare the current counts and Contract signals before acting.
 
 A check stays open until a run judges it again. A run that did not judge it (its package did not finish or ran no live test, or the run wrote no summary at all) keeps it, marked "no, last in <run>" under Rechecked: the last run that judged it and found it failing. An incomplete run that does not say which package it lacks keeps every earlier task. Such a task is neither a pass nor a new failure, and it keeps its first run. A task drops out only once its package ran and the check passed or no longer exists.
 

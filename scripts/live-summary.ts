@@ -621,7 +621,7 @@ export const maintenanceTasks = (summary: string, run: string, priors?: Readonly
     "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict. A check this run did not judge (its package did not finish or ran no live test, or the run wrote no summary) stays open, not rechecked.`, "",
     ...(previous.complete ? [] : [`${previousProblem(previous)} First runs may restart here, and a task of a package that did not run tonight may be missing.`, ""]),
     "For Due, verify the trigger against the provider's VERIFICATION.md before changing coverage. A watch cannot admit a municipality.",
-    "For Failing, replay the check with the seed above and compare the collector's answer. Add a failing regression test before fixing a defect.",
+    "For Failing, replay the check with the seed above and compare the collector's answer; for a check not rechecked, use the seed of the run it was last rechecked in. Add a failing regression test before fixing a defect.",
     "For Refused, do not replay: PDOK refused the runner's draws. Wait until PDOK answers again, and never draw around a refusal.",
     "Follow AGENTS.md and .github/live-check.md. Keep the existing verification rules and confirm the affected check passes.", "",
     "| First run | Verdict | Package and check | Rechecked |", "| --- | --- | --- | --- |", ...rows, ""
