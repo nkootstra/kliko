@@ -16,7 +16,7 @@ const refused = new CollectorUnavailable({
   collector: "ROVA",
   transient: false,
   reason: "addressGone",
-  detail: "grip: ROVA no longer knows this address (address invalid, yet the address endpoint knows it)"
+  detail: "grip: unreadable response (address invalid, yet the address endpoint knows it)"
 })
 
 describe("what it counts", () => {

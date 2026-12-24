@@ -83,6 +83,17 @@ describe("the GRIP-wagen", () => {
     }).pipe(Effect.provide(withGrip(reply))))
 })
 
+describe("an address GRIP refuses", () => {
+  it.effect("says GRIP refused an address ROVA's lookup found, never that ROVA no longer knows it", () =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(days("2026-12-14", "2026-12-31"))
+      assert.deepStrictEqual(
+        error._tag === "CollectorUnavailable" ? [error.reason, error.transient, error.detail, error.issue] : [error._tag],
+        ["addressGone", false, "grip: unreadable response", "GRIP refuses an address ROVA's lookup found"]
+      )
+    }).pipe(Effect.provide(withGrip(json(500, { error: "Invalid address", code: "ADDRESS_INVALID" })))))
+})
+
 describe("an address ROVA no longer knows", () => {
   it.effect("is gone when the calendar is empty and the lookup no longer finds it, even with no GRIP-wagen to ask about", () =>
     Effect.gen(function*() {
