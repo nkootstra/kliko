@@ -447,6 +447,7 @@ const platforms: ReadonlyArray<Platform> = [
           "4-weekly without a start date",
           "4-weekly start date on another weekday",
           "date list for no current year",
+          "date list for next year",
           "interval",
           "frequency"
         ]

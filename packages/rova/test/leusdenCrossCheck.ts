@@ -11,7 +11,9 @@
  * Some MijnAfvalwijzer pages drop this year's past dates (its README), so late in December a page can show only the
  * last days of the year. A monthly type whose last pickup has passed would then leave the baseline silently, and a
  * home losing it at ROVA would pass. So a home is compared only when its page still shows a regular day before
- * 1 December (`REACH`); one that does not is `shortBaseline`, counted, never compared.
+ * 1 December (`REACH`); one that does not is `shortBaseline`, counted, never one of the compared homes. The types such a
+ * page does show are real, though: each must have a day at ROVA in the year, or the home is a short gap
+ * (`shortEmptyAtRova`, `shortLoseType`, `shortUnknownAtRova`, `shortElsewhereAtRova`), which fails the check.
  */
 import * as Arr from "effect/Array"
 
@@ -64,8 +66,21 @@ export type AtRova =
  * - `emptyAtRova`: known at ROVA, no regular day in the year: the blocker.
  * - `unknownAtRova`: ROVA does not know the address.
  * - `elsewhereAtRova`: ROVA puts the address in another of its municipalities.
+ * - `shortEmptyAtRova`, `shortLoseType`, `shortUnknownAtRova`, `shortElsewhereAtRova`: a short baseline that ROVA lacks a
+ *   type it shows for, by ROVA's answer as above: a gap, and still not one of the compared homes.
  */
-export type Outcome = "noBaseline" | "shortBaseline" | "complete" | "loseType" | "emptyAtRova" | "unknownAtRova" | "elsewhereAtRova"
+export type Outcome =
+  | "noBaseline"
+  | "shortBaseline"
+  | "complete"
+  | "loseType"
+  | "emptyAtRova"
+  | "unknownAtRova"
+  | "elsewhereAtRova"
+  | "shortEmptyAtRova"
+  | "shortLoseType"
+  | "shortUnknownAtRova"
+  | "shortElsewhereAtRova"
 
 export interface Compared {
   readonly outcome: Outcome
@@ -81,11 +96,13 @@ export const compare = (maw: ReadonlyArray<Days>, rova: AtRova, year: number): C
   const first = earliest(maw, year)
   const reach = first === undefined ? {} : { earliest: first }
   if (had.length === 0) return { outcome: "noBaseline", lost: [], ...reach }
-  if (first === undefined || first >= `${year - 1}-${REACH}`) return { outcome: "shortBaseline", lost: [], ...reach }
-  if (rova.kind === "unknown") return { outcome: "unknownAtRova", lost: had, ...reach }
-  if (rova.kind === "elsewhere") return { outcome: "elsewhereAtRova", lost: had, ...reach }
+  // A short baseline still shows real types: each needs a day at ROVA, but the home is never one of the compared.
+  const short = first === undefined || first >= `${year - 1}-${REACH}`
+  if (rova.kind === "unknown") return { outcome: short ? "shortUnknownAtRova" : "unknownAtRova", lost: had, ...reach }
+  if (rova.kind === "elsewhere") return { outcome: short ? "shortElsewhereAtRova" : "elsewhereAtRova", lost: had, ...reach }
   const has = typesWithin(rova.days, `${year}-01-01`, `${year}-12-31`)
   const lost = Arr.filter(had, (k) => !Arr.contains(has, k))
+  if (short) return { outcome: has.length === 0 ? "shortEmptyAtRova" : lost.length > 0 ? "shortLoseType" : "shortBaseline", lost, ...reach }
   return { outcome: has.length === 0 ? "emptyAtRova" : lost.length > 0 ? "loseType" : "complete", lost, ...reach }
 }
 
@@ -99,7 +116,7 @@ export interface Tally {
   readonly drawn: number
   /** Homes compared: regular days at MijnAfvalwijzer in the baseline, and a page reaching back before 1 December. */
   readonly baseline: number
-  /** Homes found at MijnAfvalwijzer but not compared (`noBaseline` and `shortBaseline`): how much was left out. */
+  /** Homes found at MijnAfvalwijzer but not among the compared (`noBaseline`, `shortBaseline` and the short gaps). */
   readonly dropped: number
   /** Homes whose page shows a regular day of the year before earlier than 1 December. */
   readonly reachBeforeDecember: number
@@ -111,6 +128,9 @@ export interface Tally {
   /** How many baseline homes known at ROVA lost how many types: `{ "0": 27, "1": 2, "3": 1 }`. */
   readonly lostPerHome: Readonly<Record<string, number>>
 }
+
+/** The short gaps: a short baseline that ROVA lacks a shown type for. Gaps, never compared homes. */
+export const SHORT_GAPS: ReadonlyArray<Outcome> = ["shortEmptyAtRova", "shortLoseType", "shortUnknownAtRova", "shortElsewhereAtRova"]
 
 const bump = (record: Readonly<Record<string, number>>, key: string): Readonly<Record<string, number>> => ({
   ...record,
@@ -129,7 +149,7 @@ export const tally = (homes: ReadonlyArray<Home>): Tally =>
     lostPerHome: {}
   } as Tally, (t, home) => {
     if ("miss" in home) return { ...t, drawn: t.drawn + 1, outcomes: bump(t.outcomes, home.miss) }
-    const dropped = home.outcome === "noBaseline" || home.outcome === "shortBaseline"
+    const dropped = home.outcome === "noBaseline" || home.outcome === "shortBaseline" || Arr.contains(SHORT_GAPS, home.outcome)
     const known = home.outcome === "complete" || home.outcome === "loseType" || home.outcome === "emptyAtRova"
     const first = home.earliest
     return {
@@ -154,7 +174,7 @@ export const MAX_DRAWS = 90
  * - `noBaseline`: fewer than {@link MIN_BASELINE} homes compared (homes whose pages show no day before 1 December
  *   are not compared), or no page reaching back before 1 December at all. Nothing to compare with: never a pass.
  * - `gaps`: a baseline home known at ROVA without a day, or that lost a type, or that ROVA does not know or places
- *   elsewhere. Leusden stays out; the counts go to the owner.
+ *   elsewhere, or a short gap. Leusden stays out; the counts go to the owner.
  * - `pass`: at least {@link MIN_BASELINE} baseline homes, every one known at ROVA with a day for each baseline type.
  */
 export type Verdict = "noBaseline" | "gaps" | "pass"
@@ -162,6 +182,6 @@ export type Verdict = "noBaseline" | "gaps" | "pass"
 export const verdict = (t: Tally): Verdict => {
   if (t.baseline < MIN_BASELINE || t.reachBeforeDecember === 0) return "noBaseline"
   const bad = (t.outcomes["emptyAtRova"] ?? 0) + (t.outcomes["loseType"] ?? 0) + (t.outcomes["unknownAtRova"] ?? 0) +
-    (t.outcomes["elsewhereAtRova"] ?? 0)
+    (t.outcomes["elsewhereAtRova"] ?? 0) + Arr.reduce(SHORT_GAPS, 0, (n, k) => n + (t.outcomes[k] ?? 0))
   return bad > 0 ? "gaps" : "pass"
 }
