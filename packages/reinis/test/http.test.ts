@@ -16,9 +16,12 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
+import * as Schema from "effect/Schema"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
 import { Registry, Reinis, ReinisConfig, Retry, Testing, toCollector } from "../src/index.ts"
+import { NO_DATA } from "../src/operations/calendar.ts"
 import { calendarReply, chosen, day, flight, refused, type Reply, scripted, testEcho, UUID } from "./helpers.ts"
 
 const DEC_14 = Date.UTC(2026, 11, 14, 9)
@@ -471,6 +474,53 @@ describe("calendar", () => {
       assert.include(result, expected)
       assert.isTrue(result.startsWith("unavailable"), result)
     }))
+})
+
+describe("where the calendar ends", () => {
+  const int = (minimum: number, maximum: number) => Schema.Int.check(Schema.isBetween({ minimum, maximum }))
+
+  it.effect.prop(
+    "days shown never pass the end Reinis states, or 31 December of this year when it never states one",
+    {
+      year: int(2026, 2030),
+      inDecember: Schema.Boolean,
+      dayOfYear: int(0, 364),
+      firstPickup: int(0, 6),
+      a: int(0, 731),
+      b: int(0, 731),
+      p: int(0, 731),
+      neverSays: Schema.Boolean
+    },
+    ({ a, b, dayOfYear, firstPickup, inDecember, neverSays, p, year }) =>
+      Effect.gen(function*() {
+        const today = PlainDate.addDays(PlainDate.PlainDate.make(inDecember ? `${year}-12-01` : `${year}-01-01`), inDecember ? dayOfYear % 31 : dayOfYear)
+        yield* TestClock.setTime((PlainDate.toEpochDay(today) * 24 + 12) * 3_600_000)
+        const end = PlainDate.addDays(today, p)
+        // Reinis's route repeats the round long past anything published, as the live one does.
+        const pickups = Testing.every(PlainDate.addDays(today, firstPickup), 7, PlainDate.addDays(today, 900))
+        const home: Testing.FakeHome = { gemeente: "Voorne aan Zee", events: pickups.map((date) => ({ date, stream: "rest" })), ...(neverSays ? {} : { publishedThrough: end }) }
+        const from = PlainDate.addDays(today, Math.min(a, b))
+        const to = PlainDate.addDays(today, Math.max(a, b))
+        const result = yield* Effect.result(
+          Effect.flatMap(Effect.service(Reinis), (api) => api.calendar({ addressId: Address.AddressId.make("0000ZZ:1:"), from, to })).pipe(
+            Effect.provide(Reinis.layerTest({ homes: { "0000ZZ:1:": home } }))
+          )
+        )
+        // Written out, not taken from the SDK: the stated end, else 31 December of the year today is in.
+        const horizon = neverSays ? PlainDate.PlainDate.make(`${PlainDate.toParts(today).year}-12-31`) : end
+        const context = `today ${today}, range ${from}..${to}, end ${neverSays ? "never said" : end}`
+        if (!pickups.some((date) => date >= today && date <= horizon)) {
+          assert.isTrue(Result.isFailure(result) && result.failure._tag === "UpstreamDecodeError" && result.failure.issue === NO_DATA, context)
+        } else {
+          assert.isTrue(Result.isSuccess(result), context)
+          if (Result.isSuccess(result)) {
+            assert.deepStrictEqual(result.success.map((e) => String(e.date)), pickups.filter((date) => date >= from && date <= to && date <= horizon), context)
+          }
+        }
+      }),
+    // 1.8 s on one CI run, about 1.6 s on a fast one: CI runs differ up to 4x, so its own limit.
+    { arbitrary: { runs: 50 }, timeout: 15_000 }
+  )
 })
 
 describe("failures", () => {
