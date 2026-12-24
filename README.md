@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->307<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->308<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 307 municipalities through 116 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 2, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
+Kliko answers for 308 municipalities through 117 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
 
 ### Find your municipality
 
@@ -106,7 +106,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | [Overijssel](#overijssel) | 24 | 25 |
 | [Utrecht](#utrecht) | 19 | 26 |
 | [Zeeland](#zeeland) | 12 | 13 |
-| [Zuid-Holland](#zuid-holland) | 45 | 50 |
+| [Zuid-Holland](#zuid-holland) | 46 | 50 |
 
 ### Drenthe
 
@@ -466,7 +466,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Alphen aan den Rijn | Yes | [Gemeente Alphen aan den Rijn](https://afvalkalender.alphenaandenrijn.nl) | Opzet |
 | Barendrecht | Yes | [BAR-Afvalbeheer](https://21burgerportaal.mendixcloud.com/p/afvalbeheer/landing/) | BurgerPortaal |
 | Bodegraven-Reeuwijk | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
-| Capelle aan den IJssel | No ([why](#left-out-and-why)) | [Irado](https://www.irado.nl/afvalkalender) | Irado |
+| Capelle aan den IJssel | Yes | [Irado](https://www.irado.nl/capelle/afvalkalender) | Irado |
 | Delft | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Dordrecht | Yes | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | Opzet |
 | Goeree-Overflakkee | Yes | [RAD Hoeksche Waard](https://www.radhw.nl/afvalkalender) | Ximmio |
@@ -515,12 +515,12 @@ Each province lists all its municipalities, including the ones Kliko does not co
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 296 |
+| Answers today, for every address | 297 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 6 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 23 |
+| Left out, with the reason | 22 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -531,7 +531,6 @@ Left out, though the collector uses the same system:
 | Municipality | Collector | Why |
 | --- | --- | --- |
 | Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
-| Capelle aan den IJssel | [Irado](https://www.irado.nl/afvalkalender) | Irado's calendar lists no pickups for any of 32 sampled Capelle addresses (checked 14 Dec 2026), so Kliko cannot verify a single day. See https://www.irado.nl/afvalkalender. |
 | Edam-Volendam | [Gemeente Edam-Volendam](https://www.edam-volendam.nl/afvalkalender) | Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender. |
 | Ede | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
@@ -914,7 +913,7 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 ├── packages/straatbeeld/          # @kliko/straatbeeld: Effect SDK for Straatbeeld Online's calendar API (Drimmelen)
 │   ├── src/Registry.ts            #   One entry per deployment: its host, streams and put-out rules
 │   ├── src/schemas/Wire.ts        #   The API's JSON calendar, read strictly
-│   ├── VERIFICATION.md            #   The owner's decision, how Drimmelen was checked, why units get their postcode's calendar
+│   ├── VERIFICATION.md            #   The owner's decision, how Drimmelen was checked, and how units are answered
 │   └── README.md                  #   SDK docs, transport, terms and permission
 ├── packages/klikogroep/           # @kliko/klikogroep: Effect SDK for Kliko Groep's Container Manager residents' portals (Maassluis, Oude IJsselstreek)
 │   ├── src/Registry.ts            #   One entry per portal: its host, stream codes, put-out rules and the homes it leaves out
