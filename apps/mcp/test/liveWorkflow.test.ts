@@ -249,28 +249,37 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
       })
       writeFileSync(
         join(folder, "gh"),
-        `#!/bin/sh\ncase "$1 $2" in\n"run list") printf '300\\n200\\n100\\n';;\n"api repos/test/kliko/actions/runs/300/artifacts") [ -n "$API_KEPT" ] && echo "$API_KEPT";;\n"run download") [ "$5" = live-tasks ] && [ -f '${artifacts}'/"$3"/live-tasks.json ] || exit 1; mkdir -p "$7"; cp '${artifacts}'/"$3"/live-tasks.json "$7"/;;\nesac\n`
+        `#!/bin/sh\ncase "$1 $2" in\n"issue list") case "$ISSUE_MODE" in fail) exit 1;; none) :;; *) echo 130;; esac;;\n"run list") printf '300\\n200\\n100\\n';;\n"api repos/test/kliko/actions/runs/300/artifacts") [ -n "$API_KEPT" ] && echo "$API_KEPT";;\n"run download") [ "$5" = live-tasks ] && [ -f '${artifacts}'/"$3"/live-tasks.json ] || exit 1; mkdir -p "$7"; cp '${artifacts}'/"$3"/live-tasks.json "$7"/;;\nesac\n`
       )
       chmodSync(join(folder, "gh"), 0o755)
       writeFileSync(join(folder, "fetch.sh"), script(fetchStep))
       const cwd = fileURLToPath(new URL("../../../", import.meta.url))
       const env = { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_REPOSITORY: "test/kliko" }
       execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env })
-      // The export step's own command, as the runner gets it, with its env; no summary.md was written.
-      const exportStep = steps.find((s) => s.startsWith("      - name: Export the maintenance snapshot\n")) ?? ""
-      const command = /\n {8}run: (.+)\n?/.exec(exportStep)?.[1] ?? ""
-      assert.include(command, "--tasks-json")
-      execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
+      // The export step's own script, as the runner gets it, with its env; no summary.md was written.
+      writeFileSync(join(folder, "export.sh"), script("Export the maintenance snapshot"))
+      execFileSync("bash", ["-e", join(folder, "export.sh")], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
       const snapshot = JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8"))
       assert.deepStrictEqual(snapshot.previous, { run: "200", complete: false, problems: [{ run: "300", problem: "missing" }] })
       // GitHub lists no live-tasks artifact for 300 (none kept, or expired): newer than the snapshot read, so a failure
       // it saw may be missing.
       execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env: { ...env, API_KEPT: "0" } })
-      execFileSync("bash", ["-e", "-c", command], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
+      execFileSync("bash", ["-e", join(folder, "export.sh")], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301" } })
       assert.deepStrictEqual(JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8")).previous, { run: "200", complete: false, problems: [{ run: "300", problem: "absent" }] })
       assert.strictEqual(snapshot.status, "incomplete")
+      assert.strictEqual(snapshot.issue, 130)
+      // None open: null. GitHub could not be asked: the key is left out, never read as "none open".
+      const issueWhen = (mode: string): unknown => {
+        execFileSync("bash", ["-e", join(folder, "export.sh")], { cwd, stdio: "ignore", env: { ...env, ...stepEnv("Export the maintenance snapshot", folder), GITHUB_RUN_ID: "301", ISSUE_MODE: mode } })
+        return JSON.parse(readFileSync(join(folder, "live-tasks.json"), "utf8"))
+      }
+      assert.propertyVal(issueWhen("none"), "issue", null)
+      assert.notProperty(issueWhen("fail"), "issue")
       assert.deepStrictEqual(snapshot.tasks, [
-        { id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100" }
+        {
+          id: "Failing | opzet: live: Testdorp", firstRun: "90", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: false, lastRechecked: "100",
+          rerun: null, docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }
+        }
       ])
     } finally {
       rmSync(folder, { recursive: true })

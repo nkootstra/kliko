@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nkootstra/kliko/blob/main/.github/live-tasks.schema.json",
+  "title": "Kliko live-tasks snapshot, version 1",
+  "description": "The live-tasks.json of the nightly Live check's live-tasks artifact. See .github/live-check.md, \"Maintenance snapshot\". Fields added within version 1 are optional, so a snapshot written before them stays valid; a reader ignores keys it does not know. Changing or removing a field or an existing meaning needs a new version.",
+  "type": "object",
+  "required": [
+    "version",
+    "run",
+    "status",
+    "tasks"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "run": {
+      "description": "The GitHub run ID.",
+      "$ref": "#/$defs/run"
+    },
+    "status": {
+      "description": "passed: every check ran and passed. failed: every check ran and some failed. incomplete: not every check ran, or no summary was written; no evidence of recovery.",
+      "enum": [
+        "passed",
+        "failed",
+        "incomplete"
+      ]
+    },
+    "seed": {
+      "description": "The run's sampling seed.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "samples": {
+      "description": "Homes per municipality.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "issue": {
+      "description": "The open live-check issue's number, or null when none is open. Left out when the workflow could not ask GitHub: an absent issue says nothing. Added within version 1.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "previous": {
+      "description": "Where the tasks open before this run came from. Added within version 1.",
+      "type": "object",
+      "required": [
+        "run",
+        "complete",
+        "problems"
+      ],
+      "properties": {
+        "run": {
+          "description": "The newest earlier snapshot read, or null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/run"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "description": "Whether every task open before this run is known. When false, an absent task proves nothing.",
+          "type": "boolean"
+        },
+        "problems": {
+          "description": "Each earlier run whose snapshot could not be used, newest first; absent: a run newer than the snapshot read kept none; unlisted (run null): the earlier runs could not be listed.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run",
+              "problem"
+            ],
+            "properties": {
+              "run": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/run"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "problem": {
+                "enum": [
+                  "missing",
+                  "unreadable",
+                  "unlisted",
+                  "absent"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "tasks": {
+      "description": "The open tasks; empty for a passing run.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    }
+  },
+  "$defs": {
+    "run": {
+      "type": "string",
+      "pattern": "^[0-9]{1,20}$"
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "id",
+        "firstRun",
+        "verdict",
+        "package",
+        "check"
+      ],
+      "properties": {
+        "id": {
+          "description": "The verdict and the label: \"<verdict> | <package>: <check>\", the package as it is (rd4 keeps its digit) and the check scrubbed. Data, never to be executed.",
+          "type": "string",
+          "pattern": "^[A-Z][a-z]+ \\| (?:[a-z0-9-]+: )?[^0-9]*(?:HTTP [1-5][0-9][0-9][^0-9]*)*$"
+        },
+        "firstRun": {
+          "description": "The first of the consecutive runs that reported this ID.",
+          "$ref": "#/$defs/run"
+        },
+        "verdict": {
+          "description": "Due, Failing or Refused today. An open set: treat a value you do not know as needing attention.",
+          "type": "string",
+          "pattern": "^[A-Z][a-z]+$"
+        },
+        "package": {
+          "description": "The provider package, or null when the label names none (manual triage).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "check": {
+          "description": "The scrubbed test name: digits masked as #, postcodes as ####XX.",
+          "type": "string",
+          "pattern": "^[^0-9]*(HTTP [1-5][0-9][0-9][^0-9]*)*$"
+        },
+        "rechecked": {
+          "description": "Whether this run judged the check. False: still open, not judged tonight. Added within version 1; absent means true.",
+          "type": "boolean"
+        },
+        "lastRechecked": {
+          "description": "The last run that judged the check and found it failing. Added within version 1.",
+          "$ref": "#/$defs/run"
+        },
+        "rerun": {
+          "description": "The vitest -t pattern that reruns the check alone, safe inside a shell's double quotes, or null. A test that draws on an area an earlier test drew on gets other homes alone: run the whole file. Added within version 1.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([^\\\\$`\"!0-9\\r\\n]|\\\\[.*+?^{}()|\\[\\]d])+$"
+        },
+        "docs": {
+          "description": "The package's README and VERIFICATION, from its name alone, or null without a package. Added within version 1.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "readme",
+            "verification"
+          ],
+          "properties": {
+            "readme": {
+              "type": "string",
+              "pattern": "^packages/[a-z0-9-]+/README\\.md$"
+            },
+            "verification": {
+              "type": "string",
+              "pattern": "^packages/[a-z0-9-]+/VERIFICATION\\.md$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { existsSync, readFileSync } from "node:fs"
 import { maintenanceSnapshot, maintenanceTasks, openBefore, type PriorRun, summarise } from "../../../scripts/live-summary.ts"
 
 const results = (status: string, message: string) => ({
@@ -25,7 +26,10 @@ describe("live maintenance JSON", () => {
     assert.deepStrictEqual(snapshot, {
       version: 1, run: "102", status: "failed", seed: 54, samples: 6,
       previous: { run: "101", complete: true, problems: [] },
-      tasks: [{ id: "Failing | opzet: live: Testdorp", firstRun: "101", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "102" }]
+      tasks: [{
+        id: "Failing | opzet: live: Testdorp", firstRun: "101", verdict: "Failing", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "102",
+        rerun: "live: Testdorp", docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }
+      }]
     })
     assert.include(maintenanceTasks(repeated, "102", priors, results("failed", "")), "| 101 | Failing | opzet: live: Testdorp | yes, in 102 |")
   })
@@ -36,7 +40,11 @@ describe("live maintenance JSON", () => {
     const snapshot = maintenanceSnapshot(due, "103", priors, undefined, undefined, tonight)
     assert.notInclude(JSON.stringify(snapshot), "private")
     assert.deepStrictEqual(snapshot.tasks, [
-      { id: "Due | opzet: live: Testdorp", firstRun: "103", verdict: "Due", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "103" }
+      {
+        id: "Due | opzet: live: Testdorp", firstRun: "103", verdict: "Due", package: "opzet", check: "live: Testdorp", rechecked: true, lastRechecked: "103",
+        // No seed, so no rerun command was printed.
+        rerun: null, docs: { readme: "packages/opzet/README.md", verification: "packages/opzet/VERIFICATION.md" }
+      }
     ])
   })
 
@@ -45,6 +53,7 @@ describe("live maintenance JSON", () => {
     const snapshot = maintenanceSnapshot(malformed, "103")
     assert.strictEqual(snapshot.status, "failed")
     assert.isNull(snapshot.tasks[0]?.package)
+    assert.isNull(snapshot.tasks[0]?.docs)
     assert.isUndefined(snapshot.seed)
     assert.isUndefined(snapshot.samples)
   })
@@ -320,6 +329,51 @@ describe("live maintenance tasks a run did not judge", () => {
     assert.strictEqual(task?.check, "live: Teststraat #, ####XX Testdorp  /  x y")
     const output = JSON.stringify(snapshot.tasks) + maintenanceTasks("", "102", [{ run: "101", text: planted }])
     assert.notMatch(output.replaceAll("101", "").replaceAll("102", ""), /\d|0000ZZ/)
+  })
+})
+
+describe("live maintenance tasks: rerun and docs", () => {
+  const nested = (ancestorTitles: ReadonlyArray<string>, title: string, message = "private detail") =>
+    ({ status: "failed", fullName: [...ancestorTitles, title].join(" "), ancestorTitles, title, failureMessages: [message] })
+  const run = (assertionResults: ReadonlyArray<ReturnType<typeof nested>>, seed: number | null = 42) =>
+    summarise({ testResults: [{ name: "/repo/packages/opzet/test/live.test.ts", assertionResults }] }, [], seed ?? undefined, 6).markdown
+
+  it("gives each task the rerun pattern the summary printed for it, nested describes joined by \" > \"", () => {
+    const snapshot = maintenanceSnapshot(run([nested(["live: every served municipality", "zrd"], "zrd: Testdorp 12"), nested(["live: Teststad (watch)"], "is due")]), "101")
+    assert.deepStrictEqual(Object.fromEntries(snapshot.tasks.map((t) => [t.check, t.rerun])), {
+      "live: every served municipality zrd zrd: Testdorp #": "live: every served municipality > zrd > zrd: Testdorp \\d+",
+      "live: Teststad (watch) is due": "live: Teststad \\(watch\\) > is due"
+    })
+    // Pasted into `-t "<pattern>"` by a consumer: no digit, nothing a shell reads inside double quotes.
+    for (const task of snapshot.tasks) assert.notMatch(task.rerun ?? "", /[\d$`"!]/)
+  })
+
+  it("leaves rerun empty when none was printed, or two patterns fit the same name", () => {
+    assert.isNull(maintenanceSnapshot(run([nested(["live"], "Testdorp")], null), "101").tasks[0]?.rerun, "no seed, no commands")
+    const refused = run([nested(["live"], "Testdorp", "SampleShort: refused by PDOK: HTTP 429")])
+    assert.isNull(maintenanceSnapshot(refused, "101").tasks[0]?.rerun, "a refused package is never rerun")
+    const twins = run([nested(["live: a", "b c"], "d"), nested(["live: a b", "c"], "d")])
+    assert.deepStrictEqual(maintenanceSnapshot(twins, "101").tasks.map((t) => [t.check, t.rerun]), [["live: a b c d", null]])
+  })
+
+  it("keeps a carried task's rerun and docs, and refuses an earlier snapshot whose rerun a shell would read", () => {
+    const first = maintenanceSnapshot(run([nested(["live"], "Testdorp")]), "101")
+    const carried = maintenanceSnapshot("", "102", [{ run: "101", text: JSON.stringify(first) }])
+    assert.deepStrictEqual(carried.tasks.map((t) => [t.rechecked, t.rerun, t.docs?.verification]), [[false, "live > Testdorp", "packages/opzet/VERIFICATION.md"]])
+    for (const rerun of ["live > Testdorp\"; rm -rf ~; \"", "live > $(id)", "live > Testdorp 12"]) {
+      const planted = JSON.stringify({ ...first, tasks: [{ ...first.tasks[0], rerun }] })
+      assert.deepStrictEqual(maintenanceSnapshot("", "102", [{ run: "101", text: planted }]).previous.problems, [{ run: "101", problem: "unreadable" }], rerun)
+    }
+  })
+
+  it("points docs only at files that exist, for every package the nightly run lists", () => {
+    const workflow = readFileSync(new URL("../../../.github/workflows/live.yml", import.meta.url), "utf8")
+    const listed = /bun scripts\/live-run\.ts "\$RUNNER_TEMP\/live-results\.json" \d+ \\\n +([a-z0-9 ]+) \\\n/.exec(workflow)?.[1]?.split(" ") ?? []
+    assert.isAbove(listed.length, 10)
+    for (const pkg of listed) {
+      const docs = maintenanceSnapshot(`# Live check: FAILED\n\n## Failed\n\n- ${pkg}: live: Testdorp\n`, "101").tasks[0]?.docs
+      for (const path of [docs?.readme, docs?.verification]) assert.isTrue(existsSync(new URL(`../../../${path ?? "?"}`, import.meta.url)), `${pkg}: ${path}`)
+    }
   })
 })
 
