@@ -7,7 +7,8 @@
 # Repository variable (not a secret): KLIKO_DISABLED_PROVIDERS, optional, switches platforms off.
 # Repository variable (not a secret): KLIKO_COALESCE_LOADS, optional, `off` stops concurrent misses sharing one upstream fetch.
 # Repository variable (not a secret): KLIKO_PRECACHE, optional, `on` reads a calendar in use again after the answer. Passed to
-# PR previews only: production gets it only once a line is added to the deploy job below.
+# PR previews only: this workflow's production deploy gets it only once a line is added to the deploy job below
+# (a manual `alchemy deploy --stage prod` reads it from the shell or .env instead).
 # Unset optional secrets arrive as empty strings, which Kliko treats as unset.
 name: CI
 

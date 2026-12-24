@@ -23,7 +23,9 @@ const setup = (options: { readonly refreshAfter?: Duration.Duration; readonly em
   Effect.gen(function*() {
     yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(start)))
     const fake = yield* Testing.makeFake()
-    const collector: Collector.WasteCollector = options.emptyScheduleFresh === undefined ? fake : { ...fake, emptyScheduleFresh: options.emptyScheduleFresh }
+    // Each window read counts one request for the current call, as `Upstream.send` does.
+    const counted: Collector.WasteCollector = { ...fake, schedules: (query) => Effect.andThen(CallEvents.attempt("ok"), fake.schedules(query)) }
+    const collector: Collector.WasteCollector = options.emptyScheduleFresh === undefined ? counted : { ...counted, emptyScheduleFresh: options.emptyScheduleFresh }
     const queued = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([])
     const context = yield* Layer.build(
       Calendar.layerOf(collector).pipe(
@@ -86,7 +88,7 @@ describe("refreshAfter", () => {
       assert.lengthOf(yield* off.queued, 0)
     }).pipe(Effect.scoped))
 
-  it.effect("however often an old window is asked about, the collector is asked once per pause at most", () =>
+  it.effect("however often an old window is asked about, a refresh that succeeds is repeated once per pause at most", () =>
     Effect.gen(function*() {
       const pause = Duration.toSeconds(ResponseCache.REFRESH_PAUSE)
       // Seconds between questions: many inside one pause, one just short of it, exactly at it, and past it.
@@ -100,8 +102,9 @@ describe("refreshAfter", () => {
         const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
         yield* days
         yield* drain
-        // Down, so no refresh renews the stored window: only the pause can hold the next one back.
-        yield* fake.setDown(true)
+        // Empty answers, which never replace a window listing days ahead: each refresh succeeds and renews nothing,
+        // so only the pause holds the next one back (as when KV shows the old window for a while).
+        yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
         yield* TestClock.adjust("7 hours")
         yield* days
         yield* drain
@@ -121,7 +124,7 @@ describe("refreshAfter", () => {
       }
     }).pipe(Effect.scoped))
 
-  it.effect("a refresh that fails changes nothing: the window is served until it expires, and tried again after the pause", () =>
+  it.effect("a refresh that fails changes nothing, and is not tried again for an hour: the window is served until it expires", () =>
     Effect.gen(function*() {
       const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
       const before = yield* days
@@ -133,11 +136,36 @@ describe("refreshAfter", () => {
       assert.strictEqual(yield* asked, 2)
       assert.deepStrictEqual(yield* days, before, "the failure is not remembered")
       yield* drain
-      assert.strictEqual(yield* asked, 2, "not asked again within the pause")
+      assert.strictEqual(yield* asked, 2, "not asked again at once")
       yield* TestClock.adjust(Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(1)))
       assert.deepStrictEqual(yield* days, before)
       yield* drain
-      assert.strictEqual(yield* asked, 3, "asked again after it")
+      assert.strictEqual(yield* asked, 2, "nor after the pause a success would wait")
+      yield* TestClock.adjust(Duration.subtract(ResponseCache.REFRESH_PAUSE_AFTER_FAILURE, Duration.sum(ResponseCache.REFRESH_PAUSE, Duration.seconds(2))))
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "nor a second before the hour is up")
+      yield* TestClock.adjust(Duration.seconds(2))
+      assert.deepStrictEqual(yield* days, before)
+      yield* drain
+      assert.strictEqual(yield* asked, 3, "asked again once it is")
+    }).pipe(Effect.scoped))
+
+  it.effect("an empty refresh never replaces a window that still lists days ahead; after 12 hours the ordinary read decides", () =>
+    Effect.gen(function*() {
+      const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      const before = yield* days
+      yield* drain
+      assert.isAbove(before.length, 0)
+      yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+      yield* TestClock.adjust("7 hours")
+      yield* days
+      yield* drain
+      assert.strictEqual(yield* asked, 2, "read again after the answer")
+      yield* TestClock.adjust("4 hours")
+      assert.deepStrictEqual(yield* days, before, "the stored window stays, fresh until its 12 hours are up")
+      yield* TestClock.adjust("61 minutes")
+      assert.deepStrictEqual(yield* days, [], "then the collector's answer stands, as without a refresh")
     }).pipe(Effect.scoped))
 
   it.effect("a doubtfully empty refresh never replaces the days it was to renew", () =>
@@ -156,13 +184,17 @@ describe("refreshAfter", () => {
 
   it.effect("is no part of the call that set it off: that call is one hit, with no request", () =>
     Effect.gen(function*() {
-      const { days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER })
+      const { asked, days, drain } = yield* setup({ refreshAfter: REFRESH_AFTER })
       yield* days
       yield* drain
       yield* TestClock.adjust("7 hours")
       const outcomes = yield* Ref.make<ReadonlyArray<string>>([])
+      const requests = yield* Ref.make(-1)
       // Drained inside the call, the worst case: even then nothing of it is recorded.
-      yield* CallEvents.collect(Effect.andThen(days, drain), (events) => Ref.set(outcomes, Arr.map(events, (e) => `${e.kind} ${e.outcome}`)))
+      yield* CallEvents.collect(Effect.andThen(days, drain), (events, _exit, attempts) =>
+        Effect.andThen(Ref.set(outcomes, Arr.map(events, (e) => `${e.kind} ${e.outcome}`)), Ref.set(requests, CallEvents.total(attempts))))
+      assert.strictEqual(yield* asked, 2, "the refresh did read the window")
       assert.deepStrictEqual(yield* Ref.get(outcomes), ["municipality hit", "address hit", "schedule hit"])
+      assert.strictEqual(yield* Ref.get(requests), 0, "its request is not counted for this call")
     }).pipe(Effect.scoped))
 })

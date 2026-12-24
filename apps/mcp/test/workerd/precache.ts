@@ -4,15 +4,16 @@
  * `EventLifetime`, and `WorkerExecutionContext` from workerd's ctx), and the cache's `defer` and `detach` are the
  * Worker's own (`Cloudflare.waitUntil` under the runtime context, see worker.ts). The store is a KV namespace
  * binding, whose every read and write is I/O of the event that makes it, as on Cloudflare; the window is read from
- * a slow upstream (`precacheUpstream.ts`). Freshness and the refresh age are seconds here (4 and 1), not hours.
+ * a slow upstream (`precacheUpstream.ts`). Freshness and the refresh age are seconds here (10 and 1), not hours.
  *
  * `GET /ask?home=&ms=&after=1&hold=` asks one home's window, the upstream holding a read `ms` long; `after` makes one
  * more fetch of its own afterwards; `hold` keeps the request open that long after the window, so a client can drop it
- * while the refresh it set off is running. `mode=inline` or `mode=fork` swaps `defer` and `detach` for running inline or a plain
+ * while the refresh it set off is running. The answer names how the cache answered the window (`hit`, `miss`,
+ * `shared`). `mode=inline` or `mode=fork` swaps `defer` and `detach` for running inline or a plain
  * fork, to show the check failing (`PC_MODE` in the runner). Answers carry counts and timings only.
  */
 import type * as cf from "@cloudflare/workers-types"
-import { Address, CollectorUnavailable, PickupType, PlainDate, ResponseCache, SealedStore, Testing } from "@kliko/core"
+import { Address, CallEvents, CollectorUnavailable, PickupType, PlainDate, ResponseCache, SealedStore, Testing } from "@kliko/core"
 import type { Collector } from "@kliko/core"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import type { WorkerBuild } from "alchemy/Workers/Worker"
@@ -28,6 +29,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import { KeyValueStore } from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 // The Worker reaches these through `@alchemy.run/cloudflare`, whose index also holds deploy-time code a browser
 // bundle cannot take; the module itself is the one the deployed Worker runs.
@@ -91,7 +93,7 @@ const build = () =>
       Effect.gen(function*() {
         const cache = yield* ResponseCache.make({
           secret: Redacted.make(SealedStore.CacheSecret.make("a-workerd-secret-that-is-long-enough-1234")),
-          scheduleFresh: Duration.seconds(4),
+          scheduleFresh: Duration.seconds(10),
           refreshAfter: Duration.seconds(1),
           ...handOff(mode)
         })
@@ -109,13 +111,15 @@ const ask = (url: URL) =>
     if (wrapped === undefined) return yield* Effect.die("unknown mode")
     const today = yield* PlainDate.today()
     const addressId = Address.Address.fields.id.make(url.searchParams.get("home") ?? "home")
-    const schedules = yield* ResponseCache.perRequest(wrapped.schedules({ addressId, from: today, to: PlainDate.addDays(today, 60) })).pipe(
-      Effect.provideService(Delay, Number(url.searchParams.get("ms") ?? "0"))
-    )
+    const outcome = yield* Ref.make("none")
+    const schedules = yield* CallEvents.collect(
+      ResponseCache.perRequest(wrapped.schedules({ addressId, from: today, to: PlainDate.addDays(today, 60) })),
+      (events) => Ref.set(outcome, events.find((event) => event.kind === "schedule")?.outcome ?? "none")
+    ).pipe(Effect.provideService(Delay, Number(url.searchParams.get("ms") ?? "0")))
     const after = url.searchParams.get("after") === "1" ? yield* Effect.promise(() => fetch(`${UPSTREAM}/quick`).then((r) => r.text())) : ""
     const hold = url.searchParams.get("hold")
     if (hold !== null) yield* Effect.promise(() => fetch(`${UPSTREAM}/hold?ms=${hold}`).then((r) => r.text()))
-    return { ok: true, schedules: schedules.length, after, ms: Date.now() - started }
+    return { ok: true, schedules: schedules.length, outcome: yield* Ref.get(outcome), after, ms: Date.now() - started }
   })
 
 /** The isolate's build, as Alchemy's bridge expects it: nothing but an empty context (no telemetry). */

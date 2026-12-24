@@ -25,3 +25,17 @@ describe("deployment credentials", () => {
     })
   }
 })
+
+describe("pre-caching", () => {
+  it("reaches PR previews from the repository variable, and the production deploy not at all", () => {
+    const workflow = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8")
+    const code = workflow.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n")
+    const [settings = "", body = ""] = code.split("\njobs:\n")
+    const jobs = body.split(/\n(?=  [\w-]+:\n)/)
+    const job = (name: string) => jobs.find((text) => text.startsWith(`  ${name}:\n`)) ?? ""
+    assert.include(job("deploy"), "bun run deploy --stage prod")
+    assert.notInclude(job("deploy"), "PRECACHE")
+    assert.notInclude(settings, "PRECACHE", "no workflow-wide setting passes it on")
+    assert.include(job("preview"), "KLIKO_PRECACHE: ${{ vars.KLIKO_PRECACHE }}")
+  })
+})

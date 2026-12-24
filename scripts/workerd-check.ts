@@ -225,7 +225,7 @@ interface PrecacheStats {
 const precacheMode = process.env["PC_MODE"] ?? "alchemy"
 const precacheBase = `http://127.0.0.1:${port + 1}`
 const precacheStats = (): Promise<PrecacheStats> => fetch(`${precacheBase}/stats`).then((r) => r.json() as Promise<PrecacheStats>)
-const askPrecache = (query: string, signal?: AbortSignal): Promise<Asked & { readonly after?: string }> =>
+const askPrecache = (query: string, signal?: AbortSignal): Promise<Asked & { readonly after?: string; readonly outcome?: string }> =>
   fetch(`${precacheBase}/ask?mode=${precacheMode}&${query}`, signal === undefined ? {} : { signal }).then(
     (response) => response.json() as Promise<Asked>,
     () => ({ ok: false, error: "aborted" })
@@ -241,59 +241,70 @@ const precacheUntil = async (ok: (s: PrecacheStats) => boolean, ms: number): Pro
   }
   return look()
 }
+/** How long the harness keeps a window fresh (`scheduleFresh`, 10 s), and how long `warm` lets it age first. */
+const PRECACHE_FRESH = 10_000
+const PRECACHE_AGED = 3_000
 /**
- * Reads `home`'s window once and waits until it is stored, then until it is past its refresh age (1 s). Returns when
- * it was seen stored: no later than the window was read, so 4 s on it has expired.
+ * Reads `home`'s window once and waits until it is stored, then 3 s, well past its refresh age (1 s). Returns when it
+ * was seen stored: no later than the window was read, so 10 s on it has expired, while a refresh set off now stays
+ * fresh 3 s longer than that. The margins are seconds each way, so a busy machine does not tip a case.
  */
 const warm = async (home: string): Promise<number> => {
   const before = await precacheStats()
   await askPrecache(`home=${home}&ms=10`)
   await precacheUntil((s) => s.puts > before.puts, 5_000)
   const stored = Date.now()
-  await after(1_300)
+  await after(PRECACHE_AGED)
   return stored
 }
+/** Waits until `ms` after `since`: past the first window's freshness, within the refreshed one's. */
+const until = (since: number, ms: number): Promise<void> => after(Math.max(0, ms - (Date.now() - since)))
 
 /**
  * A calendar read again after the answer (`refreshAfter`), through Alchemy's per-event bridge and the Worker's
  * `waitUntil`, with a KV binding as the store: the answer is sent while the upstream still holds the refresh; the
  * refresh then finishes and is stored (a question after the first window expired is a hit); a question that misses
- * during the refresh shares it and can fetch afterwards; and a client that drops its request does not stop it.
+ * during the refresh shares it, with one upstream read for both, and can fetch afterwards; and a client that drops
+ * its request does not stop it.
  */
 const precacheCases = async (): Promise<ReadonlyArray<{ name: string; ok: boolean; detail: string }>> => {
   const t0 = await warm("sent")
   const s0 = await precacheStats()
-  const answer = await askPrecache("home=sent&ms=2000")
+  // The upstream holds the refresh 4 s: the answer has that long to arrive first.
+  const answer = await askPrecache("home=sent&ms=4000")
   const s1 = await precacheStats()
-  const s2 = await precacheUntil((s) => s.puts > s0.puts && s.finished > s0.finished, 6_000)
-  // 4.5 s after the first window was stored it has expired (fresh 4 s); the refresh began 1.3 s in, so a hit now is
-  // the refreshed window.
-  await after(Math.max(0, 4_500 - (Date.now() - t0)))
+  const s2 = await precacheUntil((s) => s.puts > s0.puts && s.finished > s0.finished, 8_000)
+  await until(t0, PRECACHE_FRESH + 500)
   const s3 = await precacheStats()
   const later = await askPrecache("home=sent&ms=10")
   const s4 = await precacheStats()
-  const inFlight = answer.ok && s1.started === s0.started + 1 && s1.finished === s0.finished && s1.puts === s0.puts
+  const inFlight = answer.ok && answer.outcome === "hit" && s1.started === s0.started + 1 && s1.finished === s0.finished && s1.puts === s0.puts
   const sent = {
     name: "pre-cache: an old calendar is answered while the upstream still holds its refresh",
     ok: inFlight,
-    detail: `answered in ${answer.ms} ms; refresh ${inFlight ? "still in flight" : "not in flight"} at the answer`
+    detail: `answered (${answer.outcome}) in ${answer.ms} ms; refresh ${inFlight ? "still in flight" : "not in flight"} at the answer`
   }
   const stored = {
     name: "pre-cache: the refresh outlives the answer and is stored under waitUntil",
-    ok: s2.finished === s0.finished + 1 && s2.puts === s0.puts + 1 && later.ok && s4.started === s3.started,
-    detail: `${s2.finished - s0.finished} refresh finished, ${s2.puts - s0.puts} stored; after the first window expired: ${s4.started === s3.started ? "a hit" : "a miss"}`
+    ok: s2.finished === s0.finished + 1 && s2.puts === s0.puts + 1 && later.ok && later.outcome === "hit" && s4.started === s3.started,
+    detail: `${s2.finished - s0.finished} refresh finished, ${s2.puts - s0.puts} stored; after the first window expired: ${later.outcome}, ${s4.started - s3.started} upstream read`
   }
 
+  // The upstream holds the refresh 12 s, so it is still running when the first window expires.
   const j0at = await warm("join")
   const j0 = await precacheStats()
-  const trigger = await askPrecache("home=join&ms=5000")
-  await after(Math.max(0, 4_500 - (Date.now() - j0at)))
+  const trigger = await askPrecache("home=join&ms=12000")
+  await until(j0at, PRECACHE_FRESH + 500)
+  const jm = await precacheStats()
   const joined = await askPrecache("home=join&ms=10&after=1")
-  const j1 = await precacheUntil((s) => s.puts > j0.puts, 5_000)
+  const j1 = await precacheUntil((s) => s.puts > j0.puts && s.finished > j0.finished, 8_000)
+  await after(500)
+  const j2 = await precacheStats()
   const shared = {
     name: "pre-cache: a question that misses during the refresh shares it, and fetches afterwards",
-    ok: trigger.ok && joined.ok && joined.after === "ok" && j1.started - j0.started === 1,
-    detail: `${joined.ok ? `answered in ${joined.ms} ms` : `failed: ${joined.error}`}, ${j1.started - j0.started} upstream read for both`
+    ok: trigger.ok && trigger.outcome === "hit" && jm.started - j0.started === 1 && jm.finished === j0.finished &&
+      joined.ok && joined.outcome === "shared" && joined.after === "ok" && j2.started - j0.started === 1 && j1.puts - j0.puts === 1,
+    detail: `${joined.ok ? `answered (${joined.outcome}) in ${joined.ms} ms` : `failed: ${joined.error}`}, ${j2.started - j0.started} upstream read for both, ${j1.puts - j0.puts} stored`
   }
 
   // The request stays open after the window (`hold`); the client drops it once the refresh has reached the upstream.
