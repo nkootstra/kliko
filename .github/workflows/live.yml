@@ -103,7 +103,12 @@ jobs:
           ids=$(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId')
           for id in $ids; do
             gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
-            gh run download "$id" --name live-tasks --dir "$RUNNER_TEMP/previous/$id" >/dev/null 2>&1 || true
+            if ! gh run download "$id" --name live-tasks --dir "$RUNNER_TEMP/previous/$id" >/dev/null 2>&1; then
+              # No unexpired live-tasks artifact at all (none was kept, or it expired): marked, so it is passed over.
+              # A failed lookup marks nothing: the snapshot is then reported missing.
+              kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "live-tasks" and (.expired | not))] | length' 2>/dev/null) || kept=""
+              if [ "$kept" = 0 ]; then mkdir -p "$RUNNER_TEMP/previous/$id" && touch "$RUNNER_TEMP/previous/$id/none"; fi
+            fi
           done
           printf '%s\n' $ids > "$RUNNER_TEMP/previous/runs"
       - name: Summarise (counts only)
@@ -135,9 +140,10 @@ jobs:
           issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number // empty')
           passed=false
           if head -1 "$summary" | grep -q 'passed'; then
-            # Passing, but an earlier task this run did not recheck (a skipped test) stays open: the issue too.
-            open_tasks=$(bun scripts/live-summary.ts --tasks "$summary" "$RUNNER_TEMP/live-results.json") || open_tasks="unknown"
-            if [ -z "$open_tasks" ]; then
+            # Closed only when the snapshot is `passed`: an earlier task this run did not recheck (a skipped test), or
+            # earlier tasks it could not read, keep the issue open.
+            status=$(bun scripts/live-summary.ts --status "$summary" "$RUNNER_TEMP/live-results.json") || status="unknown"
+            if [ "$status" = passed ]; then
               [ -n "$issue" ] && gh issue close "$issue" --comment "The live check passes again: $RUN_URL"
               exit 0
             fi
@@ -165,7 +171,7 @@ jobs:
             changed=$(bun scripts/live-summary.ts --changed "$RUNNER_TEMP/before.md" "$summary" || echo changed)
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
             if [ "$passed" = true ]; then
-              [ "$changed" = changed ] && gh issue comment "$issue" --body "This run passed, but did not recheck every open task (see the table), so the issue stays open until a run does: $RUN_URL" || true
+              [ "$changed" = changed ] && gh issue comment "$issue" --body "This run passed, but did not recheck every open task or could not read the earlier ones (see below), so the issue stays open: $RUN_URL" || true
             else
               [ "$changed" = changed ] && gh issue comment "$issue" --body "The failures changed: $RUN_URL" || true
             fi

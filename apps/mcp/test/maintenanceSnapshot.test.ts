@@ -171,6 +171,46 @@ describe("live maintenance tasks a run did not judge", () => {
     assert.deepStrictEqual(replay([{ run: "101", summary: summarise(mixed, [], 42, 6).markdown, results: mixed }], start)[0]?.rows.filter((r) => r.includes("Teststad")), kept)
   })
 
+  it("keeps a Refused task whose test was skipped: its line's PDOK status is no part of the test's name", () => {
+    const refused = (status: Status, message = "SampleShort: refused by PDOK: HTTP 429"): ReturnType<typeof file> => ({
+      name: "/repo/packages/opzet/test/live.test.ts",
+      assertionResults: [{ status, fullName: "live: Testdorp", failureMessages: status === "failed" ? [message] : [] }, { status: "passed", fullName: "live: Teststad", failureMessages: [] }]
+    })
+    assert.deepStrictEqual(replay([{ run: "101", ...night([refused("failed"), rova]) }, { run: "102", ...night([refused("skipped"), rova]) }]), [
+      { status: "failed", rows: ["101 Refused | opzet: live: Testdorp (HTTP 429) yes, in 101"] },
+      { status: "incomplete", rows: ["101 Refused | opzet: live: Testdorp (HTTP 429) no, last in 101"] }
+    ])
+  })
+
+  it("drops a task no test can carry any more: its package was not asked for, or its label names none", () => {
+    const start = [{
+      run: "100",
+      text: legacy("100", "failed", [{ id: "Failing | gone: live: Testdorp", firstRun: "90" }, { id: "Failing | rova: live: Teststad", firstRun: "90" }])
+        .replace("\"package\":\"rova\"", "\"package\":null").replace("Failing | rova: live: Teststad", "Failing | ../bad: live: Teststad")
+    }]
+    const tonight = { testResults: [rova], unfinished: [], packages: ["rova"] }
+    const summary = summarise(tonight, [], 42, 6).markdown
+    const snapshot = maintenanceSnapshot(summary, "101", start, 42, 6, tonight)
+    assert.deepStrictEqual(snapshot.tasks, [])
+    assert.strictEqual(snapshot.status, "passed", "a passing night has a way out")
+    // Without the list of packages asked for (an older live-run), a package with no results keeps its task.
+    assert.lengthOf(maintenanceSnapshot(summary, "101", start, 42, 6, { testResults: [rova], unfinished: [] }).tasks, 1)
+  })
+
+  it("passes a passing night only when the earlier tasks are known: none at all and expired ones count as known", () => {
+    const tonight = night([rova])
+    const status = (priors: ReadonlyArray<PriorRun> | undefined) => maintenanceSnapshot(tonight.summary, "102", priors, 42, 6, tonight.results).status
+    assert.strictEqual(status(undefined), "incomplete", "the earlier runs could not be listed")
+    assert.strictEqual(status([{ run: "101", text: undefined }]), "incomplete", "a snapshot that exists could not be downloaded")
+    assert.strictEqual(status([{ run: "101", text: "{" }]), "incomplete", "unreadable")
+    assert.strictEqual(status([{ run: "101", text: undefined }, ...priors]), "incomplete", "a newer one lost, an older one read")
+    // The way out: no earlier run, or none with a snapshot left (never kept, or expired).
+    assert.strictEqual(status([]), "passed")
+    assert.strictEqual(status([{ run: "101", text: undefined, absent: true }, { run: "100", text: undefined, absent: true }]), "passed")
+    // An incomplete night says why in the issue even without a task.
+    assert.include(maintenanceTasks(tonight.summary, "102", undefined, tonight.results), "the earlier runs could not be listed")
+  })
+
   it("carries every task when the run wrote no summary, or its results are missing", () => {
     for (const summary of ["", "# Live check: FAILED (no summary was written)\n", summarise({}, []).markdown, summarise(results("passed", ""), []).markdown]) {
       const snapshot = maintenanceSnapshot(summary, "102", priors)

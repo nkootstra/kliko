@@ -34,6 +34,10 @@ describe("live-run: merge", () => {
     assert.include(markdown, "- rova: live: Testdorp")
   })
 
+  it("names every package it was asked for, finished or not, so a task of a package no longer run can drop", () => {
+    assert.deepStrictEqual(merge([of("opzet", "passed"), stalled, of("rova", "failed")]).packages, ["opzet", "burgerportaal", "rova"])
+  })
+
   it("never passes a run on the packages that did finish", () => {
     const { markdown, passed } = summarise(merge([of("opzet", "passed"), stalled]), [])
     assert.isFalse(passed)

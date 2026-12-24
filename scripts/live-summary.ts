@@ -39,6 +39,8 @@ export interface Results {
   readonly vitestExit?: number
   /** The packages whose live tests were stopped or wrote no results (`scripts/live-run.ts`). */
   readonly unfinished?: ReadonlyArray<string>
+  /** The packages `scripts/live-run.ts` was asked to run, finished or not. */
+  readonly packages?: ReadonlyArray<string>
   /** Lines of the counts file that are no JSON object (a line cut off): left out, and the run is incomplete. */
   readonly unreadableReports?: number
 }
@@ -470,6 +472,8 @@ export interface MaintenanceTask {
 export interface PriorRun {
   readonly run: string
   readonly text: string | undefined
+  /** GitHub lists no live live-tasks artifact for the run (none was uploaded, or it expired): passed over, no problem. */
+  readonly absent?: boolean
 }
 
 /**
@@ -550,7 +554,7 @@ const notJudged = (tasks: ReadonlyArray<Pick<MaintenanceTask, "package" | "check
 }
 
 /** Whether an earlier task that did not fail tonight stays open, not rechecked. */
-type KeepOpen = (task: Pick<MaintenanceTask, "package" | "check">) => boolean
+type KeepOpen = (task: Pick<MaintenanceTask, "package" | "check" | "verdict">) => boolean
 
 /**
  * From tonight's results (vitest's, as `scripts/live-run.ts` merges them): an earlier task drops out only when a live
@@ -558,11 +562,13 @@ type KeepOpen = (task: Pick<MaintenanceTask, "package" | "check">) => boolean
  * when its package's live files all loaded and none has that name any more. A skipped test (a weekly check on another
  * day, `ctx.skip`, a failed `beforeAll`), a package that did not finish, a file that failed to load, a package with no
  * results at all, and missing results keep it. A "did not finish" or "no live test ran" line is reported afresh while
- * it holds, so it drops when not.
+ * it holds, so it drops when not. A task no test can carry any more drops too: its package was not asked for tonight
+ * (`packages`, from `scripts/live-run.ts`), or its label names no valid package.
  */
 export const keepOpen = (results: Results | undefined): KeepOpen => {
   if (results === undefined) return () => true
   const unfinished = new Set(results.unfinished ?? [])
+  const asked = results.packages === undefined ? undefined : new Set(results.packages)
   const statuses = new Map<string, Set<string>>()
   const loaded = new Map<string, boolean>()
   for (const file of (results.testResults ?? []).filter((f) => f.name.endsWith("live.test.ts"))) {
@@ -576,8 +582,11 @@ export const keepOpen = (results: Results | undefined): KeepOpen => {
   }
   return (task) => {
     if (task.check === DID_NOT_FINISH || task.check === NONE_RAN) return false
-    if (task.package === null) return true
-    const seen = statuses.get(`${task.package}\n${task.check}`)
+    if (task.package === null) return false
+    if (asked !== undefined && !asked.has(task.package)) return false
+    // A Refused line ends in PDOK's status (`(HTTP 429)`), which the test's own name lacks.
+    const check = task.verdict === "Refused" ? task.check.replace(/ \(HTTP [1-5]\d\d\)$/, "") : task.check
+    const seen = statuses.get(`${task.package}\n${check}`)
     if (seen === undefined) return unfinished.has(task.package) || loaded.get(task.package) !== true
     return !seen.has("passed") && !seen.has("failed")
   }
@@ -609,7 +618,9 @@ const carryOver = (
 export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined): { readonly tasks: ReadonlyArray<MaintenanceTask>; readonly previous: PreviousSnapshot } => {
   if (priors === undefined) return { tasks: [], previous: { run: null, complete: false, problems: [{ run: null, problem: "unlisted" }] } }
   const problems: Array<PreviousSnapshot["problems"][number]> = []
-  for (const [index, { run, text }] of priors.entries()) {
+  for (const [index, { run, text, absent }] of priors.entries()) {
+    // A run that never kept a snapshot, or whose snapshot expired: nothing was lost that can still be read.
+    if (text === undefined && absent === true) continue
     const prior = text === undefined ? undefined : readPrior(text)
     if (prior === undefined) {
       problems.push({ run: RUN.test(run) ? run : null, problem: text === undefined ? "missing" : "unreadable" })
@@ -628,7 +639,9 @@ export const openBefore = (priors: ReadonlyArray<PriorRun> | undefined): { reado
       .map((task) => (task.rechecked ? { ...task, firstRun: own.get(task.id)?.firstRun ?? task.firstRun } : task))
     return { tasks, previous: { run: prior.run, complete: problems.length === 0 && older.previous.complete, problems: [...problems, ...older.previous.problems] } }
   }
-  return { tasks: [], previous: { run: null, complete: false, problems } }
+  // No complete record within the runs listed: what is older is out of reach, so only a snapshot that exists and could
+  // not be read leaves the earlier tasks unknown. No earlier snapshot at all, or only expired ones: known to be none.
+  return { tasks: [], previous: { run: null, complete: problems.length === 0, problems } }
 }
 
 /**
@@ -645,14 +658,15 @@ export const maintenanceSnapshot = (summary: string, run: string, priors?: Reado
   const tasks = carryOver(judged, written === null ? () => true : keepOpen(results), before, run)
   // A passing run that left an earlier task unrechecked proves nothing about it: incomplete, so the issue stays open
   // (the run itself stays green).
-  const status = written?.[1] === "passed" ? (tasks.length === 0 ? "passed" : "incomplete")
+  // A passing run that left an earlier task unrechecked, or could not read the earlier tasks, proves nothing about them.
+  const status = written?.[1] === "passed" ? (tasks.length === 0 && previous.complete ? "passed" : "incomplete")
     : written?.[1] === "FAILED" && judged.length > 0 ? "failed" : "incomplete"
   return { version: 1, run, status, seed, samples, previous, tasks }
 }
 
 export const maintenanceTasks = (summary: string, run: string, priors?: ReadonlyArray<PriorRun>, results?: Results): string => {
   const { tasks, previous } = maintenanceSnapshot(summary, run, priors, undefined, undefined, results)
-  if (tasks.length === 0 || !RUN.test(run)) return ""
+  if ((tasks.length === 0 && previous.complete) || !RUN.test(run)) return ""
   const rows = tasks.map(({ firstRun, id, rechecked, lastRechecked }) => `| ${firstRun} | ${id} | ${rechecked ? `yes, in ${lastRechecked}` : `no, last in ${lastRechecked}`} |`)
   const appendix = [
     "", "## Maintenance tasks", "", `Latest run: ${run}. First run tracks consecutive reports of the same check and verdict. A check this run did not judge (skipped, its package did not finish or ran no live test, or the run wrote no summary) stays open, not rechecked.`, "",
@@ -691,7 +705,8 @@ export const loadPriors = (dir: string | undefined): ReadonlyArray<PriorRun> | u
   if (list === "" || !existsSync(list)) return undefined
   return readFileSync(list, "utf8").split("\n").map((line) => line.trim()).filter((run) => RUN.test(run)).map((run) => {
     const file = join(dir ?? "", run, "live-tasks.json")
-    return { run, text: existsSync(file) ? readFileSync(file, "utf8") : undefined }
+    // `none`: the workflow found no unexpired live-tasks artifact for the run.
+    return { run, text: existsSync(file) ? readFileSync(file, "utf8") : undefined, absent: existsSync(join(dir ?? "", run, "none")) }
   })
 }
 
@@ -720,7 +735,7 @@ export const loadNights = (dir: string | undefined): ReadonlyArray<NightCounts> 
   })
 }
 
-if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(process.argv[2] ?? "")) {
+if (import.meta.main && ["--tasks", "--tasks-json", "--status", "--changed"].includes(process.argv[2] ?? "")) {
   const [first = "", second = ""] = process.argv.slice(3).map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""))
   const run = process.env["GITHUB_RUN_ID"] ?? ""
   // The earlier runs' snapshots, as the workflow downloads them (KLIKO_LIVE_PREVIOUS): the one source of first runs
@@ -736,6 +751,8 @@ if (import.meta.main && ["--tasks", "--tasks-json", "--changed"].includes(proces
     if (!snapshot.previous.complete) console.error(previousProblem(snapshot.previous))
     console.log(JSON.stringify(snapshot))
   } else if (process.argv[2] === "--tasks") console.log(maintenanceTasks(first, run, priors, results))
+  // The snapshot's status alone: the issue closes only on `passed`.
+  else if (process.argv[2] === "--status") console.log(maintenanceSnapshot(first, run, priors, undefined, undefined, results).status)
   else console.log(failuresChanged(first, second) ? "changed" : "same")
 } else if (import.meta.main) {
   const [resultsPath = "live-results.json", reportPath = "live-report.jsonl"] = process.argv.slice(2)
