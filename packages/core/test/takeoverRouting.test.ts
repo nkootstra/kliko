@@ -9,7 +9,7 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
-import { Calendar, type Collector, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing } from "../src/index.ts"
+import { Calendar, type Collector, FailureReason, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing } from "../src/index.ts"
 
 const at = (iso: string) => TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))
 const d = (date: string) => PlainDate.PlainDate.make(date)
@@ -90,6 +90,51 @@ describe("a postcode across a municipality taken over and one the earlier collec
       }))
   }
 
+  it.effect("the switch happens at midnight in Amsterdam: 23:59 on 31 December the old collector, 00:30 on 1 January the new", () =>
+    Effect.gen(function*() {
+      const before = yield* old()
+      const after = yield* taker("new", x)
+      const calendar = yield* calendarOver([x, y], before, after)
+      // 22:59:59 UTC is 23:59:59 in Amsterdam; 23:30 UTC is 00:30 on 1 January.
+      yield* at("2026-12-31T22:59:59Z")
+      assert.strictEqual(yield* outcome(calendar, 1), "old Testgemeente")
+      yield* at("2026-12-31T23:30:00Z")
+      assert.strictEqual(yield* outcome(calendar, 1), "new Testgemeente")
+      assert.strictEqual(yield* outcome(calendar, 2), "old Andergemeente")
+    }))
+
+  it.effect("out of the new collector's area: the old collector is asked, and answers for the municipality it keeps", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const before = yield* old()
+      const after = yield* taker("new", x)
+      // The new collector's upstream places the address in a municipality it does not serve (BurgerPortaal,
+      // Afvalinfolijn, MijnAfvalhulp say so): never transient, and not its address.
+      yield* after.setDown(true, "outOfArea")
+      const calendar = yield* calendarOver([x, y], before, after)
+      assert.strictEqual(yield* outcome(calendar, 2), "old Andergemeente")
+      // Missed by the old collector too: the out-of-area answer stands, as an outage outranks "not found".
+      yield* before.setEntries([])
+      const missed = yield* resolved(calendar, 2)
+      assert.isTrue(missed._tag === "Failure" && missed.failure._tag === "CollectorUnavailable" && missed.failure.reason === "outOfArea")
+    }))
+
+  it.effect("any other failure at the new collector stops the search: the old collector is never asked", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      for (const reason of FailureReason.literals.filter((r) => r !== "outOfArea")) {
+        const before = yield* old()
+        const after = yield* taker("new", x)
+        yield* after.setDown(true, reason)
+        const calendar = yield* calendarOver([x, y], before, after)
+        const failed = yield* resolved(calendar, 2)
+        assert.isTrue(failed._tag === "Failure" && failed.failure._tag === "CollectorUnavailable" && failed.failure.reason === reason, reason)
+        // The message names the collector that took over, for the kept municipality's residents too.
+        assert.isTrue(failed._tag === "Failure" && failed.failure._tag === "CollectorUnavailable" && failed.failure.collector === "Collector new", reason)
+        assert.strictEqual((yield* before.calls).findAddresses, 0, reason)
+      }
+    }))
+
   it.effect("the new collector down: an outage, never the old collector's calendar, for either address", () =>
     Effect.gen(function*() {
       yield* at("2027-01-01T10:00:00Z")
@@ -156,11 +201,19 @@ describe("a postcode across a municipality taken over and one the earlier collec
       })
       const first = yield* taker("one", x)
       const second = yield* taker("two", y, [{ address: inY, schedules: paper }])
-      const calendar = yield* calendarOver([x, y, z], before, first, second)
-      assert.deepStrictEqual(
-        [yield* outcome(calendar, 1), yield* outcome(calendar, 2), yield* outcome(calendar, 3)],
-        ["one Testgemeente", "two Andergemeente", "old Derdegemeente"]
-      )
+      // Every list order of the three.
+      const orders: ReadonlyArray<Arr.NonEmptyReadonlyArray<Collector.WasteCollector>> = [
+        [before, first, second], [before, second, first], [first, before, second],
+        [first, second, before], [second, before, first], [second, first, before]
+      ]
+      for (const order of orders) {
+        const calendar = yield* calendarOver([x, y, z], ...order)
+        assert.deepStrictEqual(
+          [yield* outcome(calendar, 1), yield* outcome(calendar, 2), yield* outcome(calendar, 3)],
+          ["one Testgemeente", "two Andergemeente", "old Derdegemeente"],
+          Arr.map(order, (c) => c.id).join(", ")
+        )
+      }
     }))
 
   it.effect("without a handover, the collectors are asked in their listed order, as before", () =>

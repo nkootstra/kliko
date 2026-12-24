@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Predicate from "effect/Predicate"
 import * as Record from "effect/Record"
 import { type Address, type AddressInput, type AddressQuery, toQuery } from "./Address.ts"
 import {
@@ -384,28 +385,43 @@ const findAcross = (
     ))
 }
 
+/** A collector's answer that the address is not one of its own: not found, or placed in a municipality it does not serve. */
+const isMiss = (error: AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable): error is AddressNotFound | CollectorUnavailable =>
+  Predicate.isTagged(error, "AddressNotFound") || (Predicate.isTagged(error, "CollectorUnavailable") && error.reason === "outOfArea")
+
 /**
  * Asks the collectors that serve today, as {@link findAcross}. A postcode can lie in a municipality one of them took
  * over and in another that the collector which handed it over still serves (it is routed by that one). The address
- * may then be in either, and the collector that handed it over may still list it: the one that took over is asked
- * first. Found there, it answers. Missed there, the earlier collector is asked: the address is in the municipality
- * that collector still serves. Down there, or ambiguous, or listed only in part (`NotListed`), the earlier collector
- * is not asked: the address may be in the municipality it no longer serves, so its calendar is never passed off as
- * this address's.
+ * may then be in either, and the collector that handed it over may still list it: those that took over are asked
+ * first, one at a time. Found there, it answers. Missed there (not found, or out of its area), the next is asked, and
+ * at last the earlier collector: the address is in the municipality that collector still serves. Any other answer
+ * (down, switched off, ambiguous, listed only in part) stops the search: the address may be in the municipality the
+ * earlier collector no longer serves, so its calendar is never passed off as this address's. Residents of the kept
+ * municipality on such a postcode then get no dates either, and the message names the collector that took over.
+ * When every collector misses, an outage among the misses (out of area) outranks "not found", as in findAcross.
  */
 const findServing = (
   serving: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
   query: AddressQuery,
   today: PlainDate.PlainDate
 ): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> => {
+  type Missed = AddressNotFound | CollectorUnavailable
   const tookOver = ([collector, m]: readonly [WasteCollector, Municipality]) =>
     Arr.some(serving, ([other]) => other.id !== collector.id && Option.isSome(handedOver(other.coverage, m, today)))
   const takers = Arr.filter(serving, tookOver)
   const rest = Arr.filter(serving, (route) => !tookOver(route))
   if (!Arr.isReadonlyArrayNonEmpty(takers) || !Arr.isReadonlyArrayNonEmpty(rest)) return findAcross(serving, query)
-  return findAcross(takers, query).pipe(
-    Effect.catchTag("AddressNotFound", (missed) => findAcross(rest, query).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(missed))))
-  )
+  const worse = (kept: Option.Option<Missed>, missed: Missed): Missed =>
+    Option.match(kept, { onNone: () => missed, onSome: (k) => (Predicate.isTagged(k, "AddressNotFound") ? missed : k) })
+  const ask = (left: ReadonlyArray<readonly [WasteCollector, Municipality]>, kept: Option.Option<Missed>): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> =>
+    Arr.isReadonlyArrayNonEmpty(left)
+      ? findAcross([Arr.headNonEmpty(left)], query).pipe(
+        Effect.catchIf(isMiss, (missed) => ask(Arr.tailNonEmpty(left), Option.some(worse(kept, missed))))
+      )
+      : findAcross(rest, query).pipe(
+        Effect.catchTag("AddressNotFound", (own) => Effect.fail(Option.match(kept, { onNone: () => own, onSome: (k) => worse(Option.some(own), k) })))
+      )
+  return ask(takers, Option.none())
 }
 
 /**
