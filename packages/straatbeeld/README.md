@@ -2,7 +2,7 @@
 
 An Effect-native SDK for [Straatbeeld Online](https://straatbeeld.online)'s waste calendar, and the `WasteCollector`s on it for `@kliko/core`. Straatbeeld is a public-space and waste platform that Solid Digital (`soliddigital.nl`) runs for Dutch municipalities. Each municipality gets its own hosts. Drimmelen's waste calendar runs on it: residents use [drimmelen.afvalkalender.straatbeeld.online](https://drimmelen.afvalkalender.straatbeeld.online) and the Drimmelen app.
 
-**Drimmelen is left out for now.** On 14 December 2026, Straatbeeld listed Drimmelen's days only through 30 December 2026; 2027 was not activated. Kliko serves a municipality only once its next year is published. The nightly live check samples Drimmelen as if it were served and fails with "due" once a home has pickups after January 2027.
+**Drimmelen is left out for now: Kliko is still checking its calendar.** On 14 December 2026, Straatbeeld listed Drimmelen's days only through 30 December 2026. 2027 is published since (seen on 24 December 2026), and the admission run that day found a unit whose calendar differs from its house number's (see `VERIFICATION.md`). Until the unit fix is merged and two runs on fresh seeds pass, Kliko does not answer for Drimmelen. The nightly live check samples Drimmelen as if it were served; its publication watch now reads "due", because a home has pickups after January 2027.
 
 ```ts
 import { Registry, Straatbeeld } from "@kliko/straatbeeld"
@@ -24,7 +24,7 @@ The Worker never calls this directly. `collectors` is registered in `apps/mcp/sr
 
 | Collector (id) | Municipality | Calendar residents use | Status |
 | --- | --- | --- | --- |
-| Gemeente Drimmelen (`drimmelen`) | Drimmelen (1719) | [drimmelen.afvalkalender.straatbeeld.online](https://drimmelen.afvalkalender.straatbeeld.online), the Drimmelen app | left out until 2027 is published |
+| Gemeente Drimmelen (`drimmelen`) | Drimmelen (1719) | [drimmelen.afvalkalender.straatbeeld.online](https://drimmelen.afvalkalender.straatbeeld.online), the Drimmelen app | left out: Kliko is still checking its calendar |
 
 **Other deployments.** Certificate transparency logs list Straatbeeld hosts for three deployments: `drimmelen`, `geertruidenberg` and `demo`. Geertruidenberg runs Straatbeeld only for public-space reports. Its calendar endpoint answers 500, and its waste calendar comes from Opzet (`packages/opzet`), which Kliko already serves. The two platforms share no data: Straatbeeld is Geertruidenberg's reporting app, Opzet its calendar. The `demo` deployment has no API host.
 

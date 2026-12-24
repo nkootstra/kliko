@@ -148,7 +148,7 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per registry entry; Drimmelen is only listed as left out until its next year is published", () =>
+  it.effect("one per registry entry; Drimmelen is only listed as left out", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["drimmelen"])

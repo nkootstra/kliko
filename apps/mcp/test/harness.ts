@@ -377,7 +377,7 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
  * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
- * `0191ZZ` in Drimmelen (Straatbeeld, left out until its next year is published),
+ * `0191ZZ` in Drimmelen (Straatbeeld, left out while Kliko checks its calendar),
  * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both served as unlisted).
  */
 export const register = {
