@@ -85,8 +85,11 @@ type Outcome =
   | `failed:${string}` // anything else, by error tag, twice in a row
   | `flaky:${string}` // failed once, then answered: reported, not failing
 
-/** Stream names no rule maps, seen and accepted as "check with your collector". None so far. */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = []
+/**
+ * Stream names no rule maps, seen and accepted as "check with your collector": `kerstboom`, one January day in the
+ * 2027 calendar. No Drimmelen page read so far says the trees are collected at the door.
+ */
+const KNOWN_UNMAPPED: ReadonlyArray<string> = ["kerstboom"]
 
 /** Straatbeeld's stream names as Kliko names them: the oracle's own table, not the SDK's. */
 const ORACLE_KEYS: Record<string, string> = { rest: "GREY", gft: "GREEN", pbd: "PACKAGES", papier: "PAPER" }

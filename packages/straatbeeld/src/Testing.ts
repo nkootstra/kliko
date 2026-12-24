@@ -3,7 +3,7 @@
  *
  * The deployment answers like the live one (December 2026): one calendar per
  * postcode, so any house number and any letter under a postcode it knows gets
- * that postcode's days, grouped by year and English month name; a postcode it
+ * that postcode's days, grouped by year and English month name (the live endpoint also writes Dutch ones); a postcode it
  * does not know gets a 422 with Straatbeeld's "no data" message. The register
  * lists the addresses under each postcode, as PDOK does. Addresses are on the
  * fake postcodes `0000ZZ` and `0070ZZ` (real postcodes start at 1000), in
@@ -64,7 +64,7 @@ export const defaultStraatbeeld: FakeStraatbeeld = {
   }
 }
 
-/** The JSON for a list, as the live endpoint writes it: years, then English month names, then days with their streams. */
+/** The JSON for a list, as the live endpoint writes it: years, then month names (English here; the live endpoint also writes Dutch ones), then days with their streams. */
 export const render = (list: ReadonlyArray<FakeEntry>): unknown => {
   const sorted = Arr.sort(list, Order.mapInput(Order.String, (e: FakeEntry) => e.date))
   const byYear = Arr.groupBy(sorted, (e) => e.date.slice(0, 4))

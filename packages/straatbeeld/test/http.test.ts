@@ -120,6 +120,7 @@ describe("answers", () => {
     ["a date filed under another year", calendarWith({ "2027": { "December": [day("2026-12-21")] } })],
     ["a date filed under another month", calendarWith({ "2026": { "November": [day("2026-12-21")] } })],
     ["a month name Kliko does not know", calendarWith({ "2026": { "december": [day("2026-12-21")] } })],
+    ["a date filed under another Dutch month", calendarWith({ "2027": { "Maart": [day("2027-04-06")] } })],
     ["a stream without a name", calendarWith({ "2026": { "December": [day("2026-12-21", "")] } })]
   ] as const)("%s is a lasting unreadable answer, never 'not found' or 'no pickups'", ([, reply]) =>
     Effect.gen(function*() {
@@ -216,6 +217,14 @@ describe("calendar", () => {
       assert.strictEqual(yield* daysAfterLookup(calendarWith([])), notPublished)
       assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2026": { "December": [day("2026-12-13")] } })), notPublished)
     }))
+
+  it.effect.each(Wire.MONTHS_DUTCH.map((month, index) => [month, `2027-${String(index + 1).padStart(2, "0")}-05`] as const))(
+    "a day filed under the Dutch month %s is read",
+    ([month, date]) =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2027": { [month]: [day(date)] } })), `days: ${date}`)
+      })
+  )
 
   it.effect("a day from today on is published, even outside the range asked", () =>
     Effect.gen(function*() {

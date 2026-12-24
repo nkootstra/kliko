@@ -101,11 +101,11 @@ Each rule was broken once and its test failed, then the change was undone:
 | Any 422 read as "not found" | `http.test.ts`: only the exact message is not found |
 | The register check skipped | `client.test.ts`: nothing asked of Straatbeeld for an address the register lacks |
 | `pbd` mapped as paper | 3 tests in `client.test.ts`, 1 in `registry.test.ts`, and the live test (3 samples): `differentDays` "1 missing, 1 extra" |
-| Dates not checked against their year and month | 3 tests in `http.test.ts` |
+| Dates not checked against their year and month | 4 tests in `http.test.ts` |
 
 ## Waste types
 
-`rest` (Restafval), `gft` (GFT), `pbd` ("Plastic afval": plastic, blik en drinkpakken, PMD on drimmelen.nl) and `papier` (Papier) are the only names Straatbeeld listed for any sampled home. They are mapped to `GREY`, `GREEN`, `PACKAGES` and `PAPER`. Only December's days were seen, so a seasonal stream (a Christmas-tree round in January, say) has not been seen yet. The live test fails on any new one.
+`rest` (Restafval), `gft` (GFT), `pbd` ("Plastic afval": plastic, blik en drinkpakken, PMD on drimmelen.nl) and `papier` (Papier) are the only names Straatbeeld listed for any sampled home. They are mapped to `GREY`, `GREEN`, `PACKAGES` and `PAPER`. The 2027 calendar, first seen on 24 December 2026, adds `kerstboom` on one day in January. It is unmapped and shown as "check with your collector", because Drimmelen's waste pages read that day (`/afval` and `/afval/afvalkalender`) do not say whether trees are collected at the door. The live test accepts it by name and fails on any other new stream.
 
 ## Put-out rules
 
