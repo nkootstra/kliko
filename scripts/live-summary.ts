@@ -751,7 +751,12 @@ export const maintenanceSnapshot = (
   })
   // Carried over: every task when the run wrote no summary; otherwise as tonight's results show (`keepOpen`).
   const { tasks: before, previous } = openBefore(priors)
+  // PDOK refused draws tonight, as summarise placed the refusal: the packages with a Refused task, or every package when
+  // it is only in the counts. Their carried tasks lose `rerun` too, as summarise prints no rerun command for them.
+  const refused = written !== null && /^### Refused by PDOK:/m.test(summary)
+  const refusedPackages = new Set(judged.filter((task) => task.verdict === "Refused").map((task) => task.package))
   const tasks = carryOver(judged, written === null ? () => true : keepOpen(results), before, run)
+    .map((task) => (refused && (refusedPackages.size === 0 || refusedPackages.has(task.package)) ? { ...task, rerun: null } : task))
   // A passing run that left an earlier task unrechecked proves nothing about it: incomplete, so the issue stays open
   // (the run itself stays green).
   // A passing run that left an earlier task unrechecked, or could not read the earlier tasks, proves nothing about them.

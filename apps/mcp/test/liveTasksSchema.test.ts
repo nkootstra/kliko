@@ -132,6 +132,24 @@ describe("live-tasks.json against .github/live-tasks.schema.json", () => {
     for (const snapshot of outputs) assert.deepStrictEqual(validate(schema, JSON.parse(JSON.stringify(snapshot))), [], snapshot.run)
   })
 
+  it("describes each status as the writer gives it", () => {
+    // A failing night lists the checks it did not judge as not rechecked; a passing one may have skipped checks with no open task.
+    const night = (pkg: string) => {
+      const results = { testResults: [{ name: `/repo/packages/${pkg}/test/live.test.ts`, assertionResults: [assertion("live: Testdorp", "failed")] }], unfinished: [] }
+      return { summary: summarise(results, [], 42, 6).markdown, results }
+    }
+    const rova = night("rova")
+    const opzet = night("opzet")
+    const failed = maintenanceSnapshot(opzet.summary, "102", [{ run: "101", text: JSON.stringify(maintenanceSnapshot(rova.summary, "101", [], 42, 6, rova.results)) }], 42, 6, opzet.results)
+    assert.strictEqual(failed.status, "failed")
+    assert.deepStrictEqual(failed.tasks.map((t) => [t.package, t.rechecked]), [["opzet", true], ["rova", false]], "a failed night that did not run every check")
+    assert.deepStrictEqual(validate(schema, JSON.parse(JSON.stringify(failed))), [])
+    const status = JSON.parse(schemaText).properties.status.description as string
+    assert.notMatch(status, /(?:passed|failed): every check ran/)
+    assert.include(status, "listed as not rechecked")
+    assert.include(status, "earlier tasks are known")
+  })
+
   it("describes every key the snapshot holds", () => {
     const known = new Set(described(schema))
     const held = new Set(outputs.flatMap((s) => keyPaths(JSON.parse(JSON.stringify(s)))))

@@ -19,7 +19,7 @@
       "$ref": "#/$defs/run"
     },
     "status": {
-      "description": "passed: every check ran and passed. failed: every check ran and some failed. incomplete: not every check ran, or no summary was written; no evidence of recovery.",
+      "description": "passed: no task is open and the earlier tasks are known (a check that did not run tonight had no open task). failed: some check ran and failed; the checks this run did not judge are listed as not rechecked. incomplete: not every check ran, or no summary was written; no evidence of recovery.",
       "enum": [
         "passed",
         "failed",

@@ -366,6 +366,30 @@ describe("live maintenance tasks: rerun and docs", () => {
     }
   })
 
+  it("drops a carried task's rerun on a night PDOK refuses its package, or any package when the refusal is only in the counts", () => {
+    const test = (title: string, status: string, message = "private detail") => ({ status, fullName: `live ${title}`, ancestorTitles: ["live"], title, failureMessages: status === "failed" ? [message] : [] })
+    const pkg = (name: string, assertionResults: ReadonlyArray<ReturnType<typeof test>>) => ({ name: `/repo/packages/${name}/test/live.test.ts`, assertionResults })
+    const night = (opzet: ReadonlyArray<ReturnType<typeof test>>, rova: ReadonlyArray<ReturnType<typeof test>>, reports: ReadonlyArray<Record<string, unknown>> = []) => {
+      const results = { testResults: [pkg("opzet", opzet), pkg("rova", rova)], unfinished: [] }
+      return { summary: summarise(results, reports, 42, 6).markdown, results }
+    }
+    const first = night([test("Testdorp", "failed")], [test("Teststad", "failed")])
+    const start = maintenanceSnapshot(first.summary, "101", [], 42, 6, first.results)
+    assert.deepStrictEqual(start.tasks.map((t) => t.rerun), ["live > Testdorp", "live > Teststad"])
+    const reruns = (tonight: ReturnType<typeof night>) =>
+      Object.fromEntries(maintenanceSnapshot(tonight.summary, "102", [{ run: "101", text: JSON.stringify(start) }], 42, 6, tonight.results).tasks
+        .filter((t) => !t.rechecked).map((t) => [t.package, t.rerun]))
+    // Opzet met PDOK's refusal in another test: its carried task is not to be rerun; ROVA's still is.
+    const opzetRefused = night([test("Testdorp", "skipped"), test("Testveen", "failed", "SampleShort: refused by PDOK: HTTP 429")], [test("Teststad", "skipped")])
+    assert.deepStrictEqual(reruns(opzetRefused), { opzet: null, rova: "live > Teststad" })
+    // The refusal is only in the counts: no package can be placed, so none is rerun.
+    const inCounts = night([test("Testdorp", "skipped")], [test("Teststad", "skipped")], [{ draws: "0/6", refused: 429 }])
+    assert.match(inCounts.summary, /No package is to be rerun/)
+    assert.deepStrictEqual(reruns(inCounts), { opzet: null, rova: null })
+    // No refusal: both kept.
+    assert.deepStrictEqual(reruns(night([test("Testdorp", "skipped")], [test("Teststad", "skipped")])), { opzet: "live > Testdorp", rova: "live > Teststad" })
+  })
+
   it("points docs only at files that exist, for every package the nightly run lists", () => {
     const workflow = readFileSync(new URL("../../../.github/workflows/live.yml", import.meta.url), "utf8")
     const listed = /bun scripts\/live-run\.ts "\$RUNNER_TEMP\/live-results\.json" \d+ \\\n +([a-z0-9 ]+) \\\n/.exec(workflow)?.[1]?.split(" ") ?? []
