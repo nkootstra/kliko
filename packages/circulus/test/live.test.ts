@@ -34,6 +34,7 @@ import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Circulus, Registry, toCollector } from "../src/index.ts"
+import * as Limits from "./liveLimits.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Circulus.layer.pipe(Layer.provide(http))
@@ -187,7 +188,11 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-const sample = (code: string, samples: number) =>
+/**
+ * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
+ * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
+const sample = (code: string, samples: number, progress: (sofar: Tally) => void = () => {}) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
@@ -195,8 +200,7 @@ const sample = (code: string, samples: number) =>
     const stopped: Array<ReadonlyArray<string>> = []
     const api = yield* Circulus
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, stopped, api)), { concurrency: 2 })
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
@@ -212,9 +216,31 @@ const sample = (code: string, samples: number) =>
       unmatchedNames: Arr.dedupe(unmatched),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
       differentDays: Arr.filter(fidelity, (f) => f !== "same")
-    }
+    })
+    return yield* LiveSample.judgeEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, seen, fidelity, unmatched, stopped, api)), tallyOf, progress, 2)
   })
 
+/** One sample's counts (`sample`): counts, lists of tags, counts by type; never an address. */
+interface Tally {
+  readonly tried: number
+  readonly withSuffix: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stoppedTypes: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownPairs: ReadonlyArray<string>
+  readonly unmatchedNames: ReadonlyArray<string>
+  readonly sameDaysAsPublished: number
+  readonly differentDays: ReadonlyArray<string>
+}
+
+/** `KLIKO_LIVE_SAMPLES` addresses per municipality (6 nightly, 30 or more to admit): read here too, for the test's timeout. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 const report = (line: Record<string, unknown>) =>
   LiveSample.report({ entry: "circulus", ...line })
@@ -222,7 +248,14 @@ const report = (line: Record<string, unknown>) =>
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("Circulus: $municipality.name", ({ municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)
+      const samples = yield* LiveSample.samplesWanted
+      // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+      const tally = yield* LiveSample.firstSample(
+        samples,
+        Limits.firstLimit(samples),
+        (progress: (sofar: Tally) => void) => sample(municipality.code, samples, progress),
+        (line) => report({ code: municipality.code, ...line })
+      )
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days, under the names, Circulus exports")
@@ -230,7 +263,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
       assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every stream Circulus lists is mapped or known")
-    }).pipe(Effect.provide(stack)), 300_000)
+    }).pipe(Effect.provide(stack)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Circulus's own answers", () => {

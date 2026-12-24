@@ -838,6 +838,44 @@ describe("LiveSample.firstLimit: the first sample's limit grows with the sample"
     assert.strictEqual(LiveSample.firstLimit(30), 900_000)
     assert.strictEqual(LiveSample.firstLimit(100), 3_000_000)
   })
+
+  it("keeps a longer nightly limit for six homes, and that nightly time a home beyond: Circulus's 300 s, Afvalhulp's 900 s", () => {
+    assert.strictEqual(LiveSample.firstLimit(6, 300_000), 300_000)
+    assert.strictEqual(LiveSample.firstLimit(4, 300_000), 300_000)
+    assert.strictEqual(LiveSample.firstLimit(30, 300_000), 1_500_000)
+    assert.strictEqual(LiveSample.firstLimit(100, 300_000), 5_000_000)
+    assert.strictEqual(LiveSample.firstLimit(6, 900_000), 900_000)
+    assert.strictEqual(LiveSample.firstLimit(30, 900_000), 4_500_000)
+    assert.strictEqual(LiveSample.firstLimit(100, 900_000), 15_000_000)
+  })
+})
+
+describe("LiveSample.judgeEach: two homes at a time, where a live test judged two at a time before", () => {
+  it.effect("judges two at once, hands over each as it is judged, and keeps the homes' order", () =>
+    Effect.gen(function*() {
+      const seen: Array<ReadonlyArray<number>> = []
+      // Home 0 takes 20 s, homes 1 to 3 take 10 s: two at a time, all four are judged by 30 s, not 50 s.
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach([0, 1, 2, 3], (home) => Effect.as(Effect.sleep(home === 0 ? 20_000 : 10_000), home), (o) => [...o], (sofar) => seen.push(sofar), 2)
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen.at(-1), [1], "at 10 s the second home is judged while the first is still in hand")
+      yield* TestClock.adjust(20_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [0, 1, 2, 3])
+      assert.deepStrictEqual(seen, [[], [1], [0, 1], [0, 1, 2], [0, 1, 2, 3]])
+    }))
+
+  it.effect("one at a time by default, as Opzet's and Ximmio's samples judge", () =>
+    Effect.gen(function*() {
+      const seen: Array<ReadonlyArray<number>> = []
+      const fiber = yield* Effect.forkChild(
+        LiveSample.judgeEach([0, 1], (home) => Effect.as(Effect.sleep(10_000), home), (o) => [...o], (sofar) => seen.push(sofar))
+      )
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(seen, [[], [0]])
+      yield* TestClock.adjust(10_000)
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [0, 1])
+    }))
 })
 
 describe("LiveSample.firstSample: a first sample cut off writes how far it got, marked incomplete, and fails", () => {

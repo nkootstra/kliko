@@ -40,6 +40,7 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Registry, Rova, RovaConfig, toCollector } from "../src/index.ts"
 import * as GripDiagnostic from "./gripDiagnostic.ts"
+import * as Limits from "./liveLimits.ts"
 import * as Reminders from "./reminders.ts"
 import * as Withdrawn from "./withdrawn.ts"
 import { WITHDRAWN } from "./withdrawn.ts"
@@ -226,8 +227,11 @@ const classify = (sampled: LiveSample.Sampled, seen: Array<string>, fidelity: Ar
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-/** Asks about `samples` random addresses in a municipality; returns counts only. */
-const sample = (code: string, samples: number) =>
+/**
+ * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
+ * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
+const sample = (code: string, samples: number, progress: (sofar: Tally) => void = () => {}) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
@@ -235,9 +239,7 @@ const sample = (code: string, samples: number) =>
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const homes = Arr.map(sampled, () => GripDiagnostic.slot())
-    const outcomes = yield* Effect.forEach(sampled, (s, i) =>
-      CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot())), { concurrency: 2 })
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
       nextYear: count(outcomes, "nextYear"),
@@ -257,9 +259,46 @@ const sample = (code: string, samples: number) =>
       differentDays: Arr.filter(fidelity, (f) => f !== "same"),
       // Homes GRIP refused at least once, by whether ROVA published their calendar (a diagnostic: their outcomes are unchanged).
       gripRefused: GripDiagnostic.tally(homes)
-    }
+    })
+    return yield* LiveSample.judgeEach(sampled, (s, i) =>
+      CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot())), tallyOf, progress, 2)
   })
 
+/** One sample's counts (`sample`): counts, lists of tags, counts by type; never an address. */
+interface Tally {
+  readonly tried: number
+  readonly withSuffix: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stoppedTypes: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly dropOffOnly: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownPairs: ReadonlyArray<string>
+  readonly sameDaysAsPublished: number
+  readonly daysBeforeStart: number
+  readonly differentDays: ReadonlyArray<string>
+  readonly gripRefused: ReturnType<typeof GripDiagnostic.tally>
+}
+
+/** `KLIKO_LIVE_SAMPLES` addresses per municipality (6 nightly, 30 or more to admit): read here too, for the tests' timeouts. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
+
+/** A first sample under its own limit, growing with the sample; cut off, it writes the homes judged so far, marked incomplete, and fails. */
+const firstSample = (code: string, line: Record<string, unknown>) =>
+  Effect.gen(function*() {
+    const samples = yield* LiveSample.samplesWanted
+    return yield* LiveSample.firstSample(
+      samples,
+      Limits.firstLimit(samples),
+      (progress: (sofar: Tally) => void) => sample(code, samples, progress),
+      (stopped) => report({ ...line, ...stopped })
+    )
+  })
 
 /** Counts only: one JSON line per municipality, for VERIFICATION.md and the nightly summary. */
 const report = (line: Record<string, unknown>) =>
@@ -307,7 +346,7 @@ describe("gripShape", () => {
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipality", () => {
   it.live.each(Registry.registry.served)("ROVA: $municipality.name", ({ municipality }) =>
     Effect.gen(function*() {
-      const tally = yield* sample(municipality.code, yield* LiveSample.samplesWanted)
+      const tally = yield* firstSample(municipality.code, { code: municipality.code })
       report({ code: municipality.code, ...tally })
       assert.deepStrictEqual(tally.failed, [], "no lookup failed")
       assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days ROVA publishes")
@@ -317,7 +356,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // An unmapped stream counts as a bin to put out: a new one (say, the GRIP-wagen under a new
       // name) must be looked at, not passed quietly. ROVA's names only; never an address.
       assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every stream ROVA lists is mapped or known")
-    }).pipe(Effect.provide(stack)), 180_000)
+    }).pipe(Effect.provide(stack)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated starts", () => {
@@ -367,15 +406,16 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: municipalities moving 
         served: [{ rovaId: upcoming.rovaId ?? 0, municipality: upcoming.municipality }],
         starts: [{ municipality: upcoming.municipality, firstDay: upcoming.from }]
       }
-      const tally = yield* sample(upcoming.municipality.code, yield* LiveSample.samplesWanted).pipe(Effect.provide(stackFor(candidate)))
-      report({ code: upcoming.municipality.code, due: upcoming.from, ...tally })
+      const line = { code: upcoming.municipality.code, due: upcoming.from }
+      const tally = yield* firstSample(upcoming.municipality.code, line).pipe(Effect.provide(stackFor(candidate)))
+      report({ ...line, ...tally })
       // Always fails once due: the reminder to verify it and move it to `served`
       // (see .github/live-check.md), taking it off its old collector in the same change.
       assert.fail(
         `due since ${upcoming.from}: ${tally.nextYear} of ${tally.tried} sampled homes have ROVA pickups next year. ` +
           "Verify with more samples, then move it to served."
       )
-    }).pipe(Effect.provide(http)), 180_000)
+    }).pipe(Effect.provide(http)), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: excluded municipalities", () => {

@@ -38,6 +38,7 @@ import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
 import { MijnAfvalhulp, Registry, toCollector } from "../src/index.ts"
 import { allowanceVerdict, diagnosable, isNoCalendar } from "./allowance.ts"
+import * as Limits from "./liveLimits.ts"
 import { headingUnit, pageDays, whereItDiffers } from "./oracle.ts"
 import { outage } from "./outage.ts"
 
@@ -314,7 +315,11 @@ const classify = (
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
-const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =>
+/**
+ * Asks about `samples` random addresses in an area; returns counts only. `progress` gets the counts of the homes
+ * judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ */
+const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number, progress: (sofar: Tally) => void = () => {}) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
     const fidelity: Array<string> = []
@@ -326,9 +331,7 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
     // The shared sampler: a failed or empty draw is drawn again, a short sample fails (`SampleShort`, counts only), and
     // PDOK refusing a draw (403, 429) ends it at once, never drawn around.
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    // One at a time: the site sees about one request a second.
-    const outcomes = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, stopped, api)))
-    return {
+    const tallyOf = (outcomes: ReadonlyArray<Outcome>): Tally => ({
       asked: samples,
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
@@ -354,15 +357,45 @@ const sample = (entry: Registry.Entry, area: LiveSample.Area, samples: number) =
       // Days in the file past its last full year, not compared; and days Kliko shows there (must be 0).
       fileDaysAhead: Arr.reduce(ahead, 0, (a, b) => a + b),
       shownAhead: Arr.reduce(extraAhead, 0, (a, b) => a + b)
-    }
+    })
+    // One at a time: the site sees about one request a second.
+    return yield* LiveSample.judgeEach(
+      sampled,
+      (s) => CoreTesting.retryFailedOnce(classify(entry, s, seen, fidelity, unmatched, ahead, extraAhead, stopped, api)),
+      tallyOf,
+      progress
+    )
   })
 
-type Tally = Effect.Success<ReturnType<typeof sample>>
+/** One sample's counts (`sample`): counts, lists of tags and page shapes, counts by type; never an address. */
+interface Tally {
+  readonly asked: number
+  readonly tried: number
+  readonly withSuffix: number
+  readonly nextYear: number
+  readonly thisYearOnly: number
+  readonly stoppedTypes: Readonly<Record<string, number>>
+  readonly noSchedule: number
+  readonly elsewhere: number
+  readonly missedPlain: number
+  readonly missedSuffix: number
+  readonly notListedPlain: number
+  readonly notListedSuffix: number
+  readonly noCalendar: number
+  readonly noCalendarPages: ReadonlyArray<string>
+  readonly plainTried: number
+  readonly failed: ReadonlyArray<string>
+  readonly flaky: ReadonlyArray<string>
+  readonly unknownTypes: ReadonlyArray<string>
+  readonly unmatchedNames: ReadonlyArray<string>
+  readonly sameDaysAsPublished: number
+  readonly differentDays: ReadonlyArray<string>
+  readonly fileDaysAhead: number
+  readonly shownAhead: number
+}
 
-/** The main suite's first sample: 15 minutes, as before the allowance. */
-const FIRST_LIMIT = 900_000
-/** A recheck's own bound: 20 s an address (about ten requests, one a second, and the oracle's). */
-const RECHECK_LIMIT = LiveSample.recheckLimit(20_000)
+/** `KLIKO_LIVE_SAMPLES` addresses per area (6 nightly, 30 or more to admit): read here too, for the tests' timeouts. */
+const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Every rule but the allowance, which `allowanceVerdict` judges: these fail at once, on the first sample and on a recheck. */
 const strict = (tally: Tally, units: boolean) => {
@@ -386,12 +419,18 @@ const strict = (tally: Tally, units: boolean) => {
 const proven = (entry: Registry.Entry, code: string, area: LiveSample.Area, line: Record<string, unknown>, units: boolean) =>
   Effect.gen(function*() {
     const samples = yield* LiveSample.samplesWanted
-    const tally = yield* sample(entry, area, samples)
+    // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+    const tally = yield* LiveSample.firstSample(
+      samples,
+      Limits.firstLimit(samples),
+      (progress: (sofar: Tally) => void) => sample(entry, area, samples, progress),
+      (stopped) => LiveSample.report({ ...line, ...stopped })
+    )
     LiveSample.report({ ...line, ...tally })
     strict(tally, units)
     const first = allowanceVerdict(tally, samples, "first")
     if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
-    const recheck = yield* LiveSample.recheckSample((n) => sample(entry, { code }, n)).pipe(Effect.timeout(RECHECK_LIMIT))
+    const recheck = yield* LiveSample.recheckSample((n) => sample(entry, { code }, n)).pipe(Effect.timeout(Limits.RECHECK_LIMIT))
     LiveSample.report({ ...line, recheck: true, ...recheck })
     strict(recheck, false)
     const verdict = allowanceVerdict(recheck, LiveSample.RECHECK_DRAWS, "recheck")
@@ -404,7 +443,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
   it.live.each(served)("Afvalhulp: $municipality.name", ({ entry, municipality }) =>
     proven(entry, municipality.code, { code: municipality.code }, { entry: entry.id, code: municipality.code }, false).pipe(
       Effect.provide(stackFor(entry))
-    ), FIRST_LIMIT + RECHECK_LIMIT)
+    ), Limits.testTimeout(SAMPLES))
 })
 
 /**
@@ -421,7 +460,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: units with a letter or
       { code: municipality.code, filter: "(huisletter:* OR huisnummertoevoeging:*)" },
       { entry: entry.id, stratum: "units", code: municipality.code },
       true
-    ).pipe(Effect.provide(stackFor(entry))), FIRST_LIMIT + RECHECK_LIMIT)
+    ).pipe(Effect.provide(stackFor(entry))), Limits.testTimeout(SAMPLES))
 })
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Afvalhulp's own answers", () => {
