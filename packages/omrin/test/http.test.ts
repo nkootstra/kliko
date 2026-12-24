@@ -262,6 +262,46 @@ describe("a calendar read right after its address was found", () => {
       ])
     }))
 
+  it.effect("is the kept page when asked again within the 30 seconds, at 25 s: no second request", () =>
+    Effect.gen(function*() {
+      const { requests } = yield* findThenRead(Duration.seconds(25))
+      assert.lengthOf(requests, 4)
+    }))
+
+  it.effect("keeps at most 32 pages: the 33rd found drops the first, which is read afresh", () =>
+    Effect.gen(function*() {
+      const homes = Arr.makeBy(33, (i): Testing.FakeHome => ({
+        postCode: "0000ZZ",
+        houseNumber: 101 + i,
+        street: "Teststraat",
+        city: "TESTDORP",
+        years: Testing.defaultYears
+      }))
+      const { layer, seen } = yield* site(undefined, homes)
+      const counts = yield* Effect.gen(function*() {
+        const c = yield* collector
+        for (const home of homes) yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: home.houseNumber }))
+        const before = (yield* seen).length
+        yield* c.schedules({ addressId: id("0000ZZ:133::"), ...january })
+        const keptLast = (yield* seen).length - before
+        yield* c.schedules({ addressId: id("0000ZZ:101::"), ...january })
+        return { before, keptLast, droppedFirst: (yield* seen).length - before - keptLast }
+      }).pipe(Effect.provide(layer))
+      assert.deepStrictEqual(counts, { before: 33 * 4, keptLast: 0, droppedFirst: 4 })
+    }))
+
+  it.effect("after a lettered unit was found, the bare number's calendar is read afresh, never the unit's page", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* site()
+      yield* Effect.gen(function*() {
+        const c = yield* collector
+        yield* c.findAddresses(yield* query({ postCode: "0000ZZ", houseNumber: 2, houseLetter: "A" }))
+        yield* Effect.ignore(c.schedules({ addressId: id("0000ZZ:2::"), ...january }))
+      }).pipe(Effect.provide(layer))
+      const lookups = Arr.filter(yield* seen, (r) => r.url.includes("/api/postcodeapi/"))
+      assert.deepStrictEqual(Arr.map(lookups, (r) => new URL(r.url).pathname), ["/api/postcodeapi/0000ZZ/2/A", "/api/postcodeapi/0000ZZ/2"])
+    }))
+
   it.effect("a failed read is never kept: the next question asks Omrin again", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* site((_, url, n) => n === 4 && isResult(url) ? Option.some({ status: 503 }) : Option.none())
