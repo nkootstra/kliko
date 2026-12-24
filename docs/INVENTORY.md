@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 296 | 15,237,453 |
+| admitted | 297 | 15,266,099 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 31 | 1,818,446 |
+| sdk-not-admitted | 30 | 1,789,800 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 33 | 1,871,112 |
+| Without registered coverage or an announced move | 32 | 1,842,466 |
 
 ### Population by province
 
@@ -44,7 +44,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
 | Zuid-Holland | 50 | 3,899,689 | 2,911,162 | 714,090 | 0 | 0 | 274,437 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
-| Noord-Brabant | 56 | 2,687,978 | 2,529,364 | 0 | 65,316 | 0 | 93,298 |
+| Noord-Brabant | 56 | 2,687,978 | 2,558,010 | 0 | 65,316 | 0 | 64,652 |
 | Limburg | 31 | 1,139,154 | 1,007,755 | 0 | 18,010 | 0 | 113,389 |
 
 ### Registered coverage and announced moves, by provider platform
@@ -69,6 +69,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | ROVA | upcoming-unverified | 2 | 76,141 |
 | Rd4 | admitted | 13 | 468,048 |
 | Reinis | admitted | 1 | 75,251 |
+| Straatbeeld | admitted | 1 | 28,646 |
 | Ximmio | admitted | 56 | 2,716,956 |
 | Ximmio | future-dated | 2 | 49,907 |
 | iCalendar | admitted | 1 | 40,700 |
@@ -90,7 +91,6 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | afvalwijzer.net (Reinigingsdienst De Liemers) | 1 | 37,095 | Montferland (sdk-not-admitted) |
 | ROVA (announced move) | 1 | 32,360 | Leusden (upcoming-unverified) |
 | ROVA (incomplete service) | 1 | 29,925 | Oost Gelre (sdk-not-admitted) |
-| Straatbeeld | 1 | 28,646 | Drimmelen (sdk-not-admitted) |
 | Opzet, next year partly published | 1 | 22,129 | Veere (sdk-not-admitted) |
 | Texel (own collection, platform unknown) | 1 | 14,033 | Texel (sdk-not-admitted) |
 | Afvalinfolijn | 1 | 11,688 | Landsmeer (sdk-not-admitted) |
@@ -385,7 +385,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1709 | Moerdijk | 38,672 | admitted | Gemeente Breda (BurgerPortaal) |  | Gemeente Breda (Afvalservice Breda) | BurgerPortaal | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |  | 2027 published (checked 17 Dec); no sampled home empty, 3 of 30 with Christmas-tree days only | none | none: served (nightly live check) | 2026-12-17 (verified) | https://www.moerdijk.nl/direct-regelen/afval/afvalkalender/ |
 | 1711 | Echt-Susteren | 32,506 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1714 | Sluis | 23,357 | admitted | ZRD (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1719 | Drimmelen | 28,646 | sdk-not-admitted | Gemeente Drimmelen (Straatbeeld), left out | Drimmelen's 2027 calendar is in Straatbeeld (seen 2026-12-24), and Kliko is still checking it before it answers for Drimmelen. See https://drimmelen.afvalkalender.straatbeeld.online. | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | yes: 30 of 30 random homes list 2027 days, all equal to Straatbeeld's (24 December 2026, seed 2412272) | 1 of 30 units gets other days from Straatbeeld than its bare number, and which is right is unknown (24 December 2026); permission settled (the owner's decision of 14 December 2026, confirmed by the owner's decision of 20 December 2026 on providers an established Home Assistant integration reads; no terms published) | held until the unit fix is merged (a unit whose two calendars differ gets neither); then admit only if two runs at 30 homes and 30 units on fresh seeds both pass | 2026-12-24 (verified) | https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online |
+| 1719 | Drimmelen | 28,646 | admitted | Gemeente Drimmelen (Straatbeeld) |  | unknown | Straatbeeld | https://drimmelen.nl/afval/afvalkalender |  | yes: 30 of 30 random homes list 2027 days, all equal to Straatbeeld's (24 December 2026, seed 2412272) | none: admitted after two passing runs on fresh seeds (24 December 2026, seeds 2412281 and 2412282); permission settled (the owner's decision of 14 December 2026) | none: served by the owner's decision of 24 December 2026 | 2026-12-24 (verified) | https://drimmelen.nl/afval/afvalkalender https://drimmelen.afvalkalender.straatbeeld.online |
 | 1721 | Bernheze | 33,375 | admitted | Afvalstoffendienst (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1723 | Alphen-Chaam | 10,547 | admitted | Gemeente Alphen-Chaam (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.alphen-chaam.nl/ophaaldagenafval |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.alphen-chaam.nl/ophaaldagenafval |
 | 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.bergeijk.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergeijk.nl/afvalkalender |

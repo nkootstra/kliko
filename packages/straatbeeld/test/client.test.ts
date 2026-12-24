@@ -211,13 +211,13 @@ describe("schedules", () => {
 })
 
 describe("collectors", () => {
-  it.effect("one per registry entry; Drimmelen is only listed as left out", () =>
+  it.effect("one per registry entry; Drimmelen is served", () =>
     Effect.gen(function*() {
       const all = yield* collectors
       assert.deepStrictEqual(Arr.map(all, (c) => c.id), ["drimmelen"])
       const [c] = all
-      assert.deepStrictEqual(c.coverage.served, [])
-      assert.deepStrictEqual(Arr.map(c.coverage.excluded, (e) => e.municipality.code), ["1719"])
+      assert.deepStrictEqual(Arr.map(c.coverage.served, (m) => m.code), ["1719"])
+      assert.deepStrictEqual(c.coverage.excluded, [])
       assert.match(c.attribution ?? "", /Straatbeeld/)
     }).pipe(Effect.provide(Straatbeeld.layerTest())))
 })

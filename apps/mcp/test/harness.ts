@@ -18,7 +18,7 @@ import { Reinis, Testing as ReinisTesting } from "@kliko/reinis"
 import { Omrin } from "@kliko/omrin"
 import { MijnAfvalhulp, Testing as MijnAfvalhulpTesting } from "@kliko/mijnafvalhulp"
 import { Montferland } from "@kliko/montferland"
-import { Straatbeeld } from "@kliko/straatbeeld"
+import { Straatbeeld, Testing as StraatbeeldTesting } from "@kliko/straatbeeld"
 import { KlikoGroep, Testing as KlikoGroepTesting } from "@kliko/klikogroep"
 import { Tenant, Ximmio } from "@kliko/ximmio"
 import { McpClient, McpProtocol } from "effect/ai"
@@ -377,9 +377,17 @@ export const icalendarSite: ICalendarTesting.FakeSite = {
  * Kliko, until then),
  * `0040ZZ` in Borsele (its own calendar files), `0041ZZ` and `0042ZZ` in Goes (its own calendar files),
  * `0190ZZ` in Montferland (its afvalwijzer, left out: 2027's paper is listed only through February),
- * `0191ZZ` in Drimmelen (Straatbeeld, left out while Kliko checks its calendar),
+ * `0191ZZ` in Drimmelen (Straatbeeld),
  * `0192ZZ` in Oude IJsselstreek and `0193ZZ` in Maassluis (Kliko Groep, both served as unlisted).
  */
+/** Straatbeeld's fake: `0191ZZ 1` in Drimmelen with the default Drimmelen-style calendar. */
+const straatbeeldHomes: StraatbeeldTesting.FakeStraatbeeld = {
+  schedules: { "0191ZZ": StraatbeeldTesting.defaultEntries },
+  register: {
+    "0191ZZ": [{ houseNumber: "1", houseLetter: "", addition: "", street: "Teststraat", city: "Testdorp", municipality: Municipality.MunicipalityCode.make("1719") }]
+  }
+}
+
 export const register = {
   "0000ZZ": [twenteMilieu.served[0]],
   "0004ZZ": [hvcMunicipality],
@@ -465,7 +473,7 @@ export const calendarWith = (options: {
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
         ICalendar.layerTest(icalendarSite),
         Montferland.layerTest(),
-        Straatbeeld.layerTest(),
+        Straatbeeld.layerTest(straatbeeldHomes),
         KlikoGroep.layerTest(klikogroepHomes)
       )
     ),
