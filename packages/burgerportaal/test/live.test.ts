@@ -53,6 +53,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
+import { makeLatch, STOPPED } from "./refusal.ts"
 import * as Rows from "./rows.ts"
 import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
@@ -68,6 +69,9 @@ const PACE = "3 seconds"
 
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
+
+/** Set by 21south's first HTTP 429 in this run: nothing after it is asked (see `refusal.ts`). */
+const latch = makeLatch()
 
 /**
  * The full stack, built once for the whole file: PDOK routes, the BurgerPortaal collectors answer. It is the
@@ -290,8 +294,9 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
       pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
+    // After a 429 a home is neither asked again nor followed by others (`latch`): each later one is STOPPED, unasked.
     const outcomes = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(attempt(s), PACE).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      CoreTesting.retryFailedOnce(latch.guard(attempt(s)), PACE).pipe(Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))))
     return {
       timing: tallies.timing.totals,
       tried: outcomes.length,
@@ -546,6 +551,8 @@ describe.runIf(LIVE)("live", () => {
           // One lookup every 3 seconds at most: the floor under 21south's conditions (a faster pass met a 429).
           return entry === undefined
             ? Effect.succeed(`${collector}: no entry`)
+            : latch.refused()
+            ? Effect.succeed(`${collector}: ${STOPPED}`)
             : Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`).pipe(Effect.tap(() => Effect.sleep(PACE)))
         })
         report({ stratum: "missed units", rows: seen })
@@ -610,14 +617,13 @@ describe.runIf(LIVE)("live", () => {
           LiveSample.someAddress({ code: c }).pipe(
             Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
             Effect.flatMap((query) =>
-              collector.findAddresses(query).pipe(
+              latch.guard(collector.findAddresses(query).pipe(
                 // Reduced to a tag first: a surprise success would otherwise print the address.
                 Effect.map(() => "found"),
                 // Not found, or placed in a municipality this collector does not serve: both refuse the neighbour.
-                Effect.catch((error) => Effect.succeed(neighbourVerdict(error))),
-                Effect.timed
-              )),
-            Effect.tap(() => Effect.sleep(PACE))
+                Effect.catch((error) => Effect.succeed(neighbourVerdict(error)))
+              )).pipe(Effect.timed)),
+            Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
           ))
         const outcomes = Arr.map(timed, ([, verdict]) => verdict)
         report({
@@ -644,10 +650,13 @@ describe.runIf(LIVE)("live", () => {
         // No real address has the number 99999 or the addition ZZ9.
         const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: String(sampled.input.houseNumber), addition: "ZZ9" }], (input) =>
           Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-            Effect.flatMap(collector.findAddresses),
-            Effect.map(() => "found"),
-            Effect.catch((e) => Effect.succeed(e._tag)),
-            Effect.tap(() => Effect.sleep(PACE))
+            Effect.flatMap((query) =>
+              latch.guard(collector.findAddresses(query).pipe(
+                Effect.map(() => "found"),
+                // The detail is fixed wording (an HTTP status, never a value), so a 429 here sets the latch too.
+                Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? `${e._tag} (${e.detail})` : e._tag))
+              ))),
+            Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
           ))
         assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
       }), 30_000)
