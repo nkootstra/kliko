@@ -25,13 +25,14 @@ const limited = (allowed: number) => {
 }
 
 describe("the refusal latch", () => {
-  it("reads a 429 from the data API, the portal and a neighbour's verdict, and nothing else", () => {
+  it("reads a 429 from the data API, the portal and a neighbour's verdict, never PDOK's, and nothing else", () => {
     assert.isTrue(isRateLimited("failed:address: HTTP 429"))
     assert.isTrue(isRateLimited("failed:oracle portal HTTP 429 at search"))
     assert.isTrue(isRateLimited("CollectorUnavailable (address: HTTP 429)"))
     assert.isFalse(isRateLimited("failed:address: HTTP 500"))
     assert.isFalse(isRateLimited("failed:address: HTTP 4290"))
     assert.isFalse(isRateLimited("nextYear"))
+    assert.isFalse(isRateLimited("failed:address register: HTTP 429"), "PDOK's register refusing is not 21south's")
   })
 
   it.effect("20 homes of 3 requests, refused from the tenth request: 43 requests without the latch, 10 with it", () =>
@@ -49,8 +50,10 @@ describe("the refusal latch", () => {
       assert.strictEqual(after.asked.count, 10)
       assert.isTrue(latch.refused())
       assert.deepStrictEqual(latched.slice(0, 3), ["nextYear", "nextYear", "nextYear"])
-      // Every home from the refused one on fails as stopped: none passes, none is asked.
-      assert.deepStrictEqual(latched.slice(3), Arr.makeBy(17, () => STOPPED))
+      // The refused home keeps its own 429 (asked once), so the run says which request was refused.
+      assert.strictEqual(latched[3], "failed:address: HTTP 429")
+      // Every later home fails as stopped: none passes, none is asked.
+      assert.deepStrictEqual(latched.slice(4), Arr.makeBy(16, () => STOPPED))
     }))
 
   it.effect("lets every lookup through while 21south answers, a 500 included", () =>

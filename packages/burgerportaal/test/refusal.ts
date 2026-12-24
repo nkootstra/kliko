@@ -3,16 +3,21 @@
  * again after `PACE` (`retryFailedOnce`), and every later home, neighbour and diagnostic lookup went on at the same
  * pace, into the limit: on 17 December 9 of 60 Nijkerk homes were refused, each twice, and on 24 December a probe met a
  * 429 from the data API after 10 homes at 3-second pauses. Once a home's outcome (or a neighbour's verdict) says HTTP 429, from
- * the data API or the portal, nothing after it is asked: each later home, neighbour and diagnostic lookup answers
- * {@link STOPPED} without a request, so it fails, never passes. The SDK's own retries of one request (`Upstream`'s
+ * the data API or the portal, nothing after it is asked: the refused lookup's second try answers its own 429 again,
+ * and each later home, neighbour and own-answer lookup answers {@link STOPPED}, without a request, so it fails, never
+ * passes. The missed-units diagnostic is skipped too; the opt-in shapes pass (`KLIKO_LIVE_SHAPES=1`) is not guarded. The SDK's own retries of one request (`Upstream`'s
  * policy, at most three, never sooner than a `Retry-After`) are production behaviour and stay as they are.
  *
  * Fixed words only, never an address: an outcome here is already a tag or fixed wording.
  */
 import * as Effect from "effect/Effect"
 
-/** Whether an outcome or verdict, in fixed words, says 21south answered HTTP 429 (its data API or its portal). */
-export const isRateLimited = (outcome: string): boolean => /\bHTTP 429\b/.test(outcome)
+/**
+ * Whether an outcome or verdict, in fixed words, says 21south answered HTTP 429 (its data API or its portal). PDOK's
+ * address register refusing (`address register: HTTP 429`, core's wording) is not 21south's: PDOK draws stop on
+ * their own (`LiveSample.isRefused`).
+ */
+export const isRateLimited = (outcome: string): boolean => /\bHTTP 429\b/.test(outcome) && !outcome.includes("address register: ")
 
 /** What every home, neighbour and diagnostic lookup answers once 21south has refused one: no request is made. */
 export const STOPPED = "failed:stopped: 21south answered HTTP 429 earlier in this run, so nothing more is asked"
@@ -29,13 +34,21 @@ export const makeLatch = (): Latch => {
   const state = { refused: false }
   return {
     refused: () => state.refused,
-    guard: <O extends string, R>(attempt: Effect.Effect<O, never, R>): Effect.Effect<O | typeof STOPPED, never, R> =>
-      Effect.suspend((): Effect.Effect<O | typeof STOPPED, never, R> =>
-        state.refused
+    guard: <O extends string, R>(attempt: Effect.Effect<O, never, R>): Effect.Effect<O | typeof STOPPED, never, R> => {
+      // The outcome that set the latch, kept for this lookup's own second try: the refused home still says HTTP 429.
+      const own: { refusal?: O } = {}
+      return Effect.suspend((): Effect.Effect<O | typeof STOPPED, never, R> =>
+        own.refusal !== undefined
+          ? Effect.succeed(own.refusal)
+          : state.refused
           ? Effect.succeed(STOPPED)
           : Effect.tap(attempt, (outcome) =>
             Effect.sync(() => {
-              if (isRateLimited(outcome)) state.refused = true
+              if (isRateLimited(outcome)) {
+                state.refused = true
+                own.refusal = outcome
+              }
             })))
+    }
   }
 }
