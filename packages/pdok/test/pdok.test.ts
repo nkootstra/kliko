@@ -39,7 +39,7 @@ interface Seen {
  * requests that were open at once.
  */
 const clientAnswering = (
-  answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string },
+  answer: (attempt: number, url: URL) => { readonly status: number; readonly body: string; readonly headers?: Record<string, string> },
   delay: Duration.Duration = Duration.zero
 ) =>
   Effect.gen(function*() {
@@ -56,8 +56,8 @@ const clientAnswering = (
           redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect ?? "follow",
           traceparent: request.headers["traceparent"] !== undefined
         }])
-        const { status, body } = answer(before.length + 1, url)
-        return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+        const { status, body, headers } = answer(before.length + 1, url)
+        return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json", ...headers } }))
       })
     )
     return { client, seen: Ref.get(seen), inFlight: Effect.map(Ref.get(open), (o) => o.most) }
@@ -182,6 +182,58 @@ describe("Pdok, a host that hangs", () => {
       const error = yield* Fiber.join(fiber)
       assert.deepStrictEqual([error._tag, error.transient], ["LocatorUnavailable", true])
       assert.strictEqual(yield* Ref.get(asked), 2, "a third attempt would start at 10 s, inside the listing's 20 s")
+    }))
+})
+
+describe("Pdok, a host that asks to wait (429 with Retry-After)", () => {
+  const busy = (seconds: number) => ({ status: 429, body: "", headers: { "retry-after": String(seconds) } })
+
+  /** A call run past any wait PDOK could ask for: its failure, with the clock moved on. */
+  const failingOf = <A, E extends { readonly _tag: string; readonly transient: boolean; readonly reason: string }>(call: Effect.Effect<A, E>) =>
+    Effect.gen(function*() {
+      const fiber = yield* Effect.forkChild(Effect.flip(call))
+      yield* TestClock.adjust("1 minute")
+      const error = yield* Fiber.join(fiber)
+      return [error._tag, error.transient, error.reason]
+    })
+
+  // Four seconds is past the 3 s limit but inside one attempt's 5 s budget, so only the limit can refuse it.
+  for (const seconds of [4, 60]) {
+    it.effect(`the locator does not ask again when PDOK asks to wait ${seconds} s, and reports a transient rate limit`, () =>
+      Effect.gen(function*() {
+        const { locator, seen } = yield* locatorAnswering(() => busy(seconds))
+        assert.deepStrictEqual(yield* failingOf(locator.municipalities(postCode)), ["LocatorUnavailable", true, "rateLimited"])
+        assert.strictEqual((yield* seen).length, 1)
+      }))
+
+    it.effect(`a listing does not ask a page again when PDOK asks to wait ${seconds} s, and reports a transient rate limit`, () =>
+      Effect.gen(function*() {
+        const { register, seen } = yield* registerAnswering((n, url) => n === 2 ? busy(seconds) : addressPages(150)(n, url))
+        assert.deepStrictEqual(yield* failingOf(register.addresses(postCode)), ["LocatorUnavailable", true, "rateLimited"])
+        assert.strictEqual((yield* seen).length, 2, "the first page, then the second once")
+      }))
+  }
+
+  it.effect("the locator keeps a wait of three seconds or less before it asks again, never cut short by the backoff", () =>
+    Effect.gen(function*() {
+      const { locator, seen } = yield* locatorAnswering((n) => n === 1 ? busy(2) : { status: 200, body: JSON.stringify(found) })
+      const fiber = yield* Effect.forkChild(locator.municipalities(postCode))
+      yield* TestClock.adjust("1999 millis")
+      assert.strictEqual((yield* seen).length, 1, "not asked again before the two seconds PDOK asked for")
+      yield* TestClock.adjust("1 millis")
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [Municipality.make("0153", "Enschede")])
+      assert.strictEqual((yield* seen).length, 2)
+    }))
+
+  it.effect("a listing keeps a page's wait of three seconds before it asks that page again", () =>
+    Effect.gen(function*() {
+      const { register, seen } = yield* registerAnswering((n, url) => n === 2 ? busy(3) : addressPages(150)(n, url))
+      const fiber = yield* Effect.forkChild(register.addresses(postCode))
+      yield* TestClock.adjust("2999 millis")
+      assert.strictEqual((yield* seen).length, 2, "the second page waits the three seconds")
+      yield* TestClock.adjust("1 millis")
+      assert.strictEqual((yield* Fiber.join(fiber)).length, 150)
+      assert.strictEqual((yield* seen).length, 3)
     }))
 })
 
