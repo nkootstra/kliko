@@ -1,15 +1,18 @@
 /**
  * Laws that must hold for every input: every query has an address id the SDK
- * accepts back, the wire format reads back exactly what was written, and
+ * accepts back, a unit is found only when no other listed unit shares its
+ * calendar suffix, the wire format reads back exactly what was written, and
  * schedules hold exactly the mapped entries, each day once, in date order.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, PickupType, PlainDate } from "@kliko/core"
+import { Address, type AddressRegister, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { DeAfvalAppPickupType, Registry, Testing, toSchedules, Wire } from "../src/index.ts"
+import { DeAfvalApp, DeAfvalAppPickupType, Registry, Testing, toSchedules, Wire } from "../src/index.ts"
 import { idOf, keyFromId } from "../src/operations/findAddresses.ts"
 
 const BASE = PlainDate.toEpochDay(PlainDate.PlainDate.make("2026-01-01"))
@@ -24,6 +27,65 @@ describe("address ids", () => {
       const key = { postCode: query.postCode, houseNumber: query.houseNumber, houseLetter: query.houseLetter ?? "", addition: query.addition ?? "" }
       assert.deepStrictEqual(yield* keyFromId(idOf(key)), key)
     }))
+})
+
+/**
+ * Letters and additions whose suffixes collide by construction: letter A with addition 2 and addition A2 are both
+ * `A2`, and letter A alone and addition A alone are both `A`.
+ */
+const unit = Schema.Struct({ houseLetter: Schema.Literals(["", "A", "B"]), addition: Schema.Literals(["", "2", "A", "A2", "B2"]) })
+type Unit = typeof unit.Type
+const suffixOf = (u: Unit) => `${u.houseLetter}${u.addition}`
+/** The unit spelled the other way, when the alphabet has one: A + 2 and A2, B + 2 and B2, letter A and addition A. */
+const twins: ReadonlyArray<readonly [Unit, Unit]> = [
+  [{ houseLetter: "A", addition: "" }, { houseLetter: "", addition: "A" }],
+  [{ houseLetter: "A", addition: "2" }, { houseLetter: "", addition: "A2" }],
+  [{ houseLetter: "B", addition: "2" }, { houseLetter: "", addition: "B2" }]
+]
+const sameUnit = (x: Unit, y: Unit) => x.houseLetter === y.houseLetter && x.addition === y.addition
+const twinOf = (u: Unit): Option.Option<Unit> =>
+  Arr.findFirst(twins, ([x, y]) => sameUnit(u, x) ? Option.some(y) : sameUnit(u, y) ? Option.some(x) : Option.none())
+
+describe("units sharing a calendar suffix", () => {
+  it.effect.prop(
+    "a listed unit is found only when no other listed unit at its number gives DeAfvalApp the same suffix",
+    { asked: unit, others: Schema.Array(unit), twin: Schema.Boolean },
+    ({ asked, others, twin }) =>
+      Effect.gen(function*() {
+        const units = [asked, ...others, ...(twin ? Option.toArray(twinOf(asked)) : [])]
+        const listed: ReadonlyArray<AddressRegister.RegisteredAddress> = Arr.map(units, (u) => ({
+          ...u,
+          houseNumber: "5",
+          street: "Teststraat",
+          city: "Testdorp",
+          municipality: CoreTesting.testMunicipality.code
+        }))
+        // DeAfvalApp knows every suffix at the number, with days ahead: only a shared suffix can refuse a unit.
+        const suffixes = Arr.dedupe(["", ...Arr.flatMap(unit.fields.houseLetter.literals, (l) => Arr.map(unit.fields.addition.literals, (a) => `${l}${a}`))])
+        const fake: Testing.FakeDeAfvalApp = {
+          schedules: Object.fromEntries(Arr.map(suffixes, (s) => [`0000ZZ:5:${s}`, Testing.defaultEntries])),
+          register: { "0000ZZ": listed }
+        }
+        const layer = DeAfvalApp.layerWith({}).pipe(
+          Layer.provide(Layer.succeed(HttpClient.HttpClient, Testing.fakeHttpClient(fake))),
+          Layer.provide(Testing.fakeRegister(fake))
+        )
+        const query = yield* Effect.orDie(Address.toQuery({
+          postCode: "0000ZZ",
+          houseNumber: 5,
+          ...(asked.houseLetter === "" ? {} : { houseLetter: asked.houseLetter }),
+          ...(asked.addition === "" ? {} : { addition: asked.addition })
+        }))
+        const got = yield* Effect.flatMap(Effect.service(DeAfvalApp), (api) => api.findAddresses(query)).pipe(
+          Effect.map((address) => String(address.id)),
+          Effect.catchTag("AddressNotFound", (e) => Effect.succeed(e._tag)),
+          Effect.provide(layer)
+        )
+        const shared = suffixOf(asked) !== "" &&
+          Arr.some(units, (u) => !sameUnit(u, asked) && suffixOf(u) === suffixOf(asked))
+        assert.strictEqual(got, shared ? "AddressNotFound" : `0000ZZ:5:${asked.houseLetter}:${asked.addition}`)
+      })
+  )
 })
 
 describe("the wire format", () => {
