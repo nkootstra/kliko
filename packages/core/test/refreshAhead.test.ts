@@ -5,9 +5,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
+import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
+import * as Logger from "effect/Logger"
+import * as Option from "effect/Option"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
@@ -232,5 +236,75 @@ describe("refreshAfter", () => {
       assert.strictEqual(yield* asked, 2, "the refresh did read the window")
       assert.deepStrictEqual(yield* Ref.get(outcomes), ["municipality hit", "address hit", "schedule hit"])
       assert.strictEqual(yield* Ref.get(requests), 0, "its request is not counted for this call")
+    }).pipe(Effect.scoped))
+
+  it.effect("a refresh that joins a miss in flight says the window was refreshed: the miss stored its answer", () =>
+    Effect.gen(function*() {
+      const lines: Array<string> = []
+      const logger = Logger.layer([Logger.make((options) => lines.push(String(Arr.ensure(options.message)[0])))])
+      yield* Effect.gen(function*() {
+        // 22:00 on 30 December in Amsterdam: the window read now ends on 31 December 2027.
+        yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-30T21:00:00Z")))
+        const fake = yield* Testing.makeFake()
+        // While `gate` holds a pair, a window read says it arrived and waits to be let through.
+        const gate = yield* Ref.make(Option.none<{ readonly arrived: Deferred.Deferred<void>; readonly open: Deferred.Deferred<void> }>())
+        const held: Collector.WasteCollector = {
+          ...fake,
+          schedules: (query) =>
+            Effect.andThen(
+              Effect.flatMap(Ref.get(gate), Option.match({
+                onNone: () => Effect.void,
+                onSome: ({ arrived, open }) => Effect.andThen(Deferred.succeed(arrived, undefined), Deferred.await(open))
+              })),
+              fake.schedules(query)
+            )
+        }
+        const queued = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([])
+        const context = yield* Layer.build(
+          Calendar.layerOf(held).pipe(
+            Layer.provide(ResponseCache.layer({ secret, refreshAfter: REFRESH_AFTER, defer: (work) => Ref.update(queued, (all) => [...all, work]) })),
+            Layer.provide(Testing.layerLocator()),
+            Layer.provide(KVS.layerMemory)
+          )
+        )
+        const drain: Effect.Effect<void> = Effect.flatMap(Ref.getAndSet(queued, []), (work) =>
+          Arr.isReadonlyArrayNonEmpty(work) ? Effect.andThen(Effect.forEach(work, (w) => w, { discard: true }), Effect.suspend(() => drain)) : Effect.void)
+        const ahead = (days: number) =>
+          Effect.gen(function*() {
+            const calendar = yield* Calendar.Calendar
+            const home = yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 })
+            const today = yield* PlainDate.today()
+            return Arr.map(yield* calendar.pickups(home, { from: today, to: PlainDate.addDays(today, days) }), (pickup) => pickup.date)
+          }).pipe(Effect.provide(context))
+        yield* ahead(60)
+        yield* drain
+
+        // 06:00 on 31 December: the stored window is 8 hours old and still fresh, but ends a day short of a question
+        // a year and a day ahead, which misses. While that miss is held at the collector, a question that the window
+        // covers is a hit and sets off a refresh, which joins the miss. The collector now answers empty.
+        yield* fake.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] })))
+        yield* TestClock.adjust("8 hours")
+        const arrived = yield* Deferred.make<void>()
+        const open = yield* Deferred.make<void>()
+        yield* Ref.set(gate, Option.some({ arrived, open }))
+        const miss = yield* Effect.forkChild(ahead(366))
+        yield* Deferred.await(arrived)
+        assert.isAbove((yield* ahead(60)).length, 0, "answered from the stored window")
+        const refresh = yield* Effect.forkChild(drain)
+        yield* Effect.yieldNow
+        yield* Deferred.succeed(open, undefined)
+        yield* TestClock.adjust("1 second")
+        assert.deepStrictEqual(yield* Fiber.join(miss), [])
+        yield* Fiber.join(refresh)
+        yield* drain
+        assert.strictEqual((yield* fake.calls).schedules, 2, "one read for both")
+
+        yield* Ref.set(gate, Option.none())
+        yield* TestClock.adjust("1 minute")
+        assert.deepStrictEqual(yield* ahead(60), [], "the miss stored the collector's empty answer")
+        assert.strictEqual((yield* fake.calls).schedules, 2)
+      }).pipe(Effect.provide(logger))
+      const refreshLines = lines.filter((line) => line.includes("refresh"))
+      assert.deepStrictEqual(refreshLines, ["ResponseCache: refreshed ahead"])
     }).pipe(Effect.scoped))
 })
