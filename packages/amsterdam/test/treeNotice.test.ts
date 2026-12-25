@@ -181,9 +181,10 @@ describe("the reminder", () => {
 })
 
 describe("the live test's wiring", () => {
-  // The live test can't run offline, so this pins, in its source, that the strata are judged here and the
-  // notice rows are counted with Kliko's reasons, and that no reason was added to the accepted ones.
-  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+  // The live test can't run offline, so this pins, in its source and its classifier's (`liveClassify.ts`), that the
+  // strata are judged here and the notice rows are counted with Kliko's reasons, and that no reason was added to the
+  // accepted ones.
+  const source = ["./live.test.ts", "./liveClassify.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n").replace(/\s+/g, " ")
 
   it("judges every stratum with judgeStratum and today's date, and fails a due verdict with \"due:\"", () => {
     assert.include(source, "const verdict = TreeNotice.judgeStratum(tally, { today: yield* PlainDate.today(), accepted: KNOWN_UNRESOLVED,")
