@@ -26,6 +26,13 @@ export const SERVER_VERSION = "0.1.0"
 export const MCP_PATH = "/mcp"
 
 /** Limits guests' tool calls, keyed by client IP. The Worker backs it with a Cloudflare rate limit binding. */
+/**
+ * The rate-limit namespace of the guest limit on `stage`: production keeps 1101, every other stage (PR previews, dev)
+ * shares 1102. Cloudflare shares a namespace's counters between every Worker of the account that binds it, so a
+ * preview on 1101 would spend production's guests' calls.
+ */
+export const guestLimitNamespace = (stage: string): number => stage === "prod" ? 1101 : 1102
+
 export class GuestLimiter extends Context.Service<GuestLimiter, {
   readonly allow: (clientKey: string) => Effect.Effect<boolean>
 }>()("@kliko/mcp/GuestLimiter") {

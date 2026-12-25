@@ -13,9 +13,11 @@ import { McpProtocol } from "effect/ai"
 import { Calendar, CollectorUnavailable, FailureReason, Locator, Municipality, PickupType, PlainDate, ResponseCache, Testing } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Logger from "effect/Logger"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { collectorsFor, Deployment, Opzet } from "@kliko/opzet"
 import { Registry as StraatbeeldRegistry, Straatbeeld, Testing as StraatbeeldTesting, toCollector as toStraatbeeldCollector } from "@kliko/straatbeeld"
-import { GuestLimiter } from "../src/Server.ts"
+import { GuestLimiter, guestLimitNamespace } from "../src/Server.ts"
 import { bestData, connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
 const ISSUES = "https://github.com/nkootstra/kliko/issues"
@@ -1843,4 +1845,15 @@ describe("MCP server", () => {
       assert.include(body, "Which address?")
       assert.notInclude(body, "Teststraat")
     }).pipe(Effect.scoped))
+})
+
+describe("the guest limit's namespace", () => {
+  it("is 1101 in production only: previews and dev share 1102, so they never spend production's guests' calls", () => {
+    assert.strictEqual(guestLimitNamespace("prod"), 1101)
+    assert.deepStrictEqual(["pr-42", "pr-452", "dev_someone"].map(guestLimitNamespace), [1102, 1102, 1102])
+    const worker = readFileSync(join(import.meta.dirname, "..", "src", "worker.ts"), "utf8")
+    assert.include(worker, "namespaceId: guestLimitNamespace(yield* Stage)")
+    assert.include(worker, "simple: { limit: GUEST_CALLS_PER_MINUTE, period: 60 }")
+    assert.include(worker, "const GUEST_CALLS_PER_MINUTE = 30\n")
+  })
 })
