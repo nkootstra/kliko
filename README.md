@@ -801,7 +801,7 @@ The Worker never logs addresses. Errors that might contain upstream payloads are
 
 ## Rate limiting
 
-Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). The limit is counted per Cloudflare location, so it's approximate. Listing tools and other protocol traffic isn't counted; the owner isn't limited. A limited call gets JSON-RPC error `-32002`. To change the limit, edit `GUEST_CALLS_PER_MINUTE` in `apps/mcp/src/worker.ts`.
+Guests get **30 tool calls per minute per IP**, enforced by a Cloudflare [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). The limit is counted per Cloudflare location, so it's approximate. Listing tools and other protocol traffic isn't counted; the owner isn't limited. A limited call gets JSON-RPC error `-32002`. To change the limit, edit `GUEST_CALLS_PER_MINUTE` in `apps/mcp/src/Server.ts`.
 
 ## Architecture
 
