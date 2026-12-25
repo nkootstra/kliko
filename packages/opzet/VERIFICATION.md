@@ -233,6 +233,7 @@ It also fails on any dated stream no rule covers. Each rule below was decided fr
 | --- | --- | --- | --- |
 | Alphen aan den Rijn | `busje` "Mobiele Milieu straat" | `MOBILE_DROP_OFF` | A truck in Benthuizen each first Friday where residents bring small bulky waste |
 | Cranendonck | "Papier door <club> om <time>" | `PAPER` (title rule) | Paper collected at the door in the resident's area from that time |
+| Cranendonck | "Papier door Ouderraad O.B.S. 't Lange (Container) van vr … tot zaterdag …" | `MOBILE_DROP_OFF` (title rules, corrected 25 December 2026) | Until 25 December 2026 the "Papier door " rule showed it as paper collected at the door. It is Gastel's paper container, which residents bring paper to: the municipality's implementation decree (https://lokaleregelgeving.overheid.nl/CVDR756819/1, read 25 December 2026) names "Een (tijdelijke) brengcontainer voor papier en karton (geldt alleen voor Gastel)". The other recorded "Papier door" streams (Remondis and two clubs, at a set time) stay door collections |
 | Geertruidenberg | `geertruidenberg-repairshop` "Repair Café" | `SKIP` | A repair café, not a collection |
 | Geertruidenberg | `geertruidenberg-rest` "Restafval" | `GREY` | Homes in the outskirts have their own grey-lid bin, put out at the street and emptied every four weeks; in town residents use underground containers, and the stream has no dates there (added 14 December 2026, see below) |
 | Ôffalkalinder | "Oud papier huis aan huis …" | `PAPER` (title rule) | Put paper out at the street on the day |

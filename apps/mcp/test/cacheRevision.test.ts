@@ -108,6 +108,7 @@ describe("cache versions of the real registries", () => {
   it.each([
     ["a Ximmio tenant's put-out rules", () => [Collector.cacheVersion(1, Tenant.Tenant, avri), Collector.cacheVersion(1, Tenant.Tenant, changed(Tenant.Tenant, avri, "putOut", withoutFirstKey))]],
     ["a Ximmio tenant's host", () => [Collector.cacheVersion(1, Tenant.Tenant, avri), Collector.cacheVersion(1, Tenant.Tenant, changed(Tenant.Tenant, avri, "host", (h) => h === "https://wasteapi.ximmio.com" ? "https://wasteprod2api.ximmio.com" : "https://wasteapi.ximmio.com"))]],
+    ["an Opzet deployment's title rules", () => [Collector.cacheVersion(1, Deployment.Deployment, hvc), Collector.cacheVersion(1, Deployment.Deployment, changed(Deployment.Deployment, hvc, "titles", () => [{ startsWith: "Papier door ", rule: "MOBILE_DROP_OFF" }]))]],
     ["an Opzet deployment's host", () => [Collector.cacheVersion(1, Deployment.Deployment, hvc), Collector.cacheVersion(1, Deployment.Deployment, changed(Deployment.Deployment, hvc, "host", () => "https://other.example.test"))]],
     ["a DeAfvalApp entry's codes", () => [Collector.cacheVersion(1, DeAfvalApp.Entry, helmond), Collector.cacheVersion(1, DeAfvalApp.Entry, changed(DeAfvalApp.Entry, helmond, "codes", withoutFirstKey))]],
     ["a BurgerPortaal entry's codes", () => [Collector.cacheVersion(1, Burgerportaal.Entry, bar), Collector.cacheVersion(1, Burgerportaal.Entry, changed(Burgerportaal.Entry, bar, "codes", withoutFirstKey))]],
