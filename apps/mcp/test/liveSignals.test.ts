@@ -156,11 +156,36 @@ describe("near-total rows", () => {
     // A night that drew 18 homes until one had next year's days; Kliko and Irado's page agreed on every empty one.
     const capelle = { entry: "irado", code: "0502", tried: 18, nextYear: 1, noSchedule: 17, emptyOnBoth: 17, emptyInKlikoOnly: 0, redrawCap: 80, redrawn: 12, redrawStop: "found" }
 
-    it("says nothing about its empty homes on a night that passed", () => {
-      assert.notInclude(lines([row(capelle)]), "no schedule for")
-      // Nor when the night's own six already had a home with days: no redraw, the same expectation.
+    it("on a night the redraw found a home with days, says so instead of \"no schedule for N of M\"", () => {
+      const text = lines([row(capelle)])
+      assert.notInclude(text, "no schedule for")
+      assert.include(
+        text,
+        "- [look at it] irado, CBS 0502: redraw needed: none of the first 6 homes had next year's days; 18 homes in all (17 without a schedule, 0 not found), stopped at a home with next year's days"
+      )
+    })
+
+    it("judges a night without a redraw as any other row: redrawCap alone, reported every night, silences nothing", () => {
       const { redrawn: _, redrawStop: __, ...noRedraw } = capelle
-      assert.notInclude(lines([row({ ...noRedraw, tried: 6, noSchedule: 5, emptyOnBoth: 5 })]), "no schedule for")
+      const text = lines([row({ ...noRedraw, tried: 6, noSchedule: 5, emptyOnBoth: 5 })])
+      assert.include(text, "irado, CBS 0502: no schedule for 5 of 6 homes")
+      assert.notInclude(text, "redraw needed")
+    })
+
+    it("says Vlaardingen's redraw every night it was needed, at the cap and at a home that broke a rule too", () => {
+      const vlaardingen = { entry: "irado", code: "0622", emptyInKlikoOnly: 0, redrawCap: 12 }
+      assert.include(
+        lines([row({ ...vlaardingen, tried: 8, nextYear: 1, noSchedule: 4, emptyOnBoth: 4, missedPlain: 3, redrawn: 2, redrawStop: "found" })]),
+        "irado, CBS 0622: redraw needed: none of the first 6 homes had next year's days; 8 homes in all (4 without a schedule, 3 not found), stopped at a home with next year's days"
+      )
+      assert.include(
+        lines([row({ ...vlaardingen, tried: 12, nextYear: 0, noSchedule: 7, emptyOnBoth: 7, missedPlain: 5, redrawn: 6, redrawStop: "cap" })]),
+        "irado, CBS 0622: redraw needed: none of the first 6 homes had next year's days; 12 homes in all (7 without a schedule, 5 not found), reached its cap without one"
+      )
+      assert.include(lines([row({ ...vlaardingen, tried: 7, nextYear: 0, noSchedule: 6, emptyOnBoth: 6, redrawn: 1, redrawStop: "unfaithful" })]), "stopped at a home that broke a rule")
+      // Never the report's own words for why it stopped.
+      assert.include(lines([row({ ...vlaardingen, tried: 7, nextYear: 0, noSchedule: 6, redrawn: 1, redrawStop: "Teststraat" })]), "stopped for a reason not known here")
+      assert.notInclude(lines([row({ ...vlaardingen, tried: 7, nextYear: 0, noSchedule: 6, redrawn: 1, redrawStop: "Teststraat" })]), "Teststraat")
     })
 
     it("still names it when the redraw reached its cap, or found no home with days for another reason", () => {

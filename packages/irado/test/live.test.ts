@@ -251,8 +251,8 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
-      // Where the redraw applies, its cap, on every night: the nightly summary expects most homes empty there
-      // (`scripts/live-signals.ts`). Then the homes it added (`withSuffix` counts the night's own sample only), and why it stopped.
+      // Where the redraw applies, its cap, on every night. Then, on a night it ran, the homes it added (`withSuffix` counts the
+      // night's own sample only) and why it stopped, from which the nightly summary says "redraw needed" (`scripts/live-signals.ts`).
       ...(redraw && Redraw.CAP[area.code] !== undefined ? { redrawCap: Redraw.CAP[area.code] } : {}),
       ...(redrawn === undefined ? {} : { redrawn: redrawn.homes.length, redrawStop: redrawn.stop }),
       nextYear: count(outcomes, "nextYear"),
