@@ -158,8 +158,8 @@ describe("MCP: a home whose calendar lists only its Christmas-tree day", () => {
         label: "bin collection days for this address",
         dutch_name: "ophaaldagen van de containers",
         reason: "no_bin_day_confirmed",
-        message: "Kliko can confirm no regular bin day ahead for this address. Other days the collector lists, such as a " +
-          "Christmas-tree day, are in pickups; one of a type Kliko does not know may be a bin. The bin days may not be " +
+        message: "Kliko can confirm no regular bin day ahead for this address. Days the collector does list, such as a " +
+          "Christmas-tree day, are shown as usual; one of a type Kliko does not know may be a bin. The bin days may not be " +
           "published yet, or the home may have no kerbside bins. Never say nothing goes out and never guess a day: tell " +
           "the resident to check with the collector."
       })
@@ -174,7 +174,9 @@ describe("MCP: a home whose calendar lists only its Christmas-tree day", () => {
       for (const answer of [unknown, dropOff]) {
         const [schedule] = answer["unresolved_schedules"] as ReadonlyArray<{ readonly message: string }>
         assert.notInclude(schedule?.message ?? "", "at most a Christmas-tree day")
-        assert.include(schedule?.message ?? "", "Other days the collector lists")
+        assert.include(schedule?.message ?? "", "Days the collector does list")
+        // Every tool shows the listed days under its own fields (get_bins_to_put_out has no `pickups`): none is named.
+        assert.notInclude(schedule?.message ?? "", "pickups")
         assert.include(schedule?.message ?? "", "one of a type Kliko does not know may be a bin")
       }
     }))
