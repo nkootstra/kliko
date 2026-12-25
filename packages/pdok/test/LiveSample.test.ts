@@ -343,6 +343,28 @@ describe("LiveSample.randomAddresses", () => {
     }))
 
 
+  it.effect("keeps a count that answered when the draw's row fails: the redraw after the pause asks for its row alone", () =>
+    Effect.gen(function*() {
+      const urls: Array<URL> = []
+      // The count answers, the first row fails with a 500, everything after answers.
+      const client = HttpClient.make((request, url) =>
+        Effect.sync(() => {
+          urls.push(url)
+          const status = urls.length === 2 ? 500 : 200
+          const docs = url.searchParams.get("rows") === "0" ? [] : [plain]
+          const body = JSON.stringify({ response: { numFound: 100, start: 0, docs } })
+          return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
+        })
+      )
+      const fiber = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.forkChild)
+      yield* settle
+      yield* TestClock.adjust(LiveSample.FAILED_DRAW_PAUSE)
+      yield* settle
+      const sampled = yield* Fiber.join(fiber)
+      assert.strictEqual(sampled.length, 2)
+      assert.deepStrictEqual(urls.map((url) => url.searchParams.get("rows")), ["0", "1", "1", "1"], "one count, the failed row, then a row per home")
+    }))
+
   // Run straight under the TestClock: a pause after an empty draw would hang it.
   it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw, and counts it once", () =>
     Effect.gen(function*() {
