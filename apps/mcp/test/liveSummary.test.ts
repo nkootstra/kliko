@@ -727,4 +727,23 @@ describe("live summary: Amsterdam's weekly survey", () => {
     const { markdown } = summarise(results("passed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59 }])
     assert.include(weekly(markdown), "- Whole-table survey: 84 rule values read.")
   })
+
+  it("shows the Christmas-tree notice's values and its end, only when there are any", () => {
+    const line = (treeNoticeValues: number) =>
+      weekly(summarise(results("failed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59, treeNoticeValues, treeNoticeUntil: "2027-01-17" }]).markdown)
+    assert.include(line(2), "  - Christmas-tree notice (due until 2027-01-17): 2 values")
+    assert.notInclude(line(0), "Christmas-tree notice")
+    const withUntil = (treeNoticeUntil: string) =>
+      weekly(summarise(results("failed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59, treeNoticeValues: 2, treeNoticeUntil }]).markdown)
+    // The date is the counts line's own, never one written into the summary.
+    assert.include(withUntil("2027-02-01"), "  - Christmas-tree notice (due until 2027-02-01): 2 values")
+    // Anything but a date is never printed.
+    const notADate = withUntil("Teststraat 1")
+    assert.include(notADate, "  - Christmas-tree notice (due until its end): 2 values")
+    assert.notInclude(notADate, "Teststraat")
+    // A counts line from before the notice: no line, no error.
+    const before = weekly(summarise(results("passed"), [{ code: "9999", stratum: "weekly survey", values: 84, rows: 585055, requests: 59 }]).markdown)
+    assert.include(before, "- Whole-table survey: 84 rule values read.")
+    assert.notInclude(before, "Christmas-tree notice")
+  })
 })

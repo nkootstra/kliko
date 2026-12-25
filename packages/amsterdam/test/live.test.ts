@@ -773,19 +773,28 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
       // Each value's first row, read by the SDK: its reading, or the reason it is left out. The row holds rule
       // fields only; the address fields Rule.read never looks at are blank.
       const readingOf = (row: Survey.SurveyRow) =>
-        Effect.map(Schema.decodeUnknownEffect(RuleRow)({ ...BLANK_ADDRESS, ...row }), (decoded) =>
-          Rule.Reading.$match(Rule.read(decoded, today), {
+        Effect.map(Schema.decodeUnknownEffect(RuleRow)({ ...BLANK_ADDRESS, ...row }), (decoded) => ({
+          reading: Rule.Reading.$match(Rule.read(decoded, today), {
             NoPickup: () => "no pickup",
             Dated: () => "dated",
             Unresolved: ({ reason }) => `unresolved: ${reason}`
-          }))
+          }),
+          treeNotice: TreeNotice.isTreeNotice(decoded)
+        }))
       // `value` goes only into the local failure message (CI discards it); a notice's text could name a place.
-      const outcomes: Array<{ readonly what: string; readonly value: string; readonly reading: string }> = []
+      const outcomes: Array<{ readonly what: string; readonly value: string; readonly reading: string; readonly treeNotice: boolean }> = []
       for (const found of survey.values()) {
         const shown = found.what === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(found.value)
-        outcomes.push({ what: found.what, value: shown, reading: yield* readingOf(found.row) })
+        outcomes.push({ what: found.what, value: shown, ...(yield* readingOf(found.row)) })
       }
-      const unknown = outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12)))
+      // Any other unknown value fails and is listed; only then does the Christmas-tree notice, through its last day,
+      // make the test due (treeNotice.ts).
+      const verdict = TreeNotice.judgeSurvey(
+        outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12))),
+        today
+      )
+      const unknown = verdict.kind === "fail" ? verdict.unknown : []
+      const treeNoticeValues = verdict.kind === "due" ? verdict.values : 0
       // Counts and fixed reasons only: the example rows are homes, never logged.
       report({
         code: "0363",
@@ -795,13 +804,16 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         requests: requests.count,
         readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),
         // Field and Kliko's fixed reason only: shown in the public summary.
-        unknownRuleValues: Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`))
+        unknownRuleValues: Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`)),
+        treeNoticeValues,
+        treeNoticeUntil: TreeNotice.TREE_NOTICE_LAST_DAY
       })
       assert.deepStrictEqual(
         unknown.map((o) => `${o.what} = ${o.value}: ${o.reading}`),
         [],
         "rule values Kliko does not read (field = value: Kliko's reading). Map each in Rule.ts and the live oracle, or add the reason to KNOWN_UNRESOLVED (see .github/live-check.md)"
       )
+      if (verdict.kind === "due") assert.fail(`due: ${TreeNotice.surveyDueMessage(verdict.values)}`)
     }).pipe(Effect.provide(http)), Survey.TEST_TIMEOUT_MS)
 
   it.live("Amsterdam's own app still reads the table the way Kliko was compared with", () =>
