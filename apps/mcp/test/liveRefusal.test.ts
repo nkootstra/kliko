@@ -1,6 +1,7 @@
 /**
- * The live tests whose collector never answers 403 or 429 for one address stop at its first 403 or 429
- * (`LiveRefusal` in `@kliko/pdok/testing`; BurgerPortaal has its own latch, `test/refusal.ts`). Read from their source:
+ * The live tests whose collector never answers 403 or 429 for one address stop at its first 403 or 429, and after three
+ * lookups in a row that fail on network or timeout (`LiveRefusal` in `@kliko/pdok/testing`; BurgerPortaal has its own
+ * latch, `test/refusal.ts`). Read from their source:
  * every home goes through the latch, every wait after a lookup waits only while the collector answers, and every
  * neighbour and own-answer lookup is guarded. The latch itself is tested in `packages/pdok/test/LiveRefusal.test.ts`.
  */
@@ -15,7 +16,7 @@ const LATCHED = [
   { pkg: "rd4", name: "Rd4", homes: "latch.ask(classify(collectorId, s, seen, fidelity, stopped))", guarded: 2, waits: 2 }
 ] as const
 
-describe("live tests that stop at the collector's first 403 or 429", () => {
+describe("live tests that stop at the collector's first 403 or 429, or once it is unreachable", () => {
   it.each(LATCHED)("$pkg: one latch, and every home asked through it", ({ pkg, name, homes }) => {
     const text = source(pkg)
     assert.strictEqual(text.split(`LiveRefusal.makeLatch("${name}")`).length - 1, 1)
@@ -27,7 +28,7 @@ describe("live tests that stop at the collector's first 403 or 429", () => {
   it.each(LATCHED)("$pkg: neighbours and own answers are guarded, and every wait after a lookup stops with the latch", ({ pkg, guarded, waits }) => {
     const text = source(pkg)
     assert.strictEqual(text.split("latch.guard(").length - 1, guarded)
-    assert.strictEqual(text.split("latch.refused() ? Effect.void : Effect.sleep(").length - 1, waits)
+    assert.strictEqual(text.split("latch.halted() ? Effect.void : Effect.sleep(").length - 1, waits)
   })
 
   it("Omrin draws its homes through drawHomes, under the file's latch", () => {

@@ -12,6 +12,7 @@ import { join } from "node:path"
 import * as Schema from "effect/Schema"
 import { type Bar, barOn, classOfKind, contractSignals, failureKind, type NightCounts, nightCounts, REASON_CLASSES, reasonClass, signalsSection, verdictOf } from "../../../scripts/live-signals.ts"
 import { FailureReason } from "../../../packages/core/src/index.ts"
+import { LiveRefusal } from "../../../packages/pdok/testing/index.ts"
 import { failuresChanged, loadNights, summarise } from "../../../scripts/live-summary.ts"
 
 /** As the summary scrubs: postcode-like runs, then every digit. */
@@ -143,6 +144,26 @@ describe("failure kinds", () => {
       row({ entry: "testsite", code: "9902", failed: ["failed:page: unreadable page", "failed:page: unreadable page"] })
     ])
     assert.include(text, "- [contract change] testsite: unreadable (3 failed, in 2 areas)")
+  })
+})
+
+describe("a live test stopped because its collector was unreachable (`LiveRefusal.unreachableAfter`)", () => {
+  it.each(["network", "timeout"] as const)("a lookup stopped after %s failures is that kind, an outage", (kind) => {
+    const stopped = LiveRefusal.unreachableAfter("Testcollector", kind)
+    assert.strictEqual(failureKind(stopped), kind)
+    assert.strictEqual(classOfKind(failureKind(stopped)), "outage")
+  })
+
+  it("counts the failed homes and the stopped ones as one outage line, never as not found or look at it", () => {
+    const network = "failed:network: address: network"
+    const stopped = LiveRefusal.unreachableAfter("Testcollector", "network")
+    const text = lines([
+      row({ nextYear: 0, failed: [network, network, network, stopped, stopped, stopped] }),
+      row({ code: "9998", tried: 1, nextYear: 0, failed: [stopped] })
+    ])
+    assert.include(text, "[outage] testcollector: network (7 failed, in 2 areas)")
+    assert.notInclude(text, "[look at it]")
+    assert.notInclude(text, "not found for")
   })
 })
 

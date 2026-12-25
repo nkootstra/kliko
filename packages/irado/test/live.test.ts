@@ -213,6 +213,8 @@ const PACE = "3 seconds"
  * (`LiveRefusal`). Irado never answers either for one address: an unknown address is a 200 with `{"valid":false}`
  * (README, "The endpoint"; the SDK accepts nothing but a 200), and a 403 is a block of the whole client
  * (`.github/live-check.md`, "Every Irado test fails with … HTTP 403").
+ * Also set once three lookups in a row fail on `network` or `timeout` (`LiveRefusal.UNREACHABLE_AFTER`): the rest of
+ * the file is stopped as unreachable, an outage, instead of each test running to its limit.
  */
 const latch = LiveRefusal.makeLatch("Irado")
 
@@ -235,9 +237,9 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
     const ask = (s: LiveSample.Sampled) =>
       Effect.gen(function*() {
         const before = { fidelity: tallies.fidelity.length, empty: tallies.empty.length, seen: tallies.seen.length }
-        // After a 403 or 429 a home is neither asked again nor followed by others: each later one is stopped, unasked.
+        // After a 403 or 429, or once unreachable, a home is neither asked again nor followed by others: each later one is stopped, unasked.
         const retried = yield* latch.ask(classify(collectorId, s, tallies, path)).pipe(
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep(PACE))
         )
         flaky.push(...CoreTesting.flakyOf([retried]))
         const outcome = retried.outcome
@@ -366,7 +368,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and Voorne 
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
           Effect.flatMap((query) => latch.guard(checkNeighbour(collector, query))),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("2 seconds"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       report({
         code,
@@ -394,7 +396,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Irado's own answers", 
               Effect.map(() => "found"),
               Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
             ))),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)

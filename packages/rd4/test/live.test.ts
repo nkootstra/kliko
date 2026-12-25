@@ -167,6 +167,8 @@ const PACE = "9 seconds"
  * with Rd4's own message (README, "The API"; the SDK accepts nothing but a 200 or that 422), and a 429 is its
  * per-minute limit (README: 60 a minute), so asking on only goes further over it. The SDK's own retries of one
  * request (README, "Timeouts and retries") are production behaviour and stay.
+ * Also set once three lookups in a row fail on `network` or `timeout` (`LiveRefusal.UNREACHABLE_AFTER`): the rest of
+ * the file is stopped as unreachable, an outage, instead of each test running to its limit.
  */
 const latch = LiveRefusal.makeLatch("Rd4")
 
@@ -177,10 +179,10 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const fidelity: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
-    // After a 403 or 429 a home is neither asked again nor followed by others: each later one is stopped, unasked.
+    // After a 403 or 429, or once unreachable, a home is neither asked again nor followed by others: each later one is stopped, unasked.
     const retried = yield* Effect.forEach(sampled, (s) =>
       latch.ask(classify(collectorId, s, seen, fidelity, stopped)).pipe(
-        Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
+        Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep(PACE))
       ))
     const outcomes = CoreTesting.outcomesOf(retried)
     return {
@@ -269,7 +271,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
           // 2026. PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
           Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("2 seconds"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       assert.notInclude(outcomes, "found")
       // A refused or stopped lookup is no neighbour's answer: until 25 December 2026 it passed here.
@@ -299,7 +301,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Rd4's own answers", ()
   it.live("a year Rd4 has not published is refused with its own message, not an error", () =>
     Effect.gen(function*() {
       // After Rd4 refused a request in this file, nothing more is asked.
-      if (latch.refused()) return assert.fail(latch.stopped())
+      if (latch.halted()) return assert.fail(latch.stopped())
       const api = yield* Rd4
       const today = yield* PlainDate.today()
       // Find a home first, then ask three years ahead: no calendar is published that far.

@@ -634,6 +634,8 @@ const PACE = "8 seconds"
  * 204 or Omrin's unknown-address page (`src/operations/session.ts`), an address the PDF does not know is a 400, and so
  * is a unit whose PDF Omrin refuses (VERIFICATION.md, "units whose PDF Omrin refuses"); a 403 is a block of the whole
  * client (`.github/live-check.md`, "Every Omrin test fails with … HTTP 403").
+ * Also set once three lookups in a row fail on `network` or `timeout` (`LiveRefusal.UNREACHABLE_AFTER`): the rest of
+ * the file is stopped as unreachable, an outage, instead of each test running to its limit.
  */
 const latch = LiveRefusal.makeLatch("Omrin")
 
@@ -772,7 +774,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
           // 2026. PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
           Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
             Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
@@ -792,7 +794,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Omrin's own answers", 
               Effect.map(() => "found"),
               Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
             ))),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
