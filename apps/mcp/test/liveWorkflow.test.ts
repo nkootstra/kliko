@@ -482,9 +482,18 @@ describe("live.yml: one full live check a day", () => {
   }, 30_000)
 
   it("keeps a skipped run that was re-run: its second attempt's counts and tasks make it a night", () => {
-    // 700: attempt 1 skipped (live-skipped), attempt 2 ran the tests (live-counts, live-tasks). 699: skipped only.
-    const fixtures = { ...artifacts(700, "live-skipped", "live-counts", "live-tasks"), ...artifacts(699, "live-skipped"), ...artifacts(698, "live-tasks") }
-    const result = run(fetch, fixtures, { GITHUB_RUN_ATTEMPT: "1" }, ["700", "699", "698"])
-    assert.deepStrictEqual(result.runs, ["700", "698"])
+    // 700: attempt 1 skipped (live-skipped), attempt 2 ran the tests (live-counts, live-tasks). 697 to 695: a re-run that
+    // kept only its counts, only its tasks, or tasks since expired: each is a night. 699 and 694: skipped only.
+    const fixtures = {
+      ...artifacts(700, "live-skipped", "live-counts", "live-tasks"),
+      ...artifacts(699, "live-skipped"),
+      ...artifacts(698, "live-tasks"),
+      ...artifacts(697, "live-skipped", "live-counts"),
+      ...artifacts(696, "live-skipped", "live-tasks"),
+      ...artifacts(695, "live-skipped", { name: "live-tasks", expired: true }),
+      ...artifacts(694, "live-skipped")
+    }
+    const result = run(fetch, fixtures, { GITHUB_RUN_ATTEMPT: "1" }, ["700", "699", "698", "697", "696", "695", "694"])
+    assert.deepStrictEqual(result.runs, ["700", "698", "697", "696", "695"])
   }, 30_000)
 })
