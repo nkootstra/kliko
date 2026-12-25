@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Registry } from "../src/index.ts"
@@ -61,9 +62,12 @@ export const oracleDays = (collectorId: string, postCode: string, number: string
       HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
     )
     const url = `${portal.host}/MyKliko/wasteCalendarJSON/${portal.id}/${postCode.replace(/\s/g, "").toUpperCase()}/${encodeURIComponent(number)}`
-    // Limited to 30 s, body included; a transport failure or timeout in the words the host's latch reads (`LiveOutcome.oracle`).
+    // Limited to 30 s, body included; a transport failure, a timeout or a 403 or 429 in the words the host's latch and
+    // the nightly summary read (`LiveOutcome.oracle`: `refused: oracle: HTTP 403`), never as the oracle's own answer.
     const response = yield* LiveOutcome.oracle(Effect.flatMap(
-      client.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.setHeaders({ "User-Agent": USER_AGENT, Accept: "application/json" }))),
+      client.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.setHeaders({ "User-Agent": USER_AGENT, Accept: "application/json" }))).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatus((status) => status !== 403 && status !== 429))
+      ),
       (r) => Effect.map(r.text, (text) => ({ status: r.status, text }))
     ))
     const body: unknown = yield* Effect.try({ try: () => JSON.parse(response.text), catch: () => new OracleError({ what: `HTTP ${response.status}, not JSON` }) })
@@ -190,6 +194,9 @@ const hostLatches = LiveRefusal.makeLatches((host) => `Kliko Groep at ${new URL(
 /** The latch of a collector's portal host (`Registry`'s `portal.host`). */
 export const latchOf = (collectorId: string): LiveRefusal.Latch =>
   hostLatches(Registry.entries.find((e) => e.id === collectorId)?.portal.host ?? collectorId)
+
+/** The lookups among `outcomes` that failed (`failed:…`), as a report line's `failed` lists them for the nightly summary. */
+export const failedOf = (outcomes: ReadonlyArray<string>): ReadonlyArray<string> => Arr.filter(outcomes, (o) => o.startsWith("failed:"))
 
 /**
  * Asks about `samples` random addresses in an area, one at a time, through the host's latch; returns counts only.

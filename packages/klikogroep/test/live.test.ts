@@ -57,7 +57,7 @@ import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { KlikoGroep, Registry, toCollector } from "../src/index.ts"
-import { KNOWN_UNMAPPED, latchOf, oracleDays, oracleWord, sample } from "./liveClassify.ts"
+import { failedOf, KNOWN_UNMAPPED, latchOf, oracleDays, oracleWord, sample } from "./liveClassify.ts"
 import { outage } from "./outage.ts"
 
 const http = FetchHttpClient.layer
@@ -183,7 +183,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours are never a
           Effect.catchIf((error) => !LiveSample.isRefused(error), (error) => Effect.succeed(`failed:${error._tag}`)),
           Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))
         ))
-      report({ code, stratum: "neighbour", collector, none: Arr.filter(outcomes, (o) => o === "none").length, tried: outcomes.length })
+      report({ code, stratum: "neighbour", collector, none: Arr.filter(outcomes, (o) => o === "none").length, tried: outcomes.length, failed: failedOf(outcomes) })
       assert.deepStrictEqual(outcomes, ["none", "none", "none", "none"])
     }).pipe(Effect.provide(http)), 90_000)
 })
@@ -200,8 +200,11 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Kliko Groep's own answ
         Effect.map(() => "found"),
         Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
       ))
+      // A lookup that failed, a refusal included, is reported as failed, so the nightly summary files it by its kind.
+      report({ code: "1509", stratum: "own answers", failed: failedOf([kliko]) })
       assert.strictEqual(kliko, "AddressNotFound")
       const site = yield* latch.guard(oracleWord(oracleDays(entry.id, sampled.input.postCode, "99999"), "unknown"))
+      report({ code: "1509", stratum: "own answers", failed: failedOf([site]) })
       assert.strictEqual(site, "unknown", "the portal's exact 412")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 })

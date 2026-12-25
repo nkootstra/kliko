@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema"
 import { ICalendar, Page, Registry } from "../src/index.ts"
 import { nameDays } from "./oracleNames.ts"
 import { isUpstream302 } from "./outcome.ts"
-import { type Control, FORMS, formAnswer, type FormError, formKnows, samePage } from "./siteForm.ts"
+import { type Control, FORMS, formAnswer, type FormError, formKnows, refusalFails, samePage } from "./siteForm.ts"
 
 /** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
 type Outcome =
@@ -86,14 +86,15 @@ const pad = (n: number) => String(n).padStart(2, "0")
 
 /**
  * One GET on a site, redirects not followed: the status and the body as bytes. Limited to 30 s, body included; a
- * failed request fails in the words the host's latch reads (`LiveOutcome.oracle`), a status is the site's answer.
+ * failed request or a 403 or 429 fails in the words the host's latch and the nightly summary read (`LiveOutcome.oracle`);
+ * any other status is the site's answer.
  */
 const fetchBytes = (site: OracleSite, path: string) =>
   LiveOutcome.oracle(Effect.gen(function*() {
     const client = yield* HttpClient.HttpClient
     const response = yield* client.get(`${site.host}${path}`, {
       headers: { "User-Agent": "kliko-live-test (+https://github.com/nkootstra/kliko)" }
-    }).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
+    }).pipe(Effect.flatMap(refusalFails), Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
     const bytes = new Uint8Array(yield* response.arrayBuffer)
     return { status: response.status, bytes }
   }))
@@ -362,6 +363,16 @@ const classify = (collectorId: string, sampled: LiveSample.Sampled, seen: Array<
 
 const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
 
+/** The lookups among `outcomes` that failed (`failed:…`), as a report line's `failed` lists them for the nightly summary. */
+export const failedOf = (outcomes: ReadonlyArray<string>): ReadonlyArray<string> => Arr.filter(outcomes, (o) => o.startsWith("failed:"))
+
+/**
+ * A form control whose request failed, was refused or stopped (`error: failed:…`), as a failed lookup; none otherwise.
+ * Kept apart from the homes' `failed` (`controlFailed`), so the night's counts never judge one home too few; the live
+ * test reports it on a line of its own, which the summary files with the failures.
+ */
+export const controlFailures = (control: Control): ReadonlyArray<string> => failedOf([control.slice("error: ".length)])
+
 /** About seven requests to the site per address. */
 const PACE = "6 seconds"
 
@@ -445,6 +456,8 @@ export const sample = (collectorId: string, area: LiveSample.Area, samples: numb
       // Kliko got a redirect for a linked year's file, twice, and the site's own link for that same year redirects as well (`outcome.ts`).
       upstream302: Arr.filter(outcomes, isUpstream302).length,
       failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
+      // A control the form refused, or could not be asked: a failed lookup, never a home (`live.test.ts` reports it).
+      controlFailed: controlFailures(control),
       flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,

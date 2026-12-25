@@ -11,8 +11,8 @@
  *   ("Dit adres kan niet gevonden worden"): unknown;
  * - anything else: the oracle cannot tell, and the live test fails.
  * Each request is limited to 30 s, its body included, and a transport failure or timeout fails in the words the
- * live test's latch per host reads (`LiveOutcome.oracle`); a status, 403 and 429 included, is the form's own answer
- * (`form HTTP 403`), which the latch reads as a refusal.
+ * live test's latch per host reads (`LiveOutcome.oracle`). So does a 403 or 429 (`refused: oracle: HTTP 403`), which
+ * the latch and the nightly summary read as a refusal of the whole host; any other status is the form's own answer.
  * Both Sitebox sites (Borsele, Goes) answer the form alike (probed 18 December 2026, counts only: every
  * known unit and address redirected to its page, every unknown one got the error; Borsele's form refuses
  * every addition with the error too).
@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 
 export class FormError extends Schema.TaggedError<FormError>()("FormError", { reason: Schema.String }) {}
@@ -57,6 +58,12 @@ export const typedHouse = (address: FormAddress): string => {
   return `${address.houseNumber}${(address.houseLetter ?? "").toUpperCase()}${addition === "" ? "" : ` ${addition}`}`
 }
 
+/**
+ * A 403 or 429 from a site fails the oracle's request, so `LiveOutcome.oracle` words it as a refusal
+ * (`refused: oracle: HTTP 403`) rather than the oracle reading it as the site's answer.
+ */
+export const refusalFails = HttpClientResponse.filterStatus((status) => status !== 403 && status !== 429)
+
 const manual = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideService(effect, FetchHttpClient.RequestInit, { redirect: "manual" })
 
 /** The form's own answer: "unknown", or the page (path) it sends the resident to, not yet followed. */
@@ -79,7 +86,7 @@ export const formAnswer = (site: FormSite, address: FormAddress): Effect.Effect<
         "garbage-submit": "Kalender opvragen"
       })
     )
-    const { response, body } = yield* LiveOutcome.oracle(manual(Effect.flatMap(client.execute(request), (response) => Effect.map(response.text, (body) => ({ response, body })))))
+    const { response, body } = yield* LiveOutcome.oracle(manual(Effect.flatMap(Effect.flatMap(client.execute(request), refusalFails), (response) => Effect.map(response.text, (body) => ({ response, body })))))
     if (response.status === 200) {
       if (body.includes(NOT_FOUND_TEXT)) return { unknown: true } as const
       return yield* new FormError({ reason: "form 200 without its not-found error" })
@@ -100,7 +107,7 @@ export const formKnows = (site: FormSite, address: FormAddress): Effect.Effect<b
     const answer = yield* formAnswer(site, address)
     if (answer.unknown) return false
     const client = yield* HttpClient.HttpClient
-    const page = yield* LiveOutcome.oracle(manual(Effect.tap(client.get(answer.page.href, { headers: { "User-Agent": USER_AGENT } }), (page) => page.arrayBuffer)))
+    const page = yield* LiveOutcome.oracle(manual(Effect.tap(Effect.flatMap(client.get(answer.page.href, { headers: { "User-Agent": USER_AGENT } }), refusalFails), (page) => page.arrayBuffer)))
     if (page.status === 200) return true
     return yield* new FormError({ reason: `form's page HTTP ${page.status}` })
   }).pipe(Effect.catch(failed))

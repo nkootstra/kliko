@@ -13,7 +13,8 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import { readFileSync } from "node:fs"
 import { client, maassluis, type Mode, nameOf, oij, sampled, setUp } from "./hostFakes.ts"
-import { oracleDays, oracleWord } from "./liveClassify.ts"
+import { contractSignals, signalsSection } from "../../../scripts/live-signals.ts"
+import { failedOf, oracleDays, oracleWord } from "./liveClassify.ts"
 
 const fresh = () => LiveRefusal.makeLatches((host) => `Kliko Groep at ${new URL(host).hostname}`)
 
@@ -133,7 +134,7 @@ describe("Kliko Groep's live test stops a portal's host, never the other", () =>
       const lookup = () => latch.guard(oracleWord(oracleDays(oij.id, "0000ZZ", "1"), "none")).pipe(Effect.provideService(HttpClient.HttpClient, http))
       assert.strictEqual(yield* lookup(), "none")
       modes[host] = "refuses"
-      assert.strictEqual(yield* lookup(), "failed:oracle HTTP 403, not JSON")
+      assert.strictEqual(yield* lookup(), "failed:refused: oracle: HTTP 403")
       assert.isTrue(latch.refused())
       const before = asked[host]
       assert.strictEqual(yield* lookup(), LiveRefusal.stoppedAfter(nameOf(oij), 403))
@@ -163,5 +164,41 @@ describe("the live test's wiring of the stop", () => {
     assert.include(source, "const kliko = yield* latch.guard(")
     assert.include(source, "const site = yield* latch.guard(oracleWord(oracleDays(entry.id, sampled.input.postCode, \"99999\"), \"unknown\"))")
     assert.notInclude(source, "LiveSample.randomAddresses")
+  })
+})
+
+/** The nightly summary's contract signals (`scripts/live-signals.ts`, which `scripts/live-summary.ts` prints) for report lines. */
+const summary = (reports: ReadonlyArray<Record<string, unknown>>) => signalsSection(contractSignals(reports, (text) => text)).join("\n")
+
+/**
+ * A 403 or 429 the oracle meets refuses the whole host, so the summary files it under [refused], never [oracle]: as the
+ * sampled home's failure, and as an own-answer or neighbour lookup's, which `live.test.ts` reports as failed.
+ */
+describe("the nightly summary files the oracle's refusal under [refused]", () => {
+  it.effect.each([["oracleRefuses", 403], ["oracleThrottles", 429]] as const)("a sampled home the oracle's %s (%i) failed", ([mode, status]) =>
+    Effect.gen(function*() {
+      yield* setUp
+      const { http, latches } = at({ [host]: mode })
+      const tally = yield* sampled(oij, 1, http, latches(host))
+      const text = summary([{ entry: "klikogroep", code: "1509", ...tally }])
+      assert.include(text, `[refused] klikogroep: refused HTTP ${status} (1 failed)`)
+      assert.notInclude(text, "[oracle]")
+    }))
+
+  it.effect.each([["oracleRefuses", 403], ["oracleThrottles", 429]] as const)("an own-answer lookup the oracle's %s (%i) failed is reported as failed", ([mode, status]) =>
+    Effect.gen(function*() {
+      yield* setUp
+      const { http, latches } = at({ [host]: mode })
+      const site = yield* latches(host).guard(oracleWord(oracleDays(oij.id, "0000ZZ", "99999"), "unknown")).pipe(Effect.provideService(HttpClient.HttpClient, http))
+      const text = summary([{ entry: "klikogroep", code: "1509", stratum: "own answers", failed: failedOf([site]) }])
+      assert.include(text, `[refused] klikogroep: refused HTTP ${status} (1 failed)`)
+      assert.deepStrictEqual(failedOf(["unknown", "none", "AddressNotFound"]), [], "an answer is no failure")
+    }))
+
+  it("the live test reports its own answers and neighbours with the lookups that failed", () => {
+    const live = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
+    assert.include(live, "tried: outcomes.length, failed: failedOf(outcomes) })")
+    assert.include(live, "report({ code: \"1509\", stratum: \"own answers\", failed: failedOf([kliko]) })\n      assert.strictEqual(kliko, \"AddressNotFound\")")
+    assert.include(live, "report({ code: \"1509\", stratum: \"own answers\", failed: failedOf([site]) })\n      assert.strictEqual(site, \"unknown\"")
   })
 })

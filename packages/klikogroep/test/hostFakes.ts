@@ -32,7 +32,7 @@ export const oij = byId("klikogroep-oude-ijsselstreek")
 export const maassluis = byId("klikogroep-maassluis")
 
 /** How a host answers: normally; 403; 429; no connection; its exact 412 to everything; or only the oracle failing. */
-export type Mode = "up" | "refuses" | "throttles" | "down" | "unknown" | "oracleRefuses" | "oracleHangs" | "oracleUnreadable"
+export type Mode = "up" | "refuses" | "throttles" | "down" | "unknown" | "oracleRefuses" | "oracleThrottles" | "oracleHangs" | "oracleUnreadable"
 
 const json = (request: Parameters<Parameters<typeof HttpClient.make>[0]>[0], status: number, body: string) =>
   HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
@@ -49,6 +49,7 @@ export const client = (modes: Partial<Record<string, Mode>>, asked: Record<strin
     // The oracle sends its own user agent; the SDK its own.
     const oracle = (request.headers["user-agent"] ?? "").startsWith("kliko-klikogroep-live-test")
     const mode = modes[url.origin] ?? "up"
+    if (mode === "oracleThrottles" && oracle) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Too Many Requests", { status: 429 })))
     if (mode === "throttles") return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Too Many Requests", { status: 429 })))
     if (mode === "refuses" || (mode === "oracleRefuses" && oracle)) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
     if (mode === "oracleHangs" && oracle) return Effect.never
