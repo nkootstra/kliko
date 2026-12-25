@@ -54,7 +54,8 @@
         "tsconfig*.json",
         "$TURBO_ROOT$/scripts/oxlint/**",
         "$TURBO_ROOT$/.oxlintrc.json",
-        "$TURBO_ROOT$/packages/pdok/testing/**"
+        "$TURBO_ROOT$/packages/pdok/testing/**",
+        "$TURBO_ROOT$/scripts/live-signals.ts"
       ],
       "outputs": []
     },

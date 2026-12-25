@@ -44,9 +44,10 @@ export const hostOf = (entry: Registry.Entry): string => {
 
 /**
  * How a host answers: normally; 403 or 429 to everything; no connection; 403 or no connection for the SDK's calendar
- * files only (the page answers); or only the oracle's requests (page, PDFs, form) refused or hanging.
+ * files only (the page answers); or only the oracle's requests (page, PDFs, form) refused or hanging; or the form
+ * knows the address and sends it to its page, and only that page refuses (`formPageRefused`).
  */
-export type Mode = "up" | "refuses" | "throttles" | "down" | "filesRefused" | "filesDown" | "oracleRefuses" | "oracleThrottles" | "oracleHangs"
+export type Mode = "up" | "refuses" | "throttles" | "down" | "filesRefused" | "filesDown" | "oracleRefuses" | "oracleThrottles" | "oracleHangs" | "formPageRefused"
 
 /** PDOK holding four addresses, every row 0000ZZ `house`; each site host as `modes` says (up when unset); requests per host. */
 export const client = (modes: Partial<Record<string, Mode>>, asked: Record<string, number>, house: { number: number } = { number: 2 }) =>
@@ -66,6 +67,10 @@ export const client = (modes: Partial<Record<string, Mode>>, asked: Record<strin
     if (mode === "refuses" || (mode === "oracleRefuses" && oracle)) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
     if (mode === "filesRefused" && !oracle && url.pathname.endsWith(".ics")) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
     if (mode === "oracleHangs" && oracle) return Effect.never
+    if (mode === "formPageRefused" && oracle && request.method === "POST" && url.pathname === "/") {
+      return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 302, headers: { location: "/form-page.html" } })))
+    }
+    if (mode === "formPageRefused" && oracle && url.pathname === "/form-page.html") return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
     if (mode === "down" || (mode === "filesDown" && !oracle && url.pathname.endsWith(".ics"))) {
       return Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, description: "connection refused" }) }))
     }

@@ -366,7 +366,11 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** The lookups among `outcomes` that failed (`failed:…`), as a report line's `failed` lists them for the nightly summary. */
 export const failedOf = (outcomes: ReadonlyArray<string>): ReadonlyArray<string> => Arr.filter(outcomes, (o) => o.startsWith("failed:"))
 
-/** A form control whose request failed, was refused or stopped (`error: failed:…`), as a failed lookup; none otherwise. */
+/**
+ * A form control whose request failed, was refused or stopped (`error: failed:…`), as a failed lookup; none otherwise.
+ * Kept apart from the homes' `failed` (`controlFailed`), so the night's counts never judge one home too few; the live
+ * test reports it on a line of its own, which the summary files with the failures.
+ */
 export const controlFailures = (control: Control): ReadonlyArray<string> => failedOf([control.slice("error: ".length)])
 
 /** About seven requests to the site per address. */
@@ -451,8 +455,9 @@ export const sample = (collectorId: string, area: LiveSample.Area, samples: numb
       notListedSuffix: count(outcomes, "notListedSuffix"),
       // Kliko got a redirect for a linked year's file, twice, and the site's own link for that same year redirects as well (`outcome.ts`).
       upstream302: Arr.filter(outcomes, isUpstream302).length,
-      // A control the form refused, or could not be asked, counts as a failed lookup, so the summary sees it.
-      failed: [...Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)), ...controlFailures(control)],
+      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:") && !isUpstream302(o)),
+      // A control the form refused, or could not be asked: a failed lookup, never a home (`live.test.ts` reports it).
+      controlFailed: controlFailures(control),
       flaky: CoreTesting.flakyOf(retried),
       unknownTypes: Arr.dedupe(seen),
       sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,

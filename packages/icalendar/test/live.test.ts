@@ -59,6 +59,15 @@ const timeoutFor = (samples: number) => 120_000 + samples * 25_000
 
 const report = (line: Record<string, unknown>) => LiveSample.report({ entry: "icalendar", ...line })
 
+/**
+ * A sample's line, and its form control's own line when the control failed (no `tried`): the summary files that
+ * failure with the others, and the night's counts never take it for a home.
+ */
+const reportSample = (line: Record<string, unknown>, tally: Tally) => {
+  report({ ...line, ...tally })
+  if (tally.controlFailed.length > 0) report({ code: line["code"], stratum: "form control", failed: tally.controlFailed })
+}
+
 const served = Arr.flatMap(Registry.entries, (entry) => Arr.map(entry.served, (municipality) => ({ collector: entry.id, municipality })))
 
 type Tally = Effect.Success<ReturnType<typeof sample>>
@@ -103,14 +112,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
     Effect.gen(function*() {
       const samples = yield* LiveSample.samplesWanted
       const tally = yield* sample(collector, { code: municipality.code }, samples)
-      report({ code: municipality.code, ...tally })
+      reportSample({ code: municipality.code }, tally)
       strict(collector, tally)
       // At most 1 in 30 sampled homes with a calendar may lack next year, the owner's decision (see VERIFICATION.md).
       // A nightly sample that breaks it is rechecked at 30 fresh homes and judged on those alone.
       const first = LiveSample.nextYearVerdict({ asked: samples, ...tally }, "first")
       if (first !== "recheck") return assert.strictEqual(first, "pass", LiveSample.verdictMessage(first))
       const recheck = yield* LiveSample.recheckSample((n) => sample(collector, { code: municipality.code }, n)).pipe(Effect.timeout(RECHECK_LIMIT))
-      report({ code: municipality.code, recheck: true, ...recheck })
+      reportSample({ code: municipality.code, recheck: true }, recheck)
       strict(collector, recheck)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
@@ -132,14 +141,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Goes's units with an a
       const area = { code: "0664", filter: "huisnummertoevoeging:*" }
       const samples = Math.max(6, Math.ceil(SAMPLES / 3))
       const tally = yield* sample("goes", area, samples)
-      report({ code: "0664", sample: "additions", ...tally })
+      reportSample({ code: "0664", sample: "additions" }, tally)
       unitGuards(tally)
       // About half of Goes's units are unknown to it (the owner accepted it, 17 December 2026). A sample where none
       // resolves is rechecked with 30 fresh units and judged on those alone (the owner's decision of 18 December 2026).
       const first = unitsVerdict(tally.additionsResolved, "first")
       if (first !== "recheck") return
       const recheck = yield* sample("goes", area, LiveSample.RECHECK_HOMES).pipe(Effect.timeout(RECHECK_LIMIT))
-      report({ code: "0664", sample: "additions", recheck: true, ...recheck })
+      reportSample({ code: "0664", sample: "additions", recheck: true }, recheck)
       unitGuards(recheck)
       assert.strictEqual(unitsVerdict(recheck.additionsResolved, "recheck"), "pass", "Goes answers units with an addition: none of 30 fresh units resolved either")
     }).pipe(Effect.provide(stack)), timeoutFor(Math.max(6, Math.ceil(SAMPLES / 3))) + RECHECK_LIMIT)
