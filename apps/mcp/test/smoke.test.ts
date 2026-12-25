@@ -14,6 +14,7 @@ import {
   admittedWithEmpty,
   CONFIRM_DRAWS,
   coveredOn,
+  expectedCollectors,
   EXPECTED_ON,
   expectedRefusal,
   type HomeOutcome,
@@ -29,6 +30,9 @@ import {
 const ADMITTED_EMPTY = "0758"
 /** The reason of an address with no day (BurgerPortaal's empty calendar, Reinis's noData). */
 const noDays = "noDays"
+
+/** The day the registries are read on in the tests below. */
+const DAY = "2026-12-25"
 
 describe("smoke: answers accepted for some homes", () => {
   it("BurgerPortaal's empty calendar (noDays) on all three pickup tools is accepted", () => {
@@ -179,8 +183,12 @@ describe("smoke: \"Kliko does not cover\"", () => {
     // Only the smoke municipality's own name: another municipality's name keeps the second draw.
     const both = [entry({ served: [testdorp, Municipality.make("9998", "Andergemeente")] })]
     assert.strictEqual(judgeLookup("Test", "9999", neighbour, both).kind, "neighbour")
-    const step = lookupStep("Test", "9999", "Kliko does not cover Testdorp (yet).", served)
+    const step = lookupStep("Test", "9999", { error: "Kliko does not cover Testdorp (yet)." }, DAY, served)
     assert.deepStrictEqual([step.unexpected, step.reached, step.outcome], [1, false, { refused: true }])
+  })
+
+  it("keeps a neighbour whose name only contains the smoke municipality's name", () => {
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover Testdorp-Noord (yet).", served), { kind: "neighbour", municipality: "Testdorp-Noord" })
   })
 
   it("names the neighbour only when it reads as a municipality's name", () => {
@@ -226,19 +234,19 @@ describe("smoke: one lookup's part in the night", () => {
   const served = [{ platform: "Test", name: "Test", website: "https://example.invalid", verifiedAt: "2026-12-25", served: [Municipality.make("9999", "Testdorp")], excluded: [] }]
 
   it("proves the platform only when the lookup answered", () => {
-    assert.deepStrictEqual(lookupStep("Test", "9999", undefined, served), { reached: true, unexpected: 0 })
-    assert.isFalse(lookupStep("Test", "9999", "No address found", served).reached)
-    assert.isFalse(lookupStep("Test", "9999", "Kliko does not cover Andergemeente (yet).", served).reached)
-    assert.isFalse(lookupStep("Test", "9999", "Kliko cannot read Test's calendar", served).reached)
+    assert.deepStrictEqual(lookupStep("Test", "9999", { collector: "Test" }, DAY, served), { reached: true, unexpected: 0 })
+    assert.isFalse(lookupStep("Test", "9999", { error: "No address found" }, DAY, served).reached)
+    assert.isFalse(lookupStep("Test", "9999", { error: "Kliko does not cover Andergemeente (yet)." }, DAY, served).reached)
+    assert.isFalse(lookupStep("Test", "9999", { error: "Kliko cannot read Test's calendar" }, DAY, served).reached)
   })
 
   it("counts only a failed lookup as unexpected, and a neighbour's \"does not cover\" as a note", () => {
-    const failed = lookupStep("Test", "9999", "Kliko cannot read Test's calendar", served)
+    const failed = lookupStep("Test", "9999", { error: "Kliko cannot read Test's calendar" }, DAY, served)
     assert.deepStrictEqual([failed.unexpected, failed.line, failed.outcome], [1, "Test: lookup FAILED: Kliko cannot read Test's calendar", { refused: true }])
-    const note = lookupStep("Test", "9999", "Kliko does not cover Andergemeente (yet).", served)
+    const note = lookupStep("Test", "9999", { error: "Kliko does not cover Andergemeente (yet)." }, DAY, served)
     assert.deepStrictEqual([note.unexpected, note.outcome], [0, { refused: true, neighbour: "Andergemeente" }])
     assert.include(note.line ?? "", "note: a home filed under Andergemeente")
-    assert.strictEqual(lookupStep("Test", "9999", "No address found", served).unexpected, 0)
+    assert.strictEqual(lookupStep("Test", "9999", { error: "No address found" }, DAY, served).unexpected, 0)
   })
 })
 
@@ -258,5 +266,52 @@ describe("smoke: platforms not proven tonight", () => {
     const none = smokeVerdict(0, ["Ximmio", "Opzet", "Montferland afvalwijzer"], [])
     assert.strictEqual(none.exitCode, 1)
     assert.include(none.line, "nothing was tested")
+  })
+})
+
+describe("smoke: \"lookup ok\" counts only from the platform's own collector", () => {
+  const entry = (rest: Partial<CoverageReport.Entry>): CoverageReport.Entry => ({
+    platform: "Test", name: "Test", website: "https://example.invalid", verifiedAt: DAY, served: [], excluded: [], ...rest
+  })
+  const testdorp = Municipality.make("9999", "Testdorp")
+  const step = (collector: string | null, today: string, entries: ReadonlyArray<CoverageReport.Entry>) =>
+    lookupStep("Test", "9999", { collector }, today, entries)
+
+  it("every smoke platform but the one refused by design has a collector of its own today, from the registries", () => {
+    PLATFORMS.filter(([, platform]) => EXPECTED_ON[platform] === undefined).forEach(([code, platform]) =>
+      assert.isNotEmpty(expectedCollectors(platform, code, DAY).filter((n) => n !== null), `${platform} (${code})`))
+    // Helmond: "Blink" is a DeAfvalApp and a Ximmio collector, so a misroute to Ximmio's Blink would pass here.
+    assert.deepStrictEqual(expectedCollectors("DeAfvalApp", "0794", DAY), ["Blink"])
+    assert.deepStrictEqual(expectedCollectors("Amsterdam", "0363", DAY), ["Gemeente Amsterdam"])
+  })
+
+  it("fails on another collector, printing collector names only", () => {
+    const entries = [entry({ served: [testdorp] }), entry({ platform: "Other", name: "Andere Inzamelaar", served: [testdorp] })]
+    assert.deepStrictEqual(step("Test", DAY, entries), { reached: true, unexpected: 0 })
+    const wrong = step("Andere Inzamelaar", DAY, entries)
+    assert.deepStrictEqual([wrong.reached, wrong.unexpected, wrong.outcome], [false, 1, { refused: true }])
+    assert.strictEqual(wrong.line, "Test: lookup FAILED: answered by Andere Inzamelaar, expected Test")
+    assert.strictEqual(step(null, DAY, entries).unexpected, 1)
+  })
+
+  it("before a later start takes no collector, or the one named until then, and nothing else", () => {
+    const starting = [entry({ served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-04" }] })]
+    assert.isTrue(step(null, DAY, starting).reached)
+    assert.isFalse(step("Test", DAY, starting).reached)
+    assert.isTrue(step("Test", "2027-01-04", starting).reached)
+    const named = [entry({ served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-04", previous: { collector: "Vorige", website: "https://example.invalid" } }] })]
+    assert.isTrue(step("Vorige", DAY, named).reached)
+    assert.isFalse(step(null, DAY, named).reached)
+  })
+
+  it("across a dated switch within the platform, takes each collector on its own days only", () => {
+    const switching = [
+      entry({ name: "Oud", served: [testdorp], handovers: [{ municipality: testdorp, lastDay: "2026-12-31", to: "Nieuw" }] }),
+      entry({ name: "Nieuw", served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-01" }] })
+    ]
+    assert.isTrue(step("Oud", "2026-12-31", switching).reached)
+    assert.isFalse(step("Nieuw", "2026-12-31", switching).reached)
+    assert.isTrue(step("Nieuw", "2027-01-01", switching).reached)
+    assert.isFalse(step("Oud", "2027-01-01", switching).reached)
   })
 })
