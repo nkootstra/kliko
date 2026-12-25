@@ -16,15 +16,15 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PlainDate, ResponseCache } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
-import { collectors, Tenant, Ximmio } from "../src/index.ts"
+import { collectors, Tenant, type TenantApi, toUnavailable, Ximmio } from "../src/index.ts"
 import { judgeWithRecheck, judgementMessage } from "./judge.ts"
-import { leftOutByOracle, leftOutNote, oracleReadsLeftOut, sample, type SampleTally } from "./liveClassify.ts"
+import { latchOf, leftOutByOracle, leftOutNote, oracleReadsLeftOut, sample, type SampleTally } from "./liveClassify.ts"
 import { LEFT_OUT_RECHECKS, pendingRechecks, recheckDue } from "./rechecks.ts"
 
 const http = FetchHttpClient.layer
@@ -185,20 +185,31 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1" || process.env["KLIKO_LIVE_POS
   }
 )
 
+/**
+ * What a tenant answers for 0000ZZ 1, which cannot exist (Dutch postcodes start at 1000), asked through its host's
+ * latch (`latchOf`): the error's tag, or the collector's failure in the words the latch reads.
+ */
+const unknownAddress = (tenant: Tenant.Tenant) =>
+  Effect.gen(function*() {
+    const api: TenantApi = (yield* Ximmio).forTenant(tenant)
+    const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
+    return yield* latchOf(tenant).guard(
+      Effect.flip(api.fetchAddress(query)).pipe(
+        Effect.map((error): string => error._tag === "AddressNotFound" ? error._tag : LiveOutcome.failed(toUnavailable(tenant.name, error))),
+        // Reduced to a fixed word first: a surprise success would otherwise print the address.
+        Effect.catch(() => Effect.succeed("failed:an address was found"))
+      )
+    )
+  })
+
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: the API's own answers", () => {
   it.live("answers an unknown address with an empty dataList", () =>
     Effect.gen(function*() {
-      const api = (yield* Ximmio).forTenant(Tenant.tenants[0])
-      // 0000ZZ cannot exist: Dutch postcodes start at 1000.
-      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
-      const error = yield* Effect.flip(api.fetchAddress(query))
-      assert.strictEqual(error._tag, "AddressNotFound")
+      assert.strictEqual(yield* unknownAddress(Tenant.tenants[0]), "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 
   it.live.each(Arr.filter(Tenant.tenants, (t) => t.refusesUnknown !== undefined))("$id: an unknown address is still not found, not an outage", (tenant) =>
     Effect.gen(function*() {
-      const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
-      const error = yield* Effect.flip((yield* Ximmio).forTenant(tenant).fetchAddress(query))
-      assert.strictEqual(error._tag, "AddressNotFound")
+      assert.strictEqual(yield* unknownAddress(tenant), "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 })

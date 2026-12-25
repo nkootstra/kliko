@@ -6,11 +6,8 @@
 import { Calendar, Collector, Municipality, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
 import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
-import * as Cause from "effect/Cause"
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
@@ -51,39 +48,14 @@ export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldat
  */
 export const readsPerYear = (deployment: string): number => deployment === "spaarnelanden" ? 3 : 1
 
-/** An oracle request that failed, as its outcome in fixed words: never a URL, an id or a response. */
-export class OracleFailure extends Data.TaggedError("OracleFailure")<{ readonly outcome: `failed:${string}` }> {}
-
-/** How long one oracle request may take: it has no retries of its own, and a host that drops packets must not hang it. */
-export const ORACLE_TIMEOUT = "30 seconds"
-
-/**
- * The oracle's failure in words the latch and the nightly summary read: `refused: … HTTP 403` or `429` for a refusal
- * (counted as refused, like the SDK's), `oracle HTTP <status>` for another status, `network` or `timeout` for a host
- * that cannot be reached (`LiveRefusal`, `scripts/live-signals.ts`).
- */
-export const oracleOutcome = (error: unknown): `failed:${string}` =>
-  Cause.isTimeoutError(error)
-    ? "failed:timeout: oracle: no answer within 30 seconds"
-    : HttpClientError.isHttpClientError(error)
-    ? error.reason._tag === "TransportError"
-      ? "failed:network: oracle: network"
-      : "response" in error.reason
-      ? error.reason.response.status === 403 || error.reason.response.status === 429
-        ? `failed:refused: oracle: HTTP ${error.reason.response.status}`
-        : `failed:oracle HTTP ${error.reason.response.status}`
-      : `failed:oracle ${error.reason._tag}`
-    : "failed:oracle unreadable"
-
-/** The oracle's own GET for an address at a deployment, decoded with `schema`, each failure an {@link OracleFailure}. */
+/** The oracle's own GET for an address at a deployment, decoded with `schema`, each failure a `LiveOutcome.OracleFailure`. */
 const oracleGet = (deployment: Deployment.Deployment, at: Calendar.Located) =>
   Effect.gen(function*() {
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     return <S extends Schema.Top>(path: string, schema: S) =>
       client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
         Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-        Effect.timeout(ORACLE_TIMEOUT),
-        Effect.mapError((error) => new OracleFailure({ outcome: oracleOutcome(error) }))
+        LiveOutcome.oracle
       )
   })
 
