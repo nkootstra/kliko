@@ -8,7 +8,22 @@ import { type Table, UNPROVEN } from "../../../packages/burgerportaal/test/empty
 import * as Arr from "effect/Array"
 import { Registry as MontferlandRegistry } from "@kliko/montferland"
 import { Registry as StraatbeeldRegistry } from "@kliko/straatbeeld"
-import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, EXPECTED_ON, expectedRefusal, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
+import { type CoverageReport, Municipality } from "@kliko/core"
+import {
+  acceptedAnswer,
+  admittedWithEmpty,
+  CONFIRM_DRAWS,
+  coveredOn,
+  EXPECTED_ON,
+  expectedRefusal,
+  type HomeOutcome,
+  judgeLookup,
+  lookupStep,
+  notProven,
+  PLATFORMS,
+  sampleOnce,
+  smokeVerdict
+} from "../../../scripts/smoke.ts"
 
 /** Breda (0758): 15 of 30 random homes with no days at admission, so its empty calendars are accepted. */
 const ADMITTED_EMPTY = "0758"
@@ -126,8 +141,109 @@ describe("smoke: refusals expected on one platform only", () => {
 
   it("Drimmelen at Straatbeeld is served, so \"Kliko does not answer\" there fails the smoke; Montferland's is still expected", () => {
     assert.isTrue(StraatbeeldRegistry.entries.some((e) => e.served.some((m) => m.code === "1719")))
-    assert.isFalse(expectedRefusal("Straatbeeld", left))
-    assert.isTrue(expectedRefusal("Montferland afvalwijzer", "Kliko does not answer"))
-    assert.isTrue(expectedRefusal("Straatbeeld", "No address found"))
+    assert.isFalse(expectedRefusal("Straatbeeld", "1719", left))
+    assert.isTrue(expectedRefusal("Montferland afvalwijzer", "1955", "Kliko does not answer"))
+    assert.isTrue(expectedRefusal("Straatbeeld", "1719", "No address found"))
+  })
+})
+
+describe("smoke: \"Kliko does not cover\"", () => {
+  const entry = (rest: Partial<CoverageReport.Entry>): CoverageReport.Entry => ({
+    platform: "Test", name: "Test", website: "https://example.invalid", verifiedAt: "2026-12-25", served: [], excluded: [], ...rest
+  })
+  const testdorp = Municipality.make("9999", "Testdorp")
+  const served = [entry({ served: [testdorp] })]
+  const neighbour = "Kliko does not cover Andergemeente (yet)."
+
+  it("at a served smoke municipality draws another home, from the registries; every one but Montferland's is served", () => {
+    assert.deepStrictEqual(PLATFORMS.filter(([code]) => !coveredOn(code)).map(([, platform]) => platform), ["Montferland afvalwijzer"])
+    PLATFORMS.filter(([code]) => coveredOn(code)).forEach(([code, platform]) =>
+      assert.deepStrictEqual(judgeLookup(platform, code, neighbour), { kind: "neighbour", municipality: "Andergemeente" }, `${platform} (${code})`))
+  })
+
+  it("is a refusal where no collector serves the municipality", () => {
+    assert.deepStrictEqual(judgeLookup("Test", "9999", neighbour, [entry({})]), { kind: "refused" })
+  })
+
+  it("counts a collector that starts later as serving: the Calendar answers with its days from then", () => {
+    const starting = [entry({ served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-04" }] })]
+    assert.strictEqual(judgeLookup("Test", "9999", neighbour, starting).kind, "neighbour")
+  })
+
+  it("names the neighbour only when it reads as a municipality's name", () => {
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover 's-Hertogenbosch (yet).", served), { kind: "neighbour", municipality: "'s-Hertogenbosch" })
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover <b>x</b> (yet).", served), { kind: "neighbour", municipality: "a neighbouring municipality" })
+  })
+
+  it("never changes the refusals expected anywhere, and anything else fails", () => {
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "No address found for that postcode", served), { kind: "refused" })
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Not listed on the calendar", served), { kind: "refused" })
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko cannot read Test's calendar", served), { kind: "failed" })
+    assert.deepStrictEqual(judgeLookup("Test", "9999", undefined, served), { kind: "answered" })
+  })
+
+  describe("one other home is drawn after it, and only a second one fails", () => {
+    const answered = { refused: false, accepted: undefined } as const
+    const accepted = { refused: false, accepted: "cannot read" } as const
+    const atNeighbour = { refused: true, neighbour: "Andergemeente" } as const
+    const run = async (outcomes: ReadonlyArray<HomeOutcome>) => {
+      let asked = 0
+      const failure = await sampleOnce(async () => outcomes[asked++] ?? answered)
+      return { failure, asked }
+    }
+
+    it("passes when the other home answers", async () => {
+      assert.deepStrictEqual(await run([atNeighbour, answered]), { failure: undefined, asked: 2 })
+    })
+
+    it("fails when the other home gets it too", async () => {
+      const { failure, asked } = await run([atNeighbour, atNeighbour])
+      assert.include(failure ?? "", "notCoveredTwice")
+      assert.strictEqual(asked, 2)
+    })
+
+    it("judges the other home like a first one: an accepted answer there is confirmed at one more", async () => {
+      assert.deepStrictEqual(await run([atNeighbour, accepted, answered]), { failure: undefined, asked: 3 })
+      assert.include((await run([atNeighbour, accepted, accepted])).failure ?? "", "acceptedTwice")
+    })
+  })
+})
+
+describe("smoke: one lookup's part in the night", () => {
+  const served = [{ platform: "Test", name: "Test", website: "https://example.invalid", verifiedAt: "2026-12-25", served: [Municipality.make("9999", "Testdorp")], excluded: [] }]
+
+  it("proves the platform only when the lookup answered", () => {
+    assert.deepStrictEqual(lookupStep("Test", "9999", undefined, served), { reached: true, unexpected: 0 })
+    assert.isFalse(lookupStep("Test", "9999", "No address found", served).reached)
+    assert.isFalse(lookupStep("Test", "9999", "Kliko does not cover Andergemeente (yet).", served).reached)
+    assert.isFalse(lookupStep("Test", "9999", "Kliko cannot read Test's calendar", served).reached)
+  })
+
+  it("counts only a failed lookup as unexpected, and a neighbour's \"does not cover\" as a note", () => {
+    const failed = lookupStep("Test", "9999", "Kliko cannot read Test's calendar", served)
+    assert.deepStrictEqual([failed.unexpected, failed.line, failed.outcome], [1, "Test: lookup FAILED: Kliko cannot read Test's calendar", { refused: true }])
+    const note = lookupStep("Test", "9999", "Kliko does not cover Andergemeente (yet).", served)
+    assert.deepStrictEqual([note.unexpected, note.outcome], [0, { refused: true, neighbour: "Andergemeente" }])
+    assert.include(note.line ?? "", "note: a home filed under Andergemeente")
+    assert.strictEqual(lookupStep("Test", "9999", "No address found", served).unexpected, 0)
+  })
+})
+
+describe("smoke: platforms not proven tonight", () => {
+  it("lists each platform none of whose homes got past the lookup, once, in order, and never one refused by design", () => {
+    assert.deepStrictEqual(notProven(["Ximmio", "Opzet", "Rd4", "Opzet"], ["Ximmio"]), ["Opzet", "Rd4"])
+    assert.deepStrictEqual(notProven(["Ximmio", "Montferland afvalwijzer"], ["Ximmio"]), [])
+  })
+
+  it("puts the number in the last line, and passes with some not proven", () => {
+    assert.deepStrictEqual(smokeVerdict(0, ["Ximmio", "Opzet"], ["Ximmio"]), { unproven: ["Opzet"], line: "smoke test passed, 1 not proven", exitCode: 0 })
+    assert.deepStrictEqual(smokeVerdict(2, ["Ximmio", "Opzet"], ["Ximmio"]), { unproven: ["Opzet"], line: "2 unexpected answers, 1 not proven", exitCode: 1 })
+    assert.strictEqual(smokeVerdict(0, ["Ximmio", "Montferland afvalwijzer"], ["Ximmio"]).line, "smoke test passed, 0 not proven")
+  })
+
+  it("fails when no platform was proven: nothing was tested", () => {
+    const none = smokeVerdict(0, ["Ximmio", "Opzet", "Montferland afvalwijzer"], [])
+    assert.strictEqual(none.exitCode, 1)
+    assert.include(none.line, "nothing was tested")
   })
 })

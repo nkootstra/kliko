@@ -10,9 +10,15 @@
  * two minutes per sample per platform set. Prints counts, collector names and
  * error kinds only. Exits non-zero when a
  * tool answers with something other than a result, a known refusal or an
- * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home).
+ * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home). "Kliko does not cover" is a
+ * known refusal only where no collector in Kliko serves the municipality (`coveredOn`, from the registries); where
+ * one does, one other home is drawn and only a second such answer fails (`judgeLookup`). A platform none of whose
+ * homes got past the lookup is "not proven tonight", counted in the last line; when none was proven, nothing was
+ * tested and the run fails (`smokeVerdict`).
  */
 import { EMPTY_ACCEPTED, type Table, UNPROVEN } from "../packages/burgerportaal/test/emptyShare.ts"
+import type { CoverageReport } from "../packages/core/src/index.ts"
+import { entries as REGISTRIES } from "./registries.ts"
 
 const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
@@ -124,21 +130,120 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
     : { result: content }
 }
 
-/** Refusals a random address may legitimately get: not a home, or no calendar there. */
-const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
+/** Refusals a random address may legitimately get anywhere: not a home, or a home the calendar does not list. */
+const EXPECTED = [/^No address found/, /^Not listed on the calendar$/]
+
+/** "Kliko does not cover <municipality> (yet).": no collector in Kliko answers for the municipality PDOK files the home under. */
+const NOT_COVERED = /^Kliko does not cover (.+?) \(yet\)\.?$/
+
+/**
+ * Whether a collector in Kliko serves municipality `code`, from the registries. One that starts there later counts:
+ * the Calendar answers with its days from its first day. After a collector's last day the Calendar names who collects
+ * there now ("… collects in …, but Kliko does not answer"), never "does not cover", so a handover changes nothing here.
+ */
+export const coveredOn = (code: string, entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES): boolean =>
+  entries.some((entry) => entry.served.some((m) => m.code === code))
 
 /**
  * Refusals expected on these platforms only: Montferland is listed as left out at its afvalwijzer, so it is refused
  * as "Kliko does not answer for …" (with or without the collector named; the text is cut at " for "). Anywhere else
- * that refusal is a failure, Drimmelen at Straatbeeld included: it is served.
+ * that refusal is a failure, Drimmelen at Straatbeeld included: it is served. A platform here is refused by design,
+ * so it is never listed as "not proven".
  */
 export const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
   "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
 }
 
-/** Whether a refused lookup on `platform` is one a random address may get there (`EXPECTED`, `EXPECTED_ON`). */
-export const expectedRefusal = (platform: string, error: string): boolean =>
-  [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(error))
+/**
+ * What a lookup at a random home of `platform` in municipality `code` means for the smoke:
+ * - `answered`: no refusal; the home goes on to the pickup tools, and the platform is proven tonight;
+ * - `refused`: a refusal a random address may get there (`EXPECTED`, `EXPECTED_ON`, and "does not cover" where no
+ *   collector in Kliko serves the municipality);
+ * - `neighbour`: "does not cover" another municipality while `code` is served. A real home here can sit on a postcode
+ *   PDOK files under an unserved neighbour, and then the answer is right: one other home is drawn (`sampleOnce`),
+ *   and only a second such answer fails. `municipality` is the neighbour's name, or a fixed phrase when it does not
+ *   read as one;
+ * - `failed`: anything else.
+ */
+export type LookupVerdict =
+  | { readonly kind: "answered" }
+  | { readonly kind: "refused" }
+  | { readonly kind: "neighbour"; readonly municipality: string }
+  | { readonly kind: "failed" }
+
+export const judgeLookup = (
+  platform: string,
+  code: string,
+  error: string | undefined,
+  entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES
+): LookupVerdict => {
+  if (error === undefined) return { kind: "answered" }
+  if ([...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(error))) return { kind: "refused" }
+  const notCovered = NOT_COVERED.exec(error)
+  if (notCovered === null) return { kind: "failed" }
+  if (!coveredOn(code, entries)) return { kind: "refused" }
+  const name = notCovered[1] ?? ""
+  return { kind: "neighbour", municipality: /^[\p{L}' .-]{1,60}$/u.test(name) ? name : "a neighbouring municipality" }
+}
+
+/** Whether a refused lookup is one a random address may get there ({@link judgeLookup}'s `refused`). */
+export const expectedRefusal = (platform: string, code: string, error: string, entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES): boolean =>
+  judgeLookup(platform, code, error, entries).kind === "refused"
+
+/**
+ * One lookup's part in the night, from {@link judgeLookup}: whether it proves the platform (`reached`, only for an
+ * answered lookup), whether it counts as unexpected, the line to count (none for an answered lookup: the run counts it
+ * with the collector's name), and, for a refused one, the home's outcome for {@link sampleOnce}.
+ */
+export const lookupStep = (
+  platform: string,
+  code: string,
+  error: string | undefined,
+  entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES
+): { readonly reached: boolean; readonly unexpected: number; readonly line?: string; readonly outcome?: HomeOutcome } => {
+  const verdict = judgeLookup(platform, code, error, entries)
+  switch (verdict.kind) {
+    case "answered":
+      return { reached: true, unexpected: 0 }
+    case "refused":
+      return { reached: false, unexpected: 0, line: `${platform}: lookup refused: ${error}`, outcome: { refused: true } }
+    case "neighbour":
+      return {
+        reached: false,
+        unexpected: 0,
+        line: `${platform}: note: a home filed under ${verdict.municipality} ("does not cover"); another home is drawn`,
+        outcome: { refused: true, neighbour: verdict.municipality }
+      }
+    case "failed":
+      return { reached: false, unexpected: 1, line: `${platform}: lookup FAILED: ${error}`, outcome: { refused: true } }
+  }
+}
+
+/**
+ * Platforms none of whose homes tonight got past the lookup: the smoke proves nothing about their pickup tools
+ * tonight. Platforms refused by design (`EXPECTED_ON`) are left out. Never a failure for that alone (a refusal that is
+ * not expected is counted already), unless no platform at all was proven ({@link smokeVerdict}).
+ */
+export const notProven = (platforms: ReadonlyArray<string>, reached: ReadonlyArray<string>): ReadonlyArray<string> =>
+  platforms.filter((platform, i) => EXPECTED_ON[platform] === undefined && !reached.includes(platform) && platforms.indexOf(platform) === i)
+
+/** The run's last line and exit code: non-zero on an unexpected answer, or when no platform was proven (nothing was tested). */
+export const smokeVerdict = (
+  unexpected: number,
+  platforms: ReadonlyArray<string>,
+  reached: ReadonlyArray<string>
+): { readonly unproven: ReadonlyArray<string>; readonly line: string; readonly exitCode: number } => {
+  const unproven = notProven(platforms, reached)
+  const judged = platforms.filter((platform, i) => EXPECTED_ON[platform] === undefined && platforms.indexOf(platform) === i)
+  const nothing = judged.length > 0 && unproven.length === judged.length
+  const tail = `${unproven.length} not proven`
+  const line = nothing
+    ? `nothing was tested: every platform not proven (${tail})`
+    : unexpected === 0
+    ? `smoke test passed, ${tail}`
+    : `${unexpected} unexpected answers, ${tail}`
+  return { unproven, line, exitCode: unexpected === 0 && !nothing ? 0 : 1 }
+}
 
 /** The tools asked after a lookup succeeds, in order; the three pickup tools come first. */
 const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_to_put_out"] as const
@@ -191,8 +296,13 @@ export const acceptedAnswer = (platform: string, code: string, reasons: Readonly
   return reasons.every((r) => r === accepted.reason) ? accepted.label : undefined
 }
 
-/** How one home went: its lookup refused (not a home), answered (with or without failures, counted), or the accepted answer. */
-export type HomeOutcome = { readonly refused: true } | { readonly refused: false; readonly accepted: string | undefined }
+/**
+ * How one home went: its lookup refused (not a home; `neighbour` when it was "does not cover" a neighbour of a served
+ * municipality), answered (with or without failures, counted), or the accepted answer.
+ */
+export type HomeOutcome =
+  | { readonly refused: true; readonly neighbour?: string }
+  | { readonly refused: false; readonly accepted: string | undefined }
 
 /** At most this many draws to find a home whose lookup succeeds, when confirming an accepted answer. */
 export const CONFIRM_DRAWS = 3
@@ -203,7 +313,12 @@ export const CONFIRM_DRAWS = 3
  * to count, or undefined: the accepted answer again, or no home in three draws, is a failure.
  */
 export const sampleOnce = async (askHome: () => Promise<HomeOutcome>): Promise<string | undefined> => {
-  const first = await askHome()
+  const drawn = await askHome()
+  // "Does not cover" a neighbour of a served municipality: right for a home PDOK files there, so one other home is drawn.
+  const neighbourTwice = "\"does not cover\" a neighbour at two homes in a row of a served municipality (notCoveredTwice)"
+  const atNeighbour = (home: HomeOutcome) => home.refused && home.neighbour !== undefined
+  const first = atNeighbour(drawn) ? await askHome() : drawn
+  if (atNeighbour(drawn) && atNeighbour(first)) return neighbourTwice
   if (first.refused || first.accepted === undefined) return undefined
   for (let draw = 0; draw < CONFIRM_DRAWS; draw++) {
     const next = await askHome()
@@ -221,18 +336,18 @@ if (import.meta.main) {
   const counts = new Map<string, number>()
   const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
   let unexpected = 0
+  const reached = new Set<string>()
 
   /** One random home of a platform through every tool; returns the accepted answer's label when it got one. */
   const askHome = async (code: string, platform: string): Promise<HomeOutcome> => {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
-    if (lookup.error !== undefined) {
-      const expected = expectedRefusal(platform, lookup.error)
-      if (!expected) unexpected++
-      count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
-      // A failed lookup is already counted as unexpected; either way the home never reached the pickup tools.
-      return { refused: true }
-    }
+    const step = lookupStep(platform, code, lookup.error)
+    unexpected += step.unexpected
+    if (step.line !== undefined) count(step.line)
+    if (step.reached) reached.add(platform)
+    // A refused home never reaches the pickup tools.
+    if (step.outcome !== undefined) return step.outcome
     count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
     if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
     const extras = { get_upcoming_pickups: { days: 60 }, get_pickup_calendar: { months: 2 }, get_bins_to_put_out: {} }
@@ -273,6 +388,8 @@ if (import.meta.main) {
   if (refused.error === undefined) unexpected++
 
   for (const [key, n] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) console.log(`${String(n).padStart(3)}  ${key}`)
-  console.log(unexpected === 0 ? "\nsmoke test passed" : `\n${unexpected} unexpected answers`)
-  process.exit(unexpected === 0 ? 0 : 1)
+  const verdict = smokeVerdict(unexpected, PLATFORMS.map(([, platform]) => platform), [...reached])
+  if (verdict.unproven.length > 0) console.log(`\nnot proven tonight (every home drawn was refused): ${verdict.unproven.join(", ")}`)
+  console.log(`\n${verdict.line}`)
+  process.exit(verdict.exitCode)
 }
