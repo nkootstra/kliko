@@ -327,9 +327,16 @@ const drawFromCell = Effect.fn("LiveSample.drawFromCell")(function*(area: Area, 
   return yield* draw(CELL_TRIES)
 })
 
-/** One draw: the area's count (PDOK's `numFound`) and the address the draw picks, if any. */
-const drawOne = Effect.fn("LiveSample.drawOne")(function*(area: Area, source: Draws) {
-  const total = yield* available(area)
+/**
+ * One draw: the area's count (PDOK's `numFound`, from `count`: by default asked again) and the address the draw picks,
+ * if any.
+ */
+const drawOne = Effect.fn("LiveSample.drawOne")(function*(
+  area: Area,
+  source: Draws,
+  count: Effect.Effect<number, SampleFailed, HttpClient.HttpClient> = available(area)
+) {
+  const total = yield* count
   if (total === 0) return { total, sampled: Option.none<Sampled>() }
   const doc = total <= MAX_START
     ? (yield* readDocs(addressSearch(area, 1, yield* source.nextInt(areaKey(area), 0, total)))).response.docs[0]
@@ -390,18 +397,23 @@ interface Drawing {
 }
 
 /**
- * `samples` addresses in the area, drawn one after another. A draw that fails or comes back empty is drawn again,
- * after `FAILED_DRAW_PAUSE` if it failed, up to `samples × DRAWS_PER_SAMPLE` draws in all (each two PDOK
- * requests, up to four where cells come back empty); if that still leaves fewer than `samples`, it fails with
- * `SampleShort` (counts only), so a live test never passes on fewer homes than it asked for without saying so.
+ * `samples` addresses in the area, drawn one after another. The area is counted once, by the first draw whose count
+ * answers, and every later draw of the sample reads that count: one request each, up to three where cells come back
+ * empty. The draws are the same as if each had counted, since a draw depends only on the seed, the key, the index and
+ * the count. A draw that fails or comes back empty is drawn again, after `FAILED_DRAW_PAUSE` if it failed, up to
+ * `samples × DRAWS_PER_SAMPLE` draws in all; if that still leaves fewer than `samples`, it fails with `SampleShort`
+ * (counts only), so a live test never passes on fewer homes than it asked for without saying so.
  * A draw PDOK refuses (403 or 429, `isRefused`) is never drawn again: the sample fails at once with `SampleShort`,
  * its `refused` set to the status, and the draws line says so too. So does a draw after a refusal anywhere in the
  * test file (`refusal`), without asking PDOK.
  */
 export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*(area: Area, samples: number, source: Draws = draws) {
   const most = samples * DRAWS_PER_SAMPLE
-  // PDOK's count at the last draw that got one, for the draws line (`reportDraws`); -1 when none did.
+  // PDOK's count of the area, once it answered: for every later draw, and for the draws line (`reportDraws`, -1 when
+  // no count answered). A failed count is not kept, so the next draw counts again.
   const holds = yield* Ref.make(-1)
+  const count = Effect.flatMap(Ref.get(holds), (known) =>
+    known >= 0 ? Effect.succeed(known) : Effect.tap(available(area), (total) => Ref.set(holds, total)))
   const draw = (so: Drawing): Effect.Effect<ReadonlyArray<Sampled>, SampleShort, HttpClient.HttpClient> =>
     so.got.length >= samples
       ? Effect.succeed(so.got)
@@ -409,8 +421,7 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
       ? Effect.fail(new SampleShort({ wanted: samples, got: so.got.length, failed: so.failed, empty: so.empty }))
       // After a failed draw (a PDOK blip, a 5xx) the next one waits, so failures cannot spend the budget at once;
       // an empty draw is an answer, and the next one follows at once. No wait once the draws run out.
-      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source)).pipe(
-        Effect.tap(({ total }) => Ref.set(holds, total)),
+      : Effect.andThen(so.lastFailed ? Effect.sleep(FAILED_DRAW_PAUSE) : Effect.void, drawOne(area, source, count)).pipe(
         Effect.map(({ sampled }) =>
           Option.match(sampled, {
             onNone: (): Drawing => ({ ...so, empty: so.empty + 1, lastFailed: false }),
@@ -432,9 +443,9 @@ export const randomAddresses = Effect.fn("LiveSample.randomAddresses")(function*
 /**
  * Counts only: one line per area sampled (`randomAddresses`), for a rerun at the run's seed to check it met the same
  * draws. `drawn` is how many draws the area's key has taken in this test file so far (failed and empty ones included),
- * `holds` PDOK's count of addresses there at the last draw. The draws are a function of the seed, the key, the index
- * and that count alone, so a rerun whose lines show the same `holds` and `drawn` made the same draws (the
- * same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
+ * `holds` PDOK's count of addresses there, read once per sample (-1 when no count answered). The draws are a function
+ * of the seed, the key, the index and that count alone, so a rerun whose lines show the same `holds` and `drawn` made
+ * the same draws (the same homes, unless PDOK reordered its rows). The filter is the test's own (a town or district), never an address.
  */
 export const reportDraws = (area: Area, source: Draws, holds: number, refused?: number): Effect.Effect<void> =>
   Effect.flatMap(source.drawn(areaKey(area)), (drawn) =>
