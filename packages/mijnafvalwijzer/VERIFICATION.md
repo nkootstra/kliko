@@ -216,6 +216,21 @@ A second run used the actual registry entries, seed `21122645` and 30 fresh addr
 
 A separate live check repeated both seeds through the served entries. For each unresolved address it used the live test’s independent `siteAnswer` check, including alternative spellings of letters and additions. The site confirmed all 27 as unknown (Veendam 9 and 9, Lansingerland 4 and 5). This includes 12 of the 14 Veendam units sampled. Kliko never substitutes the bare number’s calendar.
 
+## Tynaarlo (1730): admission pending, the owner's decisions of 24 December 2026
+
+Tynaarlo's own page (https://www.tynaarlo.nl/afval/afvalinzameling, read 24 December 2026) links "de afvalkalender 2026/2027 op Mijnafvalwijzer.nl". Two runs on 24 December are recorded under "Candidates surveyed the same day, not added" (seed 2412291 passed, seed 2412292 failed); they stay recorded as they are and are not reused.
+
+**The owner's decisions (24 December 2026), for Tynaarlo only.** They amend the decision of 17 December 2026 (a page whose heading names no town and that has no day stays unreadable and fails the municipality):
+
+- A page whose heading names a street but no town, and that has no collection day, is answered "Kliko cannot read this calendar for this address" (lasting, `unreadable`): never "not found", never "no pickups", never another address's days. The owner was told it concerns about 1 in 30 homes.
+- A page whose heading has only the house number and postcode, with neither street nor town, and no collection day, is answered the same way. The owner was told it was 5 of 120 pages over the two runs of 24 December.
+- Either form with a day still fails, and so does any other heading the page Schema refuses. Elsewhere on MijnAfvalwijzer both stay failed lookups that fail the municipality.
+- Both forms together are bounded in the live test (`test/tynaarlo.ts`): more than 3 in 30 sampled homes (6 in 60, 1 in the nightly six) fails with "look at it".
+
+**Paper.** Tynaarlo's paper is collected by local clubs and associations (tynaarlo.nl). No sampled home in either run of 24 December (49 and 51 homes with a calendar) has a paper day on MijnAfvalwijzer, in 2026 from late October or in 2027. The entry declares paper `uncarried`, so every answer for a Tynaarlo home says its calendar has no paper days, that clubs collect it and that the municipality publishes the days, never that paper is not collected (`Coverage.uncarried`). The live test fails when a sampled Tynaarlo home shows a paper day: the declaration is then out of date. It also counts each home's paper by year and fails on any Tynaarlo home whose paper stops.
+
+**Admission runs, chosen before any run:** seeds 2512251, then 2512252, 60 addresses each, through the served live test (`-t 'tynaarlo: Tynaarlo'`), at about one request a second, stopping at the first 403 or 429. Both must pass; either result counts. Counts follow here after the runs.
+
 ## Admitted 20 December 2026: Bladel (1728)
 
 Bladel's own calendar page (https://www.bladel.nl/afvalwijzer) links MijnAfvalwijzer (read 20 December 2026). A 6-home candidate survey on 20 December (seed 275088093, 14 candidates) found 5 of 6 homes with 2027 and 1 unit with a letter or addition not found. Two fresh runs of 30 addresses, each judged alone, then passed: the candidate survey (`KLIKO_LIVE_CODES=1728`), and the served live test with the entry, filtered to Bladel. Every dated type is covered by the shared rules.

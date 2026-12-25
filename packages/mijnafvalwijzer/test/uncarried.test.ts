@@ -37,8 +37,9 @@ const notesAt = (houseNumber: number) =>
   })
 
 describe("MijnAfvalwijzer: collections an entry's calendar does not carry", () => {
-  it("no registry entry declares one in this change", () => {
-    assert.deepStrictEqual(Arr.filter(Registry.entries, (e) => e.uncarried !== undefined), [])
+  it("Tynaarlo alone declares one: its paper, collected by local clubs", () => {
+    const declaring = Arr.filter(Registry.entries, (e) => e.uncarried !== undefined)
+    assert.deepStrictEqual(Arr.map(declaring, (e) => [e.id, Arr.flatMap(e.uncarried ?? [], (u) => [u.municipality.code, ...u.types])]), [["tynaarlo", ["1730", "PAPER"]]])
   })
 
   it.effect("a fixture entry's note goes with a home without paper days, never with one that has them", () =>

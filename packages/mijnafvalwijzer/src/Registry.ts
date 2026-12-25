@@ -292,12 +292,19 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "stadskanaal", code: "0037", name: "Stadskanaal", verifiedAt: "2026-12-17" }),
   // tynaarlo.nl/afval/afvalinzameling links "de afvalkalender 2026/2027 op Mijnafvalwijzer.nl" (read 2026-12-24). A page
   // whose heading names no town and which has no calendar answers "cannot read", never "no pickups": the owner's
-  // decision of 24 December 2026, for Tynaarlo only, bounded in the live test (see VERIFICATION.md, "Tynaarlo").
+  // decisions of 24 December 2026, for Tynaarlo only, bounded in the live test (see VERIFICATION.md, "Tynaarlo").
+  // Its paper is collected by local clubs, and no sampled page has a paper day: Kliko says so (`uncarried`).
   municipality({
     id: "tynaarlo",
     code: "1730",
     name: "Tynaarlo",
     website: "https://www.tynaarlo.nl/afval/afvalinzameling",
+    uncarried: {
+      types: ["PAPER"],
+      note: "Tynaarlo's calendar on MijnAfvalwijzer has no paper days: local clubs and associations collect old paper " +
+        "in Tynaarlo, and Kliko does not know their days. The Gemeente Tynaarlo publishes them: " +
+        "https://www.tynaarlo.nl/afval/afvalinzameling."
+    },
     verifiedAt: "2026-12-24"
   }),
   municipality({

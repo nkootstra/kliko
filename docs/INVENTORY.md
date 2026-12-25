@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 297 | 15,266,099 |
+| admitted | 298 | 15,301,241 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 30 | 1,789,800 |
+| sdk-not-admitted | 29 | 1,754,658 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 32 | 1,842,466 |
+| Without registered coverage or an announced move | 31 | 1,807,324 |
 
 ### Population by province
 
@@ -36,7 +36,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Groningen | 10 | 601,176 | 356,758 | 0 | 0 | 0 | 244,418 |
 | Fryslân | 18 | 665,740 | 658,655 | 0 | 0 | 0 | 7,085 |
-| Drenthe | 12 | 508,786 | 447,434 | 0 | 26,210 | 0 | 35,142 |
+| Drenthe | 12 | 508,786 | 482,576 | 0 | 26,210 | 0 | 0 |
 | Overijssel | 25 | 1,206,850 | 1,182,529 | 0 | 0 | 0 | 24,321 |
 | Flevoland | 6 | 467,101 | 467,101 | 0 | 0 | 0 | 0 |
 | Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
@@ -60,7 +60,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | DeAfvalApp | admitted | 4 | 263,214 |
 | Irado | admitted | 3 | 229,449 |
 | Kliko Groep | partial | 2 | 77,160 |
-| MijnAfvalwijzer | admitted | 46 | 2,084,787 |
+| MijnAfvalwijzer | admitted | 47 | 2,119,929 |
 | MijnAfvalwijzer | partial | 1 | 676,562 |
 | Omrin | admitted | 18 | 631,202 |
 | Opzet | admitted | 102 | 5,318,174 |
@@ -79,7 +79,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 9 | 355,704 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Tynaarlo (sdk-not-admitted) |
+| MijnAfvalwijzer | 8 | 320,562 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted) |
 | ACV | 6 | 308,837 | Ede (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | dated start in a registry | 6 | 184,317 | Houten (future-dated), Wijk bij Duurstede (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
@@ -391,7 +391,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 1724 | Bergeijk | 19,614 | admitted | Gemeente Bergeijk (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.bergeijk.nl/afvalkalender |  |  |  |  | 2026-12-17 (verified) | https://www.bergeijk.nl/afvalkalender |
 | 1728 | Bladel | 21,184 | admitted | Gemeente Bladel (MijnAfvalwijzer) |  | unknown | MijnAfvalwijzer | https://www.bladel.nl/afvalwijzer |  | 2027 published for every sampled home (checked 20 Dec) | none | none: served (nightly live check) | 2026-12-20 (verified) | https://www.bladel.nl/afvalwijzer |
 | 1729 | Gulpen-Wittem | 13,880 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
-| 1730 | Tynaarlo | 35,142 | sdk-not-admitted |  |  | Remondis | MijnAfvalwijzer | https://www.tynaarlo.nl/afval/afvalinzameling |  | 2027 published: 19 of 19 homes with a calendar have 2027 (21 Dec) | seed 2412292 failed on 24 December: 5 of 120 pages unreadable (4 name no town, 1 names neither street nor town); no sampled home has a paper day while clubs collect paper | a paper notice, the owner's answer on the other heading form, then two fresh seeds chosen in advance | 2026-12-24 (verified) | https://www.tynaarlo.nl/afval/afvalinzameling |
+| 1730 | Tynaarlo | 35,142 | admitted | Gemeente Tynaarlo (MijnAfvalwijzer) |  | Remondis | MijnAfvalwijzer | https://www.tynaarlo.nl/afval/afvalinzameling |  | 2027 published: 19 of 19 homes with a calendar have 2027 (21 Dec) | seed 2412292 failed on 24 December: 5 of 120 pages unreadable (4 name no town, 1 names neither street nor town); no sampled home has a paper day while clubs collect paper | a paper notice, the owner's answer on the other heading form, then two fresh seeds chosen in advance | 2026-12-24 (verified) | https://www.tynaarlo.nl/afval/afvalinzameling |
 | 1731 | Midden-Drenthe | 34,581 | admitted | Gemeente Midden-Drenthe (MijnAfvalwijzer) |  |  | MijnAfvalwijzer; no GSD portal linked | https://www.middendrenthe.nl/afval/ophaaldagen-afval |  |  |  |  | 2026-12-17 (verified) | https://www.middendrenthe.nl/afval/ophaaldagen-afval |
 | 1734 | Overbetuwe | 49,268 | admitted | Dar (Opzet); PreZero (Opzet), left out |  |  |  |  |  |  |  |  |  |  |
 | 1735 | Hof van Twente | 35,772 | admitted | Twente Milieu (Ximmio) |  |  |  |  |  |  |  |  |  |  |
