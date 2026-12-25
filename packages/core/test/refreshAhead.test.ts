@@ -165,7 +165,7 @@ describe("refreshAfter", () => {
       assert.strictEqual(yield* asked, 3, "asked again once it is")
     }).pipe(Effect.scoped))
 
-  it.effect("an empty refresh never replaces a window that still lists days ahead; after 12 hours the ordinary read decides", () =>
+  it.effect("an empty refresh never replaces a window that still lists days ahead; after 12 hours the ordinary read decides, as without a refresh", () =>
     Effect.gen(function*() {
       const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
       const before = yield* days
@@ -179,7 +179,14 @@ describe("refreshAfter", () => {
       yield* TestClock.adjust("4 hours")
       assert.deepStrictEqual(yield* days, before, "the stored window stays, fresh until its 12 hours are up")
       yield* TestClock.adjust("61 minutes")
-      assert.deepStrictEqual(yield* days, [], "then the collector's answer stands, as without a refresh")
+      assert.deepStrictEqual(yield* days, before, "then the ordinary read keeps it over an empty answer for an hour (ResponseCache.EMPTY_CONFIRM)")
+      assert.strictEqual(yield* asked, 3)
+      // The kept window's mark lands, and so does the refresh the question at 11 hours set off (empty: not stored).
+      yield* drain
+      assert.strictEqual(yield* asked, 4)
+      yield* TestClock.adjust(ResponseCache.EMPTY_CONFIRM)
+      assert.deepStrictEqual(yield* days, [], "and believes the empty answer when the read after it is empty again")
+      assert.strictEqual(yield* asked, 5)
     }).pipe(Effect.scoped))
 
   describe("an empty refresh, judged by the stored window's days from today on", () => {
