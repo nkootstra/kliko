@@ -117,3 +117,64 @@ describe("a collector switch over the cache", () => {
       assert.strictEqual((yield* before.calls).schedules, asked + 1, "and the old collector is not asked again")
     }).pipe(Effect.scoped))
 })
+
+describe("a switch on 1 January whose new collector does not list the home yet", () => {
+  /**
+   * The old collector collects through 31 December and still lists the home; the new one starts on 1 January and
+   * lists it only from 00:10. A question at 23:30 on 31 December reaches the new collector's days and stores its
+   * "not found" (an hour today). Until that hour is over the home may read "not found" or the new collector's days,
+   * never the old collector's.
+   */
+  const missing = Effect.gen(function*() {
+    const before = yield* Testing.makeFake({
+      id: "old",
+      name: "Old Collector",
+      entries: Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [{ type: PickupType.Grey, dates: Testing.every("2026-12-03", 7, "2027-06-24") }] })),
+      coverage: { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: d("2026-12-31"), to: "New Collector" }] }
+    })
+    const after = yield* Testing.makeFake({
+      id: "new",
+      name: "New Collector",
+      entries: [],
+      coverage: { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: d("2027-01-01") }] }
+    })
+    const calendar = yield* Layer.build(
+      Calendar.layerOf(after, before).pipe(
+        Layer.provide(ResponseCache.layer({ secret })),
+        Layer.provide(Testing.layerLocator()),
+        Layer.provide(KVS.layerMemory)
+      )
+    )
+    /** Who answers for 31 December to 7 January, and with what, or the failure's tag. */
+    const asked = Effect.provide(
+      Effect.flatMap(Effect.service(Calendar.Calendar), (c) =>
+        Effect.flatMap(c.resolve({ postCode: "0000ZZ", houseNumber: 1 }), (home) =>
+          Effect.map(c.answer(home, { from: d("2026-12-31"), to: d("2027-01-07") }), (answer) => ({
+            collector: home.collector.id,
+            pickups: Arr.map(answer.pickups, (p) => `${p.date} ${PickupType.key(p.type)}`),
+            gaps: Arr.map(answer.gaps, (g) => g._tag)
+          })))).pipe(Effect.catchTag("AddressNotFound", (e) => Effect.succeed(e._tag))),
+      calendar
+    )
+    return { before, after, asked }
+  })
+
+  it.effect("after midnight the home is 'not found' for at most an hour, then the new collector's, and never the old collector's", () =>
+    Effect.gen(function*() {
+      const { before, after, asked } = yield* missing
+      yield* at("2026-12-31T22:30:00Z") // 23:30 on 31 December in Amsterdam
+      assert.deepStrictEqual(yield* asked, { collector: "old", pickups: ["2026-12-31 GREY"], gaps: ["NotFoundAtNext"] })
+      const oldLookups = (yield* before.calls).findAddresses
+
+      yield* after.setEntries(Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [{ type: PickupType.Paper, dates: Testing.every("2026-12-07", 7, "2027-06-28") }] })))
+      const theNew = JSON.stringify({ collector: "new", pickups: ["2027-01-04 PAPER"], gaps: ["BeforeStart"] })
+      yield* at("2026-12-31T23:10:00Z") // 00:10 on 1 January: the new collector's "not found" from 23:30 may still be stored
+      const early = yield* asked
+      assert.isTrue(early === "AddressNotFound" || JSON.stringify(early) === theNew, `not found or the new collector's days, never the old collector's: ${JSON.stringify(early)}`)
+      assert.strictEqual((yield* before.calls).findAddresses, oldLookups, "the old collector, which still lists the home, is not asked")
+
+      yield* at("2026-12-31T23:31:00Z") // 00:31: the hour is over at the latest, and the new collector answers
+      assert.strictEqual(JSON.stringify(yield* asked), theNew)
+      assert.strictEqual((yield* before.calls).findAddresses, oldLookups)
+    }).pipe(Effect.scoped))
+})
