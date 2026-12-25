@@ -191,3 +191,38 @@ describe("streams mapped from their own texts", () => {
       assert.strictEqual(key("offalkalinder", "verenigingen iconen zonder rondje_y", "Oud papier brengcontainer Y"), "MOBILE_DROP_OFF")
     }))
 })
+
+describe("Cranendonck's paper: collected at the door, or brought to Gastel's container", () => {
+  const key = (icon: string, title: string) => {
+    const d = deploymentOf("cranendonck")
+    return Option.match(OpzetPickupType.fromStream({ id: 1, title, icon }, d.icons, d.titles), {
+      onNone: () => "SKIP",
+      onSome: (type) => PickupType.isKerbside(type) ? `out:${PickupType.key(type)}` : PickupType.key(type)
+    })
+  }
+  const container = "Papier door Ouderraad O.B.S. 't Lange (Container) van vr 08.00 uur tot zaterdag 13.30 uur"
+
+  it.effect("the container is brought to, under whatever icon, case or spacing", () =>
+    Effect.sync(() => {
+      assert.strictEqual(key("doos-karton-papier-0800", container), "MOBILE_DROP_OFF")
+      // The whole title wins over a paper icon of the shared table.
+      assert.strictEqual(key("doos-karton-papier", container), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("papier", `  ${container.toUpperCase()} `), "MOBILE_DROP_OFF")
+    }))
+
+  it.effect("still brought to when its hours change, or its apostrophe is a curly one", () =>
+    Effect.sync(() => {
+      assert.strictEqual(key("doos-karton-papier-0900", "Papier door Ouderraad O.B.S. 't Lange (Container) van vr 09.00 uur tot zaterdag 12.00 uur"), "MOBILE_DROP_OFF")
+      assert.strictEqual(key("doos-karton-papier-0800", container.replace("'", "\u2019")), "MOBILE_DROP_OFF")
+    }))
+
+  it.effect("the door rounds stay paper put out at the door", () =>
+    Effect.sync(() => {
+      assert.strictEqual(key("doos-karton-papier", "Papier door Remondis"), "out:PAPER")
+      assert.strictEqual(key("doos-karton-papier-1800", "Papier door Stichting Willie Zurrik om 18.00 uur"), "out:PAPER")
+      assert.strictEqual(key("doos-karton-papier-1830", "Papier door Carnavalsvereniging De Toeters om 18.30 uur"), "out:PAPER")
+      // A round at the door by this school's parents, or another school's, is not the container.
+      assert.strictEqual(key("doos-karton-papier-1800", "Papier door Ouderraad O.B.S. 't Lange om 18.00 uur"), "out:PAPER")
+      assert.strictEqual(key("doos-karton-papier-1800", "Papier door Ouderraad O.B.S. Teststraat om 18.00 uur"), "out:PAPER")
+    }))
+})
