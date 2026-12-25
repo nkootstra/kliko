@@ -10,6 +10,9 @@
  * over a KV namespace binding and a slow upstream (`precacheUpstream.ts`); `PC_MODE=inline` or `PC_MODE=fork`
  * replaces the Worker's `waitUntil` hand-off, to see those cases fail.
  *
+ * `WORKERD_ONLY=burgerportaal` runs only the cross-request cases for BurgerPortaal's token keeper, with InFlight's
+ * and the harness's controls beside them.
+ *
  * Uses the Worker's compatibility date and flags. Exits non-zero when any
  * case fails. Prints case names, counts and error tags only.
  */
@@ -215,6 +218,127 @@ const inFlightCrossRequest = async (): Promise<ReadonlyArray<{ name: string; ok:
   return [shared, stranded]
 }
 
+type Case = { name: string; ok: boolean; detail: string }
+
+/** One `/ctl/ask`, or how it ended when aborted. */
+const askControl = (query: string): Promise<Asked> =>
+  fetch(`http://127.0.0.1:${port}/ctl/ask?${query}`).then((r) => r.json() as Promise<Asked>, () => ({ ok: false, error: "aborted" }))
+
+const summary = (all: ReadonlyArray<Asked>) => {
+  const errors = [...new Set(all.flatMap((r) => r.ok ? [] : [r.error ?? "?"]))]
+  return `${all.filter((r) => r.ok).length} of ${all.length} answered, slowest ${Math.max(...all.map((r) => r.ms ?? -1))} ms` +
+    (errors.length === 0 ? "" : `; failures: ${errors.join(", ")}`)
+}
+
+/**
+ * The harness's own controls for a wake-up across requests, so the BurgerPortaal cases below test Kliko, not the
+ * harness: a request waiting on a one-permit semaphore (the lock BurgerPortaal's token keeper held over a sign-in
+ * until 26 December 2026) or on a `Deferred`, released by a slow fetch in another request that then ends, hangs on
+ * its own fetch afterwards. InFlight's polling, which works, is checked above. If workerd ever stops canceling such
+ * continuations, these two fail: then the cross-request rules in InFlight.ts and token.ts can be reconsidered.
+ */
+const controlCases = async (): Promise<ReadonlyArray<Case>> => {
+  const run = async (kind: string) => {
+    await fetch(`http://127.0.0.1:${port}/ctl/reset`)
+    return Promise.all([
+      askControl(`kind=${kind}&lead=1&ms=800`),
+      after(100).then(() => askControl(`kind=${kind}&ms=10`)),
+      after(200).then(() => askControl(`kind=${kind}&ms=10`))
+    ])
+  }
+  const lock = await run("lock")
+  const deferred = await run("deferred")
+  return [
+    {
+      name: "control: requests woken through another request's semaphore hang on their own fetch",
+      ok: lock[0]?.ok === true && lock.slice(1).every((r) => r.error === "TimeoutError"),
+      detail: summary(lock)
+    },
+    {
+      name: "control: requests woken through another request's Deferred hang on their own fetch",
+      ok: deferred[0]?.ok === true && deferred.slice(1).every((r) => r.error === "TimeoutError"),
+      detail: summary(deferred)
+    }
+  ]
+}
+
+/** One `/bp/ask`, or how it ended when aborted. */
+const askBp = (query: string, signal?: AbortSignal): Promise<Asked> =>
+  fetch(`http://127.0.0.1:${port}/bp/ask?${query}`, signal === undefined ? {} : { signal }).then(
+    (r) => r.json() as Promise<Asked>,
+    () => ({ ok: false, error: "aborted" })
+  )
+const bpReset = (query: string) => fetch(`http://127.0.0.1:${port}/bp/reset?${query}`).then((r) => r.text())
+const bpStats = (): Promise<{ signUps: number; refreshes: number }> =>
+  fetch(`http://127.0.0.1:${port}/bp/stats`).then((r) => r.json() as Promise<{ signUps: number; refreshes: number }>)
+const HOMES = ["1", "2A", "2B", "5", "6-12"]
+
+/** `n` requests for different homes, 100 ms apart, the first one signing in (aborted at `abortAt`, if given). */
+const together = (n: number, via: string, abortAt?: number) => {
+  const abort = new AbortController()
+  if (abortAt !== undefined) setTimeout(() => abort.abort(), abortAt)
+  return Promise.all(HOMES.slice(0, n).map((home, i) =>
+    after(i * 100).then(() => askBp(`home=${home}&via=${via}`, i === 0 && abortAt !== undefined ? abort.signal : undefined))))
+}
+
+/**
+ * BurgerPortaal's token keeper across requests, as the Worker meets it: one keeper per isolate, requests for
+ * different homes arriving while one of them signs in (a sign-in of 800 ms over a real fetch). Each request must be
+ * answered and fetch afterwards, with one sign-in at a time; when the sign-in fails, every waiting request must
+ * fail at once with the sign-in's failure, not hang.
+ */
+const burgerportaalCases = async (): Promise<ReadonlyArray<Case>> => {
+  const cases: Array<Case> = []
+  for (const via of ["direct", "inflight"]) {
+    for (const n of [2, 5]) {
+      await bpReset("ms=800")
+      const all = await together(n, via)
+      const s = await bpStats()
+      // A later request, alone, for another home: the keeper must not stay stuck.
+      const alone = await after(1_000).then(() => askBp(`home=3&via=${via}`))
+      cases.push({
+        name: `BurgerPortaal (${via}): ${n} requests for different homes during a cold sign-in are answered, with one sign-up`,
+        ok: all.every((r) => r.ok) && s.signUps === 1 && s.refreshes === 0 && alone.ok,
+        detail: `${summary(all)}; ${s.signUps} sign-ups, ${s.refreshes} refreshes; a later request ${alone.ok ? `answered in ${alone.ms} ms` : `failed after ${alone.ms} ms: ${alone.error}`}`
+      })
+    }
+    // A token within 5 minutes of its expiry (`MARGIN`) is renewed: issued for 302 s, it is due 2 s later.
+    await bpReset("ms=800&expires=302")
+    const first = await askBp(`home=1&via=${via}`)
+    await after(2_500)
+    const renewing = await together(5, via)
+    const r = await bpStats()
+    cases.push({
+      name: `BurgerPortaal (${via}): 5 requests during a renewal at expiry are answered, with one refresh`,
+      ok: first.ok && renewing.every((x) => x.ok) && r.signUps === 1 && r.refreshes === 1,
+      detail: `${summary(renewing)}; ${r.signUps} sign-ups, ${r.refreshes} refreshes`
+    })
+    await bpReset("ms=800")
+    const cut = await together(5, via, 300)
+    const c = await bpStats()
+    const rest = cut.slice(1)
+    cases.push({
+      // Directly, the cancelled request's sign-in dies with it: a waiting request takes over after `ABANDONED` (21 s).
+      // In the Worker the lookup runs under the request's `waitUntil` (inflight) and finishes for the others.
+      name: `BurgerPortaal (${via}): when the signing-in request is cancelled, the others are answered`,
+      ok: cut[0]?.error === "aborted" && rest.every((x) => x.ok) && c.signUps <= (via === "direct" ? 2 : 1),
+      detail: `${summary(rest)}; ${c.signUps} sign-ups`
+    })
+    // A 500 is asked again within the sign-in's 2 s budget (a sign-up only after a 5xx); a 429 or a timeout never.
+    for (const [label, query, most] of [["500", "status=500", 4], ["429", "status=429", 1], ["a timeout", "stall=1", 1]] as const) {
+      await bpReset(`ms=800&${query}`)
+      const failed = await together(5, via)
+      const f = await bpStats()
+      cases.push({
+        name: `BurgerPortaal (${via}): when the sign-in fails with ${label}, every waiting request fails within seconds, with one sign-in`,
+        ok: failed.every((x) => x.error === "CollectorUnavailable" && (x.ms ?? Infinity) < 5_000) && f.signUps >= 1 && f.signUps <= most,
+        detail: `${summary(failed)}; ${f.signUps} sign-up attempts`
+      })
+    }
+  }
+  return cases
+}
+
 interface PrecacheStats {
   readonly started: number
   readonly finished: number
@@ -324,16 +448,20 @@ const precacheCases = async (): Promise<ReadonlyArray<{ name: string; ok: boolea
 }
 
 const exitCode = await waitUntilUp(Date.now() + 30_000)
-  .then(() => fetch(`http://127.0.0.1:${port}/run`))
-  .then((response) => response.text())
+  .then(() => process.env["WORKERD_ONLY"] === "burgerportaal" ? "" : fetch(`http://127.0.0.1:${port}/run`).then((response) => response.text()))
   .then(async (body) => {
-    const results = [
-      ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
-      ...(await crossRequest()),
-      ...(await mawCrossRequest()),
-      ...(await inFlightCrossRequest()),
-      ...(await precacheCases())
-    ]
+    const only = process.env["WORKERD_ONLY"] === "burgerportaal"
+    const results = only
+      ? [...(await inFlightCrossRequest()), ...(await controlCases()), ...(await burgerportaalCases())]
+      : [
+        ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
+        ...(await crossRequest()),
+        ...(await mawCrossRequest()),
+        ...(await inFlightCrossRequest()),
+        ...(await controlCases()),
+        ...(await burgerportaalCases()),
+        ...(await precacheCases())
+      ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
     console.log(`\n${results.length - failed} of ${results.length} workerd cases passed (workerd ${COMPATIBILITY_DATE}, ${COMPATIBILITY_FLAGS.join(", ")})`)
