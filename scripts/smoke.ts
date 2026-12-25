@@ -10,9 +10,13 @@
  * two minutes per sample per platform set. Prints counts, collector names and
  * error kinds only. Exits non-zero when a
  * tool answers with something other than a result, a known refusal or an
- * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home).
+ * answer the owner accepted for some homes (`ACCEPTED`, confirmed at one more home). "Kliko does not cover" is a
+ * known refusal only where no collector in Kliko answers today (`coveredOn`, from the registries). A platform none
+ * of whose homes got past the lookup is listed as "not proven tonight": no proof, and no failure for that alone.
  */
 import { EMPTY_ACCEPTED, type Table, UNPROVEN } from "../packages/burgerportaal/test/emptyShare.ts"
+import type { CoverageReport } from "../packages/core/src/index.ts"
+import { entries as REGISTRIES } from "./registries.ts"
 
 const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
@@ -124,8 +128,22 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
     : { result: content }
 }
 
-/** Refusals a random address may legitimately get: not a home, or no calendar there. */
-const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
+/** Refusals a random address may legitimately get anywhere: not a home, or a home the calendar does not list. */
+const EXPECTED = [/^No address found/, /^Not listed on the calendar$/]
+
+/** "Kliko does not cover <municipality> (yet)": no collector in Kliko answers there today (see {@link coveredOn}). */
+const NOT_COVERED = /^Kliko does not cover/
+
+/**
+ * Whether a collector in Kliko answers for municipality `code` on `today` (`YYYY-MM-DD`, Europe/Amsterdam), from the
+ * registries: one that serves it and has not handed it over before today. One that starts there later answers too
+ * (with its days from its first day; the Calendar never says "does not cover" then), and so does the next
+ * collector of a switch once its first day has come. Where this holds, "Kliko does not cover" is a fault.
+ */
+export const coveredOn = (code: string, today: string, entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES): boolean =>
+  entries.some((entry) =>
+    entry.served.some((m) => m.code === code) &&
+    !(entry.handovers ?? []).some((h) => h.municipality.code === code && h.lastDay < today))
 
 /**
  * Refusals expected on these platforms only: Montferland is listed as left out at its afvalwijzer, so it is refused
@@ -136,9 +154,30 @@ export const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
   "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
 }
 
-/** Whether a refused lookup on `platform` is one a random address may get there (`EXPECTED`, `EXPECTED_ON`). */
-export const expectedRefusal = (platform: string, error: string): boolean =>
-  [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(error))
+/**
+ * Whether a refused lookup on `platform`, at a home in municipality `code` on `today`, is one a random address may get
+ * there (`EXPECTED`, `EXPECTED_ON`, and "does not cover" only where no collector in Kliko answers today).
+ */
+export const expectedRefusal = (
+  platform: string,
+  code: string,
+  error: string,
+  today: string,
+  entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES
+): boolean =>
+  [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(error)) ||
+  (NOT_COVERED.test(error) && !coveredOn(code, today, entries))
+
+/**
+ * Platforms none of whose homes tonight got past the lookup (every one drawn was refused, as expected or not): the
+ * smoke proves nothing about their pickup tools tonight. Listed as "not proven tonight", never counted as a failure
+ * for that alone (a refusal that is not expected is counted already).
+ */
+export const notProven = (platforms: ReadonlyArray<string>, reached: ReadonlyArray<string>): ReadonlyArray<string> =>
+  platforms.filter((platform, i) => !reached.includes(platform) && platforms.indexOf(platform) === i)
+
+/** Today in Europe/Amsterdam, as `YYYY-MM-DD`. */
+const amsterdamToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date())
 
 /** The tools asked after a lookup succeeds, in order; the three pickup tools come first. */
 const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_to_put_out"] as const
@@ -221,18 +260,20 @@ if (import.meta.main) {
   const counts = new Map<string, number>()
   const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
   let unexpected = 0
+  const reached = new Set<string>()
 
   /** One random home of a platform through every tool; returns the accepted answer's label when it got one. */
   const askHome = async (code: string, platform: string): Promise<HomeOutcome> => {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
     if (lookup.error !== undefined) {
-      const expected = expectedRefusal(platform, lookup.error)
+      const expected = expectedRefusal(platform, code, lookup.error, amsterdamToday())
       if (!expected) unexpected++
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
       // A failed lookup is already counted as unexpected; either way the home never reached the pickup tools.
       return { refused: true }
     }
+    reached.add(platform)
     count(`${platform}: lookup ok (${lookup.result.address.collector ?? "no collector known today"})`)
     if (lookup.result.partial_calendar !== undefined) count(`${platform}: partial_calendar note present`)
     const extras = { get_upcoming_pickups: { days: 60 }, get_pickup_calendar: { months: 2 }, get_bins_to_put_out: {} }
@@ -273,6 +314,8 @@ if (import.meta.main) {
   if (refused.error === undefined) unexpected++
 
   for (const [key, n] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) console.log(`${String(n).padStart(3)}  ${key}`)
+  const unproven = notProven(PLATFORMS.map(([, platform]) => platform), [...reached])
+  if (unproven.length > 0) console.log(`\nnot proven tonight (every home drawn was refused): ${unproven.join(", ")}`)
   console.log(unexpected === 0 ? "\nsmoke test passed" : `\n${unexpected} unexpected answers`)
   process.exit(unexpected === 0 ? 0 : 1)
 }

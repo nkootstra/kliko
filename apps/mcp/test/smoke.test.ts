@@ -8,7 +8,19 @@ import { type Table, UNPROVEN } from "../../../packages/burgerportaal/test/empty
 import * as Arr from "effect/Array"
 import { Registry as MontferlandRegistry } from "@kliko/montferland"
 import { Registry as StraatbeeldRegistry } from "@kliko/straatbeeld"
-import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, EXPECTED_ON, expectedRefusal, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
+import { type CoverageReport, Municipality } from "@kliko/core"
+import {
+  acceptedAnswer,
+  admittedWithEmpty,
+  CONFIRM_DRAWS,
+  coveredOn,
+  EXPECTED_ON,
+  expectedRefusal,
+  type HomeOutcome,
+  notProven,
+  PLATFORMS,
+  sampleOnce
+} from "../../../scripts/smoke.ts"
 
 /** Breda (0758): 15 of 30 random homes with no days at admission, so its empty calendars are accepted. */
 const ADMITTED_EMPTY = "0758"
@@ -107,6 +119,9 @@ describe("smoke: BurgerPortaal's municipality", () => {
   })
 })
 
+/** A day the registries below are read on. */
+const DAY = "2026-12-25"
+
 describe("smoke: refusals expected on one platform only", () => {
   /** The registries of the platforms whose smoke municipality may be left out; a platform not here may not be. */
   const SERVED: Record<string, ReadonlyArray<{ readonly served: ReadonlyArray<{ readonly code: string }> }>> = {
@@ -126,8 +141,54 @@ describe("smoke: refusals expected on one platform only", () => {
 
   it("Drimmelen at Straatbeeld is served, so \"Kliko does not answer\" there fails the smoke; Montferland's is still expected", () => {
     assert.isTrue(StraatbeeldRegistry.entries.some((e) => e.served.some((m) => m.code === "1719")))
-    assert.isFalse(expectedRefusal("Straatbeeld", left))
-    assert.isTrue(expectedRefusal("Montferland afvalwijzer", "Kliko does not answer"))
-    assert.isTrue(expectedRefusal("Straatbeeld", "No address found"))
+    assert.isFalse(expectedRefusal("Straatbeeld", "1719", left, DAY))
+    assert.isTrue(expectedRefusal("Montferland afvalwijzer", "1955", "Kliko does not answer", DAY))
+    assert.isTrue(expectedRefusal("Straatbeeld", "1719", "No address found", DAY))
+  })
+})
+
+describe("smoke: \"Kliko does not cover\" only where no collector in Kliko answers today", () => {
+  const entry = (rest: Partial<CoverageReport.Entry>): CoverageReport.Entry => ({
+    platform: "Test", name: "Test", website: "https://example.invalid", verifiedAt: DAY, served: [], excluded: [], ...rest
+  })
+  const testdorp = Municipality.make("9999", "Testdorp")
+  const notCovered = "Kliko does not cover Testdorp (yet)."
+
+  it("is a failure at every platform's smoke municipality served today, from the registries", () => {
+    const served = PLATFORMS.filter(([code]) => coveredOn(code, DAY))
+    // Every smoke municipality but Montferland's, which is left out (and refused in other words, `EXPECTED_ON`).
+    assert.deepStrictEqual(PLATFORMS.filter(([code]) => !coveredOn(code, DAY)).map(([, platform]) => platform), ["Montferland afvalwijzer"])
+    served.forEach(([code, platform]) =>
+      assert.isFalse(expectedRefusal(platform, code, `Kliko does not cover ${platform} (yet).`, DAY), `${platform} (${code}) is served today`))
+  })
+
+  it("is expected where no collector serves the municipality", () => {
+    assert.isTrue(expectedRefusal("Test", "9999", notCovered, DAY, [entry({})]))
+  })
+
+  it("is expected after a collector's last day there, and a failure up to and on that day", () => {
+    const handing = [entry({ served: [testdorp], handovers: [{ municipality: testdorp, lastDay: "2026-12-31", to: "Other" }] })]
+    assert.isFalse(expectedRefusal("Test", "9999", notCovered, "2026-12-31", handing))
+    assert.isTrue(expectedRefusal("Test", "9999", notCovered, "2027-01-01", handing))
+    // Unless the next collector serves it from then.
+    const next = entry({ served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-01" }] })
+    assert.isFalse(expectedRefusal("Test", "9999", notCovered, "2027-01-01", [...handing, next]))
+  })
+
+  it("is a failure where a collector starts later with none before it: the Calendar answers with its days from then", () => {
+    const starting = [entry({ served: [testdorp], starts: [{ municipality: testdorp, firstDay: "2027-01-04" }] })]
+    assert.isFalse(expectedRefusal("Test", "9999", notCovered, DAY, starting))
+  })
+
+  it("never changes the refusals expected anywhere", () => {
+    assert.isTrue(expectedRefusal("Test", "9999", "No address found for that postcode", DAY, [entry({ served: [testdorp] })]))
+    assert.isTrue(expectedRefusal("Test", "9999", "Not listed on the calendar", DAY, [entry({ served: [testdorp] })]))
+  })
+})
+
+describe("smoke: a platform whose every home was refused is not proven tonight", () => {
+  it("lists each platform none of whose homes got past the lookup, once, in order", () => {
+    assert.deepStrictEqual(notProven(["Ximmio", "Opzet", "Rd4", "Opzet"], ["Ximmio"]), ["Opzet", "Rd4"])
+    assert.deepStrictEqual(notProven(["Ximmio"], ["Ximmio"]), [])
   })
 })

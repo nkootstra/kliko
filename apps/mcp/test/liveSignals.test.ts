@@ -194,6 +194,13 @@ describe("near-total rows", () => {
       assert.include(lines([row({ ...capelle, tried: 7, nextYear: 0, noSchedule: 6, emptyOnBoth: 6, redrawn: 1, redrawStop: "unfaithful" })]), "no schedule for 6 of 7 homes")
     })
 
+    it("still names it when the redraw stopped at a home that broke a rule, even one with next year's days", () => {
+      // The home that stopped it had days but differed from Irado's page: the night fails, and its empty homes are named.
+      const text = lines([row({ ...capelle, tried: 7, nextYear: 1, noSchedule: 6, emptyOnBoth: 6, redrawn: 1, redrawStop: "unfaithful" })])
+      assert.include(text, "irado, CBS 0502: no schedule for 6 of 7 homes")
+      assert.include(text, "stopped at a home that broke a rule")
+    })
+
     it("still names it when an empty home in Kliko has days on Irado's page", () => {
       assert.include(lines([row({ ...capelle, emptyOnBoth: 16, emptyInKlikoOnly: 1 })]), "irado, CBS 0502: no schedule for 17 of 18 homes")
     })
