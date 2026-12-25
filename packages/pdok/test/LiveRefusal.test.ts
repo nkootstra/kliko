@@ -180,3 +180,33 @@ describe("LiveRefusal: a collector that cannot be reached", () => {
       assert.isTrue(done !== undefined && Exit.isSuccess(done) && done.value.outcome === LiveRefusal.unreachableAfter("Testcollector", "network"))
     }))
 })
+
+describe("LiveRefusal: one latch per host", () => {
+  it.effect("a 403 at one host stops that host only; the others keep every lookup", () =>
+    Effect.gen(function*() {
+      const latches = LiveRefusal.makeLatches((host) => `Testcollector at ${host}`)
+      const refusing = limited(0, 403)
+      const answering = limited(Infinity, 403)
+      const refused = yield* askHomes(latches("a.test"), refusing.home, 4)
+      const other = yield* askHomes(latches("b.test"), answering.home, 4)
+      assert.deepStrictEqual(refused, [
+        "failed:refused: lookup: HTTP 403",
+        ...Arr.makeBy(3, () => LiveRefusal.stoppedAfter("Testcollector at a.test", 403))
+      ])
+      assert.strictEqual(refusing.asked.count, 1)
+      assert.deepStrictEqual(other, Arr.makeBy(4, () => "nextYear"))
+      assert.strictEqual(answering.asked.count, 4)
+      assert.strictEqual(latches("a.test"), latches("a.test"), "one latch per host, kept")
+      assert.isFalse(latches("b.test").halted())
+    }))
+
+  it.effect("three unreachable lookups in a row stop that host only", () =>
+    Effect.gen(function*() {
+      const latches = LiveRefusal.makeLatches((host) => `Testcollector at ${host}`)
+      const down = scripted(Arr.makeBy(20, () => NETWORK))
+      const outcomes = yield* askHomes(latches("a.test"), down.lookup, 5)
+      assert.deepStrictEqual(outcomes.slice(3), Arr.makeBy(2, () => LiveRefusal.unreachableAfter("Testcollector at a.test", "network")))
+      assert.strictEqual(down.asked.count, 6, "three homes, each asked twice")
+      assert.deepStrictEqual(yield* askHomes(latches("b.test"), Effect.succeed("nextYear"), 3), Arr.makeBy(3, () => "nextYear"))
+    }))
+})

@@ -17,7 +17,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, Municipality, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample, PublicationWatch } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample, PublicationWatch } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -27,11 +27,11 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
-import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType } from "../src/index.ts"
+import { collectors, collectorsFor, Deployment, Opzet, OpzetPickupType, toUnavailable } from "../src/index.ts"
 import { aloneBeforeStart, deploymentsFor, handedOver, windowOf } from "./liveStart.ts"
 import { judge, judgementMessage } from "./judge.ts"
 import { TOLERATES_ONE_IN_30 } from "./tolerance.ts"
-import { RawEntry, RawStream, sample, type SampleTally } from "./liveClassify.ts"
+import { latchOf, RawEntry, RawStream, sample, type SampleTally } from "./liveClassify.ts"
 import { judgeUndated } from "./undated.ts"
 import * as Watches from "./watches.ts"
 
@@ -393,7 +393,14 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every deployment's own
       const api = (yield* Opzet).forDeployment(deployment)
       // 0000ZZ cannot exist: Dutch postcodes start at 1000.
       const query = yield* Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber: "1" }))
-      const error = yield* Effect.flip(api.findAddresses(query))
-      assert.strictEqual(error._tag, "AddressNotFound")
+      // Through the host's latch: asked only while the host answers, and its refusal or outage stops the host.
+      const outcome = yield* latchOf(deployment).guard(
+        Effect.flip(api.findAddresses(query)).pipe(
+          Effect.map((error): string =>
+            error._tag === "AddressNotFound" ? error._tag : LiveOutcome.failed(toUnavailable(deployment.name, error))),
+          Effect.catch(() => Effect.succeed("failed:an address was found"))
+        )
+      )
+      assert.strictEqual(outcome, "AddressNotFound")
     }).pipe(Effect.provide(sdk)), 30_000)
 })
