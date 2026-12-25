@@ -162,7 +162,8 @@ export const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
  * - `neighbour`: "does not cover" another municipality while `code` is served. A real home here can sit on a postcode
  *   PDOK files under an unserved neighbour, and then the answer is right: one other home is drawn (`sampleOnce`),
  *   and only a second such answer fails. `municipality` is the neighbour's name, or a fixed phrase when it does not
- *   read as one;
+ *   read as one. A "does not cover" that names the smoke municipality itself (its name in the registry, exactly) is
+ *   `failed` at once: that is no neighbour;
  * - `failed`: anything else.
  */
 export type LookupVerdict =
@@ -183,6 +184,8 @@ export const judgeLookup = (
   if (notCovered === null) return { kind: "failed" }
   if (!coveredOn(code, entries)) return { kind: "refused" }
   const name = notCovered[1] ?? ""
+  // The smoke municipality itself, by its registry name: Kliko says it does not cover a municipality it serves.
+  if (entries.some((entry) => entry.served.some((m) => m.code === code && m.name === name))) return { kind: "failed" }
   return { kind: "neighbour", municipality: /^[\p{L}' .-]{1,60}$/u.test(name) ? name : "a neighbouring municipality" }
 }
 

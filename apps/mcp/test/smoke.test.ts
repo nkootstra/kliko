@@ -170,6 +170,19 @@ describe("smoke: \"Kliko does not cover\"", () => {
     assert.strictEqual(judgeLookup("Test", "9999", neighbour, starting).kind, "neighbour")
   })
 
+  it("fails at once when it names the smoke municipality itself, by its registry name; another spelling is a neighbour", () => {
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover Testdorp (yet).", served), { kind: "failed" })
+    assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover testdorp (yet).", served), { kind: "neighbour", municipality: "testdorp" })
+    const drimmelen = PLATFORMS.find(([, p]) => p === "Straatbeeld")
+    assert.deepStrictEqual(drimmelen, ["1719", "Straatbeeld"])
+    assert.deepStrictEqual(judgeLookup("Straatbeeld", "1719", "Kliko does not cover Drimmelen (yet)."), { kind: "failed" })
+    // Only the smoke municipality's own name: another municipality's name keeps the second draw.
+    const both = [entry({ served: [testdorp, Municipality.make("9998", "Andergemeente")] })]
+    assert.strictEqual(judgeLookup("Test", "9999", neighbour, both).kind, "neighbour")
+    const step = lookupStep("Test", "9999", "Kliko does not cover Testdorp (yet).", served)
+    assert.deepStrictEqual([step.unexpected, step.reached, step.outcome], [1, false, { refused: true }])
+  })
+
   it("names the neighbour only when it reads as a municipality's name", () => {
     assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover 's-Hertogenbosch (yet).", served), { kind: "neighbour", municipality: "'s-Hertogenbosch" })
     assert.deepStrictEqual(judgeLookup("Test", "9999", "Kliko does not cover <b>x</b> (yet).", served), { kind: "neighbour", municipality: "a neighbouring municipality" })
