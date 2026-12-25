@@ -21,8 +21,13 @@ const judging = readdirSync(packages).flatMap((pkg) =>
 /** BurgerPortaal's loop over its homes (`test/refusal.ts`), which asks each under its refusal latch through the helper. */
 const askEach = readFileSync(new URL("burgerportaal/test/refusal.ts", packages), "utf8")
 
-/** A live test retries through the helper, or through BurgerPortaal's `askEach`, which calls it for every home. */
-const retrying = judging.filter((f) => f.source.includes("retryFailedOnce(") || f.source.includes("askEach("))
+/** The refusal latch's `ask` (`@kliko/pdok/testing` `LiveRefusal`), which asks every home through the helper. */
+const liveRefusal = readFileSync(new URL("pdok/testing/LiveRefusal.ts", packages), "utf8")
+
+/** A live test retries through the helper, through BurgerPortaal's `askEach`, or through `LiveRefusal`'s `latch.ask`; both call it for every home. */
+const retrying = judging.filter(
+  (f) => f.source.includes("retryFailedOnce(") || f.source.includes("askEach(") || f.source.includes("latch.ask("),
+)
 
 describe("live tests judge a retried home's second answer", () => {
   it("finds the live tests that retry a failed home", () => {
@@ -32,6 +37,10 @@ describe("live tests judge a retried home's second answer", () => {
 
   it("BurgerPortaal's askEach asks every home through the helper", () => {
     assert.include(askEach, "CoreTesting.retryFailedOnce(latch.guard(attempt(home)), pace)")
+  })
+
+  it("LiveRefusal's ask asks every home through the helper", () => {
+    assert.include(liveRefusal, "CoreTesting.retryFailedOnce(guard(attempt), wait)")
   })
 
   it("no live test builds or reads a `flaky:` outcome of its own", () => {

@@ -20,7 +20,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -29,7 +29,6 @@ import type * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
-import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { collectors, Rd4, Registry, toCollector } from "../src/index.ts"
 
@@ -65,7 +64,7 @@ const KNOWN_UNMAPPED: ReadonlyArray<string> = []
  */
 const BY_APPOINTMENT: ReadonlyArray<string> = ["pruning_waste"]
 
-/** The oracle got a status other than a calendar (200) or a refusal (422): a 429 means the pace is too fast. */
+/** The oracle got a status other than a calendar (200) or a refusal (422): a 403 or 429 stops the run (`latch`). */
 class OracleHttpError extends Schema.TaggedError<OracleHttpError>()("OracleHttpError", { status: Schema.Number }) {}
 
 const RawCalendar = Schema.Struct({
@@ -116,13 +115,9 @@ const publishedDays = (input: Address.AddressInput, from: string, to: string) =>
             : response.status !== 200
             ? Effect.fail(new OracleHttpError({ status: response.status }))
             : Effect.map(HttpClientResponse.schemaBodyJson(RawCalendar)(response), (body) => Arr.flatten(body.data.items))
-        ),
-        // Over Rd4's limit: wait for the minute to pass, as the SDK does (up to twice), rather than fail.
-        Effect.retry({
-          while: (e) => e._tag === "OracleHttpError" && e.status === 429,
-          schedule: Schedule.spaced("20 seconds"),
-          times: 2
-        })
+        )
+        // Over Rd4's limit (429) the oracle is never asked again: until 25 December 2026 it waited 20 seconds and asked
+        // up to twice more. Now the home fails with `oracle HTTP 429`, which stops the run (`latch`).
       ))
     const kept = Arr.filter(Arr.flatten(lists), (e) => e.date >= from && e.date <= to && !Arr.contains(BY_APPOINTMENT, e.type))
     return Arr.dedupe(Arr.map(kept, (e) => `${e.date}|${ORACLE_KEYS[e.type] ?? e.type}`))
@@ -166,6 +161,15 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** About five requests per address, and the PDOK draw; Rd4 allows 60 a minute, counted on its side. */
 const PACE = "9 seconds"
 
+/**
+ * Set by Rd4's first HTTP 403 or 429 in this file, from the SDK or the oracle: nothing after it is asked
+ * (`LiveRefusal`). Rd4 never answers either for one address: an unknown address, or a year not published, is a 422
+ * with Rd4's own message (README, "The API"; the SDK accepts nothing but a 200 or that 422), and a 429 is its
+ * per-minute limit (README: 60 a minute), so asking on only goes further over it. The SDK's own retries of one
+ * request (README, "Timeouts and retries") are production behaviour and stay.
+ */
+const latch = LiveRefusal.makeLatch("Rd4")
+
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
@@ -173,8 +177,11 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
     const fidelity: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const sampled = yield* LiveSample.randomAddresses(area, samples)
+    // After a 403 or 429 a home is neither asked again nor followed by others: each later one is stopped, unasked.
     const retried = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, seen, fidelity, stopped)).pipe(Effect.tap(() => Effect.sleep(PACE))))
+      latch.ask(classify(collectorId, s, seen, fidelity, stopped)).pipe(
+        Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
+      ))
     const outcomes = CoreTesting.outcomesOf(retried)
     return {
       tried: outcomes.length,
@@ -251,15 +258,19 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap(collector.findAddresses),
-          // Reduced to a tag first: a surprise success would otherwise print the address.
-          Effect.map(() => "found"),
+          // Guarded: Rd4's 403 or 429 stops the file (`latch`), a stopped lookup asks nothing.
+          Effect.flatMap((query) =>
+            latch.guard(collector.findAddresses(query).pipe(
+              // Reduced to a tag first: a surprise success would otherwise print the address.
+              Effect.map(() => "found"),
+              Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag))
+            ))),
           // PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
-          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
-            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
-          Effect.tap(() => Effect.sleep("2 seconds"))
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       assert.notInclude(outcomes, "found")
+      // A refused or stopped lookup is no neighbour's answer: until 25 December 2026 it passed here.
+      assert.deepStrictEqual(outcomes.filter(LiveRefusal.isRefusal), [], "Rd4 refused no neighbour lookup")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
 })
 
@@ -273,15 +284,19 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Rd4's own answers", ()
       // No real address has the number 99999 or the addition ZZ9: Rd4 must not answer for either.
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-          Effect.flatMap(c.findAddresses),
-          Effect.map(() => "found"),
-          Effect.catch((e) => Effect.succeed(e._tag))
+          Effect.flatMap((query) =>
+            latch.guard(c.findAddresses(query).pipe(
+              Effect.map(() => "found"),
+              Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+            )))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 
   it.live("a year Rd4 has not published is refused with its own message, not an error", () =>
     Effect.gen(function*() {
+      // After Rd4 refused a request in this file, nothing more is asked.
+      if (latch.refused()) return assert.fail(latch.stopped())
       const api = yield* Rd4
       const today = yield* PlainDate.today()
       // Find a home first, then ask three years ahead: no calendar is published that far.
@@ -289,8 +304,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Rd4's own answers", ()
         Effect.flatMap(Effect.fromOption),
         Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
         Effect.flatMap(api.findAddresses),
-        // Never drawn again after PDOK refused a draw (403, 429): the test fails with it.
-        Effect.retry({ times: 5, while: (error) => !LiveSample.isRefused(error) })
+        // Never drawn again after PDOK refused a draw (403, 429), nor after Rd4 did: the test fails with it.
+        Effect.retry({
+          times: 5,
+          while: (error) =>
+            !LiveSample.isRefused(error) && !(error._tag === "UpstreamHttpError" && (error.status === 403 || error.status === 429))
+        })
       )
       const year = PlainDate.toParts(today).year + 3
       const far = yield* api.calendar({

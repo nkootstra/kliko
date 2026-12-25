@@ -33,7 +33,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -617,6 +617,15 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** The wait after each home (nine to thirteen requests): about one request a second on average, at most. */
 const PACE = "8 seconds"
 
+/**
+ * Set by Omrin's first HTTP 403 or 429 in this file, from its lookup, its form, its result page or its PDF: nothing
+ * after it is asked (`LiveRefusal`). Omrin never answers either for one address: an unknown address is the lookup's
+ * 204 or Omrin's unknown-address page (`src/operations/session.ts`), an address the PDF does not know is a 400, and so
+ * is a unit whose PDF Omrin refuses (VERIFICATION.md, "units whose PDF Omrin refuses"); a 403 is a block of the whole
+ * client (`.github/live-check.md`, "Every Omrin test fails with … HTTP 403").
+ */
+const latch = LiveRefusal.makeLatch("Omrin")
+
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 /** At most this many draws per home wanted: an area that cannot be compared fails instead of drawing forever. */
 const MAX_DRAWS_PER_HOME = 3
@@ -635,14 +644,15 @@ const sample = (area: LiveSample.Area, samples: number) =>
     const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [], stopped: [] }
     const drawn: Array<{ readonly retried: CoreTesting.Retried<Outcome>; readonly hasSuffix: boolean }> = []
     const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
-      tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME
+      // After a refusal nothing more is drawn: the stopped home has failed the run, which never passes on fewer homes.
+      tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME || latch.refused()
         ? Effect.void
         : LiveSample.someAddress(area).pipe(
           Effect.flatMap((s) =>
-            CoreTesting.retryFailedOnce(classify(area.code, s, tallies)).pipe(
+            latch.ask(classify(area.code, s, tallies)).pipe(
               Effect.tap((retried) => Effect.sync(() => drawn.push({ retried, hasSuffix: s.hasSuffix })))
             )),
-          Effect.tap(() => Effect.sleep(PACE)),
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE)),
           Effect.flatMap(() => draw)
         ))
     yield* draw
@@ -741,13 +751,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap(collector.findAddresses),
-          // Reduced to a tag first: a surprise success would otherwise print the address.
-          Effect.map(() => "found"),
+          // Guarded: Omrin's 403 or 429 stops the file (`latch`), a stopped lookup asks nothing.
+          Effect.flatMap((query) =>
+            latch.guard(collector.findAddresses(query).pipe(
+              // Reduced to a tag first: a surprise success would otherwise print the address.
+              Effect.map(() => "found"),
+              Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag))
+            ))),
           // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
-          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
-            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
         ))
       report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound", "AddressNotFound"])
@@ -762,10 +774,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Omrin's own answers", 
       // No real address has the number 99999 or the addition ZZ9: Omrin must not answer for either.
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-          Effect.flatMap(collector.findAddresses),
-          Effect.map(() => "found"),
-          Effect.catch((e) => Effect.succeed(e._tag)),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.flatMap((query) =>
+            latch.guard(collector.findAddresses(query).pipe(
+              Effect.map(() => "found"),
+              Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+            ))),
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
