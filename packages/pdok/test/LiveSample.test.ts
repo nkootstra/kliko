@@ -160,7 +160,7 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
   })
   const large = largeOf(ids)
 
-  it.effect("draws from the whole area, not its first 10,000 rows, in two requests a draw", () =>
+  it.effect("draws from the whole area, not its first 10,000 rows, counting it once and then one request a cell", () =>
     Effect.gen(function*() {
       const { client, seen } = yield* large
       const draws = yield* LiveSample.makeDraws(11)
@@ -171,7 +171,8 @@ describe("LiveSample.randomAddress in an area past PDOK's 10,000-row limit", () 
       assert.isTrue(quarters.every((n) => n > 25 && n < 75), `even over the area: ${quarters.join(", ")}`)
       assert.isTrue(new Set(rows).size > 190, "and hardly ever the same address")
       const drawn = yield* draws.drawn(LiveSample.areaKey({ code: "9999" }))
-      assert.strictEqual((yield* seen).length, 2 * drawn, "two requests per draw, no more")
+      // Each draw takes one index of the area's key per cell it tries, and asks for that cell; the count comes once.
+      assert.strictEqual((yield* seen).length, 1 + drawn, "one count for the sample, then one request per cell tried")
     }))
 
   it.effect("the same seed draws the same addresses", () =>
@@ -245,12 +246,31 @@ describe("LiveSample.tooFew", () => {
 })
 
 describe("LiveSample.randomAddresses", () => {
-  it.effect("draws the number of samples asked, one after another", () =>
+  it.effect("draws the number of samples asked, one after another, counting the area once", () =>
     Effect.gen(function*() {
       const { client, seen } = yield* pdok(100, () => plain)
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 6).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 6)
-      assert.strictEqual((yield* seen).length, 12, "two requests per sample")
+      const urls = yield* seen
+      assert.strictEqual(urls.length, 7, "one count, then one row per home")
+      assert.deepStrictEqual(urls.map((url) => url.searchParams.get("rows")), ["0", "1", "1", "1", "1", "1", "1"])
+    }))
+
+  it.effect("draws the same homes as a draw that counts the area each time", () =>
+    Effect.gen(function*() {
+      const numbered = (start: number): Doc => ({ ...plain, huisnummer: start + 1 })
+      const once = yield* pdok(1_000, numbered)
+      const sample = yield* LiveSample.randomAddresses({ code: "9999" }, 6, yield* LiveSample.makeDraws(3)).pipe(
+        Effect.provideService(HttpClient.HttpClient, once.client)
+      )
+      // The same seed, one draw at a time: each `randomAddress` counts the area for itself.
+      const each = yield* pdok(1_000, numbered)
+      const draws = yield* LiveSample.makeDraws(3)
+      const singles = yield* Effect.forEach(Arr.range(1, 6), () => LiveSample.randomAddress({ code: "9999" }, draws)).pipe(
+        Effect.provideService(HttpClient.HttpClient, each.client)
+      )
+      assert.deepStrictEqual(sample, Arr.getSomes(singles))
+      assert.strictEqual((yield* each.seen).length, 12)
     }))
 
   /** The `n`th row asked for (from 1) is empty while `empty(n)`, else a home. */
@@ -278,7 +298,7 @@ describe("LiveSample.randomAddresses", () => {
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 20).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 20)
       assert.isTrue(Arr.every(sampled, (s) => s.input.postCode === "0000ZZ"))
-      assert.strictEqual((yield* seen).length, 29 * 2)
+      assert.strictEqual((yield* seen).length, 1 + 29, "one count, then one row per draw")
     }))
 
   it.effect("meets the count with its last allowed draw: samples x DRAWS_PER_SAMPLE draws in all", () =>
@@ -287,7 +307,7 @@ describe("LiveSample.randomAddresses", () => {
       const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 3))
       const sampled = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client))
       assert.strictEqual(sampled.length, 3)
-      assert.strictEqual((yield* seen).length, 3 * LiveSample.DRAWS_PER_SAMPLE * 2, "six draws of two requests")
+      assert.strictEqual((yield* seen).length, 1 + 3 * LiveSample.DRAWS_PER_SAMPLE, "one count, then six rows")
     }))
 
   it.effect("fails with SampleShort, counts alone, when the draws run out one address short", () =>
@@ -295,7 +315,7 @@ describe("LiveSample.randomAddresses", () => {
       const { client, seen } = yield* pdok(100, emptyWhile((n) => n <= 4))
       const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 3).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
       assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 3, got: 2, failed: 0, empty: 4 }))
-      assert.strictEqual((yield* seen).length, 12, "never more than six draws")
+      assert.strictEqual((yield* seen).length, 1 + 6, "one count, and never more than six draws")
     }))
 
   it.effect("counts failed draws apart, waiting FAILED_DRAW_PAUSE before each draw after one, and fails when PDOK fails every one", () =>
@@ -324,11 +344,12 @@ describe("LiveSample.randomAddresses", () => {
 
 
   // Run straight under the TestClock: a pause after an empty draw would hang it.
-  it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw", () =>
+  it.effect("fails on an area with no addresses at all, drawing again at once after each empty draw, and counts it once", () =>
     Effect.gen(function*() {
-      const { client } = yield* pdok(0, () => plain)
+      const { client, seen } = yield* pdok(0, () => plain)
       const exit = yield* LiveSample.randomAddresses({ code: "9999" }, 2).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.exit)
       assert.deepStrictEqual(shortOf(exit), Option.some({ wanted: 2, got: 0, failed: 0, empty: 4 }))
+      assert.strictEqual((yield* seen).length, 1, "the count says none: no draw after it asks again")
     }))
 
   it.effect("asks nothing for no samples", () =>
@@ -339,8 +360,9 @@ describe("LiveSample.randomAddresses", () => {
     }))
 
   /**
-   * What a draw comes to: a home, a row without a postcode, or a 500 at its count. A refusal (403, 429) is left out on
-   * purpose: it ends the sample at once and sets the file's refusal, and the refusal tests above cover it.
+   * What a draw comes to: a home, a row without a postcode, or a 500 (at its count while the area has none, else at its
+   * row). A refusal (403, 429) is left out on purpose: it ends the sample at once and sets the file's refusal, and the
+   * refusal tests below cover it.
    */
   const Outcome = Schema.Literals(["ok", "empty", "fail"])
   type Outcome = typeof Outcome.Type
@@ -349,10 +371,13 @@ describe("LiveSample.randomAddresses", () => {
   const expected = (samples: number, outcomeOf: (draw: number) => Outcome) => {
     const so = { got: 0, failed: 0, empty: 0, pauses: 0, requests: 0 }
     let lastFailed = false
+    // The area is counted until a count answers, and never again in the sample.
+    let counted = false
     while (so.got < samples && so.got + so.failed + so.empty < samples * LiveSample.DRAWS_PER_SAMPLE) {
       if (lastFailed) so.pauses += 1
       const outcome = outcomeOf(so.got + so.failed + so.empty)
-      so.requests += outcome === "fail" ? 1 : 2
+      so.requests += counted || outcome === "fail" ? 1 : 2
+      if (outcome !== "fail") counted = true
       if (outcome === "ok") so.got += 1
       if (outcome === "empty") so.empty += 1
       if (outcome === "fail") so.failed += 1
@@ -376,11 +401,11 @@ describe("LiveSample.randomAddresses", () => {
         const client = HttpClient.make((request, url) =>
           Effect.sync(() => {
             asked.requests += 1
-            // A draw starts with its count (no rows).
+            // A count (no rows) that fails ends its draw; one that answers leads to the draw's row, which ends it.
             const counting = url.searchParams.get("rows") === "0"
-            if (counting) asked.draws += 1
-            const outcome = outcomeOf(asked.draws - 1)
-            const status = counting && outcome === "fail" ? 500 : 200
+            const outcome = outcomeOf(asked.draws)
+            if (!counting || outcome === "fail") asked.draws += 1
+            const status = outcome === "fail" ? 500 : 200
             const docs = counting ? [] : [outcome === "empty" ? { huisnummer: 1 } : plain]
             const body = JSON.stringify({ response: { numFound: 100, start: 0, docs } })
             return HttpClientResponse.fromWeb(request, new Response(body, { status, headers: { "content-type": "application/json" } }))
@@ -494,27 +519,26 @@ describe("LiveSample: PDOK refusing us (403, 429) ends the sample at once", () =
       : e)
 
   for (const status of [403, 429]) {
-    it.effect(`randomAddresses: a ${status} at a count is never drawn again; SampleShort and the draws line carry the status, never the URL`, () =>
+    it.effect(`randomAddresses: a ${status} at a row is never drawn again; SampleShort and the draws line carry the status, never the URL`, () =>
       fresh(withReport((file) =>
         Effect.gen(function*() {
-          // Two homes drawn (four requests), then PDOK refuses the next count.
-          const { exit, asked } = yield* sampleOf((n) => n <= 4 ? 200 : status)
-          assert.strictEqual(asked, 5, "nothing asked after the refusal")
+          // The count and two homes (three requests), then PDOK refuses the next row.
+          const { exit, asked } = yield* sampleOf((n) => n <= 3 ? 200 : status)
+          assert.strictEqual(asked, 4, "nothing asked after the refusal")
           assert.deepStrictEqual(shortOf(exit), Option.some([5, 2, 1, 0, status]))
           const line = readFileSync(file, "utf8")
-          assert.deepStrictEqual(JSON.parse(line), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 100, drawn: 2, refused: status })
+          assert.deepStrictEqual(JSON.parse(line), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: 100, drawn: 3, refused: status })
           assert.notInclude(line, "http")
         }))))
 
-    it.effect(`randomAddresses: a ${status} at the row request ends the sample the same way`, () =>
+    it.effect(`randomAddresses: a ${status} at the count ends the sample the same way`, () =>
       fresh(withReport((file) =>
         Effect.gen(function*() {
-          // The count answers, the row it picked is refused.
-          const { exit, asked } = yield* sampleOf((n) => n === 1 ? 200 : status)
-          assert.strictEqual(asked, 2, "nothing asked after the refusal")
+          const { exit, asked } = yield* sampleOf(() => status)
+          assert.strictEqual(asked, 1, "nothing asked after the refusal")
           assert.deepStrictEqual(shortOf(exit), Option.some([5, 0, 1, 0, status]))
-          // No draw completed, so no count is known (-1, as `reportDraws` says).
-          assert.deepStrictEqual(JSON.parse(readFileSync(file, "utf8")), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: -1, drawn: 1, refused: status })
+          // No count answered (-1, as `reportDraws` says), and no draw took an index.
+          assert.deepStrictEqual(JSON.parse(readFileSync(file, "utf8")), { draws: "9999", filter: `woonplaatsnaam:"Testdorp"`, holds: -1, drawn: 0, refused: status })
         }))))
 
     it.effect(`someAddress: a ${status} is not retried, and fails with its status`, () =>
