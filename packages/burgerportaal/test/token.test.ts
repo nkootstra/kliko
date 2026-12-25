@@ -283,35 +283,53 @@ describe("token keeper, when a sign-up ignores interruption and outlasts its tur
 })
 
 describe("token keeper, when a lookup is interrupted at any step", () => {
-  /** Lets the scheduler run `n` slices of other fibers. */
-  const slices = (n: number) => Effect.forEach(Array.from({ length: n }), () => Effect.yieldNow, { discard: true })
+  /**
+   * A scheduler that interrupts the first fiber it runs (the lookup) before its `step`-th step, counting the steps
+   * of the fibers it forks too: there it yields, and is interrupted while yielded, as an interruption from another
+   * fiber lands. It asks for no other yields, so a try costs one pass over the lookup's steps, not one turn per step.
+   */
+  class InterruptAt extends Scheduler.MixedScheduler {
+    steps = 0
+    first: Fiber.Fiber<unknown, unknown> | undefined
+    constructor(readonly step: number) {
+      super()
+    }
+    override shouldYield(fiber: Fiber.Fiber<unknown, unknown>) {
+      this.first ??= fiber
+      if (this.steps++ !== this.step) return super.shouldYield(fiber)
+      const first = this.first
+      queueMicrotask(() => first.interruptUnsafe())
+      return true
+    }
+  }
 
   for (const signedIn of [true, false]) {
     it.effect(`never leaves the keeper held (${signedIn ? "a fresh token kept" : "signing in"})`, () =>
       Effect.gen(function*() {
-        // Up to a step past the lookup's last, so every step between is tried (checked below).
-        for (let step = 0; step < 300; step++) {
+        // Tries each step in turn, until the lookup finishes before its step comes: then every step it has was tried
+        // (44 with a fresh token, 328 signing in, today).
+        let finished = false
+        let step = 0
+        for (; !finished && step < 2000; step++) {
           yield* TestClock.setTime(DEC_15)
           const { tokens } = yield* scriptedGoogle(() => Effect.void)
           if (signedIn) yield* tokens.current
           // Another lookup holds the keeper first, so the interrupted one also waits its turn.
           const other = yield* Effect.forkChild(tokens.invalidate(Redacted.make("other")))
-          // The lookup yields after every step, so it can be interrupted at each.
-          const lookup = yield* Effect.forkChild(Effect.provideService(tokens.current, Scheduler.MaxOpsBeforeYield, 1))
-          yield* slices(step)
-          lookup.interruptUnsafe()
-          // It ends in many slices, as it yields after every step; an interrupted sign-in's cooldown also waits on the
-          // clock before it takes the keeper.
-          for (let i = 0; i < 1000 && (lookup.pollUnsafe() === undefined || other.pollUnsafe() === undefined); i++) {
+          const scheduler = new InterruptAt(step)
+          const lookup = yield* Effect.forkChild(Effect.provideService(tokens.current, Scheduler.Scheduler, scheduler))
+          // An interrupted sign-in's cooldown waits on the clock before it takes the keeper.
+          for (let i = 0; i < 100 && (lookup.pollUnsafe() === undefined || other.pollUnsafe() === undefined); i++) {
             yield* TestClock.adjust("10 millis")
           }
-          assert.isDefined(lookup.pollUnsafe(), `interrupted after ${step} slices, the lookup ends`)
-          assert.isDefined(other.pollUnsafe(), `interrupted after ${step} slices, the other lookup ends`)
-          if (step === 299) assert.isTrue(Exit.isSuccess(lookup.pollUnsafe()!), "the last try comes after the lookup's last step")
+          assert.isDefined(lookup.pollUnsafe(), `interrupted at step ${step}, the lookup ends`)
+          assert.isDefined(other.pollUnsafe(), `interrupted at step ${step}, the other lookup ends`)
+          finished = scheduler.steps <= step
           const next = yield* Effect.forkChild(Effect.exit(tokens.current))
           yield* TestClock.adjust("100 millis")
-          assert.isDefined(next.pollUnsafe(), `interrupted after ${step} slices, the next lookup is answered at once`)
+          assert.isDefined(next.pollUnsafe(), `interrupted at step ${step}, the next lookup is answered at once`)
         }
+        assert.isTrue(finished, `the lookup finishes within ${step} steps`)
       }))
   }
 })
