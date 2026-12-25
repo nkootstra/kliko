@@ -48,18 +48,16 @@
  *   KLIKO_LIVE=1 KLIKO_LIVE_REPORT=/tmp/kg.jsonl ...          # counts per municipality, one JSON line each
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address, Calendar, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import { Address, Calendar, ResponseCache } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import * as Schema from "effect/Schema"
 import { KlikoGroep, Registry, toCollector } from "../src/index.ts"
+import { KNOWN_UNMAPPED, latchOf, oracleDays, oracleWord, sample } from "./liveClassify.ts"
 import { outage } from "./outage.ts"
 
 const http = FetchHttpClient.layer
@@ -85,191 +83,6 @@ const stack = Calendar.layer(candidates).pipe(
   Layer.provideMerge(http)
 )
 
-/** What happened to one address, as a tag: errors are reduced to their tag, so a failure never prints the address. */
-type Outcome =
-  | "nextYear" // resolved at the expected collector; regular pickups after January next year
-  | "thisYearOnly" // resolved; pickups, but none next calendar year
-  | "noSchedule" // resolved; no regular pickup in the window
-  | "noDays" // resolved; Kliko Groep lists no day for it (Kliko: one collection it cannot date), and the oracle agrees
-  | "elsewhere" // resolved at another collector
-  | "missed" // a plain address Kliko answers NotListed, and Kliko Groep does not know either, asked again after 30 s
-  | "missedFlipped" // a plain address Kliko Groep did not know, then knew 30 s later: its 412 is not a stable "unknown"
-  | "notFoundReal" // a plain address PDOK sampled that Kliko answers "not found": it should be NotListed or found
-  | "unitRefused" // a unit with a letter or addition, NotListed with the unit reason (Kliko never answers one)
-  | "unitNotFound" // a unit PDOK sampled that Kliko answers "not found" or NotListed with another reason
-  | "oracleFindsKlikoMisses" // a plain address Kliko does not find, but Kliko Groep has a calendar for
-  | `failed:${string}` // anything else, by error tag, twice in a row
-
-/** Stream codes no rule maps, seen and accepted as "check with your collector". None so far. */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = []
-
-/** Kliko Groep's stream codes as Kliko names them: the oracle's own table, not the SDK's. Case matters. */
-const ORACLE_KEYS: Record<string, Record<string, string>> = {
-  "klikogroep-oude-ijsselstreek": { rest: "GREY", "gft+e": "GREEN", pbd: "PACKAGES", papier: "PAPER" },
-  "klikogroep-maassluis": { GFT: "GREEN", PMD: "PACKAGES", OPK: "PAPER", Rest: "GREY" }
-}
-
-/** The oracle's own copy of each portal's host and client id. */
-const ORACLE_PORTALS: Record<string, { readonly host: string; readonly id: string }> = {
-  "klikogroep-oude-ijsselstreek": { host: "https://cp-oudeijsselstreek.klikocontainermanager.com", id: "454" },
-  "klikogroep-maassluis": { host: "https://cp-maassluis.klikocontainermanager.com", id: "505" }
-}
-
-const USER_AGENT = "kliko-klikogroep-live-test (+https://github.com/nkootstra/kliko)"
-
-/** The oracle could not read Kliko Groep: says what, never the response. */
-class OracleError extends Schema.TaggedError<OracleError>()("OracleError", { what: Schema.String }) {}
-
-/**
- * The oracle: Kliko Groep's answer for an address as `date|type`, every day it lists, or `null` for its 412
- * "unknown" answer. Built from PDOK's address; `number` is written as given (`12`, or `12A` for a unit).
- */
-const oracleDays = (collectorId: string, postCode: string, number: string) =>
-  Effect.gen(function*() {
-    const portal = ORACLE_PORTALS[collectorId]
-    if (portal === undefined) return yield* new OracleError({ what: "no portal" })
-    const client = (yield* HttpClient.HttpClient).pipe(
-      HttpClient.transformResponse(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
-    )
-    const url = `${portal.host}/MyKliko/wasteCalendarJSON/${portal.id}/${postCode.replace(/\s/g, "").toUpperCase()}/${encodeURIComponent(number)}`
-    const response = yield* client.execute(HttpClientRequest.get(url).pipe(
-      HttpClientRequest.setHeaders({ "User-Agent": USER_AGENT, Accept: "application/json" })
-    ))
-    const body: unknown = yield* response.json.pipe(Effect.mapError(() => new OracleError({ what: `HTTP ${response.status}, not JSON` })))
-    if (response.status === 412) {
-      const refusal = body as Record<string, unknown>
-      return refusal["error"] === "invalidValue" && refusal["attribute"] === "jsonInput" ? null : yield* new OracleError({ what: "another 412" })
-    }
-    if (response.status !== 200) return yield* new OracleError({ what: `HTTP ${response.status}` })
-    const calendar = (body as Record<string, unknown>)["calendar"]
-    if (Array.isArray(calendar)) return calendar.length === 0 ? [] : yield* new OracleError({ what: "calendar is a non-empty list" })
-    if (typeof calendar !== "object" || calendar === null) return yield* new OracleError({ what: "no calendar" })
-    const keys = ORACLE_KEYS[collectorId] ?? {}
-    const days: Array<string> = []
-    for (const [date, streams] of Object.entries(calendar)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return yield* new OracleError({ what: "a day is not a date" })
-      for (const code of Object.keys(streams as object)) days.push(`${date}|${keys[code] ?? code}`)
-    }
-    return days.sort()
-  }).pipe(Effect.catchTags({
-    HttpClientError: (e) => Effect.fail(new OracleError({ what: `request ${e.reason._tag}` }))
-  }))
-
-/** The oracle's own reading of how far a calendar runs: to 31 December of the last year it lists a December day in. */
-const oracleEnd = (days: ReadonlyArray<string>): string => {
-  const decembers = days.filter((d) => d.slice(5, 7) === "12").map((d) => d.slice(0, 4)).sort()
-  const year = decembers[decembers.length - 1]
-  return year === undefined ? "9999-12-31" : `${year}-12-31`
-}
-
-interface Tallies {
-  readonly seen: Array<string>
-  readonly fidelity: Array<string>
-  readonly lastDays: Array<string>
-  /** For each home: the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
-  readonly stopped: Array<ReadonlyArray<string>>
-}
-
-const classify = (collectorId: string, sampled: LiveSample.Sampled, tallies: Tallies) =>
-  Effect.gen(function*() {
-    const calendar = yield* Calendar.Calendar
-    const today = yield* PlainDate.today()
-    const { postCode, houseNumber } = sampled.input
-    const resolved = yield* Effect.result(calendar.resolve(sampled.input))
-    if (resolved._tag === "Failure") {
-      const error = resolved.failure
-      if (error._tag !== "AddressNotFound" && error._tag !== "NotListed") return yield* Effect.fail(error)
-      // Kliko never answers a unit (see `findAddresses`), and asks the portal nothing for it.
-      if (sampled.hasSuffix) {
-        const entry = Arr.findFirst(Registry.entries, (e) => e.id === collectorId)
-        return (error._tag === "NotListed" && Option.exists(entry, (e) => Arr.some(e.unlisted, (u) => u.unitReason === error.reason)) ? "unitRefused" : "unitNotFound") satisfies Outcome
-      }
-      const site = yield* oracleDays(collectorId, postCode, String(houseNumber))
-      if (site !== null) return "oracleFindsKlikoMisses" satisfies Outcome
-      if (error._tag === "AddressNotFound") return "notFoundReal" satisfies Outcome
-      // Kliko Groep's 412 is read as "not found" only if it holds: ask once more after 30 seconds.
-      yield* Effect.sleep(RECHECK)
-      const again = yield* oracleDays(collectorId, postCode, String(houseNumber))
-      return (again === null ? "missed" : "missedFlipped") satisfies Outcome
-    }
-    const at = resolved.success
-    if (at.collector.id !== collectorId) return "elsewhere" satisfies Outcome
-    if (sampled.hasSuffix) return yield* new OracleError({ what: "Kliko answered a unit" })
-    const to = PlainDate.addDays(today, 400)
-    const pickups = yield* calendar.pickups(at, { from: today, to })
-    const noDaysPublished = Arr.some(yield* calendar.unresolved(at, { from: today, to }), (u) => u.reason === "no_days_published")
-    const site = yield* oracleDays(collectorId, postCode, String(houseNumber))
-    if (site === null) return yield* new OracleError({ what: "Kliko Groep does not know an address Kliko found" })
-    if (noDaysPublished) {
-      if (site.length !== 0) return yield* new OracleError({ what: "Kliko says no days are published, but Kliko Groep lists days" })
-      return pickups.length === 0 ? "noDays" satisfies Outcome : yield* new OracleError({ what: "pickups beside no_days_published" })
-    }
-    const shown = Arr.dedupe(Arr.map(pickups, (p) => `${p.date}|${PickupType.key(p.type)}`))
-    const end = oracleEnd(site)
-    const expected = site.filter((d) => d.slice(0, 10) >= today && d.slice(0, 10) <= to && d.slice(0, 10) <= end)
-    tallies.fidelity.push(CoreTesting.compareDays(expected, shown))
-    tallies.seen.push(...Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => PickupType.key(p.type)))
-    const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type))
-    if (regular.length === 0) return "noSchedule" satisfies Outcome
-    tallies.lastDays.push(regular[regular.length - 1]?.date ?? "")
-    const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
-    tallies.stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
-    return (Arr.some(regular, (p) => p.date > reach) ? "nextYear" : "thisYearOnly") satisfies Outcome
-  }).pipe(
-    Effect.catch((error): Effect.Effect<Outcome> =>
-      Effect.succeed(
-        // Our own fixed wording, never response content: safe to count.
-        error._tag === "CollectorUnavailable"
-          ? `failed:${error.detail}` satisfies Outcome
-          : error._tag === "OracleError"
-          ? `failed:oracle ${error.what}` satisfies Outcome
-          : `failed:${error._tag}` satisfies Outcome
-      ))
-  )
-
-const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter(outcomes, (o) => o === outcome).length
-
-/** How long before an address Kliko Groep did not know is asked again. */
-const RECHECK = "30 seconds"
-
-/** Up to two requests to Kliko Groep per address (three for one it does not know) (lookup, oracle; the calendar reads the lookup's), a second apart at least. */
-const PACE = "2 seconds"
-
-/** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
-const sample = (collectorId: string, area: LiveSample.Area, samples: number) =>
-  Effect.gen(function*() {
-    const tallies: Tallies = { seen: [], fidelity: [], lastDays: [], stopped: [] }
-    const sampled = yield* LiveSample.randomAddresses(area, samples)
-    const retried = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(classify(collectorId, s, tallies)).pipe(Effect.tap(() => Effect.sleep(PACE))))
-    const outcomes = CoreTesting.outcomesOf(retried)
-    const lastDays = Arr.sort(Arr.filter(tallies.lastDays, (d) => d !== ""), (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0))
-    const plain = Arr.filter(Arr.zip(sampled, outcomes), ([s]) => !s.hasSuffix)
-    return {
-      tried: outcomes.length,
-      withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
-      plainTried: plain.length,
-      nextYear: count(outcomes, "nextYear"),
-      thisYearOnly: count(outcomes, "thisYearOnly"),
-      stoppedTypes: CoreTesting.countStopped(tallies.stopped),
-      noSchedule: count(outcomes, "noSchedule"),
-      noDays: count(outcomes, "noDays"),
-      elsewhere: count(outcomes, "elsewhere"),
-      missed: count(outcomes, "missed"),
-      missedPlain: Arr.filter(plain, ([, o]) => o === "missed").length,
-      missedFlipped: count(outcomes, "missedFlipped"),
-      notFoundReal: count(outcomes, "notFoundReal"),
-      unitRefused: count(outcomes, "unitRefused"),
-      unitNotFound: count(outcomes, "unitNotFound"),
-      oracleFindsKlikoMisses: count(outcomes, "oracleFindsKlikoMisses"),
-      failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
-      flaky: CoreTesting.flakyOf(retried),
-      unknownTypes: Arr.dedupe(tallies.seen),
-      lastDayRange: lastDays.length === 0 ? [] : [lastDays[0], lastDays[lastDays.length - 1]],
-      sameDaysAsKlikoGroep: Arr.filter(tallies.fidelity, (f) => f === "same").length,
-      differentDays: Arr.filter(tallies.fidelity, (f) => f !== "same")
-    }
-  })
 
 const timeoutFor = (samples: number) => 120_000 + samples * 40_000
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
@@ -360,14 +173,15 @@ const NEIGHBOURS = [
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours are never a portal's", () => {
   it.live.each(NEIGHBOURS)("$name is not $collector's", ({ collector, code }) =>
     Effect.gen(function*() {
+      // Asked of the portal's host through its latch (`latchOf`): stopped, unasked, once that host has stopped.
+      const latch = latchOf(collector)
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c, filter: PLAIN }).pipe(
-          Effect.flatMap((s) => oracleDays(collector, s.input.postCode, String(s.input.houseNumber))),
           // Reduced to a word first: a surprise calendar would otherwise print days.
-          Effect.map((days) => (days === null ? "none" : "calendar")),
+          Effect.flatMap((s) => latch.guard(oracleWord(oracleDays(collector, s.input.postCode, String(s.input.houseNumber)), "none"))),
           // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
           Effect.catchIf((error) => !LiveSample.isRefused(error), (error) => Effect.succeed(`failed:${error._tag}`)),
-          Effect.tap(() => Effect.sleep("2 seconds"))
+          Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       report({ code, stratum: "neighbour", collector, none: Arr.filter(outcomes, (o) => o === "none").length, tried: outcomes.length })
       assert.deepStrictEqual(outcomes, ["none", "none", "none", "none"])
@@ -379,14 +193,15 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Kliko Groep's own answ
     Effect.gen(function*() {
       const entry = Option.getOrThrow(Arr.findFirst(Registry.entries, (e) => e.id === "klikogroep-oude-ijsselstreek"))
       const promoted = toCollector(entry, yield* KlikoGroep)
+      const latch = latchOf(entry.id)
       const sampled = yield* LiveSample.someAddress({ code: "1509" })
-      const kliko = yield* Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, houseNumber: "99999" })).pipe(
+      const kliko = yield* latch.guard(Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, houseNumber: "99999" })).pipe(
         Effect.flatMap(promoted.findAddresses),
         Effect.map(() => "found"),
-        Effect.catch((e) => Effect.succeed(e._tag))
-      )
+        Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+      ))
       assert.strictEqual(kliko, "AddressNotFound")
-      const site = yield* oracleDays(entry.id, sampled.input.postCode, "99999")
-      assert.isNull(site)
+      const site = yield* latch.guard(oracleWord(oracleDays(entry.id, sampled.input.postCode, "99999"), "unknown"))
+      assert.strictEqual(site, "unknown", "the portal's exact 412")
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
 })
