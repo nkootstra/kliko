@@ -11,7 +11,8 @@
  * replaces the Worker's `waitUntil` hand-off, to see those cases fail.
  *
  * `WORKERD_ONLY=burgerportaal` runs only the cross-request cases for BurgerPortaal's token keeper, with InFlight's
- * and the harness's controls beside them.
+ * and the harness's controls beside them. `WORKERD_ONLY=concurrency` runs only the cache's cases with five
+ * requests each.
  *
  * Uses the Worker's compatibility date and flags. Exits non-zero when any
  * case fails. Prints case names, counts and error tags only.
@@ -317,12 +318,14 @@ const burgerportaalCases = async (): Promise<ReadonlyArray<Case>> => {
     const cut = await together(5, via, 300)
     const c = await bpStats()
     const rest = cut.slice(1)
+    // A later request, alone, for another home: the cancelled sign-in must not leave the keeper stuck.
+    const lone = await askBp(`home=3&via=${via}`)
     cases.push({
       // Directly, the cancelled request's sign-in dies with it: a waiting request takes over after `ABANDONED` (21 s).
       // In the Worker the lookup runs under the request's `waitUntil` (inflight) and finishes for the others.
-      name: `BurgerPortaal (${via}): when the signing-in request is cancelled, the others are answered`,
-      ok: cut[0]?.error === "aborted" && rest.every((x) => x.ok) && c.signUps <= (via === "direct" ? 2 : 1),
-      detail: `${summary(rest)}; ${c.signUps} sign-ups`
+      name: `BurgerPortaal (${via}): when the signing-in request is cancelled, the others are answered, and so is a later lone request`,
+      ok: cut[0]?.error === "aborted" && rest.every((x) => x.ok) && c.signUps <= (via === "direct" ? 2 : 1) && lone.ok,
+      detail: `${summary(rest)}; ${c.signUps} sign-ups; a later request ${lone.ok ? `answered in ${lone.ms} ms` : `failed after ${lone.ms} ms: ${lone.error}`}`
     })
     // A 500 is asked again within the sign-in's 2 s budget (a sign-up only after a 5xx); a 429 or a timeout never.
     for (const [label, query, most] of [["500", "status=500", 4], ["429", "status=429", 1], ["a timeout", "stall=1", 1]] as const) {
@@ -350,9 +353,10 @@ const precacheMode = process.env["PC_MODE"] ?? "alchemy"
 const precacheBase = `http://127.0.0.1:${port + 1}`
 const precacheStats = (): Promise<PrecacheStats> => fetch(`${precacheBase}/stats`).then((r) => r.json() as Promise<PrecacheStats>)
 const askPrecache = (query: string, signal?: AbortSignal): Promise<Asked & { readonly after?: string; readonly outcome?: string }> =>
-  fetch(`${precacheBase}/ask?mode=${precacheMode}&${query}`, signal === undefined ? {} : { signal }).then(
+  fetch(`${precacheBase}/ask?${query.includes("mode=") ? "" : `mode=${precacheMode}&`}${query}`, signal === undefined ? {} : { signal }).then(
     (response) => response.json() as Promise<Asked>,
-    () => ({ ok: false, error: "aborted" })
+    // A request given up on by `bounded` timed out; one the case cancelled was aborted.
+    () => ({ ok: false, error: signal?.reason instanceof DOMException && signal.reason.name === "TimeoutError" ? "timed out" : "aborted" })
   )
 /** The stats once `ok` holds, or as they are at `ms`. */
 const precacheUntil = async (ok: (s: PrecacheStats) => boolean, ms: number): Promise<PrecacheStats> => {
@@ -447,11 +451,120 @@ const precacheCases = async (): Promise<ReadonlyArray<{ name: string; ok: boolea
   return [sent, stored, shared, dropped]
 }
 
+/** Sent, answered, failed, p50 and maximum latency of a group of requests (an aborted one counts as sent, not failed). */
+const tally = (all: ReadonlyArray<Asked>) => {
+  const ms = all.flatMap((r) => r.ms === undefined ? [] : [r.ms]).sort((a, b) => a - b)
+  const errors = [...new Set(all.flatMap((r) => r.ok || r.error === "aborted" ? [] : [r.error ?? "?"]))]
+  return `${all.length} sent, ${all.filter((r) => r.ok).length} answered, ${all.filter((r) => !r.ok && r.error !== "aborted").length} failed` +
+    `, p50 ${ms[Math.floor(ms.length / 2)] ?? "-"} ms, max ${ms.at(-1) ?? "-"} ms` + (errors.length === 0 ? "" : ` (${errors.join(", ")})`)
+}
+
+/** `n` requests 100 ms apart. */
+const overlapping = <T>(n: number, ask: (i: number) => Promise<T>) => Promise.all(Array.from({ length: n }, (_, i) => after(i * 100).then(() => ask(i))))
+const control = (path: string, query: string) => fetch(`${precacheBase}/${path}?${query}`).then((r) => r.text())
+/** Gives up on a request after 20 s ("timed out"), so a case that hangs fails instead of stalling the run. */
+const bounded = () => AbortSignal.timeout(20_000)
+const kvReads = (): Promise<number> => fetch(`${precacheBase}/kvreads`).then((r) => r.json() as Promise<{ kvReads: number }>).then((s) => s.kvReads)
+/** Waits until `ok` holds, looking every 20 ms, for at most 20 s. */
+const until20s = async (ok: () => Promise<boolean>, end = Date.now() + 20_000): Promise<void> => {
+  if ((await ok()) || Date.now() > end) return
+  await after(20)
+  return until20s(ok, end)
+}
+let homes = 0
+/** A home no case has asked before, so its window starts cold. */
+const freshHome = (label: string) => `${label}-${++homes}`
+
+/**
+ * The Worker's cache (ResponseCache over a KV binding, its InFlight and `waitUntil` hand-offs, through Alchemy's
+ * bridge) with five requests each. Where a case needs requests to overlap, the upstream holds the read at a gate
+ * until they have all joined it, instead of relying on how long a read takes.
+ */
+const cacheConcurrencyCases = async (): Promise<ReadonlyArray<Case>> => {
+  const cases: Array<Case> = []
+  {
+    // The leader's read waits at the gate; 4 more requests join it; the leader's request is cancelled; the gate opens.
+    // With a plain fork in place of waitUntil (PC_MODE=fork) the read dies with the leader and the others fail at
+    // InFlight's 30 s deadline.
+    const home = freshHome("cut")
+    await control("gate", "held=1")
+    const before = await precacheStats()
+    const abort = new AbortController()
+    const leader = askPrecache(`home=${home}&gate=1`, abort.signal)
+    await precacheUntil((s) => s.started > before.started, 10_000)
+    const others = overlapping(4, () => askPrecache(`home=${home}&gate=1&after=1`, bounded()))
+    await after(1_000)
+    const joined = (await precacheStats()).started - before.started
+    abort.abort()
+    const cut = await leader
+    await control("gate", "held=0")
+    const rest = await others
+    const reads = (await precacheStats()).started - before.started
+    cases.push({
+      name: "cache: 4 requests waiting on a read whose leader's request is cancelled are answered from that read",
+      ok: cut.error === "aborted" && joined === 1 && reads === 1 && rest.every((r) => r.ok && r.outcome === "shared" && r.after === "ok"),
+      detail: `${tally([cut, ...rest])}; ${reads} upstream read`
+    })
+  }
+  {
+    // KV holds every write until released: the answers must come first, and the writes land after their requests end.
+    // Writing inline (PC_MODE=inline) holds the answers; a plain fork (PC_MODE=fork) loses the writes.
+    await control("kvctl", "holdPuts=1")
+    const before = await precacheStats()
+    const answers = await overlapping(5, () => askPrecache(`home=${freshHome("write")}`, bounded()))
+    const atAnswers = (await precacheStats()).puts - before.puts
+    await control("kvctl", "")
+    const stored = await precacheUntil((s) => s.puts - before.puts >= 5, 10_000)
+    cases.push({
+      name: "cache: 5 requests are answered while KV holds their writes, which land once it takes them",
+      ok: answers.every((r) => r.ok) && atAnswers === 0 && stored.puts - before.puts === 5,
+      detail: `${tally(answers)}; ${atAnswers} stored while held, ${stored.puts - before.puts} after`
+    })
+  }
+  {
+    // A failing KV read counts as a miss (`read` in ResponseCache.ts); the window is read from the upstream instead.
+    await control("kvctl", "getStatus=500")
+    const home = freshHome("kv")
+    const answers = await overlapping(5, () => askPrecache(`home=${home}&after=1`, bounded()))
+    await control("kvctl", "")
+    cases.push({
+      name: "cache: with every KV read failing, 5 requests are answered from the upstream",
+      ok: answers.every((r) => r.ok && r.after === "ok"),
+      detail: tally(answers)
+    })
+  }
+  {
+    // Stored, then past its 1 s freshness; the upstream fails (500) at the gate, which opens once all 5 requests have
+    // read the store (and so joined the read), or after 20 s.
+    const home = freshHome("stale")
+    const before = await precacheStats()
+    await askPrecache(`mode=stale&home=${home}`)
+    await precacheUntil((s) => s.puts > before.puts, 10_000)
+    await after(1_500)
+    await control("gate", "held=1")
+    const start = (await precacheStats()).started
+    const read = await kvReads()
+    const answers = overlapping(5, () => askPrecache(`mode=stale&home=${home}&status=500&gate=1&after=1`, bounded()))
+    await until20s(async () => (await kvReads()) - read >= 5)
+    await control("gate", "held=0")
+    const all = await answers
+    const reads = (await precacheStats()).started - start
+    cases.push({
+      name: "cache: in an outage, 5 requests sharing one failed read are each answered from the stale window",
+      ok: all.every((r) => r.ok && r.outcome === "stale" && r.after === "ok") && reads === 1,
+      detail: `${tally(all)}; ${reads} upstream read`
+    })
+  }
+  return cases
+}
+
 const exitCode = await waitUntilUp(Date.now() + 30_000)
-  .then(() => process.env["WORKERD_ONLY"] === "burgerportaal" ? "" : fetch(`http://127.0.0.1:${port}/run`).then((response) => response.text()))
+  .then(() => process.env["WORKERD_ONLY"] !== undefined ? "" : fetch(`http://127.0.0.1:${port}/run`).then((response) => response.text()))
   .then(async (body) => {
     const only = process.env["WORKERD_ONLY"] === "burgerportaal"
-    const results = only
+    const results = process.env["WORKERD_ONLY"] === "concurrency"
+      ? await cacheConcurrencyCases()
+      : only
       ? [...(await inFlightCrossRequest()), ...(await controlCases()), ...(await burgerportaalCases())]
       : [
         ...body.trim().split("\n").map((line) => JSON.parse(line) as { name: string; ok: boolean; detail: string }),
@@ -460,7 +573,8 @@ const exitCode = await waitUntilUp(Date.now() + 30_000)
         ...(await inFlightCrossRequest()),
         ...(await controlCases()),
         ...(await burgerportaalCases()),
-        ...(await precacheCases())
+        ...(await precacheCases()),
+        ...(await cacheConcurrencyCases())
       ]
     for (const r of results) console.log(`${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`)
     const failed = results.filter((r) => !r.ok).length
