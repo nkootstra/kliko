@@ -533,8 +533,9 @@ export const make = Effect.fn("ResponseCache.make")(function*(
                         holdUnstored(key),
                         Effect.logInfo("ResponseCache: refresh ahead failed", { source: collector.id, reason: error.reason })
                       ),
+                    // A refresh that joined a miss in flight took that miss's answer, which the miss stores whatever it is.
                     onSuccess: (taken) =>
-                      renews(entry)(taken.value)
+                      taken.shared || renews(entry)(taken.value)
                         ? Effect.logInfo("ResponseCache: refreshed ahead", { source: collector.id })
                         : Effect.andThen(holdUnstored(key), Effect.logInfo("ResponseCache: refresh ahead kept the stored window", { source: collector.id }))
                   })
