@@ -541,12 +541,25 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
       onSome: ({ first, last }) =>
         first <= last ? [] : [`"${p.collector.id}" starts ${p.code} on ${first}, after its last day ${last}`]
     }))
+  // An uncarried note is the located collector's alone: it never crosses a switch to the next collector (or back to
+  // the one before), so a municipality with a dated start or handover, at any collector, cannot have one.
+  const switching = Arr.flatMap(collectors, (c) => [
+    ...Arr.map(c.coverage.starts ?? [], (s) => s.municipality.code),
+    ...Arr.map(c.coverage.handovers ?? [], (h) => h.municipality.code)
+  ])
+  const uncarriedAcrossSwitch = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.uncarried ?? [], (u) => Arr.contains(switching, u.municipality.code)),
+      (u) => `"${c.id}" does not carry some collections in ${u.municipality.code}, which has a dated switch: the note would not cross it`
+    ))
   const problems = [
     ...Arr.map(duplicates(ids), (id) => `collector id "${id}" is registered twice`),
     ...shared,
     ...dated("hands over", (coverage) => coverage.handovers ?? []),
     ...dated("starts", (coverage) => coverage.starts ?? []),
     ...dated("lists some addresses only in", (coverage) => coverage.unlisted ?? []),
+    ...dated("does not carry some collections in", (coverage) => coverage.uncarried ?? []),
+    ...uncarriedAcrossSwitch,
     ...emptyWindows,
     ...doublePrevious
   ]

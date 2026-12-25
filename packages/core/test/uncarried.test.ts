@@ -6,8 +6,10 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
@@ -67,9 +69,10 @@ describe("Calendar: collections a calendar does not carry", () => {
   it.effect("another municipality gets no note, and the address answer is the same as without the declaration", () =>
     Effect.gen(function*() {
       yield* at("2027-01-04T08:00:00Z")
-      const elsewhere = { ...declared, uncarried: [{ municipality: Municipality.make("9998", "Andergemeente"), types: ["PAPER"] as const, note: NOTE }] }
-      const other = yield* Effect.provide(notes, uncached(yield* Testing.makeFake({ coverage: elsewhere, entries: withoutPaper })))
-      assert.deepStrictEqual([other.lookup, other.answer, other.next], [[], [], []])
+      const other = Municipality.make("9998", "Andergemeente")
+      const elsewhere = { ...declared, served: [Testing.testMunicipality, other], uncarried: [{ municipality: other, types: ["PAPER"] as const, note: NOTE }] }
+      const there = yield* Effect.provide(notes, uncached(yield* Testing.makeFake({ coverage: elsewhere, entries: withoutPaper })))
+      assert.deepStrictEqual([there.lookup, there.answer, there.next], [[], [], []])
       const plain = yield* Effect.provide(notes, uncached(yield* Testing.makeFake({ entries: withoutPaper })))
       const marked = yield* Effect.provide(notes, uncached(yield* Testing.makeFake({ coverage: declared, entries: withoutPaper })))
       assert.deepStrictEqual(marked.home, plain.home)
@@ -114,5 +117,49 @@ describe("Calendar: collections a calendar does not carry", () => {
       const home = yield* Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.resolve({ postCode: "0000ZZ", houseNumber: 1 })), layer)
       yield* fake.setDown(true)
       assert.deepStrictEqual(yield* Effect.provide(Effect.flatMap(Effect.service(Calendar.Calendar), (c) => c.uncarried(home)), layer), [NOTE])
+    }))
+})
+
+describe("Calendar registry: where a collection may be declared not carried", () => {
+  const elsewhere = Municipality.make("9998", "Andergemeente")
+  const muni = Testing.testMunicipality
+  const paper = (municipality: Municipality.Municipality) => ({ municipality, types: ["PAPER"] as const, note: NOTE })
+  const refusal = (...coverages: ReadonlyArray<readonly [string, Collector.Coverage]>) =>
+    Effect.gen(function*() {
+      const fakes = yield* Effect.forEach(coverages, ([id, coverage]) => Testing.makeFake({ id, name: id, coverage }))
+      const [first, ...rest] = fakes
+      if (first === undefined) return assert.fail("no collector")
+      const exit = yield* Effect.exit(Effect.provide(Effect.service(Calendar.Calendar), Calendar.layerOf(first, ...rest).pipe(
+        Layer.provide(ResponseCache.layerNone),
+        Layer.provide(Testing.layerLocator())
+      )))
+      return Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "started"
+    })
+
+  it.effect("starts with a declaration in a served municipality without a switch", () =>
+    Effect.gen(function*() {
+      assert.strictEqual(yield* refusal(["one", declared]), "started")
+    }))
+
+  it.effect("refuses one for a municipality the collector does not serve, or named twice", () =>
+    Effect.gen(function*() {
+      assert.include(yield* refusal(["one", { ...declared, uncarried: [paper(elsewhere)] }]), "\"one\" does not carry some collections in 9998, which it does not serve")
+      assert.include(yield* refusal(["one", { ...declared, uncarried: [paper(muni), paper(muni)] }]), "\"one\" does not carry some collections in 9999 twice")
+    }))
+
+  it.effect("refuses one in a municipality with a dated switch: a start, a last day, or the other side's", () =>
+    Effect.gen(function*() {
+      const starts = { ...declared, starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-02-01") }] }
+      assert.include(yield* refusal(["one", starts]), "\"one\" does not carry some collections in 9999, which has a dated switch")
+      const ends = { ...declared, handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-31"), to: "Nieuw" }] }
+      assert.include(yield* refusal(["one", ends]), "which has a dated switch")
+      // A handover between two collectors: the declaring one (the next) has the start, the other the last day.
+      const before = { served: [muni], excluded: [], handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-31"), to: "two" }] }
+      const after = { ...declared, starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-02-01") }] }
+      assert.include(yield* refusal(["one", before], ["two", after]), "\"two\" does not carry some collections in 9999, which has a dated switch")
+      // And the collector before declaring it, with the next one's start alone.
+      const handsOver = { ...declared, handovers: [{ municipality: muni, lastDay: PlainDate.PlainDate.make("2027-01-31"), to: "two" }] }
+      const next = { served: [muni], excluded: [], starts: [{ municipality: muni, firstDay: PlainDate.PlainDate.make("2027-02-01") }] }
+      assert.include(yield* refusal(["one", handsOver], ["two", next]), "\"one\" does not carry some collections in 9999, which has a dated switch")
     }))
 })

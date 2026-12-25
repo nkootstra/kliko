@@ -200,8 +200,6 @@ const classify = (
     if (at.collector.id !== deployment.id) return "elsewhere" satisfies Outcome
     const to = PlainDate.addDays(today, 400)
     const all = yield* calendar.pickups(at, { from: CoreTesting.lookBack(today), to })
-    // Types the entry declares its calendar does not carry (`uncarried`): none may show up.
-    uncarriedShown.push(Uncarried.shownTypes(deployment, all))
     const pickups = Arr.filter(all, (p) => p.date >= today)
     // The page is read again here (test only): for the codes no rule covers, and as the oracle.
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
@@ -223,6 +221,9 @@ const classify = (
     // A dated switch moves the bar to this collector's own window in the municipality (see `reach`).
     const outcome = CoreTesting.calendarOf(regular, today, CoreTesting.windowAt(calendar.collectors, at))
     stopped.push(CoreTesting.stoppedTypes(regular, today, CoreTesting.windowAt(calendar.collectors, at)))
+    // Types the entry declares its calendar does not carry (`uncarried`): none may show up. Counted here, after
+    // every step that can fail, so a retried home counts once.
+    uncarriedShown.push(Uncarried.shownTypes(deployment, all))
     if (outcome !== "thisYearOnly") return outcome satisfies Outcome
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))

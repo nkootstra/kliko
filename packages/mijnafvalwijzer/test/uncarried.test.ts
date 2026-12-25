@@ -69,7 +69,9 @@ describe("MijnAfvalwijzer live test: a declared type never shows up", () => {
     const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
     const strict = source.slice(source.indexOf("const strict = "), source.indexOf("describe.skipIf"))
     assert.include(strict, "Uncarried.check(tally)")
-    assert.include(source, "uncarriedShown.push(Uncarried.shownTypes(deployment, all))")
+    // Counted after the page is read again (the last step that can fail), so a retried home counts once.
+    const counted = source.indexOf("uncarriedShown.push(Uncarried.shownTypes(deployment, all))")
+    assert.isAbove(counted, source.indexOf("fidelity.push(CoreTesting.compareDays("))
     assert.include(source, "uncarriedShown: Arr.filter(uncarriedShown, Arr.isReadonlyArrayNonEmpty).length")
   })
 })
