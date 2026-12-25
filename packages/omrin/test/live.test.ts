@@ -43,6 +43,7 @@ import * as Cookies from "effect/http/Cookies"
 import * as HttpBody from "effect/http/HttpBody"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -51,6 +52,7 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { constants, inflateRawSync } from "node:zlib"
 import { Omrin, Registry, Testing, toCollector } from "../src/index.ts"
+import { drawHomes } from "./draws.ts"
 
 const http = FetchHttpClient.layer
 const sdk = Omrin.layer.pipe(Layer.provide(http))
@@ -360,7 +362,9 @@ const oracleSession = (input: LiveSample.Sampled["input"]) =>
     const token = (name: string) => new RegExp(`name="${name}"[^>]*value="([^"]+)"`).exec(formHtml)?.[1]
     const verification = token("__RequestVerificationToken")
     const ufprt = token("ufprt")
-    if (form.status !== 200 || verification === undefined || ufprt === undefined) return yield* new OracleError({ what: "page form" })
+    // The status in fixed words, so a 403 or 429 here sets the refusal latch (`LiveRefusal.isRefusal`).
+    if (form.status !== 200) return yield* new OracleError({ what: `page form HTTP ${form.status}` })
+    if (verification === undefined || ufprt === undefined) return yield* new OracleError({ what: "page form" })
     const postCode = input.postCode.replace(/\s/g, "").toUpperCase()
     const addition = omrinAddition(input)
     const sent = yield* client.post(`${SITE}${FORM}`, {
@@ -380,11 +384,12 @@ const oracleSession = (input: LiveSample.Sampled["input"]) =>
     const html = yield* result.text
     const rest = `&amp;houseNumber=${input.houseNumber}${addition === "" ? "" : `&amp;addition=${encodeURIComponent(addition)}`}&amp;year=`
     const named = [" ", "%20", "+"].some((space) => html.includes(`zipCode=${postCode.slice(0, 4)}${space}${postCode.slice(4)}${rest}`))
-    if (result.status !== 200 || !named) return yield* new OracleError({ what: "page for another address" })
+    if (result.status !== 200) return yield* new OracleError({ what: `page result HTTP ${result.status}` })
+    if (!named) return yield* new OracleError({ what: "page for another address" })
     return { html, cookie: Cookies.toCookieHeader(Cookies.merge(form.cookies, sent.cookies)) }
   }).pipe(Effect.catchTags({ HttpClientError: (e) => Effect.fail(new OracleError({ what: `page ${e.reason._tag}` })) }))
 
-const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
+export const oraclePage = (input: LiveSample.Sampled["input"]) => Effect.map(oracleSession(input), (session) => session.html)
 
 /** A unit's shape, by what PDOK gives it: a letter, an addition, or both. Counts only. */
 export const unitShape = (input: LiveSample.Sampled["input"]) =>
@@ -399,6 +404,12 @@ export const unitShape = (input: LiveSample.Sampled["input"]) =>
  * an HTTP error, a defect) is recorded as a fixed word with the failure's tag
  * ({@link diagnosed}), so the unit stays `oracleUnavailable` whatever the
  * diagnosis does.
+ *
+ * On purpose it records a refusal as text and never sets the refusal latch
+ * (`latch`): a 403 or 429 from its PDF link is the status it is there to read
+ * (VERIFICATION.md, "units whose PDF Omrin refuses"), and its page session's
+ * failure is kept as the tag alone. A refusal of the whole client still stops
+ * the run at the next home's own lookup, form, result page or PDF.
  */
 const unitPdfDiagnosis = (input: LiveSample.Sampled["input"], year: number) =>
   diagnosed(unitShape(input), Effect.gen(function*() {
@@ -642,20 +653,19 @@ const MAX_UNAVAILABLE_SHARE = 1 / 5
 const sample = (area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
     const tallies: Tallies = { seen: [], dropOffs: [], fidelity: [], empty: [], findMs: [], noScheduleWhy: [], unitPdf: [], diffKeys: [], paperNotes: [], stopped: [] }
-    const drawn: Array<{ readonly retried: CoreTesting.Retried<Outcome>; readonly hasSuffix: boolean }> = []
-    const draw: Effect.Effect<void, LiveSample.SampleFailed, HttpClient.HttpClient | Calendar.Calendar | Omrin> = Effect.suspend(() =>
-      // After a refusal nothing more is drawn: the stopped home has failed the run, which never passes on fewer homes.
-      tallies.fidelity.length >= samples || drawn.length >= samples * MAX_DRAWS_PER_HOME || latch.refused()
-        ? Effect.void
-        : LiveSample.someAddress(area).pipe(
-          Effect.flatMap((s) =>
-            latch.ask(classify(area.code, s, tallies)).pipe(
-              Effect.tap((retried) => Effect.sync(() => drawn.push({ retried, hasSuffix: s.hasSuffix })))
-            )),
-          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE)),
-          Effect.flatMap(() => draw)
-        ))
-    yield* draw
+    // After a refusal nothing more is drawn, and a later municipality is stopped by it (`drawHomes`).
+    const drawn = yield* drawHomes({
+      samples,
+      maxDraws: samples * MAX_DRAWS_PER_HOME,
+      refusal: latch,
+      compared: () => tallies.fidelity.length,
+      pace: PACE,
+      drawOne: LiveSample.someAddress(area).pipe(
+        Effect.flatMap((s) =>
+          Effect.map(latch.ask(classify(area.code, s, tallies)), (retried) => ({ retried, hasSuffix: s.hasSuffix }))
+        )
+      )
+    })
     const outcomes = CoreTesting.outcomesOf(Arr.map(drawn, (x) => x.retried))
     return {
       wanted: samples,
@@ -758,7 +768,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
               Effect.map(() => "found"),
               Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag))
             ))),
-          // PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          // An ordinary PDOK draw failure (no address after its tries) is the neighbour's outcome, as before 25 December
+          // 2026. PDOK refusing a draw (403, 429) fails the test as itself: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
+            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
           Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
         ))
       report({ code, stratum: "neighbour", notFound: Arr.filter(outcomes, (o) => o === "AddressNotFound").length, tried: outcomes.length })
@@ -946,4 +959,39 @@ describe("the oracle's own reading of streams (offline)", () => {
     // A title with no dated block is absent.
     assert.strictEqual(oracleNotesOf(block(atContainer, ""), true)["Oud papier en karton"], undefined)
   })
+})
+
+describe("the oracle after Omrin refused (offline)", () => {
+  /** A client that counts every request and answers each with `answer` (the n-th request is `n`, from 1). */
+  const counting = (answer: (n: number) => Response) => {
+    const asked = { n: 0 }
+    const client = HttpClient.make((request) =>
+      Effect.sync(() => {
+        asked.n += 1
+        return HttpClientResponse.fromWeb(request, answer(asked.n))
+      })
+    )
+    return { asked, layer: Layer.succeed(HttpClient.HttpClient, client) }
+  }
+  const input = { postCode: "0000ZZ", houseNumber: 1, houseLetter: "", addition: "" }
+
+  it.effect("the oracle's form and result page name a status other than 200, so a 403 sets the latch", () =>
+    Effect.gen(function*() {
+      const form = counting(() => new Response("blocked", { status: 403 }))
+      const onForm = yield* Effect.flip(oraclePage(input).pipe(Effect.provide(form.layer)))
+      assert.strictEqual(onForm.what, "page form HTTP 403")
+      const tokens = '<input name="__RequestVerificationToken" value="t"><input name="ufprt" value="u">'
+      const result = counting((n) =>
+        n === 1
+          ? new Response(tokens, { status: 200 })
+          : n === 2
+          ? new Response(null, { status: 302, headers: { location: `${FORM}?step=1` } })
+          : new Response("blocked", { status: 429 })
+      )
+      const onResult = yield* Effect.flip(oraclePage(input).pipe(Effect.provide(result.layer)))
+      assert.strictEqual(onResult.what, "page result HTTP 429")
+      assert.strictEqual(result.asked.n, 3)
+      assert.isTrue(LiveRefusal.isRefusal(`failed:oracle ${onForm.what}`))
+      assert.isTrue(LiveRefusal.isRefusal(`failed:oracle ${onResult.what}`))
+    }))
 })

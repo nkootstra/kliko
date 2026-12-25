@@ -265,7 +265,10 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
               Effect.map(() => "found"),
               Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : error._tag))
             ))),
-          // PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
+          // An ordinary PDOK draw failure (no address after its tries) is the neighbour's outcome, as before 25 December
+          // 2026. PDOK refusing a draw (403, 429) fails the test: never counted as a neighbour's answer.
+          Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>
+            Effect.succeed(typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error")),
           Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       assert.notInclude(outcomes, "found")

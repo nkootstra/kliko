@@ -11,7 +11,7 @@ const source = (pkg: string) => readFileSync(new URL(`../../../packages/${pkg}/t
 
 const LATCHED = [
   { pkg: "irado", name: "Irado", homes: "latch.ask(classify(collectorId, s, tallies, path))", guarded: 2, waits: 3 },
-  { pkg: "omrin", name: "Omrin", homes: "latch.ask(classify(area.code, s, tallies))", guarded: 2, waits: 3 },
+  { pkg: "omrin", name: "Omrin", homes: "latch.ask(classify(area.code, s, tallies))", guarded: 2, waits: 2 },
   { pkg: "rd4", name: "Rd4", homes: "latch.ask(classify(collectorId, s, seen, fidelity, stopped))", guarded: 2, waits: 2 }
 ] as const
 
@@ -30,8 +30,14 @@ describe("live tests that stop at the collector's first 403 or 429", () => {
     assert.strictEqual(text.split("latch.refused() ? Effect.void : Effect.sleep(").length - 1, waits)
   })
 
-  it("Omrin draws no more homes after a refusal", () => {
-    assert.include(source("omrin"), "drawn.length >= samples * MAX_DRAWS_PER_HOME || latch.refused()")
+  it("Omrin draws its homes through drawHomes, under the file's latch", () => {
+    // What its draws do after a refusal, and what a later municipality reports, is tested in `packages/omrin/test/draws.test.ts`.
+    assert.include(source("omrin"), "const drawn = yield* drawHomes({")
+    assert.include(source("omrin"), "refusal: latch,")
+  })
+
+  it.each(["omrin", "rd4"])("%s: an ordinary PDOK draw failure stays a neighbour's outcome; only a refusal fails the test", (pkg) => {
+    assert.strictEqual(source(pkg).split("Effect.catchIf((error) => !LiveSample.isRefused(error), (error) =>").length - 1, 1)
   })
 
   it("Rd4's oracle never waits out a 429, and a refused neighbour lookup fails its test", () => {
