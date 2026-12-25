@@ -12,7 +12,7 @@
  *
  * `WORKERD_ONLY=burgerportaal` runs only the cross-request cases for BurgerPortaal's token keeper, with InFlight's
  * and the harness's controls beside them. `WORKERD_ONLY=concurrency` runs only the cache's cases with five
- * overlapping requests.
+ * requests each.
  *
  * Uses the Worker's compatibility date and flags. Exits non-zero when any
  * case fails. Prints case names, counts and error tags only.
@@ -464,14 +464,21 @@ const overlapping = <T>(n: number, ask: (i: number) => Promise<T>) => Promise.al
 const control = (path: string, query: string) => fetch(`${precacheBase}/${path}?${query}`).then((r) => r.text())
 /** Gives up on a request after 20 s ("timed out"), so a case that hangs fails instead of stalling the run. */
 const bounded = () => AbortSignal.timeout(20_000)
+const kvReads = (): Promise<number> => fetch(`${precacheBase}/kvreads`).then((r) => r.json() as Promise<{ kvReads: number }>).then((s) => s.kvReads)
+/** Waits until `ok` holds, looking every 20 ms, for at most 20 s. */
+const until20s = async (ok: () => Promise<boolean>, end = Date.now() + 20_000): Promise<void> => {
+  if ((await ok()) || Date.now() > end) return
+  await after(20)
+  return until20s(ok, end)
+}
 let homes = 0
 /** A home no case has asked before, so its window starts cold. */
 const freshHome = (label: string) => `${label}-${++homes}`
 
 /**
  * The Worker's cache (ResponseCache over a KV binding, its InFlight and `waitUntil` hand-offs, through Alchemy's
- * bridge) with five overlapping requests. Where a case needs requests to overlap, the upstream holds the read at a
- * gate until they have all been sent, instead of relying on how long a read takes.
+ * bridge) with five requests each. Where a case needs requests to overlap, the upstream holds the read at a gate
+ * until they have all joined it, instead of relying on how long a read takes.
  */
 const cacheConcurrencyCases = async (): Promise<ReadonlyArray<Case>> => {
   const cases: Array<Case> = []
@@ -509,7 +516,7 @@ const cacheConcurrencyCases = async (): Promise<ReadonlyArray<Case>> => {
     await control("kvctl", "")
     const stored = await precacheUntil((s) => s.puts - before.puts >= 5, 10_000)
     cases.push({
-      name: "cache: 5 overlapping requests are answered while KV holds their writes, which land once it takes them",
+      name: "cache: 5 requests are answered while KV holds their writes, which land once it takes them",
       ok: answers.every((r) => r.ok) && atAnswers === 0 && stored.puts - before.puts === 5,
       detail: `${tally(answers)}; ${atAnswers} stored while held, ${stored.puts - before.puts} after`
     })
@@ -521,13 +528,14 @@ const cacheConcurrencyCases = async (): Promise<ReadonlyArray<Case>> => {
     const answers = await overlapping(5, () => askPrecache(`home=${home}&after=1`, bounded()))
     await control("kvctl", "")
     cases.push({
-      name: "cache: with every KV read failing, 5 overlapping requests are answered from the upstream",
+      name: "cache: with every KV read failing, 5 requests are answered from the upstream",
       ok: answers.every((r) => r.ok && r.after === "ok"),
       detail: tally(answers)
     })
   }
   {
-    // Stored, then past its 1 s freshness; the upstream fails (500) at the gate once all 5 have joined the read.
+    // Stored, then past its 1 s freshness; the upstream fails (500) at the gate, which opens once all 5 requests have
+    // read the store (and so joined the read), or after 20 s.
     const home = freshHome("stale")
     const before = await precacheStats()
     await askPrecache(`mode=stale&home=${home}`)
@@ -535,8 +543,9 @@ const cacheConcurrencyCases = async (): Promise<ReadonlyArray<Case>> => {
     await after(1_500)
     await control("gate", "held=1")
     const start = (await precacheStats()).started
+    const read = await kvReads()
     const answers = overlapping(5, () => askPrecache(`mode=stale&home=${home}&status=500&gate=1&after=1`, bounded()))
-    await after(1_000)
+    await until20s(async () => (await kvReads()) - read >= 5)
     await control("gate", "held=0")
     const all = await answers
     const reads = (await precacheStats()).started - start

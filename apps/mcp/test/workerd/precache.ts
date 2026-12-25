@@ -96,9 +96,11 @@ const modes: Record<string, Partial<ResponseCache.Options>> = {
 }
 
 let env: Env | undefined
+/** KV reads answered so far (`/kvreads`): a request has read the store, and is past it, once its read counts. */
+let kvReads = 0
 // As the Worker's KV binding: a failed call is a typed error, which the cache counts as a miss.
 const store = fromKv({
-  get: (key) => Effect.tryPromise(() => env!.CACHE.get(key)),
+  get: (key) => Effect.tap(Effect.tryPromise(() => env!.CACHE.get(key)), () => Effect.sync(() => kvReads++)),
   put: (key, value, options) => Effect.tryPromise(() => env!.CACHE.put(key, value, options)),
   delete: (key) => Effect.tryPromise(() => env!.CACHE.delete(key))
 })
@@ -154,6 +156,7 @@ export default {
     if (url.pathname === "/health") return new Response("ok")
     if (url.pathname === "/stats") return fetch(`${UPSTREAM}/stats`)
     if (url.pathname === "/kvctl" || url.pathname === "/gate") return fetch(`${UPSTREAM}${url.pathname}${url.search}`)
+    if (url.pathname === "/kvreads") return new Response(JSON.stringify({ kvReads }))
     await build()
     return processEvent(isolate, {
       makeEffect: () => [Effect.andThen(Effect.flatMap(Effect.service(RuntimeContext), (rc) => Deferred.succeed(runtime, rc)), ask(url)), Context.empty()],
