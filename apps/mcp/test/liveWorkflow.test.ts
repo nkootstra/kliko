@@ -12,6 +12,14 @@ import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { isLiveTest } from "../../../scripts/live-summary.ts"
 
+/**
+ * The environment the step scripts run in: this process's, without GitHub's own run variables (`GITHUB_*`, `RUNNER_*`).
+ * On a CI job those name the job's run and attempt (a re-run's is 2), which the scripts read; each test sets its own.
+ */
+const hostEnv: Record<string, string | undefined> = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_") && !key.startsWith("RUNNER_"))
+)
+
 const workflow = readFileSync(new URL("../../../.github/workflows/live.yml", import.meta.url), "utf8")
 /** The workflow's steps, each from its `- ` line to the next. */
 const steps = workflow.split(/\n(?=      - )/)
@@ -121,7 +129,7 @@ describe("live.yml: the live-check issue", () => {
         cwd: fileURLToPath(new URL("../../../", import.meta.url)),
         stdio: "ignore",
         env: {
-          ...process.env,
+          ...hostEnv,
           PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`,
           RUNNER_TEMP: folder,
           RUN_URL: "https://example.invalid/run",
@@ -254,7 +262,7 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
       chmodSync(join(folder, "gh"), 0o755)
       writeFileSync(join(folder, "fetch.sh"), script(fetchStep))
       const cwd = fileURLToPath(new URL("../../../", import.meta.url))
-      const env = { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_REPOSITORY: "test/kliko" }
+      const env = { ...hostEnv, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_REPOSITORY: "test/kliko" }
       execFileSync("bash", ["-e", join(folder, "fetch.sh")], { cwd, stdio: "ignore", env })
       // The export step's own script, as the runner gets it, with its env; no summary.md was written.
       writeFileSync(join(folder, "export.sh"), script("Export the maintenance snapshot"))
@@ -303,7 +311,7 @@ describe("live.yml: a re-run", () => {
       execFileSync("bash", ["-e", join(folder, "step.sh")], {
         cwd,
         stdio: "ignore",
-        env: { ...process.env, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_ENV: join(folder, "env"), GITHUB_REPOSITORY: "test/kliko", GITHUB_RUN_ID: "400", ...env }
+        env: { ...hostEnv, PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`, RUNNER_TEMP: folder, GITHUB_ENV: join(folder, "env"), GITHUB_REPOSITORY: "test/kliko", GITHUB_RUN_ID: "400", ...env }
       })
     } catch {
       // A step that stops early (continue-on-error in the workflow): the caller reads what it left.
@@ -343,7 +351,7 @@ describe("live.yml: a re-run", () => {
       assert.isFalse(readFileSync(join(again, "gh.log"), "utf8").includes("runs/400/artifacts"))
       // A passing night after it: its own run is missing, so not `passed`.
       writeFileSync(join(again, "summary.md"), "# Live check: passed\n")
-      const status = execFileSync("bun", ["scripts/live-summary.ts", "--status", join(again, "summary.md"), ""], { cwd, env: { ...process.env, GITHUB_RUN_ID: "400", KLIKO_LIVE_PREVIOUS: join(again, "previous") } }).toString().trim()
+      const status = execFileSync("bun", ["scripts/live-summary.ts", "--status", join(again, "summary.md"), ""], { cwd, env: { ...hostEnv, GITHUB_RUN_ID: "400", KLIKO_LIVE_PREVIOUS: join(again, "previous") } }).toString().trim()
       assert.strictEqual(status, "incomplete")
     } finally {
       rmSync(first, { recursive: true })
