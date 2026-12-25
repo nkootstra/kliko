@@ -70,9 +70,11 @@ describe("MijnAfvalwijzer live test: a declared type never shows up", () => {
     const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
     const strict = source.slice(source.indexOf("const strict = "), source.indexOf("describe.skipIf"))
     assert.include(strict, "Uncarried.check(tally)")
-    // Counted after the page is read again (the last step that can fail), so a retried home counts once.
-    const counted = source.indexOf("uncarriedShown.push(Uncarried.shownTypes(deployment, all))")
-    assert.isAbove(counted, source.indexOf("fidelity.push(CoreTesting.compareDays("))
-    assert.include(source, "uncarriedShown: Arr.filter(uncarriedShown, Arr.isReadonlyArrayNonEmpty).length")
+    // Counted after the page is read again (the last step that can fail), so a retried home counts once: in the
+    // sampling the live test runs (`liveClassify.ts`).
+    const sampling = readFileSync(new URL("./liveClassify.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+    const counted = sampling.indexOf("uncarriedShown.push(Uncarried.shownTypes(deployment, all))")
+    assert.isAbove(counted, sampling.indexOf("fidelity.push(CoreTesting.compareDays("))
+    assert.include(sampling, "uncarriedShown: Arr.filter(uncarriedShown, Arr.isReadonlyArrayNonEmpty).length")
   })
 })
