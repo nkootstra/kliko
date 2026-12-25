@@ -40,7 +40,7 @@ import * as Layer from "effect/Layer"
 import { collectors, ICalendar, Registry, toCollector } from "../src/index.ts"
 import { unitsVerdict, unknownProblems, withinOneIn } from "./outcome.ts"
 import { RECHECKS, recheckDue } from "./rechecks.ts"
-import { entryOf, KNOWN_UNMAPPED, latchOf, sample } from "./liveClassify.ts"
+import { entryOf, failedOf, KNOWN_UNMAPPED, latchOf, sample } from "./liveClassify.ts"
 import { controlProblems } from "./siteForm.ts"
 
 const http = FetchHttpClient.layer
@@ -168,6 +168,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours never reach
           Effect.map(() => "found"),
           Effect.catch((error) => Effect.succeed(error._tag === "CollectorUnavailable" ? LiveOutcome.failed(error) : String(error._tag)))
         )).pipe(Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("2 seconds"))))
+      // A lookup that failed, a refusal included, is reported as failed, so the nightly summary files it by its kind.
+      report({ code, stratum: "neighbour", collector: collectorId, failed: failedOf(outcomes) })
       assert.isAtLeast(outcomes.length, 3)
       assert.deepStrictEqual(Arr.dedupe(outcomes), ["AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 90_000)
@@ -188,6 +190,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: each site's own answer
             Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
           )).pipe(Effect.tap(() => latch.halted() ? Effect.void : Effect.sleep("1 second")))
       )
+      report({ code: municipality.code, stratum: "own answers", failed: failedOf(outcomes) })
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 60_000)
 })

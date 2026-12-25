@@ -46,7 +46,7 @@ export const hostOf = (entry: Registry.Entry): string => {
  * How a host answers: normally; 403 or 429 to everything; no connection; 403 or no connection for the SDK's calendar
  * files only (the page answers); or only the oracle's requests (page, PDFs, form) refused or hanging.
  */
-export type Mode = "up" | "refuses" | "throttles" | "down" | "filesRefused" | "filesDown" | "oracleRefuses" | "oracleHangs"
+export type Mode = "up" | "refuses" | "throttles" | "down" | "filesRefused" | "filesDown" | "oracleRefuses" | "oracleThrottles" | "oracleHangs"
 
 /** PDOK holding four addresses, every row 0000ZZ `house`; each site host as `modes` says (up when unset); requests per host. */
 export const client = (modes: Partial<Record<string, Mode>>, asked: Record<string, number>, house: { number: number } = { number: 2 }) =>
@@ -61,6 +61,7 @@ export const client = (modes: Partial<Record<string, Mode>>, asked: Record<strin
     // The oracle and the form send the live test's own user agent; the SDK its own.
     const oracle = (request.headers["user-agent"] ?? "").startsWith("kliko-live-test")
     const mode = modes[url.origin] ?? "up"
+    if (mode === "oracleThrottles" && oracle) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Too Many Requests", { status: 429 })))
     if (mode === "throttles") return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Too Many Requests", { status: 429 })))
     if (mode === "refuses" || (mode === "oracleRefuses" && oracle)) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
     if (mode === "filesRefused" && !oracle && url.pathname.endsWith(".ics")) return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })))
