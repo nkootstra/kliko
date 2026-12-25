@@ -13,6 +13,7 @@ import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import { Deployment } from "../src/index.ts"
+import * as Streams from "./streams.ts"
 import { judgedThrough, judgeHome, windowOf } from "./liveStart.ts"
 import * as Watches from "./watches.ts"
 
@@ -48,11 +49,12 @@ export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldat
 export const readsPerYear = (deployment: string): number => deployment === "spaarnelanden" ? 3 : 1
 
 /**
- * The oracle: the days a deployment publishes for an address between two dates, read straight
- * from its API with nothing of the SDK's, less the streams the registry says are no collection and
- * any day after the deployment hands the municipality over. Kliko must show exactly these days.
+ * The oracle: what a deployment publishes for an address between two dates, read straight from its API with nothing
+ * of the SDK's: every published day with its stream (`streams.ts` reads what each stream is), up to the day the
+ * deployment hands the municipality over. `days` are the days of every stream but those that are no collection;
+ * Kliko must show exactly these days, and on each the bins `typesVerdict` reads.
  */
-export const publishedDays = (
+export const publishedCalendar = (
   deployment: Deployment.Deployment,
   at: Calendar.Located,
   from: string,
@@ -67,13 +69,6 @@ export const publishedDays = (
         Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
       )
     const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
-    const isSkipped = (stream: typeof RawStream.Type) =>
-      deployment.icons[(stream.icon ?? "").trim().toLowerCase()] === "SKIP" ||
-      Arr.some(deployment.titles, (t) => {
-        const title = (stream.title ?? "").trim().toLowerCase()
-        return t.rule === "SKIP" && ("equals" in t ? title === t.equals.trim().toLowerCase() : title.startsWith(t.startsWith.toLowerCase()))
-      })
-    const skipped = Arr.map(Arr.filter(streams, isSkipped), (stream) => stream.id)
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
     const reads = readsPerYear(deployment.id)
     const entries = Arr.flatten(yield* Effect.forEach(
@@ -82,11 +77,45 @@ export const publishedDays = (
     ))
     const handover = Arr.findFirst(deployment.handovers, (h) => h.municipality.code === at.municipality.code)
     const end = Option.match(handover, { onNone: () => to, onSome: (h) => h.lastDay < to ? h.lastDay : to })
-    const inRange = Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id) && e.ophaaldatum.slice(0, 10) >= from && e.ophaaldatum.slice(0, 10) <= end)
-    dated.push(...Arr.flatMap(streams, (st) => Arr.some(inRange, (e) => e.afvalstroom_id === st.id) ? [(st.title ?? "").trim()] : []))
-    const days = Arr.map(Arr.filter(entries, (e) => !Arr.contains(skipped, e.afvalstroom_id)), (e) => e.ophaaldatum.slice(0, 10))
-    return Arr.dedupe(Arr.sort(Arr.filter(days, (day) => day >= from && day <= end), Order.String))
+    const inRange = Arr.filter(entries, (e) => e.ophaaldatum.slice(0, 10) >= from && e.ophaaldatum.slice(0, 10) <= end)
+    const published: ReadonlyArray<Streams.Published> = Arr.dedupeWith(
+      Arr.map(inRange, (e) => ({ date: e.ophaaldatum.slice(0, 10), stream: Option.getOrUndefined(Arr.findFirst(streams, (st) => st.id === e.afvalstroom_id)) })),
+      (a, b) => a.date === b.date && a.stream?.id === b.stream?.id
+    )
+    const days = Streams.collectionDays(deployment.id, published)
+    const collected = Arr.filter(published, (p) => p.stream === undefined || Streams.verdictOf(deployment.id, p.stream).verdict !== "skip")
+    dated.push(...Arr.flatMap(streams, (st) => Arr.some(collected, (p) => p.stream?.id === st.id) ? [(st.title ?? "").trim()] : []))
+    return { days, published }
   })
+
+/** The days of `publishedCalendar`. */
+export const publishedDays = (
+  deployment: Deployment.Deployment,
+  at: Calendar.Located,
+  from: string,
+  to: string,
+  dated: Array<string> = []
+) => Effect.map(publishedCalendar(deployment, at, from, to, dated), (c) => c.days)
+
+/**
+ * Kliko's days as `date|key`, for every pickup it shows under a bin of its own: "check with your collector"
+ * (`Unknown`) and kinds named by the collector's word (`OtherKerbside`) are left out, as the oracle leaves out what
+ * it cannot read.
+ */
+export const typedDays = (pickups: ReadonlyArray<{ readonly date: string; readonly type: PickupType.PickupType }>): ReadonlyArray<string> =>
+  Arr.dedupe(Arr.flatMap(pickups, (p) =>
+    PickupType.PickupType.guards.Unknown(p.type) || PickupType.PickupType.guards.OtherKerbside(p.type)
+      ? []
+      : [`${p.date}|${PickupType.key(p.type)}`]))
+
+/** Per home, the bins compared (`typesVerdict`); across homes, the streams the oracle cannot read and the contradictions. */
+export interface Typing {
+  readonly verdicts: Array<string>
+  readonly notTyped: Array<string>
+  readonly contradictions: Array<string>
+}
+
+export const emptyTyping = (): Typing => ({ verdicts: [], notTyped: [], contradictions: [] })
 
 /** The oracle's look back, for a watch: whether the deployment's raw calendar for `year` has a regular day for the address. */
 export const hadRegularDays = (deployment: Deployment.Deployment, at: Calendar.Located, year: number) =>
@@ -112,7 +141,9 @@ export const classify = (
   /** Collects the titles of the streams the home has days in (see `publishedDays`). */
   dated: Array<string> = [],
   /** Collects, per home, the kerbside types that stop while another goes on (`CoreTesting.stoppedTypes`). */
-  stopped: Array<ReadonlyArray<string>> = []
+  stopped: Array<ReadonlyArray<string>> = [],
+  /** Collects, per home, whether Kliko shows the published bins on each day (`Streams.typesVerdict`). */
+  typing: Typing = emptyTyping()
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -134,7 +165,10 @@ export const classify = (
     // Every day the deployment publishes, and no other: compared with its raw API.
     const shown = Arr.dedupe(Arr.sort(Arr.flatMap(pickups, (p) => [p.date]), Order.String))
     const datedHere: Array<string> = []
-    const compared = CoreTesting.compareDays(yield* publishedDays(deployment, at, from, to, datedHere), shown)
+    const calendarRead = yield* publishedCalendar(deployment, at, from, to, datedHere)
+    const compared = CoreTesting.compareDays(calendarRead.days, shown)
+    // And on each day the bins the deployment publishes, read by the oracle (`streams.ts`).
+    const typesCompared = Streams.typesVerdict(deployment.id, calendarRead.published, typedDays(pickups))
     // Dated streams no icon maps: each counts as a bin to put out, so each must be looked at.
     const unmapped = Arr.map(Arr.filter(pickups, (p) => PickupType.PickupType.guards.Unknown(p.type)), (p) => `${deployment.id}:${PickupType.key(p.type)}`)
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
@@ -159,6 +193,9 @@ export const classify = (
     // home twice.
     const record = () => {
       fidelity.push(compared)
+      typing.verdicts.push(typesCompared)
+      typing.notTyped.push(...Streams.notTyped(deployment.id, calendarRead.published))
+      typing.contradictions.push(...Streams.contradictions(deployment.id, calendarRead.published))
       dated.push(...datedHere)
       unknown.push(...unmapped)
       // The last regular pickup listed here: how far the calendar reaches (a date, never an address).
@@ -223,6 +260,7 @@ export const sample = (
     const fidelity: Array<string> = []
     const dated: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
+    const typing = emptyTyping()
     const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>): SampleTally => {
       const outcomes = CoreTesting.outcomesOf(retried)
       return {
@@ -242,6 +280,12 @@ export const sample = (
         withPickupsThisYear: thisYear.length,
         sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
         differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+        sameTypesAsPublished: Arr.filter(typing.verdicts, (f) => f === "same").length,
+        differentTypes: Arr.filter(typing.verdicts, (f) => f !== "same"),
+        // Dated streams the oracle cannot read (their days are compared, their bins not), and streams whose icon names
+        // another bin than their title: names of waste streams, never an address.
+        streamsNotTyped: Arr.dedupe(typing.notTyped),
+        titleIconContradictions: Arr.dedupe(typing.contradictions),
         // Stream titles with a day, across the homes: names of waste streams, never an address.
         datedStreams: Arr.dedupe(dated),
         // The range of "last listed pickup" across homes: shows a calendar that stops early.
@@ -250,7 +294,7 @@ export const sample = (
     }
     return yield* LiveSample.judgeEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped)),
+      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped, typing)),
       tallyOf,
       progress
     )
@@ -274,6 +318,10 @@ export interface SampleTally {
   readonly withPickupsThisYear: number
   readonly sameDaysAsPublished: number
   readonly differentDays: ReadonlyArray<string>
+  readonly sameTypesAsPublished: number
+  readonly differentTypes: ReadonlyArray<string>
+  readonly streamsNotTyped: ReadonlyArray<string>
+  readonly titleIconContradictions: ReadonlyArray<string>
   readonly datedStreams: ReadonlyArray<string>
   readonly lastPickup: ReadonlyArray<string>
 }
