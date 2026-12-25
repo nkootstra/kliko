@@ -23,15 +23,15 @@ import { FetchHttpClient } from "effect/http"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import * as Limits from "./liveLimits.ts"
 import * as Uncarried from "./uncarried.ts"
 import * as Tynaarlo from "./tynaarlo.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
-import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
-import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
+import { KNOWN_UNMAPPED, notInTable, pageDays, pageEntries, type PathAnswer, siteVerdict, suffixForms, typesVerdict } from "./oracle.ts"
+import { typedDays, unknownPairs } from "./unknownPairs.ts"
+import { collectorsFor, MijnAfvalwijzer, MijnAfvalwijzerConfig, Registry } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
 const sdk = MijnAfvalwijzer.layer.pipe(Layer.provide(Pdok.layerRegister()), Layer.provide(http))
@@ -73,83 +73,6 @@ type Outcome =
 
 const NOT_REGULAR: ReadonlyArray<string> = ["TREE", "BRANCHES", "TEXTILE", "MOBILE_DROP_OFF"]
 
-/**
- * Dated types seen live and left unmapped on purpose, each after reading the page's own waste guide
- * (checked 2026-12-12). Kliko shows them as "check with your collector", never as a bin. Anything new
- * fails the check until it is mapped from that text or added here with the reason.
- */
-const KNOWN_UNMAPPED: ReadonlyArray<string> = [
-  "kca|Klein chemisch afval", // Leudal, Maasgouw, Roerdalen: the guide lists what, not how; Oldambt: a depot
-  "metaal|Metaal", // Horst aan de Maas: a bring point in some villages, a door-to-door round in others
-  "metaal|Oud IJzer", // Maasgouw: the guide lists what, not how
-  "blik|Oud ijzer", // Roerdalen: the guide lists what, not how
-  "keukenafval|GFT buitengebied (afroep)", // Meierijstad: emptied only on request
-  // Meierijstad, new in December 2026 (checked 2026-12-15): the page's waste guide has no entry for
-  // "Spullen stroom" or "Tuinafval", and its "Luier- en incontinentiemateriaal" entry describes
-  // bring-in containers only, so none says how the dated round works.
-  "dhm|Spullen stroom",
-  "luiers|Luier- en incontinentiemateriaal",
-  "tuinafval|Tuinafval",
-  "keukenafval|VET-goed", // Meppel: the guide lists what, not how
-  "takken|Tuinafval", // Roerdalen: the guide lists what, not how
-  "grofvuil|Grofvuil", // Zoeterwoude: brought, or collected after booking
-  "takken|Takkenroute", // Midden-Groningen: on request, for a fee (Uitvoeringsbesluit, article 13)
-  "tuinafval|Grof Tuinafval", // Zoeterwoude: collected only after registering
-  "reinigencontainers|Bladafval", // Zoeterwoude: collected only after registering
-  "papiercont|Papiercontainer", // Leudal: no guide entry
-  "restgft|GFE", // no guide entry
-  "gkbp|Oud ijzer", // Beesel: at the door once a year in some villages, after registering elsewhere, brought in October
-  // Waalwijk, new in December 2026 (checked 2026-12-21 in the page's own waste guide, its "Medisch afval" entry): an extra
-  // container granted only on written request with a doctor's statement, for households with much medical waste (home
-  // dialysis, stoma care); incontinence material goes to a nappy container. No type matches, and most homes have no such
-  // container, so it is never shown as a bin.
-  "md|Medisch afval"
-]
-
-/**
- * The `code|label` pairs on an address's page that no rule covers. The id is
- * the page path; the page is read again here (test only) because the
- * calendar keeps the label, not the code.
- */
-const unknownPairs = (entry: Registry.Entry, html: string) =>
-  Schema.decodeEffect(Page.PageFromHtml)(html).pipe(
-    Effect.map((page) =>
-      Arr.dedupe(Arr.flatMap(page.entries, (e) =>
-        Option.match(MawPickupType.fromEntry(e, entry.types), {
-          onNone: () => [],
-          onSome: (type) => PickupType.PickupType.guards.Unknown(type) ? [`${e.code}|${e.label}`] : []
-        })))
-    ),
-    Effect.orElseSucceed((): ReadonlyArray<string> => [])
-  )
-
-const MONTH_NUMBER: Readonly<Record<string, string>> = {
-  januari: "01", februari: "02", maart: "03", april: "04", mei: "05", juni: "06",
-  juli: "07", augustus: "08", september: "09", oktober: "10", november: "11", december: "12"
-}
-
-const unescape = (text: string) => text.replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/&quot;/g, "\"")
-
-/**
- * The oracle: every day the page shows, read from its month sections (`id="january-2027"`), a
- * different part of the page from the year lists the SDK parses, with plain regular expressions and
- * nothing of the SDK's. Entries the registry says are no collection are left out. Kliko must show
- * exactly these days.
- */
-const pageDays = (entry: Registry.Entry, html: string, from: string, to: string): ReadonlyArray<string> => {
-  const sections = html.split(/<div id="[a-z]+-(?=\d{4}")/).slice(1)
-  const days = Arr.flatMap(sections, (section) => {
-    const year = section.slice(0, 4)
-    const items = [...section.matchAll(/href="#waste-([^"]*)"[^>]*?title="([^"]*)"[\s\S]*?class="span-line-break">\s*[a-z]+\s+(\d{1,2})\s+([a-z]+)\s*</g)]
-    return Arr.flatMap(items, ([, code = "", label = "", day = "", month = ""]) => {
-      const skipped = Option.getOrUndefined(MawPickupType.ruleFor({ code, label: unescape(label) }, entry.types)) === "SKIP"
-      const number = MONTH_NUMBER[month]
-      return skipped || number === undefined ? [] : [`${year}-${number}-${day.padStart(2, "0")}`]
-    })
-  })
-  return Arr.dedupe(Arr.sort(Arr.filter(days, (d) => d >= from && d <= to), Order.String))
-}
-
 /** The site's answer for one path, without the SDK and without following a redirect. Fixed words only. */
 const pathAnswer = (path: string) =>
   Effect.gen(function*() {
@@ -190,6 +113,8 @@ const classify = (
   sampled: LiveSample.Sampled,
   seen: Array<string>,
   fidelity: Array<string>,
+  typeFidelity: Array<string>,
+  notTyped: Array<string>,
   shortTypes: Array<string>,
   stopped: Array<ReadonlyArray<string>>,
   uncarriedShown: Array<ReadonlyArray<string>>,
@@ -207,9 +132,13 @@ const classify = (
     const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
     const html = yield* Effect.flatMap(client.get(`${MijnAfvalwijzerConfig.HOST}${at.address.id}`), (r) => r.text)
     seen.push(...(yield* unknownPairs(deployment, html)))
-    // Every day the page shows, and no other.
+    // Every day the page shows, and no other; and on each day the bins the page names (`oracle.ts`, its own reading
+    // of the page and its labels). Entries the oracle cannot read keep their days, and are counted.
+    const published = pageEntries(html, today, to)
     const shown = Arr.dedupe(Arr.sort(Arr.map(pickups, (p) => p.date), Order.String))
-    fidelity.push(CoreTesting.compareDays(pageDays(deployment, html, today, to), shown))
+    fidelity.push(CoreTesting.compareDays(pageDays(published), shown))
+    typeFidelity.push(typesVerdict(published, typedDays(pickups)))
+    notTyped.push(...notInTable(published))
     // Only regular bins count: an address whose only entries are a Christmas tree or branch round,
     // a textile run or a mobile drop-off truck has no kerbside collection of its own.
     // An Unknown type is never proof of a collection: only mapped bins count.
@@ -262,6 +191,8 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === code)
     const sampled = yield* LiveSample.randomAddresses({ code }, samples)
     const fidelity: Array<string> = []
+    const typeFidelity: Array<string> = []
+    const notTyped: Array<string> = []
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const uncarriedShown: Array<ReadonlyArray<string>> = []
@@ -290,7 +221,10 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
         unknownPairs: Arr.dedupe(seen),
         thisYearOnlyTypes: Arr.dedupe(shortTypes),
         sameDaysAsPublished: Arr.filter(fidelity, (f) => f === "same").length,
-        differentDays: Arr.filter(fidelity, (f) => f !== "same")
+        differentDays: Arr.filter(fidelity, (f) => f !== "same"),
+        sameTypesAsPublished: Arr.filter(typeFidelity, (f) => f === "same").length,
+        differentTypes: Arr.filter(typeFidelity, (f) => f !== "same"),
+        labelsNotTyped: Arr.dedupe(notTyped)
       }
     }
     // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
@@ -298,7 +232,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     return yield* LiveSample.judgeEach(
       sampled,
       (s) => {
-        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped, uncarriedShown, paper))
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, typeFidelity, notTyped, shortTypes, stopped, uncarriedShown, paper))
         return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
       },
       tallyOf,
@@ -335,6 +269,11 @@ interface Tally {
   readonly thisYearOnlyTypes: ReadonlyArray<string>
   readonly sameDaysAsPublished: number
   readonly differentDays: ReadonlyArray<string>
+  /** Homes whose every day Kliko shows under the bins the page names (`typesVerdict`). */
+  readonly sameTypesAsPublished: number
+  readonly differentTypes: ReadonlyArray<string>
+  /** Dated `code|label` pairs the oracle cannot read (the collector's words): their days are compared, their bins not. */
+  readonly labelsNotTyped: ReadonlyArray<string>
 }
 
 /** `KLIKO_LIVE_SAMPLES` addresses per municipality (6 nightly, 30 or more to admit): read here too, for the test's timeout. */
@@ -358,6 +297,7 @@ const strict = (tally: Tally, partial: boolean, code: string) => {
     assert.strictEqual(tally.notListed, 0, "NotListed only where the calendar lists some addresses only")
   }
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
+  assert.deepStrictEqual(tally.differentTypes, [], "Kliko shows each day under the bins the page names")
   assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
   assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
 }
