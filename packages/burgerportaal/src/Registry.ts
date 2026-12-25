@@ -86,7 +86,13 @@ export const Entry = Schema.Struct({
     byMunicipality: Schema.Record(Schema.String, Schema.Record(Schema.String, PutOut))
   }),
   /** What an address with no pickup at all means (see the module comment). */
-  emptyCalendar: Schema.Literals(["NoKerbside", "Unproven"])
+  emptyCalendar: Schema.Literals(["NoKerbside", "Unproven"]),
+  /**
+   * Served municipalities whose portal may list nothing ahead for a home but its Christmas-tree day, the owner's
+   * decision (`Coverage.treeDayOnly` in the core): such a home's answers say Kliko knows no bin day for it, never
+   * "nothing goes out". Read when the question is answered, so it is not part of the cache version.
+   */
+  treeDayOnly: Schema.optionalKey(Schema.Array(Municipality.TreeDayOnly))
 })
 export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 

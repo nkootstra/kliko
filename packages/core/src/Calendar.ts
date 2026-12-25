@@ -58,6 +58,7 @@ import type { Municipality, PendingStart, PreviousCollector, Uncarried } from ".
 import {
   EMPTY_IN_JANUARY,
   type Pickup,
+  NO_BIN_DAY_CONFIRMED,
   type PickupSchedule,
   type UnresolvedSchedule,
   unresolvedSchedule,
@@ -552,6 +553,12 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
       Arr.filter(c.coverage.uncarried ?? [], (u) => Arr.contains(switching, u.municipality.code)),
       (u) => `"${c.id}" does not carry some collections in ${u.municipality.code}, which has a dated switch: the note would not cross it`
     ))
+  // As an uncarried note, the schedule is the located collector's alone and would not cross a switch.
+  const treeDayOnlyAcrossSwitch = Arr.flatMap(collectors, (c) =>
+    Arr.map(
+      Arr.filter(c.coverage.treeDayOnly ?? [], (t) => Arr.contains(switching, t.municipality.code)),
+      (t) => `"${c.id}" may list only a Christmas-tree day in ${t.municipality.code}, which has a dated switch: the warning would not cross it`
+    ))
   const problems = [
     ...Arr.map(duplicates(ids), (id) => `collector id "${id}" is registered twice`),
     ...shared,
@@ -559,7 +566,9 @@ const checkRegistry = (collectors: Arr.NonEmptyReadonlyArray<WasteCollector>): E
     ...dated("starts", (coverage) => coverage.starts ?? []),
     ...dated("lists some addresses only in", (coverage) => coverage.unlisted ?? []),
     ...dated("does not carry some collections in", (coverage) => coverage.uncarried ?? []),
+    ...dated("may list only a Christmas-tree day in", (coverage) => coverage.treeDayOnly ?? []),
     ...uncarriedAcrossSwitch,
+    ...treeDayOnlyAcrossSwitch,
     ...emptyWindows,
     ...doublePrevious
   ]
@@ -905,6 +914,28 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: EMPTY_IN_JANUARY }), "empty_in_january")]
         : schedules)
 
+  /**
+   * `no_bin_day_confirmed` (`Coverage.treeDayOnly`): one undated schedule for a home in a municipality that declares it,
+   * whose calendar lists no regular bin day from today on (a kerbside type other than the Christmas tree). Other dated
+   * types (the tree, a drop-off, a type Kliko does not know) do not count as bins. Left out only where an
+   * `empty_in_january` already says Kliko knows no collection at the address: an undated schedule about one type
+   * says nothing about the other bins, so it keeps this one. Read from the home's own calendar from today to a year ahead,
+   * never from the asked range, so a bin day after the asked days keeps it away. Days before today are not counted:
+   * the collector's calendar may list from today only, so a calendar cached days ago answers as a fresh one does, and
+   * a home whose tree day has passed (no day left at all) still gets it. Decided when the question is answered, from
+   * the registry, never stored.
+   */
+  const noBinDayOf = (at: Located, schedules: ReadonlyArray<PickupSchedule>) =>
+    Effect.map(PlainDate.today(), (today): ReadonlyArray<PickupSchedule> => {
+      const declared = Arr.some(collectors, (c) =>
+        c.id === at.collector.id && Arr.some(c.coverage.treeDayOnly ?? [], (t) => t.municipality.code === at.municipality.code))
+      const binDayAhead = Arr.some(schedules, (s) =>
+        PickupType.isKerbside(s.type) && !PickupType.PickupType.guards.Tree(s.type) && Arr.some(s.dates, (d) => d >= today))
+      return declared && !binDayAhead && !Arr.some(schedules, (s) => s.unresolved === "empty_in_january")
+        ? [unresolvedSchedule(PickupType.PickupType.cases.Unknown.make({ text: NO_BIN_DAY_CONFIRMED }), "no_bin_day_confirmed")]
+        : []
+    })
+
   const unresolvedOf = Effect.fn("Calendar.unresolvedOf")(function*(q: Asked, asked: DateRange | undefined) {
     const days = yield* year
     const next = yield* nextReached(q, asked)
@@ -917,7 +948,8 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     })
     // The same window as knownUntil, so the cache answers both from one entry.
     const own = yield* ownYear(q.at)
-    const mine: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
+    const answered: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
+    const mine = Option.isSome(own) ? [...answered, ...yield* noBinDayOf(q.at, answered)] : answered
     return Arr.dedupeWith(
       Arr.flatMap([...mine, ...theirs], (schedule): ReadonlyArray<UnresolvedSchedule> =>
         schedule.unresolved === undefined ? [] : [{ type: schedule.type, reason: schedule.unresolved }]),
