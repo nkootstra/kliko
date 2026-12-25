@@ -4,10 +4,13 @@
  * Opzet). Counts and tags only: never an address.
  */
 import { Calendar, Collector, Municipality, PickupType, PlainDate, Testing as CoreTesting } from "@kliko/core"
-import { LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
@@ -48,6 +51,53 @@ export const RawEntry = Schema.Struct({ afvalstroom_id: Schema.Number, ophaaldat
  */
 export const readsPerYear = (deployment: string): number => deployment === "spaarnelanden" ? 3 : 1
 
+/** An oracle request that failed, as its outcome in fixed words: never a URL, an id or a response. */
+export class OracleFailure extends Data.TaggedError("OracleFailure")<{ readonly outcome: `failed:${string}` }> {}
+
+/** How long one oracle request may take: it has no retries of its own, and a host that drops packets must not hang it. */
+export const ORACLE_TIMEOUT = "30 seconds"
+
+/**
+ * The oracle's failure in words the latch and the nightly summary read: `refused: … HTTP 403` or `429` for a refusal
+ * (counted as refused, like the SDK's), `oracle HTTP <status>` for another status, `network` or `timeout` for a host
+ * that cannot be reached (`LiveRefusal`, `scripts/live-signals.ts`).
+ */
+export const oracleOutcome = (error: unknown): `failed:${string}` =>
+  Cause.isTimeoutError(error)
+    ? "failed:timeout: oracle: no answer within 30 seconds"
+    : HttpClientError.isHttpClientError(error)
+    ? error.reason._tag === "TransportError"
+      ? "failed:network: oracle: network"
+      : "response" in error.reason
+      ? error.reason.response.status === 403 || error.reason.response.status === 429
+        ? `failed:refused: oracle: HTTP ${error.reason.response.status}`
+        : `failed:oracle HTTP ${error.reason.response.status}`
+      : `failed:oracle ${error.reason._tag}`
+    : "failed:oracle unreadable"
+
+/** The oracle's own GET for an address at a deployment, decoded with `schema`, each failure an {@link OracleFailure}. */
+const oracleGet = (deployment: Deployment.Deployment, at: Calendar.Located) =>
+  Effect.gen(function*() {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+    return <S extends Schema.Top>(path: string, schema: S) =>
+      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
+        Effect.timeout(ORACLE_TIMEOUT),
+        Effect.mapError((error) => new OracleFailure({ outcome: oracleOutcome(error) }))
+      )
+  })
+
+/**
+ * One latch per host (`LiveRefusal`): the first 403 or 429 from a deployment's host, or three homes in a row it could
+ * not be reached for, stops that host for the rest of the file; every other host keeps all its homes. Opzet's hosts
+ * are one per deployment (the registry's test asserts it); one host's refusal says nothing of another's, even where
+ * two resolve to one server. Opzet never answers 403 or 429 for one address: an unknown address is `[]`.
+ */
+const hostLatches = LiveRefusal.makeLatches((host) => `Opzet at ${new URL(host).hostname}`)
+
+/** The latch of a deployment's host. */
+export const latchOf = (deployment: Pick<Deployment.Deployment, "host">): LiveRefusal.Latch => hostLatches(deployment.host)
+
 /**
  * The oracle: what a deployment publishes for an address between two dates, read straight from its API with nothing
  * of the SDK's: every published day with its stream (`streams.ts` reads what each stream is), up to the day the
@@ -63,11 +113,7 @@ export const publishedCalendar = (
   dated: Array<string> = []
 ) =>
   Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const get = <S extends Schema.Top>(path: string, schema: S) =>
-      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
-      )
+    const get = yield* oracleGet(deployment, at)
     const streams = yield* get("/afvalstromen", Schema.Array(RawStream))
     const years = Arr.range(Number(from.slice(0, 4)), Number(to.slice(0, 4)))
     const reads = readsPerYear(deployment.id)
@@ -120,11 +166,7 @@ export const emptyTyping = (): Typing => ({ verdicts: [], notTyped: [], contradi
 /** The oracle's look back, for a watch: whether the deployment's raw calendar for `year` has a regular day for the address. */
 export const hadRegularDays = (deployment: Deployment.Deployment, at: Calendar.Located, year: number) =>
   Effect.gen(function*() {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-    const get = <S extends Schema.Top>(path: string, schema: S) =>
-      client.get(`${deployment.host}/rest/adressen/${encodeURIComponent(at.address.id)}${path}`).pipe(
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema))
-      )
+    const get = yield* oracleGet(deployment, at)
     return Watches.hasRegularDay(deployment, yield* get("/afvalstromen", Schema.Array(RawStream)), yield* get(`/kalender/${year}`, Schema.Array(RawEntry)))
   })
 
@@ -215,6 +257,10 @@ export const classify = (
     return Watches.watchOutcome(base, { unknownAhead, hadLastYear }) satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
+      // The collector's failure with its reason and detail (`HTTP 403`, `network`), the oracle's in its own words: the
+      // host's latch reads both.
+      if (error._tag === "CollectorUnavailable") return Effect.succeed(LiveOutcome.failed(error))
+      if (error._tag === "OracleFailure") return Effect.succeed(error.outcome)
       const missed: Outcome = sampled.hasSuffix || error._tag === "AmbiguousAddress" ? "missedSuffix" : "missedPlain"
       const failed: Outcome = `failed:${error._tag}`
       return Effect.succeed(error._tag === "AddressNotFound" || error._tag === "AmbiguousAddress" ? missed : failed)
@@ -248,7 +294,9 @@ export const sample = (
   municipality: Municipality.Municipality,
   samples: number,
   lookBack: Option.Option<number> = Option.none(),
-  progress: (sofar: SampleTally) => void = () => {}
+  progress: (sofar: SampleTally) => void = () => {},
+  /** The host's latch: every home is asked through it (`latchOf`). */
+  latch: LiveRefusal.Latch = latchOf(deployment)
 ) =>
   Effect.gen(function*() {
     const code = municipality.code
@@ -294,7 +342,8 @@ export const sample = (
     }
     return yield* LiveSample.judgeEach(
       sampled,
-      (s) => CoreTesting.retryFailedOnce(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped, typing)),
+      // A failed home is asked once more, as before; once the host is stopped, a home is stopped at once, unasked.
+      (s) => latch.ask(classify(deployment, window, s, last, unknown, thisYear, fidelity, lookBack, dated, stopped, typing)),
       tallyOf,
       progress
     )

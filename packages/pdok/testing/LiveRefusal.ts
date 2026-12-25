@@ -138,3 +138,19 @@ export const makeLatch = (collector: string): Latch => {
           : Effect.tap(CoreTesting.retryFailedOnce(guard(attempt), wait), (retried) => Effect.sync(() => count(retried.outcome))))
   }
 }
+
+/**
+ * One latch per key, made on first use and kept for the file: per host where one collector runs several (Opzet's
+ * deployments), so a host that refuses or drops every packet is stopped while every other host keeps all its homes.
+ * `name` names each latch's stopped outcomes (fixed words: a collector's id or its public hostname, never an address).
+ */
+export const makeLatches = (name: (key: string) => string): ((key: string) => Latch) => {
+  const latches = new Map<string, Latch>()
+  return (key) => {
+    const known = latches.get(key)
+    if (known !== undefined) return known
+    const made = makeLatch(name(key))
+    latches.set(key, made)
+    return made
+  }
+}
