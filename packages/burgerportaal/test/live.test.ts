@@ -53,7 +53,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
-import { diagnosticRefusal, makeLatch, STOPPED } from "./refusal.ts"
+import { askEach, diagnosticRefusal, makeLatch, STOPPED } from "./refusal.ts"
 import * as Rows from "./rows.ts"
 import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
@@ -70,7 +70,7 @@ const PACE = "3 seconds"
 const http = FetchHttpClient.layer
 const sdk = Burgerportaal.layer.pipe(Layer.provide(http))
 
-/** Set by 21south's first HTTP 429 in this run: nothing after it is asked (see `refusal.ts`). */
+/** Set by 21south's first HTTP 403 or 429 in this run: nothing after it is asked (see `refusal.ts`). */
 const latch = makeLatch()
 
 /**
@@ -293,9 +293,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
       pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
-    // After a 429 a home is neither asked again nor followed by others (`latch`): each later one is STOPPED, unasked.
-    const retried = yield* Effect.forEach(sampled, (s) =>
-      CoreTesting.retryFailedOnce(latch.guard(attempt(s)), PACE).pipe(Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))))
+    // After a 403 or 429 a home is neither asked again nor followed by others (`latch`): each later one is STOPPED, unasked.
+    const retried = yield* askEach(latch, sampled, attempt, PACE)
     const outcomes = CoreTesting.outcomesOf(retried)
     return {
       timing: tallies.timing.totals,
@@ -555,13 +554,13 @@ describe.runIf(LIVE)("live", () => {
             ? Effect.succeed(`${collector}: no entry`)
             : latch.refused()
             ? Effect.succeed(`${collector}: ${STOPPED}`)
-            // Guarded: a 429 here stops the pass and, through the latch, every lookup after it.
+            // Guarded: a 403 or 429 here stops the pass and, through the latch, every lookup after it.
             : latch.guard(diagnosticRefusal(Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`))).pipe(
               Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
             )
         })
         report({ stratum: "missed units", rows: seen })
-        assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the diagnostic stopped (see refusal.ts)")
+        assert.isFalse(latch.refused(), "21south answered HTTP 403 or 429 tonight: the diagnostic stopped (see refusal.ts)")
       }), 120_000)
 
     // Opt-in (`KLIKO_LIVE_SHAPES=1`): whether each organisation's data API writes a letter and an addition with a
@@ -596,7 +595,7 @@ describe.runIf(LIVE)("live", () => {
     // Units only the data API knows: accepted by the owner on 17 December 2026, at most 1 in 30 of each collector's
     // homes tonight, summed over its tests above (they run first, in order).
     it.each(Arr.map(Arr.dedupe(Arr.map(served, (s) => s.collector)), (collector) => ({ collector })))("$collector: at most 1 in 30 of its homes tonight known to the data API only", ({ collector }) => {
-      assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the night's homes are not all judged, so this bound cannot pass")
+      assert.isFalse(latch.refused(), "21south answered HTTP 403 or 429 tonight: the night's homes are not all judged, so this bound cannot pass")
       const sum = perCollector(night).find((s) => s.collector === collector) ?? { collector, tried: 0, apiOnly: 0 }
       assert.isTrue(nightWithinBound(sum), `at most 1 in ${API_ONLY_RATE} homes is known to the data API only (${sum.apiOnly} of ${sum.tried})`)
     })
@@ -607,7 +606,7 @@ describe.runIf(LIVE)("live", () => {
       Arr.map([RANDOM, ...Arr.map(STRATA, (s) => s.name)], (stratum) => ({ collector, stratum }))))(
       "$collector: $stratum tonight, homes with no days within the bound",
       ({ collector, stratum }) => {
-        assert.isFalse(latch.refused(), "21south answered HTTP 429 tonight: the night's homes are not all judged, so this bound cannot pass")
+        assert.isFalse(latch.refused(), "21south answered HTTP 403 or 429 tonight: the night's homes are not all judged, so this bound cannot pass")
         const rows = nightEmpty.filter((r) => r.collector === collector && r.stratum === stratum)
         const allowed = nightAllowed(EMPTY_ACCEPTED, collector, stratum, rows)
         const empty = rows.reduce((sum, r) => sum + r.empty, 0)
@@ -661,7 +660,7 @@ describe.runIf(LIVE)("live", () => {
             Effect.flatMap((query) =>
               latch.guard(collector.findAddresses(query).pipe(
                 Effect.map(() => "found"),
-                // The detail is fixed wording (an HTTP status, never a value), so a 429 here sets the latch too.
+                // The detail is fixed wording (an HTTP status, never a value), so a 403 or 429 here sets the latch too.
                 Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? `${e._tag} (${e.detail})` : e._tag))
               ))),
             Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))

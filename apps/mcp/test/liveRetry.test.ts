@@ -18,12 +18,20 @@ const judging = readdirSync(packages).flatMap((pkg) =>
     .map((url) => ({ name: url.pathname.split("/packages/")[1] ?? url.pathname, source: readFileSync(url, "utf8") }))
 )
 
-const retrying = judging.filter((f) => f.source.includes("retryFailedOnce("))
+/** BurgerPortaal's loop over its homes (`test/refusal.ts`), which asks each under its refusal latch through the helper. */
+const askEach = readFileSync(new URL("burgerportaal/test/refusal.ts", packages), "utf8")
+
+/** A live test retries through the helper, or through BurgerPortaal's `askEach`, which calls it for every home. */
+const retrying = judging.filter((f) => f.source.includes("retryFailedOnce(") || f.source.includes("askEach("))
 
 describe("live tests judge a retried home's second answer", () => {
   it("finds the live tests that retry a failed home", () => {
     // 18 files on 25 December 2026; a drop means a test stopped retrying, or this scan stopped finding them.
     assert.isAtLeast(retrying.length, 18)
+  })
+
+  it("BurgerPortaal's askEach asks every home through the helper", () => {
+    assert.include(askEach, "CoreTesting.retryFailedOnce(latch.guard(attempt(home)), pace)")
   })
 
   it("no live test builds or reads a `flaky:` outcome of its own", () => {

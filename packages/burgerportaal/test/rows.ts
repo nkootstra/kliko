@@ -82,11 +82,15 @@ export const describeRows = (
  * The data API's rows for one unit's number, as `describeRows` tells them. One anonymous account for the whole
  * diagnostic: build it once with `make`, then ask per unit.
  */
-/** The fixed words of the defect a 429 stops a pass with: the live test reads it as a refusal (`refusal.ts`). */
-export const RATE_LIMITED = "the data API answered 429 (too many requests): the pass stops"
+/** The fixed words of the defect a 403 or 429 stops a pass with: the live test reads it as a refusal (`refusal.ts`). */
+export const refusedDefect = (status: 403 | 429) => `the data API answered ${status} (refused): the pass stops`
 
-/** Whether a defect is a pass stopping at a 429 ({@link RATE_LIMITED}), never any other. */
-export const isRateLimitedDefect = (defect: unknown): boolean => defect instanceof Error && defect.message === RATE_LIMITED
+/** The status of a defect that is a pass stopping at a 403 or 429 ({@link refusedDefect}), never of any other. */
+export const refusedStatusOf = (defect: unknown): 403 | 429 | undefined =>
+  !(defect instanceof Error) ? undefined
+  : defect.message === refusedDefect(403) ? 403
+  : defect.message === refusedDefect(429) ? 429
+  : undefined
 
 export const make = Effect.gen(function*() {
   const inner = yield* HttpClient.HttpClient
@@ -97,11 +101,11 @@ export const make = Effect.gen(function*() {
   const teeing = HttpClient.make((request) =>
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
-      // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
-      if (response.status === 429) return yield* Effect.die(new Error(RATE_LIMITED))
+      // A 403 or 429 stops the whole pass at once, before any retry: a refusal is never asked again.
+      if (response.status === 403 || response.status === 429) return yield* Effect.die(new Error(refusedDefect(response.status)))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
-      // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
+      // Only a 200 holds rows; anything else goes on to the SDK's own handling.
       yield* Ref.set(last, response.status === 200 && text !== "" ? JSON.parse(text) : [])
       return HttpClientResponse.fromWeb(request, new Response(text, { status: response.status, headers: response.headers }))
     })
@@ -162,11 +166,11 @@ export const makeConvention = Effect.gen(function*() {
   const teeing = HttpClient.make((request) =>
     Effect.gen(function*() {
       const response = yield* inner.execute(request)
-      // A 429 stops the whole pass at once, before any retry: too many requests is never asked again.
-      if (response.status === 429) return yield* Effect.die(new Error(RATE_LIMITED))
+      // A 403 or 429 stops the whole pass at once, before any retry: a refusal is never asked again.
+      if (response.status === 403 || response.status === 429) return yield* Effect.die(new Error(refusedDefect(response.status)))
       if (!request.url.includes("/address?") && !request.url.endsWith("/address")) return response
       const text = yield* response.text
-      // Only a 200 holds rows; anything else (a 429 included) goes on to the SDK's own handling.
+      // Only a 200 holds rows; anything else goes on to the SDK's own handling.
       yield* Ref.set(last, response.status === 200 && text !== "" ? JSON.parse(text) : [])
       return HttpClientResponse.fromWeb(request, new Response(text, { status: response.status, headers: response.headers }))
     })
