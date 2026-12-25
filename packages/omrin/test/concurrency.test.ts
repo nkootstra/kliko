@@ -87,6 +87,14 @@ describe("the kept page under overlapping questions", () => {
       assert.deepStrictEqual(result.days, dayOf(first))
     }))
 
+  it.effect("two calendar reads of a home not kept yet, at once: never joined, each reads its own session (eight requests)", () =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* held()
+      const days = yield* Effect.provide(Effect.flatMap(collector, (c) => together([read(c, first), read(c, first)])), layer)
+      assert.deepStrictEqual(days, [dayOf(first), dayOf(first)])
+      assert.lengthOf(yield* seen, 8)
+    }))
+
   it.effect("a find and a calendar read of one address at once: the read does not wait for the find, it reads its own session", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* held()
@@ -154,7 +162,7 @@ describe("the kept page under overlapping questions", () => {
       assert.strictEqual(result.read, 0)
     }))
 
-  it.effect("a find interrupted mid-read keeps nothing: the calendar is read in a session of its own", () =>
+  it.effect("a find interrupted before its result page arrives keeps nothing: the calendar is read in a session of its own", () =>
     Effect.gen(function*() {
       const { layer, seen } = yield* held()
       const result = yield* Effect.gen(function*() {
