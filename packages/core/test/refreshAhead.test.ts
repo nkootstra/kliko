@@ -210,9 +210,9 @@ describe("refreshAfter", () => {
         return yield* asked
       })
 
-    it.effect("replaces a window whose days are all past: a calendar that ran out is not kept over the collector's answer", () =>
+    it.effect("replaces a window whose last day was yesterday: a calendar that ran out is not kept over the collector's answer", () =>
       Effect.gen(function*() {
-        assert.strictEqual(yield* readsAfterTwelveHours(["2026-12-02", "2026-12-09"]), 2, "the empty refresh was stored")
+        assert.strictEqual(yield* readsAfterTwelveHours(["2026-12-02", "2026-12-13"]), 2, "the empty refresh was stored")
       }).pipe(Effect.scoped))
 
     it.effect("keeps a window whose last pickup is today", () =>
