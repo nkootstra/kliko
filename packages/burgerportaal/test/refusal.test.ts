@@ -15,7 +15,10 @@ import { TestClock } from "effect/testing"
 import { Burgerportaal, Registry, Retry, type Testing, toCollector } from "../src/index.ts"
 import { judgedHomes, nightWithinBound, perCollector } from "./apiOnly.ts"
 import { type Reply, scripted, type Seen } from "./helpers.ts"
-import { askEach, diagnosticRefusal, diagnosticRefused, isRefusal, makeLatch, STOPPED } from "./refusal.ts"
+import { askEach, diagnosticRefusal, diagnosticRefused, isRefusal, makeLatch, stoppedAfter } from "./refusal.ts"
+
+const STOPPED_429 = stoppedAfter(429)
+const STOPPED_403 = stoppedAfter(403)
 import { refusedDefect } from "./rows.ts"
 
 /** A 21south that answers the first `allowed` requests and refuses every later one with 429; counts what it was asked. */
@@ -72,8 +75,15 @@ describe("the refusal latch", () => {
       // The refused home keeps its own 429 (asked once), so the run says which request was refused.
       assert.strictEqual(latched[3], "failed:address: HTTP 429")
       // Every later home fails as stopped: none passes, none is asked.
-      assert.deepStrictEqual(latched.slice(4), Arr.makeBy(16, () => STOPPED))
+      assert.deepStrictEqual(latched.slice(4), Arr.makeBy(16, () => STOPPED_429))
     }))
+
+  it("names the status that stopped the run, first, so the nightly summary counts a 429 night as 429 and a 403 night as 403", () => {
+    assert.match(STOPPED_429, /\bHTTP 429\b/)
+    assert.notMatch(STOPPED_429, /\bHTTP 403\b/)
+    assert.match(STOPPED_403, /\bHTTP 403\b/)
+    assert.notMatch(STOPPED_403, /\bHTTP 429\b/)
+  })
 
   it.effect("lets every lookup through while 21south answers, a 500 included", () =>
     Effect.gen(function*() {
@@ -91,7 +101,7 @@ describe("the live test's wiring of the refusal latch", () => {
     // The homes go through the shared loop (`askEach`), which guards each one: proven below against the real SDK.
     assert.include(source, "yield* askEach(latch, sampled, attempt, PACE)")
     assert.strictEqual(source.split("latch.guard(collector.findAddresses(query).pipe(").length - 1, 2)
-    assert.include(source, "? Effect.succeed(`${collector}: ${STOPPED}`)")
+    assert.include(source, "? Effect.succeed(`${collector}: ${latch.stopped()}`)")
   })
 
   it("waits PACE after a lookup only while 21south answers (neighbours, own answers, the diagnostic; homes in askEach)", () => {
@@ -107,7 +117,7 @@ describe("the diagnostic's own 429", () => {
       assert.strictEqual(refused, diagnosticRefused(429))
       assert.isTrue(isRefusal(refused))
       assert.isTrue(latch.refused())
-      assert.strictEqual(yield* latch.guard(diagnosticRefusal(Effect.succeed("asked"))), STOPPED)
+      assert.strictEqual(yield* latch.guard(diagnosticRefusal(Effect.succeed("asked"))), STOPPED_429)
       const other = yield* Effect.exit(diagnosticRefusal(Effect.die(new Error("something else"))))
       assert.isTrue(Exit.hasDies(other))
     }))
@@ -118,13 +128,13 @@ describe("the diagnostic's own 429", () => {
       const refused = yield* latch.guard(diagnosticRefusal(Effect.die(new Error(refusedDefect(403)))))
       assert.strictEqual(refused, diagnosticRefused(403))
       assert.isTrue(latch.refused())
-      assert.strictEqual(yield* latch.guard(diagnosticRefusal(Effect.succeed("asked"))), STOPPED)
+      assert.strictEqual(yield* latch.guard(diagnosticRefusal(Effect.succeed("asked"))), STOPPED_403)
     }))
 })
 
 describe("the night-wide bounds count judged homes only", () => {
   it("2 homes known to the data API only among 10 judged and 190 stopped is 2 of 10, and fails", () => {
-    const tally = { tried: 200, failed: Arr.makeBy(190, () => STOPPED), flaky: [] }
+    const tally = { tried: 200, failed: Arr.makeBy(190, () => STOPPED_429), flaky: [] }
     assert.strictEqual(judgedHomes(tally), 10)
     const [sum] = perCollector([{ collector: "rmn", tried: judgedHomes(tally), apiOnly: 2 }])
     assert.isFalse(sum !== undefined && nightWithinBound(sum))
@@ -197,13 +207,13 @@ const sdkRun = (address: ReadonlyArray<Reply>, policy: Retry.Policy, homes: numb
 const FORBIDDEN: Reply = { text: "Forbidden", status: 403 }
 
 describe("the live test's loop, against the real SDK", () => {
-  it.effect("stops at the first 403: the refused home is asked once, every later home is STOPPED without a request", () =>
+  it.effect("stops at the first 403: the refused home is asked once, every later home is stopped without a request", () =>
     Effect.gen(function*() {
       const { retried, latch, address } = yield* sdkRun([{ fake: true }, { fake: true }, FORBIDDEN], Retry.defaultPolicy, 4)
       const outcomes = CoreTesting.outcomesOf(retried)
       assert.deepStrictEqual(outcomes.slice(0, 1), ["nextYear"])
       assert.strictEqual(outcomes[1], "failed:refused: address: HTTP 403")
-      assert.deepStrictEqual(outcomes.slice(2), [STOPPED, STOPPED])
+      assert.deepStrictEqual(outcomes.slice(2), [STOPPED_403, STOPPED_403])
       assert.isTrue(latch.refused())
       assert.deepStrictEqual(CoreTesting.flakyOf(retried), [], "a refused home is not flaky")
       // Home 1: its lookup and the calendar's own lookup; home 2: its one refused lookup, never retried (403 is not
@@ -216,7 +226,7 @@ describe("the live test's loop, against the real SDK", () => {
       const { retried, address } = yield* sdkRun([{ text: "Too Many Requests", status: 429 }], Retry.noRetries, 3)
       const outcomes = CoreTesting.outcomesOf(retried)
       assert.isTrue(isRefusal(outcomes[0] ?? ""), outcomes[0])
-      assert.deepStrictEqual(outcomes.slice(1), [STOPPED, STOPPED])
+      assert.deepStrictEqual(outcomes.slice(1), [STOPPED_429, STOPPED_429])
       assert.strictEqual(address, 1)
     }))
 
@@ -238,12 +248,12 @@ describe("the live test's loop, against the real SDK", () => {
       assert.deepStrictEqual(asked, [1], "the second home waits the full pace")
       yield* TestClock.adjust("1 millis")
       assert.deepStrictEqual(asked, [1, 2])
-      // The refused home's second try answers its own 403 after one more pace, without a request; home 3 is STOPPED
+      // The refused home's second try answers its own 403 after one more pace, without a request; home 3 is stopped
       // at once, with no second try and no wait, so the loop ends 6 seconds in.
       yield* TestClock.adjust("3 seconds")
       const done = Option.getOrUndefined(Option.flatMap(Option.fromNullishOr(fiber.pollUnsafe()), Exit.getSuccess))
       assert.isDefined(done, "the loop has ended: no pace is waited for a stopped home")
       assert.deepStrictEqual(asked, [1, 2], "after the 403 nothing is asked")
-      assert.deepStrictEqual(CoreTesting.outcomesOf(done ?? []).slice(2), [STOPPED])
+      assert.deepStrictEqual(CoreTesting.outcomesOf(done ?? []).slice(2), [STOPPED_403])
     }))
 })

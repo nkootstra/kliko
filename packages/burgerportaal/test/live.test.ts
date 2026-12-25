@@ -53,7 +53,7 @@ import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
 import { reportIfStopped, sampleLimit, timeoutFor } from "./stopped.ts"
-import { askEach, diagnosticRefusal, makeLatch, STOPPED } from "./refusal.ts"
+import { askEach, diagnosticRefusal, makeLatch } from "./refusal.ts"
 import * as Rows from "./rows.ts"
 import { cellVerdict, EMPTY_ACCEPTED, emptyAllowed, isUnproven, nightAllowed, RANDOM, unitSamples } from "./emptyShare.ts"
 import { endedPattern, homeWeekday, judge, WEEK_PATTERNS, type WeekPattern } from "./weekPattern.ts"
@@ -293,7 +293,7 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
       pattern === undefined ? classify(target, s, tallies) : classifyByPattern(target, pattern, s, tallies)
-    // After a 403 or 429 a home is neither asked again nor followed by others (`latch`): each later one is STOPPED, unasked.
+    // After a 403 or 429 a home is neither asked again nor followed by others (`latch`): each later one is stopped, unasked.
     const retried = yield* askEach(latch, sampled, attempt, PACE)
     const outcomes = CoreTesting.outcomesOf(retried)
     return {
@@ -553,7 +553,7 @@ describe.runIf(LIVE)("live", () => {
           return entry === undefined
             ? Effect.succeed(`${collector}: no entry`)
             : latch.refused()
-            ? Effect.succeed(`${collector}: ${STOPPED}`)
+            ? Effect.succeed(`${collector}: ${latch.stopped()}`)
             // Guarded: a 403 or 429 here stops the pass and, through the latch, every lookup after it.
             : latch.guard(diagnosticRefusal(Effect.map(ask(entry.organisationId, unit), (d) => `${collector}: ${d}`))).pipe(
               Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
