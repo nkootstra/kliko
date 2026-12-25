@@ -152,6 +152,26 @@ describe("the weekly survey's unknown values", () => {
   })
 })
 
+describe("the weekly survey's verdict", () => {
+  const tree = { what: "afvalwijzerAfvalkalenderMelding", reading: "unresolved: dated notice", treeNotice: true }
+  const frequency = { what: "afvalwijzerAfvalkalenderFrequentie", reading: "unresolved: frequency", treeNotice: false }
+  const other = { what: "afvalwijzerAfvalkalenderMelding", reading: "unresolved: dated notice", treeNotice: false }
+
+  it("fails and lists every other unknown value, also beside the notice", () => {
+    assert.deepStrictEqual(TreeNotice.judgeSurvey([tree, frequency], "2026-12-28"), { kind: "fail", unknown: [frequency] })
+    assert.deepStrictEqual(TreeNotice.judgeSurvey([other, tree], "2026-12-28"), { kind: "fail", unknown: [other] })
+  })
+
+  it("is due with the notice only, through its last day", () => {
+    assert.deepStrictEqual(TreeNotice.judgeSurvey([tree], "2026-12-28"), { kind: "due", values: 1 })
+    assert.deepStrictEqual(TreeNotice.judgeSurvey([tree], "2027-01-18"), { kind: "fail", unknown: [tree] })
+  })
+
+  it("passes with neither", () => {
+    assert.deepStrictEqual(TreeNotice.judgeSurvey([], "2026-12-28"), { kind: "pass" })
+  })
+})
+
 describe("the reminder", () => {
   it("is not due through 17 January, and due from 18 January", () => {
     assert.isFalse(TreeNotice.treeNoticeReminderDue("2026-12-25"))
@@ -169,7 +189,7 @@ describe("the live test's wiring", () => {
     assert.include(source, "const verdict = TreeNotice.judgeStratum(tally, { today: yield* PlainDate.today(), accepted: KNOWN_UNRESOLVED,")
     assert.include(source, "if (verdict.kind === \"due\") assert.fail(`due: ${verdict.message}`)")
     assert.include(source, "tally.treeNotices.push((listings[0] ?? []).filter(TreeNotice.isTreeNotice).length)")
-    for (const part of ["const { failing: unknown, due: treeNoticeValues } = TreeNotice.splitSurveyUnknown(", "treeNotice: TreeNotice.isTreeNotice(decoded)", "if (treeNoticeValues > 0) assert.fail(`due: ${TreeNotice.surveyDueMessage(treeNoticeValues)}`)"]) assert.include(source, part)
+    for (const part of ["const verdict = TreeNotice.judgeSurvey(", "treeNotice: TreeNotice.isTreeNotice(decoded)", "if (verdict.kind === \"due\") assert.fail(`due: ${TreeNotice.surveyDueMessage(verdict.values)}`)"]) assert.include(source, part)
   })
 
   it("accepts no new reason", () => {

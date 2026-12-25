@@ -417,6 +417,10 @@ export const summarise = (
       out.push(r["incomplete"] === true
         ? `- Whole-table survey: cut off after ${count(r, "pagesRead")} of ${count(r, "pages")} pages (${count(r, "rows")} rows read); no rule value was judged.`
         : `- Whole-table survey: ${count(r, "values")} rule values read.`)
+      // Values whose example row is Amsterdam's Christmas-tree notice: due, not judged, until the notice's end (the
+      // test's own fixed date), so a new weekday or frequency value on those rows is not judged until then.
+      const until = typeof r["treeNoticeUntil"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r["treeNoticeUntil"]) ? r["treeNoticeUntil"] : "its end"
+      if (typeof r["treeNoticeValues"] === "number" && r["treeNoticeValues"] > 0) out.push(`  - Christmas-tree notice (due until ${until}): ${r["treeNoticeValues"]} values`)
     }
     for (const u of listOf("unknownRuleValues")) out.push(`  - Not read: ${u.replace(/\|/g, " / ")}`)
     for (const r of weekly.filter((r) => r["stratum"] === "Amsterdam app code")) out.push(`- Amsterdam App code: ${count(r, "files")} files watched.`)

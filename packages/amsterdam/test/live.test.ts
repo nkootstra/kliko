@@ -787,11 +787,14 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         const shown = found.what === "afvalwijzerAfvalkalenderMelding" ? "(notice text, not shown)" : JSON.stringify(found.value)
         outcomes.push({ what: found.what, value: shown, ...(yield* readingOf(found.row)) })
       }
-      // The Christmas-tree notice, through its last day, leaves the unknown list and makes the test due (treeNotice.ts).
-      const { failing: unknown, due: treeNoticeValues } = TreeNotice.splitSurveyUnknown(
+      // Any other unknown value fails and is listed; only then does the Christmas-tree notice, through its last day,
+      // make the test due (treeNotice.ts).
+      const verdict = TreeNotice.judgeSurvey(
         outcomes.filter((o) => o.reading.startsWith("unresolved: ") && !KNOWN_UNRESOLVED.includes(o.reading.slice(12))),
         today
       )
+      const unknown = verdict.kind === "fail" ? verdict.unknown : []
+      const treeNoticeValues = verdict.kind === "due" ? verdict.values : 0
       // Counts and fixed reasons only: the example rows are homes, never logged.
       report({
         code: "0363",
@@ -802,14 +805,15 @@ describe.skipIf(!WEEKLY)("live: Amsterdam, weekly", () => {
         readings: Object.fromEntries(Object.entries(Arr.groupBy(outcomes, (o) => o.reading)).map(([k, v]) => [k, v.length])),
         // Field and Kliko's fixed reason only: shown in the public summary.
         unknownRuleValues: Arr.dedupe(unknown.map((o) => `${o.what}: ${o.reading}`)),
-        treeNoticeValues
+        treeNoticeValues,
+        treeNoticeUntil: TreeNotice.TREE_NOTICE_LAST_DAY
       })
       assert.deepStrictEqual(
         unknown.map((o) => `${o.what} = ${o.value}: ${o.reading}`),
         [],
         "rule values Kliko does not read (field = value: Kliko's reading). Map each in Rule.ts and the live oracle, or add the reason to KNOWN_UNRESOLVED (see .github/live-check.md)"
       )
-      if (treeNoticeValues > 0) assert.fail(`due: ${TreeNotice.surveyDueMessage(treeNoticeValues)}`)
+      if (verdict.kind === "due") assert.fail(`due: ${TreeNotice.surveyDueMessage(verdict.values)}`)
     }).pipe(Effect.provide(http)), Survey.TEST_TIMEOUT_MS)
 
   it.live("Amsterdam's own app still reads the table the way Kliko was compared with", () =>

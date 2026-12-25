@@ -113,6 +113,20 @@ export const splitSurveyUnknown = <A extends SurveyUnknown>(unknown: ReadonlyArr
   return { failing: Arr.filter(unknown, (value) => !isDue(value)), due: Arr.filter(unknown, isDue).length }
 }
 
+export type SurveyVerdict<A> =
+  | { readonly kind: "pass" }
+  | { readonly kind: "fail"; readonly unknown: ReadonlyArray<A> }
+  | { readonly kind: "due"; readonly values: number }
+
+/**
+ * The weekly survey's verdict, in order: any unknown value that is not the tree notice fails and is listed, even
+ * beside the notice; only then does the notice (through its last day) make the survey due; with neither, it passes.
+ */
+export const judgeSurvey = <A extends SurveyUnknown>(unknown: ReadonlyArray<A>, today: string): SurveyVerdict<A> => {
+  const { failing, due } = splitSurveyUnknown(unknown, today)
+  return failing.length > 0 ? { kind: "fail", unknown: failing } : due > 0 ? { kind: "due", values: due } : { kind: "pass" }
+}
+
 /** The weekly survey's "due" text, when the tree notice was its only unknown. */
 export const surveyDueMessage = (values: number): string =>
   `Amsterdam's Christmas-tree notice is the only rule text Kliko does not read (${values} value(s)) until it ends on ` +
