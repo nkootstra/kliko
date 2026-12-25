@@ -2,7 +2,7 @@
  * The live test's judgement of next year's calendar reads only a home's regular bins. PreZero's "Inleveren citybin"
  * in Arnhem is one day on which a resident puts the old 40-litre citybin out to be taken away: Kliko shows it as
  * something to put out, but it is no collection that comes back, so it says nothing about next year. On 25 December
- * 2026 a home on shared containers whose only day at the door was that one, in January 2027, read as "pickups this
+ * 2026 a home with no regular bin day whose only day at the door was that one, in January 2027, read as "pickups this
  * year, none next year" and failed the night. Over the real Opzet SDK and Calendar and the in-memory deployment,
  * "now" from TestClock. Only 0000ZZ, Teststraat, Testdorp.
  */
@@ -29,7 +29,7 @@ const milieubak: Testing.FakeStream = { id: 21, title: "De Milieubak", icon: "su
 const gft: Testing.FakeStream = { id: 5, title: "Groente-, fruit en tuinafval", icon: "gft" }
 const at = (streamId: number, dates: ReadonlyArray<string>) => Arr.map(dates, (date) => ({ streamId, date }))
 
-/** Three homes at 0000ZZ: shared containers (1), bins that stop at New Year (2A), bins through June (2B). */
+/** Three homes at 0000ZZ: no bin of its own (1), bins that stop at New Year (2A), bins through June (2B). */
 const data: Testing.FakeDeployment = {
   ...Testing.defaultData,
   host: prezero.host,
@@ -67,7 +67,7 @@ const judged = (houseNumber: number, houseLetter: string) =>
   })
 
 describe("Opzet's live judgement of next year: a one-off citybin day is no regular collection", () => {
-  it.effect("a home on shared containers whose only day at the door is the citybin day has no schedule", () =>
+  it.effect("a home with no bin of its own whose only day at the door is the citybin day has no schedule", () =>
     Effect.gen(function*() {
       // Kliko still shows the citybin day and every other published day: the comparison with the API is unchanged.
       assert.deepStrictEqual(yield* judged(1, ""), { outcome: "noSchedule", fidelity: ["same"] })
