@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->308<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->309<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 308 municipalities through 117 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
+Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 46, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25.
 
 ### Find your municipality
 
@@ -95,7 +95,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 
 | Province | Covered | Municipalities |
 | --- | ---: | ---: |
-| [Drenthe](#drenthe) | 11 | 12 |
+| [Drenthe](#drenthe) | 12 | 12 |
 | [Flevoland](#flevoland) | 6 | 6 |
 | [Fryslân](#fryslân) | 15 | 18 |
 | [Gelderland](#gelderland) | 42 | 51 |
@@ -122,7 +122,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Meppel | Yes | [Gemeente Meppel](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Midden-Drenthe | Yes | [Gemeente Midden-Drenthe](https://www.middendrenthe.nl/afval/ophaaldagen-afval) | MijnAfvalwijzer |
 | Noordenveld | Yes | [Gemeente Noordenveld](https://www.noordenveld.nl/ophaaldagen-afval) | MijnAfvalwijzer |
-| Tynaarlo | No ([details](docs/INVENTORY.md)) | [official calendar page](https://www.tynaarlo.nl/afval/afvalinzameling) | |
+| Tynaarlo | Yes | [Gemeente Tynaarlo](https://www.tynaarlo.nl/afval/afvalinzameling) | MijnAfvalwijzer |
 | Westerveld | Yes | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA |
 
 ### Flevoland
@@ -515,7 +515,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 297 |
+| Answers today, for every address | 298 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 6 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |

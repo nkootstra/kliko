@@ -28,6 +28,7 @@ import * as Order from "effect/Order"
 import * as Schema from "effect/Schema"
 import * as Limits from "./liveLimits.ts"
 import * as Uncarried from "./uncarried.ts"
+import * as Tynaarlo from "./tynaarlo.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 import { type PathAnswer, siteVerdict, suffixForms } from "./oracle.ts"
 import { collectorsFor, MawPickupType, MijnAfvalwijzer, MijnAfvalwijzerConfig, Page, Registry } from "../src/index.ts"
@@ -191,7 +192,8 @@ const classify = (
   fidelity: Array<string>,
   shortTypes: Array<string>,
   stopped: Array<ReadonlyArray<string>>,
-  uncarriedShown: Array<ReadonlyArray<string>>
+  uncarriedShown: Array<ReadonlyArray<string>>,
+  paper: Array<Tynaarlo.PaperShape>
 ) =>
   Effect.gen(function*() {
     const calendar = yield* Calendar.Calendar
@@ -224,6 +226,8 @@ const classify = (
     // Types the entry declares its calendar does not carry (`uncarried`): none may show up. Counted here, after
     // every step that can fail, so a retried home counts once.
     uncarriedShown.push(Uncarried.shownTypes(deployment, all))
+    // Each home's paper by year (measured for Tynaarlo, see `tynaarlo.ts`), counted once a home as above.
+    paper.push(Tynaarlo.paperShape(all, today))
     if (outcome !== "thisYearOnly") return outcome satisfies Outcome
     // Which bins a short calendar has (type keys only): tells a real gap from a stray round.
     shortTypes.push(...Arr.map(regular, (p) => PickupType.key(p.type)))
@@ -261,8 +265,11 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     const shortTypes: Array<string> = []
     const stopped: Array<ReadonlyArray<string>> = []
     const uncarriedShown: Array<ReadonlyArray<string>> = []
+    const paper: Array<Tynaarlo.PaperShape> = []
     const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled) => {
       const outcomes = CoreTesting.outcomesOf(retried)
+      // In Tynaarlo only, pages whose heading names no town and which have no calendar are set apart (bounded in `strict`).
+      const { failed, noTownPages } = Tynaarlo.splitFailed(code, Arr.filter(outcomes, (o) => o.startsWith("failed:")))
       return {
         tried: outcomes.length,
         withSuffix: Arr.filter(judged, (x) => x.hasSuffix).length,
@@ -276,7 +283,9 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
         missedSuffix: count(outcomes, "missedSuffix"),
         notListed: count(outcomes, "notListed"),
         notListedButShown: count(outcomes, "notListedButShown"),
-        failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")),
+        failed,
+        noTownPages,
+        ...Tynaarlo.countPaper(paper),
         flaky: CoreTesting.flakyOf(retried),
         unknownPairs: Arr.dedupe(seen),
         thisYearOnlyTypes: Arr.dedupe(shortTypes),
@@ -289,7 +298,7 @@ const sample = (deployment: Registry.Entry, code: string, samples: number, progr
     return yield* LiveSample.judgeEach(
       sampled,
       (s) => {
-        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped, uncarriedShown))
+        const classified = CoreTesting.retryFailedOnce(classify(deployment, s, seen, fidelity, shortTypes, stopped, uncarriedShown, paper))
         return partial ? Effect.tap(classified, () => Effect.sleep(PARTIAL_PACE)) : classified
       },
       tallyOf,
@@ -314,6 +323,13 @@ interface Tally {
   readonly notListed: number
   readonly notListedButShown: number
   readonly failed: ReadonlyArray<string>
+  /** Tynaarlo only: pages whose heading names no town and which have no calendar (`tynaarlo.ts`); 0 elsewhere. */
+  readonly noTownPages: number
+  /** Homes by the shape of their paper days (`tynaarlo.ts`), measured for Tynaarlo's admission. */
+  readonly paperBothYears: number
+  readonly paperThisYearOnly: number
+  readonly paperNextYearOnly: number
+  readonly paperNone: number
   readonly flaky: ReadonlyArray<string>
   readonly unknownPairs: ReadonlyArray<string>
   readonly thisYearOnlyTypes: ReadonlyArray<string>
@@ -328,9 +344,11 @@ const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 const PARTIAL_PACE = "4 seconds"
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-const strict = (tally: Tally, partial: boolean) => {
+const strict = (tally: Tally, partial: boolean, code: string) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   Uncarried.check(tally)
+  // Tynaarlo only (the owner's decision of 24 December 2026): pages that name no town stay rare, and no paper stops.
+  Tynaarlo.check(tally, code)
   assert.strictEqual(tally.notListedButShown, 0, "NotListed only for an address the site itself does not know")
   if (partial) {
     // Where the calendar lists some addresses only, every sampled address (a real one, from PDOK) either has the
@@ -378,7 +396,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       // sample that breaks it is rechecked at 30 fresh homes and judged on those alone.
       // Counts only: one JSON line per municipality (and one per recheck), for VERIFICATION.md and the nightly summary.
       LiveSample.report({ entry: deployment.id, code: municipality.code, ...tally })
-      strict(tally, partial)
+      strict(tally, partial, municipality.code)
       // Where the calendar lists some addresses only, 30 addresses hold far fewer homes with a calendar (about 10 in
       // Rotterdam): recheck-or-fail is decided on those homes, so one home without next year among ten is rechecked,
       // never failed at once, and the recheck draws until it has 30 such homes.
@@ -390,7 +408,7 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
         Effect.timeout(partial ? Limits.PARTIAL_RECHECK_LIMIT : Limits.RECHECK_LIMIT)
       )
       LiveSample.report({ entry: deployment.id, code: municipality.code, recheck: true, ...recheck })
-      strict(recheck, partial)
+      strict(recheck, partial, municipality.code)
       const verdict = LiveSample.nextYearVerdict({ asked: LiveSample.RECHECK_DRAWS * draws, ...recheck }, "recheck")
       assert.strictEqual(verdict, "pass", LiveSample.verdictMessage(verdict))
     }).pipe(Effect.provide(stack)), Limits.testTimeout(SAMPLES))
