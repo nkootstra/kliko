@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 46, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24.
+Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 46, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25.
 
 ### Find your municipality
 

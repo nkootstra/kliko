@@ -305,7 +305,7 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
         "in Tynaarlo, and Kliko does not know their days. The Gemeente Tynaarlo lists the clubs, and their days where known: " +
         "https://www.tynaarlo.nl/afval/afvalinzameling."
     },
-    verifiedAt: "2026-12-24"
+    verifiedAt: "2026-12-25"
   }),
   municipality({
     id: "veendam",
