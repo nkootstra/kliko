@@ -50,6 +50,7 @@ import { Amsterdam, Registry, Rule, toCollector } from "../src/index.ts"
 import * as Reminders from "./reminders.ts"
 import { AddressFields, RuleRow } from "../src/schemas/Wire.ts"
 import * as Survey from "./survey.ts"
+import * as TreeNotice from "./treeNotice.ts"
 
 const LIVE = process.env["KLIKO_LIVE"] === "1"
 /** The weekly checks (the whole-table survey, Amsterdam's app code): the nightly job sets this once a week. */
@@ -437,6 +438,8 @@ interface Tally {
   readonly differentTypes: Array<string>
   /** Bare numbers that resolved to the one home with a letter or addition there. */
   readonly otherUnit: Array<number>
+  /** Per home compared, its rows with the recorded Christmas-tree notice (`treeNotice.ts`), counted with Kliko's reasons. */
+  readonly treeNotices: Array<number>
 }
 
 const classify = (sampled: LiveSample.Sampled, tally: Tally) =>
@@ -489,6 +492,8 @@ const classify = (sampled: LiveSample.Sampled, tally: Tally) =>
     // Kliko's own reasons for each schedule it would not date: fixed wording, never row content.
     const readings = yield* (yield* Amsterdam).readings(at.address.id)
     tally.reasons.push(...Arr.flatMap(readings, (r) => (Rule.Reading.$is("Unresolved")(r) ? [r.reason] : [])))
+    // One listing's rows, as Kliko reads one (listings that disagree were refused above).
+    tally.treeNotices.push((listings[0] ?? []).filter(TreeNotice.isTreeNotice).length)
     return (expected.dated > 0 ? "dated" : "atContainers") satisfies Outcome
   }).pipe(
     Effect.catch((error): Effect.Effect<Outcome> => {
@@ -504,7 +509,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => outcomes.f
 
 const sample = (stratum: Stratum, samples: number) =>
   Effect.gen(function*() {
-    const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [] }
+    const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [], treeNotices: [] }
     const sampled = yield* stratum.sample(samples)
     const retried = yield* Effect.forEach(sampled, (s) => CoreTesting.retryFailedOnce(classify(s, tally)), { concurrency: 2 })
     const outcomes = CoreTesting.outcomesOf(retried)
@@ -527,7 +532,8 @@ const sample = (stratum: Stratum, samples: number) =>
       resolvedToOnlyUnit: tally.otherUnit.length,
       undatableSchedules: tally.undatable.length,
       undatableShapes: Arr.dedupe(tally.undatable),
-      unresolved: Object.fromEntries(Arr.map(Arr.dedupe(tally.reasons), (r) => [r, tally.reasons.filter((x) => x === r).length]))
+      unresolved: Object.fromEntries(Arr.map(Arr.dedupe(tally.reasons), (r) => [r, tally.reasons.filter((x) => x === r).length])),
+      treeNotices: tally.treeNotices.reduce((a, b) => a + b, 0)
     }
   })
 
@@ -549,15 +555,18 @@ describe.skipIf(!LIVE)("live: Amsterdam, by stratum", () => {
     Effect.gen(function*() {
       const tally = yield* sample(stratum, (yield* LiveSample.samplesWanted) * stratum.weight)
       report({ code: "0363", stratum: stratum.name, ...tally })
-      assert.deepStrictEqual(tally.failed, [], "no lookup failed")
-      assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the rules give, read separately")
-      assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
-      assert.strictEqual(tally.missedPlain + tally.missedSuffix, 0, "every home Amsterdam lists is found")
-      assert.isAbove(tally.tried, 0, "addresses were drawn")
-      assert.deepStrictEqual(Arr.difference(Object.keys(tally.unresolved), KNOWN_UNRESOLVED), [], "every reason for leaving a schedule out is known")
-      if (stratum.name !== "Weesp" && stratum.name !== "four-weekly lists") {
-        assert.isAbove(tally.dated, 0, "sampled homes have collections at the door")
+      // The checks in order (treeNotice.ts): the first that fails decides. Only Amsterdam's Christmas-tree notice,
+      // through its last day and with everything else right, is "due" instead (the owner's decision of 25 December 2026).
+      const verdict = TreeNotice.judgeStratum(tally, {
+        today: yield* PlainDate.today(),
+        accepted: KNOWN_UNRESOLVED,
+        needsDated: stratum.name !== "Weesp" && stratum.name !== "four-weekly lists"
+      })
+      if (verdict.kind === "fail") {
+        assert.fail(`${verdict.check} (failed ${tally.failed.length}, different days ${tally.differentDays.length}, elsewhere ${tally.elsewhere}, ` +
+          `missed ${tally.missedPlain + tally.missedSuffix}, reasons ${JSON.stringify(tally.unresolved)}, tree notices ${tally.treeNotices})`)
       }
+      if (verdict.kind === "due") assert.fail(`due: ${verdict.message}`)
     }).pipe(Effect.provide(stack)), Math.max(300_000, SAMPLES * Math.max(...STRATA.map((s) => s.weight)) * 12_000))
 })
 
@@ -617,6 +626,14 @@ describe.skipIf(!LIVE)("live: reminders", () => {
           "Check how Amsterdam numbers the weeks after it (its own calendar, or the parity of a sampled even/odd route) " +
           "and add a turn to Registry.parity (see VERIFICATION.md)."
       )
+    }), 10_000)
+
+  it.live("Amsterdam's Christmas-tree notice has not ended", () =>
+    Effect.gen(function*() {
+      // Shown every night while the strata may be due for it (treeNotice.ts); due from the day after it ends.
+      const due = TreeNotice.treeNoticeReminderDue(yield* PlainDate.today())
+      PublicationWatch.remind({ watch: `Amsterdam Christmas-tree notice on GFT rolcontainers, ends ${TreeNotice.TREE_NOTICE_LAST_DAY}`, code: "0363", due })
+      assert.isFalse(due, `due: Amsterdam's Christmas-tree notice ended on ${TreeNotice.TREE_NOTICE_LAST_DAY}. A stratum that still meets it now fails; remove test/treeNotice.ts's exception.`)
     }), 10_000)
 
   it.live("the API key is not about to expire", () =>
