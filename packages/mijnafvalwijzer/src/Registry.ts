@@ -48,6 +48,12 @@ export const Entry = Schema.Struct({
    * address register, never "not found" or "no pickups".
    */
   unlisted: Schema.optionalKey(Schema.Array(Municipality.Unlisted)),
+  /**
+   * Served municipalities whose calendar does not carry some collections at all (paper collected by local clubs,
+   * say), the owner's decision: the note goes with every answer for a home there without a day of those types.
+   * The live test fails when a sampled home has such a day: the declaration is then out of date.
+   */
+  uncarried: Schema.optionalKey(Schema.Array(Municipality.Uncarried)),
   /** This entry's own waste-type rules, over the shared ones in `schemas/PickupType.ts`. */
   types: Rules,
   /** Public pages that show this municipality uses MijnAfvalwijzer. */
@@ -79,6 +85,8 @@ const municipality = (fields: {
   readonly types?: Rules
   /** When this municipality was proven later than the rest. */
   readonly verifiedAt?: string
+  /** Collections its calendar does not carry at all, the owner's decision (`Entry.uncarried`). */
+  readonly uncarried?: Omit<Municipality.Uncarried, "municipality">
 }) =>
   entry({
     id: fields.id,
@@ -87,6 +95,7 @@ const municipality = (fields: {
     verifiedAt: fields.verifiedAt ?? VERIFIED,
     served: [m(fields.code, fields.name)],
     excluded: [],
+    ...(fields.uncarried === undefined ? {} : { uncarried: [{ municipality: m(fields.code, fields.name), ...fields.uncarried }] }),
     types: fields.types ?? {},
     sources: [APP_LISTING, ...(fields.website === undefined ? [] : [fields.website])]
   })

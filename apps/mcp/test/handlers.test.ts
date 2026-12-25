@@ -362,7 +362,8 @@ describe("partialOf", () => {
     gaps: [],
     knownUntil: Option.none(),
     unresolved: [],
-    nextPartial
+    nextPartial,
+    uncarried: []
   })
   const after: Calendar.NextPartial = { collector: "Nieuw", from: PlainDate.PlainDate.make("2027-01-04"), note: "Glass goes to containers." }
   it("carries the next collector's note for the days after a switch, and each note once", () => {
@@ -481,7 +482,8 @@ describe("reason, added to tool errors and unavailable gaps", () => {
         gaps,
         knownUntil: Option.none(),
         unresolved: [],
-        nextPartial: Option.none()
+        nextPartial: Option.none(),
+        uncarried: []
       })
       const same = Option.getOrThrow(nothingToSay(answer([down("noDays", day), down("noDays", second)])))
       assert.strictEqual(same.reason, "noDays")
