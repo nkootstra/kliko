@@ -200,14 +200,40 @@ const withSchedule = (r: Report, tried: number, missed: number, failed: number):
   tried - failed - missed - num(r, "noSchedule") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
 
 /**
- * A row whose own test expects most homes to have no schedule, and found what it needs anyway: the test reports
- * `redrawCap` where it draws more homes until one has next year's days (Irado's Capelle aan den IJssel,
- * `packages/irado/test/redraw.ts`). Expected only when that home was found (next year's days, the redraw not at its
- * cap) and no empty home in Kliko has days on the collector's page (`emptyInKlikoOnly`). Every other row, and such a
- * row on any other night, is judged as before.
+ * A row whose test redrew more homes until one had next year's days (Irado's Capelle aan den IJssel and Vlaardingen,
+ * `packages/irado/test/redraw.ts`), and found it: its empty homes are said by {@link redrawSignals} instead of "no
+ * schedule for N of M". Only when the redraw ran (`redrawn`; `redrawCap` alone is reported every night and says
+ * nothing), stopped at a home with next year's days, and no empty home in Kliko has days on the collector's page
+ * (`emptyInKlikoOnly`). Every other row, and such a row on any other night, is judged as before.
  */
 const emptyExpected = (r: Report): boolean =>
-  typeof r["redrawCap"] === "number" && r["redrawStop"] !== "cap" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0
+  typeof r["redrawn"] === "number" && r["redrawStop"] === "found" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0
+
+/** Why a redraw stopped, in fixed words: never the report's own text. */
+const REDRAW_STOPS: Readonly<Record<string, string>> = {
+  found: "stopped at a home with next year's days",
+  cap: "reached its cap without one",
+  unfaithful: "stopped at a home that broke a rule"
+}
+
+/**
+ * Every night a redraw was needed, a signal, never a verdict: none of the night's first homes had next year's days, so
+ * the test drew more. One such night is chance; several in a row are the early sign that homes with days are going
+ * empty at the collector and in Kliko alike, which the redraw would otherwise pass on most nights.
+ */
+const redrawSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> =>
+  reports.flatMap((r): ReadonlyArray<Signal> => {
+    const redrawn = r["redrawn"]
+    if (typeof redrawn !== "number" || typeof r["tried"] !== "number" || r["recheck"] === true) return []
+    const tried = r["tried"]
+    const missed = num(r, "missed") + num(r, "missedPlain") + num(r, "missedSuffix")
+    const stop = REDRAW_STOPS[String(r["redrawStop"])] ?? "stopped for a reason not known here"
+    return [{
+      class: "look at it",
+      line: `${areaOf(r, scrub)}: redraw needed: none of the first ${tried - redrawn} homes had next year's days; ${tried} homes in all ` +
+        `(${num(r, "noSchedule")} without a schedule, ${missed} not found), ${stop}`
+    }]
+  })
 
 /** Areas where nearly every sampled home has no schedule, is not found, or has nothing next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
@@ -416,6 +442,7 @@ export const contractSignals = (
 ): ReadonlyArray<Signal> => [
   ...failureSignals(reports, scrub),
   ...nearTotalSignals(reports, scrub),
+  ...redrawSignals(reports, scrub),
   ...leftOutSignals(reports, scrub),
   ...baselineSignals(nightCounts(reports, scrub, bar), nights)
 ]

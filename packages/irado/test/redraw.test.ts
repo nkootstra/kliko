@@ -78,3 +78,67 @@ describe("redraw", () => {
     assert.isFalse(Redraw.needed([home("noSchedule"), home("nextYear")]))
   })
 })
+
+/** Vlaardingen (0622): the redraw at a cap of 12 homes in all, as the live test runs it (`Redraw.forNight`). */
+describe("redraw in Vlaardingen", () => {
+  const empty = (n: number) => Array.from({ length: n }, () => home("noSchedule"))
+
+  it.effect("draws at most 12 homes in all, and at the cap has found none with days: the night stays red", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted([...empty(6), home("nextYear")])
+      const got = yield* Redraw.forNight("0622", empty(6), next)
+      assert.strictEqual(yield* Ref.get(asked), 6, "6 more after the night's 6")
+      assert.strictEqual(got?.stop, "cap")
+      assert.strictEqual([...empty(6), ...(got?.homes ?? [])].filter((h) => h.outcome === "nextYear").length, 0)
+    }))
+
+  it.effect("counts the night's own homes against the cap: after 4, it draws 8", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted(empty(20))
+      yield* Redraw.forNight("0622", empty(4), next)
+      assert.strictEqual(yield* Ref.get(asked), 8)
+    }))
+
+  it.effect("draws nothing when one of the night's homes has days", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted(empty(12))
+      const got = yield* Redraw.forNight("0622", [...empty(5), home("nextYear")], next)
+      assert.isUndefined(got)
+      assert.strictEqual(yield* Ref.get(asked), 0)
+    }))
+
+  it.effect("stops at the first home with days", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted([home("missedPlain"), home("nextYear"), ...empty(10)])
+      const got = yield* Redraw.forNight("0622", empty(6), next)
+      assert.strictEqual(got?.stop, "found")
+      assert.strictEqual(yield* Ref.get(asked), 2)
+    }))
+
+  it.effect("holds every extra home to the night's rules: one that differs from the website fails it, even with days", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted([home("noSchedule"), home("nextYear", false), home("nextYear")])
+      const got = yield* Redraw.forNight("0622", empty(6), next)
+      assert.strictEqual(got?.stop, "unfaithful")
+      assert.strictEqual(yield* Ref.get(asked), 2)
+      yield* Effect.forEach(["thisYearOnly", "elsewhere", "siteFindsKlikoMisses", "failed:unavailable"], (outcome) =>
+        Effect.gen(function*() {
+          const again = yield* scripted([home(outcome), home("nextYear")])
+          assert.strictEqual((yield* Redraw.forNight("0622", empty(6), again.next))?.stop, "unfaithful", outcome)
+        }))
+    }))
+
+  it.effect("draws nothing when a night's own home already fails a rule", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted(empty(12))
+      assert.isUndefined(yield* Redraw.forNight("0622", [...empty(5), home("noSchedule", false)], next))
+      assert.strictEqual(yield* Ref.get(asked), 0)
+    }))
+
+  it.effect("Schiedam has no redraw", () =>
+    Effect.gen(function*() {
+      const { asked, next } = yield* scripted(empty(12))
+      assert.isUndefined(yield* Redraw.forNight("0606", empty(6), next))
+      assert.strictEqual(yield* Ref.get(asked), 0)
+    }))
+})

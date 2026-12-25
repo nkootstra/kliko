@@ -237,22 +237,22 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
       })
     const sampled = yield* LiveSample.randomAddresses(area, samples)
     const first = yield* Effect.forEach(sampled, ask)
-    const room = redraw && Redraw.needed(first) ? Redraw.room(area.code, first.length) : 0
-    const redrawn = room === 0
+    const redrawn = !redraw
       ? undefined
-      : yield* Redraw.untilFound(
+      : yield* Redraw.forNight(
+        area.code,
+        first,
         Effect.map(
           Effect.flatMap(LiveSample.randomAddresses(area, 1), (drawn) => Effect.forEach(drawn, ask)),
           (homes): { readonly outcome: Outcome; readonly faithful: boolean } => homes[0] ?? { outcome: "failed:no home drawn", faithful: false }
-        ),
-        room
+        )
       )
     const outcomes: ReadonlyArray<Outcome> = Arr.map([...first, ...(redrawn?.homes ?? [])], (h) => h.outcome)
     return {
       tried: outcomes.length,
       withSuffix: Arr.filter(sampled, (x) => x.hasSuffix).length,
-      // Where the redraw applies, its cap, on every night: the nightly summary expects most homes empty there
-      // (`scripts/live-signals.ts`). Then the homes it added (`withSuffix` counts the night's own sample only), and why it stopped.
+      // Where the redraw applies, its cap, on every night. Then, on a night it ran, the homes it added (`withSuffix` counts the
+      // night's own sample only) and why it stopped, from which the nightly summary says "redraw needed" (`scripts/live-signals.ts`).
       ...(redraw && Redraw.CAP[area.code] !== undefined ? { redrawCap: Redraw.CAP[area.code] } : {}),
       ...(redrawn === undefined ? {} : { redrawn: redrawn.homes.length, redrawStop: redrawn.stop }),
       nextYear: count(outcomes, "nextYear"),
