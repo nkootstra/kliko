@@ -18,9 +18,9 @@ const url = process.argv[2] ?? ""
 const samples = Number(process.argv[3] ?? "1")
 
 /**
- * One municipality per platform, each served on that platform; Montferland (its afvalwijzer) is left out
- * while its 2027 paper overview is incomplete (expected in the last week of January 2027), and Drimmelen
- * (Straatbeeld) until Straatbeeld lists its 2027, so until each is served it is expected to be refused (`EXPECTED_ON`).
+ * One municipality per platform, each served on that platform, except Montferland (its afvalwijzer), left out
+ * while its 2027 paper overview is incomplete (expected in the last week of January 2027): until it is served it is
+ * expected to be refused (`EXPECTED_ON`). Drimmelen (Straatbeeld) is served since #436, so a refusal there fails.
  */
 export const PLATFORMS: ReadonlyArray<readonly [code: string, platform: string]> = [
   ["0141", "Ximmio"],
@@ -128,14 +128,17 @@ const call = async (name: string, args: Record<string, unknown>): Promise<{ erro
 const EXPECTED = [/^No address found/, /^Kliko does not cover/, /^Not listed on the calendar$/]
 
 /**
- * Refusals expected on these platforms only: Montferland is listed as left out at its afvalwijzer, and Drimmelen
- * at Straatbeeld, so each is refused as "Kliko does not answer for …" (with or without the collector named; the text is cut at " for ").
- * Anywhere else that refusal is a failure.
+ * Refusals expected on these platforms only: Montferland is listed as left out at its afvalwijzer, so it is refused
+ * as "Kliko does not answer for …" (with or without the collector named; the text is cut at " for "). Anywhere else
+ * that refusal is a failure, Drimmelen at Straatbeeld included: it is served.
  */
 export const EXPECTED_ON: Readonly<Record<string, ReadonlyArray<RegExp>>> = {
-  "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/],
-  Straatbeeld: [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
+  "Montferland afvalwijzer": [/^(?:.+ collects in .+, but )?Kliko does not answer$/]
 }
+
+/** Whether a refused lookup on `platform` is one a random address may get there (`EXPECTED`, `EXPECTED_ON`). */
+export const expectedRefusal = (platform: string, error: string): boolean =>
+  [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(error))
 
 /** The tools asked after a lookup succeeds, in order; the three pickup tools come first. */
 const PICKUP_TOOLS = ["get_upcoming_pickups", "get_pickup_calendar", "get_bins_to_put_out"] as const
@@ -224,7 +227,7 @@ if (import.meta.main) {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
     if (lookup.error !== undefined) {
-      const expected = [...EXPECTED, ...(EXPECTED_ON[platform] ?? [])].some((p) => p.test(lookup.error!))
+      const expected = expectedRefusal(platform, lookup.error)
       if (!expected) unexpected++
       count(`${platform}: lookup ${expected ? "refused" : "FAILED"}: ${lookup.error}`)
       // A failed lookup is already counted as unexpected; either way the home never reached the pickup tools.

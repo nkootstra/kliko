@@ -5,7 +5,10 @@
  */
 import { assert, describe, it } from "@effect/vitest"
 import { type Table, UNPROVEN } from "../../../packages/burgerportaal/test/emptyShare.ts"
-import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
+import * as Arr from "effect/Array"
+import { Registry as MontferlandRegistry } from "@kliko/montferland"
+import { Registry as StraatbeeldRegistry } from "@kliko/straatbeeld"
+import { acceptedAnswer, admittedWithEmpty, CONFIRM_DRAWS, EXPECTED_ON, expectedRefusal, type HomeOutcome, PLATFORMS, sampleOnce } from "../../../scripts/smoke.ts"
 
 /** Breda (0758): 15 of 30 random homes with no days at admission, so its empty calendars are accepted. */
 const ADMITTED_EMPTY = "0758"
@@ -101,5 +104,30 @@ describe("smoke: an accepted answer is confirmed at one more home", () => {
 describe("smoke: BurgerPortaal's municipality", () => {
   it("is Moerdijk (1709), where no home of 120 had an empty calendar at admission", () => {
     assert.deepStrictEqual(PLATFORMS.filter(([, platform]) => platform === "BurgerPortaal"), [["1709", "BurgerPortaal"]])
+  })
+})
+
+describe("smoke: refusals expected on one platform only", () => {
+  /** The registries of the platforms whose smoke municipality may be left out; a platform not here may not be. */
+  const SERVED: Record<string, ReadonlyArray<{ readonly served: ReadonlyArray<{ readonly code: string }> }>> = {
+    "Montferland afvalwijzer": MontferlandRegistry.entries,
+    Straatbeeld: StraatbeeldRegistry.entries
+  }
+  const left = "Gemeente Drimmelen collects in Drimmelen, but Kliko does not answer"
+
+  it("are expected only where the platform's smoke municipality is not served", () => {
+    Arr.forEach(Object.keys(EXPECTED_ON), (platform) => {
+      const [code] = PLATFORMS.find(([, p]) => p === platform) ?? [""]
+      const entries = SERVED[platform]
+      assert.isDefined(entries, `${platform}: no registry to check its smoke municipality against`)
+      assert.isFalse((entries ?? []).some((e) => e.served.some((m) => m.code === code)), `${platform}: ${code} is served, so its refusal must fail the smoke`)
+    })
+  })
+
+  it("Drimmelen at Straatbeeld is served, so \"Kliko does not answer\" there fails the smoke; Montferland's is still expected", () => {
+    assert.isTrue(StraatbeeldRegistry.entries.some((e) => e.served.some((m) => m.code === "1719")))
+    assert.isFalse(expectedRefusal("Straatbeeld", left))
+    assert.isTrue(expectedRefusal("Montferland afvalwijzer", "Kliko does not answer"))
+    assert.isTrue(expectedRefusal("Straatbeeld", "No address found"))
   })
 })
