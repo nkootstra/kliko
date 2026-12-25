@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs"
 import { Burgerportaal, Registry, Retry, type Testing, toCollector } from "../src/index.ts"
 import { type Reply, scripted, type Seen } from "./helpers.ts"
 import { neighbourVerdict } from "./neighbours.ts"
-import { askEach, makeLatch, makeRequests, stoppedAfter, unreachableAfter } from "./refusal.ts"
+import { askEach, diagnosticRefused, makeLatch, makeRequests, stoppedAfter, unreachableAfter } from "./refusal.ts"
 
 const DEC_25 = Date.UTC(2026, 11, 25, 1)
 const PACE = "3 seconds"
@@ -219,6 +219,25 @@ describe("every request path stops with the homes", () => {
       assert.isTrue(latch.refused())
       assert.strictEqual(yield* latch.guard(Effect.succeed("nextYear")), stoppedAfter(429))
     }))
+
+  it.effect.each([403, 429] as const)(
+    "a %s from a lookup that sent no counted request (the diagnostic's own client) still stops the run, as the live test wires the latch",
+    (status) =>
+      Effect.gen(function*() {
+        const requests = makeRequests()
+        const latch = makeLatch(requests.count)
+        const refused = yield* latch.guard(Effect.succeed(diagnosticRefused(status)))
+        assert.strictEqual(requests.count(), 0, "nothing went through the counted client")
+        assert.strictEqual(refused, diagnosticRefused(status))
+        assert.isTrue(latch.refused())
+        assert.isTrue(latch.halted())
+        const asked: Array<number> = []
+        const attempt = (n: number) => Effect.sync(() => (asked.push(n), "nextYear"))
+        assert.strictEqual(yield* latch.guard(attempt(0)), stoppedAfter(status))
+        assert.deepStrictEqual(CoreTesting.outcomesOf(yield* askEach(latch, [1], attempt, "1 hour")), [stoppedAfter(status)])
+        assert.deepStrictEqual(asked, [], "neither the next lookup nor the next home is asked")
+      })
+  )
 })
 
 describe("the count", () => {
