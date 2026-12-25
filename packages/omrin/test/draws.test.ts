@@ -77,4 +77,16 @@ describe("Omrin's draws after a refusal (offline)", () => {
       const ended = yield* Effect.timeoutOption(run(refusal, ["failed:oracle page form HTTP 403"], "1 hour"), "15 seconds")
       assert.isTrue(Option.isSome(ended), "no pace is waited after the refusal")
     }), 20_000)
+
+  it.live("Omrin unreachable: the municipality it happened in names its failures, a later one is stopped as unreachable", () =>
+    Effect.gen(function*() {
+      const refusal = LiveRefusal.makeLatch("Omrin")
+      const network = "failed:network: lookup: network"
+      // Each failed home is asked twice: three homes in a row, then nothing more.
+      const during = yield* run(refusal, Arr.makeBy(12, () => network))
+      assert.deepStrictEqual(during, { tried: 3, failed: [network, network, network], drawn: 3 })
+      const after = yield* run(refusal, [])
+      assert.deepStrictEqual(after, { tried: 1, failed: [LiveRefusal.unreachableAfter("Omrin", "network")], drawn: 0 })
+    }), 20_000) // each failed home's second try waits the helper's 2 seconds
 })
+

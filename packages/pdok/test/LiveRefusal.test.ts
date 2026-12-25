@@ -1,4 +1,7 @@
-/** A collector's refusal in a live test (`LiveRefusal`): the first 403 or 429 stops the run, and names its status. */
+/**
+ * A collector's refusal in a live test (`LiveRefusal`): the first 403 or 429 stops the run, and names its status. So do
+ * three lookups in a row that fail on `network` or `timeout`, which stop it as unreachable.
+ */
 import { assert, describe, it } from "@effect/vitest"
 import { Testing as CoreTesting } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -72,5 +75,108 @@ describe("LiveRefusal", () => {
       const done = fiber.pollUnsafe()
       assert.isDefined(done)
       assert.isTrue(done !== undefined && Exit.isSuccess(done))
+    }))
+})
+
+/** A collector answering `answers` in turn, one per request (`"nextYear"` once they run out); counts what it was asked. */
+const scripted = (answers: ReadonlyArray<string>) => {
+  const asked = { count: 0 }
+  const lookup = Effect.sync(() => answers[asked.count++] ?? "nextYear")
+  return { asked, lookup }
+}
+
+const NETWORK = "failed:network: address: network"
+const TIMEOUT = "failed:timeout: address: no response within 15 seconds"
+
+/** `homes` homes asked in turn through `latch`, as a live test asks them. */
+const askHomes = (latch: LiveRefusal.Latch, lookup: Effect.Effect<string>, homes: number) =>
+  Effect.map(Effect.forEach(Arr.makeBy(homes, () => 0), () => latch.ask(lookup, "0 millis")), CoreTesting.outcomesOf)
+
+describe("LiveRefusal: a collector that cannot be reached", () => {
+  it("reads only the collector's own network and timeout failures, never PDOK's", () => {
+    assert.strictEqual(LiveRefusal.unreachableOf(NETWORK), "network")
+    assert.strictEqual(LiveRefusal.unreachableOf(TIMEOUT), "timeout")
+    assert.isUndefined(LiveRefusal.unreachableOf("failed:upstreamError: lookup: HTTP 500"))
+    assert.isUndefined(LiveRefusal.unreachableOf("failed:oracle page TransportError"))
+    assert.isUndefined(LiveRefusal.unreachableOf("failed:network: address register: network"), "PDOK's register is not the collector")
+    assert.isUndefined(LiveRefusal.unreachableOf("AddressNotFound"))
+  })
+
+  it.effect("stops after the third home in a row that fails on network: each asked twice, every later one stopped unasked", () =>
+    Effect.gen(function*() {
+      const collector = scripted(Arr.makeBy(20, () => NETWORK))
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* askHomes(latch, collector.lookup, 6)
+      assert.deepStrictEqual(outcomes.slice(0, 3), [NETWORK, NETWORK, NETWORK])
+      assert.deepStrictEqual(outcomes.slice(3), Arr.makeBy(3, () => LiveRefusal.unreachableAfter("Testcollector", "network")))
+      assert.strictEqual(collector.asked.count, 6, "three homes, each with its second try; nothing after")
+      assert.isTrue(latch.halted())
+      assert.isFalse(latch.refused(), "unreachable is not a refusal")
+      assert.isTrue(outcomes.every((o) => o.startsWith("failed:")), "a stopped run fails")
+    }))
+
+  it.effect("names a timeout as timeout", () =>
+    Effect.gen(function*() {
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* askHomes(latch, scripted(Arr.makeBy(6, () => TIMEOUT)).lookup, 4)
+      assert.strictEqual(outcomes[3], LiveRefusal.unreachableAfter("Testcollector", "timeout"))
+    }))
+
+  it.effect("any answer resets the count: two failed homes, then one that answers, never stop a run", () =>
+    Effect.gen(function*() {
+      // Per home its two tries; the third home answers "not found" and the sixth an HTTP 500, both answers.
+      const answers = [NETWORK, NETWORK, TIMEOUT, TIMEOUT, "AddressNotFound", NETWORK, NETWORK, NETWORK, NETWORK, "failed:upstreamError: lookup: HTTP 500", "failed:upstreamError: lookup: HTTP 500", NETWORK, NETWORK, NETWORK, NETWORK]
+      const collector = scripted(answers)
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* askHomes(latch, collector.lookup, 8)
+      assert.isFalse(latch.halted())
+      assert.strictEqual(collector.asked.count, answers.length, "every home asked, each failed one twice")
+      assert.notInclude(outcomes, LiveRefusal.unreachableAfter("Testcollector", "network"))
+    }))
+
+  it.effect("a home judged by its second answer: a first try that failed and a second that answered resets the count", () =>
+    Effect.gen(function*() {
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      yield* askHomes(latch, scripted([NETWORK, NETWORK, NETWORK, NETWORK, NETWORK, "nextYear", NETWORK, NETWORK, NETWORK, NETWORK]).lookup, 5)
+      assert.isFalse(latch.halted())
+    }))
+
+  it.effect("PDOK's failures neither count nor reset the count", () =>
+    Effect.gen(function*() {
+      const pdok = "failed:network: address register: network"
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* askHomes(latch, scripted([NETWORK, NETWORK, pdok, pdok, "failed:LocatorUnavailable", "failed:LocatorUnavailable", NETWORK, NETWORK]).lookup, 4)
+      assert.isFalse(latch.halted(), "three of PDOK's failures after one of the collector's are not three in a row")
+      const after = yield* askHomes(latch, scripted([NETWORK, NETWORK]).lookup, 2)
+      assert.deepStrictEqual([...outcomes, ...after].slice(-1), [LiveRefusal.unreachableAfter("Testcollector", "network")])
+    }))
+
+  it.effect("neighbour and own-answer lookups count one each, and a stopped one asks nothing", () =>
+    Effect.gen(function*() {
+      const collector = scripted(Arr.makeBy(10, () => NETWORK))
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* Effect.forEach(Arr.makeBy(5, () => 0), () => latch.guard(collector.lookup))
+      assert.strictEqual(collector.asked.count, 3)
+      assert.deepStrictEqual(outcomes.slice(3), Arr.makeBy(2, () => LiveRefusal.unreachableAfter("Testcollector", "network")))
+    }))
+
+  it.effect("on a night the collector answers, every home is asked once, as before", () =>
+    Effect.gen(function*() {
+      const collector = scripted([])
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      const outcomes = yield* askHomes(latch, collector.lookup, 6)
+      assert.deepStrictEqual(outcomes, Arr.makeBy(6, () => "nextYear"))
+      assert.strictEqual(collector.asked.count, 6)
+      assert.isFalse(latch.halted())
+    }))
+
+  it.effect("a home stopped as unreachable waits for nothing", () =>
+    Effect.gen(function*() {
+      const latch = LiveRefusal.makeLatch("Testcollector")
+      yield* Effect.forEach(Arr.makeBy(3, () => 0), () => latch.guard(Effect.succeed(NETWORK)))
+      const fiber = yield* Effect.forkChild(latch.ask(Effect.succeed("nextYear"), "10 seconds"))
+      yield* TestClock.adjust("0 millis")
+      const done = fiber.pollUnsafe()
+      assert.isTrue(done !== undefined && Exit.isSuccess(done) && done.value.outcome === LiveRefusal.unreachableAfter("Testcollector", "network"))
     }))
 })
