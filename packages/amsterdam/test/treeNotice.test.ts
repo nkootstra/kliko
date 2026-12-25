@@ -15,6 +15,7 @@ const row = (fields: Partial<TreeNotice.NoticeRow> = {}): TreeNotice.NoticeRow =
   afvalwijzerFractieCode: "GFT",
   afvalwijzerBasisroutetypeCode: "ROLCONTAIN",
   afvalwijzerPerXWeken: "1",
+  afvalwijzerOphaaldagen2: "donderdag",
   afvalwijzerAfvalkalenderMelding: TREES,
   afvalwijzerAfvalkalenderVan: "2026-12-16T00:00:00",
   afvalwijzerAfvalkalenderTot: "2027-01-17T00:00:00",
@@ -50,6 +51,13 @@ describe("the recorded Christmas-tree notice", () => {
     ["a GFT row that is no collection", row({ afvalwijzerBasisroutetypeCode: "BIJREST" })],
     ["every 4 weeks", row({ afvalwijzerPerXWeken: "4" })]
   ] as const)("on another type, container or interval it is not it: %s", (_, other) => {
+    assert.isFalse(TreeNotice.isTreeNotice(other))
+  })
+
+  it.each([
+    ["no days", row({ afvalwijzerOphaaldagen2: null })],
+    ["blank days", row({ afvalwijzerOphaaldagen2: " " })]
+  ] as const)("a row without days is not it, so it never covers another undated schedule: %s", (_, other) => {
     assert.isFalse(TreeNotice.isTreeNotice(other))
   })
 })
@@ -119,6 +127,31 @@ describe("a stratum's verdict", () => {
   })
 })
 
+describe("the weekly survey's unknown values", () => {
+  const tree = { what: "afvalwijzerAfvalkalenderMelding", reading: "unresolved: dated notice", treeNotice: true }
+  const treeEnd = { what: "afvalwijzerAfvalkalenderTot", reading: "unresolved: dated notice", treeNotice: true }
+  const other = { what: "afvalwijzerAfvalkalenderMelding", reading: "unresolved: dated notice", treeNotice: false }
+  const frequency = { what: "afvalwijzerAfvalkalenderFrequentie", reading: "unresolved: frequency", treeNotice: false }
+  const notADatedNotice = { what: "afvalwijzerAfvalkalenderMelding", reading: "unresolved: notice", treeNotice: true }
+
+  it("leaves the tree notice's values out of the unknown list through its last day, and makes the test due", () => {
+    assert.deepStrictEqual(TreeNotice.splitSurveyUnknown([tree, treeEnd], "2026-12-28"), { failing: [], due: 2 })
+    assert.deepStrictEqual(TreeNotice.splitSurveyUnknown([tree, treeEnd], "2027-01-17"), { failing: [], due: 2 })
+    assert.include(TreeNotice.surveyDueMessage(2), "ends on 2027-01-17")
+  })
+
+  it("keeps them unknown from 18 January", () => {
+    assert.deepStrictEqual(TreeNotice.splitSurveyUnknown([tree, treeEnd], "2027-01-18"), { failing: [tree, treeEnd], due: 0 })
+  })
+
+  it("keeps every other unknown value failing and listed, beside the tree notice too", () => {
+    assert.deepStrictEqual(TreeNotice.splitSurveyUnknown([tree, other, frequency, notADatedNotice], "2026-12-28"), {
+      failing: [other, frequency, notADatedNotice],
+      due: 1
+    })
+  })
+})
+
 describe("the reminder", () => {
   it("is not due through 17 January, and due from 18 January", () => {
     assert.isFalse(TreeNotice.treeNoticeReminderDue("2026-12-25"))
@@ -136,6 +169,7 @@ describe("the live test's wiring", () => {
     assert.include(source, "const verdict = TreeNotice.judgeStratum(tally, { today: yield* PlainDate.today(), accepted: KNOWN_UNRESOLVED,")
     assert.include(source, "if (verdict.kind === \"due\") assert.fail(`due: ${verdict.message}`)")
     assert.include(source, "tally.treeNotices.push((listings[0] ?? []).filter(TreeNotice.isTreeNotice).length)")
+    for (const part of ["const { failing: unknown, due: treeNoticeValues } = TreeNotice.splitSurveyUnknown(", "treeNotice: TreeNotice.isTreeNotice(decoded)", "if (treeNoticeValues > 0) assert.fail(`due: ${TreeNotice.surveyDueMessage(treeNoticeValues)}`)"]) assert.include(source, part)
   })
 
   it("accepts no new reason", () => {
