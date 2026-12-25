@@ -25,7 +25,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Address, Calendar, type Collector, PickupType, PlainDate, ResponseCache, Testing as CoreTesting } from "@kliko/core"
 import { Pdok } from "@kliko/pdok"
-import { LiveOutcome, LiveSample } from "@kliko/pdok/testing"
+import { LiveOutcome, LiveRefusal, LiveSample } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { FetchHttpClient } from "effect/http"
@@ -208,6 +208,14 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Two requests to the endpoint and two to the website per address, a second apart at least. */
 const PACE = "3 seconds"
 
+/**
+ * Set by Irado's first HTTP 403 or 429 in this file, from its endpoint or its website: nothing after it is asked
+ * (`LiveRefusal`). Irado never answers either for one address: an unknown address is a 200 with `{"valid":false}`
+ * (README, "The endpoint"; the SDK accepts nothing but a 200), and a 403 is a block of the whole client
+ * (`.github/live-check.md`, "Every Irado test fails with … HTTP 403").
+ */
+const latch = LiveRefusal.makeLatch("Irado")
+
 /** Homes per stream name (names and counts only): how many sampled homes have at least one day of it. */
 const homesPerStream = (lists: ReadonlyArray<ReadonlyArray<string>>): Record<string, number> =>
   Object.fromEntries(Arr.map(Arr.dedupe(Arr.flatten(lists)).sort(), (name) => [name, Arr.filter(lists, (l) => l.includes(name)).length]))
@@ -227,7 +235,10 @@ const sample = (collectorId: string, area: LiveSample.Area, samples: number, red
     const ask = (s: LiveSample.Sampled) =>
       Effect.gen(function*() {
         const before = { fidelity: tallies.fidelity.length, empty: tallies.empty.length, seen: tallies.seen.length }
-        const retried = yield* CoreTesting.retryFailedOnce(classify(collectorId, s, tallies, path)).pipe(Effect.tap(() => Effect.sleep(PACE)))
+        // After a 403 or 429 a home is neither asked again nor followed by others: each later one is stopped, unasked.
+        const retried = yield* latch.ask(classify(collectorId, s, tallies, path)).pipe(
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep(PACE))
+        )
         flaky.push(...CoreTesting.flakyOf([retried]))
         const outcome = retried.outcome
         const faithful = tallies.fidelity.slice(before.fidelity).every((f) => f === "same") &&
@@ -354,8 +365,8 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: neighbours and Voorne 
       const outcomes = yield* Effect.forEach(Arr.makeBy(4, () => code), (c) =>
         LiveSample.someAddress({ code: c }).pipe(
           Effect.flatMap((s) => Effect.orDie(Address.toQuery(s.input))),
-          Effect.flatMap((query) => checkNeighbour(collector, query)),
-          Effect.tap(() => Effect.sleep("2 seconds"))
+          Effect.flatMap((query) => latch.guard(checkNeighbour(collector, query))),
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("2 seconds"))
         ))
       report({
         code,
@@ -378,10 +389,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: Irado's own answers", 
       // No real address has the number 99999 or the addition ZZ9: Irado must not answer for either.
       const outcomes = yield* Effect.forEach([{ houseNumber: "99999" }, { houseNumber: sampled.input.houseNumber, addition: "ZZ9" }], (input) =>
         Effect.orDie(Address.toQuery({ postCode: sampled.input.postCode, ...input })).pipe(
-          Effect.flatMap(c.findAddresses),
-          Effect.map(() => "found"),
-          Effect.catch((e) => Effect.succeed(e._tag)),
-          Effect.tap(() => Effect.sleep("1 second"))
+          Effect.flatMap((query) =>
+            latch.guard(c.findAddresses(query).pipe(
+              Effect.map(() => "found"),
+              Effect.catch((e) => Effect.succeed(e._tag === "CollectorUnavailable" ? LiveOutcome.failed(e) : e._tag))
+            ))),
+          Effect.tap(() => latch.refused() ? Effect.void : Effect.sleep("1 second"))
         ))
       assert.deepStrictEqual(outcomes, ["AddressNotFound", "AddressNotFound"])
     }).pipe(Effect.provide(Layer.merge(sdk, http))), 30_000)
