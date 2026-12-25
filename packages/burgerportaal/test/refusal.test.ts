@@ -101,11 +101,13 @@ describe("the live test's wiring of the refusal latch", () => {
     // The homes go through the shared loop (`askEach`), which guards each one: proven below against the real SDK.
     assert.include(source, "yield* askEach(latch, sampled, attempt, PACE)")
     assert.strictEqual(source.split("latch.guard(collector.findAddresses(query).pipe(").length - 1, 2)
-    assert.include(source, "? Effect.succeed(`${collector}: ${latch.stopped()}`)")
+    assert.include(source, "latch.halted()\n            ? Effect.succeed(`${collector}: ${latch.stopped()}`)")
   })
 
   it("waits PACE after a lookup only while 21south answers (neighbours, own answers, the diagnostic; homes in askEach)", () => {
-    assert.strictEqual(source.split("latch.refused() ? Effect.void : Effect.sleep(PACE)").length - 1, 3)
+    // Halted, not only refused: once 21south cannot be reached nothing waits a pace either (`outage.test.ts`).
+    assert.strictEqual(source.split("latch.halted() ? Effect.void : Effect.sleep(PACE)").length - 1, 3)
+    assert.notInclude(source, "latch.refused()")
   })
 })
 
@@ -151,9 +153,9 @@ describe("the night-wide bounds count judged homes only", () => {
 describe("the live test's wiring of the night-wide bounds", () => {
   const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8")
 
-  it("sums judged homes for both bounds, and fails both when 21south refused", () => {
+  it("sums judged homes for both bounds, and fails both when 21south refused or could not be reached", () => {
     assert.strictEqual(source.split("tried: judgedHomes(tally)").length - 1, 2)
-    assert.strictEqual(source.split("assert.isFalse(latch.refused(), \"21south answered HTTP 403 or 429 tonight: the night's homes are not all judged, so this bound cannot pass\")").length - 1, 2)
+    assert.strictEqual(source.split("assert.isFalse(latch.halted(), \"21south answered HTTP 403 or 429 tonight, or could not be reached: the night's homes are not all judged, so this bound cannot pass\")").length - 1, 2)
   })
 
   it("guards the missed-units diagnostic so its 403 or 429 sets the latch", () => {
