@@ -56,7 +56,7 @@ describe("Tynaarlo: pages whose heading names no town and which have no calendar
       assert.isTrue(Tynaarlo.isNoTownPage(outcome))
     }))
 
-  it.effect("either form with days, and any other heading, still fail: never set apart", () =>
+  it.effect("only the house number and postcode with days, and any other heading, still fail: never set apart", () =>
     Effect.gen(function*() {
       const bareWithDays = yield* unreadable({ street: "", town: "", entries: days })
       assert.include(bareWithDays, "the page heading names no street and no town")

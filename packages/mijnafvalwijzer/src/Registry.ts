@@ -302,7 +302,7 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     uncarried: {
       types: ["PAPER"],
       note: "Tynaarlo's calendar on MijnAfvalwijzer has no paper days: local clubs and associations collect old paper " +
-        "in Tynaarlo, and Kliko does not know their days. The Gemeente Tynaarlo publishes them: " +
+        "in Tynaarlo, and Kliko does not know their days. The Gemeente Tynaarlo lists the clubs, and their days where known: " +
         "https://www.tynaarlo.nl/afval/afvalinzameling."
     },
     verifiedAt: "2026-12-24"

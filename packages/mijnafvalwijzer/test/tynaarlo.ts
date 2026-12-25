@@ -7,8 +7,9 @@
  *    calendar" (lasting), never "not found" or "no pickups" (`schemas/Page.ts`). Elsewhere one such page is a failed
  *    lookup and fails the municipality. In Tynaarlo the owner accepted the first form on 24 December 2026, amending
  *    the decision of 17 December 2026, and the second the same day (told it was 5 of 120 pages), as long as both
- *    together stay rare: more than 3 in 30 sampled homes fails the test. Either form with days, and any other
- *    heading, still fails.
+ *    together stay rare: more than 3 in 30 sampled homes fails the test. A street but no town with days is read
+ *    normally (as everywhere since #296); only the house number and postcode with days still fails, as does any
+ *    other heading.
  * 2. Paper. Tynaarlo's paper is collected by clubs, and on 24 December 2026 its own page had no 2027 dates for 5 of
  *    9 routes. Kliko has no notice for a type that stops (MijnAfvalwijzer has no `leftOut`), so a home whose paper
  *    stops would silently lose it. The test counts each home's paper and fails on any home whose paper stops.
