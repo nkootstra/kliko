@@ -3,7 +3,7 @@
  * Locatieserver (December 2026). Uses the fake postcode 0000ZZ.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { CallEvents, Municipality, PostCode } from "@kliko/core"
+import { CallEvents, Municipality, PostCode, ResponseCache, SealedStore } from "@kliko/core"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -11,6 +11,8 @@ import * as Fiber from "effect/Fiber"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as KVS from "effect/persistence/KeyValueStore"
+import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
@@ -93,6 +95,28 @@ const registerAnswering = (
   })
 
 describe("Pdok", () => {
+  it.effect("refreshes Wijdemeren postcodes after the merger and caches Hilversum", () =>
+    Effect.gen(function*() {
+      const { locator, seen } = yield* locatorAnswering((attempt) => {
+        const doc = attempt === 1
+          ? { gemeentecode: "1696", gemeentenaam: "Wijdemeren" }
+          : { gemeentecode: "0402", gemeentenaam: "Hilversum" }
+        return { status: 200, body: JSON.stringify({ response: { numFound: 1, start: 0, docs: [doc] } }) }
+      })
+      const cache = yield* ResponseCache.ResponseCache
+      const before = cache.wrapLocator({ name: locator.name, municipalities: locator.municipalities })
+      const after = cache.wrapLocator(locator)
+      assert.deepStrictEqual(yield* before.municipalities(postCode), [Municipality.make("1696", "Wijdemeren")])
+      assert.deepStrictEqual(yield* after.municipalities(postCode), [Municipality.make("0402", "Hilversum")])
+      yield* after.municipalities(postCode)
+      assert.strictEqual((yield* seen).length, 2)
+    }).pipe(
+      Effect.provide(ResponseCache.layer({
+        secret: Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
+      })),
+      Effect.provide(KVS.layerMemory)
+    ))
+
   it.effect("looks up the postcode alone and returns its municipality", () =>
     Effect.gen(function*() {
       const { locator, seen } = yield* locatorAnswering(() => ({ status: 200, body: JSON.stringify(found) }))
