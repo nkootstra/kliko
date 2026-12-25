@@ -248,7 +248,7 @@ Tynaarlo's own page (https://www.tynaarlo.nl/afval/afvalinzameling, read 24 Dece
 | Dated types no rule covers | 0 | 0 |
 | Homes showing exactly the page's days (separate parser) | 45 of 45 | 42 of 42 |
 
-The two kinds of town-less page are counted together by the live test, as the bound requires. Over the four seeded runs of 24 and 25 December, 13 of 240 pages had no town and no day (5 of 120 on 24 December, 8 of 120 on 25 December): about 1 in 18, more often than the "about 1 in 30" and "5 of 120" the owner was told, though each run stayed within the bound.
+The two kinds of town-less page are counted together by the live test, as the bound requires. Over the four seeded runs of 24 and 25 December, 13 of 240 pages had no town and no day (5 of 120 on 24 December, 8 of 120 on 25 December): about 1 in 18, more often than the "about 1 in 30" and "5 of 120" the owner was told, though each run stayed within the bound. The owner decided on 25 December 2026, told these numbers (13 of 240, and the 8 plain addresses not found in seed 2512251), to serve Tynaarlo.
 
 ## Admitted 20 December 2026: Bladel (1728)
 
