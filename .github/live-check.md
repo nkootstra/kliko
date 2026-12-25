@@ -18,6 +18,32 @@ The summary's "Failed" section lists the tests whose message starts with "due" f
 
 "BurgerPortaal sample timing" totals completed operations across reported samples. `draw` measures PDOK sampling, `resolve` includes PDOK resolution, `pickups` includes a second unit lookup and `portal` includes its own pacing. Retries contribute time. One operation can make several HTTP requests. These totals exclude neighbour checks, unit stratum size checks and pauses between samples. Use the package wall time for the whole run.
 
+### One run a day
+
+The 03:17 UTC run is dispatched from outside. GitHub's own cron (`17 3 * * *`) starts hours late, around 10:00 UTC, and stays as the backup.
+
+**When a scheduled run skips.** Its first attempt skips the live tests when both hold:
+- a completed run on main, created the same UTC day and not cancelled, completed its live tests;
+- that run kept the `live-completed` artifact (two days). On a weekly day the artifact must be `live-completed-weekly`, so Monday's weekly checks are never lost.
+
+**What counts as completed.** Every package finished, passed or failed. A run red because checks failed counts. These do not, so a later scheduled run asks again:
+- a cancelled run;
+- a run that broke before the tests;
+- a run with a package stopped at the 105-minute deadline.
+
+**When it runs anyway.** A failed or unclear lookup runs the tests. A dispatched run and any re-run (attempt 2 or later) always run.
+
+**What a skipped run does.**
+- It says so in its job summary and keeps only the `live-skipped` artifact.
+- It runs no live test and writes no summary.
+- It opens, updates or closes no issue, and keeps no `live-counts` or `live-tasks`.
+- Later runs pass over it for the baseline and the earlier snapshots: they list up to 14 runs to find 7 that are not skipped.
+- If GitHub cannot list a run's artifacts, that run is kept. A skipped one then reads as a missing snapshot, which keeps the issue open, and is never passed over unseen.
+
+**Two runs on one day.** If the cron fires before the dispatched run has completed, both ask, as before. `cancel-in-progress` is false, so the second waits for the first.
+
+To check again the same day, dispatch the workflow or re-run a run: neither ever skips.
+
 ### Maintenance tasks
 
 The issue lists each open check once by package, scrubbed test name and verdict (Due, Failing, or Refused for a test PDOK's refusal stopped; never replay one of those). The first run is the start of the current sequence of reports with that key. The latest run supplies the seed and evidence; for a check it did not recheck, take the seed from the summary of the run named under Rechecked (its last run that judged it). A changed verdict starts a new task. A repeated check can have a different cause, so compare the current counts and Contract signals before acting.

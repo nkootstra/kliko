@@ -29,6 +29,10 @@
 # or a bot to pick up; `.github/live-check.md` is the brief. A passing run
 # closes it. Its open tasks are kept as the `live-tasks` artifact for 30 days; a
 # check a run did not judge carries over from the last one, as not rechecked.
+#
+# One full run a day. The 03:17 UTC run is dispatched from outside, because GitHub starts its own cron hours late;
+# the cron stays as the backup. A scheduled run skips the live tests when a run on main created the same UTC day
+# already completed them ("Decide whether a scheduled run asks again"; .github/live-check.md, "One run a day").
 name: Live check
 
 on:
@@ -80,7 +84,47 @@ jobs:
           day=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdateiso8601 | gmtime | .[6]' 2>/dev/null) || day=""
           case "$day" in [0-6]) ;; *) day=$(date -u +%w) ;; esac
           if [ "$day" = 1 ] || [ "$WEEKLY_INPUT" = true ]; then echo "KLIKO_LIVE_WEEKLY=1" >> "$GITHUB_ENV"; fi
+      - name: Decide whether a scheduled run asks again
+        # One full live check a day. The 03:17 UTC run is dispatched from outside; GitHub's own cron (above) starts hours
+        # late and stays as the backup. A scheduled run's first attempt skips the live tests only when a completed run on
+        # main created the same UTC day completed its live tests: it kept the live-completed marker (the next steps), and
+        # on a weekly day live-completed-weekly. A run red because checks failed has one; a cancelled run, a run that broke
+        # before the tests, or one stopped at its deadline has none. A failed or unclear lookup runs the tests. A dispatched
+        # run and any re-run always run. A skipped run keeps only the live-skipped marker: it opens, updates or closes no
+        # issue, keeps no counts or tasks, and later runs pass over it (the fetch step below).
+        id: once
+        if: github.event_name == 'schedule' && github.run_attempt == 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at[0:10]' 2>/dev/null) || today=""
+          if ! printf '%s' "$today" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/live.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq ".workflow_runs[] | select(.created_at[0:10] == \"$today\" and .head_branch == \"main\" and .conclusion != \"cancelled\") | .id" 2>/dev/null) || runs=""
+          if [ "${KLIKO_LIVE_WEEKLY:-}" = 1 ]; then wanted='live-completed-weekly'; else wanted='live-completed(-weekly)?'; fi
+          for id in $runs; do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired | not) | .name' 2>/dev/null) || continue
+            if printf '%s\n' "$names" | grep -Eqx "$wanted"; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Skipped: run $id, created today ($today UTC), already completed the live tests." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - name: Mark the run as skipped
+        if: steps.once.outputs.skip == 'true'
+        run: echo skipped > "$RUNNER_TEMP/live-skipped"
+      - name: Keep the skipped marker
+        if: steps.once.outputs.skip == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-skipped
+          path: ${{ runner.temp }}/live-skipped
+          retention-days: 30
       - name: Run the live tests (output discarded)
+        if: steps.once.outputs.skip != 'true'
         env:
           KLIKO_LIVE: "1"
           KLIKO_LIVE_REPORT: ${{ runner.temp }}/live-report.jsonl
@@ -96,6 +140,18 @@ jobs:
             burgerportaal omrin montferland rd4 opzet reinis mijnafvalwijzer afvalinfolijn deafvalapp amsterdam ximmio icalendar irado mijnafvalhulp klikogroep rova straatbeeld circulus \
             && status=0 || status=$?
           echo "KLIKO_VITEST_EXIT=$status" >> "$GITHUB_ENV"
+          # Completed: every package finished (none stopped at the deadline), passed or not. A later scheduled run the
+          # same UTC day then skips (the decision above). Nothing is printed.
+          if jq -e '(.unfinished | length) == 0' "$RUNNER_TEMP/live-results.json" >/dev/null 2>&1; then echo completed > "$RUNNER_TEMP/live-completed"; fi
+      - name: Keep the completed marker
+        if: always() && steps.once.outputs.skip != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.KLIKO_LIVE_WEEKLY == '1' && 'live-completed-weekly' || 'live-completed' }}
+          path: ${{ runner.temp }}/live-completed
+          retention-days: 2
+          if-no-files-found: ignore
       - name: Fetch the last nights' counts (baseline) and maintenance snapshots
         # The live-counts artifacts of the last 7 completed runs on main: each night's scrubbed counts,
         # the same as its public summary. A missing or expired one is skipped; none at all means no baseline.
@@ -103,17 +159,24 @@ jobs:
         # does not judge carry over from them. Also on a cancelled or failed run, which judges none; a
         # missing one is reported, never read as "no tasks". A re-run (attempt 2 or later) lists its own run first and
         # never downloads it: which attempt's snapshot GitHub would hand over is not shown, so it reads as missing, and a
-        # re-run cannot close the issue.
-        if: always()
+        # re-run cannot close the issue. A skipped run (live-skipped) is passed over, never a night: up to 14 runs are listed
+        # for 7 that are not. A run whose artifacts cannot be listed is kept, so a skipped one reads as missing, never absent.
+        if: always() && steps.once.outputs.skip != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/previous"
           # A failed listing stops here: no previous/runs, read as "unlisted", never as no earlier runs.
-          listed=$(gh run list --workflow live.yml --branch main --status completed --limit 7 --json databaseId --jq '.[].databaseId')
-          ids=$(printf '%s\n' $listed | grep -vx "$GITHUB_RUN_ID" || true)
-          for id in $ids; do
+          listed=$(gh run list --workflow live.yml --branch main --status completed --limit 14 --json databaseId --jq '.[].databaseId')
+          ids=""
+          nights=0
+          for id in $(printf '%s\n' $listed | grep -vx "$GITHUB_RUN_ID" || true); do
+            [ "$nights" -ge 7 ] && break
+            skipped=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "live-skipped")] | length' 2>/dev/null) || skipped=""
+            [ -n "$skipped" ] && [ "$skipped" != 0 ] && continue
+            ids="$ids $id"
+            nights=$((nights + 1))
             gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
             if ! gh run download "$id" --name live-tasks --dir "$RUNNER_TEMP/previous/$id" >/dev/null 2>&1; then
               # No unexpired live-tasks artifact at all (none was kept, or it expired): marked, so it reads as `absent`.
@@ -125,6 +188,7 @@ jobs:
           if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then ids="$GITHUB_RUN_ID $ids"; fi
           printf '%s\n' $ids > "$RUNNER_TEMP/previous/runs"
       - name: Summarise (counts only)
+        if: steps.once.outputs.skip != 'true'
         env:
           KLIKO_LIVE_BASELINE: ${{ runner.temp }}/baseline
           KLIKO_LIVE_COUNTS: ${{ runner.temp }}/live-counts.json
@@ -133,7 +197,7 @@ jobs:
           cat "$RUNNER_TEMP/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $status
       - name: Keep tonight's counts for the next nights' baseline
-        if: always()
+        if: always() && steps.once.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: live-counts
@@ -141,7 +205,7 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
       - name: Open, update or close the live-check issue
-        if: always()
+        if: always() && steps.once.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -191,7 +255,7 @@ jobs:
           fi
       - name: Export the maintenance snapshot
         id: maintenance
-        if: always()
+        if: always() && steps.once.outputs.skip != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
