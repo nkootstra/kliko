@@ -193,21 +193,66 @@ export const judgeLookup = (
 export const expectedRefusal = (platform: string, code: string, error: string, entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES): boolean =>
   judgeLookup(platform, code, error, entries).kind === "refused"
 
+/** The registry's platform for each smoke label that differs from it (`CoverageReport.Entry.platform`); others are their own. */
+export const REGISTRY_PLATFORM: Readonly<Record<string, string>> = {
+  "MijnAfvalwijzer (Rotterdam)": "MijnAfvalwijzer",
+  "Kliko Groep (Maassluis)": "Kliko Groep",
+  Amsterdam: "Amsterdam open data"
+}
+
 /**
- * One lookup's part in the night, from {@link judgeLookup}: whether it proves the platform (`reached`, only for an
- * answered lookup), whether it counts as unexpected, the line to count (none for an answered lookup: the run counts it
- * with the collector's name), and, for a refused one, the home's outcome for {@link sampleOnce}.
+ * The collector names a lookup at a home in municipality `code` may answer with today (`YYYY-MM-DD`, Europe/Amsterdam)
+ * when the platform under test answers it: the name of each of that platform's registry entries serving `code` whose
+ * window holds today. Before a later start (none serving before it) the answer names who collects until then, or no
+ * one (`null`); after a last day the entry answers no more. So a dated switch moves the name on its day, never early.
+ *
+ * Names are compared, not platforms, and a name can belong to two platforms: Helmond's "Blink" is a DeAfvalApp
+ * collector and a Ximmio one. There a misroute to Ximmio's Blink is the one wrong answer this check cannot see.
+ */
+export const expectedCollectors = (
+  platform: string,
+  code: string,
+  today: string,
+  entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES
+): ReadonlyArray<string | null> =>
+  entries
+    .filter((entry) => entry.platform === (REGISTRY_PLATFORM[platform] ?? platform) && entry.served.some((m) => m.code === code))
+    .flatMap((entry) => {
+      const start = (entry.starts ?? []).find((s) => s.municipality.code === code)
+      const end = (entry.handovers ?? []).find((h) => h.municipality.code === code)
+      if (end !== undefined && end.lastDay < today) return []
+      if (start !== undefined && today < start.firstDay) return [start.previous?.collector ?? null]
+      return [entry.name]
+    })
+
+/**
+ * One lookup's part in the night, from {@link judgeLookup}: whether it proves the platform (`reached`: only an answered
+ * lookup whose collector is one {@link expectedCollectors} allows today), whether it counts as unexpected, the line to
+ * count (none for a right answer: the run counts it with the collector's name), and, for a home that goes no further,
+ * its outcome for {@link sampleOnce}. A wrong collector is a failure, printed with collector names only.
  */
 export const lookupStep = (
   platform: string,
   code: string,
-  error: string | undefined,
+  lookup: { readonly error?: string | undefined; readonly collector?: string | null | undefined },
+  today: string,
   entries: ReadonlyArray<CoverageReport.Entry> = REGISTRIES
 ): { readonly reached: boolean; readonly unexpected: number; readonly line?: string; readonly outcome?: HomeOutcome } => {
+  const error = lookup.error
   const verdict = judgeLookup(platform, code, error, entries)
   switch (verdict.kind) {
-    case "answered":
-      return { reached: true, unexpected: 0 }
+    case "answered": {
+      const collector = lookup.collector ?? null
+      const expected = expectedCollectors(platform, code, today, entries)
+      if (expected.includes(collector)) return { reached: true, unexpected: 0 }
+      const names = (names: ReadonlyArray<string | null>) => names.map((n) => n ?? "no collector known today").join(" or ")
+      return {
+        reached: false,
+        unexpected: 1,
+        line: `${platform}: lookup FAILED: answered by ${names([collector])}, expected ${expected.length === 0 ? "none of this platform" : names(expected)}`,
+        outcome: { refused: true }
+      }
+    }
     case "refused":
       return { reached: false, unexpected: 0, line: `${platform}: lookup refused: ${error}`, outcome: { refused: true } }
     case "neighbour":
@@ -221,6 +266,9 @@ export const lookupStep = (
       return { reached: false, unexpected: 1, line: `${platform}: lookup FAILED: ${error}`, outcome: { refused: true } }
   }
 }
+
+/** Today in Europe/Amsterdam, as `YYYY-MM-DD`: the day the registries' windows are read on. */
+const amsterdamToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date())
 
 /**
  * Platforms none of whose homes tonight got past the lookup: the smoke proves nothing about their pickup tools
@@ -345,7 +393,7 @@ if (import.meta.main) {
   const askHome = async (code: string, platform: string): Promise<HomeOutcome> => {
     const address = await randomAddress(code)
     const lookup = await call("lookup_address", address)
-    const step = lookupStep(platform, code, lookup.error)
+    const step = lookupStep(platform, code, { error: lookup.error, collector: lookup.result?.address?.collector ?? null }, amsterdamToday())
     unexpected += step.unexpected
     if (step.line !== undefined) count(step.line)
     if (step.reached) reached.add(platform)
