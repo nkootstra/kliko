@@ -359,7 +359,6 @@ describe("live.yml: a re-run", () => {
 })
 
 describe("live.yml: one full live check a day", () => {
-  const cwd = fileURLToPath(new URL("../../../", import.meta.url))
   const decide = "Decide whether a scheduled run asks again"
   const fetch = "Fetch the last nights' counts (baseline) and maintenance snapshots"
 
@@ -382,8 +381,9 @@ describe("live.yml: one full live check a day", () => {
       for (const file of ["gh", ...Object.keys(stub)]) chmodSync(join(folder, file), 0o755)
       writeFileSync(join(folder, "step.sh"), script(name))
       for (const file of ["out", "summary", "env"]) writeFileSync(join(folder, file), "")
+      // In its own folder: a step that writes to a relative path never leaves it.
       execFileSync("bash", ["-e", join(folder, "step.sh")], {
-        cwd,
+        cwd: folder,
         stdio: "ignore",
         env: {
           ...process.env,
@@ -479,5 +479,12 @@ describe("live.yml: one full live check a day", () => {
     assert.deepStrictEqual(result.runs, ["600", "598", "596", "594", "592", "590", "588"])
     assert.notInclude(result.asked, "runs/587/", "no run is looked at once 7 nights are found")
     assert.include(result.asked, "--limit 14")
+  }, 30_000)
+
+  it("keeps a skipped run that was re-run: its second attempt's counts and tasks make it a night", () => {
+    // 700: attempt 1 skipped (live-skipped), attempt 2 ran the tests (live-counts, live-tasks). 699: skipped only.
+    const fixtures = { ...artifacts(700, "live-skipped", "live-counts", "live-tasks"), ...artifacts(699, "live-skipped"), ...artifacts(698, "live-tasks") }
+    const result = run(fetch, fixtures, { GITHUB_RUN_ATTEMPT: "1" }, ["700", "699", "698"])
+    assert.deepStrictEqual(result.runs, ["700", "698"])
   }, 30_000)
 })

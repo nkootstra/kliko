@@ -37,7 +37,7 @@ The 03:17 UTC run is dispatched from outside. GitHub's own cron (`17 3 * * *`) s
 - It says so in its job summary and keeps only the `live-skipped` artifact.
 - It runs no live test and writes no summary.
 - It opens, updates or closes no issue, and keeps no `live-counts` or `live-tasks`.
-- Later runs pass over it for the baseline and the earlier snapshots: they list up to 14 runs to find 7 that are not skipped.
+- Later runs pass over it for the baseline and the earlier snapshots: they list up to 14 runs to find 7 that are not skipped. A skipped run that was re-run keeps its `live-skipped` marker, but its second attempt's `live-counts` and `live-tasks` make it a night again. A run is passed over only with the marker and neither of those.
 - If GitHub cannot list a run's artifacts, that run is kept. A skipped one then reads as a missing snapshot, which keeps the issue open, and is never passed over unseen.
 
 **Two runs on one day.** If the cron fires before the dispatched run has completed, both ask, as before. `cancel-in-progress` is false, so the second waits for the first.

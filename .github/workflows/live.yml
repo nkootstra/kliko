@@ -159,7 +159,7 @@ jobs:
         # does not judge carry over from them. Also on a cancelled or failed run, which judges none; a
         # missing one is reported, never read as "no tasks". A re-run (attempt 2 or later) lists its own run first and
         # never downloads it: which attempt's snapshot GitHub would hand over is not shown, so it reads as missing, and a
-        # re-run cannot close the issue. A skipped run (live-skipped) is passed over, never a night: up to 14 runs are listed
+        # re-run cannot close the issue. A skipped run (live-skipped, and no counts or tasks) is passed over, never a night: up to 14 runs are listed
         # for 7 that are not. A run whose artifacts cannot be listed is kept, so a skipped one reads as missing, never absent.
         if: always() && steps.once.outputs.skip != 'true'
         continue-on-error: true
@@ -173,8 +173,10 @@ jobs:
           nights=0
           for id in $(printf '%s\n' $listed | grep -vx "$GITHUB_RUN_ID" || true); do
             [ "$nights" -ge 7 ] && break
-            skipped=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "live-skipped")] | length' 2>/dev/null) || skipped=""
-            [ -n "$skipped" ] && [ "$skipped" != 0 ] && continue
+            # Skipped: live-skipped and neither live-counts nor live-tasks, expired or not. A skipped run re-run (attempt 2
+            # ran the tests) keeps attempt 1's marker beside its own counts and tasks, and is a night.
+            skipped=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[].name] | if index("live-skipped") != null and index("live-counts") == null and index("live-tasks") == null then "skipped" else "ran" end' 2>/dev/null) || skipped=""
+            [ "$skipped" = skipped ] && continue
             ids="$ids $id"
             nights=$((nights + 1))
             gh run download "$id" --name live-counts --dir "$RUNNER_TEMP/baseline/$id" >/dev/null 2>&1 || true
