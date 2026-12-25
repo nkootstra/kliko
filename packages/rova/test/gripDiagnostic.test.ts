@@ -99,18 +99,18 @@ describe("never a verdict", () => {
 })
 
 describe("the live test's wiring", () => {
-  // The live test can't run offline, so this pins, in its source, that a refused home goes through recordThenFail
+  // The live test can't run offline, so this pins, in its classifier's source (`liveClassify.ts`), that a refused home goes through recordThenFail
   // (which always fails) and every other failure is passed on unchanged, with one slot per home across the retry.
-  const source = readFileSync(new URL("./live.test.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
+  const source = readFileSync(new URL("./liveClassify.ts", import.meta.url), "utf8").replace(/\s+/g, " ")
 
   it("routes only GRIP's refusal through recordThenFail, and fails every other way as before", () => {
-    assert.include(source, "return GripDiagnostic.isGripRefusal(error) ? GripDiagnostic.recordThenFail(named, home, refusedCalendar(at, today)) : Effect.fail(named)")
+    assert.include(source, "return GripDiagnostic.isGripRefusal(error) ? GripDiagnostic.recordThenFail(named, home, refusedCalendar(at, today, latch)) : Effect.fail(named)")
     assert.include(source, ": Effect.fail(error))")
   })
 
   it("gives each sampled home one slot, shared by its retry, and reports the tally", () => {
     assert.include(source, "const homes = Arr.map(sampled, () => GripDiagnostic.slot())")
-    assert.include(source, "CoreTesting.retryFailedOnce(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot()))")
+    assert.include(source, "latch.ask(classify(s, seen, fidelity, early, stopped, homes[i] ?? GripDiagnostic.slot(), latch))")
     assert.include(source, "gripRefused: GripDiagnostic.tally(homes)")
   })
 })
