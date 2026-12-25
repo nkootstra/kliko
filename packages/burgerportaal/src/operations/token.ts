@@ -6,10 +6,17 @@
  * Sign-ups are kept to a minimum (the owner's condition, see
  * `VERIFICATION.md`): one anonymous account per isolate, made on the first
  * lookup that needs one, never one per lookup. Its ID token lives for an hour;
- * it is kept in a `SynchronizedRef` and used until {@link MARGIN} before it
+ * it is kept in a `Ref` and used until {@link MARGIN} before it
  * expires, then exchanged for a new one with the account's refresh token. Only
  * when Google refuses the refresh token (HTTP 400) is a new account made. One
  * fiber at a time renews it; the others wait for its result.
+ *
+ * Waiting lookups look on their own timer ({@link POLL}) whether the renewal is
+ * done; they never queue on a lock the renewing lookup releases. On Workers a
+ * lookup woken by another request's I/O runs in that request's context, and
+ * its own fetches and timers stop when that request ends: with a
+ * `SynchronizedRef`, three of five lookups arriving during a sign-in hung
+ * (`bun run test:workerd`; `InFlight` in `@kliko/core` waits the same way).
  *
  * The API key goes only to Google's sign-in hosts, in the `X-Goog-Api-Key`
  * header (never in a URL). The tokens and the account's uid are `Redacted` or
@@ -30,7 +37,6 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import * as SynchronizedRef from "effect/SynchronizedRef"
 import { type Options, SIGN_UP_HOST, TOKEN_HOST } from "../Config.ts"
 import { type BurgerportaalError, isRetryable, NotConfigured, TransportError, type UpstreamError } from "../errors.ts"
 import type { Policy } from "../Retry.ts"
@@ -49,6 +55,9 @@ export const MARGIN: Duration.Duration = Duration.minutes(5)
  */
 export const COOLDOWN: Duration.Duration = Duration.minutes(1)
 
+/** How often a lookup waiting for another's sign-in looks whether it is done. */
+export const POLL: Duration.Duration = Duration.millis(10)
+
 /** The longest a lookup waits for a token, its own sign-in included, before giving up as a timeout. */
 export const WAIT: Duration.Duration = Duration.seconds(30)
 
@@ -58,6 +67,12 @@ export const WAIT: Duration.Duration = Duration.seconds(30)
  * fails as a timeout and starts the cooldown, like any other failed sign-in.
  */
 export const SIGN_IN_BUDGET: Duration.Duration = Duration.seconds(20)
+
+/**
+ * A turn held longer than this belongs to a lookup whose request died with it: its own {@link SIGN_IN_BUDGET}
+ * would have ended it otherwise. A waiting lookup then takes the turn instead of waiting for good.
+ */
+export const ABANDONED: Duration.Duration = Duration.sum(SIGN_IN_BUDGET, Duration.seconds(1))
 
 /** Headers never shown in a log or an error: Effect's defaults and the API key's. */
 const redactKey = Effect.updateService(Headers.CurrentRedactedNames, (names) => [...names, "x-goog-api-key"])
@@ -124,6 +139,10 @@ const cooldownFor = (error: UpstreamError): number =>
     UpstreamDecodeError: () => Duration.toMillis(COOLDOWN)
   })
 
+/** Whether Google refused the sign-in (a 429, a refused key), not timed out or broken off. */
+const refusal = (error: UpstreamError): boolean =>
+  Match.valueTags(error, { TransportError: () => false, UpstreamHttpError: () => true, UpstreamDecodeError: () => false })
+
 const signInTimeout = new TransportError({ operation: "signIn", reason: "timeout", detail: `no token within ${Duration.format(WAIT)}` })
 
 export interface Tokens {
@@ -144,10 +163,78 @@ const decode = <A>(operation: string, schema: Schema.Decoder<A>) =>
   return Effect.flatMap(Upstream.readJson(operation, response), Upstream.decodeWith(operation, schema))
 }
 
+/** Who holds the keeper (the lookup's own id) and since when (epoch milliseconds). */
+interface Hold {
+  readonly id: number
+  readonly since: number
+}
+
+/** The keeper's state, who holds it, and the last id handed out. */
+interface Keeper {
+  readonly state: State
+  readonly hold: Option.Option<Hold>
+  readonly ids: number
+}
+
 /** Builds the token keeper once per layer (once per isolate in the Worker). */
 export const makeTokens = (client: HttpClient.HttpClient, options: Options, policy: Policy): Effect.Effect<Tokens> =>
   Effect.gen(function*() {
-    const state = yield* SynchronizedRef.make<State>({ session: Option.none(), failed: Option.none(), signIns: 0 })
+    const keeper = yield* Ref.make<Keeper>({ state: { session: Option.none(), failed: Option.none(), signIns: 0 }, hold: Option.none(), ids: 0 })
+
+    /** Whether `id` holds the keeper. */
+    const holds = (k: Keeper, id: number) => Option.exists(k.hold, (h) => h.id === id)
+
+    /**
+     * Takes the keeper for `id` when it is free, or held past {@link ABANDONED} (by a lookup whose request died with
+     * it). Otherwise looks again after `wait`, on this lookup's own timer, so it always resumes in its own request; a
+     * lookup that stops waiting holds nothing.
+     */
+    const take = (id: number, wait: Effect.Effect<void>): Effect.Effect<void> =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        Effect.flatMap(
+          Ref.modify(keeper, (k) =>
+            Option.exists(k.hold, (h) => now - h.since < Duration.toMillis(ABANDONED))
+              ? [false, k] as const
+              : [true, { ...k, hold: Option.some({ id, since: now }) }] as const),
+          (taken) => taken ? Effect.void : Effect.andThen(wait, Effect.suspend(() => take(id, wait)))
+        ))
+
+    /**
+     * Keeps `next` if `id` still holds the keeper; a holder passed over keeps nothing but a refusal (a 429, a refused
+     * key) its turn met. A cooldown is never lost: it is kept by either, and a holder keeps one a late holder left.
+     */
+    const commit = (id: number, held: State, next: State) =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        Ref.update(keeper, (k) => {
+          const mine = holds(k, id)
+          const started = Option.filter(next.failed, (f) => next.failed !== held.failed && (mine || refusal(f.error)))
+          const failed = Option.match(started, { onNone: () => k.state.failed, onSome: (f) => Option.some(longer(k.state.failed, f, now)) })
+          return { ...k, state: mine ? { ...next, failed } : { ...k.state, failed } }
+        }))
+
+    /** Lets go of the keeper, if `id` still holds it. */
+    const release = (id: number) => Ref.update(keeper, (k) => holds(k, id) ? { ...k, hold: Option.none() } : k)
+
+    /**
+     * Runs `f` over the state while holding the keeper, one lookup at a time, as a lock would; no lookup ever waits
+     * to be woken by another. Only the wait between looks and `f` can be interrupted, and the release is in place
+     * before `f` runs.
+     */
+    const modifyEffect = <B, E, R>(f: (held: State) => Effect.Effect<readonly [B, State], E, R>): Effect.Effect<B, E, R> =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function*() {
+          const id = yield* Ref.modify(keeper, (k) => [k.ids + 1, { ...k, ids: k.ids + 1 }] as const)
+          yield* take(id, restore(Effect.sleep(POLL)))
+          return yield* Effect.gen(function*() {
+            const held = (yield* Ref.get(keeper)).state
+            const [b, next] = yield* restore(f(held))
+            yield* commit(id, held, next)
+            return b
+          }).pipe(Effect.ensuring(release(id)))
+        }))
+    const updateEffect = <E, R>(f: (held: State) => Effect.Effect<State, E, R>): Effect.Effect<void, E, R> =>
+      modifyEffect((held) => Effect.map(f(held), (next) => [undefined, next] as const))
+
     const headers = { "User-Agent": options.userAgent, Accept: "application/json" }
     const signUpApi = Upstream.guard(client, { host: SIGN_UP_HOST, headers })
     const tokenApi = Upstream.guard(client, { host: TOKEN_HOST, headers })
@@ -211,7 +298,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
 
     /** Holds off sign-ins after `error`, from now, unless a longer cooldown already runs, or `unless` holds. */
     const coolDown = (error: UpstreamError, unless: (held: State, now: number) => boolean = () => false) =>
-      SynchronizedRef.updateEffect(state, (held) =>
+      updateEffect((held) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
           unless(held, now) ? held : { ...held, failed: Option.some(longer(held.failed, { error, until: now + cooldownFor(error) }, now)) }))
 
@@ -224,7 +311,8 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
      * timeout.
      */
     const coolDownUnlessRenewed = (began: number) =>
-      coolDown(signInTimeout, (held, now) => held.signIns !== began || Option.exists(held.failed, (f) => now < f.until))
+      // Two looks' time first, so a lookup already waiting takes the keeper before this does, as it would a lock.
+      Effect.andThen(Effect.sleep(Duration.times(POLL, 2)), coolDown(signInTimeout, (held, now) => held.signIns !== began || Option.exists(held.failed, (f) => now < f.until)))
 
     const current: Effect.Effect<Redacted.Redacted<string>, BurgerportaalError> = Option.match(options.apiKey, {
       onNone: () => Effect.fail(new NotConfigured()),
@@ -234,7 +322,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
           // went away) before the result is kept, the cooldown starts all the same.
           // It holds the count of sign-ins as this one found it, so a later sign-in by another lookup is told apart.
           const signingIn = yield* Ref.make<Option.Option<number>>(Option.none())
-          return yield* SynchronizedRef.modifyEffect(state, (held) =>
+          return yield* modifyEffect((held) =>
             Effect.gen(function*() {
               const now = yield* Clock.currentTimeMillis
               // A cooldown holds even over a token that looks fresh: BurgerPortaal may have refused it.
@@ -273,7 +361,7 @@ export const makeTokens = (client: HttpClient.HttpClient, options: Options, poli
     })
 
     const invalidate = (token: Redacted.Redacted<string>): Effect.Effect<void> =>
-      SynchronizedRef.update(state, (held) => ({
+      updateEffect((held) => Effect.succeed({
         ...held,
         session: Option.map(held.session, (s) =>
           // Kept for its refresh token, but expired, so the next `current` renews it.
