@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { collectorsFor, Deployment, Opzet } from "@kliko/opzet"
 import { Registry as StraatbeeldRegistry, Straatbeeld, Testing as StraatbeeldTesting, toCollector as toStraatbeeldCollector } from "@kliko/straatbeeld"
-import { GuestLimiter, guestLimitNamespace } from "../src/Server.ts"
+import { GuestLimiter, guestLimitBinding } from "../src/Server.ts"
 import { bestData, connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
 const ISSUES = "https://github.com/nkootstra/kliko/issues"
@@ -1847,13 +1847,14 @@ describe("MCP server", () => {
     }).pipe(Effect.scoped))
 })
 
-describe("the guest limit's namespace", () => {
-  it("is 1101 in production only: previews and dev share 1102, so they never spend production's guests' calls", () => {
-    assert.strictEqual(guestLimitNamespace("prod"), 1101)
-    assert.deepStrictEqual(["pr-42", "pr-452", "dev_someone"].map(guestLimitNamespace), [1102, 1102, 1102])
-    const worker = readFileSync(join(import.meta.dirname, "..", "src", "worker.ts"), "utf8")
-    assert.include(worker, "namespaceId: guestLimitNamespace(yield* Stage)")
-    assert.include(worker, "simple: { limit: GUEST_CALLS_PER_MINUTE, period: 60 }")
-    assert.include(worker, "const GUEST_CALLS_PER_MINUTE = 30\n")
+describe("the guest limit's binding", () => {
+  it("counts production in namespace 1101 only, 30 calls a minute on every stage: previews and dev share 1102", () => {
+    const simple = { limit: 30, period: 60 as const }
+    assert.deepStrictEqual(guestLimitBinding("prod"), { namespaceId: 1101, simple })
+    assert.deepStrictEqual(["pr-42", "pr-456", "dev_someone"].map(guestLimitBinding), Arr.makeBy(3, () => ({ namespaceId: 1102, simple })))
+    // The Worker binds exactly that, by its stage; comments stripped, so a commented-out line does not count.
+    const worker = readFileSync(join(import.meta.dirname, "..", "src", "worker.ts"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
+    assert.match(worker, /Cloudflare\.RateLimit\("GUEST_LIMIT", guestLimitBinding\(yield\* Stage\)\)/)
+    assert.notMatch(worker, /namespaceId/)
   })
 })
