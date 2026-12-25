@@ -74,6 +74,11 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
     "Kliko does not know whether this home has kerbside pickups. Early in the year this collector may not list " +
     "the year's collection days yet, and the home may also have no kerbside collection at all (shared containers, " +
     "for example). Tell the resident to check with the collector. Never say nothing is collected.",
+  no_bin_day_confirmed:
+    "Kliko can confirm no regular bin day ahead for this address. Other days the collector lists, such as a " +
+    "Christmas-tree day, are in pickups; one of a type Kliko does not know may be a bin. The bin days may not be " +
+    "published yet, or the home may have no kerbside bins. Never say nothing goes out and never guess a day: tell " +
+    "the resident to check with the collector.",
   no_further_days:
     "The collector's calendar for this address runs on past the last day it lists for this collection, if it lists any. " +
     "The days it does list hold, also any outside this answer. After the last one Kliko does not know whether the collection goes on, " +
@@ -84,8 +89,15 @@ export const UNRESOLVED_MESSAGE: Readonly<Record<UnresolvedSchedule["reason"], s
 /** How an `empty_in_january` schedule is named: every collection at the address, not a type of its own. */
 const EMPTY_IN_JANUARY_LABEL = { en: "collection days for this address", nl: "ophaaldagen" }
 
+/** How a `no_bin_day_confirmed` schedule is named: the address's bins, not a type of its own. */
+const NO_BIN_DAY_LABEL = { en: "bin collection days for this address", nl: "ophaaldagen van de containers" }
+
 export const toToolUnresolved = (schedule: UnresolvedSchedule): ToolUnresolved => {
-  const label = schedule.reason === "empty_in_january" ? EMPTY_IN_JANUARY_LABEL : PickupType.label(schedule.type)
+  const label = schedule.reason === "empty_in_january"
+    ? EMPTY_IN_JANUARY_LABEL
+    : schedule.reason === "no_bin_day_confirmed"
+    ? NO_BIN_DAY_LABEL
+    : PickupType.label(schedule.type)
   return {
     type: PickupType.key(schedule.type),
     label: label.en,

@@ -90,6 +90,8 @@ const ToolUnresolved = Schema.Struct({
       "so Kliko does not know whether or how it is collected (never say nothing is collected); " +
       "empty_in_january: in January the collector lists no day at all for this address, and Kliko does not know " +
       "whether its days are not published yet or the home has no kerbside collection (never say nothing is collected); " +
+      "no_bin_day_confirmed: Kliko can confirm no regular bin day ahead for this address (other listed days are in pickups), " +
+      "and does not know whether its bin days are not published yet or the home has no kerbside bins (never say nothing goes out); " +
       "no_further_days: the collector's calendar runs on past the last day it lists for this collection, if it lists any " +
       "(a day that may fall outside this answer), and Kliko does not know whether it goes on after it (never say it is no longer collected)"
   ),

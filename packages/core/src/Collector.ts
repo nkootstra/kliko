@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema"
 import type { Address, AddressId, AddressQuery } from "./Address.ts"
 import { exactMatch, type Interface as Register, type RegisteredAddress } from "./AddressRegister.ts"
 import { AddressNotFound, AmbiguousAddress, CollectorUnavailable, NotListed } from "./errors.ts"
-import type { Exclusion, Municipality, PendingStart, Uncarried, Unlisted } from "./Municipality.ts"
+import type { Exclusion, Municipality, PendingStart, TreeDayOnly, Uncarried, Unlisted } from "./Municipality.ts"
 import type { PickupSchedule } from "./PickupSchedule.ts"
 import type { PlainDate } from "./PlainDate.ts"
 
@@ -128,6 +128,12 @@ export interface Coverage {
    * answered, never stored.
    */
   readonly uncarried?: ReadonlyArray<Uncarried> | undefined
+  /**
+   * Served municipalities whose calendar may list only a Christmas-tree day ahead for a home (the owner's decision,
+   * {@link TreeDayOnly}): decided when the question is answered, from the home's known calendar from today to a year
+   * ahead, never from the asked range and never stored.
+   */
+  readonly treeDayOnly?: ReadonlyArray<TreeDayOnly> | undefined
 }
 
 /** The days a collector answers for a municipality: its `starts` and `handovers` entries for it. */
@@ -226,7 +232,8 @@ export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
   "website",
   "name",
   "attribution",
-  "uncarried"
+  "uncarried",
+  "treeDayOnly"
 ]
 
 const byKey = Order.mapInput(Order.String, ([key]: readonly [string, unknown]) => key)
