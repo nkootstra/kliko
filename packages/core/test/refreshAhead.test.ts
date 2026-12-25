@@ -12,7 +12,7 @@ import * as KVS from "effect/persistence/KeyValueStore"
 import * as Redacted from "effect/Redacted"
 import * as Ref from "effect/Ref"
 import { TestClock } from "effect/testing"
-import { Calendar, CallEvents, type Collector, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
+import { Calendar, CallEvents, type Collector, PickupType, PlainDate, ResponseCache, SealedStore, Testing } from "../src/index.ts"
 
 const secret = Redacted.make(SealedStore.CacheSecret.make("a-test-secret-that-is-long-enough-1234"))
 const start = "2026-12-14T08:00:00Z"
@@ -181,6 +181,45 @@ describe("refreshAfter", () => {
       yield* TestClock.adjust("61 minutes")
       assert.deepStrictEqual(yield* days, [], "then the collector's answer stands, as without a refresh")
     }).pipe(Effect.scoped))
+
+  describe("an empty refresh, judged by the stored window's days from today on", () => {
+    /** The first home's calendar with only these paper days (`start` is 14 December 2026). */
+    const only = (dates: ReadonlyArray<string>) =>
+      Arr.map(Testing.sampleEntries, (entry, i) =>
+        i === 0 ? { ...entry, schedules: [{ type: PickupType.Paper, dates: Arr.map(dates, (date) => PlainDate.PlainDate.make(date)) }] } : entry)
+    const empty = Arr.map(Testing.sampleEntries, (entry) => ({ ...entry, schedules: [] }))
+
+    /**
+     * Collector reads once the first window's 12 hours are up: 2 when the refresh at 7 hours replaced it (the
+     * refreshed window is young), 3 when it kept it (expired, so the ordinary read asks).
+     */
+    const readsAfterTwelveHours = (dates: ReadonlyArray<string>) =>
+      Effect.gen(function*() {
+        const { asked, days, drain, fake } = yield* setup({ refreshAfter: REFRESH_AFTER })
+        yield* fake.setEntries(only(dates))
+        yield* days
+        yield* drain
+        yield* fake.setEntries(empty)
+        yield* TestClock.adjust("7 hours")
+        yield* days
+        yield* drain
+        assert.strictEqual(yield* asked, 2, "read again after the answer")
+        yield* TestClock.adjust("6 hours")
+        yield* days
+        yield* drain
+        return yield* asked
+      })
+
+    it.effect("replaces a window whose days are all past: a calendar that ran out is not kept over the collector's answer", () =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* readsAfterTwelveHours(["2026-12-02", "2026-12-09"]), 2, "the empty refresh was stored")
+      }).pipe(Effect.scoped))
+
+    it.effect("keeps a window whose last pickup is today", () =>
+      Effect.gen(function*() {
+        assert.strictEqual(yield* readsAfterTwelveHours(["2026-12-02", "2026-12-14"]), 3, "the stored window was kept, so it expired")
+      }).pipe(Effect.scoped))
+  })
 
   it.effect("a refresh whose answer is not stored is not tried again for an hour either", () =>
     Effect.gen(function*() {
