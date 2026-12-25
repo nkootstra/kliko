@@ -1,5 +1,5 @@
 /**
- * The live test's redraw for a municipality where most homes have an empty Irado calendar: when the night's random
+ * The live test's redraw for a municipality where many homes have an empty Irado calendar: when the night's random
  * homes include none with next year's days, it draws one more random home at a time until one has them, up to a hard
  * cap. Every home drawn is compared with Irado's page like any other; reaching the cap fails the night, and so does a
  * home that breaks a rule (the redraw stops there, since the night fails anyway). Pure, so it is unit-tested apart
@@ -12,11 +12,17 @@
  * twice), 3 seconds apart: about 19 homes a night on average at the nightly 6 (about 110 requests in all), at most
  * 80 (about 480, half of them to Irado), more only where PDOK's cells come back empty. At a share of 3 in 100 the cap
  * would miss about 9 nights in 100, at 2 in 100 about 20: a run of red nights means the share fell, not bad luck.
+ *
+ * Vlaardingen (0622): 29 of 67 random homes had next year's days in VERIFICATION.md's runs (14 of 30, 13 of 29, 2 of 8)
+ * and 13 of 30 on 25 December 2026, when the nightly 6 had none (all 6 agreed with Irado's page). At that share the
+ * nightly 6 miss on about 1 night in 30 ((38/67)^6 ≈ 0.033), the nightly runs' lower share (25 of 66) about 1 in 17.
+ * A cap of 12 homes in all misses about 1 night in 900 ((38/67)^12 ≈ 0.0011), 3 in 1,000 at 25 of 66: at most 6 homes
+ * more, about 36 requests, on the few nights that need them.
  */
 import * as Effect from "effect/Effect"
 
 /** The most random homes per night, the night's sample included, where the redraw applies; nowhere else. */
-export const CAP: Readonly<Record<string, number>> = { "0502": 80 }
+export const CAP: Readonly<Record<string, number>> = { "0502": 80, "0622": 12 }
 
 /** One home as the redraw sees it: the live test's outcome, and whether it kept every rule the night checks. */
 export interface Home {
@@ -62,3 +68,17 @@ export const needed = (first: ReadonlyArray<Home>): boolean => first.every((home
 
 /** How many homes the redraw may add after a night's `drawn` homes in `code`: none where it does not apply. */
 export const room = (code: string, drawn: number): number => Math.max(0, (CAP[code] ?? 0) - drawn)
+
+/**
+ * The redraw for a night's own homes in `code`, as the live test runs it: none (`undefined`) unless it applies there
+ * and is {@link needed}, else {@link untilFound} with the {@link room} left under the cap. A redraw that stops at the
+ * cap has found no home with next year's days, so the night stays red.
+ */
+export const forNight = <H extends Home, E, R>(
+  code: string,
+  first: ReadonlyArray<H>,
+  next: Effect.Effect<H, E, R>
+): Effect.Effect<Redrawn<H> | undefined, E, R> => {
+  const left = needed(first) ? room(code, first.length) : 0
+  return left === 0 ? Effect.succeed(undefined) : untilFound(next, left)
+}
