@@ -2,7 +2,7 @@
  * Serves the real HTTP application in-process and connects Effect's own
  * `McpClient` to it, so tests speak the actual MCP wire protocol.
  */
-import { Calendar, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
+import { Calendar, type Locator, Municipality, ResponseCache, SealedStore, Testing } from "@kliko/core"
 import { MijnAfvalwijzer, Registry, Testing as MawTesting } from "@kliko/mijnafvalwijzer"
 import { Deployment, Opzet, Testing as OpzetTesting } from "@kliko/opzet"
 import { Registry as RovaRegistry, Rova, Testing as RovaTesting } from "@kliko/rova"
@@ -437,7 +437,7 @@ export const register = {
  * platform, less any switched off, behind the sealed cache) with the in-memory
  * Ximmio, Opzet, MijnAfvalwijzer, ROVA, Circulus, Amsterdam, Rd4, DeAfvalApp, Afvalinfolijn, Irado, Reinis, BurgerPortaal, Omrin, Afvalhulp, Borsele's site, Montferland's afvalwijzer, Straatbeeld and Kliko Groep,
  * register and KV. `ximmio`, `opzet`, `deafvalapp` and `afvalinfolijn` replace that SDK's in-memory one (to count
- * its requests, say), `store` the KV (to share one cache between servers) and
+ * its requests, say), `store` the KV (to share one cache between servers), `locator` the register (to add postcodes) and
  * `defer` how cache writes run (inline by default; the Worker's `waitUntil`), and `detach` how a load concurrent
  * requests share runs (a forked fiber by default; the Worker's `waitUntil` too).
  */
@@ -451,6 +451,7 @@ export const calendarWith = (options: {
   readonly reinis?: Layer.Layer<Reinis>
   readonly amsterdam?: Layer.Layer<Amsterdam>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
+  readonly locator?: Layer.Layer<Locator.Locator>
   readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
   readonly detach?: (load: Effect.Effect<void>) => Effect.Effect<void>
 } = {}) =>
@@ -477,7 +478,7 @@ export const calendarWith = (options: {
         KlikoGroep.layerTest(klikogroepHomes)
       )
     ),
-    Layer.provide(Testing.layerLocator(register)),
+    Layer.provide(options.locator ?? Testing.layerLocator(register)),
     Layer.provide(ResponseCache.layer({
       secret: settings().cacheSecret,
       ...(options.defer === undefined ? {} : { defer: options.defer }),
