@@ -3,7 +3,7 @@
  * with every upstream failure typed; and `collectors`, one `WasteCollector`
  * per deployment, for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
+import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, PickupType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -94,6 +94,15 @@ export const toCollector = (deployment: Deployment, api: DeploymentApi): Collect
     findAddresses: (query) => api.findAddresses(query).pipe(Effect.catchTags(upstream)),
     schedules: (query) =>
       api.schedules(query).pipe(
+        // Listed so they can be mapped: each key is a stream's title (or "stream N"), never an address.
+        Effect.tap((schedules) => {
+          const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))
+          return Arr.isReadonlyArrayNonEmpty(unknown)
+            ? Effect.logDebug("opzet streams with an unmapped icon").pipe(
+              Effect.annotateLogs({ collector: deployment.id, streams: Arr.map(unknown, (s) => PickupType.key(s.type)).join(", ") })
+            )
+            : Effect.void
+        }),
         Effect.catchTags({
           ...upstream,
           // The Calendar checks the range before asking, so this would be a bug.

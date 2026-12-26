@@ -94,8 +94,14 @@ export const platforms: ReadonlyArray<Platform> = [
       ),
     { keepsSpan: true }
   ),
-  platform("opzet", "Opzet", Opzet.collectors, (http) =>
-    Opzet.Opzet.layerWith({}).pipe(Layer.provide(client(Opzet.Testing.fakeHttpClient(), http)), Layer.provide(Opzet.Retry.layer(Opzet.Retry.noRetries)))),
+  platform(
+    "opzet",
+    "Opzet",
+    Opzet.collectors,
+    (http) => Opzet.Opzet.layerWith({}).pipe(Layer.provide(client(Opzet.Testing.fakeHttpClient(), http)), Layer.provide(Opzet.Retry.layer(Opzet.Retry.noRetries))),
+    // The key of each stream with an unmapped icon (`Client.ts`).
+    { wasteLabels: { streams: [] } }
+  ),
   platform(
     "mijnafvalwijzer",
     "MijnAfvalwijzer",
