@@ -212,6 +212,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 **Open, for the owner.**
 - **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
+- **`KERST` as `TREE`: the source.** Utrecht's public page [Ophalen kerstbomen](https://www.utrecht.nl/wonen-en-leven/afval/ophalen-kerstbomen) (read on 26 December 2026) says that from 11 to 22 January trees are collected on special days, that residents see their day in the Utrechtse Afvalapp, and that they put the tree "op de plek waar u normaal uw afval aanbiedt", where they normally put out their waste. Trees are collected there on a dated day, so `KERST` maps to `TREE`. The page names no address.
 - **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
@@ -737,6 +738,18 @@ The 3 homes without days at 07:41 came in a run of different homes, where neithe
 One home had no schedule and could not be compared. The report does not say whether it was a plain address or a unit. The data API returned 89 HTTP 200 responses, one 204 and one 429. Requests stopped at the first 429. The second run with the same seed did not start, so consistency between runs remains unproven.
 
 In this sample, the data API listed GFT on 1 and 2 September and omitted it on 3 September. Keep the 31 August cut and the admission rules unchanged.
+
+### The printed calendar re-read on 26 December 2026
+
+"Afvalkalender 2027", as linked from `www.nijkerk.eu/afvalkalender`, was downloaded once and read again on 26 December 2026. Its SHA-256 is `3d365e9b478a18734a77f347e4a8e6a40c38cbadb7728bdcdc4baab8f928c8bf`.
+
+- The summer GFT dots run to Friday 3 September. September's first row has a dot on Wednesday 1, Thursday 2 and Friday 3.
+- Monday 30 August to Friday 3 September all fall in ISO week 35. So no transcription error and no week-number error explains the difference.
+- `test/weekPattern.ts` follows the owner's reading (a), the cut at 31 August, as written.
+- Neither reading matches the data API. On 21 December all 9 Wednesday and Thursday homes listed GFT on 1 or 2 September, which the cut leaves out. All 7 Friday homes lacked it on 3 September, which the dots include.
+- Following the dots would be an owner decision, not a correction, and it would still fail on the Friday homes.
+
+Nijkerk stays left out. Nothing here changes the oracle or the admission rules.
 
 ## Revalidation run, 23 December 2026
 

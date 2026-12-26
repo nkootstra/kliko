@@ -41,16 +41,20 @@ These are checks to run. Only a passing admission changes coverage.
 | 22 and 24 December | Maashorst and Oost Gelre | [Maashorst](../packages/deafvalapp/VERIFICATION.md) passed. [Oost Gelre](../packages/rova/VERIFICATION.md) had one failed lookup each time: GRIP, then ROVA's address service. |
 | When the nightly watch is due | Nissewaard | Two of four sampled homes still lacked regular pickups after January at 09.00 on 23 December, and 6 of 48 the night before. Run the full 30-home admission once the watch is due. |
 | 27 December | Horst aan de Maas | Check 30 homes on a fresh seed. Exclude it if it still fails. This could reduce coverage by one. |
-| 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. |
+| 27 December | Leiden | Run the pairing survey, then the admission run: 30 random homes and 3 x 10 against 21south's portal, stopping at the first 429. The owner accepted the organisation id from a GitHub source on 24 December. Leiden is not served until the run passes. |
+| 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. A search result says the municipality announced it for 28 December at the latest. If it is not there, try once more on 31 December. |
+| 29 or 30 December | Barneveld, Doetinchem and Leiderdorp | Repeat the survey. These are the last days MijnAfvalwijzer still shows 2026, so a home with 2026 days and none in 2027 can still be seen. On 21 December 4 of 23, 2 of 19 and 1 of 22 sampled calendars stopped in 2026. Use the local GFT+E rule for Doetinchem. |
 | 28 to 31 December | Leusden cross-check | Repeat the comparison with MijnAfvalwijzer while it still shows 2026. On 24 December 2 of 30 compared homes had no 2027 day at ROVA, so [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
 | 1 January | De Bilt and Leusden | Reprove both ROVA starts. For Leusden, check 30 homes as well. |
 | 1 January | Best, Gennep, Houten, Borger-Odoorn, Wijk bij Duurstede and Middelburg | Verify the five starts and the Middelburg calendar switch. |
 | 1 January | Edam-Volendam, Harderwijk and Terschelling | Check the Edam-Volendam iCalendar publication and both Omrin calendars. |
 | 1 January or later | Wijdemeren | Confirm with the switch check ([#390](https://github.com/nkootstra/kliko/pull/390)) that PDOK and GAD both use Hilversum code 0402 for former Wijdemeren homes. |
-| 2 January | Texel and Sint-Michielsgestel | Repeat the Texel publication check if needed. For Sint-Michielsgestel, check Opzet's Afvalstoffendienst deployment first, then MijnAfvalwijzer. |
+| 2 January | Texel, Landsmeer and Sint-Michielsgestel | Repeat the Texel publication check if needed. Read Landsmeer's and Remondis's own pages by hand for a change of collector or platform: xirixiz PR #804 says the pickups stop on 30 December 2026, and the nightly check cannot see a move away from GSD. For Sint-Michielsgestel, check Opzet's Afvalstoffendienst deployment first, then MijnAfvalwijzer. |
 | 4 January | Oisterwijk | Verify the BAT start. |
-| After 4 January | ACV's six, Oudewater, Oost Gelre and the January rechecks | Survey ACV's six against 2026 before any admission run. Recheck Oudewater, Leidschendam-Voorburg (same seed), Diemen, and paper in Schagen and Overbetuwe. Run a new Oost Gelre attempt. Survey Haaksbergen at Ximmio. |
-| From 1 February | Montferland | Check that paper collections continue past February for all sampled homes. |
+| 5 January | Lopik, Oegstgeest and Boxtel | Repeat the survey. On 21 December none of 22, 22 and 28 sampled calendars reached 2027. From January a home without 2027 days shows no schedule rather than 2026 only. For Boxtel, confirm that the plastic label is the PMD round. |
+| 5 January | Haaksbergen | Survey the waste types at Ximmio. The API had no dates on 15 December. If it still has none, look again after 1 June. |
+| After 4 January | ACV's six, Oudewater, Oost Gelre and the January rechecks | Survey ACV's six against 2026 before any admission run. Recheck Oudewater, Leidschendam-Voorburg (same seed), Diemen, and paper in Schagen and Overbetuwe. Run a new Oost Gelre attempt. |
+| From 1 February | Montferland | Check that paper collections continue past February for all sampled homes. On 17 and 18 December, 28 of 49 known homes (60 sampled) had 2027 paper only through February. |
 
 The nightly check has date reminders for Roermond and Sint-Michielsgestel ([#336](https://github.com/nkootstra/kliko/pull/336)), for ACV's six ([#369](https://github.com/nkootstra/kliko/pull/369)) and for Oudewater ([#389](https://github.com/nkootstra/kliko/pull/389)). Retire each reminder after recording the survey evidence. Use the [live check guide](../.github/live-check.md) for admission after a publication watch.
 
@@ -67,16 +71,16 @@ The following groups account for the 31 municipalities outside that scenario. Th
 | MijnAfvalwijzer | 8 | Six failed surveys, Roermond and Sint-Michielsgestel. |
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
 | Other publication checks | 6 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer and Montferland. |
-| BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden needs a verified organisation id. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
+| BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden's organisation id comes from a GitHub source, which the owner accepted on 24 December. Its admission run is prepared for 27 December. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
 | ROVA | 1 | Oost Gelre had one failed lookup in each recheck, on 22 and 24 December, and stays out until January. |
 | ACV | 6 | Some homes with bins have no 2027 pickups in [ACV's calendar](../packages/ximmio/VERIFICATION.md) yet. |
-| Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. Haaksbergen's 2027 PDFs show drawn zones without a street list. |
+| Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. Weert's neighbourhood table conflicts with its paper routes. Haaksbergen's 2027 PDFs show drawn zones without a street list. |
 
 Even if the first three groups all passed, they would add 17 and take the total to 327. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 
-The 21 December check found no additional shared platform. The comparison used [xirixiz](https://github.com/xirixiz/homeassistant-afvalwijzer/tree/664b693), [mampfes](https://github.com/mampfes/hacs_waste_collection_schedule/tree/84a9b93) and [GarbageCalendar](https://github.com/jvanderzande/GarbageCalendar/tree/463fa9b). Only xirixiz changed since the 20 December survey. Its [changes](https://github.com/xirixiz/homeassistant-afvalwijzer/compare/7b5ddbc...664b693) affect CI and test dependencies. Use these integrations as references only.
+[HOME-ASSISTANT.md](HOME-ASSISTANT.md) compares Kliko with six Home Assistant and Domoticz integrations at pinned commits, for every municipality Kliko does not fully serve. `bun run inventory` regenerates it too. None of the integrations gets past a blocker Kliko has. Use them as references only.
 
 ## Clusters asked about, checked
 
@@ -85,7 +89,7 @@ The 21 December check found no additional shared platform. The comparison used [
 - **Kliko Groep: 2.** Maassluis and Oude IJsselstreek (verified on both municipal pages); Ouder-Amstel's portal is also Kliko Groep's, behind a login, but Ouder-Amstel is served through Cyclus. Its terms prohibit automated reuse; proceeding is the owner's decision of 20 December 2026, and both are served as `unlisted` since that day (`packages/klikogroep/VERIFICATION.md`).
 - **Montferland: 1.** Montferland's afvalwijzer (`montferland.afvalwijzer.net`) is public, no login (verified 17 December 2026); Kliko reads it, but most homes' 2027 paper stops in February. Zevenaar shares the collector, Reinigingsdienst De Liemers, but its calendar is on MijnAfvalwijzer, where Kliko serves it since 18 December (admitted at 30 homes, twice).
 - **Other Scoop deployments: none found.** Scoop's own case list names only Reinis ([scoop.systems](https://scoop.systems/nl/cases)); Reinis already serves Voorne aan Zee, and Nissewaard waits on 2027.
-- **More GSD installations: 1 confirmed, leads for more.** Zoetermeer's GSD portal (Afvalinzicht) is live, but the municipality's page points to MijnAfvalwijzer, where Kliko now serves it (#151). GSD's site certificate names 15 municipal subdomains. Each municipality's own page was read on 17 December 2026 (see the inventory data): only Bergen (L) (served on GSD), Landsmeer (on GSD, 2027 not yet published, watched) and Gennep (Remondis's 2026 calendar; Dar from 1 January) link a GSD portal as their calendar, and Cranendonck links one for requests only. The others link another calendar Kliko already reads. Texel’s calendar still needs verification; for "blink", Helmond's and Deurne's pages link DeAfvalApp and Blink's Ximmio calendar; Kampen's site refused the read (403); "md" is not resolved (neither Midden-Drenthe nor Midden-Delfland links GSD). No GSD admission candidate came out of it.
+- **More GSD installations: 1 confirmed, leads for more.** Zoetermeer's GSD portal (Afvalinzicht) is live, but the municipality's page points to MijnAfvalwijzer, where Kliko now serves it (#151). GSD's site certificate names 15 municipal subdomains. Each municipality's own page was read on 17 December 2026 (see the inventory data): only Bergen (L) (served on GSD), Landsmeer (on GSD, 2027 not yet published, watched, with a manual recheck on 2 January because the watch cannot see a move away from GSD) and Gennep (Remondis's 2026 calendar; Dar from 1 January) link a GSD portal as their calendar, and Cranendonck links one for requests only. The others link another calendar Kliko already reads. Texel’s calendar still needs verification; for "blink", Helmond's and Deurne's pages link DeAfvalApp and Blink's Ximmio calendar; Kampen's site refused the read (403); "md" is not resolved (neither Midden-Drenthe nor Midden-Delfland links GSD). No GSD admission candidate came out of it.
 - **Municipal iCalendar: 1 more.** Edam-Volendam, whose 2027 file appears on 1 January. No other municipality in the inventory publishes its own per-address file; Nijkerk publishes one PDF for the whole municipality.
 
 ## Keeping this up to date

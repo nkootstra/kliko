@@ -9,6 +9,7 @@
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/INSTALL.md",
         "$TURBO_ROOT$/docs/INVENTORY.md",
+        "$TURBO_ROOT$/docs/HOME-ASSISTANT.md",
         "$TURBO_ROOT$/docs/inventory/**",
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/.github/live-tasks.schema.json",
