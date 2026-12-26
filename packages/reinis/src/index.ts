@@ -9,6 +9,7 @@ export {
   isRetryable,
   isTransient,
   MAX_RETRY_AFTER,
+  NoData,
   TransportError,
   type UpstreamError,
   UpstreamDecodeError,

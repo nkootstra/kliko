@@ -16,7 +16,7 @@
  *   that is right"). No pickups, Reinis's own word.
  * - No day at all and no such word: Reinis has no collection data for the
  *   address (its calendar file answers 503 `FEED_UNAVAILABLE` for the same
- *   addresses). An upstream error ({@link NO_DATA}), never "no pickups".
+ *   addresses). `NoData`, never "no pickups".
  *
  * Reinis's route also lists days it has not published: it repeats each
  * round on and on, and says where its published calendar ends
@@ -35,7 +35,7 @@
  * Reinis itself stated. Only when every answer is silent are days shown just
  * through 31 December of the year the window starts in ({@link yearEnd}),
  * never the route's endless repeats; a coming year with no published day
- * left is {@link NO_DATA} too. Parts of the range outside the coming year are
+ * left is `NoData` too. Parts of the range outside the coming year are
  * read in further requests of at most 366 days each.
  *
  * The SDK returns Reinis's events (a day and a stream id); the collector maps
@@ -46,15 +46,12 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
+import { NoData, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import type { Chunk, Event } from "../schemas/Wire.ts"
 import { enter, keyFromId } from "./findAddresses.ts"
 import { MAX_DAYS, type Sessions } from "./session.ts"
 
-export type CalendarError = InvalidParameters | UpstreamError
-
-/** The issue of a calendar Reinis has no published day in for the coming year, without saying the address has no rounds. */
-export const NO_DATA = "no collection data for the address"
+export type CalendarError = InvalidParameters | UpstreamError | NoData
 
 interface Range {
   readonly from: PlainDate.PlainDate
@@ -141,7 +138,7 @@ export const calendar = (sessions: Sessions) =>
     }
     // Nothing at all in the coming year: no answer about later days can change that.
     if (!Arr.isReadonlyArrayNonEmpty(year.events)) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: NO_DATA })
+      return yield* new NoData({ operation: "calendar" })
     }
     // The parts of the range outside the coming year, one request per piece.
     const before = query.from < today ? piecesOf({ from: query.from, to: Arr.min([query.to, PlainDate.addDays(today, -1)], PlainDate.Order) }) : []
@@ -172,7 +169,7 @@ export const calendar = (sessions: Sessions) =>
     const horizon = Option.getOrElse(earliestPublishedThrough(chunks), () => yearEnd(today))
     const published = (event: Event) => event.date <= horizon
     if (!Arr.some(year.events, published)) {
-      return yield* new UpstreamDecodeError({ operation: "calendar", issue: NO_DATA })
+      return yield* new NoData({ operation: "calendar" })
     }
     const inRange = Arr.filter(
       Arr.flatMap(chunks, (chunk) => chunk.events),

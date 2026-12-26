@@ -11,8 +11,10 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
+import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as References from "effect/References"
 import { TestClock } from "effect/testing"
 import { collectors, collectorsFor, Deployment, Opzet, Testing } from "../src/index.ts"
 import { dar, firstServed, hvc, hvcCollector, voorschoten } from "./helpers.ts"
@@ -192,6 +194,36 @@ describe("how streams are named", () => {
         ])
       )
       assert.deepStrictEqual(keys(pickups), ["2026-12-14 Grof afval", "2026-12-15 stream 77"])
+    }))
+
+  it.effect("streams it cannot map are logged at debug by their key, so they can be mapped", () =>
+    Effect.gen(function*() {
+      yield* setNow()
+      const logged: Array<{ readonly level: string; readonly message: unknown; readonly annotations: Record<string, unknown> }> = []
+      const recorder = Logger.make((options) => {
+        logged.push({ level: options.logLevel, message: options.message, annotations: { ...options.fiber.getRef(References.CurrentLogAnnotations) } })
+      })
+      const unmapped = (streams: ReadonlyArray<Testing.FakeStream>, calendar: ReadonlyArray<Testing.FakeEntry>) =>
+        Effect.gen(function*() {
+          logged.length = 0
+          yield* withCalendar(
+            (c) => Effect.flatMap(c.resolve({ postCode: "0000ZZ", houseNumber: 1 }), (at) => c.pickups(at, { from: d("2026-12-01"), to: d("2026-12-31") })),
+            withSchedule(streams, calendar)
+          ).pipe(Effect.provideService(References.MinimumLogLevel, "All"), Effect.provide(Logger.layer([recorder])))
+          return logged
+            .filter((line) => JSON.stringify(line.message).includes("unmapped"))
+            .map((line) => [line.level, line.annotations.collector, line.annotations.streams])
+        })
+      const rest = { id: 2, title: "restafval", icon: "restafval" }
+      assert.deepStrictEqual(
+        yield* unmapped([rest, { id: 11, title: "Teststroom", icon: "nieuw-icoon" }], [
+          { streamId: 2, date: "2026-12-14" },
+          { streamId: 11, date: "2026-12-15" },
+          { streamId: 77, date: "2026-12-16" }
+        ]),
+        [["Debug", "hvc", "Teststroom, stream 77"]]
+      )
+      assert.deepStrictEqual(yield* unmapped([rest], [{ streamId: 2, date: "2026-12-14" }]), [], "every stream mapped: no line")
     }))
 
   it.effect("a deployment's own icon meaning wins over the shared table", () =>
