@@ -85,7 +85,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
         "On Schiermonnikoog, household waste goes into underground containers that open with a tag, and volunteers " +
         "collect paper once a month. Omrin's calendar listed no collection days for any of 30 sampled homes on " +
         "19 December 2026, and Omrin's printable calendar agrees, so Kliko has no calendar to read there. " +
-        "See schiermonnikoog.nl/afval-huishoudelijk-afval, or ask the Gemeente Schiermonnikoog."
+        "See https://www.schiermonnikoog.nl/afval-huishoudelijk-afval, or ask the Gemeente Schiermonnikoog."
     },
     {
       municipality: m("0093", "Terschelling"),
