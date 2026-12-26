@@ -1,0 +1,430 @@
+{
+ "checked": "2026-12-26",
+ "rows": {
+  "0014": {
+   "name": "Groningen (gemeente)",
+   "category": 2,
+   "complexity": "small",
+   "change": "2026-12-24: the owner's tree-only allowance names Leiden only, so Groningen's KCA-only and tree-only homes still need a decision",
+   "recheck": "no date set: owner decisions first (inferred: after 18 January)",
+   "projection": "best",
+   "next": "Ask the owner about the share of empty homes, an exception to the this-year-only rule (a January run cannot observe it), treeDayOnly and KCA-only homes. Then one admission run."
+  },
+  "0088": {
+   "name": "Schiermonnikoog",
+   "category": 6,
+   "complexity": "large",
+   "change": "2026-12-19: no bin stream on Omrin's calendar; xirixiz lists it as unsupported at 22298bd",
+   "recheck": "no date set: only if a kerbside calendar appears",
+   "projection": "none"
+  },
+  "0093": {
+   "name": "Terschelling",
+   "category": 2,
+   "complexity": "small",
+   "change": "2026-12-19: 7 of 30 homes had no 2027 dates",
+   "recheck": "2027-01-01",
+   "projection": "best",
+   "note": "Route: xirixiz, pippyn, mampfes and GarbageCalendar log in to Omrin's app backend (api.omrinafvalapp.nl). Kliko reads the public omrin.nl form; its README rules the app route out. Both read Omrin's records."
+  },
+  "0096": {
+   "name": "Vlieland",
+   "category": 6,
+   "complexity": "large",
+   "change": "2026-12-08: the page's last change (the 2027 image); unchanged on 26 Dec",
+   "recheck": "2027-01-11 (week of, by hand)",
+   "projection": "none"
+  },
+  "0158": {
+   "name": "Haaksbergen",
+   "category": 6,
+   "complexity": "large",
+   "change": "2026-12-24: 2027 PDFs per waste type, drawn zones without a street list",
+   "recheck": "2027-01-05 (Ximmio type survey; again after 1 June)",
+   "projection": "best"
+  },
+  "0203": {
+   "name": "Barneveld",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-21: 19 of 23 sampled calendars reached 2027 (17 Dec: 24 of 26)",
+   "recheck": "2026-12-29 (or 30 December)",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0222": {
+   "name": "Doetinchem",
+   "category": 3,
+   "complexity": "small",
+   "change": "2026-12-21: 17 of 19 sampled calendars reached 2027",
+   "recheck": "2026-12-29 (or 30 December)",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0228": {
+   "name": "Ede",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: ACV's other two municipalities admitted; Ede waits for complete 2027 calendars",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "0243": {
+   "name": "Harderwijk",
+   "category": 2,
+   "complexity": "small",
+   "change": "2026-12-18: 2027 not published for every home",
+   "recheck": "2027-01-01",
+   "projection": "best",
+   "note": "Route: xirixiz, pippyn, mampfes and GarbageCalendar log in to Omrin's app backend (api.omrinafvalapp.nl). Kliko reads the public omrin.nl form; its README rules the app route out. Both read Omrin's records."
+  },
+  "0267": {
+   "name": "Nijkerk",
+   "category": 2,
+   "complexity": "medium",
+   "change": "2026-12-26: the 2027 PDF re-read; its dots run to Friday 3 September and neither reading matches the data API",
+   "recheck": "2027-01-11 (week of; recommended, not scheduled)",
+   "projection": "best"
+  },
+  "0279": {
+   "name": "Scherpenzeel",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: waits for complete ACV 2027 calendars",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "0289": {
+   "name": "Wageningen",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: waits for complete ACV 2027 calendars",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "0310": {
+   "name": "De Bilt",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-18: the owner moved it back to upcoming",
+   "recheck": "2027-01-01",
+   "projection": "best"
+  },
+  "0321": {
+   "name": "Houten",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed, 24 of 25 the same days",
+   "recheck": "2027-01-01",
+   "projection": "served",
+   "blocker": "none: RMN starts on 1 January 2027 (registry); PreZero collects until then, outside Kliko",
+   "next": "Verify the start on 1 January."
+  },
+  "0327": {
+   "name": "Leusden",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-24: 2 of 30 compared homes had no 2027 day at ROVA",
+   "recheck": "2026-12-28 (cross-check; then 1 January)",
+   "projection": "best"
+  },
+  "0331": {
+   "name": "Lopik",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-21: 0 of 22 sampled calendars reached 2027",
+   "recheck": "2027-01-05",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0339": {
+   "name": "Renswoude",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: waits for complete ACV 2027 calendars",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "0344": {
+   "name": "Utrecht (gemeente)",
+   "category": 2,
+   "complexity": "small",
+   "change": "2026-12-26: utrecht.nl's tree page now backs KERST as TREE",
+   "recheck": "no date set: owner decisions first (inferred: from 4 January)",
+   "projection": "best",
+   "next": "Ask the owner about the share of empty homes and an exception to the this-year-only rule (a January run cannot observe it), and treeDayOnly. Then one admission run under the current oracle."
+  },
+  "0345": {
+   "name": "Veenendaal",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: waits for complete ACV 2027 calendars",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "0352": {
+   "name": "Wijk bij Duurstede",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: ACV's start registered",
+   "recheck": "2027-01-01",
+   "projection": "served",
+   "blocker": "none: ACV starts on 1 January 2027 (registry); PreZero collects until then, outside Kliko",
+   "next": "Verify the start on 1 January."
+  },
+  "0385": {
+   "name": "Edam-Volendam",
+   "category": 2,
+   "complexity": "medium",
+   "change": "2026-12-26: the 2027 PDF found; the per-address page warns that 'rest' and 'papier' days do not apply near an underground container",
+   "recheck": "2027-01-01",
+   "projection": "best",
+   "next": "Ask the owner how homes near an underground container are answered. Then look at the per-address file on 1 January; the registry schema needs a new source kind."
+  },
+  "0415": {
+   "name": "Landsmeer",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-20: xirixiz treats it as supported again, while its PR #804 says the pickups stop on 30 December 2026",
+   "recheck": "nightly watch (no date)",
+   "projection": "best"
+  },
+  "0448": {
+   "name": "Texel",
+   "category": 2,
+   "complexity": "medium",
+   "change": "2026-12-09: xirixiz added Texel; 2026-12-22: GSD recognised 0 of 4 homes",
+   "recheck": "2027-01-02",
+   "projection": "best"
+  },
+  "0546": {
+   "name": "Leiden",
+   "category": 2,
+   "complexity": "medium",
+   "change": "2026-12-24: the owner accepted the organisation id from GraafG's docs/api.md",
+   "recheck": "2026-12-27",
+   "projection": "best"
+  },
+  "0547": {
+   "name": "Leiderdorp",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-21: 21 of 22 sampled calendars reached 2027",
+   "recheck": "2026-12-29 (or 30 December)",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0556": {
+   "name": "Maassluis",
+   "category": 1,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed",
+   "recheck": "no date set",
+   "projection": "served",
+   "evidence": "Kliko's revalidation of 23 December 2026 passed, 21 of 21 homes with days the same as Kliko Groep's answer read by an oracle that shares no code with the SDK but reads the same route, so it proves Kliko shows Kliko Groep's answer, not that the answer is right (packages/klikogroep/VERIFICATION.md). The references ask by house number alone, so for units they can give another home's days.",
+   "blocker": "partial: only the minicontainers of homes at street level are listed; underground residual-waste containers are not dated",
+   "next": "none: a Kliko Groep unit rule needs a live probe and the owner's decision"
+  },
+  "0579": {
+   "name": "Oegstgeest",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-21: 0 of 22 sampled calendars reached 2027",
+   "recheck": "2027-01-05",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0599": {
+   "name": "Rotterdam",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-15: served for homes with their own bins",
+   "recheck": "no date set",
+   "projection": "served",
+   "blocker": "partial: homes with their own bins only; neighbourhood containers are emptied when a sensor says they are full and have no dates",
+   "next": "none",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0654": {
+   "name": "Borsele",
+   "category": 1,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed",
+   "recheck": "no date set",
+   "projection": "served",
+   "evidence": "Kliko's revalidation of 23 December 2026 passed, 9 of 9 homes with days the same as Borsele's printable PDFs, which the live test's oracle reads without the SDK's code or the calendar files (packages/icalendar/VERIFICATION.md). The references fetch the calendar files without a register guard.",
+   "blocker": "partial: only addresses on Borsele's own calendar site, without additions",
+   "next": "none"
+  },
+  "0715": {
+   "name": "Terneuzen",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed",
+   "recheck": "no date set",
+   "projection": "served",
+   "blocker": "partial: only addresses in Afvalhulp's own list",
+   "next": "none: recheck when Terneuzen starts collecting PMD separately"
+  },
+  "0717": {
+   "name": "Veere",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-22: 30 of 30 calendars matched, but 2 did not reach regular 2027 pickups",
+   "recheck": "nightly watch (no date)",
+   "projection": "best"
+  },
+  "0753": {
+   "name": "Best",
+   "category": 6,
+   "complexity": "none",
+   "change": "2026-12-14: Best's own Opzet calendar registered from 1 January 2027",
+   "recheck": "2027-01-01",
+   "projection": "served",
+   "blocker": "none: Best's own Opzet calendar starts on 1 January 2027 (registry); until then Best's 2026 calendar on MijnAfvalwijzer, outside Kliko",
+   "next": "Verify the start on 1 January.",
+   "note": "Category 6 only today: no reference reaches Best. Kliko serves it from 1 January, and it already counts in the 309."
+  },
+  "0757": {
+   "name": "Boxtel",
+   "category": 3,
+   "complexity": "small",
+   "change": "2026-12-21: 0 of 28 sampled calendars reached 2027",
+   "recheck": "2027-01-05",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0824": {
+   "name": "Oisterwijk",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed, 25 of 25",
+   "recheck": "2027-01-04",
+   "projection": "served",
+   "blocker": "none: BAT starts on 4 January 2027 (registry); 1 to 3 January are a gap that names Afvalstoffendienst, which Kliko leaves out there",
+   "next": "Verify the BAT start on 4 January."
+  },
+  "0845": {
+   "name": "Sint-Michielsgestel",
+   "category": 3,
+   "complexity": "small",
+   "change": "2026-12-26: its page still says 'Afvalkalender 2026' and does not name Afvalstoffendienst",
+   "recheck": "2027-01-02",
+   "projection": "best"
+  },
+  "0907": {
+   "name": "Gennep",
+   "category": 2,
+   "complexity": "none",
+   "change": "2026-12-12: Dar's start registered; the GSD calendar xirixiz names is Remondis's, which ends on 31 December",
+   "recheck": "2027-01-01",
+   "projection": "served",
+   "blocker": "none: Dar starts on 1 January 2027 (registry); Remondis collects until then, outside Kliko",
+   "next": "Verify the start on 1 January."
+  },
+  "0957": {
+   "name": "Roermond",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-26: roermond.nl refused the reader again (403)",
+   "recheck": "2026-12-29 (retry on 31 December)",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
+  "0988": {
+   "name": "Weert",
+   "category": 6,
+   "complexity": "large",
+   "change": "2026-12-26: the neighbourhood table and the paper routes contradict each other (Moesel, Keent, Stramproy)",
+   "recheck": "February 2027, again after 29 March",
+   "projection": "none"
+  },
+  "1509": {
+   "name": "Oude IJsselstreek",
+   "category": 1,
+   "complexity": "none",
+   "change": "2026-12-23: revalidation passed",
+   "recheck": "no date set",
+   "projection": "served",
+   "evidence": "Kliko's revalidation of 23 December 2026 passed, 14 of 14 homes with days the same as Kliko Groep's answer read by an oracle that shares no code with the SDK but reads the same route, so it proves Kliko shows Kliko Groep's answer, not that the answer is right (packages/klikogroep/VERIFICATION.md). The references ask by house number alone.",
+   "blocker": "partial: only addresses in Kliko Groep's own list; flats without bins have no days",
+   "next": "none: a Kliko Groep unit rule needs a live probe and the owner's decision"
+  },
+  "1581": {
+   "name": "Utrechtse Heuvelrug",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: waits for complete ACV 2027 calendars; ACV collects from 1 January",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "1586": {
+   "name": "Oost Gelre",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-24: one address lookup failed with an empty-body HTTP 500",
+   "recheck": "2027-01-05 (after 4 January)",
+   "projection": "best"
+  },
+  "1681": {
+   "name": "Borger-Odoorn",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: Area Reiniging's start registered",
+   "recheck": "2027-01-01",
+   "projection": "served",
+   "blocker": "none: Area Reiniging starts on 1 January 2027 (registry)",
+   "next": "Verify the start on 1 January."
+  },
+  "1930": {
+   "name": "Nissewaard",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-23: 2 of 4 sampled homes still lacked regular pickups after January (6 of 48 the night before)",
+   "recheck": "nightly watch (no date; from 10 January no data counts as waiting)",
+   "projection": "best"
+  },
+  "1955": {
+   "name": "Montferland",
+   "category": 2,
+   "complexity": "small",
+   "change": "2026-12-18: 28 of 49 known homes had 2027 paper only through February",
+   "recheck": "2027-02-01",
+   "projection": "best",
+   "note": "Route: xirixiz, pippyn and GarbageCalendar read Montferland's app API or the older afvaloverzicht API (plain HTTP, the same backend). Kliko reads montferland.afvalwijzer.net and already uses the app as its second oracle. The app lists only the next 3 to 7 collections, so it cannot fill the paper gap."
+  }
+ },
+ "risks": [
+  {
+   "code": "1507",
+   "name": "Horst aan de Maas",
+   "realistic": "lost",
+   "reason": "On 19 December 2 of 52 homes with a calendar had 2026 days only. The owner decided it moves to excluded if it still fails on 27 December, with no tolerance (packages/mijnafvalwijzer/VERIFICATION.md). The realistic case counts it as lost."
+  }
+ ],
+ "actions": [
+  "27 December: recheck Horst aan de Maas, 30 homes at a fresh seed. If it fails, open the exclusion before 1 January, because from then a home without 2027 days reads as no schedule.",
+  "27 December: run Leiden's pairing survey and admission run. After the rebase, run the offline suite including apps/mcp. Serve Leiden only if the run passes.",
+  "29 or 30 December: survey Barneveld, Doetinchem and Leiderdorp while MijnAfvalwijzer still shows 2026. Survey Roermond on 29 December and once more on 31 December. Cross-check Leusden before 31 December.",
+  "1 January: reprove De Bilt and Leusden at ROVA, verify the six dated starts and Middelburg's switch, run Harderwijk and Terschelling at Omrin, and look at Edam-Volendam's 2027 file.",
+  "Ask the owner: Utrecht's and Groningen's share of empty homes and an exception to the this-year-only rule; Groningen's KCA-only homes; how Edam-Volendam homes near an underground container are answered; whether GFT is collected on Friday 3 September in Nijkerk; a Kliko Groep unit rule for Maassluis and Oude IJsselstreek.",
+  "Offline: in scripts/live-signals.ts, stop counting homes with no data as homes with a schedule, with a regression test; correct the Reinis yearEnd comment; add Groningen's KCA-only and December-only homes to treeDayOnly.test.ts.",
+  "Registry text, then bun run coverage and bun run inventory: Schiermonnikoog's reason in residents' terms, Oost Gelre's reason (the 24 December failure), and the stale \"checked 2026-12-12\" in Barneveld's and Leiderdorp's reasons.",
+  "2 January: Texel (GSD watch) and Sint-Michielsgestel (Opzet's Afvalstoffendienst first, then MijnAfvalwijzer). 5 January: Lopik, Oegstgeest, Boxtel, Haaksbergen, ACV's six and Oost Gelre. 1 February: Montferland."
+ ],
+ "alternatives": [
+  "None that is a valid alternative source: no reference reads data Kliko does not read for these municipalities, so category 4 is empty.",
+  "Other routes to the same records: Omrin's app backend (api.omrinafvalapp.nl), used by xirixiz, pippyn, both mampfes branches and GarbageCalendar, which pose as the app (Kliko's README rules this out); MijnAfvalwijzer's app API with the app's key, used by the references for every MijnAfvalwijzer row (Kliko's README rules the key out); Montferland's app API and the older afvaloverzicht API, which Kliko already uses as its second oracle and which lists only the next 3 to 7 collections.",
+  "Outside the six repositories: TrashAPI, a closed proxy behind the afvalinfo integration, shows the same 2027 gaps (afvalinfo #528, Doetinchem). It is neither a source nor an independent oracle. Code search there hit a 403, so every \"no integration names X\" outside the six repositories is inferred."
+ ],
+ "exclusions": [
+  "Vlieland: one image for the island. The written rules contradict it (Ascension week, 6 May 2027), and the register cannot tell a container at the home from a dune-park collection point. xirixiz lists it as unsupported.",
+  "Weert: weekday tables per neighbourhood that contradict the paper routes, temporary street lists without towns, and no container type per address. xirixiz lists it as unsupported.",
+  "Schiermonnikoog: Omrin's calendar lists no kerbside collection, household waste goes into underground containers with a tag, and paper is a monthly volunteer round. xirixiz lists it as unsupported.",
+  "Haaksbergen: 2027 zones are drawn without a street list, and Twente Milieu's API had no dates on 15 December. xirixiz lists it as unsupported.",
+  "Nijkerk: the data API matches neither the printed calendar's dots nor the owner's 31 August cut.",
+  "Edam-Volendam: the per-address list gives 'rest' and 'papier' days that do not apply to homes near an underground container.",
+  "Nissewaard: xirixiz and pippyn ignore where Reinis's calendar ends and show repeated, unpublished rounds as real days. Kliko waits for the watch.",
+  "Units in the partial municipalities: where an integration answers a unit Kliko refuses, it gives another address's calendar (Kliko Groep by house number alone; a Borsele addition). Kliko's NotListed stays."
+ ]
+}
