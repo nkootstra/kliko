@@ -4,8 +4,13 @@
  * That adds what a plain rolldown call leaves out: Alchemy's virtual entry and bridge, the workerd compatibility
  * plugins, `keepNames` and `strictExecutionOrder`. Nothing is written or uploaded; no credential is needed.
  *
- * `WorkerBundle` is not in `@alchemy.run/cloudflare`'s exports map, so this imports its source file by path. An
- * Alchemy upgrade that moves it fails here with the path it looked for, rather than measuring something else.
+ * The deploy does not hand those props to Cloudflare as written: `getCompatibility` adds Alchemy's default flags
+ * (today `new_module_registry`), and the bundler gets them too. This takes the flags from the same function, so the
+ * bundle is built, and `startup.ts` serves it, with the flags production runs with.
+ *
+ * Neither `WorkerBundle` nor `getCompatibility` is in `@alchemy.run/cloudflare`'s exports map, so this imports their
+ * source files by path. An Alchemy upgrade that moves one fails here with the path it looked for, rather than
+ * measuring something else.
  *
  * A passive output plugin records each chunk's static imports and modules. It changes no output: the bundle's
  * hash is the same with and without it (checked by `apps/mcp/test/shippedBundle.test.ts`).
@@ -33,6 +38,9 @@ export const WORKER = {
 /** Where Alchemy keeps `WorkerBundle`, relative to the `@alchemy.run/cloudflare` package. */
 export const WORKER_BUNDLE_SOURCE = "src/Workers/Sources/Rolldown.ts"
 
+/** Where Alchemy keeps `getCompatibility`, which turns the props into the flags the deploy sends. */
+export const COMPATIBILITY_SOURCE = "src/Workers/Compatibility.ts"
+
 /** The installed `@alchemy.run/cloudflare`: its directory and version. */
 const cloudflarePackage = (from: string) => {
   const pkg = join(from, "node_modules", "@alchemy.run", "cloudflare")
@@ -41,20 +49,53 @@ const cloudflarePackage = (from: string) => {
 }
 
 /**
- * The path of Alchemy's `WorkerBundle` source under `from` (the repository root), or an error that names the
- * path and the Alchemy version when it has moved.
+ * The path of an Alchemy source file under `from` (the repository root) that exports `name`, or an error that names
+ * the path and the Alchemy version when it has moved.
  */
-export const workerBundleSource = (from: string = root): string => {
+const alchemySource = (relative: string, name: string, from: string): string => {
   const pkg = cloudflarePackage(from)
-  const file = join(pkg.dir, WORKER_BUNDLE_SOURCE)
+  const file = join(pkg.dir, relative)
   const source = existsSync(file) ? readFileSync(file, "utf8") : ""
-  if (!/export const WorkerBundle\b/.test(source)) {
+  if (!new RegExp(`export const ${name}\\b`).test(source)) {
     throw new Error(
-      `Alchemy's WorkerBundle is not at ${WORKER_BUNDLE_SOURCE} in @alchemy.run/cloudflare ${pkg.version}. ` +
-        `An Alchemy upgrade moved it: find where makeRolldownSource builds Workers and update scripts/shippedBundle.ts.`
+      `Alchemy's ${name} is not at ${relative} in @alchemy.run/cloudflare ${pkg.version}. ` +
+        `An Alchemy upgrade moved it: find where the Worker provider uses it and update scripts/shippedBundle.ts.`
     )
   }
   return file
+}
+
+/** The path of Alchemy's `WorkerBundle` source, or an error naming the path and the Alchemy version. */
+export const workerBundleSource = (from: string = root): string => alchemySource(WORKER_BUNDLE_SOURCE, "WorkerBundle", from)
+
+/** The path of Alchemy's `getCompatibility` source, or an error naming the path and the Alchemy version. */
+export const compatibilitySource = (from: string = root): string =>
+  alchemySource(COMPATIBILITY_SOURCE, "getCompatibility", from)
+
+export interface Compatibility {
+  readonly date: string
+  readonly flags: ReadonlyArray<string>
+}
+
+interface CompatibilityModule {
+  readonly getCompatibility: (props: unknown) => { date: string; flags: Array<string> }
+  readonly getToolingCompatibility: (compatibility: { date: string; flags: Array<string> }, main: unknown) => {
+    date: string
+    flags: Array<string>
+  }
+}
+
+/**
+ * The compatibility the deploy derives from the Worker's props: `runtime` is what it sends Cloudflare (and what
+ * workerd should run the bundle with), `tooling` what it passes the bundler.
+ */
+export const deployedCompatibility = async (): Promise<{ readonly runtime: Compatibility; readonly tooling: Compatibility }> => {
+  const { getCompatibility, getToolingCompatibility }: CompatibilityModule = await import(compatibilitySource())
+  const runtime = getCompatibility({
+    main: WORKER.main,
+    compatibility: { date: WORKER.compatibility.date, flags: [...WORKER.compatibility.flags] }
+  })
+  return { runtime, tooling: getToolingCompatibility(runtime, WORKER.main) }
 }
 
 export interface Chunk {
@@ -72,6 +113,8 @@ export interface ShippedBundle {
   readonly startup: ReadonlyArray<Chunk>
   /** Alchemy's hash of the whole output, as its deploy compares it. */
   readonly hash: string
+  /** The date and flags the deploy sends Cloudflare, so the date and flags to serve the bundle with. */
+  readonly compatibility: Compatibility
 }
 
 /** The part of Alchemy's `WorkerBundle` service used here. */
@@ -107,6 +150,7 @@ export const startupChunks = (chunks: ReadonlyArray<Chunk>): ReadonlyArray<Chunk
 export const buildShippedBundle = async (options: { readonly observe?: boolean } = {}): Promise<ShippedBundle> => {
   const { WorkerBundle }: { readonly WorkerBundle: Effect.Effect<Bundler, never, FileSystem.FileSystem | Path.Path> } =
     await import(workerBundleSource())
+  const compatibility = await deployedCompatibility()
   const seen = new Map<string, OutputChunk>()
   const observer = {
     name: "kliko-observe-chunks",
@@ -119,7 +163,7 @@ export const buildShippedBundle = async (options: { readonly observe?: boolean }
     return yield* bundler.build({
       id: WORKER.id,
       main: WORKER.main,
-      compatibility: { date: WORKER.compatibility.date, flags: [...WORKER.compatibility.flags] },
+      compatibility: { date: compatibility.tooling.date, flags: [...compatibility.tooling.flags] },
       entry: { kind: "effect", exports: {} },
       stack: WORKER.stack,
       extraOptions: options.observe === false ? undefined : { output: { plugins: [observer] } },
@@ -147,5 +191,5 @@ export const buildShippedBundle = async (options: { readonly observe?: boolean }
   if (options.observe !== false && seen.get(entry.fileName)?.isEntry !== true) {
     throw new Error(`Alchemy's first output file, ${entry.fileName}, is not the entry chunk`)
   }
-  return { chunks, startup: startupChunks(chunks), hash: output.hash }
+  return { chunks, startup: startupChunks(chunks), hash: output.hash, compatibility: compatibility.runtime }
 }

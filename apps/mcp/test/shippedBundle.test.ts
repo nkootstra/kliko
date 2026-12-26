@@ -8,7 +8,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { assert, describe, it } from "vitest"
 import { measure } from "../../../scripts/bundle-size.ts"
-import { buildShippedBundle, type Chunk, startupChunks, WORKER, workerBundleSource } from "../../../scripts/shippedBundle.ts"
+import {
+  buildShippedBundle,
+  type Chunk,
+  compatibilitySource,
+  startupChunks,
+  WORKER,
+  workerBundleSource
+} from "../../../scripts/shippedBundle.ts"
 
 describe("the measured Worker bundle", () => {
   it("is Alchemy's deploy bundle: its virtual Worker entry and bridge load at startup, and observing it changes nothing", async () => {
@@ -17,6 +24,11 @@ describe("the measured Worker bundle", () => {
     assert.include(m.moduleIds, "\0virtual:alchemy-entry:worker")
     assert.isTrue(m.moduleIds.some((id) => id.endsWith("/alchemy/lib/Workers/Workerd/WorkerBridge.js")))
     assert.strictEqual(observed.chunks[0]?.fileName, "worker.js")
+    // The flags production runs with are the props plus Alchemy's defaults, not the props as written.
+    assert.deepStrictEqual(observed.compatibility, {
+      date: WORKER.compatibility.date,
+      flags: [...WORKER.compatibility.flags, "new_module_registry"]
+    })
     // The passive chunk observer must not alter what Alchemy would upload.
     const plain = await buildShippedBundle({ observe: false })
     assert.strictEqual(observed.hash, plain.hash)
@@ -44,7 +56,7 @@ describe("the measured Worker bundle", () => {
     assert.deepStrictEqual(names, ["worker.js", "a.js", "b.js"])
   })
 
-  it("fails with the path and the Alchemy version when an upgrade moves WorkerBundle", () => {
+  it("fails with the path and the Alchemy version when an upgrade moves WorkerBundle or getCompatibility", () => {
     const root = mkdtempSync(join(tmpdir(), "kliko-alchemy-"))
     const pkg = join(root, "node_modules", "@alchemy.run", "cloudflare")
     mkdirSync(pkg, { recursive: true })
@@ -52,6 +64,10 @@ describe("the measured Worker bundle", () => {
     assert.throws(
       () => workerBundleSource(root),
       /WorkerBundle is not at src\/Workers\/Sources\/Rolldown\.ts in @alchemy\.run\/cloudflare 9\.9\.9-moved/
+    )
+    assert.throws(
+      () => compatibilitySource(root),
+      /getCompatibility is not at src\/Workers\/Compatibility\.ts in @alchemy\.run\/cloudflare 9\.9\.9-moved/
     )
   })
 })

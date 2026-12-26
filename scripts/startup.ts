@@ -1,6 +1,7 @@
 /**
  * What a cold isolate costs, measured on the bundle Alchemy builds for deploy (`shippedBundle.ts`) and served in
- * the installed workerd, the runtime Cloudflare deploys to. A script to run by hand, not a CI gate: the figures
+ * the installed workerd, the runtime Cloudflare deploys to, with the compatibility date and flags the deploy sends
+ * (Alchemy's `getCompatibility`, so `new_module_registry` too). A script to run by hand, not a CI gate: the figures
  * move with the machine and its load, so compare a change with main in the same session.
  *
  *   bun scripts/startup.ts [--no-providers]     (after `bun run build`; RUNS=9 by default)
@@ -23,7 +24,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { loadavg, tmpdir } from "node:os"
 import { join } from "node:path"
 import workerd from "workerd"
-import { buildShippedBundle, WORKER } from "./shippedBundle.ts"
+import { buildShippedBundle } from "./shippedBundle.ts"
 
 const RUNS = Number(process.env.RUNS ?? 9)
 const PLACEHOLDERS = {
@@ -57,7 +58,7 @@ const workerdRuns = async () => {
   for (const chunk of bundle.chunks) await writeFile(join(dir, "kliko", chunk.fileName), chunk.code)
   for (const [name, code] of Object.entries(stubs)) await writeFile(join(dir, name), code)
 
-  const { date, flags } = WORKER.compatibility
+  const { date, flags } = bundle.compatibility
   const compat = `compatibilityDate = "${date}", compatibilityFlags = [${flags.map((f) => `"${f}"`).join(", ")}]`
   const stub = (name: string) => `(name = "${name.replace(".js", "")}", worker = (modules = [(name = "${name}", esModule = embed "${name}")], ${compat}))`
   const config = (port: number, kliko: boolean) => {
