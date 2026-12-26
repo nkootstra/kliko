@@ -221,13 +221,23 @@ const outcomeOf = <A>(exit: Exit.Exit<ReadonlyArray<A>, { readonly _tag: string 
           : { _tag: "Failed", tag: e._tag }
     })
 
-/** Runs `effect` with the clock moved past any timeout, so a request that never answers times out. */
-const pastTimeouts = <A, E>(effect: Effect.Effect<A, E>) =>
+/** A turn of the real event loop: what an SDK decodes off the fiber (Montferland's PDF) gets on in it. */
+const realTurn = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
+
+/**
+ * Runs `effect`, and moves the clock past any timeout once `hanging` says a request will never answer. Never before:
+ * real work under way, such as decoding a PDF on a slow machine, would then time out too.
+ */
+const pastTimeouts = <A, E>(effect: Effect.Effect<A, E>, hanging: () => boolean) =>
   Effect.gen(function*() {
     const fiber = yield* Effect.forkChild(Effect.exit(effect))
-    yield* TestClock.adjust("2 minutes")
+    while (fiber.pollUnsafe() === undefined && !hanging()) yield* realTurn
+    if (fiber.pollUnsafe() === undefined) yield* TestClock.adjust("2 minutes")
     return yield* Fiber.join(fiber)
   })
+
+/** Whether the fault that never answers has been served. */
+const hangs = (fault: Option.Option<Fault>, state: Switch) => () => state.served && Option.contains(fault, "timeout")
 
 const queryOf = (houseNumber: string) => Effect.orDie(Address.toQuery({ postCode: "0000ZZ", houseNumber }))
 
@@ -254,14 +264,14 @@ const runSdk = (row: Provider, fault: Option.Option<Fault>, step: Step, pick: Pi
     const collectors = yield* p!.collectors(faultingClient(fault, state))
     const collector = collectors[pick.collector]!
     state.armed = Option.isSome(fault) && step === "find"
-    const found = yield* pastTimeouts(collector.findAddresses(yield* queryOf(pick.houseNumber)))
+    const found = yield* pastTimeouts(collector.findAddresses(yield* queryOf(pick.houseNumber)), hangs(fault, state))
     if (step === "find" || Exit.isFailure(found)) return { outcome: outcomeOf(found), served: state.served, requests: state.requests }
     // Kept answers (30 seconds) have expired, so the schedule read asks again.
     yield* TestClock.adjust("1 minute")
     const today = yield* PlainDate.today()
     state.armed = Option.isSome(fault)
     state.requests = 0
-    const read = yield* pastTimeouts(collector.schedules({ addressId: found.value[0].id, from: today, to: PlainDate.addDays(today, 365) }))
+    const read = yield* pastTimeouts(collector.schedules({ addressId: found.value[0].id, from: today, to: PlainDate.addDays(today, 365) }), hangs(fault, state))
     return { outcome: outcomeOf(read), served: state.served, requests: state.requests }
   })
 
@@ -294,7 +304,7 @@ const runPdok = (fault: Option.Option<Fault>, step: Step): Effect.Effect<Ran> =>
     const lookup: Effect.Effect<ReadonlyArray<unknown>, LocatorUnavailable, HttpClient.HttpClient> = step === "find"
       ? Effect.flatMap(Pdok.make(options), (locator) => locator.municipalities(postCode))
       : Effect.flatMap(Pdok.makeRegister(options), (register) => register.addresses(postCode))
-    const exit = yield* pastTimeouts(Effect.provideService(lookup, HttpClient.HttpClient, faultingClient(fault, state)(fake)))
+    const exit = yield* pastTimeouts(Effect.provideService(lookup, HttpClient.HttpClient, faultingClient(fault, state)(fake)), hangs(fault, state))
     return { outcome: outcomeOf(exit), served: state.served, requests: state.requests }
   })
 
