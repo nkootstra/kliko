@@ -479,6 +479,13 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
           ? failure("The Dutch address register (PDOK) is not answering right now.", "Try again in a few minutes.")
           : tooManyAddresses(e.reason)
           ? tooMany
+          // A 403 or 404, say: PDOK said no, which is not an answer Kliko misread.
+          : e.reason === "refused"
+          ? failure(
+            "The Dutch address register (PDOK) refused Kliko's request.",
+            "Trying again will not help; point the user to the collector's own calendar. " +
+              `The user can report it at ${atIssues}.`
+          )
           : failure(
             "The Dutch address register (PDOK) answered in a way Kliko does not understand.",
             "Trying again will not help until Kliko is updated; point the user to the collector's own calendar. " +
