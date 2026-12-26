@@ -15,7 +15,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { layer as configLayer, layerConfig, type Options, XimmioConfig } from "./Config.ts"
-import { isTransient, type UpstreamError } from "./errors.ts"
+import { isTransient, UpstreamDecodeError, type UpstreamError } from "./errors.ts"
 import { fetchAddress, type FetchAddressError } from "./operations/fetchAddress.ts"
 import { type CalendarQuery, getCalendar, type GetCalendarError } from "./operations/getCalendar.ts"
 import { leftOutOf, rulesFor, widened, within } from "./operations/leftOut.ts"
@@ -130,7 +130,7 @@ export const EMPTY_SCHEDULE_FRESH = Duration.minutes(5)
  * collector's cache version, so answers stored under the old reading are never read again.
  * `apps/mcp/test/cacheRevision.test.ts` fails until a change to this SDK's sources is recorded.
  */
-export const cacheRevision = 3
+export const cacheRevision = 4
 
 /** A letter and an addition joined, letters and digits only, upper case: `A`, `1` and `A1` all read `A1`. */
 const joined = (letter: string | null | undefined, addition: string | null | undefined): string =>
@@ -185,6 +185,21 @@ const splitOtherwise = (
   })
 
 /**
+ * Ximmio's rows, refused when two different address ids carry exactly the letter and addition asked for (none asked:
+ * the bare number). They may have different calendars and nothing says which is the home's, so the answer is
+ * unreadable, never the first row's days. The same id listed twice is one address.
+ */
+const oneRowPerAddress = (
+  query: Address.AddressQuery,
+  rows: Arr.NonEmptyReadonlyArray<Address.Address>
+): Effect.Effect<Arr.NonEmptyReadonlyArray<Address.Address>, UpstreamDecodeError> => {
+  const exact = Arr.filter(rows, (row) => row.houseLetter === (query.houseLetter ?? null) && row.addition === (query.addition ?? null))
+  return Arr.dedupe(Arr.map(exact, (row) => String(row.id))).length > 1
+    ? Effect.fail(new UpstreamDecodeError({ operation: "fetchAddress", issue: "two address ids for exactly the address asked" }))
+    : Effect.succeed(rows)
+}
+
+/**
  * One tenant as a `WasteCollector`: its id, name, coverage, credit and put-out rules come from the registry.
  * An address is Ximmio's rows as they are, unless they hold no unit the query names (`Collector.selectAddress`)
  * and the query has a letter or addition: then the unit Ximmio splits otherwise, if any (`splitOtherwise`).
@@ -211,7 +226,7 @@ export const toCollector = (tenant: Tenant, api: TenantApi, register: AddressReg
     ...(tenant.attribution === undefined ? {} : { attribution: tenant.attribution }),
     emptyScheduleFresh: EMPTY_SCHEDULE_FRESH,
     findAddresses: (query) => {
-      const strict = api.fetchAddress(query)
+      const strict = Effect.flatMap(api.fetchAddress(query), (rows) => oneRowPerAddress(query, rows))
       if (query.houseLetter === undefined && query.addition === undefined) return strict.pipe(Effect.catchTags(upstream))
       return Effect.gen(function*() {
         const rows = yield* strict.pipe(
