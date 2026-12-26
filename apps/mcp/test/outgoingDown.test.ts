@@ -12,6 +12,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
+import * as References from "effect/References"
 import { TestClock } from "effect/testing"
 import {
   bestData,
@@ -56,7 +57,9 @@ interface Result {
 const askAll = (opzet: Layer.Layer<Opzet>, questions: ReadonlyArray<readonly [string, Record<string, unknown>]>) =>
   Effect.gen(function*() {
     const logs: Array<string> = []
-    const capture = Logger.make((options) => logs.push(JSON.stringify([options.logLevel, options.message, options.annotations])))
+    const capture = Logger.make((options) => logs.push(
+      JSON.stringify([options.logLevel, options.message, options.fiber.getRef(References.CurrentLogAnnotations)])
+    ))
     const results = yield* Effect.gen(function*() {
       const client = yield* connect(yield* serve({ calendar: calendarWith({ opzet }) }), { token: OWNER_TOKEN })
       const tools = yield* client.listTools()
