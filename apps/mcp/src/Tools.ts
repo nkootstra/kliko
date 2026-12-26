@@ -19,13 +19,9 @@ export const AddressParams = {
   ),
   house_number: Schema.optionalKey(
     described(
-      // A whole number or a string of digits, as @kliko/core's HouseNumber takes them: never 1.5, NaN or Infinity.
-      Schema.Union([
-        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99999 })),
-        Schema.String.check(
-          Schema.isPattern(/^\s*[1-9]\d{0,4}\s*$/u, { expected: "a house number made of digits, like 12 (a letter goes in house_letter)" })
-        )
-      ]),
+      // Any finite number or text: a wrong one ("12A", 1.5) is answered by the handler, which says where the letter goes.
+      // A tighter schema would refuse it before that, as a bare protocol error on older protocol revisions.
+      Schema.Union([Schema.Finite, Schema.String]),
       "House number, digits only, e.g. 12. Required with postcode."
     )
   ),
