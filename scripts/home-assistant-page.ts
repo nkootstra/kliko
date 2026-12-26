@@ -254,6 +254,10 @@ const linesOf = (data: Data, entries: ReadonlyArray<CoverageReport.Entry>, file:
     if (expected !== row.category) {
       throw new Error(`${RESEARCH}: ${code} ${inv.name} is category ${row.category}, but its references and evidence give ${expected}`)
     }
+    // A projection counts only what Kliko could read: large means no readable source, unknown means none known yet.
+    if ((row.projection === "realistic" || row.projection === "best") && (row.complexity === "large" || row.complexity === "unknown")) {
+      throw new Error(`${RESEARCH}: ${code} ${inv.name} has complexity ${row.complexity}, so its projection must be "none", not "${row.projection}"`)
+    }
     const sdk = platforms.map((p) => {
       const pkg = PACKAGES[p]
       if (pkg === undefined) throw new Error(`No Kliko package for platform ${p}`)
