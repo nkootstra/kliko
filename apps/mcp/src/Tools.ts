@@ -18,7 +18,16 @@ export const AddressParams = {
     )
   ),
   house_number: Schema.optionalKey(
-    described(Schema.Union([Schema.String, Schema.Number]), "House number, digits only, e.g. 12. Required with postcode.")
+    described(
+      // A whole number or a string of digits, as @kliko/core's HouseNumber takes them: never 1.5, NaN or Infinity.
+      Schema.Union([
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99999 })),
+        Schema.String.check(
+          Schema.isPattern(/^\s*[1-9]\d{0,4}\s*$/u, { expected: "a house number made of digits, like 12 (a letter goes in house_letter)" })
+        )
+      ]),
+      "House number, digits only, e.g. 12. Required with postcode."
+    )
   ),
   house_letter: Schema.optionalKey(
     described(Schema.String, "House letter if the address has one, e.g. \"A\" for 12A. Leave out otherwise.")

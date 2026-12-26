@@ -1849,6 +1849,39 @@ describe("MCP server", () => {
     }).pipe(Effect.scoped))
 
   it.effect.each([
+    ["2026-07-28", McpProtocol.v2026_07_28],
+    ["2025-11-25", McpProtocol.v2025_11_25],
+    ["2025-06-18", McpProtocol.v2025_06_18],
+    ["2025-03-26", McpProtocol.v2025_03_26]
+  ] as const)("advertises house_number on %s as a whole number or a string of digits, never NaN or Infinity", ([, protocol]) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { protocol, token: OWNER_TOKEN })
+      const tools = yield* client.listTools()
+      for (const tool of tools) {
+        const properties = (tool.inputSchema as { properties?: Record<string, { anyOf?: unknown }> }).properties ?? {}
+        assert.deepStrictEqual(properties["house_number"]?.anyOf, [
+          { type: "integer", minimum: 1, maximum: 99999 },
+          { type: "string", pattern: "^\\s*[1-9]\\d{0,4}\\s*$" }
+        ], tool.name)
+      }
+      const next = tools.find((t) => t.name === "get_next_pickup")!
+      for (const house_number of [1.5, 0, "Infinity", "NaN", "12A", "012"]) {
+        const answer = yield* Effect.match(client.callTool({ tool: next, arguments: { postcode: "0000ZZ", house_number } }), {
+          onSuccess: (result) => ({ refused: result.isError === true, text: text(result) }),
+          onFailure: (error) => ({ refused: true, text: JSON.stringify(error.reason) })
+        })
+        assert.isTrue(answer.refused, JSON.stringify(house_number))
+        // The parameter the model sent, not a name inside Kliko.
+        assert.include(answer.text, "house_number", JSON.stringify(house_number))
+        assert.notInclude(answer.text, "houseNumber", JSON.stringify(house_number))
+      }
+      for (const house_number of [1, "1", " 1 "]) {
+        assert.include(text(yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number })), "Teststraat 1,")
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect.each([
     ["2025-11-25", McpProtocol.v2025_11_25],
     ["2025-06-18", McpProtocol.v2025_06_18],
     ["2025-03-26", McpProtocol.v2025_03_26]
