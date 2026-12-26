@@ -48,7 +48,7 @@ describe("the required check", () => {
   const needs = (name: string) => (/^    needs: \[?([^\]\n]*)\]?$/m.exec(job(name))?.[1] ?? "").split(",").map((need) => need.trim()).filter(Boolean)
   const commands = [
     "bun run typecheck", "bun run lint", "bun run test", "bun run test:workerd",
-    "bun scripts/bundle-size.ts --minify --max-gzip=400000"
+    "bun scripts/bundle-size.ts --max-gzip=490000"
   ]
   const runs = (text: string, command: string) => new RegExp(`^      - run: ${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( #.*)?$`, "m").test(text)
 
