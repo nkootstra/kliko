@@ -40,6 +40,19 @@ const call = (client: Effect.Success<ReturnType<typeof connect>>, name: string, 
 const text = (result: { readonly content: ReadonlyArray<unknown> }) =>
   JSON.stringify(result.content)
 
+/** Every tool that answers with dates, each called with the address and only the options it takes (tools are strict). */
+const everyDatedTool = (
+  address: Record<string, unknown>,
+  options: { readonly date: string; readonly days?: number; readonly months?: number }
+) =>
+  [
+    ["get_next_pickup", address],
+    ["get_pickup_calendar", options.months === undefined ? address : { ...address, months: options.months }],
+    ["get_pickups_on_date", { ...address, date: options.date }],
+    ["get_upcoming_pickups", options.days === undefined ? address : { ...address, days: options.days }],
+    ["get_bins_to_put_out", address]
+  ] as const
+
 describe("MCP server", () => {
   it.effect("lists the six tools with descriptions and read-only annotations", () =>
     Effect.gen(function*() {
@@ -619,8 +632,8 @@ describe("MCP server", () => {
       }
       assert.isTrue((upcoming.calendar_known_until ?? "") > "2027-01-03")
       // Every answer with dates credits Amsterdam, as its CC BY licence asks.
-      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date", "get_upcoming_pickups", "get_bins_to_put_out"]) {
-        const result = yield* call(client, tool, { ...address, date: "2026-12-17" })
+      for (const [tool, args] of everyDatedTool(address, { date: "2026-12-17" })) {
+        const result = yield* call(client, tool, args)
         assert.isFalse(result.isError ?? false, tool)
         assert.include((result.structuredContent as { source?: string }).source ?? "", "CC BY 4.0", tool)
       }
@@ -634,8 +647,8 @@ describe("MCP server", () => {
       type Answer = {
         unresolved_schedules?: Array<{ type: string; dutch_name: string | null; reason: string; message: string }>
       }
-      for (const tool of ["get_next_pickup", "get_pickup_calendar", "get_pickups_on_date", "get_upcoming_pickups", "get_bins_to_put_out"]) {
-        const result = yield* call(client, tool, { ...address, date: "2026-12-17", days: 366, months: 12 })
+      for (const [tool, args] of everyDatedTool(address, { date: "2026-12-17", days: 366, months: 12 })) {
+        const result = yield* call(client, tool, args)
         assert.isFalse(result.isError ?? false, tool)
         const answer = result.structuredContent as Answer
         assert.deepStrictEqual(
@@ -1790,6 +1803,79 @@ describe("MCP server", () => {
       assert.deepStrictEqual(prompts.map((p) => p.name), ["bins_tonight"])
       const health = yield* fetch(new Request("http://kliko.test/healthz"))
       assert.strictEqual(health.status, 200)
+    }).pipe(Effect.scoped))
+
+  it.effect.each([
+    ["2026-07-28", McpProtocol.v2026_07_28],
+    ["2025-11-25", McpProtocol.v2025_11_25],
+    ["2025-06-18", McpProtocol.v2025_06_18],
+    ["2025-03-26", McpProtocol.v2025_03_26]
+  ] as const)("refuses a misnamed parameter on %s, naming it and the ones the tool takes, rather than dropping it", ([version, protocol]) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { protocol, token: OWNER_TOKEN })
+      const tools = yield* client.listTools()
+      // Since 2025-11-25 a refused input is a tool error the model reads; before, a JSON-RPC invalid params error.
+      const refusal = (name: string, args: Record<string, unknown>) =>
+        Effect.match(client.callTool({ tool: tools.find((t) => t.name === name)!, arguments: args }), {
+          onSuccess: (result) => {
+            assert.isTrue(result.isError, `${name} answered ${JSON.stringify(args)}`)
+            return text(result)
+          },
+          onFailure: (error) => {
+            const reason = error.reason
+            assert.strictEqual(reason._tag, "ProtocolError", name)
+            if (reason._tag !== "ProtocolError") return ""
+            assert.strictEqual(reason.code, -32602, name)
+            return JSON.stringify(reason.description)
+          }
+        })
+      // get_upcoming_pickups filters on types, get_next_pickup on type: the sibling's name must not answer for every bin.
+      const nextWithTypes = yield* refusal("get_next_pickup", { types: ["PAPER"] })
+      assert.include(nextWithTypes, "Unknown parameter. This tool takes only postcode, house_number, house_letter, addition, type")
+      assert.include(nextWithTypes, "types")
+      const upcomingWithType = yield* refusal("get_upcoming_pickups", { type: "PAPER" })
+      assert.include(upcomingWithType, "This tool takes only postcode, house_number, house_letter, addition, days, types")
+      assert.include(upcomingWithType, "[\\\"type\\\"]")
+      for (const tool of tools) {
+        const params = Object.keys((tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {})
+        assert.include(yield* refusal(tool.name, { stray: 1 }), `This tool takes only ${params.join(", ")}`, tool.name)
+        // 2025-03-26's tool listing has no additionalProperties; the server refuses all the same.
+        if (version !== "2025-03-26") {
+          assert.strictEqual((tool.inputSchema as { additionalProperties?: unknown }).additionalProperties, false, tool.name)
+        }
+      }
+      // The right name still answers.
+      assert.include(text(yield* call(client, "get_next_pickup", { type: "TREE" })), "2027-01-09")
+    }).pipe(Effect.scoped))
+
+  it.effect.each([
+    ["2026-07-28", McpProtocol.v2026_07_28],
+    ["2025-11-25", McpProtocol.v2025_11_25],
+    ["2025-06-18", McpProtocol.v2025_06_18],
+    ["2025-03-26", McpProtocol.v2025_03_26]
+  ] as const)("advertises house_number on %s as a number or text, never NaN or Infinity, and says what a wrong one should be", ([, protocol]) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const client = yield* connect(yield* serve(), { protocol, token: OWNER_TOKEN })
+      const tools = yield* client.listTools()
+      for (const tool of tools) {
+        const properties = (tool.inputSchema as { properties?: Record<string, { anyOf?: unknown }> }).properties ?? {}
+        assert.deepStrictEqual(properties["house_number"]?.anyOf, [
+          { type: "number" },
+          { type: "string" }
+        ], tool.name)
+      }
+      for (const house_number of [1.5, 0, "Infinity", "NaN", "12A", "012"]) {
+        // A tool error on every revision, never a protocol error: the assistant reads where the letter goes.
+        const answer = yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number })
+        assert.isTrue(answer.isError, JSON.stringify(house_number))
+        assert.include(text(answer), "house_number must be the number alone, in digits", JSON.stringify(house_number))
+        assert.include(text(answer), "12A-2 is house_number 12, house_letter A, addition 2", JSON.stringify(house_number))
+      }
+      for (const house_number of [1, "1", " 1 "]) {
+        assert.include(text(yield* call(client, "get_next_pickup", { postcode: "0000ZZ", house_number })), "Teststraat 1,")
+      }
     }).pipe(Effect.scoped))
 
   it.effect.each([

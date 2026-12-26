@@ -18,7 +18,12 @@ export const AddressParams = {
     )
   ),
   house_number: Schema.optionalKey(
-    described(Schema.Union([Schema.String, Schema.Number]), "House number, digits only, e.g. 12. Required with postcode.")
+    described(
+      // Any finite number or text: a wrong one ("12A", 1.5) is answered by the handler, which says where the letter goes.
+      // A tighter schema would refuse it before that, as a bare protocol error on older protocol revisions.
+      Schema.Union([Schema.Finite, Schema.String]),
+      "House number, digits only, e.g. 12. Required with postcode."
+    )
   ),
   house_letter: Schema.optionalKey(
     described(Schema.String, "House letter if the address has one, e.g. \"A\" for 12A. Leave out otherwise.")
@@ -192,6 +197,15 @@ export const ToolFailure = Schema.Struct({
 })
 export type ToolFailure = typeof ToolFailure.Type
 
+/**
+ * A tool's parameters. Tools are strict (Tool.Strict): a misnamed parameter, say `types` for get_next_pickup's
+ * `type`, is refused with the allowed names, never dropped to answer for another bin.
+ */
+const parameters = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+  Schema.Struct(fields).annotate({
+    messageUnexpectedKey: `Unknown parameter. This tool takes only ${Object.keys(fields).join(", ")}`
+  })
+
 const common = {
   failure: ToolFailure,
   failureMode: "error" as const,
@@ -201,7 +215,7 @@ const common = {
 export const LookupAddress = Tool.make("lookup_address", {
   description:
     "Check that a supported waste collector serves an address, and return the address as that collector knows it. Use it to confirm an address before asking about pickups.",
-  parameters: Schema.Struct(AddressParams),
+  parameters: parameters(AddressParams),
   success: Schema.Struct({
     address: ResolvedAddress,
     is_default: Schema.Boolean,
@@ -214,11 +228,14 @@ export const LookupAddress = Tool.make("lookup_address", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
   description:
-    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\".",
-  parameters: Schema.Struct({
+    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\". " +
+      "After calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so a day " +
+      "there is not known to be free of pickups: never say nothing is collected then.",
+  parameters: parameters({
     ...AddressParams,
     days: Schema.optionalKey(
       described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 366 }))), "How many days ahead, 0-366. Default 14.")
@@ -243,13 +260,14 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   description:
     "What is collected on one specific day. After calendar_known_until Kliko knows no pickup and the next calendar " +
     "may not be published yet, so an empty day there is not known to be free of pickups: say Kliko knows no " +
     "collection that day and to check with the collector, never that nothing is collected.",
-  parameters: Schema.Struct({
+  parameters: parameters({
     ...AddressParams,
     date: described(Schema.String, "The day, YYYY-MM-DD (Europe/Amsterdam).")
   }),
@@ -271,10 +289,15 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const GetNextPickup = Tool.make("get_next_pickup", {
-  description: "The next collection of one type (e.g. when does the grey bin go next), or of any type.",
-  parameters: Schema.Struct({
+  description:
+    "The next collection of one type (e.g. when does the grey bin go next), or of any type. After " +
+    "calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so the time after " +
+    "it is not known to be free of pickups: if next is null, say Kliko knows no later one and to check with the " +
+    "collector, never that nothing is collected.",
+  parameters: parameters({
     ...AddressParams,
     type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons), " +
           "GREY_PACKAGES (residual and packaging in one bin), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
@@ -301,13 +324,14 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
   description:
     "The full collection calendar for the coming months, grouped by month. After calendar_known_until Kliko knows " +
     "no pickup and the next calendar may not be published yet, so an empty month there is not known to be free of " +
     "pickups: never say nothing is collected then.",
-  parameters: Schema.Struct({
+  parameters: parameters({
     ...AddressParams,
     months: Schema.optionalKey(
       described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 12 }))), "How many months ahead, 1-12. Default 3.")
@@ -332,6 +356,7 @@ export const GetPickupCalendar = Tool.make("get_pickup_calendar", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   description:
@@ -340,7 +365,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
       "not null and before tomorrow, no collection is listed for tomorrow and the last one Kliko knows is on " +
       "calendar_known_until: the next calendar may not be published yet, so tell the resident to check with the " +
       "collector, and never say flatly that nothing is collected tomorrow.",
-  parameters: Schema.Struct(AddressParams),
+  parameters: parameters(AddressParams),
   success: Schema.Struct({
     address: Schema.String,
     today: Schema.String,
@@ -374,6 +399,7 @@ export const GetBinsToPutOut = Tool.make("get_bins_to_put_out", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(Tool.Strict, true)
 
 export const KlikoTools = Toolkit.make(
   LookupAddress,
