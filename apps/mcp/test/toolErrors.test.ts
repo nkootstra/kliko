@@ -99,6 +99,23 @@ describe("a defect in a tool call", () => {
       for (const secret of ["0000ZZ", "Teststraat", "could not encode"]) assert.notInclude(all, secret)
     }).pipe(Effect.scoped))
 
+  it.effect("answers a schedule read that dies the same way, through the cache, without its message in any log line", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      const calendar = calendarOf({ ...fake, schedules: () => Effect.die(new RangeError("no window for 0000ZZ 1 Teststraat")) })
+      const answers = yield* Effect.gen(function*() {
+        const client = yield* connect(yield* serve({ calendar }))
+        return yield* Effect.forEach(["get_next_pickup", "get_upcoming_pickups"], (name) => call(client, name, { postcode: "0000ZZ", house_number: 1 }))
+      }).pipe(Effect.provide(log.layer))
+      for (const result of answers) assert.include(failureOf(result).hint, "Never say nothing is collected")
+      for (const line of log.lines.filter((l) => l.includes("\"tool call\""))) assert.include(line, "\"ending\":\"defect\"")
+      assert.isTrue(log.lines.some((line) => line.includes("RangeError")))
+      const all = log.lines.join("\n")
+      for (const secret of ["0000ZZ", "Teststraat", "no window"]) assert.notInclude(all, secret)
+    }).pipe(Effect.scoped))
+
   it.effect("leaves an interruption an interruption, and a declared failure that failure", () =>
     Effect.gen(function*() {
       const interrupted = yield* Effect.exit(guarded(() => Effect.interrupt)())
