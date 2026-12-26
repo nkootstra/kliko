@@ -18,6 +18,9 @@
  *
  * The address id is the postcode, number and suffix (`0000ZZ:1:A2`), built by
  * the SDK. Afvalhulp's session and its calendar file's URL are never kept.
+ * The calendar the confirmed page lists is kept for a moment, decoded, for the
+ * calendar read that follows (see `answers.ts`). A lookup always asks
+ * Afvalhulp itself: it never reads a kept calendar.
  */
 import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"
@@ -106,9 +109,10 @@ export interface Found {
 /**
  * The address the query names, as Afvalhulp knows it. Not known, or not with
  * that letter or addition, is {@link AddressNotFound}; an answer about another
- * address is unreadable, never a substitute.
+ * address is unreadable, never a substitute. `keep` gets the confirmed page,
+ * to keep its calendar for the calendar read that follows (see `answers.ts`).
  */
-export const findAddresses = (sessions: Sessions) =>
+export const findAddresses = (sessions: Sessions, keep: (key: Key, page: Page) => Effect.Effect<void>) =>
   Effect.fn("MijnAfvalhulp.findAddresses")(function*(
     query: Address.AddressQuery
   ): Effect.fn.Return<Found, FindAddressesError> {
@@ -119,6 +123,7 @@ export const findAddresses = (sessions: Sessions) =>
       Unknown: () => Effect.fail(Collector.notFoundFor(query)),
       NotServed: () => Effect.fail(new PostcodeNotServed())
     })
+    yield* keep(key, page)
     return {
       tenant: page.tenant,
       address: {

@@ -277,6 +277,7 @@ const classify = (
       if (error._tag === "CollectorUnavailable" && diagnosable(error)) {
         // Diagnosis, shapes only: what the page is in a new session of the test's own, and the
         // SDK's own fixed issue in a new session now and again 30 seconds later (transient or not).
+        // A lookup: it always asks Afvalhulp, never a calendar the SDK kept (`operations/answers.ts`).
         const issue = Effect.flatMap(Effect.orDie(Address.toQuery(sampled.input)), api.findAddresses).pipe(
           Effect.as("found"),
           Effect.catch((e) => Effect.succeed("issue" in e ? e.issue : e._tag))

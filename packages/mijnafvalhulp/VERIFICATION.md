@@ -159,6 +159,8 @@ The nightly run at seed 926732292 (6 asked per suite) failed the units suite on 
 
 The page is read by the oracle's own snapshot reader, which shares nothing with the SDK. The offline test failed when the suffix check was broken.
 
+**Since 26 December 2026 the calendar reads the lookup's page.** A lookup still opens its own session, and reads days only from a page whose heading names exactly the unit asked for. It now keeps those days, decoded, for 30 seconds in memory under the postcode, number and suffix (`src/operations/answers.ts`), and the calendar that follows reads them instead of a session of its own: 3 Afvalhulp requests per uncached question instead of 6, counted in the offline tests. No cookie, token, page or calendar file URL is kept. A unit's kept days never answer for another unit or the bare number: the offline test "one unit's calendar never answers for another unit or the bare number" failed when the key dropped the suffix. A lookup never reads a kept calendar, so the allowance's diagnosis (`api.findAddresses` in a new session at once and again 30 seconds later) still asks Afvalhulp both times, and a retried home is looked up afresh. Not yet seen in a live run.
+
 **The one seeded repro did not reproduce it.** It used the same seed and 6 asked per suite, on the code above, at 11:47 the same day. All 4 tests passed:
 
 | Area | Tried | Next year | No schedule | Not listed (plain / suffix) | Failed | Same days as the file |

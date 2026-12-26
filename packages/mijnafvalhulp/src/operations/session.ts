@@ -8,7 +8,9 @@
  * with its own cookie jar (a `Ref`, through `HttpClient.withCookiesRef`) and
  * drops it when done, so two households asked about at once never share one:
  * a calendar can never come from another request's address. Cookies and the
- * token are never stored, logged or cached.
+ * token are never stored, logged or cached. (The calendar that follows a
+ * lookup reads the decoded days the lookup's page listed, kept for 30 seconds
+ * under the same address, instead of a session of its own: `answers.ts`.)
  *
  * Every request goes through `Upstream.guard` from `@kliko/core`, under the
  * session's cookie jar: to the fixed host with the SDK's headers. Redirects

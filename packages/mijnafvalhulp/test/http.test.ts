@@ -9,6 +9,7 @@ import { Address, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
@@ -323,6 +324,110 @@ describe("failures", () => {
       assert.match(
         (yield* run(() => ({ text: "{}", headers: { "content-type": "application/json" } }))).result,
         /^unavailable\(lasting\): form: unreadable response/
+      )
+    }))
+})
+
+/**
+ * A question is a lookup, then the calendar. The lookup has read the calendar page already, so the
+ * calendar reads what it kept (`operations/answers.ts`) for 30 seconds: three requests, not six. The
+ * lookup itself always asks, so a second look (the live check's diagnosis) never meets a kept answer.
+ */
+describe("a lookup, then the calendar", () => {
+  const year = { from: PlainDate.PlainDate.make("2027-01-01"), to: PlainDate.PlainDate.make("2027-12-31") }
+  const pages = (seen: ReadonlyArray<Seen>) => Arr.filter(seen, (s) => s.url.endsWith("/pickup-schedule")).length
+
+  /** Runs `steps` against the SDK over `script`, and returns what they gave and every request seen. */
+  const asking = <A, E>(
+    steps: (api: MijnAfvalhulp["Service"]) => Effect.Effect<A, E>,
+    script: (n: number, url: URL) => Reply = fake
+  ) =>
+    Effect.gen(function*() {
+      const { layer, seen } = yield* scripted(script)
+      const result = yield* Effect.flatMap(Effect.service(MijnAfvalhulp), steps).pipe(Effect.result, Effect.provide(layer))
+      return { result, seen: yield* seen }
+    })
+
+  const find = (api: MijnAfvalhulp["Service"], input: Address.AddressInput) =>
+    Effect.flatMap(Effect.orDie(Address.toQuery(input)), api.findAddresses)
+
+  it.effect("the calendar reads the page the lookup just read: one session, three requests", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* asking((api) =>
+        Effect.flatMap(find(api, { postCode: "0000ZZ", houseNumber: 2 }), (found) => api.schedules({ addressId: found.address.id, ...year }))
+      )
+      assert.isTrue(result._tag === "Success" && result.success.entries.length > 0)
+      assert.strictEqual(result._tag === "Success" ? result.success.tenant : "", Testing.TENANT)
+      assert.deepStrictEqual(Arr.map(seen, (s) => `${s.method} ${new URL(s.url).pathname}`), [
+        "GET /postcode",
+        "POST /postcode",
+        "GET /pickup-schedule"
+      ])
+    }))
+
+  it.effect("the same days as a calendar read in its own session", () =>
+    Effect.gen(function*() {
+      const id = Address.AddressId.make("0000ZZ:2:")
+      const kept = yield* asking((api) => Effect.flatMap(find(api, { postCode: "0000ZZ", houseNumber: 2 }), () => api.schedules({ addressId: id, ...year })))
+      const fresh = yield* asking((api) => api.schedules({ addressId: id, ...year }))
+      assert.strictEqual(pages(fresh.seen), 1)
+      assert.deepStrictEqual(kept.result, fresh.result)
+    }))
+
+  it.effect("a lookup always asks Afvalhulp, even right after another for the same address", () =>
+    Effect.gen(function*() {
+      const { seen } = yield* asking((api) =>
+        Effect.andThen(find(api, { postCode: "0000ZZ", houseNumber: 2 }), find(api, { postCode: "0000ZZ", houseNumber: 2 }))
+      )
+      assert.strictEqual(seen.length, 6)
+      assert.strictEqual(pages(seen), 2)
+    }))
+
+  it.effect("after 30 seconds the calendar asks again", () =>
+    Effect.gen(function*() {
+      const { seen } = yield* asking((api) =>
+        Effect.flatMap(find(api, { postCode: "0000ZZ", houseNumber: 2 }), (found) =>
+          Effect.andThen(TestClock.adjust("31 seconds"), api.schedules({ addressId: found.address.id, ...year })))
+      )
+      assert.strictEqual(pages(seen), 2)
+    }))
+
+  it.effect("one unit's calendar never answers for another unit or the bare number", () =>
+    Effect.gen(function*() {
+      const { result, seen } = yield* asking((api) =>
+        Effect.flatMap(find(api, { postCode: "0000ZZ", houseNumber: 1, houseLetter: "A" }), () =>
+          Effect.all([
+            api.schedules({ addressId: Address.AddressId.make("0000ZZ:1:A"), ...year }),
+            api.schedules({ addressId: Address.AddressId.make("0000ZZ:1:B"), ...year })
+          ]))
+      )
+      // A from the lookup; B in its own session, with its own (empty) days.
+      assert.strictEqual(pages(seen), 2)
+      assert.isTrue(result._tag === "Success" && result.success[0].entries.length > 0)
+      assert.deepStrictEqual(result._tag === "Success" ? result.success[1].entries : undefined, [])
+    }))
+
+  it.effect("a refusal, or a page whose snapshot does not read, is not kept: the calendar asks again and says so", () =>
+    Effect.gen(function*() {
+      const refused = yield* asking((api) =>
+        Effect.flatMap(Effect.exit(find(api, { postCode: "0000ZZ", houseNumber: 9 })), (lookup) =>
+          Effect.map(Effect.exit(api.schedules({ addressId: Address.AddressId.make("0000ZZ:9:"), ...year })), (calendar) => ({ lookup, calendar })))
+      )
+      // Two refused sessions (form, submit, refusal each): nothing kept, nothing read from a kept answer.
+      assert.strictEqual(refused.seen.length, 6)
+      assert.strictEqual(pages(refused.seen), 0)
+      assert.isTrue(refused.result._tag === "Success" && Exit.isFailure(refused.result.success.lookup))
+      assert.isTrue(refused.result._tag === "Success" && Exit.isFailure(refused.result.success.calendar))
+      const broken = Testing.schedulePage(home2).replace(/user\.pickup-schedule/g, "user.dashboard")
+      const unreadable = yield* asking(
+        (api) => Effect.flatMap(find(api, { postCode: "0000ZZ", houseNumber: 2 }), (found) => api.schedules({ addressId: found.address.id, ...year })),
+        (n) => n === 3 || n === 6 ? { text: broken } : fake()
+      )
+      // The lookup still finds the address, as before; the calendar reads a new page in a new session, and fails on it.
+      assert.strictEqual(pages(unreadable.seen), 2)
+      assert.deepStrictEqual(
+        unreadable.result._tag === "Failure" && unreadable.result.failure._tag === "UpstreamDecodeError" ? unreadable.result.failure.operation : undefined,
+        "calendar"
       )
     }))
 })

@@ -14,6 +14,7 @@ import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, MijnAfvalhulpConfig, type Options } from "./Config.ts"
 import { type UpstreamError, UpstreamDecodeError } from "./errors.ts"
+import { makeAnswers } from "./operations/answers.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { type Entry, type Listed, schedules, type SchedulesError } from "./operations/schedules.ts"
 import { makeSessions } from "./operations/session.ts"
@@ -62,9 +63,11 @@ export const make: Effect.Effect<
   HttpClient.HttpClient | MijnAfvalhulpConfig | AddressRegister.AddressRegister
 > = Effect.gen(function*() {
   const sessions = makeSessions(yield* HttpClient.HttpClient, yield* MijnAfvalhulpConfig, yield* Retry.Retry)
+  // The lookup keeps the calendar it read for 30 seconds; the calendar read that follows reads it (`answers.ts`).
+  const answers = yield* makeAnswers(sessions)
   return MijnAfvalhulp.of({
-    findAddresses: findAddresses(sessions),
-    schedules: schedules(sessions),
+    findAddresses: findAddresses(sessions, answers.keep),
+    schedules: schedules(answers),
     register: yield* AddressRegister.AddressRegister
   })
 })
