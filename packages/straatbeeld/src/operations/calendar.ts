@@ -51,7 +51,7 @@ export const calendar = (answers: Answers) =>
     const entries = yield* Answer.$match(answered, {
       Known: ({ entries }) => Effect.succeed(entries),
       // Asked only about an address Straatbeeld had a calendar for: if it no longer does, it is not "no pickups".
-      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Straatbeeld no longer has a calendar for this postcode" }))
+      Unknown: () => Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "Straatbeeld no longer has a calendar for this postcode", reason: "addressGone" }))
     })
     const today = yield* PlainDate.today()
     if (!Arr.some(entries, (entry) => entry.date >= today)) return yield* new NotPublished({ operation: "calendar" })
