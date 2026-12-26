@@ -867,6 +867,19 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
           )
       }))
 
+  /**
+   * The located collector's schedules for a question. One wholly on the next collector's days holds none of the located
+   * collector's own: an outage there is logged and leaves its schedules out (`None`), never failing the question.
+   */
+  const ownYearFor = (q: Asked, asked: DateRange | undefined) =>
+    Effect.flatMap(
+      asked === undefined ? Effect.succeed(false) : Effect.map(piecesFor(q.at, asked), Arr.every(Piece.$is("Next"))),
+      (nextOnly) =>
+        nextOnly
+          ? ownYear(q.at).pipe(Effect.catchTag("CollectorUnavailable", (error) => Effect.as(warnDown(error), Option.none())))
+          : ownYear(q.at)
+    )
+
   /** The next collector's address, when the question reaches its days and it was found there. */
   const nextReached = (q: Asked, asked: DateRange | undefined): Effect.Effect<Option.Option<Located>, InvalidParameters> =>
     asked === undefined
@@ -880,16 +893,22 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const collector = yield* byId(q.at.collector.id)
     const window = windowOf(collector.coverage, q.at.municipality)
     // The same window as unresolved, so the cache answers both from one entry.
-    const schedules = yield* ownYear(q.at)
+    const schedules = yield* ownYearFor(q, asked)
     // A collector that starts later is down: known through the day before its first, never "nothing published".
-    if (Option.isNone(schedules)) {
-      return Option.map(Option.fromNullishOr(q.at.start), (start) => PlainDate.addDays(start.firstDay, -1))
-    }
-    const published = flatten(schedules.value)
-    const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
-    // A collector that publishes past its last day is known through that day, the last it collects.
-    const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
-    const own = Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
+    const start = q.at.start
+    if (Option.isNone(schedules) && start !== undefined) return Option.some(PlainDate.addDays(start.firstDay, -1))
+    // One that hands over is down, asked about the next collector's days only: those days say how far it is known.
+    // With none there, it is known through its last day, never "nothing published".
+    const own = Option.match(schedules, {
+      onNone: () => window.lastDay,
+      onSome: (value) => {
+        const published = flatten(value)
+        const shown = Arr.filter(published, (pickup) => isWithin(window, pickup.date))
+        // A collector that publishes past its last day is known through that day, the last it collects.
+        const handsOver = Option.filter(window.lastDay, (last) => Arr.some(published, (pickup) => last < pickup.date))
+        return Option.orElse(handsOver, () => Option.map(Arr.last(shown), (pickup) => pickup.date))
+      }
+    })
     // Across a switch, the next collector's days are shown, so they are known as far as it publishes them.
     const next = yield* nextReached(q, asked)
     const after = Arr.findFirst(yield* piecesFor(q.at, yield* year), Piece.$is("Next"))
@@ -947,7 +966,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
         )
     })
     // The same window as knownUntil, so the cache answers both from one entry.
-    const own = yield* ownYear(q.at)
+    const own = yield* ownYearFor(q, asked)
     const answered: ReadonlyArray<PickupSchedule> = Option.isSome(own) ? yield* asAnswered(yield* byId(q.at.collector.id), own.value) : []
     const mine = Option.isSome(own) ? [...answered, ...yield* noBinDayOf(q.at, answered)] : answered
     return Arr.dedupeWith(
