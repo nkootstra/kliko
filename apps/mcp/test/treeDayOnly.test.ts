@@ -363,6 +363,24 @@ describe("MCP: Groningen's codes, with the warning declared", () => {
         yield* answers(12, "2026-12-27T18:00:00Z"),
         expected(12, "2026-12-27", "2027-01-27", "2027-01-09", [tree], { unresolved: true, week: [] })
       )
+      // The 7 days asked above end before the tree day. The default window (14 days) and the tree day itself list it,
+      // still as an unknown type, never as a tree.
+      assert.deepStrictEqual(yield* ask(groningen, "2026-12-27T18:00:00Z", "get_upcoming_pickups", {}, 12), {
+        address: "Teststraat 12, 0000ZZ Testdorp",
+        today: "2026-12-27",
+        pickups: [tree],
+        calendar_known_until: "2027-01-09",
+        unresolved_schedules: NO_BIN_DAY,
+        source: SOURCE
+      })
+      assert.deepStrictEqual(yield* ask(groningen, "2026-12-27T18:00:00Z", "get_pickups_on_date", { date: "2027-01-09" }, 12), {
+        address: "Teststraat 12, 0000ZZ Testdorp",
+        date: "2027-01-09",
+        pickups: [tree],
+        calendar_known_until: "2027-01-09",
+        unresolved_schedules: NO_BIN_DAY,
+        source: SOURCE
+      })
     }))
 
   it.effect("a home whose bin days end in December: no warning while one is ahead, every tool warns after it", () =>
