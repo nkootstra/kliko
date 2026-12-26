@@ -182,7 +182,7 @@ No result page was unreadable (`failed` and `flaky` empty), `emptyInKlikoOnly`, 
 
 Not served yet in Friesland:
 
-- Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar.
+- Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar. The municipality's own pages describe how the island collects instead. Household waste goes into underground containers that open with a tag (https://www.schiermonnikoog.nl/afval-huishoudelijk-afval), and volunteers collect paper once a month (https://www.schiermonnikoog.nl/oud-papier-en-kartonafval). Neither page publishes collection days per address. This rests on the coverage research's summary of one fetch of each page, without an address, on 26 December 2026; the pages were not re-read for the change that added it. The island stays left out. It is rechecked only if Omrin lists collection days for its homes.
 - Terschelling (0093): 2027 is not dated for 7 of 30 homes (pickups in 2026, none in 2027); the rule allows none. Rechecked in January 2027. One drawn unit of 18 had no PDF (within 1 in 5).
 
 ### Admission: Groningen

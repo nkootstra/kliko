@@ -408,8 +408,6 @@
   "29 or 30 December: survey Barneveld, Doetinchem and Leiderdorp while MijnAfvalwijzer still shows 2026. Survey Roermond on 29 December and once more on 31 December. Cross-check Leusden before 31 December.",
   "1 January: reprove De Bilt and Leusden at ROVA, verify the five 1 January starts and Middelburg's switch, run Harderwijk and Terschelling at Omrin, and look at Edam-Volendam's 2027 file.",
   "Ask the owner: Utrecht's and Groningen's share of empty homes and an exception to the this-year-only rule; Groningen's KCA-only homes; how Edam-Volendam homes near an underground container are answered; whether GFT is collected on Friday 3 September in Nijkerk; a Kliko Groep unit rule for Maassluis and Oude IJsselstreek.",
-  "Offline: in scripts/live-signals.ts, stop counting homes with no data as homes with a schedule, with a regression test; correct the Reinis yearEnd comment; add Groningen's KCA-only and December-only homes to treeDayOnly.test.ts.",
-  "Registry text, then bun run coverage and bun run inventory: Schiermonnikoog's reason in residents' terms, Oost Gelre's reason (the 24 December failure), and the stale \"checked 2026-12-12\" in Barneveld's and Leiderdorp's reasons.",
   "2 January: Texel (GSD watch), Landsmeer by hand (its own and Remondis's pages, since the nightly check cannot catch a move away from GSD) and Sint-Michielsgestel (Opzet's Afvalstoffendienst first, then MijnAfvalwijzer). 4 January: verify Oisterwijk's BAT start. 5 January: Lopik, Oegstgeest, Boxtel, Haaksbergen, ACV's six and Oost Gelre. 1 February: Montferland. From February: Weert by hand (no day set), again after 29 March."
  ],
  "alternatives": [
