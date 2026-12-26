@@ -124,6 +124,9 @@ const config :Workerd.Config = (
     }
   }
 
+  // One discarded pair first, so the first sample does not pay for cold files and caches.
+  await once(false)
+  await once(true)
   const trivial: Array<{ load: number; first: number }> = []
   const kliko: Array<{ load: number; first: number }> = []
   for (let i = 0; i < RUNS; i++) {

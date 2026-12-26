@@ -27,6 +27,10 @@ describe("the measured Worker bundle", () => {
     const { date, flags } = WORKER.compatibility
     assert.include(source, `compatibility: { date: "${date}", flags: [${flags.map((f) => `"${f}"`).join(", ")}] }`)
     assert.include(source, `Cloudflare.Worker<KlikoMcp>()(\n  "${WORKER.id}",`)
+    // The helper builds with no `build` override, no module `rules` and the bundler on, as the deploy does today.
+    const props = source.slice(source.indexOf(`"${WORKER.id}",`), source.indexOf("\n  }),"))
+    assert.include(props, "compatibility:")
+    assert.notMatch(props, /\b(build|rules|bundle|exports|isExternal):/)
   })
 
   it("counts the entry and what it imports statically, not chunks reached only by a dynamic import", () => {
