@@ -328,3 +328,13 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Borsele | 0654 | 2312240 | 10 | 10 | 9 | 0 | 0 | 0 | 0 | 9 | Passed |
+
+## Paper that is always on a green day (26 December 2026)
+
+The nightly run 51889346100 (26 December, seed 744847734) failed for 1 of 6 Borsele homes: "oracle pdf: an icon of a shared picture on a day none of its streams lists". The rerun at the seed failed the same way. The fault was the live test's oracle, not Kliko.
+
+- **Cause:** Borsele's page lists three days a stream. At this home paper is collected every four weeks, always on a green day, so the green picture carried every listed day of both streams and the oracle read it as shared. The first green day after the page's third had no stream to name it.
+- **Rule:** a stream that another picture names alone does not share a picture whose other streams cover its days, as far as the page lists them (`test/oracleNames.ts`). Goes's one picture for the green container and the shared GFT container is still shared.
+- **Checked:** at the same seed the whole live file passed (10 of 10 tests, both municipalities). Offline, the old rule fails 2 of the 3 new tests, and the rule without its guard fails the third.
+
+No reading of an answer changed, so `cacheRevision` is not bumped.

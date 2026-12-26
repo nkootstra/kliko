@@ -83,6 +83,44 @@ describe("a picture two streams with different meanings share", () => {
   })
 })
 
+describe("a stream with a picture of its own whose days all fall on another stream's", () => {
+  // The page lists three days a stream: green every other Tuesday, paper every fourth, always on a green day, each
+  // with its own picture. The shape of a Borsele home in the nightly of 26 December 2026 (dates made up).
+  const everyTwoWeeks = ["2027-01-05", "2027-01-19", "2027-02-02", "2027-02-16", "2027-03-02", "2027-03-16", "2027-03-30"]
+  const everyFourth = ["2027-01-19", "2027-02-16", "2027-03-16"]
+  const listing: ReadonlyArray<Stream> = [
+    { name: "groene container", days: everyTwoWeeks.slice(0, 3) },
+    { name: "papierinzameling", days: everyFourth }
+  ]
+  const drawn = (greenDays: ReadonlyArray<string>, extra: ReadonlyArray<{ date: string; picture: string }> = []): ReadonlyArray<Pdf> => [{
+    year: 2027,
+    days: [...greenDays.map((date) => ({ date, picture: "green" })), ...everyFourth.map((date) => ({ date, picture: "paper" })), ...extra]
+  }]
+  const shown = [...everyTwoWeeks.map((d) => `${d}|GREEN`), ...everyFourth.map((d) => `${d}|PAPER`)]
+
+  it("does not share the other stream's picture: every day of both is named, through the whole range", () => {
+    const result = named(drawn(everyTwoWeeks), listing)
+    assert.strictEqual(CoreTesting.compareDays(result.days, shown), "same")
+    assert.strictEqual(result.until, TO)
+    assert.isFalse(result.sharedPicture)
+  })
+
+  it("still catches a green day Kliko drops, invents, or shows as paper, past the page's last green day", () => {
+    const days = named(drawn(everyTwoWeeks), listing).days
+    assert.strictEqual(CoreTesting.compareDays(days, shown.filter((d) => d !== "2027-03-30|GREEN")), "differs:1 missing, 0 extra")
+    assert.strictEqual(CoreTesting.compareDays(days, [...shown, "2027-03-09|GREEN"]), "differs:0 missing, 1 extra")
+    assert.strictEqual(CoreTesting.compareDays(days, shown.map((d) => (d === "2027-03-02|GREEN" ? "2027-03-02|PAPER" : d))), "differs:1 missing, 1 extra")
+  })
+
+  it("still shares it when the other stream does not list one of its days: a second picture on them changes nothing", () => {
+    // Goes's green container and shared GFT container, with a picture of its own on the green days.
+    const marked = pdfOf(green.map((date) => ({ date, picture: "mark" })))
+    const result = named(marked)
+    assert.isTrue(result.sharedPicture)
+    assert.strictEqual(CoreTesting.compareDays(result.days, kliko), "same")
+  })
+})
+
 describe("a picture one meaning names", () => {
   it("names its every day by that stream, and stops nowhere short of the range", () => {
     const result = named([{ year: 2027, days: paper.map((date) => ({ date, picture: "paper" })) }], [{ name: "papierinzameling", days: paper }])
