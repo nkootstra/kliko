@@ -2,7 +2,7 @@
 
 Every Dutch municipality, once: whether Kliko answers for it, and if not, who collects there, on which calendar platform, what blocks it and what comes next. The ranked plan is in [COVERAGE-ROADMAP.md](COVERAGE-ROADMAP.md).
 
-The section below is generated (`bun run inventory`). Kliko's columns come from the provider registries, so they change only with a registry; the research columns come from [`inventory/municipalities.json`](inventory/municipalities.json), which nothing at runtime reads. Edit that file, not this page. `apps/mcp/test/inventory.test.ts` fails when the page and its sources differ.
+The section below is generated (`bun run inventory`). Kliko's columns come from the provider registries, so they change only with a registry; the research columns come from [`inventory/municipalities.json`](inventory/municipalities.json), which nothing at runtime reads. Edit that file, not this page. `apps/mcp/test/inventory.test.ts` fails when the page and its sources differ. The same command renders [HOME-ASSISTANT.md](HOME-ASSISTANT.md). That page needs one row in [`inventory/home-assistant-research.json`](inventory/home-assistant-research.json) for each municipality Kliko does not fully serve, so a registry change that serves a municipality in full, or stops doing so, also removes or adds its row there.
 
 Research rules: official pages only (municipalities, collectors, municipal regulations, CBS), never an address sent anywhere, no calendar API called for this page. "verified" means read on the official page given as the source; "hypothesis" means inferred and still to confirm. Counts in "Next year's calendar" come from Kliko's own live surveys (counts only).
 

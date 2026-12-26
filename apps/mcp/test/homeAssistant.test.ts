@@ -22,7 +22,7 @@ const data = Schema.decodeUnknownSync(DataFromJson)(dataText)
 const research = Schema.decodeUnknownSync(ResearchFromJson)(researchText)
 
 describe("home assistant comparison", () => {
-  it.effect("the page shows exactly its sources (run `bun scripts/home-assistant.ts` after changing one)", () =>
+  it.effect("the page shows exactly its sources (run `bun run inventory` after changing one)", () =>
     Effect.sync(() => {
       assert.strictEqual(render(data, entries, inventory, research), page)
     }))
@@ -30,7 +30,11 @@ describe("home assistant comparison", () => {
   it.effect("has a row for every municipality Kliko does not fully serve, and only those", () =>
     Effect.sync(() => {
       const notFull = Inventory.rows(entries, inventory).filter((r) => r.kliko.status !== "admitted").map((r) => r.research.code)
-      assert.deepStrictEqual(Object.keys(research.rows).toSorted(), notFull.toSorted())
+      assert.deepStrictEqual(
+        Object.keys(research.rows).toSorted(),
+        notFull.toSorted(),
+        "add or remove the row in docs/inventory/home-assistant-research.json, then run `bun run inventory`"
+      )
       assert.include(page, `| Today (registries) | ${CoverageReport.municipalityCount(entries)} | ${inventory.rows.length} |`)
     }))
 
