@@ -5,10 +5,15 @@
  * out. Decided over the home's calendar from today to a year ahead: a bin day after the asked days keeps it away, and
  * a home whose tree day has passed, or that lists nothing at all, keeps it. An entry that does not declare it for the
  * home's municipality answers exactly as before.
+ *
+ * The last block runs the same over Groningen's own code table and its `Unproven` rule for an empty calendar: a home
+ * with only a chemical-waste or Christmas-tree day, and one whose bin days end in December, before, on and after its
+ * last bin day. It pins what Kliko answers today, for the owner's decision on Groningen.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { Burgerportaal, Registry, toCollector } from "@kliko/burgerportaal"
 import { Calendar, Municipality, ResponseCache, Testing as CoreTesting } from "@kliko/core"
+import * as Arr from "effect/Array"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -210,5 +215,206 @@ describe("MCP: a home whose calendar lists only its Christmas-tree day", () => {
       }
       // 29 December: home 4's residual-waste day (28 December) has passed; only its tree day is ahead.
       assert.deepStrictEqual(reasons(yield* ask(declared, "2026-12-29T18:00:00Z", "get_bins_to_put_out", {}, 4)), ["no_bin_day_confirmed"])
+    }))
+})
+
+/**
+ * Groningen's own code table and empty-calendar rule (`Unproven`), from its registry entry, with the warning declared
+ * for Testgemeente: RESTAFVAL, GFT and PAPIER are bins; KCA and KERSTBOMEN have no rule, so they are types Kliko does
+ * not know. Evidence for the owner's decision on Groningen, not a decision: the entry declares nothing today.
+ */
+const GRONINGEN = Registry.entries.find((entry) => entry.id === "gemeente-groningen")!
+const GRONINGEN_PUT_OUT = GRONINGEN.putOut.byMunicipality["0014"]!["GFT"]!
+const GRONINGEN_ORGANISATION = "900100000000000002"
+const groningenFixture: Registry.Entry = {
+  ...GRONINGEN,
+  organisationId: GRONINGEN_ORGANISATION,
+  served: [TESTGEMEENTE],
+  excluded: [],
+  starts: [],
+  putOut: { everywhere: {}, byMunicipality: { [TESTGEMEENTE.code]: GRONINGEN.putOut.byMunicipality["0014"]! } },
+  treeDayOnly: [{ municipality: TESTGEMEENTE }]
+}
+
+/**
+ * 11 only a chemical-waste day (KCA); 12 only a Christmas-tree day under Groningen's code (KERSTBOMEN); 13 bin days in
+ * December 2026 and none in 2027, its last on 30 December, as the portal still lists them in January (from a cache, or
+ * a portal that keeps past days); 14 that home once the portal lists nothing at all.
+ */
+const groningenHomes = {
+  [GRONINGEN_ORGANISATION]: [
+    unit(11, [{ date: "2026-12-29", fraction: "KCA" }]),
+    unit(12, [{ date: "2027-01-09", fraction: "KERSTBOMEN" }]),
+    unit(13, [{ date: "2026-12-16", fraction: "RESTAFVAL" }, { date: "2026-12-22", fraction: "PAPIER" }, { date: "2026-12-30", fraction: "GFT" }]),
+    unit(14, [])
+  ]
+}
+
+const groningen = Calendar.layer(Effect.map(Effect.service(Burgerportaal), (api) => [toCollector(groningenFixture, api)] as const)).pipe(
+  Layer.provide(Burgerportaal.layerTest(groningenHomes)),
+  Layer.provide(ResponseCache.layerNone),
+  Layer.provide(CoreTesting.layerLocator({ "0000ZZ": [TESTGEMEENTE] }))
+)
+
+const NO_BIN_DAY = [{
+  type: "BIN_COLLECTIONS",
+  label: "bin collection days for this address",
+  dutch_name: "ophaaldagen van de containers",
+  reason: "no_bin_day_confirmed",
+  message: "Kliko can confirm no regular bin day ahead for this address. Other days the collector lists, such as a " +
+    "Christmas-tree day, are in pickups; one of a type Kliko does not know may be a bin. The bin days may not be " +
+    "published yet, or the home may have no kerbside bins. Never say nothing goes out and never guess a day: tell " +
+    "the resident to check with the collector."
+}]
+const SOURCE = "Calendar from Gemeente Groningen through 21south's BurgerPortaal, read by Kliko. Kliko is not affiliated with either."
+/** A day of a type Groningen's table leaves unmapped. */
+const unmapped = (type: string, date: string, weekday: string, days: number) => ({
+  date,
+  weekday,
+  type,
+  label: `another collection the collector calls ${type}: Kliko doesn't know whether to put it out or bring it in`,
+  dutch_name: null,
+  days_from_today: days
+})
+const lastGreen = (days: number) => ({
+  date: "2026-12-30",
+  weekday: "Wednesday",
+  type: "GREEN",
+  label: "garden and food waste (green bin)",
+  dutch_name: "gft",
+  days_from_today: days,
+  put_out: GRONINGEN_PUT_OUT.instruction,
+  put_out_from: GRONINGEN_PUT_OUT.earliest
+})
+
+/** Every pickup tool's whole answer at one home and moment; `get_pickups_on_date` asks 5 January 2027. */
+const answers = (houseNumber: number, iso: string) =>
+  Effect.gen(function*() {
+    const out: Record<string, unknown> = {}
+    for (const [name, args] of [...PICKUP_TOOLS.filter(([n]) => n !== "get_pickups_on_date"), ["get_pickups_on_date", { date: "2027-01-05" }] as const]) {
+      out[name] = yield* ask(groningen, iso, name, args, houseNumber)
+    }
+    return out
+  })
+
+/** What every pickup tool answers, from the parts each one shows: `ahead` is the month's pickups, `week` the next 7 days' if fewer. */
+const expected = (
+  houseNumber: number,
+  today: string,
+  to: string,
+  knownUntil: string,
+  ahead: ReadonlyArray<Record<string, unknown>>,
+  parts: { readonly unresolved: boolean; readonly tonight?: ReadonlyArray<unknown>; readonly today?: ReadonlyArray<unknown>; readonly check?: ReadonlyArray<unknown>; readonly next?: unknown; readonly onDate?: ReadonlyArray<unknown>; readonly week?: ReadonlyArray<unknown> }
+) => {
+  const address = `Teststraat ${houseNumber}, 0000ZZ Testdorp`
+  const warn = parts.unresolved ? { unresolved_schedules: NO_BIN_DAY } : {}
+  const months = Arr.map(
+    Arr.dedupe(Arr.map(ahead, (p) => String(p["date"]).slice(0, 7))),
+    (month) => ({ month, pickups: ahead.filter((p) => String(p["date"]).startsWith(month)) })
+  )
+  return {
+    get_bins_to_put_out: {
+      address,
+      today,
+      source: SOURCE,
+      put_out_tonight: parts.tonight ?? [],
+      put_out_tomorrow: [],
+      collected_today: parts.today ?? [],
+      calendar_known_until: knownUntil,
+      mobile_drop_off: [],
+      check_with_collector: parts.check ?? [],
+      ...warn
+    },
+    get_next_pickup: { address, today, next: parts.next ?? null, calendar_known_until: knownUntil, ...warn, source: SOURCE },
+    get_upcoming_pickups: { address, today, pickups: parts.week ?? ahead, calendar_known_until: knownUntil, ...warn, source: SOURCE },
+    get_pickup_calendar: { address, from: today, to, months, calendar_known_until: knownUntil, ...warn, source: SOURCE },
+    get_pickups_on_date: { address, date: "2027-01-05", pickups: parts.onDate ?? [], calendar_known_until: knownUntil, ...warn, source: SOURCE }
+  }
+}
+
+describe("MCP: Groningen's codes, with the warning declared", () => {
+  it.effect("the fixture keeps Groningen's code table and its rule for an empty calendar", () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(groningenFixture.codes, { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" })
+      assert.strictEqual(groningenFixture.emptyCalendar, "Unproven")
+      assert.isUndefined(GRONINGEN.treeDayOnly)
+    }))
+
+  it.effect("a home with only a chemical-waste day: every tool warns, and the KCA day is 'check with your collector'", () =>
+    Effect.gen(function*() {
+      const kca = (days: number) => unmapped("KCA", "2026-12-29", "Tuesday", days)
+      // Two days before it: get_next_pickup has no next, and the KCA day is only in the lists that show pickups.
+      assert.deepStrictEqual(
+        yield* answers(11, "2026-12-27T18:00:00Z"),
+        expected(11, "2026-12-27", "2027-01-27", "2026-12-29", [kca(2)], { unresolved: true })
+      )
+      // On the day: under check_with_collector, never put out.
+      assert.deepStrictEqual(
+        yield* answers(11, "2026-12-29T07:00:00Z"),
+        expected(11, "2026-12-29", "2027-01-29", "2026-12-29", [kca(0)], { unresolved: true, check: [kca(0)] })
+      )
+    }))
+
+  it.effect("a home with only Groningen's Christmas-tree code: an unknown type, so every tool warns", () =>
+    Effect.gen(function*() {
+      const tree = unmapped("KERSTBOMEN", "2027-01-09", "Saturday", 13)
+      assert.deepStrictEqual(
+        yield* answers(12, "2026-12-27T18:00:00Z"),
+        expected(12, "2026-12-27", "2027-01-27", "2027-01-09", [tree], { unresolved: true, week: [] })
+      )
+    }))
+
+  it.effect("a home whose bin days end in December: no warning while one is ahead, every tool warns after it", () =>
+    Effect.gen(function*() {
+      // 27 December: its last bin day (30 December) is ahead, so nothing warns. 5 January answers an empty day, and
+      // the calendar has no January, with only calendar_known_until to say Kliko knows nothing after 30 December.
+      assert.deepStrictEqual(
+        yield* answers(13, "2026-12-27T18:00:00Z"),
+        expected(13, "2026-12-27", "2027-01-27", "2026-12-30", [lastGreen(3)], { unresolved: false, next: lastGreen(3) })
+      )
+      // The evening before it: the GFT bin goes out tonight. Still no warning.
+      assert.deepStrictEqual(
+        yield* answers(13, "2026-12-29T18:00:00Z"),
+        expected(13, "2026-12-29", "2027-01-29", "2026-12-30", [lastGreen(1)], {
+          unresolved: false,
+          next: lastGreen(1),
+          tonight: [{ ...lastGreen(1), not_before_now: true }]
+        })
+      )
+      // On it: collected today. Still no warning, since the day counts as ahead.
+      assert.deepStrictEqual(
+        yield* answers(13, "2026-12-30T07:00:00Z"),
+        expected(13, "2026-12-30", "2027-01-30", "2026-12-30", [lastGreen(0)], {
+          unresolved: false,
+          next: lastGreen(0),
+          today: [lastGreen(0)]
+        })
+      )
+      // The day after it, and in January while the portal still lists December: every tool warns.
+      assert.deepStrictEqual(
+        yield* answers(13, "2026-12-31T18:00:00Z"),
+        expected(13, "2026-12-31", "2027-01-31", "2026-12-30", [], { unresolved: true })
+      )
+      assert.deepStrictEqual(
+        yield* answers(13, "2027-01-05T18:00:00Z"),
+        expected(13, "2027-01-05", "2027-02-05", "2026-12-30", [], { unresolved: true })
+      )
+    }))
+
+  it.effect("that home once the portal lists nothing: Groningen's Unproven rule answers noDays, never the warning", () =>
+    Effect.gen(function*() {
+      for (const [name, args] of PICKUP_TOOLS) {
+        const answer = yield* askAny(groningen, "2027-01-05T18:00:00Z", name, args, 14)
+        assert.isTrue(answer.isError, name)
+        assert.isNull(answer.structured, name)
+        const [content] = answer.content as ReadonlyArray<{ readonly type: string; readonly text: string }>
+        assert.deepStrictEqual(JSON.parse(content!.text), {
+          error: "Kliko cannot read Gemeente Groningen's calendar for this address.",
+          hint: "Trying again will not help; point the user to Gemeente Groningen's own calendar. Never say nothing is " +
+            "collected there. The user can report it at https://github.com/nkootstra/kliko/issues (issues are public: " +
+            "name the municipality, never the postcode or house number).",
+          reason: "noDays"
+        }, name)
+      }
     }))
 })
