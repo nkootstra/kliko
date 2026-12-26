@@ -16,7 +16,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
 import * as Ref from "effect/Ref"
-import { Address, type AddressId, type AddressQuery } from "./Address.ts"
+import { Address, type AddressQuery } from "./Address.ts"
 import { AddressRegister, type Interface as RegisterInterface, type RegisteredAddress } from "./AddressRegister.ts"
 import { type CollectorInfo, type Located, LOOKBACK_DAYS } from "./Calendar.ts"
 import type * as Collector from "./Collector.ts"
@@ -168,9 +168,6 @@ export const makeFake = Effect.fn("Testing.makeFake")(function*(options: {
   }
   return collector
 })
-
-/** The id the sample data uses for `0000ZZ 1`. */
-export const sampleAddressId: AddressId = Address.fields.id.make("1000000001")
 
 export interface FakeLocator extends LocatorInterface {
   /** How often the register was asked. */

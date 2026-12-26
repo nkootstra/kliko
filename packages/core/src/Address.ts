@@ -47,15 +47,6 @@ export const format = (address: Address): string => {
   return `${street}${address.houseNumber}${letter}${addition}, ${address.postCode}${city}`
 }
 
-/** `0000ZZ 1A-2`, for messages about a query. */
-export const formatQuery = (query: {
-  readonly postCode: string
-  readonly houseNumber: string
-  readonly houseLetter?: string | undefined
-  readonly addition?: string | undefined
-}): string =>
-  `${query.postCode} ${query.houseNumber}${query.houseLetter ?? ""}${query.addition === undefined ? "" : `-${query.addition}`}`
-
 /** Raw, unvalidated address input, as a person or an LLM types it. */
 export interface AddressInput {
   readonly postCode: string
