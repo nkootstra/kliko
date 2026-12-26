@@ -4,6 +4,7 @@
  *   bun scripts/home-assistant.ts <clones>   rewrites docs/inventory/home-assistant.json from the clones,
  *                                             then docs/HOME-ASSISTANT.md
  *   bun scripts/home-assistant.ts            rewrites docs/HOME-ASSISTANT.md from the committed JSON
+ *                                             (`bun run inventory` and `bun run home-assistant` run this)
  *
  * The clones are read as text only: never imported, built or run. Only keys, names, paths and lines are kept;
  * a dictionary's values (ids, company codes, API keys, URLs) are never read into the output, and the writer
