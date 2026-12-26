@@ -152,10 +152,10 @@ const instructions = (client: Effect.Success<ReturnType<typeof connect>>) =>
     return { tool: tool.description ?? "", prompt: JSON.stringify((yield* client.getPrompt({ prompt })).messages) }
   })
 
-/** The descriptions of the tools that answer a day or months, which can reach past calendar_known_until. */
+/** The descriptions of the tools that answer days, months or the next pickup, which can reach past calendar_known_until. */
 const rangeDescriptions = (client: Effect.Success<ReturnType<typeof connect>>) =>
   Effect.map(client.listTools(), (tools) =>
-    ["get_pickups_on_date", "get_pickup_calendar"].map((name) => {
+    ["get_pickups_on_date", "get_pickup_calendar", "get_upcoming_pickups", "get_next_pickup"].map((name) => {
       const tool = tools.find((t) => t.name === name)
       assert.isDefined(tool, name)
       return [name, tool.description ?? ""] as const
@@ -209,7 +209,7 @@ describe("the bins to put out in the evenings before New Year", () => {
         // A gap's own message wins: it says whether to ask again or elsewhere.
         assert.include(text, "If tomorrow is in not_covered or unavailable, say what its message says. Otherwise")
       }
-      // A day or a month after the last known pickup: the same claim, and no more.
+      // A day, a month or a next pickup after the last known pickup: the same claim, and no more.
       for (const [name, text] of yield* rangeDescriptions(client)) {
         assert.include(text, "After calendar_known_until Kliko knows no pickup and the next calendar may not be published yet", name)
         assert.include(text, "is not known to be free of pickups", name)
