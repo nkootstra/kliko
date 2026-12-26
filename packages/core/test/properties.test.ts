@@ -333,7 +333,9 @@ describe("Calendar across a switch", () => {
         yield* before.fake.setDown(oldDown)
         yield* after.fake.setDown(newDown)
         const exit = yield* Effect.exit(calendar.answer(house, range))
-        const locatedDown = today <= 0 ? oldDown : newDown
+        // The located collector's outage fails a question that holds its own days. Before the switch, one wholly on
+        // the new collector's days is answered from it.
+        const locatedDown = today <= 0 ? oldDown && range.from <= L : newDown
         if (Exit.isFailure(exit)) {
           assert.isTrue(locatedDown, "only the located collector's outage fails the question")
           assert.strictEqual(Option.getOrUndefined(Exit.findErrorOption(exit))?._tag, "CollectorUnavailable")
