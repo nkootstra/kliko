@@ -82,7 +82,10 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     {
       municipality: m("0088", "Schiermonnikoog"),
       reason:
-        "Omrin's calendar lists no kerbside collection for sampled homes on Schiermonnikoog (30 of 30 on 19 December 2026, and Omrin's printable calendar agrees), so Kliko cannot answer for it. See https://www.omrin.nl/zelf-regelen/afvalkalender."
+        "On Schiermonnikoog, household waste goes into underground containers that open with a tag, and volunteers " +
+        "collect paper once a month. Omrin's calendar listed no collection days for any of 30 sampled homes on " +
+        "19 December 2026, and Omrin's printable calendar agrees, so Kliko has no calendar to read there. " +
+        "See https://www.schiermonnikoog.nl/afval-huishoudelijk-afval, or ask the Gemeente Schiermonnikoog."
     },
     {
       municipality: m("0093", "Terschelling"),
