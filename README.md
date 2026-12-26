@@ -691,7 +691,7 @@ gh secret set MONTFERLAND_API_KEY                                   # the Montfe
 
 Push to `main`, or re-run the latest workflow on the **Actions** tab. The `CI` workflow:
 
-1. installs dependencies with Bun, then builds, typechecks, lints and tests (`check` job);
+1. runs the checks in three parallel jobs, each of which installs dependencies with Bun and builds: typecheck, lint and bundle size (`static`), the tests (`test`) and the workerd check (`workerd`). The required `check` job passes only when all three pass;
 2. runs `bun run deploy --stage prod`, which uses Alchemy to create or update the Worker, the KV namespace, the rate limiter and (if `KLIKO_DOMAIN` is set) the custom domain (`deploy` job).
 
 The run's summary shows the URL. Check it:
