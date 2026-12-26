@@ -53,7 +53,7 @@ const packageOf = (id: string): string => {
   const local = id.match(/\/(packages|apps)\/([^/]+)\//)
   if (local) return local[1] === "apps" ? `apps/${local[2]}` : `@kliko/${local[2]}`
   const dep = id.match(/node_modules\/\.bun\/(@?[^@/]+(?:\+[^@/]+)?)@/)
-  return dep ? dep[1].replace("+", "/") : "other"
+  return dep?.[1] === undefined ? "other" : dep[1].replace("+", "/")
 }
 const shares: Record<string, number> = {}
 for (const c of startup) for (const [id, m] of Object.entries(c.modules)) shares[packageOf(id)] = (shares[packageOf(id)] ?? 0) + m.renderedLength
