@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Predicate from "effect/Predicate"
 import * as Record from "effect/Record"
 import { type Address, type AddressInput, type AddressQuery, toQuery } from "./Address.ts"
 import {
@@ -346,7 +347,8 @@ const unlistedIn = (coverage: Coverage, municipality: Municipality) =>
  * next; an answer, an ambiguous address or bad input stops the search. If
  * every collector missed, an outage among them outranks "not listed", which
  * outranks "not found": the collector that was down may serve the address,
- * and a real address is never answered as not found.
+ * and a real address is never answered as not found. An out-of-area answer
+ * (`outOfArea`) never replaces a real outage, before or after it.
  *
  * `NotListed` stands only where the registry says the collector lists some
  * addresses (`Coverage.unlisted`), with the registry's reason and the
@@ -388,10 +390,55 @@ const findAcross = (
       Effect.catchTags({
         AddressNotFound: (missed) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(missed))),
         NotListed: (unlisted) => attempt(collector).pipe(Effect.catchTag("AddressNotFound", () => Effect.fail(unlisted))),
+        // An outage is kept when the next collector says the address is not its own (not found, not listed, or
+        // out of its area), so a real outage never ends as "not found"; a real outage of the next wins over an
+        // out-of-area answer before it.
         CollectorUnavailable: (down) =>
-          attempt(collector).pipe(Effect.catchTags({ AddressNotFound: () => Effect.fail(down), NotListed: () => Effect.fail(down) }))
+          attempt(collector).pipe(
+            Effect.catchTags({ AddressNotFound: () => Effect.fail(down), NotListed: () => Effect.fail(down) }),
+            Effect.catchIf(
+              (error): error is CollectorUnavailable => Predicate.isTagged(error, "CollectorUnavailable") && error.reason === "outOfArea",
+              () => Effect.fail(down)
+            )
+          )
       })
     ))
+}
+
+/** A collector's answer that the address is not one of its own: not found, or placed in a municipality it does not serve. */
+const isMiss = (error: AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable): error is AddressNotFound | CollectorUnavailable =>
+  Predicate.isTagged(error, "AddressNotFound") || (Predicate.isTagged(error, "CollectorUnavailable") && error.reason === "outOfArea")
+
+/**
+ * Asks the collectors that serve today, as {@link findAcross}. A postcode can lie in a municipality one of them took
+ * over and in another that the collector which handed it over still serves (it is routed by that one). The address
+ * may then be in either, and the collector that handed it over may still list it: those that took over are asked
+ * first, one at a time. Found there, it answers. Missed there (not found, or out of its area), the next is asked, and
+ * at last the earlier collector: the address is in the municipality that collector still serves. Any other answer
+ * (down, switched off, ambiguous, listed only in part) stops the search: the address may be in the municipality the
+ * earlier collector no longer serves, so its calendar is never passed off as this address's. Residents of the kept
+ * municipality on such a postcode then get no dates either, and the message names the collector that took over.
+ * When every collector asked says the address is not its own (not found or out of its area), it is not found.
+ */
+const findServing = (
+  serving: Arr.NonEmptyReadonlyArray<readonly [WasteCollector, Municipality]>,
+  query: AddressQuery,
+  today: PlainDate.PlainDate
+): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> => {
+  const tookOver = ([collector, m]: readonly [WasteCollector, Municipality]) =>
+    Arr.some(serving, ([other]) => other.id !== collector.id && Option.isSome(handedOver(other.coverage, m, today)))
+  const takers = Arr.filter(serving, tookOver)
+  const rest = Arr.filter(serving, (route) => !tookOver(route))
+  if (!Arr.isReadonlyArrayNonEmpty(takers) || !Arr.isReadonlyArrayNonEmpty(rest)) return findAcross(serving, query)
+  // `outOfArea` is a definite "not mine", never an outage: when no collector asked has the address, it is not found,
+  // as on a postcode that is not shared, never an outage sending the resident to a collector that said it is not theirs.
+  const ask = (left: ReadonlyArray<readonly [WasteCollector, Municipality]>): Effect.Effect<Located, AddressNotFound | NotListed | AmbiguousAddress | CollectorUnavailable> =>
+    Arr.isReadonlyArrayNonEmpty(left)
+      ? findAcross([Arr.headNonEmpty(left)], query).pipe(Effect.catchIf(isMiss, () => ask(Arr.tailNonEmpty(left))))
+      : findAcross(rest, query).pipe(
+        Effect.catchIf(isMiss, (missed) => Effect.fail(Predicate.isTagged(missed, "AddressNotFound") ? missed : notFoundFor(query)))
+      )
+  return ask(takers)
 }
 
 /**
@@ -648,7 +695,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     // The collector whose window holds today answers.
     const serving = Arr.filter(routes, ([collector, m]) => isWithin(windowOf(collector.coverage, m), today))
     if (Arr.isReadonlyArrayNonEmpty(serving)) {
-      const at = yield* findAcross(serving, query)
+      const at = yield* findServing(serving, query, today)
       return Option.match(handoverOf(at.collector.id, at.municipality), {
         onNone: () => at,
         onSome: (handover): Located => ({ ...at, handover })
