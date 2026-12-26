@@ -15,7 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
-import { authenticate, Caller, CurrentCaller } from "./Caller.ts"
+import { Admission, authenticate, Caller, CurrentCaller } from "./Caller.ts"
 import { logged, toolName } from "./CallLog.ts"
 import { collectsToday, HandlersLive, logUnavailable, toToolFailure } from "./Handlers.ts"
 import { Settings } from "./Settings.ts"
@@ -38,14 +38,13 @@ class Unauthorized extends Schema.Error<Unauthorized>("Unauthorized")({
   code: Schema.tag(-32001)
 }) {}
 
-class RateLimited extends Schema.Error<RateLimited>("RateLimited")({
-  ...McpSchema.McpErrorBase.fields,
-  _tag: Schema.tag("RateLimited"),
-  code: Schema.tag(-32002)
-}) {}
-
-/** Resolves the caller per MCP request, rate limits guests' tool calls, and scopes the cache's reads to the request. */
-const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
+/**
+ * Resolves the caller per MCP request, rate limits guests' tool calls, and scopes the cache's reads to the request.
+ * A refused tool call still runs its handler, which answers a rate-limit tool error before any work (`Admission`,
+ * `Handlers.guarded`): the model reads it as `{ error, hint, reason }` like every other failure. Only tool calls are
+ * limited, so no other method is ever refused for it.
+ */
+const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller | Admission }>()(
   Effect.gen(function*() {
     const settings = yield* Settings
     const limiter = yield* GuestLimiter
@@ -54,27 +53,28 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
       authenticate(headers, settings.authToken).pipe(
         Effect.mapError(() => new Unauthorized({ message: "Invalid bearer token" })),
         Effect.flatMap((caller) => {
-          // The guest limit: a refused call is still a tool call, so it is logged below.
-          const limit = Caller.$match(caller, {
-            Owner: () => Effect.void,
-            Guest: ({ clientKey }) =>
-              limiter.allow(clientKey).pipe(
-                Effect.filterOrFail(
-                  (allowed) => allowed,
-                  () => new RateLimited({ message: "Too many requests; try again in a minute" })
-                ),
-                Effect.asVoid
-              )
-          })
-          // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
-          const call = ResponseCache.perRequest(Effect.provideService(effect, CurrentCaller, caller))
-          // One log line per tool call, refused or answered: tool, owner or guest, ending, time and cache outcomes, never the address.
-          return method === "tools/call"
-            ? logged(Effect.andThen(limit, call), {
-              tool: toolName(target, tools),
-              caller: Caller.$match(caller, { Owner: () => "owner" as const, Guest: () => "guest" as const })
+          // The guest limit, asked once per tool call before the handler runs.
+          const admission: Effect.Effect<Admission["Service"]> = method !== "tools/call"
+            ? Effect.succeed("admitted")
+            : Caller.$match(caller, {
+              Owner: () => Effect.succeed("admitted" as const),
+              Guest: ({ clientKey }) =>
+                Effect.map(limiter.allow(clientKey), (allowed) => (allowed ? "admitted" as const : "limited" as const))
             })
-            : call
+          return Effect.flatMap(admission, (admitted) => {
+            // One tool call is one request to the cache: each schedule window is read once per call, never kept longer.
+            const call = ResponseCache.perRequest(
+              effect.pipe(Effect.provideService(CurrentCaller, caller), Effect.provideService(Admission, admitted))
+            )
+            // One log line per tool call, refused or answered: tool, owner or guest, ending, time and cache outcomes, never the address.
+            return method === "tools/call"
+              ? logged(call, {
+                tool: toolName(target, tools),
+                caller: Caller.$match(caller, { Owner: () => "owner" as const, Guest: () => "guest" as const }),
+                limited: admitted === "limited"
+              })
+              : call
+          })
         })
       )
   })

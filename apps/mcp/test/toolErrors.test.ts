@@ -3,7 +3,8 @@
  * result whose text is `{ error, hint, reason? }`. Over the real wire protocol.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Calendar, Municipality, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, Locator, Municipality, ResponseCache, Testing } from "@kliko/core"
+import { McpProtocol } from "effect/ai"
 import * as Cause from "effect/Cause"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -12,9 +13,12 @@ import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import * as Record from "effect/Record"
+import * as Ref from "effect/Ref"
 import * as References from "effect/References"
 import { TestClock } from "effect/testing"
+import { Admission } from "../src/Caller.ts"
 import { guarded } from "../src/Handlers.ts"
+import { GuestLimiter } from "../src/Server.ts"
 import { KlikoTools } from "../src/Tools.ts"
 import { connect, OWNER_TOKEN, serve, settings } from "./harness.ts"
 
@@ -101,7 +105,7 @@ describe("a defect in a tool call", () => {
       assert.isTrue(Exit.isFailure(interrupted) && Cause.hasInterruptsOnly(interrupted.cause))
       const failed = yield* Effect.exit(guarded(() => Effect.fail({ error: "No address found for 0000ZZ 1." }))())
       assert.deepStrictEqual(failed, Exit.fail({ error: "No address found for 0000ZZ 1." }))
-    }))
+    }).pipe(Effect.provideService(Admission, "admitted")))
 })
 
 describe("the owner's default address resource", () => {
@@ -154,5 +158,70 @@ describe("an address that fails Kliko's check", () => {
         assert.include(`${failure.error} ${failure.hint}`, hint, parameter)
         for (const internal of ["postCode", "houseNumber", "houseLetter", "[\""]) assert.notInclude(JSON.stringify(failure), internal, parameter)
       }
+    }).pipe(Effect.scoped))
+})
+
+describe("a guest over the rate limit", () => {
+  it.effect.each([
+    ["2026-07-28", McpProtocol.v2026_07_28],
+    ["2025-03-26", McpProtocol.v2025_03_26]
+  ] as const)("gets a tool error with reason rateLimited before any work, on %s", ([, protocol]) =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      const register = yield* Testing.makeLocator()
+      const calendar = Calendar.layerOf(fake).pipe(
+        Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+        Layer.provide(KeyValueStore.layerMemory),
+        Layer.provide(Layer.succeed(Locator.Locator, register))
+      )
+      const refuse = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })
+      const tools = Record.keys(KlikoTools.tools)
+      const failures = yield* Effect.gen(function*() {
+        const guest = yield* connect(yield* serve({ calendar, limiter: refuse }), { protocol, ip: "192.0.2.5" })
+        return yield* Effect.forEach(tools, (name) =>
+          Effect.map(
+            call(guest, name, { postcode: "0000ZZ", house_number: 1, ...(name === "get_pickups_on_date" ? { date: "2026-12-11" } : {}) }),
+            failureOf
+          ))
+      }).pipe(Effect.provide(log.layer))
+      for (const failure of failures) {
+        assert.deepStrictEqual(failure, { error: "Too many requests from this connection.", hint: "Try again in a minute.", reason: "rateLimited" })
+      }
+      assert.deepStrictEqual(yield* fake.calls, { findAddresses: 0, schedules: 0 })
+      assert.strictEqual(yield* register.calls, 0)
+      const lines = log.lines.filter((l) => l.includes("\"tool call\""))
+      assert.strictEqual(lines.length, tools.length)
+      for (const line of lines) {
+        assert.include(line, "\"ending\":\"limited\"")
+        assert.include(line, "\"lookups\":[]")
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect.each([
+    ["2026-07-28", McpProtocol.v2026_07_28],
+    ["2025-06-18", McpProtocol.v2025_06_18]
+  ] as const)("is logged as limited when effect rejects its arguments first, on %s", ([, protocol]) =>
+    Effect.gen(function*() {
+      const log = capturing()
+      const refuse = Layer.succeed(GuestLimiter, { allow: () => Effect.succeed(false) })
+      yield* Effect.gen(function*() {
+        const guest = yield* connect(yield* serve({ limiter: refuse }), { protocol })
+        yield* Effect.exit(call(guest, "get_upcoming_pickups", { postcode: "0000ZZ", house_number: 1, days: 999 }))
+      }).pipe(Effect.provide(log.layer))
+      const [line, ...rest] = log.lines.filter((l) => l.includes("\"tool call\""))
+      assert.deepStrictEqual(rest, [])
+      assert.include(line, "\"ending\":\"limited\"")
+    }).pipe(Effect.scoped))
+
+  it.effect("never limits listing tools or reading a resource", () =>
+    Effect.gen(function*() {
+      const asked = yield* Ref.make(0)
+      const limiter = Layer.succeed(GuestLimiter, { allow: () => Effect.as(Ref.update(asked, (n) => n + 1), false) })
+      const guest = yield* connect(yield* serve({ limiter }))
+      assert.isNotEmpty(yield* guest.listTools())
+      assert.include(JSON.stringify(yield* guest.readResource({ uri: "kliko://address/default" })), "No default address")
+      assert.strictEqual(yield* Ref.get(asked), 0)
     }).pipe(Effect.scoped))
 })

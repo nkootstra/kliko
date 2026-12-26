@@ -30,7 +30,7 @@ import * as Predicate from "effect/Predicate"
 import * as Record from "effect/Record"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { Caller, CurrentCaller } from "./Caller.ts"
+import { Admission, Caller, CurrentCaller } from "./Caller.ts"
 import { markDefect } from "./CallLog.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolGap, type ToolUnresolved } from "./Tools.ts"
@@ -603,25 +603,32 @@ export const defectClass = (defect: unknown): string =>
     ? defect.constructor.name
     : typeof defect
 
+/** A guest over the limit: Kliko's own limit, not the collector's, so it carries the reason of a rate limit. */
+const RATE_LIMITED = withReason("rateLimited")(failure("Too many requests from this connection.", "Try again in a minute."))
+
 /**
- * Runs a tool's handler so that a defect answers like any other failure: a `ToolFailure` the model can act on, one
- * Error line with the defect's class alone, and the call's line marked `defect`. Interruption stays interruption,
- * and a declared failure stays that failure.
+ * Runs a tool's handler, unless the guest limit refused the call (`Admission`): then it answers {@link RATE_LIMITED}
+ * and does no work. A defect answers like any other failure: a `ToolFailure` the model can act on, one Error line
+ * with the defect's class alone, and the call's line marked `defect`. Interruption stays interruption, and a
+ * declared failure stays that failure.
  */
 export const guarded = <Args extends ReadonlyArray<unknown>, A, R>(
   handler: (...args: Args) => Effect.Effect<A, ToolFailure, R>
 ) =>
-(...args: Args): Effect.Effect<A, ToolFailure, R> =>
-  handler(...args).pipe(
-    Effect.catchCause((cause) =>
-      Cause.hasInterrupts(cause) || !Cause.hasDies(cause)
-        ? Effect.failCause(cause)
-        : Effect.logError("tool defect", { defect: defectClass(Result.getOrUndefined(Cause.findDefect(cause))) }).pipe(
-          Effect.andThen(markDefect),
-          Effect.andThen(Effect.fail(DEFECT))
-        )
+(...args: Args): Effect.Effect<A, ToolFailure, R | Admission> =>
+  Effect.gen(function*() {
+    if ((yield* Admission) === "limited") return yield* Effect.fail(RATE_LIMITED)
+    return yield* handler(...args).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterrupts(cause) || !Cause.hasDies(cause)
+          ? Effect.failCause(cause)
+          : Effect.logError("tool defect", { defect: defectClass(Result.getOrUndefined(Cause.findDefect(cause))) }).pipe(
+            Effect.andThen(markDefect),
+            Effect.andThen(Effect.fail(DEFECT))
+          )
+      )
     )
-  )
+  })
 
 const decodeDate = Schema.decodeUnknownEffect(PlainDate.PlainDate)
 

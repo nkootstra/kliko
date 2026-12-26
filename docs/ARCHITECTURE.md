@@ -208,6 +208,7 @@ graph LR
   nc["core: NotCovered {reason}"]
   lu["core: LocatorUnavailable {transient, reason}"]
   ip["core: InvalidParameters"]
+  df["MCP: a defect, the guest rate limit"]
   tool["MCP: isError result with error + hint (+ reason)"]
   up --> cu --> tool
   nf --> tool
@@ -215,9 +216,10 @@ graph LR
   nc --> tool
   lu --> tool
   ip --> tool
+  df --> tool
 ```
 
-- **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups". Its `reason` (`FailureReason`) is the kind of failure, and the one thing that tells kinds apart: the MCP wording (Kliko's postcode limit), the logs and the smoke test read it, never `detail`. A tool error from a `CollectorUnavailable` or `LocatorUnavailable` carries it as `reason`, after `error` and `hint`, which are unchanged by it; one built from `Unavailable` gaps carries it when they all share one. Other errors have none.
+- **Typed failures.** A failure is never turned into an empty success. An outage or an unreadable answer is `CollectorUnavailable`, never "no pickups". Its `reason` (`FailureReason`) is the kind of failure, and the one thing that tells kinds apart: the MCP wording (Kliko's postcode limit), the logs and the smoke test read it, never `detail`. A tool error from a `CollectorUnavailable` or `LocatorUnavailable` carries it as `reason`, after `error` and `hint`, which are unchanged by it; one built from `Unavailable` gaps carries it when they all share one. A guest over the rate limit gets `rateLimited` (see Rate limits). Other errors have none.
 - **Defects.** A defect, such as a registry mistake or a cache key that cannot be derived at startup, stays a defect. A crypto failure while reading or writing one cache entry is a typed failure, which the cache treats like a store that is down: it never fails a request. A defect during a tool call (a bug in a handler or an SDK) answers like any other failure (`guarded` in `apps/mcp/src/Handlers.ts`): a tool error that says Kliko had a problem of its own, never to say nothing is collected, and to point to the collector's own calendar and the issues page, with no `reason`. The log gets one Error line with the defect's class alone, never its message or the call's arguments, and the call's line says `ending: "defect"`. An interrupted call stays interrupted.
 - **Lasting failures.** A lasting failure (`transient: false`) tells the model that Kliko cannot read the collector's calendar for this address, that trying again will not help, and to point the person to the collector's own calendar. It never says "try again in a few minutes": some are not outages at all (BurgerPortaal answers a home with no listed day as unavailable, `emptyCalendar: Unproven`, because it cannot tell shared containers from a calendar not published yet).
 - **Pointing to the repository.** Where Kliko cannot answer for a home for a reason that is not a short outage, the answer also tells the model the user can report it, or ask for coverage, at the repository's issues page (`ISSUES_URL` in `apps/mcp/src/Handlers.ts`, one constant): a lasting `CollectorUnavailable` or `LocatorUnavailable` (Kliko's postcode limit included), `AddressNotFound` (after checking the postcode and number), `NotListed`, `NotCovered` (beside the coverage list), and the lasting `Unavailable`, `AfterLastDay`, `NotFoundAtNext` and `NotListedAtNext` gaps. The issues are public, so the message says to name the municipality, never the postcode or house number. A short outage (`transient: true`, and a collector that starts later and is down for now) only says to ask again, with no link; a collector that starts later and fails for good when the address is looked up is `NotCovered` with `transient: false` and says Kliko cannot read its calendar for this address, with the link.
@@ -275,6 +277,8 @@ graph LR
 ## Rate limits
 
 Guests get 30 tool calls a minute per client, through Cloudflare's rate-limit binding. Each call in a JSON-RPC batch counts, and a test pins that.
+
+A refused call is answered like any other failure, a tool error `{ error, hint, reason: "rateLimited" }` that says to try again in a minute, never a JSON-RPC error. The MCP middleware asks the limiter once per tool call, before the handler runs, and hands the verdict down (`Admission` in `apps/mcp/src/Caller.ts`); the handler then answers it without asking the register or a collector, and the call's log line says `ending: "limited"`. A refused call whose arguments effect rejects first (a day count above 366, say) gets effect's invalid-parameters answer instead, still without any work, and its line still says `limited`. Only tool calls are limited: listing, resources and prompts never are.
 
 Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. A lookup there asks for this year's calendar, and the calendar that follows reads that answer instead of asking again (`packages/rd4/src/operations/years.ts`, 30 seconds in memory). Kliko's guest limit, the cache and one-collector routing keep it far below that in practice. Enforcing it across isolates would need a Durable Object, which Kliko's traffic does not justify.
 

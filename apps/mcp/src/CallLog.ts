@@ -9,7 +9,7 @@
  *
  * A handler that dies answers with a tool error (`Handlers.guarded`) and
  * marks its call ({@link markDefect}), so the line says `defect`, not
- * `answered`.
+ * `answered`. A call the guest limit refused says `limited`.
  *
  * Privacy: never the arguments (they hold the postcode and number), the
  * guest's client key, a cache key, an address id, an error's detail or its
@@ -31,16 +31,21 @@ import * as Ref from "effect/Ref"
 
 /**
  * How a call ended: answered (a tool error included, which is an answer to the model), answered with a tool error
- * because its handler died (`defect`), failed, or cut off.
+ * because its handler died (`defect`) or the guest limit refused it (`limited`), failed, or cut off.
  */
-export type Ending = "answered" | "defect" | "failed" | "interrupted"
+export type Ending = "answered" | "defect" | "limited" | "failed" | "interrupted"
 
-const endingOf = <A, E>(exit: Exit.Exit<A, E>, defect: boolean): Ending =>
-  Exit.isSuccess(exit)
-    ? defect ? "defect" : "answered"
-    : Cause.hasInterruptsOnly(exit.cause)
+/** A refused call is `limited` however it ended, unless it was cut off: effect may reject its arguments first. */
+const endingOf = <A, E>(exit: Exit.Exit<A, E>, defect: boolean, limited: boolean): Ending =>
+  Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
     ? "interrupted"
-    : "failed"
+    : limited
+    ? "limited"
+    : Exit.isFailure(exit)
+    ? "failed"
+    : defect
+    ? "defect"
+    : "answered"
 
 /** Whether the current call's handler died; none outside a logged call. */
 const CurrentDefect = Context.Reference<Option.Option<Ref.Ref<boolean>>>("@kliko/mcp/CallLog/CurrentDefect", {
@@ -72,7 +77,7 @@ const isToolError = <A, E>(exit: Exit.Exit<A, E>): boolean =>
  */
 export const logged = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
-  call: { readonly tool: string; readonly caller: "owner" | "guest" }
+  call: { readonly tool: string; readonly caller: "owner" | "guest"; readonly limited?: boolean }
 ): Effect.Effect<A, E, R> =>
   Effect.gen(function*() {
     const start = yield* Clock.currentTimeMillis
@@ -83,7 +88,7 @@ export const logged = <A, E, R>(
         yield* Effect.logInfo("tool call", {
           tool: call.tool,
           caller: call.caller,
-          ending: endingOf(exit, yield* Ref.get(defect)),
+          ending: endingOf(exit, yield* Ref.get(defect), call.limited === true),
           toolError: isToolError(exit),
           code: codeOf(exit),
           ms: end - start,
