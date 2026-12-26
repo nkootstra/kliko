@@ -75,7 +75,9 @@ describe("answers", () => {
     ["a 500", { json: {}, status: 500 }, "unavailable(transient): address: HTTP 500"],
     // ROVA's refusal of an address outside its service area (Oost Gelre, December 2026): the same tag and detail as
     // any 500, which the Oost Gelre watch (`withdrawn.ts`, REFUSAL_DETAIL) relies on before it asks again raw.
-    ["ROVA's 500 'adres_niet_in_werkgebied'", { json: { status: 500, error: "adres_niet_in_werkgebied" }, status: 500 }, "unavailable(transient): address: HTTP 500"]
+    ["ROVA's 500 'adres_niet_in_werkgebied'", { json: { status: 500, error: "adres_niet_in_werkgebied" }, status: 500 }, "unavailable(transient): address: HTTP 500"],
+    // GRIP's "unknown address" means unknown only from GRIP: from the address endpoint it is an outage.
+    ["GRIP's 500 'ADDRESS_INVALID'", { json: { error: "Invalid address", code: "ADDRESS_INVALID" }, status: 500 }, "unavailable(transient): address: HTTP 500"]
   ] as const)("%s is never 'not found'", ([, reply, expected]) =>
     Effect.gen(function*() {
       const { result } = yield* outcome([reply])
@@ -162,6 +164,39 @@ describe("a window over three years", () => {
       assert.isDefined(fiber.pollUnsafe(), "the schedules are not done after one answer's time")
       assert.strictEqual(yield* Ref.get(peak), 4)
       assert.isNotEmpty(yield* Fiber.join(fiber))
+    }))
+})
+
+describe("the calendar endpoint", () => {
+  // It has no "unknown address" answer of its own (an unknown address gets 200 []), so neither endpoint's "unknown"
+  // body means unknown from it: each is an HTTP error, retried where a 500 can pass.
+  it.effect.each([
+    ["GRIP's 500 'ADDRESS_INVALID'", 500, { error: "Invalid address", code: "ADDRESS_INVALID" }, "transient, upstreamError: calendar: HTTP 500"],
+    ["the address endpoint's 404 'adres_niet_gevonden'", 404, { status: 404, error: "adres_niet_gevonden" }, "lasting, refused: calendar: HTTP 404"]
+  ] as const)("reads %s as an HTTP error", ([, status, body, expected]) =>
+    Effect.gen(function*() {
+      const client = HttpClient.make((request, url) =>
+        url.pathname === "/api/waste-calendar/year"
+          ? Effect.succeed(Testing.jsonResponse(request, status, body))
+          : Testing.respond(Testing.defaultRova)(request, url)
+      )
+      const layer = Rova.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(Retry.layer(Retry.noRetries))
+      )
+      const result = yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.registry, yield* Rova)
+        return yield* collector.schedules({
+          addressId: Address.AddressId.make("0000ZZ:1:"),
+          from: PlainDate.PlainDate.make("2026-12-14"),
+          to: PlainDate.PlainDate.make("2026-12-31")
+        })
+      }).pipe(
+        Effect.map(() => "days"),
+        Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`${e.transient ? "transient" : "lasting"}, ${e.reason}: ${e.detail}`)),
+        Effect.provide(layer)
+      )
+      assert.strictEqual(result, expected)
     }))
 })
 

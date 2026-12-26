@@ -19,7 +19,7 @@ import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as RovaPickupType from "../schemas/PickupType.ts"
 import { CalendarResponse, type CalendarEntry, GripLocation } from "../schemas/Wire.ts"
 import { type Key, keyFromId, stillKnown } from "./findAddresses.ts"
-import { Answer, jsonOf, type Requester } from "./request.ts"
+import { Answer, GRIP_UNKNOWN, jsonOf, type Requester } from "./request.ts"
 
 export type SchedulesError = InvalidParameters | UpstreamError
 
@@ -57,7 +57,7 @@ const yearOf = (request: Requester, key: Key) => (year: number) =>
     year: String(year)
   }).pipe(
     Effect.flatMap(jsonOf("calendar")),
-    // The calendar endpoint has no "unknown address" answer; if one came, it is not a calendar.
+    // The calendar endpoint has no "unknown address" answer (it is asked with none), so this cannot happen.
     Effect.catchTag("UnknownAddress", () =>
       Effect.fail(new UpstreamDecodeError({ operation: "calendar", issue: "an unknown-address answer" }))),
     Effect.flatMap(Upstream.decodeWith("calendar", CalendarResponse))
@@ -80,7 +80,7 @@ export const gripOf: (request: Requester, key: Key) => Effect.Effect<ReadonlyArr
     housenumber: key.houseNumber,
     addition: key.addition,
     token: ""
-  }).pipe(
+  }, GRIP_UNKNOWN).pipe(
     Effect.flatMap((answered) =>
       Answer.$is("NoContent")(answered)
         ? Effect.succeed<ReadonlyArray<CalendarEntry>>([])

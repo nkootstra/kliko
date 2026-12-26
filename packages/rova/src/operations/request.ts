@@ -6,9 +6,10 @@
  * never followed, and the client's own tracing is off (its spans would record
  * the URL, whose query is the address). The SDK's span records no address.
  *
- * A response is accepted only as JSON with status 200, an empty 204, or an
- * endpoint's own "unknown address" answer (the address endpoint's 404, the
- * GRIP endpoint's 500 `ADDRESS_INVALID`); anything else is an upstream error.
+ * A response is accepted only as JSON with status 200, an empty 204, or the
+ * asking endpoint's own "unknown address" answer (the address endpoint's 404
+ * `adres_niet_gevonden`, the GRIP endpoint's 500 `ADDRESS_INVALID`); anything
+ * else is an upstream error, the other endpoint's "unknown" answer included.
  * Transient failures are retried by the policy, as a whole: request and body.
  */
 import { Upstream } from "@kliko/core"
@@ -30,15 +31,28 @@ export type Answer = Data.TaggedEnum<{
 }>
 export const Answer = Data.taggedEnum<Answer>()
 
-/** One GET: a path on the fixed host and its query parameters. */
+/** An endpoint's own "unknown address" answer: the status and the body that mean only that, and only from it. */
+export interface UnknownShape {
+  readonly status: number
+  readonly is: (body: unknown) => boolean
+}
+
+/** `/api/address`: 404 `adres_niet_gevonden`. */
+export const ADDRESS_UNKNOWN: UnknownShape = { status: 404, is: Schema.is(UnknownAddressBody) }
+
+/** `/api/my-rova/grip/location`: 500 `ADDRESS_INVALID`. */
+export const GRIP_UNKNOWN: UnknownShape = { status: 500, is: Schema.is(GripInvalidAddressBody) }
+
+/** One GET: a path on the fixed host, its query parameters and the endpoint's own "unknown address" answer, if it has one. */
 export type Requester = (
   operation: string,
   path: string,
-  params: Readonly<Record<string, string>>
+  params: Readonly<Record<string, string>>,
+  unknown?: UnknownShape
 ) => Effect.Effect<Answer, UpstreamError>
 
-/** The JSON body of an accepted response, or the "unknown address" answer. */
-const answer = (operation: string) =>
+/** The JSON body of an accepted response, or the endpoint's "unknown address" answer. */
+const answer = (operation: string, unknown: UnknownShape | undefined) =>
 (
   response: HttpClientResponse.HttpClientResponse
 ): Effect.Effect<Answer, UpstreamError> => {
@@ -50,11 +64,11 @@ const answer = (operation: string) =>
       : Effect.fail(Upstream.notJson(operation))
   }
   if (response.status === 204) return Effect.succeed(Answer.NoContent())
-  if ((response.status === 404 || response.status === 500) && Upstream.isJson(response)) {
-    // Only ROVA's own "unknown address" answers mean unknown; any other 404 or 500 is an error.
-    const unknown = response.status === 404 ? Schema.is(UnknownAddressBody) : Schema.is(GripInvalidAddressBody)
+  if (unknown !== undefined && response.status === unknown.status && Upstream.isJson(response)) {
+    // Only this endpoint's own "unknown address" answer means unknown. Any other body under that status is an error,
+    // and so is another endpoint's "unknown" body: from here it is an outage, never a home ROVA does not know.
     return Upstream.readJson(operation, response).pipe(
-      Effect.flatMap((body): Effect.Effect<Answer, UpstreamError> => unknown(body) ? Effect.succeed(Answer.Unknown()) : httpError)
+      Effect.flatMap((body): Effect.Effect<Answer, UpstreamError> => unknown.is(body) ? Effect.succeed(Answer.Unknown()) : httpError)
     )
   }
   return httpError
@@ -67,8 +81,8 @@ export const makeRequester = (client: HttpClient.HttpClient, options: Options, p
     host: HOST,
     headers: { "User-Agent": options.userAgent, Accept: "application/json" }
   })
-  return (operation, path, params) =>
-    Upstream.send(api.get(path, { urlParams: params }), answer(operation), {
+  return (operation, path, params, unknown) =>
+    Upstream.send(api.get(path, { urlParams: params }), answer(operation, unknown), {
       operation,
       timeout: options.requestTimeout,
       policy,
