@@ -12,8 +12,8 @@ describe("deployment credentials", () => {
     it(`${file} supplies secrets only to the steps that need them`, () => {
       const workflow = readFileSync(new URL(`../../../.github/workflows/${file}`, import.meta.url), "utf8")
       const steps = workflow.split(/\n(?=      - |  \w+:)/)
-      const deploy = /^      - run: bun run (deploy|destroy) --stage /
-      assert.lengthOf(steps.filter((step) => deploy.test(step)), file === "ci.yml" ? 2 : 1)
+      const deploy = /^      - run: bun (run (deploy|destroy) --stage |scripts\/preview-sweep\.ts --apply)/
+      assert.lengthOf(steps.filter((step) => deploy.test(step)), file === "ci.yml" ? 3 : 1)
       for (const step of steps) {
         const names = Array.from(step.matchAll(/secrets\.(\w+)/g), ([, name]) => name)
         if (deploy.test(step)) {

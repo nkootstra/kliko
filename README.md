@@ -704,7 +704,7 @@ Alchemy keeps its state (what it has deployed) in a small *state store* Worker o
 
 ### Pull request previews
 
-Each pull request from a branch in your repository gets its own stage, `pr-<number>`, with its own Worker and KV namespace on a `*.workers.dev` URL. The URL is in the job summary. The `Preview cleanup` workflow destroys the stage when the PR is closed or merged. Pull requests from forks get no secrets, so they are checked but not previewed.
+Each pull request from a branch in your repository gets its own stage, `pr-<number>`, with its own Worker and KV namespace on a `*.workers.dev` URL. The URL is in the job summary. The `Preview cleanup` workflow destroys the stage when the PR is closed or merged. It misses a PR closed with merge conflicts (GitHub starts no workflow for it) or while its checks still run, so after each production deploy CI also destroys the stage of every PR closed more than an hour ago (`bun scripts/preview-sweep.ts` lists them, `--apply` destroys them). Pull requests from forks get no secrets, so they are checked but not previewed.
 
 ### Deploying from your laptop
 
