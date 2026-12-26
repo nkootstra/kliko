@@ -31,10 +31,10 @@
  * year after ({@link farOf}), which runs past anything published, in place of
  * the first later piece; when that answer lacks it too, at most
  * {@link FURTHER} more years after it, one at a time, stopping at the first
- * that says where the calendar ends. Every day shown is on or before an end
- * Reinis itself stated. Only when every answer is silent are days shown just
- * through 31 December of the year the window starts in ({@link yearEnd}),
- * never the route's endless repeats; a coming year with no published day
+ * that says where the calendar ends. Every day shown is then on or before an
+ * end Reinis itself stated. Only when every answer is silent does the SDK fall
+ * back to 31 December of the year the window starts in, which Reinis did not
+ * state ({@link yearEnd}); a coming year with no published day
  * left is `NoData` too. Parts of the range outside the coming year are
  * read in further requests of at most 366 days each.
  *
@@ -77,7 +77,9 @@ export const earliestPublishedThrough = (chunks: ReadonlyArray<Chunk>): Option.O
 /**
  * The last day to show when not even a range past anything Reinis has
  * published says where its calendar ends: 31 December of the year the
- * window starts in, the one year Reinis has always published by then.
+ * window starts in. A guess, not an end Reinis stated: late in December it
+ * adds days at most, but from 1 January it reaches a whole year ahead, so for
+ * a home published only into January it shows repeats Reinis has not published.
  */
 export const yearEnd = (today: PlainDate.PlainDate): PlainDate.PlainDate =>
   PlainDate.lastOfYear(PlainDate.toParts(today).year)
