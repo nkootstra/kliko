@@ -10,6 +10,7 @@ import {
   Collector,
   type CollectorUnavailable,
   type FailureReason,
+  type InvalidParameters,
   type Municipality,
   outTheEveningBefore,
   type Pickup,
@@ -412,6 +413,19 @@ const tooMany = failure(
   `Trying again will not help; point the user to the collector's own calendar. The user can report it at ${atIssues}.`
 )
 
+const UNIT_PARTS = "12A-2 is house_number 12, house_letter A, addition 2; leave out a part the address does not have."
+
+/** An address part that failed Kliko's check, named as the tool's own parameter, never by the schema's internal name. */
+const invalidAddress: { readonly [K in NonNullable<InvalidParameters["field"]>]: ToolFailure } = {
+  postCode: failure(
+    "postcode must be a Dutch postcode: 4 digits and 2 letters, like 1234AB.",
+    "Check the postcode with the user and pass it as postcode."
+  ),
+  houseNumber: failure("house_number must be the number alone, in digits, like 12.", `Pass any letter or addition apart: ${UNIT_PARTS}`),
+  houseLetter: failure("house_letter must be a single letter, like A.", UNIT_PARTS),
+  addition: failure("addition must be up to four letters or digits, like 2.", UNIT_PARTS)
+}
+
 /**
  * Maps a calendar error to what the model sees. Exhaustive: a new error in
  * `@kliko/core` fails to compile here until it has a message.
@@ -428,7 +442,10 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
   const askToCover = (municipality: string) =>
     `To ask Kliko to answer for ${municipality}, the user can open an issue at ${atIssues}.`
   return Match.valueTags(error, {
-      InvalidParameters: (e) => failure(e.message, "Check the postcode (4 digits, 2 letters) and house number."),
+      InvalidParameters: (e) =>
+        e.field === undefined
+          ? failure(e.message, "Check the postcode (4 digits, 2 letters) and house number.")
+          : invalidAddress[e.field],
       AddressNotFound: (e) =>
         failure(
           `No address found for ${e.query}.`,

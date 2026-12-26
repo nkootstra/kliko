@@ -136,3 +136,23 @@ describe("the owner's default address resource", () => {
       for (const secret of ["0000ZZ", "Teststraat"]) assert.notInclude(log.lines.join("\n"), secret)
     }).pipe(Effect.scoped))
 })
+
+describe("an address that fails Kliko's check", () => {
+  it.effect("names the tool's own parameter, with a hint for that parameter", () =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve())
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      const cases = [
+        [{ ...address, postcode: "12" }, "postcode", "1234AB"],
+        [{ ...address, house_number: "1x" }, "house_number", "12A-2 is house_number 12, house_letter A, addition 2"],
+        [{ ...address, house_letter: "AB" }, "house_letter", "12A-2 is house_number 12, house_letter A, addition 2"],
+        [{ ...address, addition: "!!!!!" }, "addition", "12A-2 is house_number 12, house_letter A, addition 2"]
+      ] as const
+      for (const [args, parameter, hint] of cases) {
+        const failure = failureOf(yield* call(client, "lookup_address", args))
+        assert.isTrue(failure.error.startsWith(`${parameter} must be`), failure.error)
+        assert.include(`${failure.error} ${failure.hint}`, hint, parameter)
+        for (const internal of ["postCode", "houseNumber", "houseLetter", "[\""]) assert.notInclude(JSON.stringify(failure), internal, parameter)
+      }
+    }).pipe(Effect.scoped))
+})
