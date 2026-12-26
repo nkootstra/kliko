@@ -116,8 +116,10 @@ export const schedules = (request: Requester) =>
       return yield* new InvalidParameters({ message: `The range starts (${query.from}) after it ends (${query.to})` })
     }
     const key = yield* keyFromId(query.addressId)
+    // The Calendar's window touches at most three years (from January to early March: last year's look-back, this
+    // year and next), so they are asked together, beside the GRIP-wagen: one wave, never two.
     const [years, grip] = yield* Effect.all([
-      Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 2 }),
+      Effect.forEach(yearsOf(query), yearOf(request, key), { concurrency: 3 }),
       gripOf(request, key)
     ], { concurrency: 2 })
     const entries = Arr.flatten(years)

@@ -4,9 +4,12 @@
  * can help, and never carrying the address.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Address } from "@kliko/core"
+import { Address, PlainDate } from "@kliko/core"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as HttpClient from "effect/http/HttpClient"
+import * as Layer from "effect/Layer"
+import * as Ref from "effect/Ref"
 import * as TestClock from "effect/testing/TestClock"
 import { Registry, Retry, Rova, Testing, toCollector } from "../src/index.ts"
 import { type Reply, scripted } from "./helpers.ts"
@@ -123,6 +126,42 @@ describe("failures", () => {
       const { result } = yield* outcome([reply])
       assert.notInclude(result, "0000ZZ")
       assert.notInclude(result, "Teststraat")
+    }))
+})
+
+describe("a window over three years", () => {
+  // From 1 January to early March the Calendar's window runs from November last year to March next year
+  // (docs/ARCHITECTURE.md, "Never the year after next"): three calendar years, beside the GRIP-wagen.
+  it.effect("asks every year and the GRIP-wagen at once, in one wave", () =>
+    Effect.gen(function*() {
+      const inFlight = yield* Ref.make(0)
+      const peak = yield* Ref.make(0)
+      // Each answer takes a second, so the test clock tells one wave from two.
+      const client = HttpClient.make((request, url) =>
+        Effect.gen(function*() {
+          const now = yield* Ref.updateAndGet(inFlight, (n) => n + 1)
+          yield* Ref.update(peak, (p) => Math.max(p, now))
+          yield* Effect.sleep("1 second")
+          yield* Ref.update(inFlight, (n) => n - 1)
+          return yield* Testing.respond(Testing.defaultRova)(request, url)
+        })
+      )
+      const layer = Rova.layerWith({}).pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+        Layer.provide(Retry.layer(Retry.noRetries))
+      )
+      const fiber = yield* Effect.gen(function*() {
+        const collector = toCollector(Registry.registry, yield* Rova)
+        return yield* collector.schedules({
+          addressId: Address.AddressId.make("0000ZZ:1:"),
+          from: PlainDate.PlainDate.make("2026-11-01"),
+          to: PlainDate.PlainDate.make("2028-03-06")
+        })
+      }).pipe(Effect.provide(layer), Effect.forkChild)
+      yield* TestClock.adjust("1 second")
+      assert.isDefined(fiber.pollUnsafe(), "the schedules are not done after one answer's time")
+      assert.strictEqual(yield* Ref.get(peak), 4)
+      assert.isNotEmpty(yield* Fiber.join(fiber))
     }))
 })
 
