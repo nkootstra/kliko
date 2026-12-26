@@ -1,7 +1,8 @@
 /**
  * Tool handlers: pick the address (given, or the owner's default), ask the
  * `Calendar`, shape the answer. Every failure becomes a `ToolFailure` the
- * model can act on; provider payloads and stack traces never leave the Worker.
+ * model can act on, a defect too (`guarded`); provider payloads and stack
+ * traces never leave the Worker.
  */
 import {
   Address,
@@ -19,13 +20,17 @@ import {
   type UpcomingPickup
 } from "@kliko/core"
 import * as Arr from "effect/Array"
+import * as Cause from "effect/Cause"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
+import * as Predicate from "effect/Predicate"
 import * as Record from "effect/Record"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { Caller, CurrentCaller } from "./Caller.ts"
+import { markDefect } from "./CallLog.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools, type ResolvedAddress, type ToolFailure, type ToolPickup, type ToolGap, type ToolUnresolved } from "./Tools.ts"
 
@@ -542,6 +547,41 @@ export const chooseAddress = (
         })
     })
 
+/** A defect: Kliko's own bug, not the address's or the collector's. Never "no pickups", and asking again will not help. */
+const DEFECT = failure(
+  "Kliko ran into a problem of its own and could not answer this.",
+  "This is a fault in Kliko, not in the address. Never say nothing is collected there; point the user to the " +
+    `collector's own calendar. The user can report it at ${atIssues}.`
+)
+
+/** A defect's class, for the log: its tag or constructor name, never its message, which may hold the address. */
+export const defectClass = (defect: unknown): string =>
+  Predicate.hasProperty(defect, "_tag") && Predicate.isString(defect._tag)
+    ? defect._tag
+    : defect instanceof Error
+    ? defect.constructor.name
+    : typeof defect
+
+/**
+ * Runs a tool's handler so that a defect answers like any other failure: a `ToolFailure` the model can act on, one
+ * Error line with the defect's class alone, and the call's line marked `defect`. Interruption stays interruption,
+ * and a declared failure stays that failure.
+ */
+export const guarded = <Args extends ReadonlyArray<unknown>, A, R>(
+  handler: (...args: Args) => Effect.Effect<A, ToolFailure, R>
+) =>
+(...args: Args): Effect.Effect<A, ToolFailure, R> =>
+  handler(...args).pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasInterrupts(cause) || !Cause.hasDies(cause)
+        ? Effect.failCause(cause)
+        : Effect.logError("tool defect", { defect: defectClass(Result.getOrUndefined(Cause.findDefect(cause))) }).pipe(
+          Effect.andThen(markDefect),
+          Effect.andThen(Effect.fail(DEFECT))
+        )
+    )
+  )
+
 const decodeDate = Schema.decodeUnknownEffect(PlainDate.PlainDate)
 
 export const HandlersLive = KlikoTools.toLayer(
@@ -609,13 +649,13 @@ export const HandlersLive = KlikoTools.toLayer(
       )
 
     return {
-      lookup_address: Effect.fn("Tools.lookup_address")(function*(args) {
+      lookup_address: guarded(Effect.fn("Tools.lookup_address")(function*(args) {
         const { at, isDefault } = yield* resolve(args)
         const uncarried = yield* calendar.uncarried(at)
         return { address: toResolvedAddress(at), is_default: isDefault, ...collectorChange(at), ...partialOf(at, undefined, uncarried) }
-      }),
+      })),
 
-      get_upcoming_pickups: Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
+      get_upcoming_pickups: guarded(Effect.fn("Tools.get_upcoming_pickups")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const days = args.days ?? 14
@@ -626,9 +666,9 @@ export const HandlersLive = KlikoTools.toLayer(
           pickups: Arr.map(upcomingOf(answer, today, args.types), toToolPickup),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_pickups_on_date: Effect.fn("Tools.get_pickups_on_date")(function*(args) {
+      get_pickups_on_date: guarded(Effect.fn("Tools.get_pickups_on_date")(function*(args) {
         const date = yield* decodeDate(args.date).pipe(
           Effect.mapError(() => failure(`"${args.date}" is not a date.`, "Use YYYY-MM-DD, e.g. 2027-01-02."))
         )
@@ -642,9 +682,9 @@ export const HandlersLive = KlikoTools.toLayer(
           pickups: Arr.map(upcomingOf(answer, today), toToolPickup),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_next_pickup: Effect.fn("Tools.get_next_pickup")(function*(args) {
+      get_next_pickup: guarded(Effect.fn("Tools.get_next_pickup")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const { answer, next } = yield* calendar.answerNext(at, args.type === undefined ? undefined : PickupType.fromKey(args.type)).pipe(
@@ -663,9 +703,9 @@ export const HandlersLive = KlikoTools.toLayer(
           next: Option.getOrNull(Option.map(next, toToolPickup)),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_pickup_calendar: Effect.fn("Tools.get_pickup_calendar")(function*(args) {
+      get_pickup_calendar: guarded(Effect.fn("Tools.get_pickup_calendar")(function*(args) {
         const { at, label } = yield* resolve(args)
         const today = yield* PlainDate.today()
         const days = Math.min((args.months ?? 3) * 31, Calendar.MAX_RANGE_DAYS)
@@ -680,9 +720,9 @@ export const HandlersLive = KlikoTools.toLayer(
           months: Arr.map(Record.toEntries(byMonth), ([month, list]) => ({ month, pickups: list })),
           ...extrasOf(at, answer)
         }
-      }),
+      })),
 
-      get_bins_to_put_out: Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
+      get_bins_to_put_out: guarded(Effect.fn("Tools.get_bins_to_put_out")(function*(args) {
         const { at, label } = yield* resolve(args)
         // Today and the time from one reading of the clock, taken before the calendar is read: a read that ends
         // after midnight must not judge tonight's bins against the new day's time.
@@ -715,7 +755,7 @@ export const HandlersLive = KlikoTools.toLayer(
           check_with_collector: where(PickupType.isUnverified),
           ...extrasOf(at, answer)
         }
-      })
+      }))
     }
   })
 )
