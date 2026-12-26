@@ -289,7 +289,7 @@ describe("calendar", () => {
       assert.strictEqual(yield* daysAfterLookup(calendarWith({ "2026": { "December": [day("2026-12-13")] }, "2028": { "January": [day("2028-01-03")] } })), "days: ")
     }))
 
-  it.effect("a postcode that loses its calendar between lookup and days is a failure, not 'no pickups'", () =>
+  it.effect("a postcode that loses its calendar between lookup and days is a lasting failure (addressGone), not 'no pickups'", () =>
     Effect.gen(function*() {
       yield* TestClock.setTime(DEC_14)
       const { layer } = yield* scripted([known, { json: { message: Wire.NO_DATA }, status: 422 }])
@@ -301,9 +301,9 @@ describe("calendar", () => {
         return yield* collector.schedules({ addressId: address.id, from: PlainDate.PlainDate.make("2026-12-14"), to: PlainDate.PlainDate.make("2027-12-31") })
       }).pipe(
         Effect.map(() => "days"),
-        Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable: ${e.detail}`)),
+        Effect.catchTag("CollectorUnavailable", (e) => Effect.succeed(`unavailable(${e.transient ? "transient" : "lasting"}, ${e.reason}): ${e.detail}`)),
         Effect.provide(layer)
       )
-      assert.strictEqual(result, "unavailable: calendar: unreadable response")
+      assert.strictEqual(result, "unavailable(lasting, addressGone): calendar: unreadable response")
     }))
 })

@@ -92,6 +92,15 @@ describe("an address GRIP refuses", () => {
         ["addressGone", false, "grip: unreadable response", "GRIP refuses an address ROVA's lookup found"]
       )
     }).pipe(Effect.provide(withGrip(json(500, { error: "Invalid address", code: "ADDRESS_INVALID" })))))
+
+  it.effect("is only GRIP's own answer: the address endpoint's 404 'adres_niet_gevonden' from GRIP is an HTTP error", () =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(days("2026-12-14", "2026-12-31"))
+      assert.deepStrictEqual(
+        error._tag === "CollectorUnavailable" ? [error.reason, error.detail] : [error._tag],
+        ["refused", "grip: HTTP 404"]
+      )
+    }).pipe(Effect.provide(withGrip(json(404, { status: 404, error: "adres_niet_gevonden" })))))
 })
 
 describe("an address ROVA no longer knows", () => {
