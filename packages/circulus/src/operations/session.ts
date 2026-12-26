@@ -31,12 +31,6 @@ import { isRetryable, type UpstreamError, UpstreamDecodeError } from "../errors.
 import type { Policy } from "../Retry.ts"
 import { CalendarResponse, RegisterResponse } from "../schemas/Wire.ts"
 
-/**
- * Where a decoded response broke the schema, without any value from it: the
- * schema's own messages quote the input, which can be an address.
- */
-export const issueOf = Upstream.issueOf
-
 /** One session: the four requests the calendar needs, sharing one cookie jar. */
 export interface Session {
   /** `POST /register/zipcode.json`: puts the number in the session, or lists its units. */
