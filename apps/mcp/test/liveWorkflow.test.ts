@@ -232,7 +232,8 @@ describe("live.yml: the maintenance snapshot carries over what a run did not jud
 
   it("fetches the earlier snapshots on every run, cancelled or failed included, and gives both readers the same folder", () => {
     const step = steps.find((s) => s.startsWith(`      - name: ${fetchStep}\n`)) ?? ""
-    assert.match(step, /\n {8}if: always\(\)\n/, "a cancelled run judges nothing and must still carry every task over")
+    // Every run but a skipped one (which judges nothing and is passed over: "one full live check a day" below).
+    assert.match(step, /\n {8}if: always\(\) && steps\.once\.outputs\.skip != 'true'\n/, "a cancelled run judges nothing and must still carry every task over")
     const folder = "/runner"
     const tasksJson = stepEnv("Export the maintenance snapshot", folder)["KLIKO_LIVE_PREVIOUS"]
     assert.strictEqual(tasksJson, "/runner/previous")
@@ -362,5 +363,145 @@ describe("live.yml: a re-run", () => {
     const unlisted = !existsSync(join(failed, "previous", "runs"))
     rmSync(failed, { recursive: true })
     assert.isTrue(unlisted, "a failed listing writes no list")
+  }, 30_000)
+})
+
+describe("live.yml: one full live check a day", () => {
+  const decide = "Decide whether a scheduled run asks again"
+  const fetch = "Fetch the last nights' counts (baseline) and maintenance snapshots"
+
+  /**
+   * Runs a step's script with `gh` stubbed: `gh api <path> --jq <filter>` applies the workflow's own filter with jq to
+   * the fixture named after the path (`fixtures`), and fails when there is none, as an unreachable GitHub would;
+   * `gh run list` prints `list`; `gh run download` fails. Returns the step's outputs, its summary and what it asked.
+   */
+  const run = (name: string, fixtures: Record<string, unknown>, env: Record<string, string> = {}, list: ReadonlyArray<string> = [], stub: Record<string, string> = {}) => {
+    const folder = mkdtempSync(join(tmpdir(), "live-once-test-"))
+    try {
+      const keyOf = (path: string) => path.replace(/[^A-Za-z0-9]/g, "_")
+      for (const [path, body] of Object.entries(fixtures)) writeFileSync(join(folder, `${keyOf(path)}.json`), JSON.stringify(body))
+      writeFileSync(join(folder, "runlist"), list.join("\n"))
+      writeFileSync(
+        join(folder, "gh"),
+        `#!/bin/sh\necho "$*" >> '${join(folder, "gh.log")}'\nif [ "$1" = api ]; then key=$(printf '%s' "$2" | sed 's/[^A-Za-z0-9]/_/g'); [ -f '${folder}'/"$key".json ] || exit 1; exec jq -r "$4" '${folder}'/"$key".json; fi\ncase "$1 $2" in "run list") cat '${join(folder, "runlist")}';; "run download") exit 1;; esac\n`
+      )
+      for (const [file, body] of Object.entries(stub)) writeFileSync(join(folder, file), body)
+      for (const file of ["gh", ...Object.keys(stub)]) chmodSync(join(folder, file), 0o755)
+      writeFileSync(join(folder, "step.sh"), script(name))
+      for (const file of ["out", "summary", "env"]) writeFileSync(join(folder, file), "")
+      // In its own folder: a step that writes to a relative path never leaves it.
+      execFileSync("bash", ["-e", join(folder, "step.sh")], {
+        cwd: folder,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          PATH: `${folder}${delimiter}${process.env["PATH"] ?? ""}`,
+          RUNNER_TEMP: folder,
+          GITHUB_OUTPUT: join(folder, "out"),
+          GITHUB_STEP_SUMMARY: join(folder, "summary"),
+          GITHUB_ENV: join(folder, "env"),
+          GITHUB_REPOSITORY: "test/kliko",
+          GITHUB_RUN_ID: "500",
+          ...env
+        }
+      })
+      const read = (file: string) => existsSync(join(folder, file)) ? readFileSync(join(folder, file), "utf8") : ""
+      return { out: read("out"), summary: read("summary"), asked: read("gh.log"), completed: existsSync(join(folder, "live-completed")), runs: read("previous/runs").split("\n").filter(Boolean) }
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  }
+
+  const self = { "repos/test/kliko/actions/runs/500": { id: 500, created_at: "2027-01-19T10:04:00Z" } }
+  const runsPath = "repos/test/kliko/actions/workflows/live.yml/runs?branch=main&status=completed&per_page=50"
+  const artifacts = (id: number, ...names: ReadonlyArray<string | { readonly name: string; readonly expired: boolean }>) => ({
+    [`repos/test/kliko/actions/runs/${id}/artifacts`]: { artifacts: names.map((n) => typeof n === "string" ? { name: n, expired: false } : n) }
+  })
+  /** The 03:17 run of the same day: dispatched, completed, red because a check failed. */
+  const dawn = { id: 499, created_at: "2027-01-19T03:17:55Z", head_branch: "main", conclusion: "failure", event: "workflow_dispatch" }
+  const decision = (fixtures: Record<string, unknown>, env: Record<string, string> = {}) => /skip=(\w+)/.exec(run(decide, fixtures, env).out)?.[1]
+
+  it("skips a scheduled run when a run on main created the same UTC day completed its live tests, red or not", () => {
+    const result = run(decide, { ...self, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, "live-counts", "live-completed") })
+    assert.strictEqual(/skip=(\w+)/.exec(result.out)?.[1], "true")
+    assert.include(result.summary, "run 499")
+  }, 30_000)
+
+  it.each([
+    ["the earlier run was cancelled", { ...self, [runsPath]: { workflow_runs: [{ ...dawn, conclusion: "cancelled" }] }, ...artifacts(499, "live-completed") }],
+    ["the earlier run broke before the tests, or stopped at its deadline (no marker)", { ...self, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, "live-counts", "live-tasks") }],
+    ["its marker expired", { ...self, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, { name: "live-completed", expired: true }) }],
+    ["the earlier run was created the UTC day before", { ...self, [runsPath]: { workflow_runs: [{ ...dawn, created_at: "2027-01-18T23:59:00Z" }] }, ...artifacts(499, "live-completed") }],
+    ["the earlier run was not on main", { ...self, [runsPath]: { workflow_runs: [{ ...dawn, head_branch: "test/x" }] }, ...artifacts(499, "live-completed") }],
+    ["only a skipped run came before", { ...self, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, "live-skipped") }],
+    ["the only run listed is this one", { ...self, [runsPath]: { workflow_runs: [{ ...dawn, id: 500 }] }, ...artifacts(500, "live-completed") }],
+    ["this run's creation cannot be read", { [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, "live-completed") }],
+    ["this run's creation is unclear", { "repos/test/kliko/actions/runs/500": { created_at: null }, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, "live-completed") }],
+    ["the runs cannot be listed", { ...self, ...artifacts(499, "live-completed") }],
+    ["the earlier run's artifacts cannot be listed", { ...self, [runsPath]: { workflow_runs: [dawn] } }]
+  ])("runs the tests when %s", (_, fixtures) => {
+    assert.strictEqual(decision(fixtures), "false")
+  }, 30_000)
+
+  it("keeps Monday's weekly checks: on a weekly day only a run that ran them counts", () => {
+    const fixtures = (marker: string) => ({ ...self, [runsPath]: { workflow_runs: [dawn] }, ...artifacts(499, marker) })
+    assert.strictEqual(decision(fixtures("live-completed"), { KLIKO_LIVE_WEEKLY: "1" }), "false")
+    assert.strictEqual(decision(fixtures("live-completed-weekly"), { KLIKO_LIVE_WEEKLY: "1" }), "true")
+    assert.strictEqual(decision(fixtures("live-completed-weekly")), "true", "a weekly run also counts on another day")
+  }, 30_000)
+
+  it("decides only for a scheduled run's first attempt: a dispatched run and any re-run always run", () => {
+    const step = steps.find((s) => s.startsWith(`      - name: ${decide}\n`)) ?? ""
+    assert.match(step, /\n {8}if: github\.event_name == 'schedule' && github\.run_attempt == 1\n/)
+    assert.match(step, /\n {8}continue-on-error: true\n/, "a broken decision runs the tests")
+  })
+
+  it("lets a skipped run do nothing after the decision but keep its marker: no tests, issue, counts or tasks", () => {
+    const after = steps.slice(steps.findIndex((s) => s.startsWith(`      - name: ${decide}\n`)) + 1)
+    assert.isAbove(after.length, 8)
+    for (const step of after) {
+      const name = /^ {6}- name: (.*)$/m.exec(step)?.[1] ?? ""
+      const condition = /^ {8}if: (.*)$/m.exec(step)?.[1] ?? ""
+      if (name === "Mark the run as skipped" || name === "Keep the skipped marker") assert.strictEqual(condition, "steps.once.outputs.skip == 'true'", name)
+      else if (name === "Keep the maintenance snapshot") assert.include(condition, "steps.maintenance.outcome == 'success'", name)
+      else assert.include(condition, "steps.once.outputs.skip != 'true'", name)
+    }
+  })
+
+  it("marks a run completed when every package finished, failures included, and not when one was stopped or none wrote results", () => {
+    // `bun scripts/live-run.ts <results> …` stubbed: writes RESULTS (if any) where the workflow reads it.
+    const bun = `#!/bin/sh\n[ -n "$RESULTS" ] && printf '%s' "$RESULTS" > "$2"\nexit 1\n`
+    const completed = (results: string) => run("Run the live tests (output discarded)", {}, { RESULTS: results }, [], { bun }).completed
+    assert.isTrue(completed(JSON.stringify({ success: false, numFailedTests: 3, unfinished: [] })))
+    assert.isFalse(completed(JSON.stringify({ success: false, unfinished: ["omrin"] })))
+    assert.isFalse(completed(""))
+    assert.isFalse(completed("{not json"))
+  }, 30_000)
+
+  it("passes over skipped runs for the baseline and the earlier snapshots, still taking 7 nights", () => {
+    // The 14 runs `gh run list --limit 14` gives, newest first. From 599 on every other one was skipped; 600's artifacts
+    // cannot be listed, so it stays (read as missing later, never passed over unseen).
+    const ids = Array.from({ length: 14 }, (_, i) => String(600 - i))
+    const fixtures = Object.assign({}, ...ids.slice(1).map((id, i) => artifacts(Number(id), i % 2 === 0 ? "live-skipped" : "live-tasks")))
+    const result = run(fetch, fixtures, { GITHUB_RUN_ATTEMPT: "1" }, ids)
+    assert.deepStrictEqual(result.runs, ["600", "598", "596", "594", "592", "590", "588"])
+    assert.notInclude(result.asked, "runs/587/", "no run is looked at once 7 nights are found")
+    assert.include(result.asked, "--limit 14")
+  }, 30_000)
+
+  it("keeps a skipped run that was re-run: its second attempt's counts and tasks make it a night", () => {
+    // 700: attempt 1 skipped (live-skipped), attempt 2 ran the tests (live-counts, live-tasks). 697 to 695: a re-run that
+    // kept only its counts, only its tasks, or tasks since expired: each is a night. 699 and 694: skipped only.
+    const fixtures = {
+      ...artifacts(700, "live-skipped", "live-counts", "live-tasks"),
+      ...artifacts(699, "live-skipped"),
+      ...artifacts(698, "live-tasks"),
+      ...artifacts(697, "live-skipped", "live-counts"),
+      ...artifacts(696, "live-skipped", "live-tasks"),
+      ...artifacts(695, "live-skipped", { name: "live-tasks", expired: true }),
+      ...artifacts(694, "live-skipped")
+    }
+    const result = run(fetch, fixtures, { GITHUB_RUN_ATTEMPT: "1" }, ["700", "699", "698", "697", "696", "695", "694"])
+    assert.deepStrictEqual(result.runs, ["700", "698", "697", "696", "695"])
   }, 30_000)
 })
