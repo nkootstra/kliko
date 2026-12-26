@@ -87,9 +87,15 @@ export class AmbiguousAddress extends Schema.TaggedError<AmbiguousAddress>()("Am
   }
 }
 
+/** A part of an address a person types (`Address.AddressInput`). */
+export const AddressField = Schema.Literals(["postCode", "houseNumber", "houseLetter", "addition"])
+export type AddressField = typeof AddressField.Type
+
 /** Input failed validation before any provider was asked. */
 export class InvalidParameters extends Schema.TaggedError<InvalidParameters>()("InvalidParameters", {
-  message: Schema.String
+  message: Schema.String,
+  /** The part of an address that is wrong, when an address was checked (`Address.toQuery`), so callers can name it in their own terms. */
+  field: Schema.optionalKey(AddressField)
 }) {}
 
 /**
