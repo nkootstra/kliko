@@ -582,7 +582,7 @@ Every tool takes an address: `postcode` (`0000ZZ` or `0000 zz`), `house_number`,
 
 The waste types are `GREY` (residual), `GREEN` (garden and food), `PAPER`, `PACKAGES` (plastic, metal and cartons), `TREE` (Christmas trees), `GREY_PACKAGES` (residual waste and packaging in one bin, as in Almere), `BRANCHES`, `TEXTILE` and `MOBILE_DROP_OFF` (a truck parked nearby where you bring waste yourself; nothing is picked up at the door). A type Kliko doesn't know comes back under the collector's own code, with `dutch_name: null`.
 
-There is also a prompt, `bins_tonight`, and a resource, `kliko://address/default`, which shows the owner's default address. Guests get no address from it.
+There is also a prompt, `bins_tonight`, and a resource, `kliko://address/default`, which shows the owner's default address, or why it cannot be resolved in the words a tool would use. Guests get no address from it.
 
 Example result of `get_next_pickup` with `{ "postcode": "0000ZZ", "house_number": 1, "type": "GREY" }`:
 

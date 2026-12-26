@@ -507,6 +507,23 @@ export const toToolFailure = (collectors: ReadonlyArray<Calendar.CollectorInfo>)
     })
 }
 
+/**
+ * Logs why a collector or the address register could not answer (`detail` never holds an address); other errors are
+ * answers, not faults, and log nothing.
+ */
+export const logUnavailable = (error: ResolveError): Effect.Effect<void> =>
+  Match.valueTags(error, {
+    CollectorUnavailable: (e) =>
+      Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, reason: e.reason, detail: e.detail }),
+    LocatorUnavailable: (e) =>
+      Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, reason: e.reason, detail: e.detail }),
+    AddressNotFound: () => Effect.void,
+    NotListed: () => Effect.void,
+    AmbiguousAddress: () => Effect.void,
+    InvalidParameters: () => Effect.void,
+    NotCovered: () => Effect.void
+  })
+
 const addressInputOf = (args: AddressArgs): Option.Option<Address.AddressInput> =>
   args.postcode === undefined || args.house_number === undefined
     ? Option.none()
@@ -590,22 +607,8 @@ export const HandlersLive = KlikoTools.toLayer(
     const settings = yield* Settings
     const explain = toToolFailure(calendar.collectors)
     const failWith = (error: ResolveError) => Effect.flatMap(PlainDate.today(), (today) => Effect.fail(explain(error, today)))
-    /**
-     * Logs why a collector failed (its `detail` never holds an address) before
-     * the model gets the short, actionable version.
-     */
-    const toFailure = (error: ResolveError) =>
-      Match.valueTags(error, {
-        CollectorUnavailable: (e) =>
-          Effect.logWarning("collector unavailable", { collector: e.collector, transient: e.transient, reason: e.reason, detail: e.detail }),
-        LocatorUnavailable: (e) =>
-          Effect.logWarning("locator unavailable", { locator: e.locator, transient: e.transient, reason: e.reason, detail: e.detail }),
-        AddressNotFound: () => Effect.void,
-        NotListed: () => Effect.void,
-        AmbiguousAddress: () => Effect.void,
-        InvalidParameters: () => Effect.void,
-        NotCovered: () => Effect.void
-      }).pipe(Effect.andThen(failWith(error)))
+    /** Logs why a collector failed before the model gets the short, actionable version. */
+    const toFailure = (error: ResolveError) => logUnavailable(error).pipe(Effect.andThen(failWith(error)))
 
     const resolve = Effect.fn("Handlers.resolve")(function*(args: AddressArgs) {
       const caller = yield* CurrentCaller

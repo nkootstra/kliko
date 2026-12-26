@@ -3,7 +3,7 @@
  * result whose text is `{ error, hint, reason? }`. Over the real wire protocol.
  */
 import { assert, describe, it } from "@effect/vitest"
-import { Calendar, ResponseCache, Testing } from "@kliko/core"
+import { Calendar, Municipality, ResponseCache, Testing } from "@kliko/core"
 import * as Cause from "effect/Cause"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -50,14 +50,18 @@ const failureOf = (result: { readonly isError?: boolean | undefined; readonly co
   return parsed as { readonly error: string; readonly hint: string; readonly reason?: string }
 }
 
+/** The fake collector over a fresh cache, with `0000ZZ` where `postCodes` places it. */
+const calendarOf = (collector: Testing.FakeCollector, postCodes?: Parameters<typeof Testing.layerLocator>[0]) =>
+  Calendar.layerOf(collector).pipe(
+    Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
+    Layer.provide(KeyValueStore.layerMemory),
+    Layer.provide(Testing.layerLocator(postCodes))
+  )
+
 /** The fake collector, but every address lookup dies with a message that holds the address, as an encoding bug would. */
 const dying = Effect.gen(function*() {
   const fake = yield* Testing.makeFake({ name: "Fake Afval" })
-  return Calendar.layerOf({ ...fake, findAddresses: () => Effect.die(new TypeError("could not encode 0000ZZ 1 Teststraat")) }).pipe(
-    Layer.provide(ResponseCache.layer({ secret: settings().cacheSecret })),
-    Layer.provide(KeyValueStore.layerMemory),
-    Layer.provide(Testing.layerLocator())
-  )
+  return calendarOf({ ...fake, findAddresses: () => Effect.die(new TypeError("could not encode 0000ZZ 1 Teststraat")) })
 })
 
 describe("a defect in a tool call", () => {
@@ -98,4 +102,37 @@ describe("a defect in a tool call", () => {
       const failed = yield* Effect.exit(guarded(() => Effect.fail({ error: "No address found for 0000ZZ 1." }))())
       assert.deepStrictEqual(failed, Exit.fail({ error: "No address found for 0000ZZ 1." }))
     }))
+})
+
+describe("the owner's default address resource", () => {
+  const read = (calendar: Layer.Layer<Calendar.Calendar>) =>
+    Effect.gen(function*() {
+      const client = yield* connect(yield* serve({ calendar }), { token: OWNER_TOKEN })
+      return JSON.stringify(yield* client.readResource({ uri: "kliko://address/default" }))
+    })
+
+  it.effect("says why a lasting failure fails, never \"right now\"", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      const elsewhere = Municipality.make("9998", "Andergemeente")
+      const text = yield* read(calendarOf(fake, { "0000ZZ": [elsewhere] }))
+      assert.include(text, "could not be resolved. Kliko does not cover Andergemeente (yet).")
+      assert.notInclude(text, "right now")
+    }).pipe(Effect.scoped))
+
+  it.effect("says an outage is one, and logs it as a tool call does", () =>
+    Effect.gen(function*() {
+      yield* at("2026-12-10T12:00:00Z")
+      const log = capturing()
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      yield* fake.setDown(true)
+      const text = yield* read(calendarOf(fake)).pipe(Effect.provide(log.layer))
+      assert.include(text, "Fake Afval's calendar service is not answering right now.")
+      const warning = log.lines.find((line) => line.includes("\"collector unavailable\""))
+      assert.isDefined(warning, log.lines.join("\n"))
+      assert.include(warning, "\"Warn\"")
+      assert.include(warning, "\"reason\":\"network\"")
+      for (const secret of ["0000ZZ", "Teststraat"]) assert.notInclude(log.lines.join("\n"), secret)
+    }).pipe(Effect.scoped))
 })

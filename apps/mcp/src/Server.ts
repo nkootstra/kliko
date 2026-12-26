@@ -3,7 +3,7 @@
  * suits Workers) and `GET /healthz`. Runtime-agnostic: the Worker and the
  * tests serve the same `HttpEffect`.
  */
-import { Address, Calendar, ResponseCache } from "@kliko/core"
+import { Address, Calendar, PlainDate, ResponseCache } from "@kliko/core"
 import * as Arr from "effect/Array"
 import { McpProtocol, McpSchema, McpServer } from "effect/ai"
 import * as Context from "effect/Context"
@@ -17,7 +17,7 @@ import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import { authenticate, Caller, CurrentCaller } from "./Caller.ts"
 import { logged, toolName } from "./CallLog.ts"
-import { collectsToday, HandlersLive } from "./Handlers.ts"
+import { collectsToday, HandlersLive, logUnavailable, toToolFailure } from "./Handlers.ts"
 import { Settings } from "./Settings.ts"
 import { KlikoTools } from "./Tools.ts"
 
@@ -83,6 +83,7 @@ const CallerMiddleware = McpServer.middleware<{ provides: CurrentCaller }>()(
 const DefaultAddressResource = Layer.unwrap(Effect.gen(function*() {
   const calendar = yield* Calendar.Calendar
   const settings = yield* Settings
+  const explain = toToolFailure(calendar.collectors)
   return McpServer.resource({
     uri: "kliko://address/default",
     name: "Default address",
@@ -97,7 +98,13 @@ const DefaultAddressResource = Layer.unwrap(Effect.gen(function*() {
           calendar.resolve(address).pipe(
             // Who collects there today: never a collector before its first day.
             Effect.map((at) => `${Address.format(at.address)} (${collectsToday(at) ?? "collector not known to Kliko"})`),
-            Effect.orElseSucceed(() => "The configured default address could not be resolved right now.")
+            // What a tool would say about it, logged as a tool's outage is: never "right now" for a lasting failure.
+            Effect.catch((error) =>
+              logUnavailable(error).pipe(
+                Effect.andThen(PlainDate.today()),
+                Effect.map((today) => `The configured default address could not be resolved. ${explain(error, today).error}`)
+              )
+            )
           )
       })
     })
