@@ -238,8 +238,9 @@ const groningenFixture: Registry.Entry = {
 
 /**
  * 11 only a chemical-waste day (KCA); 12 only a Christmas-tree day under Groningen's code (KERSTBOMEN); 13 bin days in
- * December 2026 and none in 2027, its last on 30 December, as the portal still lists them in January (from a cache, or
- * a portal that keeps past days); 14 that home once the portal lists nothing at all.
+ * December 2026 and none in 2027, its last on 30 December, still listed after that day as a calendar cached on or
+ * before 30 December would be (the API itself lists days from today only: packages/burgerportaal/README.md); 14 that
+ * home once the API lists nothing at all, which by the README is the case from 31 December on.
  */
 const groningenHomes = {
   [GRONINGEN_ORGANISATION]: [
@@ -390,7 +391,7 @@ describe("MCP: Groningen's codes, with the warning declared", () => {
           today: [lastGreen(0)]
         })
       )
-      // The day after it, and in January while the portal still lists December: every tool warns.
+      // The day after it, and in January, from a calendar cached on or before 30 December: every tool warns.
       assert.deepStrictEqual(
         yield* answers(13, "2026-12-31T18:00:00Z"),
         expected(13, "2026-12-31", "2027-01-31", "2026-12-30", [], { unresolved: true })
