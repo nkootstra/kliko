@@ -1,7 +1,7 @@
 /**
  * The shared upstream safeguards, held by every provider SDK on the requests
  * its in-memory upstream leads it to, not only the ones its own tests pick.
- * Each SDK (one row per package under `packages/`, checked below) runs for
+ * Each SDK (one row per package under `packages/`, in `sdkPlatforms.ts`, checked below) runs for
  * real: 0000ZZ 1 and 0000ZZ 2, each asked on its own, each address found then
  * asked for a year of schedules; and the same again two hours later, when
  * kept answers have expired and BurgerPortaal renews its token. A client
@@ -66,25 +66,7 @@
  *   `packages/core/test/upstream.test.ts` (`issueOf`) holds their redaction.
  */
 import { assert, describe, it } from "@effect/vitest"
-import * as Afvalinfolijn from "@kliko/afvalinfolijn"
-import * as Amsterdam from "@kliko/amsterdam"
-import * as Burgerportaal from "@kliko/burgerportaal"
-import * as Circulus from "@kliko/circulus"
-import { Address, type Collector, PlainDate, Testing as CoreTesting, Upstream } from "@kliko/core"
-import * as DeAfvalApp from "@kliko/deafvalapp"
-import * as ICalendar from "@kliko/icalendar"
-import * as Irado from "@kliko/irado"
-import * as KlikoGroep from "@kliko/klikogroep"
-import * as MijnAfvalhulp from "@kliko/mijnafvalhulp"
-import * as MijnAfvalwijzer from "@kliko/mijnafvalwijzer"
-import * as Montferland from "@kliko/montferland"
-import * as Omrin from "@kliko/omrin"
-import * as Opzet from "@kliko/opzet"
-import * as Rd4 from "@kliko/rd4"
-import * as Reinis from "@kliko/reinis"
-import * as Rova from "@kliko/rova"
-import * as Straatbeeld from "@kliko/straatbeeld"
-import * as Ximmio from "@kliko/ximmio"
+import { Address, type Collector, PlainDate } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -95,21 +77,14 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
-import * as Redacted from "effect/Redacted"
 import * as References from "effect/References"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { MAX_ICS_BYTES } from "../../../packages/icalendar/src/operations/request.ts"
-import { MAX_BODY_BYTES as KLIKOGROEP_MAX_BYTES } from "../../../packages/klikogroep/src/operations/request.ts"
-import { MAX_PAGE_BYTES as AFVALHULP_MAX_BYTES } from "../../../packages/mijnafvalhulp/src/operations/session.ts"
-import { MAX_PAGE_BYTES as MONTFERLAND_PAGE_BYTES, MAX_PDF_BYTES } from "../../../packages/montferland/src/operations/session.ts"
-import { MAX_BODY_BYTES as STRAATBEELD_MAX_BYTES } from "../../../packages/straatbeeld/src/operations/request.ts"
-import { montferlandServing, servingUtrecht } from "./workerd/serving.ts"
+import { isPdf, type Platform, platforms } from "./sdkPlatforms.ts"
 
 /**
  * How a marked answer is marked: its data (`values`), every text node or word (`markup`), the postcode moved
@@ -163,7 +138,6 @@ const TIMEOUT = 60_000
 
 const decoder = new TextDecoder()
 const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
-const isPdf = (contentType: string) => contentType.startsWith("application/pdf")
 const isHtml = (text: string) => /<[a-z!/]/i.test(text)
 
 /** Every string replaced by the marker, and every key holding a digit (a record's key: a year, a date, an id). */
@@ -350,207 +324,7 @@ const wrap = (fake: HttpClient.HttpClient, recorder: Recorder): HttpClient.HttpC
       }))
   })
 
-const client = (fake: HttpClient.HttpClient, recorder: Recorder) => Layer.succeed(HttpClient.HttpClient, wrap(fake, recorder))
 
-interface Platform {
-  /** The package's directory under `packages/`. */
-  readonly pkg: string
-  readonly name: string
-  /** Whether the SDK's client keeps its own span (its URLs hold no address). */
-  readonly keepsSpan?: true
-  /** The most the SDK may read of a body of this content type. */
-  readonly cap: (contentType: string) => number
-  /**
-   * The debug annotations, by key, that list upstream waste-type labels the SDK could not map, logged on purpose
-   * so they can be mapped, with the fixed reasons a label may carry. A marker is allowed there only as a whole
-   * label; the line is still checked for an address or a URL.
-   */
-  readonly wasteLabels?: Readonly<Record<string, ReadonlyArray<string>>>
-  readonly collectors: (recorder: Recorder) => Effect.Effect<ReadonlyArray<Collector.WasteCollector>>
-}
-
-const defaultCap = () => Upstream.DEFAULT_MAX_BYTES
-
-/** A row: the SDK's own layer over the wrapped fake, its retries off, and the register it reads where it reads one. */
-const platform = <S>(
-  pkg: string,
-  name: string,
-  collectors: Effect.Effect<ReadonlyArray<Collector.WasteCollector>, never, S>,
-  layer: (recorder: Recorder) => Layer.Layer<S>,
-  options: {
-    readonly keepsSpan?: true
-    readonly cap?: (contentType: string) => number
-    readonly wasteLabels?: Readonly<Record<string, ReadonlyArray<string>>>
-  } = {}
-): Platform => ({
-  pkg,
-  name,
-  ...(options.keepsSpan === undefined ? {} : { keepsSpan: options.keepsSpan }),
-  ...(options.wasteLabels === undefined ? {} : { wasteLabels: options.wasteLabels }),
-  cap: options.cap ?? defaultCap,
-  collectors: (recorder) => Effect.provide(collectors, layer(recorder))
-})
-
-const platforms: ReadonlyArray<Platform> = [
-  platform(
-    "ximmio",
-    "Ximmio",
-    Ximmio.collectors,
-    (r) =>
-      Ximmio.Ximmio.layerWith({}).pipe(
-        Layer.provide(client(Ximmio.Testing.fakeHttpClient(), r)),
-        Layer.provide(CoreTesting.layerRegister({})),
-        Layer.provide(Ximmio.Retry.layer(Ximmio.Retry.noRetries))
-      ),
-    { keepsSpan: true }
-  ),
-  platform("opzet", "Opzet", Opzet.collectors, (r) =>
-    Opzet.Opzet.layerWith({}).pipe(Layer.provide(client(Opzet.Testing.fakeHttpClient(), r)), Layer.provide(Opzet.Retry.layer(Opzet.Retry.noRetries)))),
-  platform(
-    "mijnafvalwijzer",
-    "MijnAfvalwijzer",
-    MijnAfvalwijzer.collectors,
-    (r) =>
-      MijnAfvalwijzer.MijnAfvalwijzer.layerWith({}).pipe(
-        Layer.provide(client(MijnAfvalwijzer.Testing.fakeHttpClient(), r)),
-        Layer.provide(CoreTesting.layerRegister({})),
-        Layer.provide(MijnAfvalwijzer.Retry.layer(MijnAfvalwijzer.Retry.noRetries))
-      ),
-    { cap: () => MijnAfvalwijzer.MijnAfvalwijzerConfig.DEFAULT_MAX_BYTES }
-  ),
-  platform("rova", "ROVA", Rova.collectors, (r) =>
-    Rova.Rova.layerWith({}).pipe(Layer.provide(client(Rova.Testing.fakeHttpClient(), r)), Layer.provide(Rova.Retry.layer(Rova.Retry.noRetries)))),
-  platform("circulus", "Circulus", Circulus.collectors, (r) =>
-    Circulus.Circulus.layerWith({}).pipe(
-      Layer.provide(client(Circulus.Testing.fakeHttpClient(), r)),
-      Layer.provide(Circulus.Retry.layer(Circulus.Retry.noRetries))
-    )),
-  platform(
-    "amsterdam",
-    "Amsterdam",
-    Amsterdam.collectors,
-    (r) =>
-      Amsterdam.Amsterdam.layerWith({}).pipe(
-        Layer.provide(client(Amsterdam.Testing.fakeHttpClient(), r)),
-        Layer.provide(Amsterdam.Retry.layer(Amsterdam.Retry.noRetries))
-      ),
-    // `fraction: reason` for each unresolved row (`schemas/Rule.ts`, `RowReason`).
-    {
-      wasteLabels: {
-        reasons: [
-          "fraction and route type",
-          "dated notice",
-          "notice",
-          "weekday",
-          "put-out time",
-          "nth weekday with several days",
-          "4-weekly without a start date",
-          "4-weekly start date on another weekday",
-          "date list for no current year",
-          "date list for next year",
-          "interval",
-          "frequency"
-        ]
-      }
-    }
-  ),
-  platform("rd4", "Rd4", Rd4.collectors, (r) =>
-    Rd4.Rd4.layerWith({}).pipe(Layer.provide(client(Rd4.Testing.fakeHttpClient(), r)), Layer.provide(Rd4.Retry.layer(Rd4.Retry.noRetries)))),
-  platform(
-    "deafvalapp",
-    "DeAfvalApp",
-    DeAfvalApp.collectors,
-    (r) =>
-      DeAfvalApp.DeAfvalApp.layerWith({}).pipe(
-        Layer.provide(client(DeAfvalApp.Testing.fakeHttpClient(), r)),
-        Layer.provide(DeAfvalApp.Testing.fakeRegister()),
-        Layer.provide(DeAfvalApp.Retry.layer(DeAfvalApp.Retry.noRetries))
-      ),
-    { cap: () => DeAfvalApp.Wire.MAX_BODY_LENGTH }
-  ),
-  platform(
-    "afvalinfolijn",
-    "Afvalinfolijn",
-    Afvalinfolijn.collectors,
-    (r) =>
-      Afvalinfolijn.Afvalinfolijn.layerWith({}).pipe(
-        Layer.provide(client(Afvalinfolijn.Testing.fakeHttpClient(), r)),
-        Layer.provide(Afvalinfolijn.Retry.layer(Afvalinfolijn.Retry.noRetries))
-      ),
-    // The key of each stream with an unmapped name (`Client.ts`).
-    { wasteLabels: { streams: [] } }
-  ),
-  platform("irado", "Irado", Irado.collectors, (r) =>
-    Irado.Irado.layerWith({}).pipe(Layer.provide(client(Irado.Testing.fakeHttpClient(), r)), Layer.provide(Irado.Retry.layer(Irado.Retry.noRetries)))),
-  platform("reinis", "Reinis", Reinis.collectors, (r) =>
-    Reinis.Reinis.layerWith({}).pipe(Layer.provide(client(Reinis.Testing.fakeHttpClient(), r)), Layer.provide(Reinis.Retry.layer(Reinis.Retry.noRetries)))),
-  platform("burgerportaal", "BurgerPortaal", Burgerportaal.collectorsOf(servingUtrecht), (r) =>
-    Burgerportaal.Burgerportaal.layerWith({ apiKey: Option.some(Redacted.make(Burgerportaal.Testing.FAKE_API_KEY)) }).pipe(
-      Layer.provide(client(Burgerportaal.Testing.fakeHttpClient(), r)),
-      Layer.provide(Burgerportaal.Retry.layer(Burgerportaal.Retry.noRetries))
-    )),
-  platform("omrin", "Omrin", Omrin.collectors, (r) =>
-    Omrin.Omrin.layerWith({}).pipe(Layer.provide(client(Omrin.Testing.fakeHttpClient(), r)), Layer.provide(Omrin.Retry.layer(Omrin.Retry.noRetries)))),
-  platform(
-    "mijnafvalhulp",
-    "Afvalhulp",
-    MijnAfvalhulp.collectors,
-    (r) =>
-      MijnAfvalhulp.MijnAfvalhulp.layerWith({}).pipe(
-        Layer.provide(client(MijnAfvalhulp.Testing.fakeHttpClient(), r)),
-        Layer.provide(MijnAfvalhulp.Testing.fakeRegister()),
-        Layer.provide(MijnAfvalhulp.Retry.layer(MijnAfvalhulp.Retry.noRetries))
-      ),
-    { cap: () => AFVALHULP_MAX_BYTES }
-  ),
-  platform(
-    "icalendar",
-    "iCalendar",
-    ICalendar.collectors,
-    (r) =>
-      ICalendar.ICalendar.layerWith({}).pipe(
-        Layer.provide(client(ICalendar.Testing.fakeHttpClient(), r)),
-        Layer.provide(ICalendar.Testing.fakeRegister()),
-        Layer.provide(ICalendar.Retry.layer(ICalendar.Retry.noRetries))
-      ),
-    { cap: (contentType) => contentType.startsWith("text/calendar") ? MAX_ICS_BYTES : ICalendar.Page.MAX_PAGE_BYTES }
-  ),
-  platform(
-    "montferland",
-    "Montferland",
-    montferlandServing,
-    (r) =>
-      Montferland.Montferland.layerWith({}).pipe(
-        Layer.provide(client(Montferland.Testing.fakeHttpClient(), r)),
-        Layer.provide(Montferland.Retry.layer(Montferland.Retry.noRetries))
-      ),
-    { cap: (contentType) => isPdf(contentType) ? MAX_PDF_BYTES : MONTFERLAND_PAGE_BYTES }
-  ),
-  platform(
-    "straatbeeld",
-    "Straatbeeld",
-    Straatbeeld.collectors,
-    (r) =>
-      Straatbeeld.Straatbeeld.layerWith({}).pipe(
-        Layer.provide(client(Straatbeeld.Testing.fakeHttpClient(), r)),
-        Layer.provide(Straatbeeld.Testing.fakeRegister()),
-        Layer.provide(Straatbeeld.Retry.layer(Straatbeeld.Retry.noRetries))
-      ),
-    { cap: () => STRAATBEELD_MAX_BYTES }
-  ),
-  platform(
-    "klikogroep",
-    "Kliko Groep",
-    KlikoGroep.collectors,
-    (r) =>
-      KlikoGroep.KlikoGroep.layerWith({}).pipe(
-        Layer.provide(client(KlikoGroep.Testing.fakeHttpClient(), r)),
-        Layer.provide(KlikoGroep.Testing.fakeRegister()),
-        Layer.provide(KlikoGroep.Retry.layer(KlikoGroep.Retry.noRetries))
-      ),
-    { cap: () => KLIKOGROEP_MAX_BYTES }
-  )
-]
 
 interface Run {
   readonly recorder: Recorder
@@ -590,7 +364,7 @@ const run = (p: Platform, change: Change, target: number | "all" = "all"): Effec
               Effect.flatMap((found) => collector.schedules({ addressId: found[0].id, from: today, to: PlainDate.addDays(today, 365) })),
               Effect.result
             ))))
-    const outcomes = yield* p.collectors(recorder).pipe(
+    const outcomes = yield* p.collectors((fake) => wrap(fake, recorder)).pipe(
       Effect.flatMap((all) =>
         Effect.gen(function*() {
           const first = yield* round(all)
