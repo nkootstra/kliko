@@ -64,6 +64,8 @@ export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 const entry = Schema.decodeSync(Entry)
 
 const VERIFIED = "2026-12-12"
+/** The last publication survey of the municipalities left out until every address has next year's calendar (VERIFICATION.md). */
+const SURVEYED = "2026-12-21"
 
 /** The App Store listing of the AfvalWijzer app, which names the municipalities that use it. */
 const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
@@ -110,12 +112,12 @@ const notYetPublished = (fields: { readonly id: string; readonly code: string; r
     id: fields.id,
     name: `Gemeente ${fields.name}`,
     website: HOST,
-    verifiedAt: VERIFIED,
+    verifiedAt: SURVEYED,
     served: [],
     excluded: [{
       municipality: m(fields.code, fields.name),
       reason:
-        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${VERIFIED}). See ${HOST}.`
+        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${SURVEYED}). See ${HOST}.`
     }],
     types: {},
     sources: [APP_LISTING]
