@@ -13,7 +13,9 @@
  * file's URL. It stays in this Worker's memory, never in a store, and is never
  * logged. A failure is never kept, nor a refusal, nor a page that is not a
  * calendar page or whose snapshot does not read: the calendar asks Afvalhulp
- * again, in its own session.
+ * again, in its own session. A calendar read in its own session is kept the
+ * same way, so the next calendar read for the address within 30 seconds reads
+ * it too.
  *
  * The lookup always asks Afvalhulp itself; only the calendar reads what was
  * kept. Every lookup first drops what an earlier one kept for its address

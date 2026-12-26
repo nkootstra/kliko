@@ -392,6 +392,18 @@ describe("a lookup, then the calendar", () => {
       assert.strictEqual(pages(seen), 2)
     }))
 
+  it.effect("a calendar read in its own session is kept too: a second within 30 seconds reads it, a later one asks again", () =>
+    Effect.gen(function*() {
+      const id = Address.AddressId.make("0000ZZ:2:")
+      const soon = yield* asking((api) => Effect.andThen(api.schedules({ addressId: id, ...year }), api.schedules({ addressId: id, ...year })))
+      assert.strictEqual(pages(soon.seen), 1)
+      assert.isTrue(soon.result._tag === "Success" && soon.result.success.entries.length > 0)
+      const later = yield* asking((api) =>
+        Effect.andThen(api.schedules({ addressId: id, ...year }), Effect.andThen(TestClock.adjust("31 seconds"), api.schedules({ addressId: id, ...year })))
+      )
+      assert.strictEqual(pages(later.seen), 2)
+    }))
+
   it.effect("one unit's calendar never answers for another unit or the bare number", () =>
     Effect.gen(function*() {
       const { result, seen } = yield* asking((api) =>
