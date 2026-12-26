@@ -9,7 +9,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as TestClock from "effect/testing/TestClock"
-import { collectors, Registry, Reinis, Testing, toCollector } from "../src/index.ts"
+import { collectors, NoData, Registry, Reinis, Testing, toCollector, toUnavailable, UpstreamDecodeError } from "../src/index.ts"
 
 /** Noon on 14 December 2026 in Amsterdam: "today" for these tests, unless one says otherwise. */
 const DEC_14 = Date.parse("2026-12-14T11:00:00Z")
@@ -155,6 +155,14 @@ describe("schedules", () => {
       const day = yield* Effect.exit(c.schedules({ addressId: home.id, ...range("2026-12-15", "2026-12-15") }))
       assert.include(JSON.stringify(day), "calendar: no collection data")
     }).pipe(Effect.provide(Reinis.layerTest())))
+
+  it("no collection data is told apart by its tag, never by an issue's text", () => {
+    // A decode failure is unreadable and lasting, whatever its issue says.
+    const unreadable = toUnavailable("Reinis", new UpstreamDecodeError({ operation: "calendar", issue: "no collection data for the address" }))
+    assert.deepStrictEqual([unreadable.reason, unreadable.transient], ["unreadable", false])
+    const noData = toUnavailable("Reinis", new NoData({ operation: "calendar" }))
+    assert.deepStrictEqual([noData.reason, noData.transient, noData.detail], ["noDays", true, "calendar: no collection data"])
+  })
 
   it.effect("a quiet day at a home with rounds is no pickups that day", () =>
     Effect.gen(function*() {
