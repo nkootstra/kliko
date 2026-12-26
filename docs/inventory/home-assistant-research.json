@@ -41,7 +41,7 @@
    "complexity": "large",
    "change": "2026-12-24: 2027 PDFs per waste type, drawn zones without a street list",
    "recheck": "2027-01-05 (Ximmio type survey; again after 1 June)",
-   "projection": "best"
+   "projection": "none"
   },
   "0203": {
    "name": "Barneveld",
@@ -336,7 +336,7 @@
    "category": 6,
    "complexity": "large",
    "change": "2026-12-26: the neighbourhood table and the paper routes contradict each other (Moesel, Keent, Stramproy)",
-   "recheck": "February 2027, again after 29 March",
+   "recheck": "2027-02-01 (by hand; again after 29 March)",
    "projection": "none"
   },
   "1509": {

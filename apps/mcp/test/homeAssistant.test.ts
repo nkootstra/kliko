@@ -50,6 +50,17 @@ describe("home assistant comparison", () => {
       assert.throws(() => render(data, entries, inventory, proven), "but its references and evidence give 2")
     }))
 
+  it.effect("leaves a municipality with no readable source out of the projections", () =>
+    Effect.sync(() => {
+      // Haaksbergen's complexity is large: no source Kliko could read without a new design.
+      const haaksbergen = research.rows["0158"]
+      assert.isDefined(haaksbergen)
+      if (haaksbergen === undefined) return
+      assert.strictEqual(haaksbergen.complexity, "large")
+      const counted = { ...research, rows: { ...research.rows, "0158": { ...haaksbergen, projection: "best" as const } } }
+      assert.throws(() => render(data, entries, inventory, counted), "0158 Haaksbergen has complexity large")
+    }))
+
   it.effect("reads GraafG's organisation table, which names Leiden", () =>
     Effect.sync(() => {
       const named = data.municipalities["0546"]?.named ?? []
