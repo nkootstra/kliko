@@ -4,7 +4,7 @@
  * `collectors`, one `WasteCollector` per registry entry for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -68,18 +68,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Day>): Rea
   const typed = Arr.getSomes(
     Arr.map(list, (day) => Option.map(MontferlandPickupType.fromName(entry.names, day.name), (type) => ({ type, name: day.name, date: day.date })))
   )
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.name), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    MontferlandPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.name))
 }
 
 /**

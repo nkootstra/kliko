@@ -3,7 +3,7 @@
  * `wsa/v1` namespace on irado.nl), and the `WasteCollector`s on it (Irado in
  * Schiedam, Vlaardingen and Capelle aan den IJssel) for `@kliko/core`.
  */
-export { collectors, type Interface as IradoInterface, Irado, toCollector, toSchedules, toUnavailable } from "./Client.ts"
+export { collectors, type Interface as IradoInterface, Irado, toCollector, toSchedules } from "./Client.ts"
 export * as Coverage from "./Coverage.ts"
 export {
   isRetryable,

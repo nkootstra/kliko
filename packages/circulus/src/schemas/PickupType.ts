@@ -28,7 +28,6 @@
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 
@@ -68,9 +67,3 @@ export const fromCode = (code: string): PickupType.PickupType =>
     onNone: () => PickupType.PickupType.cases.Unknown.make({ text: nameOf(code) }),
     onSome: (rule) => rule === "KERBSIDE" ? PickupType.otherKerbside(nameOf(code)) : PickupType.fromKey(rule)
   })
-
-/** Schedules in `PickupType.Order`. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

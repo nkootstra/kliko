@@ -23,7 +23,9 @@ import {
   PickupType,
   PlainDate,
   PostCode,
+  type PutOut,
   ResponseCache,
+  schedulesByType,
   SealedStore,
   Testing
 } from "../src/index.ts"
@@ -121,6 +123,40 @@ describe("PickupType", () => {
         assert.isTrue(PickupType.Order(a, c) <= 0, "transitive")
       }
     }))
+})
+
+describe("schedulesByType", () => {
+  const pickups = Arbitrary.array(
+    Arbitrary.all({ type, date, code: Arbitrary.schema(Schema.Literals(["a", "b", "c"])) }),
+    { maxLength: 12 }
+  )
+  const rules: Readonly<Record<string, PutOut>> = {
+    a: { from: "EveningBefore", instruction: "Avond" },
+    b: { from: "SameDay", instruction: "Ochtend", earliest: "06:00" }
+  }
+  const ruleOf = (pickup: { readonly code: string }) => Option.fromNullishOr(rules[pickup.code])
+
+  it.effect.prop(
+    "one schedule per type in PickupType.Order, its days once in date order, put-out from its first pickup or no key",
+    [pickups],
+    ([input]) =>
+      Effect.sync(() => {
+        const schedules = schedulesByType(input, ruleOf)
+        const types = Arr.dedupeWith(Arr.map(input, (p) => p.type), PickupType.equals)
+        assert.strictEqual(schedules.length, types.length)
+        schedules.forEach((schedule, i) => {
+          const previous = schedules[i - 1]
+          if (previous !== undefined) assert.isTrue(PickupType.Order(previous.type, schedule.type) < 0, "strictly in PickupType.Order")
+          const own = Arr.filter(input, (p) => PickupType.equals(p.type, schedule.type))
+          assert.deepStrictEqual(schedule.dates, Arr.dedupe(Arr.sort(Arr.map(own, (p) => p.date), PlainDate.Order)))
+          Option.match(Option.flatMap(Arr.head(own), ruleOf), {
+            onNone: () => assert.isFalse("putOut" in schedule, "no putOut key without a rule"),
+            onSome: (rule) => assert.deepStrictEqual(schedule.putOut, rule)
+          })
+        })
+        assert.deepStrictEqual(Arr.map(schedulesByType(input), (s) => Object.keys(s)), Arr.map(schedules, () => ["type", "dates"]))
+      })
+  )
 })
 
 describe("Calendar.flatten", () => {

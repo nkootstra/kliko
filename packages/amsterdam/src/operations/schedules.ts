@@ -35,12 +35,6 @@ import type { Rows } from "./request.ts"
 
 export type SchedulesError = InvalidParameters | UpstreamError
 
-/** Schedules in `PickupType.Order`: known types in a fixed order, then the rest by name. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)
-
 type Dated = Data.TaggedEnum.Value<Reading, "Dated">
 
 /**
@@ -68,7 +62,7 @@ export const toSchedules = (
     })),
     (schedule) => Arr.isReadonlyArrayNonEmpty(schedule.dates)
   )
-  return Arr.sort([...schedules, ...undated(readings)], ScheduleOrder)
+  return Arr.sort([...schedules, ...undated(readings)], PickupType.ScheduleOrder)
 }
 
 /**

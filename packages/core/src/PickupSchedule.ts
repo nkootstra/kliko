@@ -1,9 +1,12 @@
 /**
  * Pickups, in domain terms.
  */
+import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
+import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
-import { PickupType } from "./PickupType.ts"
-import { PlainDate } from "./PlainDate.ts"
+import { key, PickupType, ScheduleOrder } from "./PickupType.ts"
+import { Order as DateOrder, PlainDate } from "./PlainDate.ts"
 
 /**
  * When a collection may be put out, as the collector states it. Optional: a
@@ -94,6 +97,30 @@ export const unresolvedSchedule = (type: PickupType, reason: UnresolvedReason): 
   dates: [],
   unresolved: reason
 })
+
+/**
+ * Pickups as schedules: one per type (by `PickupType.key`), every day once in
+ * date order, in `PickupType.ScheduleOrder`. The put-out rule is read from the
+ * first pickup of each type (in input order) and left out when there is none.
+ * Pure. Every dated SDK shapes its schedules here, so a change to it changes
+ * their answers: decide each one's `cacheRevision` by hand, as the SDK source
+ * hashes do not cover core.
+ */
+export const schedulesByType = <P extends { readonly type: PickupType; readonly date: PlainDate }>(
+  pickups: ReadonlyArray<P>,
+  putOutOf: (first: P) => Option.Option<PutOut> = () => Option.none()
+): ReadonlyArray<PickupSchedule> =>
+  Arr.sort(
+    Arr.map(Record.values(Arr.groupBy(pickups, (pickup) => key(pickup.type))), (group): PickupSchedule => {
+      const first = Arr.headNonEmpty(group)
+      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), DateOrder))
+      return Option.match(putOutOf(first), {
+        onNone: () => ({ type: first.type, dates }),
+        onSome: (putOut) => ({ type: first.type, dates, putOut })
+      })
+    }),
+    ScheduleOrder
+  )
 
 /** One collection: a type on a day. */
 export const Pickup = Schema.Struct({
