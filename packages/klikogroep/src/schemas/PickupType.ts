@@ -10,7 +10,6 @@
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 
@@ -33,9 +32,3 @@ export const fromCode = (rules: Readonly<Record<string, Rule>>, code: string): O
         ? Option.some(PickupType.fromKey(rule))
         : Option.some(PickupType.otherKerbside(rule.kerbside))
   })
-
-/** Schedules in `PickupType.Order`: known types in a fixed order, then the others by name. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

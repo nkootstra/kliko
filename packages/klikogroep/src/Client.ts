@@ -13,7 +13,7 @@ import {
   type LocatorUnavailable,
   PickupSchedule,
   PickupType,
-  PlainDate,
+  schedulesByType,
   unresolvedSchedule,
   Upstream
 } from "@kliko/core"
@@ -104,18 +104,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
   const typed = Arr.getSomes(
     Arr.map(list, (e) => Option.map(KlikoGroepPickupType.fromCode(entry.codes, e.code), (type) => ({ type, code: e.code, date: e.date })))
   )
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.code), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    KlikoGroepPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.code))
 }
 
 /**

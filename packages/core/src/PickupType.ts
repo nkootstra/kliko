@@ -144,3 +144,6 @@ export const equals = (a: PickupType, b: PickupType): boolean => key(a) === key(
 
 /** Orders types by key, so pickups on the same day list in a stable order. */
 export const Order: Ord.Order<PickupType> = Ord.mapInput(Ord.String, key)
+
+/** Schedules (anything with a `type`) in `Order`, the order every SDK returns them in. */
+export const ScheduleOrder: Ord.Order<{ readonly type: PickupType }> = Ord.mapInput(Order, (schedule) => schedule.type)

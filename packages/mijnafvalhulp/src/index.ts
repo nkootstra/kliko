@@ -2,7 +2,7 @@
  * @kliko/mijnafvalhulp: an Effect-native SDK for Afvalhulp's public waste
  * calendar (`mijn.afvalhulp.nl`), and its `WasteCollector`s for `@kliko/core`.
  */
-export { collectors, type Interface as MijnAfvalhulpInterface, MijnAfvalhulp, toCollector, toSchedules, toUnavailable } from "./Client.ts"
+export { collectors, type Interface as MijnAfvalhulpInterface, MijnAfvalhulp, toCollector, toSchedules } from "./Client.ts"
 export * as MijnAfvalhulpConfig from "./Config.ts"
 export * as Coverage from "./Coverage.ts"
 export {

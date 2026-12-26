@@ -3,14 +3,13 @@
  * upstream failure typed; and `collectors`, one `WasteCollector` per registry
  * entry for `@kliko/core`'s `Calendar`.
  */
-import { type Address, AddressRegister, Collector, type AddressNotFound, type CollectorUnavailable, type PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, AddressRegister, Collector, type AddressNotFound, type CollectorUnavailable, type PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, MijnAfvalhulpConfig, type Options } from "./Config.ts"
 import { type UpstreamError, UpstreamDecodeError } from "./errors.ts"
@@ -70,14 +69,6 @@ export const make: Effect.Effect<
 })
 
 /**
- * What a consumer of `@kliko/core` sees when Afvalhulp fails: whether asking
- * again may help, and a reason without response content. An outage is never
- * reported as "not found" or "no pickups".
- */
-export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  Upstream.toUnavailable(collector, error)
-
-/**
  * Afvalhulp's collections as a collector's schedules: each product mapped to
  * its type under the entry's own table, grouped by type with every day once
  * in date order, the collector's put-out rule attached where it has one.
@@ -85,18 +76,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
  */
 export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
   const typed = Arr.map(list, (e) => ({ type: AfvalhulpPickupType.fromProduct(entry.products, e.product), product: e.product, date: e.date }))
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.product), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    AfvalhulpPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.product))
 }
 
 /**
@@ -120,7 +100,7 @@ export const cacheRevision = 1
  * with Afvalhulp's.
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
-  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError) => Effect.fail(Upstream.toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   const unlisted = (query: Address.AddressQuery) =>
   <A>(find: Effect.Effect<A, AddressNotFound | CollectorUnavailable>) =>

@@ -16,7 +16,6 @@
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import type { WasteType } from "./Wire.ts"
 
@@ -50,9 +49,3 @@ export const fromWasteType = (wasteType: WasteType): PickupType.PickupType =>
       onSome: PickupType.fromKey,
       onNone: () => PickupType.PickupType.cases.Unknown.make({ text: wasteType.title.trim() || wasteType.code })
     })
-
-/** Schedules in `PickupType.Order`: known types in a fixed order, then unknown ones by name. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

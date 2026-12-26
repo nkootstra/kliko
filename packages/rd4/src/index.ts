@@ -3,7 +3,7 @@
  * the `WasteCollector`s on it (Rd4, Gemeente Maastricht, Geul en Maas) for
  * `@kliko/core`.
  */
-export { collectors, type Interface as Rd4Interface, Rd4, toCollector, toSchedules, toUnavailable } from "./Client.ts"
+export { collectors, type Interface as Rd4Interface, Rd4, toCollector, toSchedules } from "./Client.ts"
 export * as Coverage from "./Coverage.ts"
 export {
   isRetryable,

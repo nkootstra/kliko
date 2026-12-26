@@ -11,6 +11,7 @@ import {
   PickupSchedule,
   PickupType,
   PlainDate,
+  schedulesByType,
   Upstream
 } from "@kliko/core"
 import * as Arr from "effect/Array"
@@ -96,18 +97,7 @@ export const toSchedules = (
       onNone: () => [],
       onSome: (type) => [{ type, code: e.fraction, date: e.date }]
     }))
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(ruleFor(first.code), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    BurgerportaalPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => ruleFor(first.code))
 }
 
 /** Why a municipality is answered as not covered when no API key is set. */

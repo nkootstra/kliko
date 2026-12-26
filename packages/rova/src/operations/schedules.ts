@@ -11,10 +11,9 @@
  * 9 December 2026), and a year it has not published is an empty list, so the
  * SDK reports exactly the days ROVA lists and never extends a pattern.
  */
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as RovaPickupType from "../schemas/PickupType.ts"
 import { CalendarResponse, type CalendarEntry, GripLocation } from "../schemas/Wire.ts"
@@ -33,14 +32,7 @@ export const toSchedules = (
 ): ReadonlyArray<PickupSchedule> => {
   const inRange = Arr.filter(list, (entry) => entry.date >= range.from && entry.date <= range.to)
   const pickups = Arr.map(inRange, (entry) => ({ type: RovaPickupType.fromWasteType(entry.wasteType), date: entry.date }))
-  const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
-    RovaPickupType.ScheduleOrder
-  )
+  return schedulesByType(pickups)
 }
 
 /** The calendar years a range touches. */
