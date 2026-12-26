@@ -102,8 +102,7 @@ import * as Redacted from "effect/Redacted"
 import * as References from "effect/References"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { readdirSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { sdkPackages } from "./sdkPackages.ts"
 import { MAX_ICS_BYTES } from "../../../packages/icalendar/src/operations/request.ts"
 import { MAX_BODY_BYTES as KLIKOGROEP_MAX_BYTES } from "../../../packages/klikogroep/src/operations/request.ts"
 import { MAX_PAGE_BYTES as AFVALHULP_MAX_BYTES } from "../../../packages/mijnafvalhulp/src/operations/session.ts"
@@ -667,11 +666,7 @@ const rows = platforms.map((p) => [p.name, p] as const)
 
 describe("every provider SDK, on the requests its fake leads to", () => {
   it("has a row for every SDK package", () => {
-    const root = join(import.meta.dirname, "../../..")
-    const sdks = readdirSync(join(root, "packages"))
-      .filter((name) => !["core", "pdok"].includes(name) && statSync(join(root, "packages", name, "src")).isDirectory())
-      .sort()
-    assert.deepStrictEqual(platforms.map((p) => p.pkg).sort(), sdks)
+    assert.deepStrictEqual(platforms.map((p) => p.pkg).sort(), sdkPackages())
   })
 
   it.effect.each(rows)("%s: every request over HTTPS, no redirect followed, no client span", ([name, p]) =>
