@@ -407,6 +407,27 @@ describe("a lookup, then the calendar", () => {
       assert.deepStrictEqual(result._tag === "Success" ? result.success[1].entries : undefined, [])
     }))
 
+  it.effect("a later lookup of the address drops what an earlier one kept, even when it fails or its page does not read", () =>
+    Effect.gen(function*() {
+      const broken = Testing.schedulePage(home2).replace(/user\.pickup-schedule/g, "user.dashboard")
+      const lookupTwiceThenCalendar = (api: MijnAfvalhulp["Service"]) =>
+        Effect.andThen(
+          find(api, { postCode: "0000ZZ", houseNumber: 2 }),
+          Effect.andThen(Effect.exit(find(api, { postCode: "0000ZZ", houseNumber: 2 })), api.schedules({ addressId: Address.AddressId.make("0000ZZ:2:"), ...year }))
+        )
+      // The second lookup's page does not read: the calendar reads a page of its own, and fails on it as the second lookup's did.
+      const unreadable = yield* asking(lookupTwiceThenCalendar, (n) => n === 6 || n === 9 ? { text: broken } : fake())
+      assert.strictEqual(pages(unreadable.seen), 3)
+      assert.deepStrictEqual(
+        unreadable.result._tag === "Failure" && unreadable.result.failure._tag === "UpstreamDecodeError" ? unreadable.result.failure.operation : undefined,
+        "calendar"
+      )
+      // The second lookup fails before it reads a page: the calendar still reads a page of its own.
+      const failed = yield* asking(lookupTwiceThenCalendar, (n) => n === 4 ? { transportError: true } : fake())
+      assert.strictEqual(pages(failed.seen), 2)
+      assert.isTrue(failed.result._tag === "Success" && failed.result.success.entries.length > 0)
+    }))
+
   it.effect("a refusal, or a page whose snapshot does not read, is not kept: the calendar asks again and says so", () =>
     Effect.gen(function*() {
       const refused = yield* asking((api) =>

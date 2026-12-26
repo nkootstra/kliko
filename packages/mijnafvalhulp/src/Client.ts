@@ -66,7 +66,7 @@ export const make: Effect.Effect<
   // The lookup keeps the calendar it read for 30 seconds; the calendar read that follows reads it (`answers.ts`).
   const answers = yield* makeAnswers(sessions)
   return MijnAfvalhulp.of({
-    findAddresses: findAddresses(sessions, answers.keep),
+    findAddresses: findAddresses(sessions, answers),
     schedules: schedules(answers),
     register: yield* AddressRegister.AddressRegister
   })

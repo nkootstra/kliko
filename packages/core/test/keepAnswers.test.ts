@@ -60,6 +60,18 @@ describe("Upstream.keepAnswers", () => {
       assert.deepStrictEqual(yield* asked, ["A"])
     }))
 
+  it.effect("forgets a key's answer on request, and only that key's: the next get asks again", () =>
+    Effect.gen(function*() {
+      const { lookup, asked } = yield* counted()
+      const kept = yield* Upstream.keepAnswers(lookup, { capacity: 8 })
+      yield* kept.keep(bare(), "bare")
+      yield* kept.keep(unit(), "unit")
+      yield* kept.forget(bare())
+      assert.strictEqual(yield* kept.get(bare()), "answer ")
+      assert.strictEqual(yield* kept.get(unit()), "unit")
+      assert.deepStrictEqual(yield* asked, [""])
+    }))
+
   it.effect("never keeps a failure: the next get asks again", () =>
     Effect.gen(function*() {
       const { lookup, asked } = yield* counted({ failFirst: true })

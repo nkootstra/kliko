@@ -20,7 +20,8 @@
  * the SDK. Afvalhulp's session and its calendar file's URL are never kept.
  * The calendar the confirmed page lists is kept for a moment, decoded, for the
  * calendar read that follows (see `answers.ts`). A lookup always asks
- * Afvalhulp itself: it never reads a kept calendar.
+ * Afvalhulp itself: it never reads a kept calendar, and it first drops the
+ * one an earlier lookup kept for the address.
  */
 import { Address, AddressKey, type AddressNotFound, Collector, type InvalidParameters } from "@kliko/core"
 import * as Effect from "effect/Effect"
@@ -28,6 +29,7 @@ import * as Data from "effect/Data"
 import * as Option from "effect/Option"
 import { PostcodeNotServed, type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import { type Key, missingParts, type Page, readPage, readWritten, type Written } from "../schemas/Page.ts"
+import type { Answers } from "./answers.ts"
 import type { Session, Sessions } from "./session.ts"
 
 /** The letter and addition as Afvalhulp compares them: together, in capitals (`A`, `2`, `A2`). */
@@ -109,21 +111,24 @@ export interface Found {
 /**
  * The address the query names, as Afvalhulp knows it. Not known, or not with
  * that letter or addition, is {@link AddressNotFound}; an answer about another
- * address is unreadable, never a substitute. `keep` gets the confirmed page,
- * to keep its calendar for the calendar read that follows (see `answers.ts`).
+ * address is unreadable, never a substitute. `answers` first forgets what an
+ * earlier lookup kept for the address, then gets the confirmed page, to keep
+ * its calendar for the calendar read that follows (see `answers.ts`).
  */
-export const findAddresses = (sessions: Sessions, keep: (key: Key, page: Page) => Effect.Effect<void>) =>
+export const findAddresses = (sessions: Sessions, answers: Pick<Answers, "keep" | "forget">) =>
   Effect.fn("MijnAfvalhulp.findAddresses")(function*(
     query: Address.AddressQuery
   ): Effect.fn.Return<Found, FindAddressesError> {
     const key = keyOf(query)
+    // Whatever this lookup comes to, an older calendar of the address no longer answers for it.
+    yield* answers.forget(key)
     const outcome = yield* Effect.flatMap(sessions, (session) => enter(session, key))
     const { written, page } = yield* Outcome.$match(outcome, {
       Entered: ({ entered }) => Effect.succeed(entered),
       Unknown: () => Effect.fail(Collector.notFoundFor(query)),
       NotServed: () => Effect.fail(new PostcodeNotServed())
     })
-    yield* keep(key, page)
+    yield* answers.keep(key, page)
     return {
       tenant: page.tenant,
       address: {

@@ -16,7 +16,9 @@
  * again, in its own session.
  *
  * The lookup always asks Afvalhulp itself; only the calendar reads what was
- * kept.
+ * kept. Every lookup first drops what an earlier one kept for its address
+ * (`forget`), so a lookup that fails, or whose page does not read, never
+ * leaves an older calendar for the calendar read that follows.
  */
 import { Upstream } from "@kliko/core"
 import * as Data from "effect/Data"
@@ -40,6 +42,8 @@ export interface Answers {
   readonly get: (key: Key) => Effect.Effect<Calendar, UpstreamError>
   /** Keeps the calendar on a page the lookup confirmed, for the calendar read that follows; a page that does not read is not kept. */
   readonly keep: (key: Key, page: Page) => Effect.Effect<void>
+  /** Drops the calendar kept for the address, if any: a new lookup of it starts with this. */
+  readonly forget: (key: Key) => Effect.Effect<void>
 }
 
 /**
@@ -68,6 +72,7 @@ export const makeAnswers = (sessions: Sessions): Effect.Effect<Answers> =>
           Effect.flatMap((calendar) => answers.keep(keyOf(key), calendar)),
           // Not kept: the calendar reads the page again and reports what it cannot read.
           Effect.catchTag("UpstreamDecodeError", () => Effect.void)
-        )
+        ),
+      forget: (key) => answers.forget(keyOf(key))
     })
   )
