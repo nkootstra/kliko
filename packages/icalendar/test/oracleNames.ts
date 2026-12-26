@@ -48,6 +48,9 @@ export type Named =
  * - several meanings (Goes draws a home's green container and the shared GFT container with one
  *   picture): each day of the picture is exactly the streams among those that the page lists on
  *   that day, and a day none of them lists fails. Never wider than the page;
+ *   A stream that another picture names alone is not one of them when its days all fall on another of the picture's
+ *   streams, as far as the page lists that one: Borsele lists three days a stream, and at a home whose paper is always
+ *   on a green day the green picture carries all three paper days, though paper has its own picture;
  * - none: a day is named by the one stream the page lists on it (or by several, when each of them
  *   carries the picture on every listed day); anything else fails.
  * A stream only partly drawn with a picture (a grey day that also shows the GFT icon) never names it.
@@ -77,13 +80,22 @@ export const nameDays = (
   for (const pdf of pdfs) {
     const ofYear = byYear.get(pdf.year) ?? new Map<string, Meaning>()
     byYear.set(pdf.year, ofYear)
+    const coveringBy = new Map<string, ReadonlyArray<Stream>>()
     for (const picture of new Set(pdf.days.map((d) => d.picture))) {
       const own = pdf.days.filter((d) => d.picture === picture).map((d) => d.date)
       const listedSpan = own.filter((day) => day >= from && day <= lastListed)
       if (listedSpan.length > 0 && listedSpan.every((day) => cancelled.includes(day))) cancelledOnly.add(picture)
-      const covering = streams
+      coveringBy.set(picture, streams
         .map((s) => ({ name: s.name, days: s.days.filter((day) => day.startsWith(String(pdf.year))) }))
-        .filter((s) => s.days.length > 0 && s.days.every((day) => own.includes(day)))
+        .filter((s) => s.days.length > 0 && s.days.every((day) => own.includes(day))))
+    }
+    const alone = new Set([...coveringBy.values()].map((all) => new Set(all.map((s) => keyOf(s.name)))).filter((keys) => keys.size === 1).flatMap((keys) => [...keys]))
+    for (const [picture, all] of coveringBy) {
+      // The streams this picture must name: those no other picture names alone.
+      const needed = all.filter((s) => !alone.has(keyOf(s.name)))
+      const elsewhere = (s: Stream) =>
+        alone.has(keyOf(s.name)) && needed.length > 0 && s.days.every((day) => needed.some((o) => o.days.includes(day) || o.days.every((d) => d < day)))
+      const covering = all.filter((s) => !elsewhere(s))
       const meanings = new Set(covering.map((s) => keyOf(s.name)))
       const [first] = covering
       const meaning: Meaning | undefined = meanings.size === 1 && first !== undefined
