@@ -113,6 +113,19 @@ Each rule's test was checked by breaking the rule: dropping the addition from th
 
 Vlaardingen now has Capelle's redraw with a cap of 12 homes in all (`test/redraw.ts`): only when none of the night's homes has days and none fails a rule, every extra home held to the same rules, and 12 without one fails the night. A home not found (at Irado and on its website alike) counts like an empty one: it neither stops the redraw nor fails the night, so it calls for the redraw and is one of the 12. At 29 of 67 the redraw misses about 1 night in 900. At most 6 homes are added, about 36 requests, on the nights that need them. The test's time limit is unchanged (it is set by Capelle's cap of 80); the 6 extra homes need about 3 minutes of it at most (30 seconds each in the limit's own reckoning).
 
+**27 December 2026: red again, and the share above is too high.** The scheduled run (52093870618, seed 978142946) drew 12 homes and none had days: 9 empty, 3 not found. Irado's website agreed on every home, and a rerun at that seed gave the same counts. No calendar was lost, as far as homes sampled before can show:
+
+| Seed | First drawn | Homes | With days / empty / not found | On 27 December |
+| --- | --- | ---: | --- | --- |
+| 553180398 | 24 December, nightly | 6 | 2 / 3 / 1 | the same |
+| 148142354 | 24 December, nightly | 6 | 2 / 3 / 1 | the same |
+| 2512257 | 25 December | 30 | 13 / 9 / 8 | the same |
+| 2712622 | 27 December | 30 | 4 / 21 / 5 | |
+
+What changed is the sampler. Until 23 December (#355) it reached only the first 10,000 of the municipality's 41,067 addresses, and all of the 29 of 67 above, and the nightly runs up to that day, were drawn there. Since then, counting only the first 6 homes of each night, 5 of 36 nightly homes and 17 of 60 in the two runs of 30 had days: 22 of 96, about 1 in 4. At that share 12 homes have none on about 1 night in 20, not 1 in 900, and the redraw starts on about 1 night in 5, not 1 in 30. Both are rough: the two runs of 30 differ a lot (13 and 4). This may also be why more homes are not found (see "Open" below), but that was not checked.
+
+The cap stays at 12: raising it would hide more of a real fault, and is the owner's decision. On a red Vlaardingen night, rerun seed 2512257 with 30 homes first. If it no longer gives 13 / 9 / 8 at `holds` 41067, days have really gone.
+
 **The price of the redraw.** It also hides part of a fault the 6 homes would have shown. If half the homes that have days went empty at Irado and in Kliko alike (both agree, so no other rule fails), the share would fall to about 2 in 10: 6 homes would then miss on about 23 nights in 100 (a red night after about 4 nights), 12 homes on about 5 in 100 (after about 19). A fault that empties every home still fails every night. So the redraw is never silent: every night it ran, the nightly summary's signals say "redraw needed" with the municipality, how many first homes had no days and how many homes were drawn in all (`scripts/live-signals.ts`, for Capelle too), a signal and never a verdict. Normally that line appears on about 1 night in 30 for Vlaardingen; under such a fault on about 1 in 4. Several in a row are the early sign to look at.
 
 **Open: more homes not found.** The share of random homes Irado does not know (Kliko answers "not found", Irado's website agrees on every one) was 7 of 67 in the rows before 25 December, against 3 of 6 on the night, 8 of 30 in the run at seed 2512257, and about 13 of 66 in the nightly runs of 19 to 24 December. Not explained. It does not break a rule, but it lowers the share of homes with days, and so it makes the redraw run more often.
