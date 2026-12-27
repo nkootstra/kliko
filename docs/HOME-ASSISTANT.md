@@ -132,8 +132,8 @@ Kliko coverage, SDK and the date last checked come from the registries and the i
 
 ## Ranked actions
 
-1. 27 December: recheck Horst aan de Maas, 30 homes at a fresh seed. If it fails, open the exclusion before 1 January, because from then a home without 2027 days reads as no schedule.
-2. 27 December: run Leiden's pairing survey and admission run. Serve Leiden only if the run passes.
+1. Done, 27 December: Horst aan de Maas passed its recheck (26 of 26 homes with a calendar have 2027 days) and stays served.
+2. 28 December: repeat Leiden's pairing survey, then its admission run. On 27 December the survey compared no home, because the test's portal reader did not know Leiden's name for its calendar (Ophaalschema). Serve Leiden only if the run passes.
 3. 29 or 30 December: survey Barneveld, Doetinchem and Leiderdorp while MijnAfvalwijzer still shows 2026. Survey Roermond on 29 December and once more on 31 December. Cross-check Leusden before 31 December.
 4. 1 January: reprove De Bilt and Leusden at ROVA, verify the five 1 January starts and Middelburg's switch, run Harderwijk and Terschelling at Omrin, and look at Edam-Volendam's 2027 file.
 5. Ask the owner: Utrecht's and Groningen's share of empty homes and an exception to the this-year-only rule; Groningen's KCA-only homes; how Edam-Volendam homes near an underground container are answered; whether GFT is collected on Friday 3 September in Nijkerk; a Kliko Groep unit rule for Maassluis and Oude IJsselstreek.
@@ -207,12 +207,11 @@ These are projections, not coverage. Only a passing admission changes coverage. 
 | --- | ---: | ---: | --- | --- |
 | Today (registries) | 309 | 342 | | |
 | After the Wijdemeren merger, nothing else changed | 308 | 341 | | Wijdemeren joins Hilversum |
-| Realistic (projection) | 307 | 341 | none | Horst aan de Maas |
+| Realistic (projection) | 308 | 341 | none | none |
 | Best (projection) | 336 | 341 | 28 municipalities: every row not served today, except those listed below | none |
 
 - **Realistic** counts a municipality only when Kliko's last recorded sample already met the admission rule and only a dated step remains; none does today. It counts a served municipality as lost when its last sample failed the rule its dated recheck applies.
 - **Best** assumes every dated recheck before the end of February passes, every open owner question is answered yes, and nothing served is lost. It leaves out the municipalities with no source Kliko could read, or none known yet: Schiermonnikoog, Vlieland, Haaksbergen, Landsmeer, Weert.
-- **At risk: Horst aan de Maas (1507).** On 19 December 2 of 52 homes with a calendar had 2026 days only. The owner decided it moves to excluded if it still fails on 27 December, with no tolerance (packages/mijnafvalwijzer/VERIFICATION.md). The realistic case counts it as lost.
 
 ## Keys that reach no municipality
 
