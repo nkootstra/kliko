@@ -25,25 +25,52 @@ export const previewNumbers = (listing: string): ReadonlyArray<number> => {
 export const isLeftOver = (pull: { readonly state?: unknown; readonly closed_at?: unknown }, now: number): boolean =>
   pull.state === "closed" && typeof pull.closed_at === "string" && now - Date.parse(pull.closed_at) >= SETTLED_MS
 
-if (import.meta.main) {
-  const apply = process.argv.includes("--apply")
-  const read = (command: string, ...args: ReadonlyArray<string>) =>
-    execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 120_000 })
+/** What the sweep did: the stages of closed PRs it found, and those it could not judge or destroy. */
+export interface Swept {
+  readonly found: ReadonlyArray<number>
+  readonly failed: ReadonlyArray<number>
+}
+
+/**
+ * Asks GitHub about each PR (`pull`) and destroys its stage if that is left over ({@link isLeftOver}); without
+ * `destroy` it only finds them. A PR that cannot be read keeps its stage.
+ */
+export const sweep = (
+  numbers: ReadonlyArray<number>,
+  pull: (number: number) => string,
+  destroy?: (number: number) => void
+): Swept => {
+  const found: Array<number> = []
   const failed: Array<number> = []
-  let found = 0
-  for (const number of previewNumbers(read("bunx", "alchemy", "state", "list", "kliko", "--no-input"))) {
+  for (const number of numbers) {
     try {
       // Asked right before the destroy, so a PR reopened meanwhile keeps its stage.
-      if (!isLeftOver(JSON.parse(read("gh", "api", `repos/{owner}/{repo}/pulls/${number}`)), Date.now())) continue
-      found += 1
-      console.log(`pr-${number}: its PR is closed${apply ? ", destroying it" : ""}`)
-      if (apply) execFileSync("bun", ["run", "destroy", "--stage", `pr-${number}`, "--no-input", "--yes"], { stdio: ["ignore", "inherit", "inherit"], timeout: 300_000 })
+      if (!isLeftOver(JSON.parse(pull(number)), Date.now())) continue
+      found.push(number)
+      console.log(`pr-${number}: its PR is closed${destroy === undefined ? "" : ", destroying it"}`)
+      destroy?.(number)
     } catch {
       // One stage that fails must not keep the others: the job fails at the end, and the next deploy tries again.
       failed.push(number)
     }
   }
-  console.log(`${found} preview stages of closed PRs${apply ? `, ${failed.length} failed` : " (nothing destroyed: pass --apply)"}`)
+  return { found, failed }
+}
+
+if (import.meta.main) {
+  const apply = process.argv.includes("--apply")
+  const read = (command: string, ...args: ReadonlyArray<string>) =>
+    execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 120_000 })
+  const { failed, found } = sweep(
+    previewNumbers(read("bunx", "alchemy", "state", "list", "kliko", "--no-input")),
+    (number) => read("gh", "api", `repos/{owner}/{repo}/pulls/${number}`),
+    apply
+      ? (number) => {
+        execFileSync("bun", ["run", "destroy", "--stage", `pr-${number}`, "--no-input", "--yes"], { stdio: ["ignore", "inherit", "inherit"], timeout: 300_000 })
+      }
+      : undefined
+  )
+  console.log(`${found.length} preview stages of closed PRs${apply ? `, ${failed.length} failed` : " (nothing destroyed: pass --apply)"}`)
   if (failed.length > 0) {
     console.error(`Failed: ${failed.map((number) => `pr-${number}`).join(", ")}`)
     process.exitCode = 1
