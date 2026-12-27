@@ -1262,7 +1262,7 @@
    "platform": "BurgerPortaal: Leiden's page links 21south's portal at slug \"leiden\" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app \"Afval Leiden\"",
    "calendar": "https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/",
    "publication": "not visible on the municipality's pages (17 Dec)",
-   "blocker": "no admission run has passed yet; the organisation id comes from one unofficial GitHub source (GraafG/assen-afvalmonitor docs/api.md), which the owner accepted on 24 Dec and confirmed on 27 Dec",
+   "blocker": "no admission run has passed yet; the organisation id comes from one unofficial GitHub source (GraafG/assen-afvalmonitor docs/api.md), which the owner accepted on 24 Dec and called \"previously approved\" on 27 Dec",
    "nextAction": "repeat the pairing survey on 28 Dec (on 27 Dec the test did not know the portal's name for the calendar, so no home was compared), then the admission run (30 random homes and 3 x 10 against 21south's portal, stop at the first 429); serve only if it passes",
    "evidence": "verified",
    "checked": "2026-12-24",
