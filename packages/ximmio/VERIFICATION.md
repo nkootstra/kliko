@@ -357,7 +357,7 @@ The committed type survey (`test/live-survey.test.ts`, at `e175d246`), run while
 | Veenendaal | 27120345 | 33 | 28 | 2 | 0 | 3 | | GFT 2 |
 | Wageningen | 27120289 | 38 | 18 | 0 | 12 | 8 | | |
 
-- Wageningen's 12 homes had only paper and PMD in 2026, as on 23 December.
+- Wageningen's 12 homes had only paper and PMD in 2026, as 19 of the 20 did on 23 December.
 - Renswoude had no gap in 25 homes on 23 December and has 3 in 30 now, so one clean sample there is not enough.
 - The survey reports no `draws` line, so January's run at the same seed can't be shown to meet the same homes. Compare shares, not homes.
 - Utrechtse Heuvelrug has no 2026 days at ACV; its December counts at the previous collector are in [MijnAfvalwijzer's VERIFICATION.md](../mijnafvalwijzer/VERIFICATION.md).
