@@ -189,6 +189,8 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 - The paper calendar (the oracle's other reading): 25 homes with both years, 2 with 2026 only, 1 with 2027 only.
 - The only unmapped dated type was the known `metaal|Metaal`.
 
+**A second run the same day found no short home, and does not bring it back.** Another session ran the same test on the same main at seed 2026122706, before the result above was known: 30 tried, 26 with 2027, 0 with 2026 days only, 1 plain address and 3 units not found, 26 of 26 homes with exactly the page's days. Over both runs that is 2 of 54 homes with a calendar. It does not show that the two short homes were published: at that share, 26 homes hold none about 4 times in 10. The decision asks for 2027 at every home, so the failed run stands.
+
 Horst aan de Maas is now under `excluded` in its own entry, with its own rules kept for its return. It comes back through a new admission run once MijnAfvalwijzer publishes 2027 for every home.
 
 ## Publication survey on 21 December 2026
