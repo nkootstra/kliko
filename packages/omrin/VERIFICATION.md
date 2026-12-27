@@ -238,6 +238,6 @@ Counted while Omrin still showed 2026, so that January's admission runs have a D
 | Harderwijk | 0243 | 2712243 | 34 (4) | 30 | 18 | 12 | 0 | 0 + 4 | 29 of 30 |
 | Terschelling | 0093 | 2712093 | 39 (16) | 30 | 17 | 13 | 0 | 2 + 7 | 30 of 30 |
 
-- **An empty home in January may be one of these.** If Omrin drops 2026 before 2027 is dated, homes counted here as "this year only" would have no schedule at all, and the year comparison could no longer see them. A January run therefore has to be read beside these counts: 12 of 30 and 13 of 30 were waiting for dates.
+- **An empty home in January may be one of these.** If Omrin drops 2026 before 2027 is dated, homes counted here as "this year only" would have no schedule at all, and the year comparison could no longer see them. A January run therefore has to be read beside these counts: 12 of 30 and 13 of 30 had days in 2026 only.
 - **Harderwijk** has one home with 4 days in Kliko that the PDF doesn't give, all of the stream `Textiel`. Settle that stream before admitting it.
 - **Terschelling** lists `Klein tuinafval` and `Klein tuinafval zomer`, which Kliko leaves as "check with your collector".
