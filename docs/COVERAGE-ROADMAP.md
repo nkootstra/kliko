@@ -39,7 +39,7 @@ These are checks to run. Only a passing admission changes coverage.
 | 21 December | Het Hogeland and eight MijnAfvalwijzer candidates | [Veendam and Lansingerland](../packages/mijnafvalwijzer/VERIFICATION.md) passed both checks. Six candidates still lack 2027 dates. [Het Hogeland](../packages/omrin/VERIFICATION.md) matched all 30 PDFs compared. |
 | 22 December | Texel and Veere | GSD recognised none of four Texel homes. Two Veere calendars still stopped early. |
 | 22 and 24 December | Maashorst and Oost Gelre | [Maashorst](../packages/deafvalapp/VERIFICATION.md) passed. [Oost Gelre](../packages/rova/VERIFICATION.md) had one failed lookup each time: GRIP, then ROVA's address service. |
-| When the nightly watch is due | Nissewaard | Two of four sampled homes still lacked regular pickups after January at 09.00 on 23 December, and 6 of 48 the night before. Run the full 30-home admission once the watch is due. |
+| When the nightly watch is due | Nissewaard | The 30-home admission run of 23 December failed on publication alone: 5 of 30 homes and 2 of 30 units published only through 9 January 2027, every home the same as Reinis's page. Run it again once the watch is due, or on 11 January 2027. |
 | 27 December | Horst aan de Maas | Checked: 2 of 28 homes with a calendar had 2026 days only, so it is left out until MijnAfvalwijzer publishes 2027 for every home, then readmitted with a new run. Coverage is one lower. |
 | 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. |
 | 28 to 31 December | Leusden cross-check | Repeat the comparison with MijnAfvalwijzer while it still shows 2026. On 24 December 2 of 30 compared homes had no 2027 day at ROVA, so [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
