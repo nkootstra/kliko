@@ -228,3 +228,16 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Leeuwarden | 0080 | 2312249 | 35 | 44 | 21 | 0 | 14 | 9 | 0 | 35 of 35 (`samePdfDays`) | Passed |
+
+## December baselines, 27 December 2026
+
+Counted while Omrin still showed 2026, so that January's admission runs have a December reading. Main at `5b32d864`, `KLIKO_LIVE_CANDIDATES=1` with `KLIKO_LIVE_SAMPLES=30`. Counts only; both stay under `excluded`.
+
+| Municipality | CBS | Seed | Tried (units) | Compared | Next year | This year only | No schedule | Not found | Same days as the PDF |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Harderwijk | 0243 | 2712243 | 34 (4) | 30 | 18 | 12 | 0 | 0 + 4 | 29 of 30 |
+| Terschelling | 0093 | 2712093 | 39 (16) | 30 | 17 | 13 | 0 | 2 + 7 | 30 of 30 |
+
+- **An empty home in January may be one of these.** If Omrin drops 2026 before 2027 is dated, homes counted here as "this year only" would have no schedule at all, and the year comparison could no longer see them. A January run therefore has to be read beside these counts: 12 of 30 and 13 of 30 were waiting for dates.
+- **Harderwijk** has one home with 4 days in Kliko that the PDF doesn't give, all of the stream `Textiel`. Settle that stream before admitting it.
+- **Terschelling** lists `Klein tuinafval` and `Klein tuinafval zomer`, which Kliko leaves as "check with your collector".
