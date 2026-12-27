@@ -240,14 +240,22 @@ const groningenFixture: Registry.Entry = {
  * 11 only a chemical-waste day (KCA); 12 only a Christmas-tree day under Groningen's code (KERSTBOMEN); 13 bin days in
  * December 2026 and none in 2027, its last on 30 December, still listed after that day as a calendar cached on or
  * before 30 December would be (the API itself lists days from today only: packages/burgerportaal/README.md); 14 that
- * home once the API lists nothing at all, which by the README is the case from 31 December on.
+ * home once the API lists nothing at all, which by the README is the case from 31 December on; 15 both the
+ * chemical-waste and the Christmas-tree day and no bin; 16 bins in both years, beside a chemical-waste day.
  */
 const groningenHomes = {
   [GRONINGEN_ORGANISATION]: [
     unit(11, [{ date: "2026-12-29", fraction: "KCA" }]),
     unit(12, [{ date: "2027-01-09", fraction: "KERSTBOMEN" }]),
     unit(13, [{ date: "2026-12-16", fraction: "RESTAFVAL" }, { date: "2026-12-22", fraction: "PAPIER" }, { date: "2026-12-30", fraction: "GFT" }]),
-    unit(14, [])
+    unit(14, []),
+    unit(15, [{ date: "2026-12-29", fraction: "KCA" }, { date: "2027-01-09", fraction: "KERSTBOMEN" }]),
+    unit(16, [
+      { date: "2026-12-29", fraction: "KCA" },
+      { date: "2026-12-30", fraction: "GFT" },
+      { date: "2027-01-05", fraction: "RESTAFVAL" },
+      { date: "2027-01-12", fraction: "PAPIER" }
+    ])
   ]
 }
 
@@ -381,6 +389,51 @@ describe("MCP: Groningen's codes, with the warning declared", () => {
         unresolved_schedules: NO_BIN_DAY,
         source: SOURCE
       })
+    }))
+
+  it.effect("a home with a chemical-waste and a Christmas-tree day: every tool warns, before and between the two", () =>
+    Effect.gen(function*() {
+      const kca = (days: number) => unmapped("KCA", "2026-12-29", "Tuesday", days)
+      const tree = (days: number) => unmapped("KERSTBOMEN", "2027-01-09", "Saturday", days)
+      // The 7 days get_upcoming_pickups asks end before the tree day.
+      assert.deepStrictEqual(
+        yield* answers(15, "2026-12-27T18:00:00Z"),
+        expected(15, "2026-12-27", "2027-01-27", "2027-01-09", [kca(2), tree(13)], { unresolved: true, week: [kca(2)] })
+      )
+      // After the chemical-waste day, on the tree day: only that is left, to check with the collector.
+      assert.deepStrictEqual(
+        yield* answers(15, "2027-01-09T07:00:00Z"),
+        expected(15, "2027-01-09", "2027-02-09", "2027-01-09", [tree(0)], { unresolved: true, check: [tree(0)] })
+      )
+    }))
+
+  it.effect("a home with bins in both years: every tool names them, and none warns", () =>
+    Effect.gen(function*() {
+      const rule = { put_out: GRONINGEN_PUT_OUT.instruction, put_out_from: GRONINGEN_PUT_OUT.earliest }
+      const kca = unmapped("KCA", "2026-12-29", "Tuesday", 0)
+      const residual = {
+        date: "2027-01-05",
+        weekday: "Tuesday",
+        type: "Restafval & Plastic",
+        label: "Restafval & Plastic: collected at the door, put it out like a bin",
+        dutch_name: "Restafval & Plastic",
+        days_from_today: 7,
+        ...rule
+      }
+      const paper = { date: "2027-01-12", weekday: "Tuesday", type: "PAPER", label: "paper and cardboard", dutch_name: "papier", days_from_today: 14, ...rule }
+      const green = lastGreen(1)
+      // The evening before the GFT day, which is also the chemical-waste day.
+      assert.deepStrictEqual(
+        yield* answers(16, "2026-12-29T18:00:00Z"),
+        expected(16, "2026-12-29", "2027-01-29", "2027-01-12", [kca, green, residual, paper], {
+          unresolved: false,
+          next: green,
+          week: [kca, green, residual],
+          onDate: [residual],
+          tonight: [{ ...green, not_before_now: true }],
+          check: [kca]
+        })
+      )
     }))
 
   it.effect("a home whose bin days end in December: no warning while one is ahead, every tool warns after it", () =>
