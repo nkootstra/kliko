@@ -344,6 +344,24 @@ So Renkum and Wijk bij Duurstede are served and the other six are left out until
 
 The nightly live test catches a home without 2027 days only while its last 2026 day is within the 62-day look-back, and it never catches a home that loses one type. `test/rechecks.ts` makes the nightly check "due" for each of the six after 4 January 2027, with no requests. `test/live-survey.test.ts` repeats the type comparison on demand (see `.github/live-check.md`).
 
+### December counts for January's rechecks (27 December 2026)
+
+The committed type survey (`test/live-survey.test.ts`, at `e175d246`), run while 2026 can still be read: if Ximmio drops October to December 2026 on 1 January, the survey ends in "noBaseline" and these counts are the only comparison left. Not an admission run, and none passed. Each run stops at 30 homes with 2026 days; no request was refused.
+
+| Municipality | Seed | Drawn | Complete in 2027 | Lose one | None in 2027 | Not found or no matching unit | Other | Lost types |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Ede | 27120228 | 36 | 27 | 2 | 1 | 6 | | GFT 1, paper 1 |
+| Ede, Otterlo only | 27120228 | 61 | 23 | 5 | 2 | 29 | 1 new, 1 no schedule | paper 4, rest 2, GFT 1 |
+| Renswoude | 27120339 | 33 | 27 | 2 | 1 | 3 | | GFT 1, paper 1 |
+| Scherpenzeel | 27120279 | 36 | 25 | 5 | 0 | 6 | | paper 3, rest 1, PMD 1 |
+| Veenendaal | 27120345 | 33 | 28 | 2 | 0 | 3 | | GFT 2 |
+| Wageningen | 27120289 | 38 | 18 | 0 | 12 | 8 | | |
+
+- Wageningen's 12 homes had only paper and PMD in 2026, as on 23 December.
+- Renswoude had no gap in 25 homes on 23 December and has 3 in 30 now, so one clean sample there is not enough.
+- The survey reports no `draws` line, so January's run at the same seed can't be shown to meet the same homes. Compare shares, not homes.
+- Utrechtse Heuvelrug has no 2026 days at ACV; its December counts at the previous collector are in [MijnAfvalwijzer's VERIFICATION.md](../mijnafvalwijzer/VERIFICATION.md).
+
 ## Oudewater's bins in 2027 (the owner's decision, 24 December 2026)
 
 From 1 January 2027 Woerden's own service collects GFT, PMD and residual waste in Oudewater ([Woerdense Courant, 17 June 2026](https://www.woerdensecourant.nl/nieuws/nieuws/467896/woerden-neemt-afvalinzameling-oudewater-over)). Paper is not part of the takeover. [oudewater.nl/Afval](https://www.oudewater.nl/Afval) (read 24 December 2026) says Christmas trees go out on the day residual waste is collected, Monday 11, Tuesday 12 or Wednesday 13 January 2027.
