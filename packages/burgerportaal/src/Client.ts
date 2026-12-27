@@ -27,6 +27,7 @@ import { BurgerportaalConfig, layer as configLayer, layerConfig, type Options } 
 import type { BurgerportaalError, NotConfigured, UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError, type Listed } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
+import { declaredFor, endedBeforeTree } from "./operations/endsBeforeTree.ts"
 import { makeRequester } from "./operations/request.ts"
 import { makeTokens } from "./operations/token.ts"
 import { entries, Entry as RegistryEntry } from "./Registry.ts"
@@ -182,7 +183,11 @@ export const toCollector = (entry: RegistryEntry, api: Interface): Collector.Was
               new CollectorUnavailable({ collector: entry.name, transient: false, reason: "noDays", detail: "calendar: no days are listed for this address" })
             )
           }
-          return Effect.succeed(toSchedules(entry, listed.municipalityCode, listed.entries))
+          const schedules = toSchedules(entry, listed.municipalityCode, listed.entries)
+          // Only an entry that declares `endsBeforeTree` for this municipality adds anything: every other answers as before.
+          return Effect.succeed(
+            declaredFor(entry.endsBeforeTree, listed.municipalityCode) ? [...schedules, ...endedBeforeTree(schedules)] : schedules
+          )
         }),
         Effect.tap((schedules) => {
           const unknown = Arr.filter(schedules, (s) => PickupType.PickupType.guards.Unknown(s.type))

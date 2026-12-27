@@ -44,6 +44,23 @@ export const Start = Schema.Struct({
 })
 export interface Start extends Schema.Schema.Type<typeof Start> {}
 
+/**
+ * A served municipality whose portal may stop listing a home's bins before the home's Christmas-tree day, though
+ * nothing says their collection ends, the owner's decision (see `operations/endsBeforeTree.ts`). Every regular bin (a kerbside
+ * type other than the tree) whose last listed day comes before the home's last listed tree day comes back beside its
+ * days as a collection without further days (`no_further_days`): "check with the collector or the municipality", never
+ * silence. Judged on the listing alone, never on another year, so it holds once the portal lists from New Year only.
+ * A bin the listing leaves out altogether gets nothing: Kliko can't tell it from a bin the home never had.
+ *
+ * If the portal lists next year's tree day before that year's bins (December's listing with January's tree day, and
+ * the bins of the new year not yet published), every bin at every home of the municipality ends before it and is
+ * marked: true, the calendar runs on past their last days, but shown at every home until the bins are published.
+ *
+ * Part of the entry's cache version: declaring it changes the answers stored for that organisation only.
+ */
+export const EndsBeforeTree = Schema.Struct({ municipality: Municipality.Municipality })
+export interface EndsBeforeTree extends Schema.Schema.Type<typeof EndsBeforeTree> {}
+
 export const Entry = Schema.Struct({
   /** The collector id: part of every cache key, so never change it. */
   id: Schema.Literals([
@@ -92,7 +109,9 @@ export const Entry = Schema.Struct({
    * decision (`Coverage.treeDayOnly` in the core): such a home's answers say Kliko knows no bin day for it, never
    * "nothing goes out". Read when the question is answered, so it is not part of the cache version.
    */
-  treeDayOnly: Schema.optionalKey(Schema.Array(Municipality.TreeDayOnly))
+  treeDayOnly: Schema.optionalKey(Schema.Array(Municipality.TreeDayOnly)),
+  /** Served municipalities whose portal may stop listing a home's bins before its tree day ({@link EndsBeforeTree}). */
+  endsBeforeTree: Schema.optionalKey(Schema.Array(EndsBeforeTree))
 })
 export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 
