@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 298 | 15,301,241 |
+| admitted | 297 | 15,256,271 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 29 | 1,754,658 |
+| sdk-not-admitted | 30 | 1,799,628 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 31 | 1,807,324 |
+| Without registered coverage or an announced move | 32 | 1,852,294 |
 
 ### Population by province
 
@@ -45,7 +45,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Zuid-Holland | 50 | 3,899,689 | 2,911,162 | 714,090 | 0 | 0 | 274,437 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
 | Noord-Brabant | 56 | 2,687,978 | 2,558,010 | 0 | 65,316 | 0 | 64,652 |
-| Limburg | 31 | 1,139,154 | 1,007,755 | 0 | 18,010 | 0 | 113,389 |
+| Limburg | 31 | 1,139,154 | 962,785 | 0 | 18,010 | 0 | 158,359 |
 
 ### Registered coverage and announced moves, by provider platform
 
@@ -60,7 +60,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | DeAfvalApp | admitted | 4 | 263,214 |
 | Irado | admitted | 3 | 229,449 |
 | Kliko Groep | partial | 2 | 77,160 |
-| MijnAfvalwijzer | admitted | 47 | 2,119,929 |
+| MijnAfvalwijzer | admitted | 46 | 2,074,959 |
 | MijnAfvalwijzer | partial | 1 | 676,562 |
 | Omrin | admitted | 18 | 631,202 |
 | Opzet | admitted | 102 | 5,318,174 |
@@ -79,7 +79,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 8 | 320,562 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted) |
+| MijnAfvalwijzer | 9 | 365,532 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Horst aan de Maas (sdk-not-admitted) |
 | ACV | 6 | 308,837 | Ede (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | dated start in a registry | 6 | 184,317 | Houten (future-dated), Wijk bij Duurstede (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
 | BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
@@ -254,7 +254,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0534 | Hillegom | 23,613 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0537 | Katwijk | 67,062 | admitted | Gemeente Katwijk (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0542 | Krimpen aan den IJssel | 29,945 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0546 | Leiden | 131,109 | sdk-not-admitted |  |  | Gemeente Leiden ("wanneer wij uw afval ophalen" on its page) | BurgerPortaal: Leiden's page links 21south's portal at slug "leiden" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app "Afval Leiden" | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |  | not visible on the municipality's pages (17 Dec) | no admission run has passed yet; the organisation id comes from one unofficial GitHub source (GraafG/assen-afvalmonitor docs/api.md), which the owner accepted on 24 Dec and called "previously approved" on 27 Dec | repeat the pairing survey on 28 Dec (on 27 Dec the test did not know the portal's name for the calendar, so no home was compared), then the admission run (30 random homes and 3 x 10 against 21south's portal, stop at the first 429); serve only if it passes | 2026-12-24 (verified) | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |
+| 0546 | Leiden | 131,109 | sdk-not-admitted |  |  | Gemeente Leiden ("wanneer wij uw afval ophalen" on its page) | BurgerPortaal: Leiden's page links 21south's portal at slug "leiden" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app "Afval Leiden" | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |  | not visible on the municipality's pages (17 Dec) | served only once a passing admission run is recorded; the organisation id comes from one unofficial GitHub source (GraafG/assen-afvalmonitor docs/api.md), which the owner accepted on 24 Dec and called "previously approved" on 27 Dec | the pairing survey is repeated from 27 Dec (the first that morning compared no home: the test did not know the portal's name for the calendar); the admission run (30 random homes and 3 x 10 against 21south's portal, stop at the first 429) follows only if every code pairs; serve only once a passing run is recorded in packages/burgerportaal/VERIFICATION.md | 2026-12-24 (verified) | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |
 | 0547 | Leiderdorp | 28,046 | sdk-not-admitted | Gemeente Leiderdorp (MijnAfvalwijzer), left out | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-21). See https://www.mijnafvalwijzer.nl. | unknown | MijnAfvalwijzer | https://www.leiderdorp.nl/afval |  | 21 of 22 sampled calendars with regular pickups reached 2027 (21 Dec) | next year missing for more than 1 in 30 homes | survey on 29 or 30 December, while MijnAfvalwijzer still shows 2026 | 2026-12-21 (verified) | https://www.leiderdorp.nl/afval |
 | 0553 | Lisse | 23,891 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0556 | Maassluis | 37,528 | partial | Gemeente Maassluis (Kliko Groep), the minicontainers of homes at street level |  |  |  |  |  |  |  |  |  |  |
@@ -353,7 +353,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0988 | Weert | 51,459 | unsupported-platform |  |  | Van Kaathoven | HTML table (weekday per neighbourhood) | https://www.weert.nl/huisvuil-duobak-en-ophaaldagen |  | holiday changes to 29 Mar 2027 | no address-to-route mapping without a guess: the neighbourhood table conflicts with the paper routes (Moesel split three ways, Keent, Stramproy); the paper street lists are temporary, name no town and include partial streets; the register cannot tell duobak homes from flats with an underground container | look by hand for a per-address calendar, or an official street list with towns and number ranges, after February 2027 and again after 29 March 2027 | 2026-12-26 (verified) | https://www.weert.nl/huisvuil-duobak-en-ophaaldagen https://www.weert.nl/oudpapier |
 | 0994 | Valkenburg aan de Geul | 16,605 | admitted | Geul en Maas (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0995 | Lelystad | 86,565 | admitted | HVC (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 1507 | Horst aan de Maas | 44,970 | admitted | Gemeente Horst aan de Maas (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
+| 1507 | Horst aan de Maas | 44,970 | sdk-not-admitted | Gemeente Horst aan de Maas (MijnAfvalwijzer), left out | Horst aan de Maas has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-27). See https://www.mijnafvalwijzer.nl. |  | MijnAfvalwijzer | https://www.mijnafvalwijzer.nl |  | 2027 not published for every home: 2 of 28 homes with a calendar had 2026 days only (27 Dec) | next year missing for some homes (over 1 in 30) | readmit with a new 30-home run once MijnAfvalwijzer publishes 2027 for every home | 2026-12-27 (verified) | https://www.mijnafvalwijzer.nl |
 | 1509 | Oude IJsselstreek | 39,632 | partial | Gemeente Oude IJsselstreek (Kliko Groep), addresses in Kliko Groep's own address list |  |  |  |  |  |  |  |  |  |  |
 | 1525 | Teylingen | 38,644 | admitted | PreZero (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 1581 | Utrechtse Heuvelrug | 51,246 | sdk-not-admitted | ACV (Ximmio), left out | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. | Remondis -> ACV | MijnAfvalwijzer -> Ximmio (ACV tenant) | https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender | 2027-01-01: ACV collects | 2027 published for some homes only (23 Dec) | ACV has no 2027 pickups yet for some homes that have bins (packages/ximmio/VERIFICATION.md) | repeat the admission in January, counting homes with bins in 2026 and none in 2027 | 2026-12-23 (verified) | https://www.acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op https://www.heuvelrug.nl/afvalapp-en-afvalkalender https://acv-groep.nl/vanaf-2027-halen-wij-jouw-afval-op |

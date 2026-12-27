@@ -1,22 +1,22 @@
 # Coverage roadmap
 
-## Baseline on 25 December 2026
+## Baseline on 27 December 2026
 
-The [coverage report](../README.md#coverage) counts **309 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen and Tynaarlo. It counts 118 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
+The [coverage report](../README.md#coverage) counts **308 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen and Tynaarlo, and leaving Horst aan de Maas out on 27 December. It counts 117 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
 
 The [coverage metrics](INVENTORY.md) use the October 2026 CBS snapshot of 342 municipalities and 18,202,147 residents.
 
 | Status | Municipalities | Residents |
 | --- | ---: | ---: |
-| Full | 298 | 15,301,241 |
+| Full | 297 | 15,256,271 |
 | Partial | 5 | 833,124 |
 | Future registered | 6 | 184,317 |
 | Announced without admission | 2 | 76,141 |
-| Other unsupported | 31 | 1,807,324 |
+| Other unsupported | 32 | 1,852,294 |
 
-Full coverage accounts for 84.06% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
+Full coverage accounts for 83.82% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
 
-Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 309. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
+Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 308. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
 
 The owner decided on 24 December 2026 to keep two served municipalities and leave one out:
 
@@ -41,7 +41,7 @@ These are checks to run. Only a passing admission changes coverage.
 | 22 and 24 December | Maashorst and Oost Gelre | [Maashorst](../packages/deafvalapp/VERIFICATION.md) passed. [Oost Gelre](../packages/rova/VERIFICATION.md) had one failed lookup each time: GRIP, then ROVA's address service. |
 | When the nightly watch is due | Nissewaard | The 30-home admission run of 23 December failed on publication alone: 5 of 30 homes and 2 of 30 units published only through 9 January 2027, every home the same as Reinis's page. Run it again once the watch is due, or on 11 January 2027. |
 | 27 December | Horst aan de Maas | Checked: 2 of 28 homes with a calendar had 2026 days only, so it is left out until MijnAfvalwijzer publishes 2027 for every home, then readmitted with a new run. Coverage is one lower. |
-| 28 December | Leiden | Repeat the pairing survey (on 27 December the test's portal reader did not know Leiden's name for its calendar), then the admission run: 30 random homes and 3 x 10 against 21south's portal, stopping at the first 429. The owner accepted the organisation id from a GitHub source on 24 December. Leiden is not served until the run passes. |
+| From 27 December | Leiden | The first pairing survey on 27 December compared no home, because the test's portal reader did not know Leiden's name for its calendar. The survey is repeated from 27 December. The admission run (30 random homes and 3 x 10 against 21south's portal, stopping at the first 429) follows only if every waste code pairs with a portal name. The owner accepted the organisation id from a GitHub source on 24 December. Leiden is served only once a passing run is recorded in [its VERIFICATION.md](../packages/burgerportaal/VERIFICATION.md). |
 | 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. A search result says the municipality announced it for 28 December at the latest. If it is not there, try once more on 31 December. |
 | 29 or 30 December | Barneveld, Doetinchem and Leiderdorp | Repeat the survey. These are the last days MijnAfvalwijzer still shows 2026, so a home with 2026 days and none in 2027 can still be seen. On 21 December 4 of 23, 2 of 19 and 1 of 22 sampled calendars stopped in 2026. Use the local GFT+E rule for Doetinchem. |
 | 28 to 31 December | Leusden cross-check | Repeat the comparison with MijnAfvalwijzer while it still shows 2026. On 24 December 2 of 30 compared homes had no 2027 day at ROVA, so [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
@@ -62,21 +62,21 @@ Keep both Wijdemeren drafts on hold until PDOK and GAD pass the check. Deploy [#
 
 ## What it takes to reach 320
 
-From the December baseline, both ROVA admissions and the Wijdemeren merger would give **310**. Reaching 320 would require 10 more admissions from 310, assuming no losses.
+From the December baseline, both ROVA admissions and the Wijdemeren merger would give **309**. Reaching 320 would require 11 more admissions from 309, assuming no losses.
 
-The following groups account for the 31 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
+The following groups account for the 32 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
-| MijnAfvalwijzer | 8 | Six failed surveys, Roermond and Sint-Michielsgestel. |
+| MijnAfvalwijzer | 9 | Six failed surveys, Roermond, Sint-Michielsgestel, and Horst aan de Maas, which failed its recheck on 27 December. |
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
 | Other publication checks | 6 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer and Montferland. |
-| BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden's organisation id comes from a GitHub source, which the owner accepted on 24 December. Its admission run is planned for 28 December. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
+| BurgerPortaal | 4 | Utrecht and Groningen have incomplete coverage. Leiden's organisation id comes from a GitHub source, which the owner accepted on 24 December. Its pairing survey is repeated from 27 December, and Leiden is served only once a passing admission run is recorded. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
 | ROVA | 1 | Oost Gelre had one failed lookup in each recheck, on 22 and 24 December, and stays out until January. |
 | ACV | 6 | Some homes with bins have no 2027 pickups in [ACV's calendar](../packages/ximmio/VERIFICATION.md) yet. |
 | Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. Weert's neighbourhood table conflicts with its paper routes. Haaksbergen's 2027 PDFs show drawn zones without a street list. |
 
-Even if the first three groups all passed, they would add 17 and take the total to 327. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
+Even if the first three groups all passed, they would add 18 and take the total to 327. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 

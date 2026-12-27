@@ -202,7 +202,7 @@
    "category": 2,
    "complexity": "medium",
    "change": "2026-12-24: the owner accepted the organisation id from GraafG's docs/api.md",
-   "recheck": "2026-12-28",
+   "recheck": "2026-12-27 (pairing survey repeated from that day; served only once a passing run is recorded)",
    "projection": "best"
   },
   "0547": {
@@ -283,7 +283,7 @@
    "projection": "served",
    "blocker": "none: Best's own Opzet calendar starts on 1 January 2027 (registry); until then Best's 2026 calendar on MijnAfvalwijzer, outside Kliko",
    "next": "Verify the start on 1 January.",
-   "note": "Category 6 only today: no reference reaches Best. Kliko serves it from 1 January, and it already counts in the 309."
+   "note": "Category 6 only today: no reference reaches Best. Kliko serves it from 1 January, and it already counts in the 308."
   },
   "0757": {
    "name": "Boxtel",
@@ -339,6 +339,15 @@
    "recheck": "2027-02-01 (February, no day set; by hand; again after 29 March)",
    "projection": "none"
   },
+  "1507": {
+   "name": "Horst aan de Maas",
+   "category": 3,
+   "complexity": "none",
+   "change": "2026-12-27: the recheck failed, 2 of 28 sampled homes with a calendar had 2026 days only (19 Dec: 2 of 52), so it is left out",
+   "recheck": "no date set: a new 30-home run once MijnAfvalwijzer publishes 2027 for every home",
+   "projection": "best",
+   "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
+  },
   "1509": {
    "name": "Oude IJsselstreek",
    "category": 1,
@@ -380,8 +389,8 @@
    "name": "Nissewaard",
    "category": 3,
    "complexity": "none",
-   "change": "2026-12-23: 2 of 4 sampled homes still lacked regular pickups after January (6 of 48 the night before)",
-   "recheck": "nightly watch (no date; from 10 January no data counts as waiting)",
+   "change": "2026-12-23: the 30-home admission run failed on publication alone, 5 of 30 homes and 2 of 30 units published only through 9 January 2027 (the watch that morning: 2 of 4)",
+   "recheck": "2027-01-11 (or earlier once the nightly watch is due; from 10 January no data counts as waiting)",
    "projection": "best"
   },
   "1955": {
@@ -396,8 +405,8 @@
  },
  "risks": [],
  "actions": [
-  "Done, 27 December: Horst aan de Maas passed its recheck (26 of 26 homes with a calendar have 2027 days) and stays served.",
-  "28 December: repeat Leiden's pairing survey, then its admission run. On 27 December the survey compared no home, because the test's portal reader did not know Leiden's name for its calendar (Ophaalschema). Serve Leiden only if the run passes.",
+  "Done, 27 December: Horst aan de Maas failed its recheck (2 of 28 homes with a calendar had 2026 days only) and is left out. It returns through a new 30-home run once MijnAfvalwijzer publishes 2027 for every home.",
+  "Leiden: the pairing survey is repeated from 27 December, after the first that morning compared no home because the test's portal reader did not know Leiden's name for its calendar (Ophaalschema). The admission run follows only if every code pairs. Serve Leiden only once a passing run is recorded in packages/burgerportaal/VERIFICATION.md.",
   "29 or 30 December: survey Barneveld, Doetinchem and Leiderdorp while MijnAfvalwijzer still shows 2026. Survey Roermond on 29 December and once more on 31 December. Cross-check Leusden before 31 December.",
   "1 January: reprove De Bilt and Leusden at ROVA, verify the five 1 January starts and Middelburg's switch, run Harderwijk and Terschelling at Omrin, and look at Edam-Volendam's 2027 file.",
   "Ask the owner: Utrecht's and Groningen's share of empty homes and an exception to the this-year-only rule; Groningen's KCA-only homes; how Edam-Volendam homes near an underground container are answered; whether GFT is collected on Friday 3 September in Nijkerk; a Kliko Groep unit rule for Maassluis and Oude IJsselstreek.",
