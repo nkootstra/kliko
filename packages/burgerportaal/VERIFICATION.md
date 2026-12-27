@@ -624,6 +624,47 @@ The units Kliko had missed are now found, and are empty on both sides, as the po
 
 **Albrandswaard: the owner's decision (17 December 2026): accepted**, the same way. In its run 35 of 60 homes were empty on both sides (6 of 30 random homes, 29 of 30 units). The run cannot tell shared containers from an unpublished calendar, so `emptyCalendar` stays `Unproven`: those homes get the lasting answer that Kliko cannot read this calendar, with the issues link, never "no pickups". The decision may be revisited.
 
+## Gemeente Leiden (`gemeente-leiden`): Leiden 0546, admission run passed on 27 December 2026
+
+The admission waits for the owner to see its tree-only share (see "Tree-only homes" below).
+
+### Sources
+
+- **The organisation id, `452048812597352136`.** No official Leiden page publishes it, and Kliko did not derive it from the portal or the app. It comes from the public GitHub project GraafG/assen-afvalmonitor, at commit `8b96f8616a9f9a326732b682715fca9d9d26eb39` (24 December 2026). In `docs/api.md`, the table "Organisation IDs" has the row `` `452048812597352136` | Leiden ``, beside the ids Kliko already uses for Assen, BAR-Afvalbeheer, Nijkerk, RMN, Groningen, BAT, Utrecht and Breda, which all match. The table was added on 3 June 2026 (commit `db0748e9`). It was read on 25 December 2026 through GitHub's API; none of that project's code was run.
+  - The owner decided on 24 December 2026 that Leiden may be added if the id is published on GitHub. The admission run is what confirms it: every sampled home must resolve under this id with Leiden's CBS code, and every neighbour must be refused.
+- **The stream codes `REST`, `GFT`, `PAPIER` and `KERSTBOOM` were assumptions until the pairing survey of 27 December 2026.** At the 3 homes it could compare, no other code was dated, and each fell on exactly the days of one portal name: `REST` on "Restafval" (27 of 27 days), `GFT` on "Groente, fruit en tuinafval" (25 of 25), `PAPIER` on "Papier" (13 of 13), `KERSTBOOM` on "Kerstboom" (1 of 1). A fourth home's portal page opened its calendar in one step, which the test could not read yet. Before the survey, no source seen names Leiden's codes. GraafG's documentation lists codes for Assen only (`GFT`, `PAPIER`, `PMD`), and no Leiden page names BurgerPortaal's codes. Where the four came from is not recorded. RMN dates `REST`, `GFT` and `PAPIER` under those names, but `KERSTBOOM` matches no tree code Kliko has seen anywhere (`KERSTBO` at BAT, `KERSTBOMEN` at Groningen, `KERST` at Utrecht, `Kerstboom` at RMN). It is the code most likely to be wrong. The pairing survey must date each of them and pair it one-to-one with a name on Leiden's portal before the admission run. Leiden's run accepts no unmapped code (`KNOWN_UNMAPPED_BY` in `test/labels.ts`), so a code Leiden dates that is not in the table fails the run.
+- **Which bin each stream goes in:** Leiden's Verzameluitvoeringsbesluit (CVDR671427), Besluit IV. GFT, paper and residual waste each have their own minicontainer. Residual waste takes plastic, cans and drink cartons too, which are sorted out afterwards (gemeente.leiden.nl, "Restafval en plastic").
+- **Put-out rules** (gemeente.leiden.nl, read on 24 December 2026). Bins: on the collection day, before 7.00 ("Ophaalschema afval"). Christmas trees: on the listed day, before 7.30, at the residual-waste container or the minicontainers' spot ("Ophalen van kerstbomen").
+
+### Admission run (27 December 2026): passed
+
+`KLIKO_LIVE_SAMPLES=30`, seed 2712546, at `f495175c`, counts only. Compared per home with 21south's portal for Leiden (`/p/leiden/landing/`, read by `test/oracle.ts`), days and streams, from today.
+
+| Sample | `holds` | Homes | Bins in 2027 | Bins this year only | Tree day only | Nothing listed | Same as the portal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 76,701 | 30 | 7 | 0 | 23 | 0 | 30 of 30 |
+| Units with a letter | 11,352 | 10 | 2 | 0 | 8 | 0 | 10 of 10 |
+| Units with both | 1,658 | 10 | 0 | 0 | 10 | 0 | 10 of 10 |
+| Units with an addition (`KLIKO_LIVE_SAMPLES=18`) | 6 | 6 | 0 | 0 | 6 | 0 | 6 of 6 |
+| **All** | | **56** | **9** | **0** | **47** | **0** | **56 of 56** |
+
+- The admission run skipped the units with an addition: Leiden has only 6 addresses with one and a postcode, fewer than the 10 it asks for. They were sampled an hour later at the same seed, 6 draws.
+- No home was missed, placed elsewhere or failed; no code was unmapped. 21south refused nothing.
+- Neighbours: Leiderdorp (0547), Oegstgeest (0579), Voorschoten (0626) and Zoeterwoude (0638) were each 4 of 4 not found at Leiden's organisation. This and the 56 resolved homes confirm the organisation id.
+- Three smaller runs came first, the same day: two stopped on the test's own portal reader (Leiden names neither its calendar nor its group as others do), the third is the pairing survey above. A run of 4 homes (seed 2026122706) then read both of the portal's layouts, 4 of 4 the same.
+- **Most of Leiden has no bin day at 21south.** 23 of 30 random homes list only the Christmas-tree day. Nothing points to days still to be published: all 6 random homes with a December day also have 2027 days, and none has December days alone. Were 2027 missing at many homes, some would show December days only. Leiden's tree page speaks of underground containers for residual waste ("Ophalen van kerstbomen"), but the portal does not say per home which it uses.
+
+### Tree-only homes
+
+BurgerPortaal lists days from today only. So on 27 December, a home whose 2027 bins are not published yet but which has a tree day in January reads the same as a home with no bins: tree-only (`seasonalOnly`). The owner allows tree-only homes if the portal shows the same for them (24 December 2026), so there is no limit on them. Leiden's run makes the difference visible instead (`test/treeOnly.ts`):
+
+- Every answer for a Leiden home with no regular bin day ahead says Kliko can confirm none (`no_bin_day_confirmed`; the registry's `treeDayOnly`, the owner's decision of 25 December 2026), never that nothing goes out. A home that lists nothing at all stays the collector's "no days" answer (`emptyCalendar` is `Unproven`).
+- A home with a bin day left in December and none in 2027 fails the run.
+- Each sample reports, for its homes with bins, how many have December days, how many have 2027 days, and how many have both.
+- Each sample reports its tree-only homes per stratum. An offline guard (`leiden.test.ts`) fails until the owner has seen that share, so the branch stays unmerged until then.
+- In mid-January, rerun with the same seed and sample size. That is the same homes only if each area's `draws`, `holds` and `drawn` lines match 27 December's; otherwise it is a fresh sample. Homes are never recorded. After its tree day a tree-only home lists nothing and reads as `emptyOnBoth`, so compare `seasonalOnly + emptyOnBoth` per stratum on 27 December with `emptyOnBoth` and `seasonalOnly` in January. A home that is still empty once 2027 is published counts against the empty share recorded from 27 December.
+- **The empty share must be decided before mid-January.** The run recorded no home without any day. Once the tree days have passed, each tree-only home lists nothing, so about 23 of 30 random homes will be empty on both sides, and the nightly check would fail on its bound (`test/emptyShare.ts`) every night. The owner decides the bound; the counts to go by are the tree-only and empty homes together, per row above.
+
 ## Gemeente Nijkerk (`gemeente-nijkerk`): Nijkerk 0267, left out
 
 **Left out (`excluded`).** The admission run of 17 December 2026 failed (see "Admission run" below). The code table stays in the registry, and so does the oracle in the live test, for a later admission.

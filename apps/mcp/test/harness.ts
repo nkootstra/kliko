@@ -450,6 +450,7 @@ export const calendarWith = (options: {
   readonly rd4?: Layer.Layer<Rd4>
   readonly reinis?: Layer.Layer<Reinis>
   readonly amsterdam?: Layer.Layer<Amsterdam>
+  readonly burgerportaal?: Layer.Layer<Burgerportaal>
   readonly store?: Layer.Layer<KeyValueStore.KeyValueStore>
   readonly locator?: Layer.Layer<Locator.Locator>
   readonly defer?: (write: Effect.Effect<void>) => Effect.Effect<void>
@@ -469,7 +470,7 @@ export const calendarWith = (options: {
         options.afvalinfolijn ?? Afvalinfolijn.layerTest(afvalinfolijnHomes),
         Irado.layerTest(iradoHomes),
         options.reinis ?? Reinis.layerTest(reinisHomes),
-        Burgerportaal.layerTest(burgerportaalHomes),
+        options.burgerportaal ?? Burgerportaal.layerTest(burgerportaalHomes),
         Omrin.layerTest(),
         MijnAfvalhulp.layerTest(afvalhulpHomes, afvalhulpRegisterOnly),
         ICalendar.layerTest(icalendarSite),
