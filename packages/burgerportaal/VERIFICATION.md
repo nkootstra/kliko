@@ -786,5 +786,5 @@ Counted while the portal still listed 2026 (it goes back to January 2026), becau
 - **Kliko shows the same as the portal at all 120 homes.** Both read 21south's data, so a day missing there is missing from both.
 - **Utrecht's `KERST` is confirmed.** All 94 tree days, at 47 homes, fall in 11 to 22 January 2027, the period utrecht.nl gives ("Ophalen kerstbomen").
 - **Utrecht, bins that stop.** One home has residual waste and paper in 2026 and neither in 2027. Of the units with a letter, one loses its paper round, and one has no day of any kind after January 2027. The counts don't say whether that is the same home. The admission rule counts a home without a bin day after January as "this year only".
-- **Groningen, bins that stop.** All 7 homes had paper only, and its last day in 2026 had already passed. They keep their `KCA` days through 2027, so they do have a 2027 calendar, without paper.
+- **Groningen, bins that stop.** All 7 homes had paper only, and its last day in 2026 had already passed. Each still has some day in 2027, but no bin day.
 - **Empty and seasonal homes in January.** Once 2026 is gone, a home whose bins stopped looks like one that never had any. Compare a January run with these counts.
