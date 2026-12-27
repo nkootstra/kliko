@@ -1978,7 +1978,17 @@
   {
    "code": "1507",
    "name": "Horst aan de Maas",
-   "population": 44970
+   "population": 44970,
+   "cluster": "MijnAfvalwijzer",
+   "platform": "MijnAfvalwijzer",
+   "calendar": "https://www.mijnafvalwijzer.nl",
+   "publication": "2027 not published for every home: 2 of 28 homes with a calendar had 2026 days only (27 Dec)",
+   "blocker": "next year missing for some homes (over 1 in 30)",
+   "nextAction": "readmit with a new 30-home run once MijnAfvalwijzer publishes 2027 for every home",
+   "evidence": "verified",
+   "checked": "2026-12-27",
+   "source": "https://www.mijnafvalwijzer.nl",
+   "klikoPlatform": "MijnAfvalwijzer"
   },
   {
    "code": "1509",

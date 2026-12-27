@@ -179,6 +179,18 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+**The recheck of 27 December 2026: failed, so Horst aan de Maas is left out.** On main 5b32d864 under the mijnafvalwijzer lock, at seed 891675435:
+
+- 30 tried, 5 with a letter or addition.
+- 26 homes with 2027 and 2 with 2026 days only. That is 2 of 28 homes with a calendar, over the 1-in-30 bound, so the test fails: "next year is published for nearly every home".
+- 0 with no regular pickups, 0 placed elsewhere, 0 plain addresses and 2 units not found, 0 failed lookups.
+- 28 of 28 homes showed exactly the page's days, under the bins the page names.
+- The two short homes' 2026 types are Keukenafval, PACKAGES, PAPER and GREY: again a whole kerbside service with no 2027 day, not one stream ending.
+- The paper calendar (the oracle's other reading): 25 homes with both years, 2 with 2026 only, 1 with 2027 only.
+- The only unmapped dated type was the known `metaal|Metaal`.
+
+Horst aan de Maas is now under `excluded` in its own entry, with its own rules kept for its return. It comes back through a new admission run once MijnAfvalwijzer publishes 2027 for every home.
+
 ## Publication survey on 21 December 2026
 
 The live test drew 30 addresses per municipality from PDOK with seed `21122643`. Each candidate used the shared MijnAfvalwijzer rules. No lookup failed or resolved at another collector. All 198 pages compared matched the days shown by Kliko. The two publication columns count homes with regular pickups. A home with no regular pickups is separate from an address the site does not know.

@@ -40,7 +40,7 @@ These are checks to run. Only a passing admission changes coverage.
 | 22 December | Texel and Veere | GSD recognised none of four Texel homes. Two Veere calendars still stopped early. |
 | 22 and 24 December | Maashorst and Oost Gelre | [Maashorst](../packages/deafvalapp/VERIFICATION.md) passed. [Oost Gelre](../packages/rova/VERIFICATION.md) had one failed lookup each time: GRIP, then ROVA's address service. |
 | When the nightly watch is due | Nissewaard | Two of four sampled homes still lacked regular pickups after January at 09.00 on 23 December, and 6 of 48 the night before. Run the full 30-home admission once the watch is due. |
-| 27 December | Horst aan de Maas | Check 30 homes on a fresh seed. Exclude it if it still fails. This could reduce coverage by one. |
+| 27 December | Horst aan de Maas | Checked: 2 of 28 homes with a calendar had 2026 days only, so it is left out until MijnAfvalwijzer publishes 2027 for every home, then readmitted with a new run. Coverage is one lower. |
 | 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. |
 | 28 to 31 December | Leusden cross-check | Repeat the comparison with MijnAfvalwijzer while it still shows 2026. On 24 December 2 of 30 compared homes had no 2027 day at ROVA, so [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
 | 1 January | De Bilt and Leusden | Reprove both ROVA starts. For Leusden, check 30 homes as well. |
