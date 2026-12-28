@@ -154,7 +154,7 @@ The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
 | Homes with an unmapped stream, of all found at Mijn Afvalwijzer | not reported | 30 of 31 | 31 of 32 |
 
 - Paper is the only named type lost: at 2, 2 and 3 homes. The homes with no named 2027 day had paper as their only named type in 2026. The same seed gave the same counts four days later. The report does not show that the same homes were drawn, but if so, ROVA had not filled those gaps.
-- **These runs compared little more than paper.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps. The check leaves such a stream out, so its loss did not show, and "every named 2026 type has 2027 days" does not mean a home is complete. A third, small run that day (seed 2812410, 10 homes compared, 12 drawn) reported the names. The streams are `GFT afval` and `PMD`, labels the shared Mijn Afvalwijzer rules do not map. Of the 11 homes found there:
+- **These runs most likely left GFT and packaging out.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps. The check leaves such a stream out, so its loss did not show, and "every named 2026 type has 2027 days" does not mean a home is complete. A third, small run that day (seed 2812410, 10 homes compared, 12 drawn) reported the names. The streams are `GFT afval` and `PMD`. The shared Mijn Afvalwijzer rules match a code and label together: none has the label `GFT afval`, and `PMD` is mapped only with the code `pmd`, so Leusden's must use another. That the two earlier runs left out the same streams is an inference: their reports do not name them. Of the 11 homes found there:
 
   | Unmapped at Mijn Afvalwijzer, October to December | Homes | Streams ROVA has in 2027 besides the named ones |
   | --- | ---: | --- |
@@ -162,7 +162,7 @@ The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
   | `GFT afval` and `PMD` | 1 | packaging only: no GFT |
   | `PMD` | 1 | none: no packaging |
 
-  So 2 of 11 homes lack a 2027 stream that the check itself did not count. All 10 compared homes read as complete on paper alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
+  So 2 of 11 homes lack a 2027 stream that the check itself did not count. All 10 compared homes read as complete on their named types alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
 - Every run finished; a 403 or 429 would have stopped it. Leusden stays `upcoming`.
 
 Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
