@@ -38,6 +38,8 @@ interface Portal {
   readonly disagrees?: boolean
   /** Breda's: the calendar's group opens its calendar at once (with two "Afvalkalender" templates shown). */
   readonly groupOpensCalendar?: boolean
+  /** Leiden's, for some addresses: no group and no template step, the address opens the calendar at once, with these templates shown. */
+  readonly opensCalendar?: ReadonlyArray<string>
   /** An earlier step (the groups page) also carries a result set, for another calendar with other days. */
   readonly staleResultSet?: boolean
   /** Albrandswaard's page after a unit choice: this group is listed twice, under one name, each its own object. */
@@ -87,7 +89,16 @@ const fakePortal = (portal: Portal) => {
     objects: names.map((n, i) => object(`t${i}`, "Template", { Naam: n }))
   })
   const located = () =>
-    portal.groups === undefined
+    portal.opensCalendar !== undefined
+      ? {
+        ...open("Calendar"),
+        objects: [
+          object("r0", "ResultSet_Templates", { aid: "fake-aid" }),
+          object("r1", "ResultSet_Templates", { aid: "fake-aid-1" }),
+          ...portal.opensCalendar.map((n, i) => object(`t${i}`, "Template", { Naam: n }))
+        ]
+      }
+      : portal.groups === undefined
       ? templates(portal.templates ?? [])
       : {
         ...open("Groups"),
@@ -143,7 +154,7 @@ const fakePortal = (portal: Portal) => {
     if (id === "op-template") {
       templateIndex = Number(String(body["params"]?.["Template"]?.guid ?? "").slice(1))
       template = shown[templateIndex] ?? "?"
-      if (!CALENDAR_NAME.test(template)) return {}
+      if (!CALENDAR_NAME.test(template) && template !== "Ophaalschema") return {}
     }
     if (id === "op-template") return { ...open("Calendar"), objects: [object("r", "ResultSet_Templates", { aid: "fake-aid" })] }
     if (id === "op-calendar") {
@@ -180,14 +191,14 @@ const fakePortal = (portal: Portal) => {
   )
 }
 
-const ask = (portal: Portal, unit: Unit = { letter: "", addition: "" }) =>
-  portalDays("fake", { postCode: "0000ZZ", houseNumber: 1, houseLetter: unit.letter, addition: unit.addition }, "2026-12-15").pipe(
+const ask = (portal: Portal, unit: Unit = { letter: "", addition: "" }, slug = "fake") =>
+  portalDays(slug, { postCode: "0000ZZ", houseNumber: 1, houseLetter: unit.letter, addition: unit.addition }, "2026-12-15").pipe(
     Effect.provide(Layer.succeed(HttpClient.HttpClient, fakePortal(portal))),
     Effect.provideService(Pace, "0 millis")
   )
 
-const outcome = (portal: Portal, unit?: Unit) =>
-  ask(portal, unit).pipe(
+const outcome = (portal: Portal, unit?: Unit, slug?: string) =>
+  ask(portal, unit, slug).pipe(
     Effect.map((c: PortalCalendar) => (c.known ? c.days.map((d) => `${d.date} ${d.label}`).join(", ") : "unknown")),
     Effect.catchTag("OracleError", (e) => Effect.succeed(`OracleError: ${e.what}`))
   )
@@ -210,6 +221,44 @@ describe("portal oracle", () => {
       assert.isFalse(CALENDAR_NAME.test("Kalenders en meer"))
     }))
 
+  it.effect("reads Leiden's 'Ophaalschema', as templates or through its group, on Leiden's portal only and only where nothing is named as a calendar", () =>
+    Effect.gen(function*() {
+      const leiden = (portal: Portal) => outcome(portal, undefined, "leiden")
+      const direct = { name: "leidendirect", units: [], templates: ["Ophaalschema", "Ophaalschema"] }
+      assert.strictEqual(yield* leiden(direct), "2027-01-04 Restafval |")
+      const grouped = { name: "leidengroup", units: [], groups: { "Containerpas": ["Aanvragen"], "Ophaalschema": ["Ophaalschema", "Ophaalschema"] } }
+      assert.strictEqual(yield* leiden(grouped), "2027-01-04 Restafval |")
+      // Its groups as the portal names them: only the one about collection days leads to the calendar.
+      const real = {
+        name: "leidenreal",
+        units: [],
+        groups: {
+          "Een nieuwe containerpas aanvragen.": ["Aanvragen"],
+          "Een afspraak maken voor het laten ophalen van grofvuil, matras of snoeiafval.": ["Aanvragen"],
+          "Een minicontainer aanvragen, inleveren of laten repareren.": ["Aanvragen"],
+          "Wanneer we het afval in uw straat ophalen (incl. vervangende ophaaldagen).": ["Ophaalschema", "Ophaalschema"]
+        }
+      }
+      assert.strictEqual(yield* leiden(real), "2027-01-04 Restafval |")
+      assert.include(yield* outcome(real), "no single calendar group (0 of 4 groups")
+      // Any other portal without a calendar by name stays a loud failure.
+      assert.strictEqual(yield* outcome(direct), "OracleError: portal changed: no Afvalkalender (0 of templates Ophaalschema / Ophaalschema)")
+      assert.include(yield* outcome(grouped), "no single calendar group (0 of 2 groups Containerpas / Ophaalschema")
+      // A group's name with a digit in it is never written.
+      assert.include(yield* outcome({ name: "digit", units: [], groups: { "Teststraat 1": ["X"], "Containerpas": ["X"] } }), "(0 of 2 groups (a name with a number) / Containerpas,")
+      // Its two templates are both read: days that differ are a loud failure, never one picked.
+      assert.strictEqual(
+        yield* leiden({ ...direct, name: "leidendiffer", disagrees: true }),
+        "OracleError: portal changed: 2 calendar templates of one name list different days"
+      )
+      // A calendar by name still wins, for groups and templates alike: the schedule's group leads nowhere here.
+      const both = { name: "leidenboth", units: [], groups: { "Ophaalschema": ["Aanvragen"], "Afvalkalender": ["Ophaalschema", "Afvalkalender"] } }
+      assert.strictEqual(yield* leiden(both), "2027-01-04 Restafval |")
+      // Two groups that both name a schedule, under different names, are a guess: refused.
+      const two = { name: "leidentwo", units: [], groups: { "Ophaalschema afval": ["Ophaalschema"], "Ophaalschema grofvuil": ["Ophaalschema"] } }
+      assert.include(yield* leiden(two), "no single calendar group (2 of 2 groups Ophaalschema afval / Ophaalschema grofvuil")
+    }))
+
   it.effect("with no group step, reads the templates from the address's own page", () =>
     Effect.gen(function*() {
       assert.strictEqual(yield* outcome({ name: "nogroup", units: [], templates: ["Afvalkalender", "Afvalgids"] }), "2027-01-04 Restafval |")
@@ -225,7 +274,7 @@ describe("portal oracle", () => {
       const wrong = { name: "wronggroup", units: [], groups: { "Minicontainer": ["Aanvragen"], "Gft op afroep": ["Afvalgids"] } }
       assert.strictEqual(
         yield* outcome(wrong),
-        "OracleError: portal changed: no single calendar group (0 of 2 groups, 0 in the opening answer; the address's page)"
+        "OracleError: portal changed: no single calendar group (0 of 2 groups Minicontainer / Gft op afroep, 0 in the opening answer; the address's page)"
       )
     }))
 
@@ -275,6 +324,23 @@ describe("portal oracle", () => {
       // A result set an earlier step left behind is not this answer's: never read, so it can neither agree nor differ.
       const stale = { ...breda, name: "groupcalendarstale", staleResultSet: true }
       assert.strictEqual(yield* outcome(stale), "2027-01-04 Restafval |")
+    }))
+
+  it.effect("an address that opens its calendar at once (Leiden's) is read from that page, only where every template is the calendar's by name", () =>
+    Effect.gen(function*() {
+      const leiden = (portal: Portal) => outcome(portal, undefined, "leiden")
+      const atOnce = { name: "leidenatonce", units: [], opensCalendar: ["Ophaalschema", "Ophaalschema"] }
+      assert.strictEqual(yield* leiden(atOnce), "2027-01-04 Restafval |")
+      assert.strictEqual(
+        yield* leiden({ ...atOnce, name: "leidenatoncediffer", disagrees: true }),
+        "OracleError: portal changed: 2 result sets list different days"
+      )
+      // Another template beside it, none at all, or another portal: never read as the calendar.
+      assert.include(yield* leiden({ ...atOnce, name: "leidenmixed", opensCalendar: ["Ophaalschema", "Afvalgids"] }), "OracleError: portal changed:")
+      assert.include(yield* leiden({ ...atOnce, name: "leidennone", opensCalendar: [] }), "OracleError: portal changed:")
+      assert.include(yield* outcome(atOnce), "OracleError: portal changed: no Afvalkalender (0 of templates")
+      const elsewhere = { ...atOnce, name: "elsewhereatonce", opensCalendar: ["Afvalkalender", "Afvalkalender"] }
+      assert.include(yield* outcome(elsewhere), "OracleError: portal changed: no template operation")
     }))
 
   it.effect("an exact Afvalkalender template wins over another calendar-like name", () =>

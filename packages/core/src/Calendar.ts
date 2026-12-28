@@ -1015,7 +1015,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
 
   const wantedOf = (type: PickupType.PickupType | undefined) => (pickup: Pickup) =>
     // Without a type, "next pickup" means the next kerbside collection.
-    type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.equals(type, pickup.type)
+    type === undefined ? PickupType.isKerbside(pickup.type) : PickupType.answers(pickup.type, type)
 
   const toUpcoming = (today: PlainDate.PlainDate) => (pickup: Pickup): UpcomingPickup => ({
     ...pickup,
@@ -1047,7 +1047,7 @@ export const make = Effect.fn("Calendar.make")(function*(collectors: Arr.NonEmpt
     const all = yield* pickups(at, { from: today, to: PlainDate.addDays(today, days) })
     const wanted = options.types
     return Arr.map(
-      Arr.filter(all, (pickup) => wanted === undefined || Arr.some(wanted, (type) => PickupType.equals(type, pickup.type))),
+      Arr.filter(all, (pickup) => wanted === undefined || Arr.some(wanted, (type) => PickupType.answers(pickup.type, type))),
       toUpcoming(today)
     )
   })

@@ -1256,18 +1256,7 @@
   {
    "code": "0546",
    "name": "Leiden",
-   "population": 131109,
-   "cluster": "BurgerPortaal",
-   "collector": "Gemeente Leiden (\"wanneer wij uw afval ophalen\" on its page)",
-   "platform": "BurgerPortaal: Leiden's page links 21south's portal at slug \"leiden\" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app \"Afval Leiden\"",
-   "calendar": "https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/",
-   "publication": "not visible on the municipality's pages (17 Dec)",
-   "blocker": "served only once a passing admission run is recorded; the organisation id comes from one unofficial GitHub source (GraafG/assen-afvalmonitor docs/api.md), which the owner accepted on 24 Dec and called \"previously approved\" on 27 Dec",
-   "nextAction": "the pairing survey is repeated from 27 Dec (the first that morning compared no home: the test did not know the portal's name for the calendar); the admission run (30 random homes and 3 x 10 against 21south's portal, stop at the first 429) follows only if every code pairs; serve only once a passing run is recorded in packages/burgerportaal/VERIFICATION.md",
-   "evidence": "verified",
-   "checked": "2026-12-24",
-   "source": "https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/",
-   "klikoPlatform": "BurgerPortaal"
+   "population": 131109
   },
   {
    "code": "0547",

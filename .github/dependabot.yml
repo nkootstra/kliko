@@ -35,7 +35,7 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # effect@4.2.1 carries patches/effect@4.2.1.patch, keyed to that exact
+      # effect@4.2.2 carries patches/effect@4.2.2.patch, keyed to that exact
       # version, and every effect package must move in lockstep. Upgrade them
       # together by hand, and drop the patch when moving to Effect 4.3.
       - dependency-name: "effect"
