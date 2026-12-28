@@ -182,7 +182,7 @@
    "calendar": "https://www.omrin.nl/zelf-regelen/afvalkalender",
    "publication": "no kerbside collection listed for 30 of 30 sampled homes (checked 19 Dec)",
    "blocker": "Omrin's calendar lists no kerbside collection for sampled homes (30 of 30, PDF agrees)",
-   "nextAction": "find where Schiermonnikoog's kerbside collection is published, if anywhere",
+   "nextAction": "none: the municipality's page shows underground containers and a monthly volunteer paper round, nothing dated per address (read 26 Dec); recheck only if Omrin lists collection days",
    "evidence": "verified",
    "checked": "2026-12-19",
    "source": "packages/omrin/src/Registry.ts",
