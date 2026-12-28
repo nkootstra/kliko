@@ -816,3 +816,31 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Nieuwegein | 0356 | 2312247 | 55 | 55 | 30 | 0 | 6 | 19 | 0 | 0 | 49 | Passed |
 
 Seasonal only is homes whose only days are seasonal rounds (the Christmas-tree round); Same days compares Kliko's days with the portal's for every home.
+
+## Utrecht and Groningen: what 2026 showed, 27 December 2026
+
+Counted while the portal still listed 2026 (it goes back to January 2026), because this can't be read once 2026 is gone. Both cities stay under `excluded`. Seed 271202, 60 homes per city, counts only, read from the portal for all of 2026 and 2027 and from Kliko from today on. The survey itself is not in the repository. No lookup failed.
+
+| Utrecht (0344) | Homes | Bins in both years | Bins in 2026 only | Christmas tree only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 17 | 0 | 7 | 6 |
+| Units with a letter | 10 | 9 | 0 | 0 | 1 |
+| Units with an addition | 10 | 9 | 0 | 0 | 1 |
+| Units with both | 10 | 5 | 1 | 0 | 4 |
+| **All** | **60** | **40** | **1** | **7** | **12** |
+
+| Groningen (0014) | Homes | Bins in both years | Bins in 2027 only | Bins in 2026 only | `KCA` and tree days only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 23 | 2 | 3 | 2 | 0 |
+| Units with a letter | 10 | 6 | 1 | 3 | 0 | 0 |
+| Units with an addition | 10 | 8 | 0 | 0 | 2 | 0 |
+| Units with both | 10 | 4 | 0 | 1 | 3 | 2 |
+| **All** | **60** | **41** | **3** | **7** | **7** | **2** |
+
+- **Kliko shows the same as the portal at all 120 homes.** Both read 21south's data, so a day missing there is missing from both.
+- **Utrecht's `KERST` is confirmed.** All 94 tree days, at 47 homes, fall in 11 to 22 January 2027, the period utrecht.nl gives ("Ophalen kerstbomen").
+- **Utrecht, bins that stop: 1 of 60 in this table, 2 of 60 by the admission rule.** One home has residual waste and paper in 2026 and neither in 2027. One unit with a letter has a bin day in 2027, but none of any kind after January; the admission rule counts that as "this year only" too. One unit with a letter also loses its paper round; the counts don't say whether that is the same home. On 15 December the rule counted 3 of 56.
+- **Groningen, bins that stop.** All 7 homes had paper only, and its last day in 2026 had already passed. Each still has some day in 2027, but no bin day. This is not the count of 17 December: those 6 homes had paper through December. Here the month of the last paper day was not recorded, so a round that ended earlier in 2026 can't be told from one that waits for its 2027 dates.
+- **What the counts can't tell.** A home that uses shared containers looks the same as one whose calendar is missing: the portal lists nothing for either. No portal calendar was unreadable, and no address failed to resolve.
+- **`holds` per sample** (random, letter, addition, both), for a rerun at the same seed: Utrecht 202,103, 16,682, 13,641 and 690; Groningen 139,758, 22,315, 16,966 and 2,301. Compare only if they match.
+- **Empty and seasonal homes in January.** Once 2026 is gone, a home whose bins stopped looks like one that never had any. Compare a January run with these counts.
