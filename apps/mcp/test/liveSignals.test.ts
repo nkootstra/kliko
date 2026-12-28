@@ -264,6 +264,22 @@ describe("near-total rows", () => {
     assert.include(text, "- [publication] mijnafvalwijzer, CBS 9907: none of 3 homes with a schedule have days next year")
   })
 
+  it("says nothing about publication when every home is without a schedule or without data (Reinis's units)", () => {
+    assert.strictEqual(lines([row({ entry: "reinis", stratum: "units with an addition", code: "9908", nextYear: 0, noSchedule: 2, noData: 4 })]), "")
+  })
+
+  it("still names a publication gap when a home without data sits beside one read with nothing next year", () => {
+    const text = lines([row({ entry: "reinis", stratum: "units with an addition", code: "9908", nextYear: 0, noSchedule: 2, noData: 3, thisYearOnly: 1 })])
+    assert.include(text, "- [publication] reinis: units with an addition, CBS 9908: none of 1 homes with a schedule have days next year")
+  })
+
+  it("names an area where nearly every home has no data", () => {
+    const text = lines([row({ entry: "reinis", code: "9908", nextYear: 0, noData: 5, noSchedule: 1 })])
+    assert.include(text, "- [publication] reinis, CBS 9908: no data for 5 of 6 homes")
+    assert.notInclude(text, "with a schedule")
+    assert.include(lines([row({ entry: "reinis", code: "9908", nextYear: 0, noData: 6 })]), "- [publication] reinis, CBS 9908: no data for 6 of 6 homes")
+  })
+
   it("stays quiet on an ordinary night: half the homes without a schedule is flats with containers", () => {
     assert.strictEqual(lines([
       row({ nextYear: 3, noSchedule: 3 }),
@@ -294,7 +310,7 @@ describe("near-total rows", () => {
 })
 
 describe("near-total rows, for any sample with nothing next year", () => {
-  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
+  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noData", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
   const outcome = Schema.Literals(OUTCOMES)
 
   it.prop(
@@ -316,16 +332,18 @@ describe("near-total rows, for any sample with nothing next year", () => {
         missedPlain: n("missedPlain"),
         missedSuffix: n("missedSuffix"),
         noSchedule: n("noSchedule"),
+        noData: n("noData"),
         notListed: n("notListed"),
         notListedPlain: n("notListedPlain"),
         notListedSuffix: n("notListedSuffix"),
         failed: Array.from({ length: n("failed") }, () => "failed:timeout: calendar: timeout")
       })
-      const publication = contractSignals([report], scrub).some((s) => s.class === "publication")
+      // The gap's own line: nearly every home without data is a publication signal too, but not this one.
+      const publication = contractSignals([report], scrub).some((s) => s.class === "publication" && s.line.includes("with a schedule"))
       if (n("scheduled") === 0) assert.isFalse(publication, JSON.stringify(report))
-      // At most half without a schedule and at most half not found: far from "nearly all", so no earlier rule fires.
+      // At most half without a schedule, not found or without data: far from "nearly all", so no earlier rule fires.
       // Where an earlier rule starts is left to the fixed cases below, so this does not restate it.
-      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
+      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried && n("noData") * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
     }
   )
 
@@ -336,10 +354,12 @@ describe("near-total rows, for any sample with nothing next year", () => {
     ["10 of 12 without a schedule", { tried: 12, noSchedule: 10, notListed: 1 }, false],
     ["9 of 12 without a schedule", { tried: 12, noSchedule: 9, notListed: 2 }, true],
     ["5 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 2, notListed: 0 }, false],
-    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true]
+    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true],
+    ["5 of 6 without data", { tried: 6, noData: 5, notListed: 0 }, false],
+    ["4 of 6 without data", { tried: 6, noData: 4, notListed: 1 }, true]
   ] as const)("%s, one home with a schedule: a publication gap is %s", (_, counts, gap) => {
     const report = row({ nextYear: 0, missed: 0, notListedPlain: 0, notListedSuffix: 0, ...counts })
-    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication"), gap, JSON.stringify(report))
+    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication" && s.line.includes("with a schedule")), gap, JSON.stringify(report))
   })
 })
 
