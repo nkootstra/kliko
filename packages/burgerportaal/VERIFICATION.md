@@ -212,6 +212,7 @@ Admission run on 15 December 2026 (`KLIKO_LIVE_SAMPLES=30`, `test/live.test.ts`)
 
 **Open, for the owner.**
 - **This year only: 3 of 56 homes** (1 of 30 random homes, 2 of 10 units with a letter). All three have paper and residual-waste days through December 2026 and none in 2027. The portal shows the same. Admitted today, Kliko would answer them "no pickups" for 2027. The rule "no home has this year only" fails.
+- **`KERST` as `TREE`: the source.** Utrecht's public page [Ophalen kerstbomen](https://www.utrecht.nl/wonen-en-leven/afval/ophalen-kerstbomen) (read on 26 December 2026) says that from 11 to 22 January trees are collected on special days, that residents see their day in the Utrechtse Afvalapp, and that they put the tree "op de plek waar u normaal uw afval aanbiedt", where they normally put out their waste. Trees are collected there on a dated day, so `KERST` maps to `TREE`. The page names no address.
 - **Empty calendars: 5 of 56 homes** (1 of 30 random homes). Neither the API nor the portal lists any day, and the portal gives no container or text. With `emptyCalendar: "Unproven"`, Kliko answers these "unavailable", never "no pickups". Admitted today, about 3% of random Utrecht homes (1 of 30) would get "unavailable", rising to about 9% across the unit-weighted sample.
 
 ## Gemeente Assen (`gemeente-assen`): Assen 0106
@@ -779,6 +780,18 @@ One home had no schedule and could not be compared. The report does not say whet
 
 In this sample, the data API listed GFT on 1 and 2 September and omitted it on 3 September. Keep the 31 August cut and the admission rules unchanged.
 
+### The printed calendar re-read on 26 December 2026
+
+"Afvalkalender 2027", as linked from `www.nijkerk.eu/afvalkalender`, was downloaded once and read again on 26 December 2026. Its SHA-256 is `3d365e9b478a18734a77f347e4a8e6a40c38cbadb7728bdcdc4baab8f928c8bf`.
+
+- The summer GFT dots run to Friday 3 September. September's first row has a dot on Wednesday 1, Thursday 2 and Friday 3.
+- Monday 30 August to Friday 3 September all fall in ISO week 35. So no transcription error and no week-number error explains the difference.
+- `test/weekPattern.ts` follows the owner's reading (a), the cut at 31 August, as written.
+- Neither reading matches the data API. On 21 December all 9 Wednesday and Thursday homes listed GFT on 1 or 2 September, which the cut leaves out. All 7 Friday homes lacked it on 3 September, which the dots include.
+- Following the dots would be an owner decision, not a correction, and it would still fail on the Friday homes.
+
+Nijkerk stays left out. Nothing here changes the oracle or the admission rules.
+
 ## Revalidation run, 23 December 2026
 
 Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a rerun at the same seed draws the same homes. Full-stack live test (`live: every served municipality`), run from main at `e10301eb` with `KLIKO_LIVE_SAMPLES` as in Asked, about one request a second. Counts only. A failing run was rerun once at the same seed; a rerun with identical counts is listed once. Not found is plain addresses plus units.
@@ -803,3 +816,31 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Nieuwegein | 0356 | 2312247 | 55 | 55 | 30 | 0 | 6 | 19 | 0 | 0 | 49 | Passed |
 
 Seasonal only is homes whose only days are seasonal rounds (the Christmas-tree round); Same days compares Kliko's days with the portal's for every home.
+
+## Utrecht and Groningen: what 2026 showed, 27 December 2026
+
+Counted while the portal still listed 2026 (it goes back to January 2026), because this can't be read once 2026 is gone. Both cities stay under `excluded`. Seed 271202, 60 homes per city, counts only, read from the portal for all of 2026 and 2027 and from Kliko from today on. The survey itself is not in the repository. No lookup failed.
+
+| Utrecht (0344) | Homes | Bins in both years | Bins in 2026 only | Christmas tree only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 17 | 0 | 7 | 6 |
+| Units with a letter | 10 | 9 | 0 | 0 | 1 |
+| Units with an addition | 10 | 9 | 0 | 0 | 1 |
+| Units with both | 10 | 5 | 1 | 0 | 4 |
+| **All** | **60** | **40** | **1** | **7** | **12** |
+
+| Groningen (0014) | Homes | Bins in both years | Bins in 2027 only | Bins in 2026 only | `KCA` and tree days only | Nothing listed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random homes | 30 | 23 | 2 | 3 | 2 | 0 |
+| Units with a letter | 10 | 6 | 1 | 3 | 0 | 0 |
+| Units with an addition | 10 | 8 | 0 | 0 | 2 | 0 |
+| Units with both | 10 | 4 | 0 | 1 | 3 | 2 |
+| **All** | **60** | **41** | **3** | **7** | **7** | **2** |
+
+- **Kliko shows the same as the portal at all 120 homes.** Both read 21south's data, so a day missing there is missing from both.
+- **Utrecht's `KERST` is confirmed.** All 94 tree days, at 47 homes, fall in 11 to 22 January 2027, the period utrecht.nl gives ("Ophalen kerstbomen").
+- **Utrecht, bins that stop: 1 of 60 in this table, 2 of 60 by the admission rule.** One home has residual waste and paper in 2026 and neither in 2027. One unit with a letter has a bin day in 2027, but none of any kind after January; the admission rule counts that as "this year only" too. One unit with a letter also loses its paper round; the counts don't say whether that is the same home. On 15 December the rule counted 3 of 56.
+- **Groningen, bins that stop.** All 7 homes had paper only, and its last day in 2026 had already passed. Each still has some day in 2027, but no bin day. This is not the count of 17 December: those 6 homes had paper through December. Here the month of the last paper day was not recorded, so a round that ended earlier in 2026 can't be told from one that waits for its 2027 dates.
+- **What the counts can't tell.** A home that uses shared containers looks the same as one whose calendar is missing: the portal lists nothing for either. No portal calendar was unreadable, and no address failed to resolve.
+- **`holds` per sample** (random, letter, addition, both), for a rerun at the same seed: Utrecht 202,103, 16,682, 13,641 and 690; Groningen 139,758, 22,315, 16,966 and 2,301. Compare only if they match.
+- **Empty and seasonal homes in January.** Once 2026 is gone, a home whose bins stopped looks like one that never had any. Compare a January run with these counts.

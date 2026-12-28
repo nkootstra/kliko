@@ -8,7 +8,8 @@ import { LiveRefusal } from "@kliko/pdok/testing"
 import * as Arr from "effect/Array"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import { drawHomes } from "./draws.ts"
 
 /** Homes answering `answers` in turn through `refusal`; each answer that is not `failed:` counts as compared. */
@@ -34,15 +35,24 @@ const reported = (drawn: ReadonlyArray<{ readonly retried: CoreTesting.Retried<s
   return { tried: outcomes.length, failed: Arr.filter(outcomes, (o) => o.startsWith("failed:")) }
 }
 
+/**
+ * One municipality's draws on the test clock. It must end within 10 seconds of clock time: each failed home's second
+ * try waits the helper's 2 seconds, and at most three homes fail before the latch halts the run.
+ */
 const run = (refusal: LiveRefusal.Latch, answers: ReadonlyArray<string>, pace: Duration.Input = "1 millis") =>
   Effect.gen(function*() {
     const { drawOne, state } = homes(refusal, answers)
-    const drawn = yield* drawHomes({ samples: 4, maxDraws: 12, refusal, compared: () => state.compared, drawOne, pace })
+    const fiber = yield* Effect.forkChild(
+      drawHomes({ samples: 4, maxDraws: 12, refusal, compared: () => state.compared, drawOne, pace })
+    )
+    yield* TestClock.adjust("10 seconds")
+    assert.isDefined(fiber.pollUnsafe(), "the draws end within 10 seconds")
+    const drawn = yield* Fiber.join(fiber)
     return { ...reported(drawn), drawn: state.drawn }
   })
 
 describe("Omrin's draws after a refusal (offline)", () => {
-  it.live("a municipality after the refused one is stopped by that refusal, names its status, and draws nothing", () =>
+  it.effect("a municipality after the refused one is stopped by that refusal, names its status, and draws nothing", () =>
     Effect.gen(function*() {
       const refusal = LiveRefusal.makeLatch("Omrin")
       // The municipality before it: one home's oracle form answered 403.
@@ -52,14 +62,14 @@ describe("Omrin's draws after a refusal (offline)", () => {
       assert.deepStrictEqual(after, { tried: 1, failed: [LiveRefusal.stoppedAfter("Omrin", 403)], drawn: 0 })
     }))
 
-  it.live("names a 429 as 429", () =>
+  it.effect("names a 429 as 429", () =>
     Effect.gen(function*() {
       const refusal = LiveRefusal.makeLatch("Omrin")
       yield* run(refusal, ["failed:lookup HTTP 429"])
       assert.deepStrictEqual((yield* run(refusal, [])).failed, [LiveRefusal.stoppedAfter("Omrin", 429)])
     }))
 
-  it.live("on a night without a refusal, draws until enough homes are compared and adds nothing", () =>
+  it.effect("on a night without a refusal, draws until enough homes are compared and adds nothing", () =>
     Effect.gen(function*() {
       const refusal = LiveRefusal.makeLatch("Omrin")
       assert.deepStrictEqual(yield* run(refusal, ["nextYear", "failed:oracle page post HTTP 500"]), {
@@ -70,15 +80,15 @@ describe("Omrin's draws after a refusal (offline)", () => {
       assert.isFalse(refusal.refused())
     }))
 
-  it.live("waits no pace after the refusal", () =>
+  it.effect("waits no pace after the refusal", () =>
     Effect.gen(function*() {
       const refusal = LiveRefusal.makeLatch("Omrin")
-      // An hour's pace: the run ends at once (after the refused home's own second try) only if it is not waited.
-      const ended = yield* Effect.timeoutOption(run(refusal, ["failed:oracle page form HTTP 403"], "1 hour"), "15 seconds")
-      assert.isTrue(Option.isSome(ended), "no pace is waited after the refusal")
-    }), 20_000)
+      // An hour's pace: the run ends within 10 seconds (the refused home's own second try) only if it is not waited.
+      const ended = yield* run(refusal, ["failed:oracle page form HTTP 403"], "1 hour")
+      assert.deepStrictEqual(ended, { tried: 1, failed: ["failed:oracle page form HTTP 403"], drawn: 1 })
+    }))
 
-  it.live("Omrin unreachable: the municipality it happened in names its failures, a later one is stopped as unreachable", () =>
+  it.effect("Omrin unreachable: the municipality it happened in names its failures, a later one is stopped as unreachable", () =>
     Effect.gen(function*() {
       const refusal = LiveRefusal.makeLatch("Omrin")
       const network = "failed:network: lookup: network"
@@ -87,6 +97,6 @@ describe("Omrin's draws after a refusal (offline)", () => {
       assert.deepStrictEqual(during, { tried: 3, failed: [network, network, network], drawn: 3 })
       const after = yield* run(refusal, [])
       assert.deepStrictEqual(after, { tried: 1, failed: [LiveRefusal.unreachableAfter("Omrin", "network")], drawn: 0 })
-    }), 20_000) // each failed home's second try waits the helper's 2 seconds
+    }))
 })
 

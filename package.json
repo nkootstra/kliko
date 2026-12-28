@@ -21,7 +21,8 @@
     "destroy": "alchemy destroy",
     "coverage": "bun scripts/coverage.ts",
     "coverage:github": "turbo run build && bun scripts/github-description.ts --apply",
-    "inventory": "bun scripts/inventory.ts",
+    "inventory": "bun scripts/inventory.ts && bun scripts/home-assistant.ts",
+    "home-assistant": "bun scripts/home-assistant.ts",
     "test:workerd": "turbo run build && bun scripts/workerd-check.ts"
   },
   "devDependencies": {
@@ -29,6 +30,7 @@
     "@effect/platform-bun": "4.2.2",
     "@effect/platform-node": "4.2.2",
     "@effect/vitest": "4.2.2",
+    "@types/node": "26.6.12",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.2",
     "oxlint": "1.99.0",

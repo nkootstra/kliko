@@ -146,6 +146,27 @@ describe("coverage", () => {
       assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? String(exit.cause) : "")
     }))
 
+  it.effect("the registries the README reports and the collectors the Worker runs cover the same municipalities", () =>
+    Effect.gen(function*() {
+      const calendar = yield* Effect.service(Calendar.Calendar).pipe(Effect.provide(production))
+      /** Served municipalities and those served from a known day, as sorted distinct codes. */
+      const codes = (coverages: ReadonlyArray<{
+        readonly served: ReadonlyArray<Municipality.Municipality>
+        readonly starts?: ReadonlyArray<{ readonly municipality: Municipality.Municipality }> | undefined
+      }>) =>
+        Arr.sort(
+          Arr.dedupe(Arr.flatMap(coverages, (c) => [...Arr.map(c.served, (m) => m.code), ...Arr.map(c.starts ?? [], (s) => s.municipality.code)])),
+          Order.String
+        )
+      // A platform paused in code yields no collector; its entries carry the pause.
+      const live = Arr.filter(entries, (entry) => entry.paused === undefined)
+      const run = codes(Arr.map(calendar.collectors, (c) => c.coverage))
+      const reported = codes(live)
+      assert.deepStrictEqual(Arr.difference(run, reported), [], "run by the Worker, missing from scripts/registries.ts")
+      assert.deepStrictEqual(Arr.difference(reported, run), [], "in scripts/registries.ts, not run by the Worker")
+      assert.strictEqual(calendar.collectors.length, live.length, "one registry entry per collector")
+    }))
+
   it.effect("a collector that serves a municipality moving to ROVA hands it over the day before the move", () =>
     Effect.gen(function*() {
       const calendar = yield* Effect.service(Calendar.Calendar).pipe(Effect.provide(production))

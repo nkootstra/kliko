@@ -122,7 +122,7 @@ export const registry: Registry = Schema.decodeSync(Registry)({
     {
       municipality: m("1586", "Oost Gelre"),
       reason:
-        "ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). On 22 December the address service worked again, but GRIP rejected one sampled home. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender."
+        "ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). The address service has worked again since 22 December, but one sampled home's calendar was refused that day, and one address lookup failed on 24 December. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender."
     },
     {
       municipality: m("0166", "Kampen"),

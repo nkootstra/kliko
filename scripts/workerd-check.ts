@@ -91,7 +91,7 @@ const ask = (query: string, signal?: AbortSignal): Promise<Asked> =>
   )
 const looked = (): Promise<number> =>
   fetch(`http://127.0.0.1:${port}/kept/stats`).then((response) => response.json() as Promise<{ looked: number }>).then((s) => s.looked)
-const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /**
  * `Upstream.keepAnswers` across requests, as the Worker meets it. A request in flight is never joined: on

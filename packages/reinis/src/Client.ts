@@ -13,8 +13,8 @@ import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
 import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, ReinisConfig } from "./Config.ts"
-import type { UpstreamError } from "./errors.ts"
-import { calendar, type CalendarError, NO_DATA } from "./operations/calendar.ts"
+import type { NoData, UpstreamError } from "./errors.ts"
+import { calendar, type CalendarError } from "./operations/calendar.ts"
 import { findAddresses, type FindAddressesError, type Found } from "./operations/findAddresses.ts"
 import { makeSessions } from "./operations/session.ts"
 import { Registry, registry } from "./Registry.ts"
@@ -72,17 +72,14 @@ export const toSchedules = (events: ReadonlyArray<Event>): ReadonlyArray<PickupS
  * again may help, and a reason without response content. An outage, a block
  * page or a changed form is never reported as "not found" or "no pickups".
  */
-export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
+export const toUnavailable = (collector: string, error: UpstreamError | NoData): CollectorUnavailable =>
   Match.valueTags(error, {
-    TransportError: (e) => Upstream.toUnavailable(collector, e),
-    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
     // No collection data is Reinis's own "try again later" (its calendar file says so, 503 with
     // Retry-After), not a change Kliko must catch up with. The SDK does not ask again at once.
-    // NO_DATA is the SDK's own fixed wording, never response content.
-    UpstreamDecodeError: (e) =>
-      e.issue === NO_DATA
-        ? new CollectorUnavailable({ collector, transient: true, reason: "noDays", detail: `${e.operation}: no collection data` })
-        : Upstream.toUnavailable(collector, e)
+    NoData: (e) => new CollectorUnavailable({ collector, transient: true, reason: "noDays", detail: `${e.operation}: no collection data` }),
+    TransportError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamHttpError: (e) => Upstream.toUnavailable(collector, e),
+    UpstreamDecodeError: (e) => Upstream.toUnavailable(collector, e)
   })
 
 /**
@@ -94,7 +91,7 @@ export const toUnavailable = (collector: string, error: UpstreamError): Collecto
 export const cacheRevision = 1
 
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {
-  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError | NoData) => Effect.fail(toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,
@@ -126,6 +123,7 @@ export const toCollector = (entry: Registry, api: Interface): Collector.WasteCol
         }),
         Effect.catchTags({
           ...upstream,
+          NoData: unavailable,
           // The Calendar checks the range and passes ids this collector made, so this would be a bug.
           InvalidParameters: (e) => Effect.die(e)
         })
