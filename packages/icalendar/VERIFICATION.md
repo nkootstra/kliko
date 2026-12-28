@@ -33,6 +33,18 @@ Kliko asks only about the address a person asked about, behind its encrypted cac
 
 The CBS codes were checked against PDOK's municipality records: 0654 Borsele, 0664 Goes, 0385 Edam-Volendam.
 
+## Edam-Volendam: what an admission must solve first (26 December 2026)
+
+Read on 26 December 2026, no address sent.
+
+- **The underground-container warning comes first.** [Persoonlijke inzamelkalender](https://www.edam-volendam.nl/persoonlijke-inzamelkalender) says: "Heeft u een ondergrondse restafval,- of papiercontainer in de buurt? Dan zijn de dagen waar 'rest' of 'papier' bij komen te staan voor u niet van toepassing." So the per-address list gives some homes residual-waste and paper days that do not apply to them. Served as it is, Kliko would tell those residents wrong days. The address register does not say which homes use an underground container. An admission must solve this first, and how those homes are answered is the owner's decision.
+- **Paper is dated for some homes.** The same page says the list holds grofvuil, paper and GFT days, and that the paper rounds of local associations are not in it.
+- **The 2027 PDF exists.** The page `edam-volendam.nl/afvalkalender-0` links "Afvalkalender 2027" (1,454,663 bytes, 2 pages, SHA-256 `5616efaad88c4fac32ece38d6d2c48ee849fd0f14159aef2ae2bf43f3038a273`). It is one sheet for the whole municipality, with areas named in prose and no postcode list. It cannot place a home in an area.
+- **Its legend combines streams.** A legend text joins a GFT or grofvuil area with "restafval heel Edam, Volendam en Purmer". One colour can stand for an area's GFT or grofvuil and for residual waste everywhere. An oracle that expects each stream's days to equal one legend class would reject correct calendars.
+- **It contradicts itself on Purmer.** One legend puts Purmer in "Edam, Middengebied, Broeckgouw en Purmer", but its grofvuil note says Purmer residents book grofvuil by appointment. The per-address page's list of villages with appointments leaves Purmer out.
+
+No fixture is built from the PDF until the container question is answered. The 1 January look at the per-address file stands.
+
 ## Feasibility probes (Borsele, before any code)
 
 | Asked | Result |
