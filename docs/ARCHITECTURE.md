@@ -390,7 +390,8 @@ See [`packages/core/README.md`](../packages/core/README.md#adding-a-provider). I
 3. Map the provider's codes to `PickupType`, with unknown codes left as `Unknown`.
 4. Record put-out rules only from the collector's own text.
 5. Write adapter tests over a fake upstream, and a live test with an independent oracle.
-6. Add the provider to `Collectors.ts` and `scripts/coverage.ts`.
+6. Add the provider to `apps/mcp/src/Collectors.ts` (and its name to `Availability.ts`) and its registry to `scripts/registries.ts`. `apps/mcp/test/coverage.test.ts` fails when the two cover different municipalities.
+7. Add it to the lists outside its package. A test fails when one of these misses an SDK: `Availability.ts`, `apps/mcp/test/cacheRevisions.json`, `upstreamConformance.test.ts`, `requestTimeouts.test.ts`, `issueGuard.test.ts`, `workerd/harness.ts` and `.github/workflows/live.yml`. No test names these: `apps/mcp/package.json`, `apps/mcp/vitest.config.ts`, the test `harness.ts`, `bench.test.ts`, `server.test.ts`, `workerd/fixtures.ts`, `scripts/smoke.ts` and `.github/dependabot.yml`.
 
 ## Follow-ups
 
