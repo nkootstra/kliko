@@ -4,7 +4,8 @@
  * at a time, after the PDOK draw: MijnAfvalwijzer's year before against ROVA's year, judged by `leusdenCrossCheck.ts`.
  * Offline tests drive it over both SDKs' fakes (`crossCheck.test.ts`). Counts in, counts out: never an address.
  *
- * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check, and its report line is unchanged.
+ * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check. Its report
+ * line only gained counts: `unmapped`, and `streams`, the names of the streams no rule maps.
  * De Bilt's plan adds two rules, because the home it exists to find looks different there, and because a type
  * MijnAfvalwijzer cannot name would leave the baseline unseen:
  *
@@ -100,7 +101,8 @@ const daysWithin = (days: ReadonlyArray<Days>, from: string, to: string): Readon
 /**
  * For a home with an unmapped type on either side: MijnAfvalwijzer's unmapped types in October to December, and what
  * ROVA has in the year that MijnAfvalwijzer did not name then. It shows which stream has no rule and whether ROVA has
- * something in its place. Stream names only, never an address.
+ * something in its place. Unlike {@link hasUnmapped} it also names a stream only ROVA has for a home with no or a short
+ * baseline, so `streams` can count more homes than `unmapped`. Stream names only, never an address.
  */
 export const unnamedStreams = (maw: ReadonlyArray<Days>, rova: AtRova, year: number): string | undefined => {
   const before = daysWithin(maw, `${year - 1}-10-01`, `${year - 1}-12-31`)

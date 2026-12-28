@@ -350,6 +350,12 @@ describe("unnamedStreams: which stream no rule maps, by name and never an addres
     assert.strictEqual(unnamedStreams(maw, { kind: "unknown" }, YEAR), "MijnAfvalwijzer: unmapped Onbekende stroom; ROVA adds: (unknown)")
   })
 
+  it("names a stream only ROVA has, also for a home with no baseline", () =>
+    assert.strictEqual(
+      unnamedStreams([], { kind: "known", days: [day("Andere stroom", "2027-02-01", true)] }, YEAR),
+      "MijnAfvalwijzer: nothing; ROVA adds: unmapped Andere stroom"
+    ))
+
   it("withholds a label with a digit, and leaves out days outside the period and homes with every stream named", () => {
     assert.strictEqual(
       unnamedStreams([day("Teststraat 1", "2026-11-20", true)], { kind: "known", days: [] }, YEAR),
