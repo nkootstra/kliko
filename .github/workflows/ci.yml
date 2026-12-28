@@ -40,10 +40,10 @@ jobs:
       - run: bun run build
       - run: bun run typecheck
       - run: bun run lint
-      # The Worker's startup code, minified and gzipped, under a budget: about 309 KB today (December 2026),
-      # so 400 KB leaves room to grow and fails a change that adds a large dependency. See "Bundle and startup"
-      # in docs/ARCHITECTURE.md.
-      - run: bun scripts/bundle-size.ts --minify --max-gzip=400000
+      # The startup code of the bundle Alchemy builds for deploy, gzipped, under a budget: 390 KB on
+      # 26 December 2026, so 490 KB (about 26% above) leaves room to grow and fails a change that adds a large
+      # dependency. See "Bundle and startup" in docs/ARCHITECTURE.md.
+      - run: bun scripts/bundle-size.ts --max-gzip=490000
 
   test:
     runs-on: ubuntu-latest
