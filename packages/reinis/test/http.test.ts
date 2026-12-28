@@ -21,7 +21,6 @@ import * as Schema from "effect/Schema"
 import * as Fiber from "effect/Fiber"
 import * as TestClock from "effect/testing/TestClock"
 import { Registry, Reinis, ReinisConfig, Retry, Testing, toCollector } from "../src/index.ts"
-import { NO_DATA } from "../src/operations/calendar.ts"
 import { calendarReply, chosen, day, flight, refused, type Reply, scripted, testEcho, UUID } from "./helpers.ts"
 
 const DEC_14 = Date.UTC(2026, 11, 14, 9)
@@ -510,7 +509,7 @@ describe("where the calendar ends", () => {
         const horizon = neverSays ? PlainDate.PlainDate.make(`${PlainDate.toParts(today).year}-12-31`) : end
         const context = `today ${today}, range ${from}..${to}, end ${neverSays ? "never said" : end}`
         if (!pickups.some((date) => date >= today && date <= horizon)) {
-          assert.isTrue(Result.isFailure(result) && result.failure._tag === "UpstreamDecodeError" && result.failure.issue === NO_DATA, context)
+          assert.isTrue(Result.isFailure(result) && result.failure._tag === "NoData", context)
         } else {
           assert.isTrue(Result.isSuccess(result), context)
           if (Result.isSuccess(result)) {
