@@ -64,6 +64,8 @@ export interface Entry extends Schema.Schema.Type<typeof Entry> {}
 const entry = Schema.decodeSync(Entry)
 
 const VERIFIED = "2026-12-12"
+/** The last publication survey of the municipalities left out until every address has next year's calendar (VERIFICATION.md). */
+const SURVEYED = "2026-12-21"
 
 /** The App Store listing of the AfvalWijzer app, which names the municipalities that use it. */
 const APP_LISTING = "https://apps.apple.com/nl/app/id479597294"
@@ -110,12 +112,12 @@ const notYetPublished = (fields: { readonly id: string; readonly code: string; r
     id: fields.id,
     name: `Gemeente ${fields.name}`,
     website: HOST,
-    verifiedAt: VERIFIED,
+    verifiedAt: SURVEYED,
     served: [],
     excluded: [{
       municipality: m(fields.code, fields.name),
       reason:
-        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${VERIFIED}). See ${HOST}.`
+        `${fields.name} has not published next year's calendar on MijnAfvalwijzer for every address yet (checked ${SURVEYED}). See ${HOST}.`
     }],
     types: {},
     sources: [APP_LISTING]
@@ -198,13 +200,23 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     verifiedAt: "2026-12-14"
   }),
   municipality({ id: "hilvarenbeek", code: "0798", name: "Hilvarenbeek" }),
-  municipality({
+  // Left out on 27 December 2026, the owner's decision of 19 December: MijnAfvalwijzer still shows homes in Horst aan de
+  // Maas a 2026 calendar with no 2027 day (VERIFICATION.md, "Horst aan de Maas"). Its own rules stay for its return:
+  // the page's own waste guide (checked 2026-12-12) says kitchen waste is collected at home weekly in its own
+  // container, and chemical waste is handed in at the village in May and November.
+  entry({
     id: "horstaandemaas",
-    code: "1507",
-    name: "Horst aan de Maas",
-    // The page's own waste guide (checked 2026-12-12): kitchen waste is collected at home weekly in its
-    // own container; chemical waste is handed in at the village in May and November.
-    types: { "keukenafval|keukenafval": "KERBSIDE", "kca|kca / dorp": "MOBILE_DROP_OFF" }
+    name: "Gemeente Horst aan de Maas",
+    website: HOST,
+    verifiedAt: "2026-12-27",
+    served: [],
+    excluded: [{
+      municipality: m("1507", "Horst aan de Maas"),
+      reason:
+        `Horst aan de Maas has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-27). See ${HOST}.`
+    }],
+    types: { "keukenafval|keukenafval": "KERBSIDE", "kca|kca / dorp": "MOBILE_DROP_OFF" },
+    sources: [APP_LISTING]
   }),
   municipality({ id: "kampen", code: "0166", name: "Kampen" }),
   municipality({ id: "katwijk", code: "0537", name: "Katwijk" }),

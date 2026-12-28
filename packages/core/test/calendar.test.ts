@@ -865,6 +865,49 @@ describe("Calendar questions", () => {
       assert.deepStrictEqual(summary(pickups), ["2027-01-02 GREY +23", "2027-01-09 TREE +30"])
     }))
 
+  describe("one bin for residual waste and packaging, from 1 January", () => {
+    const day = PlainDate.PlainDate.make
+    const combined = Effect.gen(function*() {
+      yield* at("2026-12-28T12:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Testing.testAddress("1000000001", "1", null, null),
+          schedules: [
+            { type: PickupType.Grey, dates: [day("2026-12-04")] },
+            { type: PickupType.Packages, dates: [day("2026-12-30")] },
+            { type: PickupType.ResidualAndPackages, dates: [day("2027-01-08"), day("2027-01-22")] },
+            { type: PickupType.Paper, dates: [day("2027-01-05")] }
+          ]
+        }]
+      })
+      const calendar = yield* calendarOver(fake)
+      return { calendar, home_: yield* calendar.resolve({ postCode: "0000ZZ", houseNumber: 1 }) }
+    })
+
+    it.effect("answers the next grey and the next packaging pickup, under its own name", () =>
+      Effect.gen(function*() {
+        const { calendar, home_ } = yield* combined
+        const next = (type: PickupType.PickupType) =>
+          Effect.map(calendar.answerNext(home_, type), (a) => Option.map(a.next, (p) => `${p.date} ${PickupType.key(p.type)}`))
+        assert.deepStrictEqual(yield* next(PickupType.Grey), Option.some("2027-01-08 GREY_PACKAGES"))
+        assert.deepStrictEqual(yield* next(PickupType.Packages), Option.some("2026-12-30 PACKAGES"), "the old bag round comes first")
+        assert.deepStrictEqual(yield* next(PickupType.Paper), Option.some("2027-01-05 PAPER"))
+        assert.deepStrictEqual(yield* next(PickupType.Green), Option.none())
+      }))
+
+    it.effect("is in a list of grey pickups, once when both its types are asked", () =>
+      Effect.gen(function*() {
+        const { calendar, home_ } = yield* combined
+        const listed = (types: ReadonlyArray<PickupType.PickupType>) => Effect.map(calendar.upcoming(home_, { days: 14, types }), summary)
+        assert.deepStrictEqual(yield* listed([PickupType.Grey]), ["2027-01-08 GREY_PACKAGES +11"])
+        assert.deepStrictEqual(
+          yield* listed([PickupType.Grey, PickupType.Packages]),
+          ["2026-12-30 PACKAGES +2", "2027-01-08 GREY_PACKAGES +11"]
+        )
+        assert.deepStrictEqual(yield* listed([PickupType.ResidualAndPackages]), ["2027-01-08 GREY_PACKAGES +11"], "not the separate bag")
+      }))
+  })
+
   it.effect.each([-1, 1.5, 367])("rejects a window of %s days", (days) =>
     Effect.gen(function*() {
       const { calendar, at: home_ } = yield* home

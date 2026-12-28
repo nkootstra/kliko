@@ -104,9 +104,9 @@ describe("empty-share bound", () => {
 
   it("spreads the night's 1 in 100 over every cell and every collector and stratum the table records", () => {
     const { cells, groups } = checksOf(EMPTY_ACCEPTED)
-    assert.strictEqual(cells.length, 68)
-    assert.strictEqual(groups.length, 21)
-    assert.closeTo(ALPHA, 0.01 / 89, 1e-12)
+    assert.strictEqual(cells.length, 72)
+    assert.strictEqual(groups.length, 25)
+    assert.closeTo(ALPHA, 0.01 / 97, 1e-12)
   })
 
   it("keeps a healthy night's chance of going red under 1 in 100, at the nightly sample", () => {
@@ -230,6 +230,13 @@ describe("empty-share bound", () => {
     assert.strictEqual(assen(LETTER, NIGHTLY.unit), NIGHTLY.unit)
     // At an admission's sample it is not: 30 random homes empty fail.
     assert.isBelow(assen(RANDOM, 30), 30)
+  })
+
+  it("is blind for Leiden at the nightly sample, the price of the share the owner accepted; an unlisted neighbour still allows none", () => {
+    const leiden = (stratum: string, tried: number) => nightAllowed(EMPTY_ACCEPTED, "gemeente-leiden", stratum, [{ municipality: "0546", tried }])
+    assert.strictEqual(leiden(RANDOM, NIGHTLY.random), NIGHTLY.random)
+    for (const stratum of [LETTER, ADDITION, BOTH]) assert.strictEqual(leiden(stratum, NIGHTLY.unit), NIGHTLY.unit)
+    assert.strictEqual(allowed("gemeente-leiden", "0547", RANDOM, 6), 0)
   })
 
   it("marks IJsselstein's units with an addition accepted unproven: reported only, not \"none allowed\"", () => {

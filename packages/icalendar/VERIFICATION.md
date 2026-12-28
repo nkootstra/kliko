@@ -33,6 +33,18 @@ Kliko asks only about the address a person asked about, behind its encrypted cac
 
 The CBS codes were checked against PDOK's municipality records: 0654 Borsele, 0664 Goes, 0385 Edam-Volendam.
 
+## Edam-Volendam: what an admission must solve first (26 December 2026)
+
+Read on 26 December 2026, no address sent.
+
+- **The underground-container warning comes first.** [Persoonlijke inzamelkalender](https://www.edam-volendam.nl/persoonlijke-inzamelkalender) says: "Heeft u een ondergrondse restafval,- of papiercontainer in de buurt? Dan zijn de dagen waar 'rest' of 'papier' bij komen te staan voor u niet van toepassing." So the per-address list gives some homes residual-waste and paper days that do not apply to them. Served as it is, Kliko would tell those residents wrong days. The address register does not say which homes use an underground container. An admission must solve this first, and how those homes are answered is the owner's decision.
+- **Paper is dated for some homes.** The same page says the list holds grofvuil, paper and GFT days, and that the paper rounds of local associations are not in it.
+- **The 2027 PDF exists.** The page `edam-volendam.nl/afvalkalender-0` links "Afvalkalender 2027" (1,454,663 bytes, 2 pages, SHA-256 `5616efaad88c4fac32ece38d6d2c48ee849fd0f14159aef2ae2bf43f3038a273`). It is one sheet for the whole municipality, with areas named in prose and no postcode list. It cannot place a home in an area.
+- **Its legend combines streams.** A legend text joins a GFT or grofvuil area with "restafval heel Edam, Volendam en Purmer". One colour can stand for an area's GFT or grofvuil and for residual waste everywhere. An oracle that expects each stream's days to equal one legend class would reject correct calendars.
+- **It contradicts itself on Purmer.** One legend puts Purmer in "Edam, Middengebied, Broeckgouw en Purmer", but its grofvuil note says Purmer residents book grofvuil by appointment. The per-address page's list of villages with appointments leaves Purmer out.
+
+No fixture is built from the PDF until the container question is answered. The 1 January look at the per-address file stands.
+
 ## Feasibility probes (Borsele, before any code)
 
 | Asked | Result |
@@ -328,3 +340,13 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Borsele | 0654 | 2312240 | 10 | 10 | 9 | 0 | 0 | 0 | 0 | 9 | Passed |
+
+## Paper that is always on a green day (26 December 2026)
+
+The nightly run 51889346100 (26 December, seed 744847734) failed for 1 of 6 Borsele homes: "oracle pdf: an icon of a shared picture on a day none of its streams lists". The rerun at the seed failed the same way. The fault was the live test's oracle, not Kliko.
+
+- **Cause:** Borsele's page lists three days a stream. At this home paper is collected every four weeks, always on a green day, so the green picture carried every listed day of both streams and the oracle read it as shared. The first green day after the page's third had no stream to name it.
+- **Rule:** a stream that another picture names alone does not share a picture whose other streams cover its days, as far as the page lists them (`test/oracleNames.ts`). Goes's one picture for the green container and the shared GFT container is still shared.
+- **Checked:** at the same seed the whole live file passed (10 of 10 tests, both municipalities). Offline, the old rule fails 2 of the 3 new tests, and the rule without its guard fails the third.
+
+No reading of an answer changed, so `cacheRevision` is not bumped.

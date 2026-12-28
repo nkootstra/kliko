@@ -10,7 +10,7 @@ graph TD
   pdok["@kliko/pdok<br/>Locator + AddressRegister"]
   sdks["provider SDKs<br/>ximmio · opzet · mijnafvalwijzer · rova<br/>circulus · amsterdam · rd4 · deafvalapp<br/>afvalinfolijn · irado · reinis · mijnafvalhulp<br/>burgerportaal · omrin · icalendar<br/>montferland · straatbeeld · klikogroep"]
   mcp["apps/mcp<br/>Cloudflare Worker, MCP server"]
-  effect["effect 4.2.1 (patched)"]
+  effect["effect 4.2.2 (patched)"]
   core --> effect
   pdok --> core
   sdks --> core
@@ -317,7 +317,7 @@ A publication watch (Maashorst, Landsmeer, Texel) asks random homes each night t
 | Amsterdam API key | its `exp` claim | 30 days before expiry |
 | Amsterdam planned runs | live test | when its dataset describes a new table or `v2/planningen` is back |
 | Amsterdam's own app reads the table differently | live test, Mondays (`KLIKO_LIVE_WEEKLY=1`) | when Amsterdam changes its reading code |
-| Effect patch (stateless MCP) | `patches/effect@4.2.1.patch` | delete on upgrading to Effect 4.3 |
+| Effect patch (stateless MCP) | `patches/effect@4.2.2.patch` | delete on upgrading to Effect 4.3 |
 
 A shared obligation type was considered and rejected. Each check reads different evidence (an upstream calendar, a JWT claim, a table count), so one type would only add a layer.
 
