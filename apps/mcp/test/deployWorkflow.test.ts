@@ -39,3 +39,40 @@ describe("pre-caching", () => {
     assert.include(job("preview"), "KLIKO_PRECACHE: ${{ vars.KLIKO_PRECACHE }}")
   })
 })
+
+describe("the required check", () => {
+  const workflow = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8")
+  const code = workflow.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n")
+  const jobs = new Map((code.split("\njobs:\n")[1] ?? "").split(/\n(?=  [\w-]+:\n)/).map((text) => [text.slice(2, text.indexOf(":")), text]))
+  const job = (name: string) => jobs.get(name) ?? ""
+  const needs = (name: string) => (/^    needs: \[?([^\]\n]*)\]?$/m.exec(job(name))?.[1] ?? "").split(",").map((need) => need.trim()).filter(Boolean)
+  const commands = [
+    "bun run typecheck", "bun run lint", "bun run test", "bun run test:workerd",
+    "bun scripts/bundle-size.ts --minify --max-gzip=400000"
+  ]
+  const runs = (text: string, command: string) => new RegExp(`^      - run: ${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( #.*)?$`, "m").test(text)
+
+  it("waits for every lane that runs a check, and the deploys wait for it", () => {
+    const lanes = needs("check")
+    for (const command of commands) {
+      assert.isTrue(lanes.some((lane) => runs(job(lane), command)), `${command} runs in a lane check needs`)
+    }
+    for (const lane of lanes) assert.deepStrictEqual(needs(lane), [], `${lane} starts at once`)
+    assert.deepStrictEqual(needs("deploy"), ["check"])
+    assert.deepStrictEqual(needs("preview"), ["check"])
+  })
+
+  it("passes only when every lane passed, and never skips", () => {
+    const lanes = needs("check")
+    assert.include(job("check"), "    if: always()")
+    assert.include(job("check"), "RESULTS: ${{ join(needs.*.result, ' ') }}")
+    assert.include(job("check"), `test "$RESULTS" = "${lanes.map(() => "success").join(" ")}"`)
+  })
+
+  it("runs the tests and the workerd check side by side, so neither waits for the other", () => {
+    const lane = (command: string) => needs("check").filter((name) => runs(job(name), command))
+    assert.lengthOf(lane("bun run test"), 1)
+    assert.lengthOf(lane("bun run test:workerd"), 1)
+    assert.notDeepEqual(lane("bun run test"), lane("bun run test:workerd"))
+  })
+})
