@@ -115,9 +115,49 @@ Two runs of `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=30 … -t "Leusden|De Bilt|dated st
 
 Every stream seen is mapped. Two probes (a throwaway script, not committed; counts only) asked ROVA's 2027 calendar and Mijn Afvalwijzer's 2026 page for random De Bilt addresses. In the first, 33 of 36 had ROVA days; the 3 without all had a letter or addition (whether ROVA knew them was not asked). The second also asked ROVA's address endpoint: all 30 of 35 addresses ROVA knows had 2027 days; 5 were unknown at ROVA (3 with a letter or addition; 2 without, both with 2026 kerbside days at Mijn Afvalwijzer), which Kliko answers as not found, never as no pickups. Mijn Afvalwijzer had 2026 kerbside days for every De Bilt home ROVA has days for.
 
+### Cross-check with 2026, 28 December 2026: gaps
+
+The opt-in cross-check (`test/live-crosscheck.test.ts`, `KLIKO_CROSSCHECK=debilt`, seed 2812310, at `873aef45`) compared 30 homes: each regular type at Mijn Afvalwijzer in October to December 2026 against its days at ROVA in 2027. Counts only. It is not an admission run.
+
+| | Homes |
+| --- | ---: |
+| Drawn | 38 |
+| Not compared (7 unknown at Mijn Afvalwijzer, 1 drawn twice) | 8 |
+| **Compared** | **30** |
+| Every 2026 type has 2027 days | 20 |
+| Known at ROVA, some types without a 2027 day | 7 |
+| Known at ROVA, no regular 2027 day | 2 |
+| Unknown at ROVA | 1 |
+
+- The 7 homes each lack GFT, residual waste and packaging, and have at least one other regular type at ROVA, which the report does not name. A combined residual and packaging bin there would also read as losing both. The 2 homes lack those three and paper.
+- No stream was unmapped, GRIP refused no home, and there was no 403 or 429.
+- The check cannot tell a calendar ROVA has not published yet from a collection that ends. Until that is known, Kliko could show the 2 homes as having no pickups, and leave bins out at the 7. De Bilt stays `upcoming`.
+- The runs of 15 December did not compare types, so they could not show the 7.
+
 ## Leusden: not admitted yet (15 December 2026)
 
 ROVA lists Leusden (municipality 25) with 2027 calendars, but too many homes ROVA knows have none. Two live runs at 30: 6 of 30 and 4 of 29 sampled homes resolved at ROVA with no day at all, against 49 of 1,261 across the 22 served municipalities. Eight probes of 35 to 39 random Leusden addresses each (a throwaway script, not committed; counts only) compared ROVA with Mijn Afvalwijzer's 2026 calendar. Each found homes with no ROVA day in 2027 but 2026 kerbside days at Mijn Afvalwijzer (from the second probe on, all among homes ROVA's address endpoint knows). In the last, with every 2026 stream counted, 8 homes ROVA knows had no ROVA day in 2027, and all 8 had kerbside days in late 2026 (6 GFT, paper and PMD, the same streams as the 27 homes ROVA has days for; 1 paper and PMD; 1 PMD). Leusden's page says residents keep their containers, so these homes most likely will have collections that ROVA has not published yet. Kliko would show them as having no pickups, so Leusden stays in `upcoming`: from 1 January the nightly check fails with "due", and it is sampled again then.
+
+### Cross-checks with 2026, 24 and 28 December 2026: gaps
+
+The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
+
+| | 24 December, seed 2412266 | 28 December, seed 2412266 | 28 December, seed 2812327 |
+| --- | ---: | ---: | ---: |
+| Drawn | 34 | 34 | 34 |
+| Not compared: unknown at Mijn Afvalwijzer | 3 | 3 | 2 |
+| Not compared: no regular day there in October to December | 1 | 1 | 2 |
+| **Compared** | **30** | **30** | **30** |
+| Every named 2026 type has 2027 days | 28 | 28 | 27 |
+| Known at ROVA, some types without a 2027 day | 0 | 0 | 1 |
+| Known at ROVA, no regular 2027 day | 2 | 2 | 2 |
+| Homes with an unmapped stream | not reported | 30 | 31 |
+
+- Paper is the only named type lost: at 2, 2 and 3 homes. The same seed gave the same counts four days later, so ROVA had not filled those gaps.
+- **The complete homes are not proven complete.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps, there or at ROVA. The check leaves such a stream out, so its loss would not show. The report does not say which stream or which side.
+- No run had a 403 or 429. Leusden stays `upcoming`.
+
+Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
 
 ## Upcoming
 
