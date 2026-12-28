@@ -154,7 +154,15 @@ The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
 | Homes with an unmapped stream, of all found at Mijn Afvalwijzer | not reported | 30 of 31 | 31 of 32 |
 
 - Paper is the only named type lost: at 2, 2 and 3 homes. The homes with no named 2027 day had paper as their only named type in 2026. The same seed gave the same counts four days later. The report does not show that the same homes were drawn, but if so, ROVA had not filled those gaps.
-- **The complete homes are not proven complete.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps, there or at ROVA. The check leaves such a stream out, so its loss would not show. The report does not say which stream or which side.
+- **These runs compared little more than paper.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps. The check leaves such a stream out, so its loss did not show, and "every named 2026 type has 2027 days" does not mean a home is complete. A third, small run that day (seed 2812410, 10 homes compared, 12 drawn) reported the names. The streams are `GFT afval` and `PMD`, labels the shared Mijn Afvalwijzer rules do not map. Of the 11 homes found there:
+
+  | Unmapped at Mijn Afvalwijzer, October to December | Homes | Streams ROVA has in 2027 besides the named ones |
+  | --- | ---: | --- |
+  | `GFT afval` and `PMD` | 9 | GFT and packaging |
+  | `GFT afval` and `PMD` | 1 | packaging only: no GFT |
+  | `PMD` | 1 | none: no packaging |
+
+  So 2 of 11 homes lack a 2027 stream that the check itself did not count. All 10 compared homes read as complete on paper alone. That run ends as "no baseline" by design, because it compares fewer than 30 homes.
 - Every run finished; a 403 or 429 would have stopped it. Leusden stays `upcoming`.
 
 Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
