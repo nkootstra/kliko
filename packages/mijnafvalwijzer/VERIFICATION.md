@@ -531,3 +531,20 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Lansingerland | 1621 | 2312233 | 30 | 30 | 25 | 0 | 0 | 5 | 0 | 25 | Passed |
 | Oirschot | 0823 | 2312233 | 30 | 30 | 26 | 0 | 0 | 4 | 0 | 26 | Passed |
 | Zoetermeer | 0637 | 2312233 | 30 | 30 | 20 | 0 | 5 | 5 | 0 | 25 | Passed |
+
+## December baselines, 27 December 2026
+
+Counted while MijnAfvalwijzer still showed 2026, so that a January run at the same seed can compare the same homes. Main at `5b32d864`, `KLIKO_LIVE_CODES` with `KLIKO_LIVE_SAMPLES=30`. Counts only; nothing was admitted. A January run compares only if it draws the same number of homes from the same `holds` (the number of addresses PDOK gives for the area). Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | `holds` | Next year | This year only | No schedule | Not found | Same days |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sint-Michielsgestel | 0845 | 2712845 | 13,820 | 26 | 0 | 0 | 4 | 26 of 26 |
+| Boxtel | 0757 | 501757 | 16,831 | 21 | 0 | 1 | 7 + 1 | 22 of 22 |
+| Utrechtse Heuvelrug | 1581 | 2711581 | 27,796 | 0 | 23 | 0 | 2 + 5 | 23 of 23 |
+| Lopik | 0331 | 501331 | 6,935 | 0 | 22 | 0 | 2 + 6 | 22 of 22 |
+| Oegstgeest | 0579 | 501579 | 12,577 | 0 | 21 | 5 | 4 + 0 | 26 of 26 |
+
+- **Sint-Michielsgestel** has 2027 here now; on 17 December 0 of 28 homes had. It moves to Afvalstoffendienst on 1 January, so its recheck stays on 2 January, at Opzet first. Of the types collected in autumn, `GREEN`, `GREY` and `PACKAGES` each stop at 2 homes.
+- **Boxtel** has 2027 here now; on 21 December none of 28 homes had a regular pickup after January 2027. Its `plastic|Plastic verpakkingsmateriaal` has no rule in the shared set, so the types differ at all 22 homes.
+- **Boxtel's admission run failed the same day.** With `plastic|Plastic verpakkingsmateriaal` as `PACKAGES` in Boxtel only, at seed 2712757 (`holds` 16,831): 30 tried, 5 of them units; 24 next year, 1 this year only, 0 without a schedule, 3 + 2 not found. Days and types were the same as the site's at all 25 homes. The one home had PMD and paper in 2026 and nothing dated in 2027, and the rule allows none. Among the other homes, `GREY`, `GREEN` and `PAPER` each stop at one (the counts don't say whether it is the same home). All other rounds run to November or December 2027. Recheck on 5 January at the same seed first: if the site has dropped 2026 by then, that home will look like one without bins.
+- **Oegstgeest**: the 5 homes without a schedule have none on the site either.
