@@ -130,7 +130,7 @@ The opt-in cross-check (`test/live-crosscheck.test.ts`, `KLIKO_CROSSCHECK=debilt
 | Unknown at ROVA | 1 |
 
 - The 7 homes each lack GFT, residual waste and packaging, and have at least one other regular type at ROVA, which the report does not name. A combined residual and packaging bin there would also read as losing both. The 2 homes lack those three and paper.
-- No stream was unmapped, GRIP refused no home, and there was no 403 or 429.
+- No stream was unmapped, GRIP refused no home, and the run finished, which a 403 or 429 would have prevented.
 - The check cannot tell a calendar ROVA has not published yet from a collection that ends. Until that is known, Kliko could show the 2 homes as having no pickups, and leave bins out at the 7. De Bilt stays `upcoming`.
 - The runs of 15 December did not compare types, so they could not show the 7.
 
@@ -150,12 +150,12 @@ The same cross-check for Leusden (`KLIKO_CROSSCHECK=leusden`), counts only:
 | **Compared** | **30** | **30** | **30** |
 | Every named 2026 type has 2027 days | 28 | 28 | 27 |
 | Known at ROVA, some types without a 2027 day | 0 | 0 | 1 |
-| Known at ROVA, no regular 2027 day | 2 | 2 | 2 |
-| Homes with an unmapped stream | not reported | 30 | 31 |
+| Known at ROVA, no 2027 day of a regular type Kliko can name | 2 | 2 | 2 |
+| Homes with an unmapped stream, of all found at Mijn Afvalwijzer | not reported | 30 of 31 | 31 of 32 |
 
-- Paper is the only named type lost: at 2, 2 and 3 homes. The same seed gave the same counts four days later, so ROVA had not filled those gaps.
+- Paper is the only named type lost: at 2, 2 and 3 homes. The homes with no named 2027 day had paper as their only named type in 2026. The same seed gave the same counts four days later. The report does not show that the same homes were drawn, but if so, ROVA had not filled those gaps.
 - **The complete homes are not proven complete.** On 28 December nearly every home found at Mijn Afvalwijzer had a stream that no rule maps, there or at ROVA. The check leaves such a stream out, so its loss would not show. The report does not say which stream or which side.
-- No run had a 403 or 429. Leusden stays `upcoming`.
+- Every run finished; a 403 or 429 would have stopped it. Leusden stays `upcoming`.
 
 Mijn Afvalwijzer drops the 2026 calendar at New Year, so this comparison cannot be repeated from 1 January.
 
