@@ -240,6 +240,7 @@ describe("collectors", () => {
         "bat",
         "gemeente-breda",
         "gemeente-groningen",
+        "gemeente-leiden",
         "gemeente-nijkerk",
         "rmn",
         "gemeente-utrecht"
@@ -251,7 +252,8 @@ describe("collectors", () => {
         "gemeente-assen": { served: ["0106"], starts: [] },
         bat: { served: ["0855", "0824", "0785"], starts: ["0824"] },
         "gemeente-breda": { served: ["0758", "1959", "1709"], starts: [] },
-        "bar-afvalbeheer": { served: ["0489", "0613", "0597"], starts: [] }
+        "bar-afvalbeheer": { served: ["0489", "0613", "0597"], starts: [] },
+        "gemeente-leiden": { served: ["0546"], starts: [] }
       }
       for (const c of list) {
         const admitted = ADMITTED[c.id] ?? { served: [], starts: [] }

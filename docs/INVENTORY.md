@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 297 | 15,256,271 |
+| admitted | 298 | 15,387,380 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 30 | 1,799,628 |
+| sdk-not-admitted | 29 | 1,668,519 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 32 | 1,852,294 |
+| Without registered coverage or an announced move | 31 | 1,721,185 |
 
 ### Population by province
 
@@ -42,7 +42,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Gelderland | 51 | 2,181,114 | 1,671,160 | 39,632 | 0 | 0 | 470,322 |
 | Utrecht | 26 | 1,421,296 | 746,703 | 0 | 74,781 | 76,141 | 523,671 |
 | Noord-Holland | 44 | 3,026,713 | 2,963,813 | 0 | 0 | 0 | 62,900 |
-| Zuid-Holland | 50 | 3,899,689 | 2,911,162 | 714,090 | 0 | 0 | 274,437 |
+| Zuid-Holland | 50 | 3,899,689 | 3,042,271 | 714,090 | 0 | 0 | 143,328 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
 | Noord-Brabant | 56 | 2,687,978 | 2,558,010 | 0 | 65,316 | 0 | 64,652 |
 | Limburg | 31 | 1,139,154 | 962,785 | 0 | 18,010 | 0 | 158,359 |
@@ -54,7 +54,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Afvalhulp | partial | 1 | 56,060 |
 | Afvalinfolijn | admitted | 2 | 72,225 |
 | Amsterdam open data | admitted | 1 | 951,810 |
-| BurgerPortaal | admitted | 15 | 999,020 |
+| BurgerPortaal | admitted | 16 | 1,130,129 |
 | BurgerPortaal | future-dated | 2 | 84,550 |
 | Circulus | admitted | 13 | 573,689 |
 | DeAfvalApp | admitted | 4 | 263,214 |
@@ -82,7 +82,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | MijnAfvalwijzer | 9 | 365,532 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Horst aan de Maas (sdk-not-admitted) |
 | ACV | 6 | 308,837 | Ede (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | dated start in a registry | 6 | 184,317 | Houten (future-dated), Wijk bij Duurstede (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
-| BurgerPortaal | 4 | 802,765 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted), Leiden (sdk-not-admitted) |
+| BurgerPortaal | 3 | 671,656 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted) |
 | Static calendar (PDF, image, table) | 3 | 76,987 | Vlieland (unsupported-platform), Haaksbergen (sdk-not-admitted), Weert (unsupported-platform) |
 | Omrin | 3 | 56,937 | Schiermonnikoog (sdk-not-admitted), Terschelling (sdk-not-admitted), Harderwijk (sdk-not-admitted) |
 | Reinis | 1 | 89,187 | Nissewaard (sdk-not-admitted) |
@@ -255,7 +255,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0534 | Hillegom | 23,613 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0537 | Katwijk | 67,062 | admitted | Gemeente Katwijk (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
 | 0542 | Krimpen aan den IJssel | 29,945 | admitted | Cyclus (Opzet) |  |  |  |  |  |  |  |  |  |  |
-| 0546 | Leiden | 131,109 | sdk-not-admitted |  |  | Gemeente Leiden ("wanneer wij uw afval ophalen" on its page) | BurgerPortaal: Leiden's page links 21south's portal at slug "leiden" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app "Afval Leiden" | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |  | not visible on the municipality's pages (17 Dec) | organisation id not published | none: stays out until the organisation id is published (inferring it from the portal is ruled out) | 2026-12-17 (verified) | https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/ |
+| 0546 | Leiden | 131,109 | admitted | Gemeente Leiden (BurgerPortaal) |  |  |  |  |  |  |  |  |  |  |
 | 0547 | Leiderdorp | 28,046 | sdk-not-admitted | Gemeente Leiderdorp (MijnAfvalwijzer), left out | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. | unknown | MijnAfvalwijzer | https://www.leiderdorp.nl/afval |  | 21 of 22 sampled calendars with regular pickups reached 2027 (21 Dec) | next year missing for more than 1 in 30 homes | repeat the MijnAfvalwijzer survey after publication | 2026-12-21 (verified) | https://www.leiderdorp.nl/afval |
 | 0553 | Lisse | 23,891 | admitted | Meerlanden (Ximmio) |  |  |  |  |  |  |  |  |  |  |
 | 0556 | Maassluis | 37,528 | partial | Gemeente Maassluis (Kliko Groep), the minicontainers of homes at street level |  |  |  |  |  |  |  |  |  |  |

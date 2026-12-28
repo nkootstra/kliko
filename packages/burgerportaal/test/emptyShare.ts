@@ -11,7 +11,7 @@
  *   municipalities, against the sum of their binomials (Poisson-binomial). At the nightly sample (6 random homes, 2
  *   units) it fails when every random home of RMN, BAT, Breda or BAR-Afvalbeheer is empty. It does not see one
  *   municipality whose every home is empty, even with all its other municipalities at none; Assen, one municipality,
- *   passes even with every home empty, and a doubled share is not seen;
+ *   passes even with every home empty, as does Leiden, and a doubled share is not seen;
  * - per cell (one municipality and stratum, `cellWithin`), asserted on every run, at every sample size (the owner's
  *   decision of 18 December 2026). At the nightly sample it has teeth only where it allows fewer than the 6 random
  *   homes sampled: the nine municipalities whose admission recorded at most 3 of 30 random homes empty (4 or 5 of 6
@@ -98,6 +98,11 @@ export const EMPTY_ACCEPTED: Readonly<Record<string, Readonly<Record<string, Rea
   // first run's share until its admission run records its own. "Gemeente Nijkerk".
   "gemeente-nijkerk": {
     "0267": { [ADDITION]: share(3, 10) }
+  },
+  // Leiden: its run had no empty home, but these homes list only their Christmas-tree day, and nothing once it has
+  // passed. The owner accepted the run's tree-only shares as empty (28 December 2026). "Gemeente Leiden", "Tree-only homes".
+  "gemeente-leiden": {
+    "0546": { [RANDOM]: share(23, 30), [LETTER]: share(8, 10), [ADDITION]: share(6, 6), [BOTH]: share(10, 10) }
   }
 }
 

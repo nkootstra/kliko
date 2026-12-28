@@ -14,7 +14,7 @@ describe("registry", () => {
     assert.strictEqual(Arr.dedupe(organisations).length, organisations.length)
   })
 
-  it("serves nothing before its live test (only RMN, Assen, BAT, Breda and BAR-Afvalbeheer have passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
+  it("serves nothing before its live test (only RMN, Assen, BAT, Breda, BAR-Afvalbeheer and Leiden have passed one), and calls no empty calendar 'no kerbside pickups' until proven", () => {
     for (const entry of Registry.entries) {
       assert.strictEqual(entry.emptyCalendar, "Unproven", entry.id)
       if (entry.id === "rmn") continue // see rmn.test.ts
@@ -22,6 +22,7 @@ describe("registry", () => {
       if (entry.id === "bat") continue // see bat.test.ts
       if (entry.id === "gemeente-breda") continue // see breda.test.ts
       if (entry.id === "bar-afvalbeheer") continue // see bar.test.ts
+      if (entry.id === "gemeente-leiden") continue // see leiden.test.ts
       assert.deepStrictEqual(entry.served, [], entry.id)
       assert.deepStrictEqual(entry.starts, [], entry.id)
     }

@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->308<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->309<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **<!-- count:platforms -->17<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam, Vlaardingen and Capelle aan den IJssel, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->17<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **<!-- count:platforms -->17<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam, Vlaardingen and Capelle aan den IJssel, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->18<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 308 municipalities through 117 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25, 2026-12-27.
+Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 6, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25, 2026-12-27.
 
 ### Find your municipality
 
@@ -106,7 +106,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | [Overijssel](#overijssel) | 24 | 25 |
 | [Utrecht](#utrecht) | 19 | 26 |
 | [Zeeland](#zeeland) | 12 | 13 |
-| [Zuid-Holland](#zuid-holland) | 46 | 50 |
+| [Zuid-Holland](#zuid-holland) | 47 | 50 |
 
 ### Drenthe
 
@@ -481,7 +481,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Krimpen aan den IJssel | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Krimpenerwaard | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Lansingerland | Yes | [REMONDIS](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Leiden | No ([details](docs/INVENTORY.md)) | [official calendar page](https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/) | |
+| Leiden | Yes | [Gemeente Leiden](https://21burgerportaal.mendixcloud.com/p/leiden/landing/) | BurgerPortaal |
 | Leiderdorp | No ([why](#left-out-and-why)) | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Leidschendam-Voorburg | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Lisse | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
@@ -515,7 +515,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 297 |
+| Answers today, for every address | 298 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 6 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |

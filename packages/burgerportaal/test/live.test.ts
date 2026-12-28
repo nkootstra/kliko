@@ -48,7 +48,8 @@ import { missingNeighbours, type Neighbour, neighbourVerdict } from "./neighbour
 import { OracleError, portalDays, slugOf } from "./oracle.ts"
 import { API_ONLY_RATE, countsAsApiOnly, isApiOnly, judgedHomes, type KlikoAnswer, nightWithinBound, perCollector, type Run } from "./apiOnly.ts"
 import { bareVerdict } from "./bare.ts"
-import { KNOWN_UNMAPPED, oracleLabel } from "./labels.ts"
+import { knownUnmapped, oracleLabel } from "./labels.ts"
+import { type BinYears, binYears, countBinYears, decemberWithoutNextYear, TREE_ONLY_WATCH } from "./treeOnly.ts"
 import { pairUnknown } from "./pairing.ts"
 import { startReminders } from "./starts.ts"
 import { sampleTiming } from "./sampleTiming.ts"
@@ -123,6 +124,8 @@ interface Tallies {
   readonly stopped: Array<ReadonlyArray<string>>
   /** For each `portalFindsKlikoMisses` home: Kliko's error, whether it is a unit, and how the portal found it (fixed words). */
   readonly misses: Array<string>
+  /** For each home with bin days: the years they fall in (`treeOnly.ts`). */
+  readonly binYears: Array<BinYears>
 }
 
 /** Units the portal shows and Kliko calls "not found", held in memory for the rows diagnostic below, never written. */
@@ -220,6 +223,8 @@ const classify = (target: Target, sampled: LiveSample.Sampled, tallies: Tallies)
     if (pickups.length === 0) return (portal.days.length === 0 ? "emptyOnBoth" : "emptyInKlikoOnly") satisfies Outcome
     const regular = Arr.filter(pickups, (p) => !PickupType.PickupType.guards.Unknown(p.type) && !PickupType.PickupType.guards.Tree(p.type))
     if (regular.length === 0) return "seasonalOnly" satisfies Outcome
+    const years = binYears(today, Arr.map(regular, (p) => p.date))
+    if (years !== undefined) tallies.binYears.push(years)
     // In December, next year must be published: a pickup after January. The rest of the year the
     // calendar must still run ahead (a pickup more than two weeks out).
     const reach = CoreTesting.reach(today, CoreTesting.windowAt(calendar.collectors, at))
@@ -294,7 +299,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /** Asks about `samples` random addresses in an area, one at a time; returns counts only. */
 const sample = (target: Target, area: LiveSample.Area, samples: number) =>
   Effect.gen(function*() {
-    const tallies: Tallies = { timing: sampleTiming(), seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [], stopped: [] }
+    const tallies: Tallies = { timing: sampleTiming(), seen: [], fidelity: [], ending: [], unitList: [], pairs: [], apiOnly: [], misses: [], weekdays: [], stopped: [], binYears: [] }
     const sampled = yield* tallies.timing.measure("draw", LiveSample.randomAddresses(area, samples))
     const pattern = WEEK_PATTERNS[target.collector]
     const attempt = (s: LiveSample.Sampled) =>
@@ -302,6 +307,8 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
     // After a 403 or 429 a home is neither asked again nor followed by others (`latch`): each later one is stopped, unasked.
     const retried = yield* askEach(latch, sampled, attempt, PACE)
     const outcomes = CoreTesting.outcomesOf(retried)
+    const bins = countBinYears(tallies.binYears)
+    const today = yield* PlainDate.today()
     return {
       timing: tallies.timing.totals,
       tried: outcomes.length,
@@ -311,6 +318,10 @@ const sample = (target: Target, area: LiveSample.Area, samples: number) =>
       thisYearOnlyEnding: tallies.ending,
       stoppedTypes: CoreTesting.countStopped(tallies.stopped),
       seasonalOnly: count(outcomes, "seasonalOnly"),
+      /** Of the homes with bin days: with a day left this year, next year, and both (`treeOnly.ts`). */
+      bins,
+      /** In December, the homes with a bin day left this year and none next year (`treeOnly.ts`). */
+      decemberWithoutNextYear: decemberWithoutNextYear(today, bins),
       emptyOnBoth: count(outcomes, "emptyOnBoth"),
       emptyInKlikoOnly: count(outcomes, "emptyInKlikoOnly"),
       emptyUnreadable: count(outcomes, "emptyUnreadable"),
@@ -378,7 +389,7 @@ const counted = (target: Target, stratum: string, tally: Tally) => {
 }
 
 /** What every stratum must show: nothing failed, the portal's days exactly, nothing the portal finds and Kliko misses. */
-const faithful = (tally: Tally) => {
+const faithful = (target: Target, tally: Tally) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days and streams the portal shows")
   assert.strictEqual(tally.portalFindsKlikoMisses, 0, "no address the portal finds is 'not found' in Kliko")
@@ -387,7 +398,12 @@ const faithful = (tally: Tally) => {
   assert.strictEqual(tally.elsewhere, 0, "no address resolves at another collector")
   assert.strictEqual(tally.thisYearOnly, 0, "no address has pickups this year but none next year")
   // An unmapped code is "check with your collector": a new one must be looked at, not passed quietly.
-  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, KNOWN_UNMAPPED), [], "every code BurgerPortaal dates is mapped or known")
+  assert.deepStrictEqual(Arr.difference(tally.unknownTypes, knownUnmapped(target.collector)), [], "every code BurgerPortaal dates is mapped or known")
+  // A watched organisation (`treeOnly.ts`): a home with a bin day left in December and none next year fails, even where
+  // another rule would let it through. Its tree-only homes are counted (`seasonalOnly`) and shown to the owner.
+  if (TREE_ONLY_WATCH.has(target.collector)) {
+    assert.strictEqual(tally.decemberWithoutNextYear, 0, "no home has a bin day left in December and none next year")
+  }
 }
 
 /**
@@ -469,6 +485,13 @@ const NEIGHBOURS: Record<string, ReadonlyArray<Neighbour>> = {
     { code: "1719", name: "Drimmelen" },
     { code: "1655", name: "Halderberge" }
   ],
+  // Around Leiden: Leiderdorp, Oegstgeest, Voorschoten and Zoeterwoude.
+  "gemeente-leiden": [
+    { code: "0547", name: "Leiderdorp" },
+    { code: "0579", name: "Oegstgeest" },
+    { code: "0626", name: "Voorschoten" },
+    { code: "0638", name: "Zoeterwoude" }
+  ],
   // Around Nijkerk: Putten, Barneveld, Amersfoort and Bunschoten.
   "gemeente-nijkerk": [
     { code: "0273", name: "Putten" },
@@ -511,7 +534,7 @@ describe.runIf(LIVE)("live", () => {
           report({ code: municipality.code, tried: 0, failed: [`stopped: ${reason}`] }))
         report({ code: municipality.code, ...tally, noScheduleAllowed: emptyAllowedHere(target, RANDOM, tally) })
         counted(target, RANDOM, tally)
-        faithful(tally)
+        faithful(target, tally)
         withinEmpty(target, RANDOM, tally)
         assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
       }), timeoutFor(SAMPLES))
@@ -541,7 +564,7 @@ describe.runIf(LIVE)("live", () => {
           }
           report({ code: municipality.code, stratum: stratum.name, ...tally, noScheduleAllowed: emptyAllowedHere(target, stratum.name, tally) })
           counted(target, stratum.name, tally)
-          faithful(tally)
+          faithful(target, tally)
           withinEmpty(target, stratum.name, tally)
         }),
       timeoutFor(UNIT_SAMPLES)
