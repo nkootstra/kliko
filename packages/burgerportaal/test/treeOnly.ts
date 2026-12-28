@@ -22,9 +22,12 @@ export const TREE_ONLY_WATCH: ReadonlySet<string> = new Set(["gemeente-leiden"])
 
 /**
  * Each watched organisation's tree-only share as the owner has seen it, per municipality: the counts line, quoted, and
- * the day the owner saw it. Empty until the owner has: the offline guard fails until then, so the branch stays unmerged.
+ * the day the owner saw it. An organisation watched without one fails the offline guard, so its branch stays unmerged.
  */
-export const TREE_ONLY_SEEN: Readonly<Record<string, Readonly<Record<string, TreeOnlySeen>>>> = {}
+export const TREE_ONLY_SEEN: Readonly<Record<string, Readonly<Record<string, TreeOnlySeen>>>> = {
+  // Random homes, admission run of 27 December 2026 (seed 2712546).
+  "gemeente-leiden": { "0546": { seen: "2026-12-28", share: "23 of 30" } }
+}
 
 /** What the owner saw: the day (`YYYY-MM-DD`) and the tree-only share as counts ("3 of 30"). */
 export interface TreeOnlySeen {

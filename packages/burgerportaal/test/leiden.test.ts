@@ -70,8 +70,7 @@ describe("Gemeente Leiden", () => {
 })
 
 describe("Leiden's tree-only homes", () => {
-  // Fails on purpose until the owner has seen the share from Leiden's admission run (`treeOnly.ts`): the branch stays
-  // unmerged until then. Record the counts line and the day the owner saw it in TREE_ONLY_SEEN.
+  // Fails if the share the owner saw from Leiden's admission run is not recorded in TREE_ONLY_SEEN (`treeOnly.ts`).
   it("the owner has seen Leiden's tree-only share from its admission run", () => {
     assert.isTrue(isSeen(TREE_ONLY_SEEN["gemeente-leiden"]?.["0546"]), "no tree-only share seen by the owner for Leiden yet")
   })
