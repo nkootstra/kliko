@@ -106,7 +106,7 @@
    "name": "De Bilt",
    "category": 3,
    "complexity": "none",
-   "change": "2026-12-18: the owner moved it back to upcoming",
+   "change": "2026-12-28: 9 of 30 compared homes had no 2027 GFT, residual or packaging days at ROVA",
    "recheck": "2027-01-01",
    "projection": "best"
   },
@@ -124,8 +124,8 @@
    "name": "Leusden",
    "category": 3,
    "complexity": "none",
-   "change": "2026-12-24: 2 of 30 compared homes had no 2027 day at ROVA",
-   "recheck": "2026-12-28 (cross-check; then 1 January)",
+   "change": "2026-12-28: 2 and 3 of 30 compared homes lost paper at ROVA",
+   "recheck": "2027-01-01",
    "projection": "best"
   },
   "0331": {
@@ -275,7 +275,7 @@
    "projection": "served",
    "blocker": "none: Best's own Opzet calendar starts on 1 January 2027 (registry); until then Best's 2026 calendar on MijnAfvalwijzer, outside Kliko",
    "next": "Verify the start on 1 January.",
-   "note": "Category 6 only today: no reference reaches Best. Kliko serves it from 1 January, and it already counts in the 308."
+   "note": "Category 6 only today: no reference reaches Best. Kliko serves it from 1 January, and it already counts in the 309."
   },
   "0757": {
    "name": "Boxtel",

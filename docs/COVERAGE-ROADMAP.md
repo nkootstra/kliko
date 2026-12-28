@@ -2,7 +2,7 @@
 
 ## Baseline on 28 December 2026
 
-The [coverage report](../README.md#coverage) counts **309 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen, Tynaarlo and Leiden, and leaving Horst aan de Maas out on 27 December. It counts 117 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
+The [coverage report](../README.md#coverage) counts **309 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen, Tynaarlo and Leiden, and leaving Horst aan de Maas out on 27 December. It counts 118 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
 
 The [coverage metrics](INVENTORY.md) use the October 2026 CBS snapshot of 342 municipalities and 18,202,147 residents.
 
@@ -42,9 +42,9 @@ These are checks to run. Only a passing admission changes coverage.
 | When the nightly watch is due | Nissewaard | The 30-home admission run of 23 December failed on publication alone: 5 of 30 homes and 2 of 30 units published only through 9 January 2027, every home the same as Reinis's page. Run it again once the watch is due, or on 11 January 2027. |
 | 27 December | Horst aan de Maas | Checked: 2 of 28 homes with a calendar had 2026 days only, so it is left out until MijnAfvalwijzer publishes 2027 for every home, then readmitted with a new run. Coverage is one lower. |
 | 27 December | Leiden | Passed: 56 of 56 homes matched 21south's portal. 23 of 30 random homes list only a Christmas-tree day. The owner accepted that on 28 December, and that these homes read as "cannot read" once the day has passed ([BurgerPortaal](../packages/burgerportaal/VERIFICATION.md)). |
+| 28 December | De Bilt and Leusden cross-checks | Both have gaps. In De Bilt, 9 of 30 homes have no 2027 days for GFT, residual waste and packaging, and ROVA does not know 1. In Leusden, 2 and 3 of 30 homes miss a type Kliko can name, always paper, and most homes have a stream it cannot name ([ROVA](../packages/rova/VERIFICATION.md)). Both stay out, and [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
 | 29 December | Roermond | Check the announced 2027 calendar on MijnAfvalwijzer. A search result says the municipality announced it for 28 December at the latest. If it is not there, try once more on 31 December. |
 | 29 or 30 December | Barneveld, Doetinchem and Leiderdorp | Repeat the survey. These are the last days MijnAfvalwijzer still shows 2026, so a home with 2026 days and none in 2027 can still be seen. On 21 December 4 of 23, 2 of 19 and 1 of 22 sampled calendars stopped in 2026. Use the local GFT+E rule for Doetinchem. |
-| 28 December | De Bilt and Leusden cross-checks | Both have gaps. 10 of 30 De Bilt homes lack 2027 days or are unknown at ROVA; in Leusden 2 of 30 and 3 of 30 lack them, and most homes have a stream Kliko cannot name ([ROVA](../packages/rova/VERIFICATION.md)). Both stay out, and [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
 | 1 January | De Bilt and Leusden | Reprove both ROVA starts. For Leusden, check 30 homes as well. |
 | 1 January | Best, Gennep, Houten, Borger-Odoorn, Wijk bij Duurstede and Middelburg | Verify the five starts and the Middelburg calendar switch. |
 | 1 January | Edam-Volendam, Harderwijk and Terschelling | Check the Edam-Volendam iCalendar publication and both Omrin calendars. |
