@@ -10,7 +10,7 @@ import { HttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { Rova, Testing } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, reported, strictVerdict } from "./crossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, planFor, reported, streamCounts, strictVerdict, unnamedStreams } from "./crossCheck.ts"
 import { type Home, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const YEAR = 2027
@@ -326,4 +326,45 @@ describe("Leusden's report: homes with a stream MijnAfvalwijzer cannot name", ()
   it("reports none for Leusden when every stream is named", () => {
     assert.deepStrictEqual(reported(LEUSDEN, extra(times(30, complete))), { unmapped: 0 })
   })
+})
+
+describe("unnamedStreams: which stream no rule maps, by name and never an address", () => {
+  const day = (key: string, date: string, unverified = false) => ({ key, unverified, dates: [date] })
+
+  it("names the stream at MijnAfvalwijzer and what ROVA has besides the named ones", () =>
+    assert.strictEqual(
+      unnamedStreams(
+        [day("PAPER", "2026-11-03"), day("Onbekende stroom", "2026-11-20", true)],
+        { kind: "known", days: [day("PAPER", "2027-01-05"), day("GREY", "2027-01-12"), day("Andere stroom", "2027-02-01", true)] },
+        YEAR
+      ),
+      "MijnAfvalwijzer: unmapped Onbekende stroom; ROVA adds: GREY + unmapped Andere stroom"
+    ))
+
+  it("says when ROVA has nothing in its place, or does not know the home", () => {
+    const maw = [day("PAPER", "2026-11-03"), day("Onbekende stroom", "2026-11-20", true)]
+    assert.strictEqual(
+      unnamedStreams(maw, { kind: "known", days: [day("PAPER", "2027-01-05")] }, YEAR),
+      "MijnAfvalwijzer: unmapped Onbekende stroom; ROVA adds: nothing"
+    )
+    assert.strictEqual(unnamedStreams(maw, { kind: "unknown" }, YEAR), "MijnAfvalwijzer: unmapped Onbekende stroom; ROVA adds: (unknown)")
+  })
+
+  it("withholds a label with a digit, and leaves out days outside the period and homes with every stream named", () => {
+    assert.strictEqual(
+      unnamedStreams([day("Teststraat 1", "2026-11-20", true)], { kind: "known", days: [] }, YEAR),
+      "MijnAfvalwijzer: unmapped (withheld); ROVA adds: nothing"
+    )
+    assert.isUndefined(unnamedStreams([day("Onbekende stroom", "2026-09-30", true)], { kind: "known", days: [] }, YEAR))
+    assert.isUndefined(unnamedStreams([day("PAPER", "2026-11-03")], { kind: "known", days: [day("PAPER", "2027-01-05")] }, YEAR))
+  })
+
+  it.effect("a judged home carries them, and the report counts homes per combination", () =>
+    Effect.gen(function*() {
+      const judged = [yield* judge(LEUSDEN, 1), yield* judge(LEUSDEN, 2), complete]
+      assert.deepStrictEqual(streamCounts(judged), { "MijnAfvalwijzer: unmapped Onbekende stroom; ROVA adds: nothing": 2 })
+    }).pipe(Effect.provide(sites(
+      Object.fromEntries(Arr.map([1, 2], (n) => [`/nl/0000ZZ/${n}/`, page2026([{ date: "2026-11-20", code: "zzzonbekend", label: "Onbekende stroom" }])])),
+      rovaClient({ "0000ZZ:1:": home(rova2027), "0000ZZ:2:": home(rova2027) })
+    ))))
 })
