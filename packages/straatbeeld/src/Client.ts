@@ -4,7 +4,7 @@
  * typed; and `collectors`, one `WasteCollector` per registry entry for
  * `@kliko/core`'s `Calendar`.
  */
-import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -86,18 +86,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
   const typed = Arr.getSomes(
     Arr.map(list, (e) => Option.map(StraatbeeldPickupType.fromName(entry.names, e.name), (type) => ({ type, name: e.name, date: e.date })))
   )
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.name), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    StraatbeeldPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.name))
 }
 
 /** Kliko's fixed wording for a unit Straatbeeld gives other days than its bare number (`UnitUnclear`). */

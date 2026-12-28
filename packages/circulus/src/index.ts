@@ -2,7 +2,7 @@
  * @kliko/circulus: an Effect-native SDK for Circulus's public waste calendar,
  * and the Circulus `WasteCollector` for `@kliko/core`.
  */
-export { Circulus, collectors, type Interface as CirculusInterface, toCollector, toUnavailable } from "./Client.ts"
+export { Circulus, collectors, type Interface as CirculusInterface, toCollector } from "./Client.ts"
 export * as CirculusConfig from "./Config.ts"
 export * as Coverage from "./Coverage.ts"
 export {

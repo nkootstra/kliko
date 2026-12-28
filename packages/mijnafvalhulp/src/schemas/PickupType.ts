@@ -9,7 +9,6 @@
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 
 /** The type of a product under an entry's table. */
@@ -18,9 +17,3 @@ export const fromProduct = (rules: Readonly<Record<string, PickupType.KnownPicku
     onNone: () => PickupType.PickupType.cases.Unknown.make({ text: product }),
     onSome: PickupType.fromKey
   })
-
-/** Schedules in `PickupType.Order`: known types in a fixed order, then the others by name. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

@@ -2,7 +2,7 @@
  * @kliko/omrin: an Effect-native SDK for Omrin's public waste calendar form,
  * and the Omrin `WasteCollector` for `@kliko/core`.
  */
-export { collectors, type Interface as OmrinInterface, Omrin, OPERATION_DEADLINE, toCollector, toUnavailable } from "./Client.ts"
+export { collectors, type Interface as OmrinInterface, Omrin, OPERATION_DEADLINE, toCollector } from "./Client.ts"
 export * as OmrinConfig from "./Config.ts"
 export * as Coverage from "./Coverage.ts"
 export {

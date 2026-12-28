@@ -27,9 +27,8 @@
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, unresolvedSchedule } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, schedulesByType, unresolvedSchedule } from "@kliko/core"
 import { UpstreamDecodeError, type UpstreamError } from "../errors.ts"
 import * as OpzetPickupType from "../schemas/PickupType.ts"
 import * as Wire from "../schemas/Wire.ts"
@@ -93,11 +92,7 @@ export const toSchedules = (
   const pickups = Arr.getSomes(
     Arr.map(inRange, (entry) => Option.map(typeOf(entry.streamId), (type) => ({ type, date: entry.date })))
   )
-  const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
-  const dated = Arr.map(Record.values(byType), (group): PickupSchedule => ({
-    type: Arr.headNonEmpty(group).type,
-    dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-  }))
+  const dated = schedulesByType(pickups)
   // Listed, not dated yet: no day from `since` in any year fetched (not only the range) for any stream of its type.
   const current = since === undefined ? entries : Arr.filter(entries, (entry) => entry.date >= since)
   const datedTypes = Arr.map(Arr.getSomes(Arr.map(current, (entry) => typeOf(entry.streamId))), PickupType.key)
@@ -109,7 +104,7 @@ export const toSchedules = (
   )
   return Arr.sort(
     [...dated, ...Arr.map(pending, (type) => unresolvedSchedule(type, "not_published"))],
-    OpzetPickupType.ScheduleOrder
+    PickupType.ScheduleOrder
   )
 }
 

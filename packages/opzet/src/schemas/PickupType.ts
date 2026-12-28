@@ -22,7 +22,6 @@
 import { PickupType } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 import * as Schema from "effect/Schema"
 import type * as Wire from "./Wire.ts"
@@ -178,9 +177,3 @@ export const fromStream = (
 /** A calendar entry whose stream the address's stream list lacks: kept, never guessed. */
 export const missingStream = (id: number): PickupType.PickupType =>
   PickupType.PickupType.cases.Unknown.make({ text: `stream ${id}` })
-
-/** Schedules in a stable order, by type key. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

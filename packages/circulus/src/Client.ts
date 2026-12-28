@@ -3,7 +3,7 @@
  * typed; and `collectors`, the one Circulus `WasteCollector` for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, Collector, type CollectorUnavailable, type PickupSchedule, Upstream } from "@kliko/core"
+import { type Address, Collector, type PickupSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -47,14 +47,6 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Circu
 })
 
 /**
- * What a consumer of `@kliko/core` sees when Circulus fails: whether asking again
- * may help, and a reason without response content. An outage is never
- * reported as "not found" or "no pickups".
- */
-export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  Upstream.toUnavailable(collector, error)
-
-/**
  * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
  * address or schedule (a code table, a date rule, an address id format). With the registry entry it makes each
  * collector's cache version, so answers stored under the old reading are never read again.
@@ -68,7 +60,7 @@ export const cacheRevision = 1
  * the registry serves. Anything else is not this collector's address.
  */
 export const toCollector = (entry: Registry, api: Interface): Collector.WasteCollector => {
-  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError) => Effect.fail(Upstream.toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,

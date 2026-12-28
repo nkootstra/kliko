@@ -3,7 +3,7 @@
  * Afvalinfolijn and Afvalinzicht apps), and the `WasteCollector`s on it
  * (Bergen (L), Oosterhout) for `@kliko/core`.
  */
-export { Afvalinfolijn, collectors, type Interface as AfvalinfolijnInterface, toCollector, toSchedules, toUnavailable } from "./Client.ts"
+export { Afvalinfolijn, collectors, type Interface as AfvalinfolijnInterface, toCollector, toSchedules } from "./Client.ts"
 export * as Coverage from "./Coverage.ts"
 export {
   isRetryable,

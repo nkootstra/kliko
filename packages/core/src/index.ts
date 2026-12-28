@@ -34,6 +34,7 @@ export {
   Pickup,
   PickupSchedule,
   PutOut,
+  schedulesByType,
   unresolvedSchedule,
   UnresolvedReason,
   UnresolvedSchedule,

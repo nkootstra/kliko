@@ -66,7 +66,7 @@ export const toSchedules = (
         })
       })
     }),
-    OmrinPickupType.ScheduleOrder
+    PickupType.ScheduleOrder
   )
 }
 

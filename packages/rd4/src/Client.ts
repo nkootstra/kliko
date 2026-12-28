@@ -3,7 +3,7 @@
  * and `collectors`, one `WasteCollector` per registry entry (Rd4, Gemeente
  * Maastricht, Geul en Maas) for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, type CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, Collector, PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -60,27 +60,8 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Rd4Co
  */
 export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
   const typed = Arr.getSomes(Arr.map(list, (e) => Option.map(Rd4PickupType.fromCode(e.type), (type) => ({ type, code: e.type, date: e.date }))))
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.code), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    Rd4PickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.code))
 }
-
-/**
- * What a consumer of `@kliko/core` sees when Rd4 fails: whether asking again
- * may help, and a reason without response content. An outage is never
- * reported as "not found" or "no pickups".
- */
-export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  Upstream.toUnavailable(collector, error)
 
 /**
  * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
@@ -97,7 +78,7 @@ export const cacheRevision = 1
  * address (letter and addition included) exists.
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
-  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError) => Effect.fail(Upstream.toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,

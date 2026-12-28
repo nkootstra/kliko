@@ -19,7 +19,6 @@
  */
 import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 
 /** The type of every stream name seen with days in the live calendars. */
@@ -35,9 +34,3 @@ export const fromCode = (code: string): PickupType.PickupType =>
     onNone: () => PickupType.PickupType.cases.Unknown.make({ text: code }),
     onSome: PickupType.fromKey
   })
-
-/** Schedules in `PickupType.Order`: known types in a fixed order, then the others by name. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

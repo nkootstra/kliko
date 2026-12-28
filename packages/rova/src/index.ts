@@ -2,7 +2,7 @@
  * @kliko/rova: an Effect-native SDK for ROVA's public waste calendar API, and
  * the ROVA `WasteCollector` for `@kliko/core`.
  */
-export { collectors, type Interface as RovaInterface, Rova, toCollector, toUnavailable } from "./Client.ts"
+export { collectors, type Interface as RovaInterface, Rova, toCollector } from "./Client.ts"
 export * as RovaConfig from "./Config.ts"
 export * as Coverage from "./Coverage.ts"
 export {

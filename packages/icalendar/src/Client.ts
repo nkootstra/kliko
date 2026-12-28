@@ -4,7 +4,7 @@
  * every failure typed; and `collectors`, one `WasteCollector` per registry
  * entry for `@kliko/core`'s `Calendar`.
  */
-import { type Address, type AddressNotFound, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, PlainDate, unresolvedSchedule, Upstream } from "@kliko/core"
+import { type Address, type AddressNotFound, AddressRegister, Collector, CollectorUnavailable, type LocatorUnavailable, PickupSchedule, PickupType, schedulesByType, unresolvedSchedule, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -22,7 +22,7 @@ import { makePages } from "./operations/pages.ts"
 import { makeRequester } from "./operations/request.ts"
 import { entries, Entry as RegistryEntry, type Sitebox } from "./Registry.ts"
 import * as Retry from "./Retry.ts"
-import { fromLabel, labelKey, ScheduleOrder } from "./schemas/PickupType.ts"
+import { fromLabel, labelKey } from "./schemas/PickupType.ts"
 import { type FakeSite, fakeHttpClient, fakeRegister } from "./Testing.ts"
 
 export interface Interface {
@@ -81,18 +81,7 @@ export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): R
   const typed = Arr.getSomes(
     Arr.map(list, (e) => Option.map(fromLabel(entry.labels, e.summary), (type) => ({ type, label: labelKey(e.summary), date: e.date })))
   )
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.label), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.label))
 }
 
 /**

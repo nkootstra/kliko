@@ -5,8 +5,7 @@
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import * as Record from "effect/Record"
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, schedulesByType } from "@kliko/core"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as MawPickupType from "../schemas/PickupType.ts"
 import type { PageEntry } from "../schemas/Page.ts"
@@ -31,14 +30,7 @@ export const toSchedules = (
       onNone: () => [],
       onSome: (type) => [{ type, date: entry.date }]
     }))
-  const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
-    MawPickupType.ScheduleOrder
-  )
+  return schedulesByType(pickups)
 }
 
 /**

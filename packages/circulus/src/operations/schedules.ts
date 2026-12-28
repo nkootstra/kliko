@@ -15,11 +15,10 @@
  * never extends a pattern. `knownUntil` in the core says how far the calendar
  * reaches.
  */
-import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate } from "@kliko/core"
+import { type Collector, InvalidParameters, type PickupSchedule, PickupType, PlainDate, schedulesByType } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import * as Record from "effect/Record"
 import { type UpstreamError, UpstreamDecodeError } from "../errors.ts"
 import * as CirculusPickupType from "../schemas/PickupType.ts"
 import type { Stream } from "../schemas/Wire.ts"
@@ -43,14 +42,7 @@ export const toSchedules = (
       Arr.filter(stream.dates, (date) => date >= range.from && date <= range.to && shown(Number(date.slice(0, 4)))),
       (date) => ({ type: CirculusPickupType.fromCode(stream.code), date })
     ))
-  const byType = Arr.groupBy(pickups, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
-    CirculusPickupType.ScheduleOrder
-  )
+  return schedulesByType(pickups)
 }
 
 /**

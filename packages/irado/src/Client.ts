@@ -4,14 +4,13 @@
  * Schiedam, Vlaardingen and Capelle aan den IJssel) for `@kliko/core`'s
  * `Calendar`.
  */
-import { type Address, Collector, type CollectorUnavailable, PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, Collector, PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import * as Record from "effect/Record"
 import { IradoConfig, layer as configLayer, layerConfig, type Options } from "./Config.ts"
 import { type UpstreamError } from "./errors.ts"
@@ -61,27 +60,8 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Irado
  */
 export const toSchedules = (entry: RegistryEntry, list: ReadonlyArray<Entry>): ReadonlyArray<PickupSchedule> => {
   const typed = Arr.map(list, (e) => ({ type: IradoPickupType.fromCode(e.type), code: e.type, date: e.date }))
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => {
-      const first = Arr.headNonEmpty(group)
-      const dates = Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-      return Option.match(Record.get(entry.putOut, first.code), {
-        onNone: () => ({ type: first.type, dates }),
-        onSome: (putOut) => ({ type: first.type, dates, putOut })
-      })
-    }),
-    IradoPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed, (first) => Record.get(entry.putOut, first.code))
 }
-
-/**
- * What a consumer of `@kliko/core` sees when Irado fails: whether asking
- * again may help, and a reason without response content. An outage or a
- * block page is never reported as "not found" or "no pickups".
- */
-export const toUnavailable = (collector: string, error: UpstreamError): CollectorUnavailable =>
-  Upstream.toUnavailable(collector, error)
 
 /**
  * The revision of this SDK's reading of the upstream: bump it when the same upstream answer would give another
@@ -98,7 +78,7 @@ export const cacheRevision = 1
  * address (letter and addition included) exists.
  */
 export const toCollector = (entry: RegistryEntry, api: Interface): Collector.WasteCollector => {
-  const unavailable = (e: UpstreamError) => Effect.fail(toUnavailable(entry.name, e))
+  const unavailable = (e: UpstreamError) => Effect.fail(Upstream.toUnavailable(entry.name, e))
   const upstream = { TransportError: unavailable, UpstreamHttpError: unavailable, UpstreamDecodeError: unavailable }
   return {
     id: entry.id,

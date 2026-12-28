@@ -47,7 +47,6 @@
 import { PickupType, type PutOut } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
-import * as Order from "effect/Order"
 import * as Record from "effect/Record"
 
 /** A name as compared: in lower case, with hyphens and runs of spaces as one space. */
@@ -113,9 +112,3 @@ export const putOutOf = (type: PickupType.PickupType, note: string): Option.Opti
   PickupType.isKerbside(type)
     ? Option.map(Option.fromNullishOr(PUT_OUT.exec(note)?.[1]), (instruction): PutOut => ({ from: "SameDay", instruction }))
     : Option.none()
-
-/** Schedules in `PickupType.Order`. */
-export const ScheduleOrder: Order.Order<{ readonly type: PickupType.PickupType }> = Order.mapInput(
-  PickupType.Order,
-  (schedule) => schedule.type
-)

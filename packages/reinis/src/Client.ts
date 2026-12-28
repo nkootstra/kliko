@@ -3,7 +3,7 @@
  * failure typed; and `collectors`, the one Reinis `WasteCollector` (Nissewaard
  * and Voorne aan Zee) for `@kliko/core`'s `Calendar`.
  */
-import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, PlainDate, Upstream } from "@kliko/core"
+import { type Address, Collector, CollectorUnavailable, type PickupSchedule, PickupType, schedulesByType, Upstream } from "@kliko/core"
 import * as Arr from "effect/Array"
 import type * as Config from "effect/Config"
 import * as Context from "effect/Context"
@@ -11,7 +11,6 @@ import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as Layer from "effect/Layer"
 import * as Match from "effect/Match"
-import * as Record from "effect/Record"
 import { layer as configLayer, layerConfig, type Options, ReinisConfig } from "./Config.ts"
 import type { UpstreamError } from "./errors.ts"
 import { calendar, type CalendarError, NO_DATA } from "./operations/calendar.ts"
@@ -57,14 +56,7 @@ export const make: Effect.Effect<Interface, never, HttpClient.HttpClient | Reini
  */
 export const toSchedules = (events: ReadonlyArray<Event>): ReadonlyArray<PickupSchedule> => {
   const typed = Arr.map(events, (e) => ({ type: ReinisPickupType.fromStream(e.stream), date: e.date }))
-  const byType = Arr.groupBy(typed, (pickup) => PickupType.key(pickup.type))
-  return Arr.sort(
-    Arr.map(Record.values(byType), (group): PickupSchedule => ({
-      type: Arr.headNonEmpty(group).type,
-      dates: Arr.dedupe(Arr.sort(Arr.map(group, (pickup) => pickup.date), PlainDate.Order))
-    })),
-    ReinisPickupType.ScheduleOrder
-  )
+  return schedulesByType(typed)
 }
 
 /**
