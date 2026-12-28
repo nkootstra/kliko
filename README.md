@@ -748,7 +748,7 @@ Prerequisites: [Bun](https://bun.sh) 1.4.4 or later (the version is pinned in `p
 ```bash
 git clone https://github.com/<you>/kliko.git
 cd kliko
-bun install                       # also applies patches/effect@4.2.1.patch
+bun install                       # also applies patches/effect@4.2.2.patch
 cp .env.example .env              # set KLIKO_CACHE_SECRET
 bun run dev
 ```
@@ -922,19 +922,19 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The portal's JSON calendar (days by stream code), read strictly
 │   ├── VERIFICATION.md            #   The owner's decisions (access, unlisted homes), how each municipality was admitted
 │   └── README.md                  #   SDK docs, transport, terms and permission
-├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
+├── patches/effect@4.2.2.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
 └── .github/workflows/             # CI, deploy, PR previews and cleanup
 ```
 
-**Stack.** TypeScript on [Effect](https://effect.website) v4 (`effect@4.2.1`) for everything: schemas, typed errors, HTTP client, MCP server and configuration. Bun workspaces and Turborepo run the tasks; vitest with `@effect/vitest` runs the tests; Alchemy v2 deploys to Cloudflare Workers.
+**Stack.** TypeScript on [Effect](https://effect.website) v4 (`effect@4.2.2`) for everything: schemas, typed errors, HTTP client, MCP server and configuration. Bun workspaces and Turborepo run the tasks; vitest with `@effect/vitest` runs the tests; Alchemy v2 deploys to Cloudflare Workers.
 
 **Request flow.** `worker.ts` turns the Cloudflare request into an Effect HTTP request. The MCP middleware authenticates the caller and rate-limits guests. The tool handler then asks the `Calendar`, which looks up the municipality (cached), and answers from KV or asks the collector that serves the municipality. The result is encoded against the tool's schema.
 
 **Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts`. On Opzet: add a deployment (its host) to `packages/opzet/src/Deployment.ts`. Either way, list only the municipalities the live test proved (see that package's `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage and its registry as coverage entries, and add both to `apps/mcp/src/Collectors.ts` and `scripts/coverage.ts`. The `Calendar` refuses to start if two collectors claim one municipality, unless one hands it over the day before the other starts (a dated switch). `packages/core/README.md` has the details.
 
-**Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.1.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
+**Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.2.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
 
 **Code rules.** `AGENTS.md` lists them: no `async`/`await`, `try`/`catch`, `throw`, `any`, casts or `new Date()` in application code, and Effect everywhere. `bun run lint` enforces them.
 
@@ -1037,7 +1037,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.
-- **The Effect patch.** Until Effect 4.3, upgrading `effect` means re-checking or dropping `patches/effect@4.2.1.patch`.
+- **The Effect patch.** Until Effect 4.3, upgrading `effect` means re-checking or dropping `patches/effect@4.2.2.patch`.
 
 ## License
 

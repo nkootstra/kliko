@@ -140,7 +140,7 @@ export const AppLayer = Layer.mergeAll(
     Layer.provideMerge(
       // Stateless for every protocol revision: no Mcp-Session-Id is issued, so any
       // request can land on any isolate, before or after a deploy. Legacy revisions
-      // need effect's stateless mode (patches/effect@4.2.1.patch, upstream #11748;
+      // need effect's stateless mode (patches/effect@4.2.2.patch, upstream #11748;
       // drop the patch once effect 4.3 ships).
       Layer.unwrap(Effect.gen(function*() {
         const calendar = yield* Calendar.Calendar
