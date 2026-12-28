@@ -40,13 +40,13 @@ describe("home assistant comparison", () => {
 
   it.effect("refuses a category its references do not give", () =>
     Effect.sync(() => {
-      // Leiden is named only in GraafG's organisation table: listed, not proven, so category 2.
-      const leiden = research.rows["0546"]
-      assert.isDefined(leiden)
-      if (leiden === undefined) return
-      const claimed = { ...research, rows: { ...research.rows, "0546": { ...leiden, category: 1 as const } } }
-      assert.throws(() => render(data, entries, inventory, claimed), "0546 Leiden is category 1")
-      const proven = { ...research, rows: { ...research.rows, "0546": { ...leiden, category: 3 as const } } }
+      // Utrecht is named by the integrations, but no Kliko live run has passed: listed, not proven, so category 2.
+      const utrecht = research.rows["0344"]
+      assert.isDefined(utrecht)
+      if (utrecht === undefined) return
+      const claimed = { ...research, rows: { ...research.rows, "0344": { ...utrecht, category: 1 as const } } }
+      assert.throws(() => render(data, entries, inventory, claimed), "0344 Utrecht (gemeente) is category 1")
+      const proven = { ...research, rows: { ...research.rows, "0344": { ...utrecht, category: 3 as const } } }
       assert.throws(() => render(data, entries, inventory, proven), "but its references and evidence give 2")
     }))
 
@@ -82,7 +82,7 @@ describe("home assistant comparison", () => {
         assert.notMatch(bare, /\b[0-9a-f]{32,}\b/, "no long hex token")
       }
       // The renderer refuses one too.
-      const id = data.municipalities["0546"]?.named?.[0] ?? ""
+      const id = data.municipalities["0344"]?.named?.[0] ?? ""
       const ref = data.references[id]
       assert.isDefined(ref)
       if (ref === undefined) return
