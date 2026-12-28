@@ -1244,18 +1244,7 @@
   {
    "code": "0546",
    "name": "Leiden",
-   "population": 131109,
-   "cluster": "BurgerPortaal",
-   "collector": "Gemeente Leiden (\"wanneer wij uw afval ophalen\" on its page)",
-   "platform": "BurgerPortaal: Leiden's page links 21south's portal at slug \"leiden\" (21burgerportaal.mendixcloud.com/p/leiden/landing/) and the iOS app \"Afval Leiden\"",
-   "calendar": "https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/",
-   "publication": "not visible on the municipality's pages (17 Dec)",
-   "blocker": "organisation id not published",
-   "nextAction": "none: stays out until the organisation id is published (inferring it from the portal is ruled out)",
-   "evidence": "verified",
-   "checked": "2026-12-17",
-   "source": "https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/",
-   "klikoPlatform": "BurgerPortaal"
+   "population": 131109
   },
   {
    "code": "0547",

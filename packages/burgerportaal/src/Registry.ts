@@ -52,6 +52,7 @@ export const Entry = Schema.Struct({
     "bat",
     "gemeente-breda",
     "gemeente-groningen",
+    "gemeente-leiden",
     "gemeente-nijkerk",
     "rmn",
     "gemeente-utrecht"
@@ -249,6 +250,22 @@ const groningenPutOut: PutOut = {
   earliest: "21:00"
 }
 
+/**
+ * Leiden's put-out rule for its bins (gemeente.leiden.nl, "Ophaalschema afval", read on 24 December 2026): on the day
+ * itself, before 7.00. The page names the morning, so never the evening before.
+ */
+const leidenPutOut: PutOut = {
+  from: "SameDay",
+  instruction: "Zet uw container op de ophaaldag in de ochtend vóór 7.00 uur buiten."
+}
+
+/** Leiden's rule for Christmas trees (gemeente.leiden.nl, "Ophalen van kerstbomen", read on 24 December 2026). */
+const leidenTreePutOut: PutOut = {
+  from: "SameDay",
+  instruction: "Zet uw kerstboom op de aangegeven ophaaldag in de ochtend vóór 7.30 uur buiten. Plaats de boom naast de " +
+    "stalen plaat van de ondergrondse container voor restafval of op de aanbiedplek van de minicontainers."
+}
+
 /** The day Nijkerk's admission run compared it with its printed calendar for 2027. */
 const NIJKERK_VERIFIED = "2026-12-17"
 
@@ -392,6 +409,32 @@ export const entries: Registry = Schema.decodeSync(Registry)([
     // VERIFICATION.md).
     codes: { RESTAFVAL: { kerbside: "Restafval & Plastic" }, GFT: "GREEN", PAPIER: "PAPER" },
     putOut: { everywhere: {}, byMunicipality: { "0014": { RESTAFVAL: groningenPutOut, GFT: groningenPutOut, PAPIER: groningenPutOut } } }
+  },
+  // Leiden: its organisation id from the public GitHub project GraafG/assen-afvalmonitor (docs/api.md, "Organisation IDs",
+  // at 8b96f8616a9f9a326732b682715fca9d9d26eb39), on the owner's decision of 24 December 2026 (see VERIFICATION.md,
+  // "Gemeente Leiden"). The survey and the admission run of 27 December 2026 dated its four codes, and no other.
+  {
+    ...organisation({
+      id: "gemeente-leiden",
+      name: "Gemeente Leiden",
+      organisationId: "452048812597352136",
+      website: portal("leiden")
+    }),
+    served: [{ code: "0546", name: "Leiden" }],
+    verifiedAt: "2026-12-27",
+    // Each code, and the bin Leiden's Verzameluitvoeringsbesluit (CVDR671427), Besluit IV, assigns the stream: GFT,
+    // paper and residual waste each in their own minicontainer. Residual waste takes plastic, cans and drink cartons
+    // too, sorted out afterwards (gemeente.leiden.nl, "Restafval en plastic"). Christmas trees are collected in the
+    // street, one day per neighbourhood (gemeente.leiden.nl, "Ophalen van kerstbomen").
+    codes: { REST: "GREY_PACKAGES", GFT: "GREEN", PAPIER: "PAPER", KERSTBOOM: "TREE" },
+    putOut: {
+      everywhere: {},
+      byMunicipality: { "0546": { REST: leidenPutOut, GFT: leidenPutOut, PAPIER: leidenPutOut, KERSTBOOM: leidenTreePutOut } }
+    },
+    // The owner's decision of 25 December 2026: the portal lists from today, and some homes' 2027 bins may not be
+    // published yet, so a home may show only its Christmas-tree day. Such a home, with no regular bin day ahead, is
+    // told Kliko can confirm none (`no_bin_day_confirmed`), never that nothing goes out.
+    treeDayOnly: [{ municipality: { code: "0546", name: "Leiden" } }]
   },
   // Nijkerk: its organisation id from two public Home Assistant integrations, compared with Nijkerk's printed calendar
   // for 2027. Left out: its admission run of 17 December 2026 failed (see VERIFICATION.md, "Gemeente Nijkerk"). The code
