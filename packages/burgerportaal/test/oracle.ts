@@ -120,6 +120,24 @@ export const Pace = Context.Reference<Duration.Input>("@kliko/burgerportaal/test
  */
 export const CALENDAR_NAME = /afvalkalender|^kalender\b/i
 
+/**
+ * Portals that name their calendar otherwise, by slug. Leiden's calls its two templates "Ophaalschema" and their group
+ * "Wanneer we het afval in uw straat ophalen (incl. vervangende ophaaldagen)." (read in the pairing surveys of
+ * 27 December 2026). Read there only, and only where nothing has a {@link CALENDAR_NAME}: any other portal without a
+ * calendar by name stays "portal changed".
+ */
+const OTHER_NAMES: Readonly<Record<string, RegExp>> = { leiden: /ophaalschema|^\s*wanneer we het afval in uw straat ophalen\b/i }
+
+/** The groups or templates of `slug`'s portal named as a calendar, or by the portal's own other name for one. */
+const calendars = <A>(slug: string, all: ReadonlyArray<A>, name: (a: A) => string): ReadonlyArray<A> => {
+  const named = all.filter((a) => CALENDAR_NAME.test(name(a)))
+  const other = OTHER_NAMES[slug]
+  return named.length > 0 || other === undefined ? named : all.filter((a) => other.test(name(a)))
+}
+
+/** A group's own name for an error, on one line; one with a digit in it is not written, so it can hold no address. */
+const groupName = (name: string): string => /\d/.test(name) ? "(a name with a number)" : name.trim().replace(/\s+/g, " ")
+
 /** The portal's page definitions, by path, fetched once per run: static files naming the operations a page may call. */
 const pages = new Map<string, string>()
 
@@ -287,15 +305,27 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
         // the address leads straight to the templates (credit: straatbeeld). One calendar group, or several under one
         // and the same name (Albrandswaard's page after a unit choice lists its group twice, 18 December 2026): each
         // is read, and they must list the same days. None, or several names, is "portal changed", never a guess.
-        if (!OPERATIONS.group.test(groupsPage)) return yield* fromTemplates(groupsPage, undefined, undefined)
+        if (!OPERATIONS.group.test(groupsPage)) {
+          // Leiden's portal opens the calendar at once for an address with no other service (pairing survey of
+          // 27 December 2026). Read only on such a portal, and only where the templates that came with it are all the
+          // calendar's by name: any other portal's stays "portal changed".
+          if (OTHER_NAMES[slug] !== undefined && !OPERATIONS.template.test(groupsPage) && OPERATIONS.calendar.test(groupsPage)) {
+            const shown = ofType("Template")
+            if (shown.length > 0 && calendars(slug, shown, (t) => text(t, "Naam")).length === shown.length) {
+              return yield* fromTemplates(groupsPage, opened, undefined)
+            }
+          }
+          return yield* fromTemplates(groupsPage, undefined, undefined)
+        }
         const all = ofType("Group")
-        const groups = all.filter((g) => CALENDAR_NAME.test(text(g, "Omschrijving")))
+        const groups = calendars(slug, all, (g) => text(g, "Omschrijving"))
         const sameName = new Set(groups.map((g) => text(g, "Omschrijving").trim().toLowerCase())).size === 1
         if (groups.length === 0 || !sameName) {
           // Counts and the portal's own group names only (as for templates below): how many groups are named as
           // a calendar, of how many, how many of those came with the answer that opened this page, and the path.
           const fresh = arrived.get(opened) ?? new Set<string>()
-          const names = groups.map((g) => text(g, "Omschrijving").trim()).join(" / ")
+          // With none, every group's name, so a new layout can be read.
+          const names = (groups.length === 0 ? all : groups).map((g) => groupName(text(g, "Omschrijving"))).join(" / ")
           return yield* new OracleError({
             what: `portal changed: no single calendar group (${groups.length} of ${all.length} groups${names === "" ? "" : ` ${names}`}, ${groups.filter((g) => fresh.has(g.guid)).length} in the opening answer; ${via})`
           })
@@ -313,7 +343,8 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
       })
 
     /**
-     * The calendar from a templates page (or a calendar page a group opened at once): `answer` is the group's answer,
+     * The calendar from a templates page (or a calendar page opened at once): `answer` is the
+     * group's answer, or the address's own where that opened the calendar at once,
      * `scope` the templates to choose from (every template seen, when undefined).
      */
     const fromTemplates = (templatesPage: string, answer: XasAnswer | undefined, scope: ReadonlySet<string> | undefined) =>
@@ -370,7 +401,7 @@ export const portalDays = (slug: string, input: LiveSample.Sampled["input"], fro
         if (step.answer !== undefined && !OPERATIONS.template.test(templatesPage) && OPERATIONS.calendar.test(templatesPage)) {
           return yield* readDays(templatesPage, step.answer)
         }
-        const candidates = ofType("Template").filter((t) => (scope === undefined || scope.has(t.guid)) && CALENDAR_NAME.test(text(t, "Naam")))
+        const candidates = calendars(slug, ofType("Template").filter((t) => scope === undefined || scope.has(t.guid)), (t) => text(t, "Naam"))
         // An exact "Afvalkalender" wins over other calendar-like names, so a second "Kalender …" template is no guess.
         const exactTemplates = candidates.filter((t) => text(t, "Naam").trim().toLowerCase() === "afvalkalender")
         const chosen = exactTemplates.length > 0 ? exactTemplates : candidates

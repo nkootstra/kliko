@@ -34,12 +34,12 @@
   },
   "peerDependencies": {
     "@kliko/core": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.1",
+    "@effect/vitest": "4.2.2",
     "@types/node": "26.6.12",
-    "effect": "4.2.1",
+    "effect": "4.2.2",
     "vitest": "5.1.2",
     "@kliko/core": "workspace:*"
   }

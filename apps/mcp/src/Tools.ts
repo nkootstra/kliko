@@ -223,7 +223,7 @@ export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
     days: Schema.optionalKey(
       described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 366 }))), "How many days ahead, 0-366. Default 14.")
     ),
-    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. Default: all."))
+    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. GREY and PACKAGES also find GREY_PACKAGES, one bin for both. Default: all."))
   }),
   success: Schema.Struct({
     address: Schema.String,
@@ -277,7 +277,7 @@ export const GetNextPickup = Tool.make("get_next_pickup", {
   parameters: Schema.Struct({
     ...AddressParams,
     type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons), " +
-          "GREY_PACKAGES (residual and packaging in one bin), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
+          "GREY_PACKAGES (residual and packaging in one bin, also found by GREY or PACKAGES), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
   }),
   success: Schema.Struct({
     address: Schema.String,

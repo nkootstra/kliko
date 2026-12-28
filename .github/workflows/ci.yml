@@ -25,7 +25,11 @@ defaults:
     shell: bash # -eo pipefail, so a failed deploy piped through tee still fails the step
 
 jobs:
-  check:
+  # The checks run in three lanes side by side, so a run takes as long as the slowest lane, not the sum. Measured on
+  # GitHub in December 2026: the tests 76-142 s, test:workerd 97-98 s, typecheck and lint 10-21 s, and each lane's
+  # checkout, install and build about 10 s. `check` is the required status and the job deploy and preview wait for:
+  # it passes only when every lane passed, so a lane that fails, is cancelled or is skipped fails it.
+  static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,13 +40,43 @@ jobs:
       - run: bun run build
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun run test
-      # The SDKs inside workerd, the runtime Cloudflare deploys to, against local fixtures (no network).
-      - run: bun run test:workerd
       # The Worker's startup code, minified and gzipped, under a budget: about 309 KB today (December 2026),
       # so 400 KB leaves room to grow and fails a change that adds a large dependency. See "Bundle and startup"
       # in docs/ARCHITECTURE.md.
       - run: bun scripts/bundle-size.ts --minify --max-gzip=400000
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build # liveCounts.test.ts runs a script that imports the built @kliko/core
+      - run: bun run test
+
+  workerd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # The SDKs inside workerd, the runtime Cloudflare deploys to, against local fixtures (no network). It builds first.
+      - run: bun run test:workerd
+
+  check:
+    if: always() # a skipped required job counts as passed on GitHub, so this one never skips
+    needs: [static, test, workerd]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "static, test, workerd: $RESULTS"
+          test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
