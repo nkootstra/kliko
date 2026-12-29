@@ -274,7 +274,7 @@ graph LR
 
 ## Rate limits
 
-Guests get 30 tool calls a minute per client, through Cloudflare's rate-limit binding. Each call in a JSON-RPC batch counts, and a test pins that.
+Guests get 30 tool calls a minute per client, through Cloudflare's rate-limit binding. Each call in a JSON-RPC batch counts, and a test pins that. Production counts them in rate-limit namespace 1101, every other stage (PR previews, dev) in 1102 (`guestLimitBinding` in `apps/mcp/src/Server.ts`): Cloudflare shares a namespace's counters between every Worker of the account that binds it, so a preview never spends production's guests' calls. Previews share 1102 among themselves.
 
 Upstream limits are not enforced globally. Rd4 advertises 60 requests a minute. A lookup there asks for this year's calendar, and the calendar that follows reads that answer instead of asking again (`packages/rd4/src/operations/years.ts`, 30 seconds in memory). Kliko's guest limit, the cache and one-collector routing keep it far below that in practice. Enforcing it across isolates would need a Durable Object, which Kliko's traffic does not justify.
 

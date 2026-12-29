@@ -15,14 +15,11 @@ import { KeyValueStore } from "effect/persistence/KeyValueStore"
 import * as Answers from "./Answers.ts"
 import * as Availability from "./Availability.ts"
 import { fromKv } from "./KvStore.ts"
-import { GuestLimiter, makeHttpEffect } from "./Server.ts"
+import { GuestLimiter, guestLimitBinding, makeHttpEffect } from "./Server.ts"
 import * as Settings from "./Settings.ts"
 
 /** Cached upstream answers: keys are HMACs and values are encrypted (see the SDK's SealedStore). */
 export const Cache = Cloudflare.KV.Namespace("Cache")
-
-/** Guests: 30 tool calls per minute per IP. The owner is not limited. */
-const GUEST_CALLS_PER_MINUTE = 30
 
 export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
   "KlikoMcp",
@@ -43,10 +40,8 @@ export default class KlikoMcp extends Cloudflare.Worker<KlikoMcp>()(
     // It is the same for every request to this isolate, so the first one fills it.
     const runtime = yield* Deferred.make<RuntimeContext["Service"]>()
     const kv = yield* Cloudflare.KV.ReadWriteNamespace(Cache)
-    const throttle = yield* Cloudflare.RateLimit("GUEST_LIMIT", {
-      namespaceId: 1101,
-      simple: { limit: GUEST_CALLS_PER_MINUTE, period: 60 }
-    })
+    // Guests' calls, counted per stage: production's namespace is never a preview's (`guestLimitBinding`).
+    const throttle = yield* Cloudflare.RateLimit("GUEST_LIMIT", guestLimitBinding(yield* Stage))
     const settings = yield* Settings.config
     const disabled = yield* Availability.disabled
     const coalesce = yield* Availability.coalesceLoads

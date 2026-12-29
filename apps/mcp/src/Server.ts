@@ -25,6 +25,19 @@ export const SERVER_NAME = "kliko"
 export const SERVER_VERSION = "0.1.0"
 export const MCP_PATH = "/mcp"
 
+/** Guests: 30 tool calls per minute per IP. The owner is not limited. */
+export const GUEST_CALLS_PER_MINUTE = 30
+
+/**
+ * The guest limit's rate-limit binding on `stage`: production counts in namespace 1101, every other stage (PR
+ * previews, dev) shares 1102. Cloudflare shares a namespace's counters between every Worker of the account that binds
+ * it, so a preview on 1101 would spend production's guests' calls.
+ */
+export const guestLimitBinding = (stage: string) => ({
+  namespaceId: stage === "prod" ? 1101 : 1102,
+  simple: { limit: GUEST_CALLS_PER_MINUTE, period: 60 as const }
+})
+
 /** Limits guests' tool calls, keyed by client IP. The Worker backs it with a Cloudflare rate limit binding. */
 export class GuestLimiter extends Context.Service<GuestLimiter, {
   readonly allow: (clientKey: string) => Effect.Effect<boolean>
