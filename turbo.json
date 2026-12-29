@@ -29,7 +29,8 @@
     },
     "typecheck": {
       "dependsOn": [
-        "^build"
+        "^build",
+        "build"
       ],
       "inputs": [
         "src/**",

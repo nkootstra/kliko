@@ -44,7 +44,7 @@ export const Day = Php(Schema.Array(Item))
 
 /*
  * The keys (year, month number, day) are plain strings here, checked one by
- * one when the days are read (`entriesOf` in `operations/schedules.ts`): a
+ * one when the days are read (`entriesOf` in `operations/calendar.ts`): a
  * `Record` with a refined key skips a key that does not match instead of
  * failing, which would drop a day without a word.
  */

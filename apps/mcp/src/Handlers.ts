@@ -26,7 +26,6 @@ import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
-import * as Predicate from "effect/Predicate"
 import * as Record from "effect/Record"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
@@ -418,7 +417,7 @@ const UNIT_PARTS = "12A-2 is house_number 12, house_letter A, addition 2; leave 
 /** An address part that failed Kliko's check, named as the tool's own parameter, never by the schema's internal name. */
 const invalidAddress: { readonly [K in NonNullable<InvalidParameters["field"]>]: ToolFailure } = {
   postCode: failure(
-    "postcode must be a Dutch postcode: 4 digits and 2 letters, like 1234AB.",
+    "postcode must be a Dutch postcode: 4 digits and 2 letters, like 0000ZZ.",
     "Check the postcode with the user and pass it as postcode."
   ),
   houseNumber: failure("house_number must be the number alone, in digits, like 12.", `Pass any letter or addition apart: ${UNIT_PARTS}`),
@@ -595,13 +594,9 @@ const DEFECT = failure(
     `collector's own calendar. The user can report it at ${atIssues}.`
 )
 
-/** A defect's class, for the log: its tag or constructor name, never its message, which may hold the address. */
-export const defectClass = (defect: unknown): string =>
-  Predicate.hasProperty(defect, "_tag") && Predicate.isString(defect._tag)
-    ? defect._tag
-    : defect instanceof Error
-    ? defect.constructor.name
-    : typeof defect
+/** Tags and constructor names can contain address data. Log only fixed categories. */
+const defectClass = (defect: unknown): string =>
+  defect instanceof TypeError ? "TypeError" : defect instanceof RangeError ? "RangeError" : defect instanceof Error ? "Error" : typeof defect
 
 /** A guest over the limit: Kliko's own limit, not the collector's, so it carries the reason of a rate limit. */
 const RATE_LIMITED = withReason("rateLimited")(failure("Too many requests from this connection.", "Try again in a minute."))

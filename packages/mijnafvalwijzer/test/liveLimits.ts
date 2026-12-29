@@ -4,6 +4,7 @@
  * before they grew with the sample; an admission sample of 30 to 100 homes gets time for its size.
  */
 import { LiveSample } from "@kliko/pdok/testing"
+import { CAP } from "./redraw.ts"
 
 /** The time each address of a partial entry gets in its limits (paced, one at a time). */
 export const PARTIAL_PER_ADDRESS = 10_000
@@ -25,10 +26,17 @@ export const PARTIAL_RECHECK_LIMIT = LiveSample.recheckLimit(PARTIAL_PER_ADDRESS
 /** Addresses a partial entry's first sample asks for: 30 at least, so a sample nearly always holds a home with a calendar. */
 export const partialSamples = (samples: number): number => Math.max(samples, LiveSample.TOLERANCE)
 
-/** The first sample's own limit: 180 s for six homes, 30 s a home beyond (`LiveSample.firstLimit`); a partial entry's, 10 s an address it asks. */
-export const firstLimit = (samples: number, partial: boolean): number =>
-  partial ? partialSamples(samples) * PARTIAL_PER_ADDRESS : LiveSample.firstLimit(samples)
+/**
+ * The first sample's own limit: 180 s for six homes, 30 s a home beyond (`LiveSample.firstLimit`); a partial entry's,
+ * 10 s an address it asks. Where the redraw applies (`redraw.ts`, its `cap` of homes in all), room for the cap.
+ */
+export const firstLimit = (samples: number, partial: boolean, cap = 0): number =>
+  partial ? partialSamples(samples) * PARTIAL_PER_ADDRESS : LiveSample.firstLimit(Math.max(samples, cap))
 
-/** The test's own timeout: room for the longer of a first sample and its recheck, plain or partial (2,110 s for six homes). */
+/**
+ * The test's own timeout: room for the longer of a first sample and its recheck, plain or partial (2,110 s for six
+ * homes), with the largest redraw cap in the plain first sample. A redraw and a recheck never both run: after a
+ * redraw the night has a home with next year's days and none with this year's only, or it has failed.
+ */
 export const testTimeout = (samples: number): number =>
-  Math.max(firstLimit(samples, false) + RECHECK_LIMIT, firstLimit(samples, true) + PARTIAL_RECHECK_LIMIT) + 10_000
+  Math.max(firstLimit(samples, false, Math.max(0, ...Object.values(CAP))) + RECHECK_LIMIT, firstLimit(samples, true) + PARTIAL_RECHECK_LIMIT) + 10_000

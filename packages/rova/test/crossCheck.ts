@@ -4,7 +4,8 @@
  * at a time, after the PDOK draw: MijnAfvalwijzer's year before against ROVA's year, judged by `leusdenCrossCheck.ts`.
  * Offline tests drive it over both SDKs' fakes (`crossCheck.test.ts`). Counts in, counts out: never an address.
  *
- * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check, and its report line is unchanged.
+ * Leusden's plan keeps #388's behaviour exactly: any failure at ROVA stops the check. Its report
+ * line only gained counts: `unmapped`, and `streams`, the names of the streams no rule maps.
  * De Bilt's plan adds two rules, because the home it exists to find looks different there, and because a type
  * MijnAfvalwijzer cannot name would leave the baseline unseen:
  *
@@ -85,10 +86,39 @@ export const hasUnmapped = (home: Home, maw: ReadonlyArray<Days>, rova: AtRova, 
     (home.outcome !== "noBaseline" && home.outcome !== "shortBaseline" && rova.kind === "known" &&
       unmappedWithin(rova.days, `${year}-01-01`, `${year}-12-31`)))
 
+/** A label fit to report: a waste stream's name, never one with a digit (it could quote an address or a date). */
+const reportable = (label: string): string => (/^[\p{L} ,.()&/+-]{1,60}$/u.test(label) ? label : "(withheld)")
+
+/** The keys, sorted and safe to report: a mapped type's own key, an unmapped type's checked label. */
+const keysOf = (days: ReadonlyArray<Days>): string => {
+  const keys = Arr.dedupe(Arr.map(days, (d) => (d.unverified ? `unmapped ${reportable(d.key)}` : d.key)))
+  return keys.length === 0 ? "nothing" : keys.sort().join(" + ")
+}
+
+const daysWithin = (days: ReadonlyArray<Days>, from: string, to: string): ReadonlyArray<Days> =>
+  Arr.filter(days, (d) => Arr.some(d.dates, (x) => x >= from && x <= to))
+
+/**
+ * For a home with an unmapped type on either side: MijnAfvalwijzer's unmapped types in October to December, and what
+ * ROVA has in the year that MijnAfvalwijzer did not name then. It shows which stream has no rule and whether ROVA has
+ * something in its place. Unlike {@link hasUnmapped} it also names a stream only ROVA has for a home with no or a short
+ * baseline, so `streams` can count more homes than `unmapped`. Stream names only, never an address.
+ */
+export const unnamedStreams = (maw: ReadonlyArray<Days>, rova: AtRova, year: number): string | undefined => {
+  const before = daysWithin(maw, `${year - 1}-10-01`, `${year - 1}-12-31`)
+  const after = rova.kind === "known" ? daysWithin(rova.days, `${year}-01-01`, `${year}-12-31`) : []
+  if (!Arr.some([...before, ...after], (d) => d.unverified)) return undefined
+  const named = Arr.map(Arr.filter(before, (d) => !d.unverified), (d) => d.key)
+  const added = rova.kind === "known" ? keysOf(Arr.filter(after, (d) => d.unverified || !Arr.contains(named, d.key))) : `(${rova.kind})`
+  return `MijnAfvalwijzer: ${keysOf(Arr.filter(before, (d) => d.unverified))}; ROVA adds: ${added}`
+}
+
 /** One home's judgement, with what a strict plan counts besides. */
 export interface Judged {
   readonly home: Home
   readonly unmapped: boolean
+  /** Its unmapped streams, when it has any (see {@link unnamedStreams}). */
+  readonly streams?: string
   readonly gripRefused?: "unpublished" | "published"
 }
 
@@ -107,6 +137,11 @@ export const extra = (judged: ReadonlyArray<Judged>): Extra => ({
     published: Arr.filter(judged, (j) => j.gripRefused === "published").length
   }
 })
+
+/** How many homes had which unmapped streams, for the report line of either plan. */
+export const streamCounts = (judged: ReadonlyArray<Judged>): Readonly<Record<string, number>> =>
+  Arr.reduce(judged, {} as Readonly<Record<string, number>>, (counts, j) =>
+    j.streams === undefined ? counts : { ...counts, [j.streams]: (counts[j.streams] ?? 0) + 1 })
 
 /**
  * What a plan's report line holds besides the tally: a strict plan's counts in full; Leusden's only `unmapped`, so a
@@ -190,7 +225,8 @@ export const judgeHome = (plan: Plan, year: number, rovaId: number, input: Addre
     yield* pace
     const judged = (rovaSide: AtRova, gripRefused?: "unpublished" | "published"): Judged => {
       const home = compare(before, rovaSide, year)
-      return { home, unmapped: hasUnmapped(home, before, rovaSide, year), ...(gripRefused === undefined ? {} : { gripRefused }) }
+      const streams = unnamedStreams(before, rovaSide, year)
+      return { home, unmapped: hasUnmapped(home, before, rovaSide, year), ...(streams === undefined ? {} : { streams }), ...(gripRefused === undefined ? {} : { gripRefused }) }
     }
     if (Option.isNone(found)) return judged({ kind: "unknown" })
     if (found.value.rovaMunicipalityId !== rovaId) return judged({ kind: "elsewhere" })

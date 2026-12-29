@@ -11,7 +11,7 @@ import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
-export const { issueOf, TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
+export const { TransportError, UpstreamDecodeError, UpstreamHttpError } = Upstream
 export type TransportError = Upstream.TransportError
 export type UpstreamDecodeError = Upstream.UpstreamDecodeError
 export type UpstreamHttpError = Upstream.UpstreamHttpError

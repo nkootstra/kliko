@@ -22,6 +22,21 @@ Only mapped bins count as regular. Christmas trees, branches, textile, drop-off 
 
 `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=… KLIKO_LIVE_REPORT=… bun run test` in `packages/mijnafvalwijzer`, through the full stack: the PDOK locator, the `Calendar` and the MijnAfvalwijzer collectors. There were runs of 6, 8, 8 and 30 addresses per municipality, plus re-samples of borderline cases. Excluded municipalities and candidates were sampled with `KLIKO_LIVE_CODES`.
 
+## Candidate surveys on 29 December 2026
+
+Each survey drew 30 homes. The table counts a calendar as reaching 2027 only if it has regular pickups after January. The last column counts calendars where both dates and types matched the independent reading of the page.
+
+| Municipality | Not found or ambiguous | No regular pickups | 2026 only | Reached 2027 | Matched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Roermond | 3 | 0 | 0 | 27 | 27 of 27 |
+| Barneveld | 8 | 0 | 4 | 18 | 22 of 22 |
+| Doetinchem with the local GFT+E rule | 2 | 0 | 5 | 23 | 28 of 28 |
+| Leiderdorp | 1 | 8 | 2 | 19 | 29 of 29 |
+
+No lookup failed or resolved at another collector. In Roermond, two homes without a suffix and one with a suffix did not resolve. The survey confirms publication. Coverage remains unchanged pending an admission decision.
+
+Barneveld, Doetinchem and Leiderdorp still exceed the limit of one missing calendar in 30. In a separate first draw for Doetinchem, the shared rules alone gave the correct dates for all 28 calendars but different types for 18. The repeat used the local `GREEN` rule documented on 22 December. Both draws had 5 of 28 calendars with 2026 pickups only.
+
 ## Served municipalities (34), all runs
 
 | | Count |
@@ -229,6 +244,22 @@ A second run used the actual registry entries, seed `21122645` and 30 fresh addr
 | Lansingerland | 2 | 4 / 1 | 25 of 25 |
 
 A separate live check repeated both seeds through the served entries. For each unresolved address it used the live test’s independent `siteAnswer` check, including alternative spellings of letters and additions. The site confirmed all 27 as unknown (Veendam 9 and 9, Lansingerland 4 and 5). This includes 12 of the 14 Veendam units sampled. Kliko never substitutes the bare number’s calendar.
+
+## Katwijk (0537): homes without a schedule, and the nightly redraw (27 December 2026)
+
+Many random Katwijk homes have no kerbside schedule on MijnAfvalwijzer, and Kliko and the page agree on each one. On 27 December 2026 the nightly 6 (seed 629854829) had no home with next year's days and failed "random addresses here resolve with next year's pickups". Nothing was wrong:
+
+| Run | Homes | Next year's days | No schedule | Not found | Same days as the page | Failed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 14 nightly runs before 27 December | 84 | 54 | 29 | 1 | not kept | 0 |
+| The night of 27 December, rerun at its seed | 6 | 0 | 6 | 0 | 6 of 6 | 0 |
+| Fresh homes, seed 2712271 | 30 | 14 | 16 | 0 | 30 of 30 | 0 |
+
+At the share of the 14 runs (30 of 84 without next year's days) the nightly 6 miss about 1 night in 480; at the fresh run's (16 of 30) about 1 in 43. The share may have moved, or the runs were lucky: open, to be read from later nights.
+
+**The redraw.** The rule stays. The live test's first sample now redraws in Katwijk as Irado's does in Capelle aan den IJssel and Vlaardingen (`test/redraw.ts`, shared through `Redraw` in `@kliko/pdok/testing`). It runs only when none of the night's homes has next year's days and none breaks a rule. It then draws one more random home at a time, each compared with the page like the night's own, until one has next year's days, up to 12 homes in all. Reaching 12 fails the night. At the fresh run's share that is about 1 night in 1,900 ((16/30)^12); at the 14 runs' share, far less. Only a home without a schedule or one not found calls for another. A home not found has no page to compare with here, so the summary keeps comparing the night's share of them with earlier nights (below). Any other home stops the redraw: one with other days or bins than the page, an outage or a refusal (counted as failed, never as a home without a schedule), one with this year's days only (allowed 1 in 30 here, but never drawn away), one elsewhere, or one `NotListed`. Every redrawn home is in the night's counts and `strict` judges them all, so no rule is weakened. A redraw never runs in a recheck, and a recheck never follows a redraw: after a redraw the night has a home with next year's days and none with this year's only, or it has failed. The first sample's limit has room for the cap (360 s instead of 180 s); the test's timeout is unchanged. At most 6 homes are added, each with PDOK's draw and lookups, the page, and the page read again (about 6 requests, estimated, not counted), on the few nights that need them.
+
+**The price.** If half the homes with days went empty on the page and in Kliko alike, 6 homes would miss on about 10 nights in 100 at the 14 runs' share halved (27 of 84 with days) and 12 homes on about 1 in 100; at the fresh run's share halved (7 of 30), about 20 and 4 in 100. A fault that empties every page fails every night at the cap. A fault in Kliko's page reader alone (one that reads every page as empty) fails at once on `differentDays`, with no redraw. A fault in Kliko's address lookup alone would make homes not found, which call for another home; the summary's share of homes not found still says it. So the redraw is never silent. The report line has `redrawCap` every night, and `redrawn` and `redrawStop` on a night it ran. The nightly summary then says "redraw needed" in place of "no schedule for N of M" and of an "unusual" or "changed" share without a schedule or without days next year, but only when it found a home with days, nothing failed and every home had the page's days and bins. Normally that line appears for Katwijk on about 1 night in 43 at the fresh run's share. Several in a row are the early sign to look at.
 
 ## Admitted 25 December 2026: Tynaarlo (1730), the owner's decisions of 24 December 2026
 
