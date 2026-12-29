@@ -13,7 +13,7 @@
   },
   "circulus": {
     "revision": 1,
-    "sources": "66fb53e617a7a7cedab42c938a5ed58a3bbdd9984d75a8f306dff49b3c53b0bb"
+    "sources": "ab939b0c7fef04d2021945ac4fb7ff8a46d150ff80f804439144746927b430f7"
   },
   "deafvalapp": {
     "revision": 2,
@@ -69,6 +69,6 @@
   },
   "ximmio": {
     "revision": 3,
-    "sources": "c781d2cfda36f537709f9a32ed16bfcc1dfbd238796cba2a984ed785eb3d53ae"
+    "sources": "95baf30bf84ee5bb3d106cf1d11941f5b8b98f13cad81e8459e12bea80fa5c9b"
   }
 }

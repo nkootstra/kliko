@@ -44,17 +44,7 @@ export const AddressData = Schema.Struct({
 })
 export type AddressData = typeof AddressData.Type
 
-export const PickupData = Schema.Struct({
-  pickupDates: Schema.Array(Schema.String),
-  pickupType: Schema.Number,
-  _pickupType: Schema.Number,
-  _pickupTypeText: Schema.String,
-  description: Schema.NullOr(Schema.String)
-})
-export type PickupData = typeof PickupData.Type
-
 export const FetchAddressResponse = envelope(AddressData)
-export const GetCalendarResponse = envelope(PickupData)
 
 export const FetchAddressRequest = Schema.Struct({
   houseNumber: Schema.String,
