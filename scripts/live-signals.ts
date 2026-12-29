@@ -203,13 +203,16 @@ const withSchedule = (r: Report, tried: number, missed: number, failed: number):
 
 /**
  * A row whose test redrew more homes until one had next year's days (Irado's Capelle aan den IJssel and Vlaardingen,
- * `packages/irado/test/redraw.ts`), and found it: its empty homes are said by {@link redrawSignals} instead of "no
- * schedule for N of M". Only when the redraw ran (`redrawn`; `redrawCap` alone is reported every night and says
- * nothing), stopped at a home with next year's days, and no empty home in Kliko has days on the collector's page
- * (`emptyInKlikoOnly`). Every other row, and such a row on any other night, is judged as before.
+ * MijnAfvalwijzer's Katwijk: `Redraw` in `packages/pdok/testing`), and found it: its empty homes are said by
+ * {@link redrawSignals} instead of "no schedule for N of M", and its shares are not set against earlier nights
+ * (`baselineSignals`). Only when the redraw ran (`redrawn`; `redrawCap` alone is reported every night and says
+ * nothing), stopped at a home with next year's days, nothing failed, and no home differs from the collector's page:
+ * no empty home in Kliko has days there (`emptyInKlikoOnly`), and no home has other days or bins (`differentDays`,
+ * `differentTypes`). Every other row, and such a row on any other night, is judged as before.
  */
 const emptyExpected = (r: Report): boolean =>
-  typeof r["redrawn"] === "number" && r["redrawStop"] === "found" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0
+  typeof r["redrawn"] === "number" && r["redrawStop"] === "found" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0 &&
+  list(r, "differentDays").length === 0 && list(r, "differentTypes").length === 0 && list(r, "failed").length === 0
 
 /** Why a redraw stopped, in fixed words: never the report's own text. */
 const REDRAW_STOPS: Readonly<Record<string, string>> = {
@@ -392,8 +395,15 @@ export const verdictOf = (x: number, n: number, baseCount: number, baseTried: nu
   return tail < 0.001 ? "changed" : tail < 0.01 ? "unusual" : undefined
 }
 
-/** What is new or unusual tonight against the baseline nights. */
-const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts>): ReadonlyArray<Signal> => {
+/**
+ * What is new or unusual tonight against the baseline nights. For an `explained` area (a redraw that found a home with
+ * next year's days, {@link emptyExpected}) the shares without a schedule and without days next year are not compared:
+ * the redraw ran because its first homes had no days, so those shares are improbable by construction, and
+ * {@link redrawSignals} says that night instead. Its other shares (not found, this year only) are compared as any
+ * area's: a home not found is not compared with the collector's page, so the redraw explains none. The area is still
+ * kept in `NightCounts` for later nights.
+ */
+const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts>, explained: ReadonlySet<string> = new Set()): ReadonlyArray<Signal> => {
   if (nights.length < MIN_NIGHTS) return []
   const seenLabels = new Set(nights.flatMap((n) => n.labels))
   const seenKinds = new Set(nights.flatMap((n) => n.kinds))
@@ -423,7 +433,9 @@ const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts
         base: sum((b) => judgedOf(b) - (b.next ?? 0), counted),
         baseJudged: sum(judgedOf, counted)
       }])
-    ] satisfies ReadonlyArray<Measure>).filter((m) => m.baseJudged >= MIN_HOMES)
+    ] satisfies ReadonlyArray<Measure>).filter((m) =>
+      m.baseJudged >= MIN_HOMES && !(explained.has(a.area) && (m.what === "no schedule" || m.what === "without days next year"))
+    )
     // One line per area: the measures that are improbable tonight, the area's verdict the worst of them.
     const fired = measures.flatMap((m) => {
       const verdict = verdictOf(m.x, judged, m.base, m.baseJudged)
@@ -449,7 +461,11 @@ export const contractSignals = (
   ...nearTotalSignals(reports, scrub),
   ...redrawSignals(reports, scrub),
   ...leftOutSignals(reports, scrub),
-  ...baselineSignals(nightCounts(reports, scrub, bar), nights)
+  ...baselineSignals(
+    nightCounts(reports, scrub, bar),
+    nights,
+    new Set(reports.filter((r) => r["recheck"] !== true && !notASample(r) && emptyExpected(r)).map((r) => areaOf(r, scrub)))
+  )
 ]
 
 /** The summary section: one line per signal, led by its likely class; nothing when there is none. */

@@ -25,9 +25,10 @@ import * as Schema from "effect/Schema"
 import * as Limits from "./liveLimits.ts"
 import * as Uncarried from "./uncarried.ts"
 import * as Tynaarlo from "./tynaarlo.ts"
+import * as Redraw from "./redraw.ts"
 import { pendingRechecks, recheckDue } from "./rechecks.ts"
 import { KNOWN_UNMAPPED } from "./oracle.ts"
-import { sample, siteLatch, type Tally } from "./liveClassify.ts"
+import { nightSample, type RedrawCounts, sample, siteLatch, type Tally } from "./liveClassify.ts"
 import { collectorsFor, MijnAfvalwijzer, Registry, toUnavailable } from "../src/index.ts"
 
 const http = FetchHttpClient.layer
@@ -57,7 +58,7 @@ const stack = Calendar.layer(collectorsFor(entries)).pipe(
 const SAMPLES = Number(process.env["KLIKO_LIVE_SAMPLES"] ?? "4")
 
 /** Every rule but the 1 in 30, which `nextYearVerdict` judges: these fail at once, on the first sample and on a recheck. */
-const strict = (tally: Tally, partial: boolean, code: string) => {
+const strict = (tally: Tally & RedrawCounts, partial: boolean, code: string) => {
   assert.deepStrictEqual(tally.failed, [], "no lookup failed")
   Uncarried.check(tally)
   // Tynaarlo only (the owner's decision of 24 December 2026): pages that name no town stay rare, and no paper stops.
@@ -73,7 +74,13 @@ const strict = (tally: Tally, partial: boolean, code: string) => {
   assert.deepStrictEqual(tally.differentDays, [], "Kliko shows exactly the days the page shows")
   assert.deepStrictEqual(tally.differentTypes, [], "Kliko shows each day under the bins the page names")
   assert.deepStrictEqual(Arr.difference(tally.unknownPairs, KNOWN_UNMAPPED), [], "every dated type is mapped or known")
-  assert.isAbove(tally.nextYear, 0, "random addresses here resolve with next year's pickups")
+  assert.isAbove(
+    tally.nextYear,
+    0,
+    tally.redrawStop === "cap"
+      ? `no home with next year's pickups in ${tally.tried} random homes, the redraw's cap (see redraw.ts)`
+      : "random addresses here resolve with next year's pickups"
+  )
 }
 
 describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: dated candidate rechecks", () => {
@@ -97,11 +104,12 @@ describe.skipIf(process.env["KLIKO_LIVE"] !== "1")("live: every served municipal
       const partial = Arr.some(deployment.unlisted ?? [], (u) => u.municipality.code === municipality.code)
       const wanted = yield* LiveSample.samplesWanted
       const samples = partial ? Limits.partialSamples(wanted) : wanted
-      // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`).
+      // Cut off, it writes the homes judged so far, marked incomplete, and fails (`LiveSample.firstSample`). Where the
+      // redraw applies (`redraw.ts`), it runs inside the first sample, whose limit has room for the redraw's cap.
       const tally = yield* LiveSample.firstSample(
         samples,
-        Limits.firstLimit(wanted, partial),
-        (progress: (sofar: Tally) => void) => sample(deployment, municipality.code, samples, progress),
+        Limits.firstLimit(wanted, partial, Redraw.CAP[municipality.code]),
+        (progress: (sofar: Tally) => void) => nightSample(deployment, municipality.code, samples, progress),
         (line) => LiveSample.report({ entry: deployment.id, code: municipality.code, ...line })
       )
       // MijnAfvalwijzer leaves the odd household without next year's calendar in December
