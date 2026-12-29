@@ -1913,12 +1913,12 @@
    "collector": "Van Kaathoven",
    "platform": "MijnAfvalwijzer",
    "calendar": "https://www.roermond.nl/afval-inzameling",
-   "publication": "27 of 27 sampled calendars with regular pickups reached 2027 (29 Dec)",
-   "blocker": "admission pending, 3 of 30 homes did not resolve",
-   "nextAction": "review admission after 3 of 30 homes did not resolve",
+   "publication": "27 of 27, 26 of 27 and 52 of 52 calendars reached 2027 in separate draws (29 Dec)",
+   "blocker": "none, admitted by owner exception on 29 December 2026 after 52 of 52 calendars reached 2027 in the follow-up",
+   "nextAction": "review coverage immediately if the nightly check shows another publication gap",
    "evidence": "verified",
    "checked": "2026-12-29",
-   "source": "https://www.mijnafvalwijzer.nl",
+   "source": "https://www.roermond.nl/afval-inzameling",
    "klikoPlatform": "MijnAfvalwijzer"
   },
   {

@@ -274,6 +274,16 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
   municipality({ id: "rhenen", code: "0340", name: "Rhenen" }),
   municipality({ id: "rijssenholten", code: "1742", name: "Rijssen-Holten" }),
   municipality({ id: "roerdalen", code: "1669", name: "Roerdalen" }),
+  entry({
+    id: "roermond",
+    name: "Van Kaathoven",
+    website: "https://www.roermond.nl/afval-inzameling",
+    verifiedAt: "2026-12-29",
+    served: [m("0957", "Roermond")],
+    excluded: [],
+    types: {},
+    sources: ["https://www.roermond.nl/afval-inzameling"]
+  }),
   // Admitted for homes with their own bins only, the owner's decision of 15 December 2026 (see VERIFICATION.md).
   entry({
     id: "rotterdam",

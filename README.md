@@ -1,6 +1,6 @@
 # Kliko
 
-Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->309<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
+Kliko is a remote [MCP](https://modelcontextprotocol.io) server that tells AI assistants when your bins are collected, for <!-- count:municipalities -->310<!-- /count --> Dutch municipalities, from collectors such as HVC, Dar, Cyclus, ROVA, Circulus, Twente Milieu, Meerlanden and Avalex, and municipalities that run their own calendar, such as Den Haag, Amsterdam and Maastricht (see [Coverage](#coverage)). Ask Claude, Grok, Dot or any other MCP client "which bin goes out tonight?" and it answers from the collector's official calendar.
 
 It runs on Cloudflare Workers and you can host your own copy in about ten minutes. [Alchemy](https://alchemy.run) does the deploying from GitHub Actions, and you keep the credentials in GitHub repository secrets.
 
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 6, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25, 2026-12-27.
+Kliko answers for 310 municipalities through 119 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 46, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 6, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25, 2026-12-27, 2026-12-29.
 
 ### Find your municipality
 
@@ -100,7 +100,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | [Fryslân](#fryslân) | 15 | 18 |
 | [Gelderland](#gelderland) | 42 | 51 |
 | [Groningen](#groningen) | 9 | 10 |
-| [Limburg](#limburg) | 28 | 31 |
+| [Limburg](#limburg) | 29 | 31 |
 | [Noord-Brabant](#noord-brabant) | 54 | 56 |
 | [Noord-Holland](#noord-holland) | 41 | 44 |
 | [Overijssel](#overijssel) | 24 | 25 |
@@ -255,7 +255,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Nederweert | Yes | [Gemeente Nederweert](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Peel en Maas | Yes | [Gemeente Peel en Maas](https://afvalkalender.peelenmaas.nl) | Opzet |
 | Roerdalen | Yes | [Gemeente Roerdalen](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Roermond | No ([details](docs/INVENTORY.md)) | [official calendar page](https://www.roermond.nl/afval-inzameling) | |
+| Roermond | Yes | [Van Kaathoven](https://www.roermond.nl/afval-inzameling) | MijnAfvalwijzer |
 | Simpelveld | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Sittard-Geleen | Yes | [RWM](https://rwm.nl) | Opzet |
 | Stein | Yes | [RWM](https://rwm.nl) | Opzet |
@@ -515,7 +515,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 
 | What Kliko does | Municipalities |
 | --- | ---: |
-| Answers today, for every address | 298 |
+| Answers today, for every address | 299 |
 | Answers today, for the addresses its calendar lists (others: not listed, with the reason) | 5 |
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 6 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
