@@ -1,22 +1,22 @@
 # Coverage roadmap
 
-## Baseline on 28 December 2026
+## Baseline on 29 December 2026
 
-The [coverage report](../README.md#coverage) counts **309 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen, Tynaarlo and Leiden, and leaving Horst aan de Maas out on 27 December. It counts 118 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
+The [coverage report](../README.md#coverage) counts **310 municipalities** after adding Area Reiniging, two of ACV's, Capelle aan den IJssel, Drimmelen, Tynaarlo, Leiden and Roermond, and leaving Horst aan de Maas out on 27 December. It counts 119 collectors on 17 active platforms. Kliko implements 18 provider SDKs.
 
 The [coverage metrics](INVENTORY.md) use the October 2026 CBS snapshot of 342 municipalities and 18,202,147 residents.
 
 | Status | Municipalities | Residents |
 | --- | ---: | ---: |
-| Full | 298 | 15,387,380 |
+| Full | 299 | 15,449,310 |
 | Partial | 5 | 833,124 |
 | Future registered | 6 | 184,317 |
 | Announced without admission | 2 | 76,141 |
-| Other unsupported | 31 | 1,721,185 |
+| Other unsupported | 30 | 1,659,255 |
 
-Full coverage accounts for 84.54% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
+Full coverage accounts for 84.88% of residents by municipality status. A household coverage estimate would require address-level data. Rotterdam counts as partial.
 
-Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 309. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
+Best, Gennep, Houten, Borger-Odoorn and Wijk bij Duurstede start on 1 January. Oisterwijk starts on 4 January. These six starts already count toward 310. Middelburg changes calendars and counts once. De Bilt and Leusden still need admission.
 
 The owner decided on 24 December 2026 to keep two served municipalities and leave one out:
 
@@ -43,7 +43,7 @@ These are checks to run. Only a passing admission changes coverage.
 | 27 December | Horst aan de Maas | Checked: 2 of 28 homes with a calendar had 2026 days only, so it is left out until MijnAfvalwijzer publishes 2027 for every home, then readmitted with a new run. Coverage is one lower. |
 | 27 December | Leiden | Passed: 56 of 56 homes matched 21south's portal. 23 of 30 random homes list only a Christmas-tree day. The owner accepted that on 28 December, and that these homes read as "cannot read" once the day has passed ([BurgerPortaal](../packages/burgerportaal/VERIFICATION.md)). |
 | 28 December | De Bilt and Leusden cross-checks | Both have gaps. In De Bilt, 9 of 30 homes have no 2027 days for GFT, residual waste and packaging, and ROVA does not know 1. In Leusden, 2 and 3 of 30 homes miss a type Kliko can name, always paper, and most homes have a stream it cannot name ([ROVA](../packages/rova/VERIFICATION.md)). Both stay out, and [#84](https://github.com/nkootstra/kliko/pull/84) stays a draft. |
-| 29 December | Roermond | The candidate survey passed. The admission draw had 1 of 27 calendars with 2026 pickups only. A larger draw had 0 of 52. [Roermond stays out](../packages/mijnafvalwijzer/VERIFICATION.md#roermond-0957-29-december-2026). |
+| 29 December | Roermond | The candidate survey passed. The admission draw had 1 of 27 calendars with 2026 pickups only. A larger draw had 0 of 52. [Owner approved a Roermond-only exception](../packages/mijnafvalwijzer/VERIFICATION.md#roermond-0957-29-december-2026). |
 | 29 December | Barneveld, Doetinchem and Leiderdorp | Still excluded. [The surveys](../packages/mijnafvalwijzer/VERIFICATION.md#candidate-surveys-on-29-december-2026) found 2026 pickups only for 4 of 22, 5 of 28 and 2 of 21 homes with regular pickups. |
 | 1 January | De Bilt and Leusden | Reprove both ROVA starts. For Leusden, check 30 homes as well. |
 | 1 January | Best, Gennep, Houten, Borger-Odoorn, Wijk bij Duurstede and Middelburg | Verify the five starts and the Middelburg calendar switch. |
@@ -62,13 +62,13 @@ Keep both Wijdemeren drafts on hold until PDOK and GAD pass the check. Deploy [#
 
 ## What it takes to reach 320
 
-From the December baseline, both ROVA admissions and the Wijdemeren merger would give **310**. Reaching 320 would require 10 more admissions from 310, assuming no losses.
+From the December baseline, both ROVA admissions and the Wijdemeren merger would give **311**. Reaching 320 would require 9 more admissions from 311, assuming no losses.
 
-The following groups account for the 31 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
+The following groups account for the 30 municipalities outside that scenario. The counts measure the size of each group. They do not predict admissions.
 
 | Group | Count | What limits coverage |
 | --- | ---: | --- |
-| MijnAfvalwijzer | 9 | Six failed surveys, Roermond, Sint-Michielsgestel, and Horst aan de Maas, which failed its recheck on 27 December. |
+| MijnAfvalwijzer | 8 | Six failed surveys, Sint-Michielsgestel, and Horst aan de Maas, which failed its recheck on 27 December. |
 | Omrin | 3 | Harderwijk and Terschelling need complete calendars. Schiermonnikoog showed no kerbside collections. |
 | Other publication checks | 6 | Veere, Nissewaard, Texel, Edam-Volendam, Landsmeer and Montferland. |
 | BurgerPortaal | 3 | Utrecht and Groningen have incomplete coverage. [Nijkerk](../packages/burgerportaal/VERIFICATION.md) failed on 21 December. Nine homes differed in week 35 and one lacked a schedule. HTTP 429 stopped the repeat check. |
@@ -76,7 +76,7 @@ The following groups account for the 31 municipalities outside that scenario. Th
 | ACV | 6 | Some homes with bins have no 2027 pickups in [ACV's calendar](../packages/ximmio/VERIFICATION.md) yet. |
 | Static calendars | 3 | Vlieland, Weert and Haaksbergen lack a verified per-address source. Weert's neighbourhood table conflicts with its paper routes. Haaksbergen's 2027 PDFs show drawn zones without a street list. |
 
-Even if the first three groups all passed, they would add 18 and take the total to 328. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
+Even if the first three groups all passed, they would add 17 and take the total to 328. Each exclusion lowers that. Arnhem needs a separate ROVA admission by 1 July to retain coverage after PreZero leaves.
 
 ## Provider comparison
 

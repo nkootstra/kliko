@@ -16,17 +16,17 @@ The generated totals reflect the registry entries as recorded. A registered firs
 
 | Kliko status | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| admitted | 298 | 15,387,380 |
+| admitted | 299 | 15,449,310 |
 | partial | 5 | 833,124 |
 | future-dated | 6 | 184,317 |
 | upcoming-unverified | 2 | 76,141 |
-| sdk-not-admitted | 29 | 1,668,519 |
+| sdk-not-admitted | 28 | 1,606,589 |
 | unsupported-platform | 2 | 52,666 |
 | unknown | 0 | 0 |
 
 | Coverage subtotal | Municipalities | Inhabitants |
 | --- | ---: | ---: |
-| Without registered coverage or an announced move | 31 | 1,721,185 |
+| Without registered coverage or an announced move | 30 | 1,659,255 |
 
 ### Population by province
 
@@ -45,7 +45,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | Zuid-Holland | 50 | 3,899,689 | 3,042,271 | 714,090 | 0 | 0 | 143,328 |
 | Zeeland | 13 | 396,550 | 295,019 | 79,402 | 0 | 0 | 22,129 |
 | Noord-Brabant | 56 | 2,687,978 | 2,558,010 | 0 | 65,316 | 0 | 64,652 |
-| Limburg | 31 | 1,139,154 | 962,785 | 0 | 18,010 | 0 | 158,359 |
+| Limburg | 31 | 1,139,154 | 1,024,715 | 0 | 18,010 | 0 | 96,429 |
 
 ### Registered coverage and announced moves, by provider platform
 
@@ -60,7 +60,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 | DeAfvalApp | admitted | 4 | 263,214 |
 | Irado | admitted | 3 | 229,449 |
 | Kliko Groep | partial | 2 | 77,160 |
-| MijnAfvalwijzer | admitted | 46 | 2,074,959 |
+| MijnAfvalwijzer | admitted | 47 | 2,136,889 |
 | MijnAfvalwijzer | partial | 1 | 676,562 |
 | Omrin | admitted | 18 | 631,202 |
 | Opzet | admitted | 102 | 5,318,174 |
@@ -79,7 +79,7 @@ Province boundaries come from [CBS StatLine 86247NED](https://www.cbs.nl/nl-nl/c
 
 | Cluster | Municipalities | Inhabitants | Which |
 | --- | ---: | ---: | --- |
-| MijnAfvalwijzer | 9 | 365,532 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Roermond (sdk-not-admitted), Horst aan de Maas (sdk-not-admitted) |
+| MijnAfvalwijzer | 8 | 303,602 | Barneveld (sdk-not-admitted), Doetinchem (sdk-not-admitted), Lopik (sdk-not-admitted), Leiderdorp (sdk-not-admitted), Oegstgeest (sdk-not-admitted), Boxtel (sdk-not-admitted), Sint-Michielsgestel (sdk-not-admitted), Horst aan de Maas (sdk-not-admitted) |
 | ACV | 6 | 308,837 | Ede (sdk-not-admitted), Scherpenzeel (sdk-not-admitted), Wageningen (sdk-not-admitted), Renswoude (sdk-not-admitted), Veenendaal (sdk-not-admitted), Utrechtse Heuvelrug (sdk-not-admitted) |
 | dated start in a registry | 6 | 184,317 | Houten (future-dated), Wijk bij Duurstede (future-dated), Best (future-dated), Oisterwijk (future-dated), Gennep (future-dated), Borger-Odoorn (future-dated) |
 | BurgerPortaal | 3 | 671,656 | Groningen (gemeente) (sdk-not-admitted), Nijkerk (sdk-not-admitted), Utrecht (gemeente) (sdk-not-admitted) |
@@ -343,7 +343,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0938 | Meerssen | 18,490 | admitted | Geul en Maas (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0944 | Mook en Middelaar | 8,286 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0946 | Nederweert | 17,552 | admitted | Gemeente Nederweert (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
-| 0957 | Roermond | 61,930 | sdk-not-admitted | Van Kaathoven (MijnAfvalwijzer), left out | On 29 December 2026, one sampled Roermond calendar had 2026 pickups only. Check https://www.mijnafvalwijzer.nl for your address. | Van Kaathoven | MijnAfvalwijzer | https://www.roermond.nl/afval-inzameling |  | 27 of 27, 26 of 27 and 52 of 52 calendars reached 2027 in separate draws (29 Dec) | 1 of 27 calendars in the admission draw had 2026 pickups only | repeat the admission test when the missing calendar is published | 2026-12-29 (verified) | https://www.roermond.nl/afval-inzameling |
+| 0957 | Roermond | 61,930 | admitted | Van Kaathoven (MijnAfvalwijzer) |  | Van Kaathoven | MijnAfvalwijzer | https://www.roermond.nl/afval-inzameling |  | 27 of 27, 26 of 27 and 52 of 52 calendars reached 2027 in separate draws (29 Dec) | none, admitted by owner exception on 29 December 2026 after 52 of 52 calendars reached 2027 in the follow-up | review coverage immediately if the nightly check shows another publication gap | 2026-12-29 (verified) | https://www.roermond.nl/afval-inzameling |
 | 0965 | Simpelveld | 10,439 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0971 | Stein (L.) | 24,606 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0981 | Vaals | 10,155 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |

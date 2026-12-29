@@ -279,11 +279,8 @@ export const entries: Arr.NonEmptyReadonlyArray<Entry> = [
     name: "Van Kaathoven",
     website: "https://www.roermond.nl/afval-inzameling",
     verifiedAt: "2026-12-29",
-    served: [],
-    excluded: [{
-      municipality: m("0957", "Roermond"),
-      reason: "On 29 December 2026, one sampled Roermond calendar had 2026 pickups only. Check https://www.mijnafvalwijzer.nl for your address."
-    }],
+    served: [m("0957", "Roermond")],
+    excluded: [],
     types: {},
     sources: ["https://www.roermond.nl/afval-inzameling"]
   }),

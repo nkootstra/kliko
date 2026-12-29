@@ -47,7 +47,9 @@ Barneveld, Doetinchem and Leiderdorp still exceed the limit of one missing calen
 | Admission | 30 | 3 | 1 | 26 | 27 of 27 |
 | Follow-up | 60 | 8 | 0 | 52 | 52 of 52 |
 
-No lookup failed or resolved at another collector. No dated type was unknown. The admission draw exceeded the limit of one missing calendar in 30. The larger draw passed on its own. The draws are separate and do not establish that the missing calendar was published. Roermond stays excluded because a proof run of 30 or more homes gets no automatic recheck.
+No lookup failed or resolved at another collector. No dated type was unknown. The admission draw exceeded the limit of one missing calendar in 30. The larger draw passed on its own. The draws are separate and do not establish that the missing calendar was published.
+
+**Admission exception for Roermond only.** On 29 December 2026 the owner accepted the 60-home follow-up as evidence for admission despite the failed 30-home draw. All 52 calendars in the follow-up reached 2027 and matched the published dates and types. The usual nightly publication checks still apply. Review coverage immediately if they show another gap.
 
 ## Served municipalities (34), all runs
 
