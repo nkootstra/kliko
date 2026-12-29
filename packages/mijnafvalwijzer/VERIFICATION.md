@@ -33,9 +33,21 @@ Each survey drew 30 homes. The table counts a calendar as reaching 2027 only if 
 | Doetinchem with the local GFT+E rule | 2 | 0 | 5 | 23 | 28 of 28 |
 | Leiderdorp | 1 | 8 | 2 | 19 | 29 of 29 |
 
-No lookup failed or resolved at another collector. In Roermond, two homes without a suffix and one with a suffix did not resolve. The survey confirms publication. Coverage remains unchanged pending an admission decision.
+No lookup failed or resolved at another collector.
 
 Barneveld, Doetinchem and Leiderdorp still exceed the limit of one missing calendar in 30. In a separate first draw for Doetinchem, the shared rules alone gave the correct dates for all 28 calendars but different types for 18. The repeat used the local `GREEN` rule documented on 22 December. Both draws had 5 of 28 calendars with 2026 pickups only.
+
+### Roermond (0957), 29 December 2026
+
+[Gemeente Roermond](https://www.roermond.nl/afval-inzameling) names Van Kaathoven and directs residents to MijnAfvalwijzer. The first row repeats the candidate survey above. The other two draws used the proposed registry entry.
+
+| Draw | Homes | Not found or ambiguous | 2026 only | Reached 2027 | Dates and types matched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Candidate | 30 | 3 | 0 | 27 | 27 of 27 |
+| Admission | 30 | 3 | 1 | 26 | 27 of 27 |
+| Follow-up | 60 | 8 | 0 | 52 | 52 of 52 |
+
+No lookup failed or resolved at another collector. No dated type was unknown. The admission draw exceeded the limit of one missing calendar in 30. The larger draw passed on its own. The draws are separate and do not establish that the missing calendar was published. Roermond stays excluded because a proof run of 30 or more homes gets no automatic recheck.
 
 ## Served municipalities (34), all runs
 

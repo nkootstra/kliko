@@ -343,7 +343,7 @@ Kliko status and Kliko collectors come from the registries; the other columns fr
 | 0938 | Meerssen | 18,490 | admitted | Geul en Maas (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0944 | Mook en Middelaar | 8,286 | admitted | Dar (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0946 | Nederweert | 17,552 | admitted | Gemeente Nederweert (MijnAfvalwijzer) |  |  |  |  |  |  |  |  |  |  |
-| 0957 | Roermond | 61,930 | sdk-not-admitted |  |  | Van Kaathoven | MijnAfvalwijzer | https://www.roermond.nl/afval-inzameling |  | 27 of 27 sampled calendars with regular pickups reached 2027 (29 Dec) | admission pending, 3 of 30 homes did not resolve | review admission after 3 of 30 homes did not resolve | 2026-12-29 (verified) | https://www.mijnafvalwijzer.nl |
+| 0957 | Roermond | 61,930 | sdk-not-admitted | Van Kaathoven (MijnAfvalwijzer), left out | On 29 December 2026, one sampled Roermond calendar had 2026 pickups only. Check https://www.mijnafvalwijzer.nl for your address. | Van Kaathoven | MijnAfvalwijzer | https://www.roermond.nl/afval-inzameling |  | 27 of 27, 26 of 27 and 52 of 52 calendars reached 2027 in separate draws (29 Dec) | 1 of 27 calendars in the admission draw had 2026 pickups only | repeat the admission test when the missing calendar is published | 2026-12-29 (verified) | https://www.roermond.nl/afval-inzameling |
 | 0965 | Simpelveld | 10,439 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |
 | 0971 | Stein (L.) | 24,606 | admitted | RWM (Opzet) |  |  |  |  |  |  |  |  |  |  |
 | 0981 | Vaals | 10,155 | admitted | Rd4 (Rd4) |  |  |  |  |  |  |  |  |  |  |

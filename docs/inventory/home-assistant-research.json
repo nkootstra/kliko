@@ -318,8 +318,8 @@
    "name": "Roermond",
    "category": 3,
    "complexity": "none",
-   "change": "2026-12-29: 27 of 27 sampled calendars with regular pickups reached 2027",
-   "recheck": "no date set: review admission after 3 of 30 homes did not resolve",
+   "change": "2026-12-29: 27 of 27, 26 of 27 and 52 of 52 calendars reached 2027 in separate draws",
+   "recheck": "no date set: repeat the admission test when the missing calendar is published",
    "projection": "best",
    "note": "Route: the references read MijnAfvalwijzer's app API with the app's key. Kliko reads the public calendar page; its README rules the key out. Both read MijnAfvalwijzer's records."
   },
@@ -398,7 +398,7 @@
  "risks": [],
  "actions": [
   "Done, 27 December: Horst aan de Maas failed its recheck (2 of 28 homes with a calendar had 2026 days only) and is left out. It returns through a new 30-home run once MijnAfvalwijzer publishes 2027 for every home.",
-  "Done, 29 December: Roermond published 2027 for all 27 calendars found. Review admission. Barneveld, Doetinchem and Leiderdorp still have gaps.",
+  "Done, 29 December. Roermond, Barneveld, Doetinchem and Leiderdorp all had gaps in their admission draws.",
   "1 January: reprove De Bilt and Leusden at ROVA, verify the five 1 January starts and Middelburg's switch, run Harderwijk and Terschelling at Omrin, and look at Edam-Volendam's 2027 file.",
   "Ask the owner: Utrecht's and Groningen's share of empty homes and an exception to the this-year-only rule; Groningen's KCA-only homes; how Edam-Volendam homes near an underground container are answered; whether GFT is collected on Friday 3 September in Nijkerk; a Kliko Groep unit rule for Maassluis and Oude IJsselstreek.",
   "2 January: Texel (GSD watch), Landsmeer by hand (its own and Remondis's pages, since the nightly check cannot catch a move away from GSD) and Sint-Michielsgestel (Opzet's Afvalstoffendienst first, then MijnAfvalwijzer). 4 January: verify Oisterwijk's BAT start. 5 January: Lopik, Oegstgeest, Boxtel, Haaksbergen, ACV's six and Oost Gelre. 1 February: Montferland. From February: Weert by hand (no day set), again after 29 March."
