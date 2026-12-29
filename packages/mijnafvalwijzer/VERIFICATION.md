@@ -179,6 +179,20 @@ The scheduled live check of 19 December (run 50469573549, seed 552775197) failed
 
 **The owner's decision of 19 December 2026:** keep the test failing (no tolerance) until MijnAfvalwijzer publishes 2027 for every home. If it still fails on 27 December 2026, move Horst aan de Maas to `excluded` until it is published. ROVA's De Bilt was taken out for the same reason, though as `upcoming`, ROVA's list for a move it cannot answer for yet. The recheck on 27 December uses 30 homes at a fresh seed, judged on its own.
 
+**The recheck of 27 December 2026: failed, so Horst aan de Maas is left out.** On main 5b32d864 under the mijnafvalwijzer lock, at seed 891675435:
+
+- 30 tried, 5 with a letter or addition.
+- 26 homes with 2027 and 2 with 2026 days only. That is 2 of 28 homes with a calendar, over the 1-in-30 bound, so the test fails: "next year is published for nearly every home".
+- 0 with no regular pickups, 0 placed elsewhere, 0 plain addresses and 2 units not found, 0 failed lookups.
+- 28 of 28 homes showed exactly the page's days, under the bins the page names.
+- The two short homes' 2026 types are Keukenafval, PACKAGES, PAPER and GREY: again a whole kerbside service with no 2027 day, not one stream ending.
+- The paper calendar (the oracle's other reading): 25 homes with both years, 2 with 2026 only, 1 with 2027 only.
+- The only unmapped dated type was the known `metaal|Metaal`.
+
+**A second run the same day found no short home, and does not bring it back.** Another session ran the same test on the same main at seed 2026122706, before the result above was known: 30 tried, 26 with 2027, 0 with 2026 days only, 1 plain address and 3 units not found, 26 of 26 homes with exactly the page's days. Over both runs that is 2 of 54 homes with a calendar. It does not show that the two short homes were published: at that share, 26 homes hold none about 4 times in 10. The decision asks for 2027 at every home, so the failed run stands.
+
+Horst aan de Maas is now under `excluded` in its own entry, with its own rules kept for its return. It comes back through a new admission run once MijnAfvalwijzer publishes 2027 for every home.
+
 ## Publication survey on 21 December 2026
 
 The live test drew 30 addresses per municipality from PDOK with seed `21122643`. Each candidate used the shared MijnAfvalwijzer rules. No lookup failed or resolved at another collector. All 198 pages compared matched the days shown by Kliko. The two publication columns count homes with regular pickups. A home with no regular pickups is separate from an address the site does not know.
@@ -517,3 +531,20 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Lansingerland | 1621 | 2312233 | 30 | 30 | 25 | 0 | 0 | 5 | 0 | 25 | Passed |
 | Oirschot | 0823 | 2312233 | 30 | 30 | 26 | 0 | 0 | 4 | 0 | 26 | Passed |
 | Zoetermeer | 0637 | 2312233 | 30 | 30 | 20 | 0 | 5 | 5 | 0 | 25 | Passed |
+
+## December baselines, 27 December 2026
+
+Counted while MijnAfvalwijzer still showed 2026, so that a January run at the same seed can compare the same homes. Main at `5b32d864`, `KLIKO_LIVE_CODES` with `KLIKO_LIVE_SAMPLES=30`. Counts only; nothing was admitted. A January run compares only if it draws the same number of homes from the same `holds` (the number of addresses PDOK gives for the area). Not found is plain addresses plus units.
+
+| Municipality | CBS | Seed | `holds` | Next year | This year only | No schedule | Not found | Same days |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sint-Michielsgestel | 0845 | 2712845 | 13,820 | 26 | 0 | 0 | 4 | 26 of 26 |
+| Boxtel | 0757 | 501757 | 16,831 | 21 | 0 | 1 | 7 + 1 | 22 of 22 |
+| Utrechtse Heuvelrug | 1581 | 2711581 | 27,796 | 0 | 23 | 0 | 2 + 5 | 23 of 23 |
+| Lopik | 0331 | 501331 | 6,935 | 0 | 22 | 0 | 2 + 6 | 22 of 22 |
+| Oegstgeest | 0579 | 501579 | 12,577 | 0 | 21 | 5 | 4 + 0 | 26 of 26 |
+
+- **Sint-Michielsgestel** has 2027 here now; on 17 December 0 of 28 homes had. It moves to Afvalstoffendienst on 1 January, so its recheck stays on 2 January, at Opzet first. Of the types collected in autumn, `GREEN`, `GREY` and `PACKAGES` each stop at 2 homes.
+- **Boxtel** has 2027 here now; on 21 December none of 28 homes had a regular pickup after January 2027. Its `plastic|Plastic verpakkingsmateriaal` has no rule in the shared set, so the types differ at all 22 homes.
+- **Boxtel's admission run failed the same day.** With `plastic|Plastic verpakkingsmateriaal` as `PACKAGES` in Boxtel only, at seed 2712757 (`holds` 16,831): 30 tried, 5 of them units; 24 next year, 1 this year only, 0 without a schedule, 3 + 2 not found. Days and types were the same as the site's at all 25 homes. The one home had PMD and paper in 2026 and nothing dated in 2027, and the rule allows none. Among the other homes, `GREY`, `GREEN` and `PAPER` each stop at one (the counts don't say whether it is the same home). All other rounds run to November or December 2027. Recheck on 5 January at the same seed first: if the site has dropped 2026 by then, that home will look like one without bins.
+- **Oegstgeest**: the 5 homes without a schedule have none on the site either.

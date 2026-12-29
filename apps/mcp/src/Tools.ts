@@ -217,13 +217,15 @@ export const LookupAddress = Tool.make("lookup_address", {
 
 export const GetUpcomingPickups = Tool.make("get_upcoming_pickups", {
   description:
-    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\".",
+    "List waste collections from today through the next N days, soonest first. Use for \"when is the next pickup\" or \"what is collected this week\". " +
+      "After calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so a day " +
+      "there is not known to be free of pickups: never say nothing is collected then.",
   parameters: Schema.Struct({
     ...AddressParams,
     days: Schema.optionalKey(
       described(Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 366 }))), "How many days ahead, 0-366. Default 14.")
     ),
-    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. Default: all."))
+    types: Schema.optionalKey(described(Schema.Array(PickupTypeKey), "Only these types. GREY and PACKAGES also find GREY_PACKAGES, one bin for both. Default: all."))
   }),
   success: Schema.Struct({
     address: Schema.String,
@@ -273,11 +275,15 @@ export const GetPickupsOnDate = Tool.make("get_pickups_on_date", {
   .annotate(Tool.OpenWorld, true)
 
 export const GetNextPickup = Tool.make("get_next_pickup", {
-  description: "The next collection of one type (e.g. when does the grey bin go next), or of any type.",
+  description:
+    "The next collection of one type (e.g. when does the grey bin go next), or of any type. After " +
+    "calendar_known_until Kliko knows no pickup and the next calendar may not be published yet, so the time after " +
+    "it is not known to be free of pickups: if next is null, say Kliko knows no later one and to check with the " +
+    "collector, never that nothing is collected.",
   parameters: Schema.Struct({
     ...AddressParams,
     type: Schema.optionalKey(described(PickupTypeKey, "GREY (residual), GREEN (garden/food), PAPER, TREE (Christmas trees), PACKAGES (plastic/metal/cartons), " +
-          "GREY_PACKAGES (residual and packaging in one bin), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
+          "GREY_PACKAGES (residual and packaging in one bin, also found by GREY or PACKAGES), BRANCHES, TEXTILE, MOBILE_DROP_OFF (a truck to bring waste to). Default: any."))
   }),
   success: Schema.Struct({
     address: Schema.String,

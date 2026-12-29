@@ -674,7 +674,7 @@ export const HandlersLive = KlikoTools.toLayer(
 
     const typesOf = (types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       (pickup: Pickup) =>
-        types === undefined || Arr.some(types, (key) => PickupType.equals(PickupType.fromKey(key), pickup.type))
+        types === undefined || Arr.some(types, (key) => PickupType.answers(pickup.type, PickupType.fromKey(key)))
 
     const upcomingOf = (answer: Calendar.Answer, today: PlainDate.PlainDate, types?: ReadonlyArray<PickupType.KnownPickupTypeKey>) =>
       Arr.map(

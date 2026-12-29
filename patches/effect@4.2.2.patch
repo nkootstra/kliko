@@ -1,0 +1,924 @@
+diff --git a/dist/ai/McpServer.d.ts b/dist/ai/McpServer.d.ts
+index ebbe5876545ad3e028d6ec88ed6e6a5a8d99f496..230f524214e3d79c9ee77e61912be72725ef493f 100644
+--- a/dist/ai/McpServer.d.ts
++++ b/dist/ai/McpServer.d.ts
+@@ -915,6 +915,18 @@ export declare const runStdio: <const Protocols extends Arr.NonEmptyReadonlyArra
+  * holding a session id can end that session, so authenticate requests in the
+  * surrounding router.
+  *
++ * Set `sessionMode: "stateless"` to serve legacy protocols without sessions,
++ * so consecutive POSTs may reach different processes. `initialize` returns no
++ * `Mcp-Session-Id` and advertises neither `logging` nor list changes. Later
++ * POSTs use the version in `MCP-Protocol-Version`, or `2025-03-26` when the
++ * header is absent (a `400` if that version is not configured, which affects
++ * `v2024_11_05` clients). Handlers see empty client capabilities and unknown
++ * client info, so legacy reverse requests fail as unsupported. Log and
++ * list-change notifications are not sent, `logging/setLevel` and resource
++ * subscriptions return Method not found, a cancellation only reaches requests
++ * in its own POST, requests carrying `Mcp-Session-Id` get `404`, and DELETE
++ * returns `405`. `v2026_07_28` is unaffected.
++ *
+  * `maxSessions` limits stateful HTTP sessions in memory (default `10_000`;
+  * `"unbounded"` disables eviction). At capacity, `initialize` evicts the least
+  * recently used idle sessions to make room. Requests with evicted ids receive `404`.
+@@ -970,6 +982,7 @@ export declare const layerHttp: <const Protocols extends Arr.NonEmptyReadonlyArr
+     readonly cacheHints?: CacheHints | undefined;
+     readonly allowedOrigins?: ReadonlyArray<string> | undefined;
+     readonly allowSessionTermination?: boolean | undefined;
++    readonly sessionMode?: "stateful" | "stateless" | undefined;
+     readonly maxSessions?: number | "unbounded" | undefined;
+     readonly allowSubscriptions?: boolean | undefined;
+     readonly registrations?: Layer.Layer<RA, RE, RR> | undefined;
+@@ -986,10 +999,12 @@ export declare const layerHttp: <const Protocols extends Arr.NonEmptyReadonlyArr
+  *
+  * Each POST runs its own server in the request scope, with no background
+  * fiber, timer, or queue consumer left after the response body completes.
+- * Only sessionless protocols such as `v2026_07_28` are accepted. Tools,
+- * resources, prompts, completions, multi round-trip input requests, and the
+- * request's own progress and log notifications are supported. Legacy reverse
+- * requests through `McpServer.elicit` are not available.
++ * Tools, resources, prompts, completions, multi round-trip input requests, and
++ * the request's own progress notifications are supported, as are its log
++ * notifications for `v2026_07_28`. Legacy protocols are served as with
++ * `layerHttp` and `sessionMode: "stateless"`. Legacy reverse requests through
++ * `McpServer.elicit` typecheck but fail as unsupported, because the client's
++ * capabilities are unknown.
+  *
+  * Discovery advertises `listChanged: false`, `subscriptions/listen` returns
+  * Method not found, and DELETE returns `405`. Request-scoped clients receive
+@@ -999,8 +1014,6 @@ export declare const layerHttp: <const Protocols extends Arr.NonEmptyReadonlyArr
+  * subscriptions, or legacy reverse requests.
+  *
+  * HTTP admission, origin checks, and JSON-RPC errors follow `layerHttp`.
+- * Configuring a sessionful protocol through an untyped caller fails layer
+- * construction with `IllegalArgumentError`.
+  *
+  * Registrations passed as `registrations` are built once, before the routes
+  * are added, and shared by every POST. Remaining `McpRequest` markers become
+@@ -1012,7 +1025,7 @@ export declare const layerHttp: <const Protocols extends Arr.NonEmptyReadonlyArr
+  * @category layers
+  * @since 4.0.0
+  */
+-export declare const layerHttpRequestScoped: <const Protocols extends Arr.NonEmptyReadonlyArray<McpProtocol.ProtocolAdapter<McpProtocol.ProtocolVersion, McpProtocol.StatelessRuntimeDescriptor>>, RA = never, RE = never, RR = never>(options: {
++export declare const layerHttpRequestScoped: <const Protocols extends Arr.NonEmptyReadonlyArray<McpProtocol.ProtocolAdapter>, RA = never, RE = never, RR = never>(options: {
+     readonly name: string;
+     readonly version: string;
+     readonly instructions?: string | undefined;
+diff --git a/dist/ai/McpServer.js b/dist/ai/McpServer.js
+index ceb0c3f8d669ad5779a26fcd8e1915cd07db8a70..1b44051f72ceada41aacc6b5d85bfc660720c470 100644
+--- a/dist/ai/McpServer.js
++++ b/dist/ai/McpServer.js
+@@ -1358,8 +1358,8 @@ const runWithRuntime = /*#__PURE__*/Effect.fnUntraced(function* (options, runtim
+     requestId,
+     rpc
+   }) => {
+-    const session = runtime.resolveRequest(client.id, headers);
+     const isInitialize = rpc._tag.endsWith("/initialize");
++    const session = isInitialize ? undefined : runtime.resolveRequest(client.id, headers);
+     if (!isInitialize && !session) {
+       const fiber = Fiber.getCurrent();
+       appendPreResponseHandlerUnsafe(fiber.context, () => Effect.succeed(HttpServerResponse.empty({
+@@ -1517,12 +1517,15 @@ const runWithRuntime = /*#__PURE__*/Effect.fnUntraced(function* (options, runtim
+                         if (session === undefined) {
+                           return;
+                         }
+-                        // Each HTTP POST has its own transport ID, but cancellation belongs to the session.
+-                        const owner = Array.from(activeRequests).find(([, requests]) => requests.get(key)?.prepared.binding === session);
+-                        if (owner === undefined) {
+-                          return;
++                        // Each HTTP POST has its own transport ID, but cancellation belongs to the
++                        // session. Without sessions it only reaches requests in its own POST.
++                        if (runtime.httpSessions) {
++                          const owner = Array.from(activeRequests).find(([, requests]) => requests.get(key)?.prepared.binding === session);
++                          if (owner === undefined) {
++                            return;
++                          }
++                          ownerClientId = owner[0];
+                         }
+-                        ownerClientId = owner[0];
+                       }
+                       if (!cancelRequest(ownerClientId, cancellation.requestId)) {
+                         return;
+@@ -1594,7 +1597,8 @@ const runWithRuntime = /*#__PURE__*/Effect.fnUntraced(function* (options, runtim
+           case "Defect":
+             {
+               const requestId = request._tag === "Exit" ? requestKey(request.requestId) : undefined;
+-              const session = isHttp ? runtime.resolveRequest(clientId, Context.getUnsafe(Fiber.getCurrent().context, HttpServerRequest.HttpServerRequest).headers) : undefined;
++              // Only a session ties an HTTP reply to a reverse request sent from another POST.
++              const session = isHttp && runtime.httpSessions ? runtime.resolveRequest(clientId, Context.getUnsafe(Fiber.getCurrent().context, HttpServerRequest.HttpServerRequest).headers) : undefined;
+               const waiting = requestId === undefined ? undefined : reverseRequestClients.get(requestId);
+               const reverseKey = waiting?.find(key => isHttp ? key.profile === session?.negotiatedProfile : key.clientId === clientId);
+               if (request._tag === "Exit" && reverseKey === undefined) {
+@@ -2119,6 +2123,18 @@ const mcpStdioSerialization = (protocols, maxBufferSize) => {
+  * holding a session id can end that session, so authenticate requests in the
+  * surrounding router.
+  *
++ * Set `sessionMode: "stateless"` to serve legacy protocols without sessions,
++ * so consecutive POSTs may reach different processes. `initialize` returns no
++ * `Mcp-Session-Id` and advertises neither `logging` nor list changes. Later
++ * POSTs use the version in `MCP-Protocol-Version`, or `2025-03-26` when the
++ * header is absent (a `400` if that version is not configured, which affects
++ * `v2024_11_05` clients). Handlers see empty client capabilities and unknown
++ * client info, so legacy reverse requests fail as unsupported. Log and
++ * list-change notifications are not sent, `logging/setLevel` and resource
++ * subscriptions return Method not found, a cancellation only reaches requests
++ * in its own POST, requests carrying `Mcp-Session-Id` get `404`, and DELETE
++ * returns `405`. `v2026_07_28` is unaffected.
++ *
+  * `maxSessions` limits stateful HTTP sessions in memory (default `10_000`;
+  * `"unbounded"` disables eviction). At capacity, `initialize` evicts the least
+  * recently used idle sessions to make room. Requests with evicted ids receive `404`.
+@@ -2162,7 +2178,7 @@ const mcpStdioSerialization = (protocols, maxBufferSize) => {
+  * @since 4.0.0
+  */
+ export const layerHttp = options => {
+-  const runtime = McpRuntime.layer(options.protocols, options.maxSessions);
++  const runtime = McpRuntime.layer(options.protocols, options);
+   return layerWithRuntime(options, "http").pipe(Layer.provide(layerMcpProtocolHttp(options)), Layer.provide(runtime), Layer.provide(RpcSerialization.layerJsonRpc()));
+ };
+ /**
+@@ -2177,10 +2193,12 @@ export const layerHttp = options => {
+  *
+  * Each POST runs its own server in the request scope, with no background
+  * fiber, timer, or queue consumer left after the response body completes.
+- * Only sessionless protocols such as `v2026_07_28` are accepted. Tools,
+- * resources, prompts, completions, multi round-trip input requests, and the
+- * request's own progress and log notifications are supported. Legacy reverse
+- * requests through `McpServer.elicit` are not available.
++ * Tools, resources, prompts, completions, multi round-trip input requests, and
++ * the request's own progress notifications are supported, as are its log
++ * notifications for `v2026_07_28`. Legacy protocols are served as with
++ * `layerHttp` and `sessionMode: "stateless"`. Legacy reverse requests through
++ * `McpServer.elicit` typecheck but fail as unsupported, because the client's
++ * capabilities are unknown.
+  *
+  * Discovery advertises `listChanged: false`, `subscriptions/listen` returns
+  * Method not found, and DELETE returns `405`. Request-scoped clients receive
+@@ -2190,8 +2208,6 @@ export const layerHttp = options => {
+  * subscriptions, or legacy reverse requests.
+  *
+  * HTTP admission, origin checks, and JSON-RPC errors follow `layerHttp`.
+- * Configuring a sessionful protocol through an untyped caller fails layer
+- * construction with `IllegalArgumentError`.
+  *
+  * Registrations passed as `registrations` are built once, before the routes
+  * are added, and shared by every POST. Remaining `McpRequest` markers become
+@@ -2205,10 +2221,6 @@ export const layerHttp = options => {
+  */
+ export const layerHttpRequestScoped = options => Layer.effectDiscard(Effect.gen(function* () {
+   const runtime = yield* McpRuntime.ServerRuntime;
+-  const stateful = runtime.protocols.find(protocol => protocol.runtime._tag === "Stateful");
+-  if (stateful !== undefined) {
+-    return yield* new Cause.IllegalArgumentError(`McpServer.layerHttpRequestScoped does not support the sessionful MCP protocol ${stateful.protocolVersion}`);
+-  }
+   const serverOptions = {
+     ...options,
+     cacheHints: yield* normalizeCacheHints(options.cacheHints)
+@@ -2249,7 +2261,11 @@ export const layerHttpRequestScoped = options => Layer.effectDiscard(Effect.gen(
+     }));
+     return yield* Effect.provideService(httpEffect, RequestNotificationQueue, notifications);
+   }));
+-})).pipe(Layer.provide(options.registrations ?? Layer.empty), Layer.provideMerge(McpServer.layer), Layer.provide(McpRuntime.layer(options.protocols)));
++})).pipe(Layer.provide(options.registrations ?? Layer.empty), Layer.provideMerge(McpServer.layer),
++// Nothing outlives the request, so legacy protocols are served without sessions.
++Layer.provide(McpRuntime.layer(options.protocols, {
++  sessionMode: "stateless"
++})));
+ const layerMcpProtocolHttp = options => Layer.effect(RpcServer.Protocol)(Effect.gen(function* () {
+   const {
+     httpEffect,
+@@ -2261,7 +2277,7 @@ const layerMcpProtocolHttp = options => Layer.effect(RpcServer.Protocol)(Effect.
+ const addMcpHttpRoutes = /*#__PURE__*/Effect.fnUntraced(function* (options, httpEffect) {
+   const runtime = yield* McpRuntime.ServerRuntime;
+   const router = yield* HttpRouter.HttpRouter;
+-  const allowSessionTermination = options.allowSessionTermination === true && runtime.protocols.some(protocol => protocol.runtime._tag === "Stateful");
++  const allowSessionTermination = options.allowSessionTermination === true && runtime.httpSessions;
+   const unsupportedContentType = Effect.succeed(mcpTransportRejection(415, "Content-Type must be application/json"));
+   const notAcceptable = Effect.succeed(mcpTransportRejection(406, "Accept header must include both application/json and text/event-stream"));
+   const withAllowedOrigin = handler => request => isAllowedMcpOrigin(request, options.allowedOrigins) ? handler(request) : Effect.succeed(mcpTransportRejection(403, `Origin '${request.headers["origin"]}' is not allowed`));
+diff --git a/dist/ai/internal/mcpRuntime.js b/dist/ai/internal/mcpRuntime.js
+index 31f58d7ea18d3b355fe78af0b78866392b2198ef..fcb82ec647ba6dc9ecc0aefa5810cd5f15ce148d 100644
+--- a/dist/ai/internal/mcpRuntime.js
++++ b/dist/ai/internal/mcpRuntime.js
+@@ -22,6 +22,8 @@ const MCP_METHOD_HEADER = "mcp-method";
+ const MCP_NAME_HEADER = "mcp-name";
+ const PROTOCOL_VERSION_METADATA_KEY = "io.modelcontextprotocol/protocolVersion";
+ const CLIENT_CAPABILITIES_METADATA_KEY = "io.modelcontextprotocol/clientCapabilities";
++// Streamable HTTP servers assume this revision when MCP-Protocol-Version is absent.
++const DEFAULT_HTTP_PROTOCOL_VERSION = "2025-03-26";
+ const asRecord = input => typeof input === "object" && input !== null ? input : undefined;
+ const protocolVersionClaim = input => {
+   const metadata = asRecord(input);
+@@ -144,7 +146,8 @@ export const selectStatefulProtocol = (protocols, offeredVersion) => protocols.f
+ /**
+  * @internal
+  */
+-export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSessionsOption = DEFAULT_MAX_SESSIONS) {
++export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, options) {
++  const maxSessionsOption = options?.maxSessions ?? DEFAULT_MAX_SESSIONS;
+   const maxSessions = maxSessionsOption === "unbounded" ? Number.POSITIVE_INFINITY : Number.isSafeInteger(maxSessionsOption) && maxSessionsOption >= 1 ? maxSessionsOption : yield* new Cause.IllegalArgumentError(`McpServer maxSessions must be a positive safe integer or "unbounded"`);
+   const statefulProtocol = protocols.find(protocol => protocol.runtime._tag === "Stateful");
+   const stateful = statefulProtocol === undefined ? undefined : McpStatefulRuntime.make(maxSessions);
+@@ -162,6 +165,37 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+     statelessProtocol = protocol;
+   }
+   const registry = yield* McpProtocolRegistry.make(protocols);
++  // Stateless HTTP serves every legacy POST after initialize from an immutable
++  // binding per protocol version. Legacy POSTs repeat neither client
++  // capabilities nor client info, so the profile is conservative. Nothing is
++  // written per client, because request-scoped POSTs share client IDs.
++  const statelessBindings = new Map();
++  if (options?.sessionMode === "stateless") {
++    for (const protocol of registry.protocols) {
++      if (protocol.runtime._tag !== "Stateful") continue;
++      const initializePayload = PublicMcpSchema.Initialize.payloadSchema.make({
++        protocolVersion: protocol.protocolVersion,
++        capabilities: {},
++        clientInfo: {
++          name: "unknown",
++          version: "unknown"
++        }
++      });
++      statelessBindings.set(protocol.protocolVersion, {
++        initializePayload,
++        negotiatedProfile: {
++          protocolVersion: protocol.protocolVersion,
++          clientCapabilities: initializePayload.capabilities,
++          clientInfo: initializePayload.clientInfo
++        },
++        protocol
++      });
++    }
++  }
++  const statelessHttp = statelessBindings.size > 0;
++  const httpSessions = stateful !== undefined && !statelessHttp;
++  const statelessBinding = headers => statelessBindings.get(headers[MCP_PROTOCOL_VERSION_HEADER] ?? DEFAULT_HTTP_PROTOCOL_VERSION);
++  const resolveRequest = (clientId, headers) => statelessHttp ? statelessBinding(headers) : stateful?.resolve(clientId, headers);
+   const sessionTerminationListeners = new Set();
+   const initializeHolds = new WeakMap();
+   const unsupportedProtocolVersion = requested => ({
+@@ -175,7 +209,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+   const selectHttpSession = (headers, isInitialize) => {
+     const protocolVersion = headers[MCP_PROTOCOL_VERSION_HEADER];
+     const sessionId = headers[MCP_SESSION_ID_HEADER];
+-    const binding = sessionId === undefined ? undefined : stateful?.resolveSessionId(sessionId);
++    const binding = sessionId !== undefined ? stateful?.resolveSessionId(sessionId) : isInitialize ? undefined : statelessBinding(headers);
+     if (sessionId !== undefined && binding === undefined) {
+       return {
+         _tag: "Rejected",
+@@ -270,6 +304,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+   };
+   return ServerRuntime.of({
+     protocols: registry.protocols,
++    httpSessions,
+     clientRpcs: registry.clientRpcs,
+     selectProtocol: registry.select,
+     protocolForInternalTag: registry.protocolForInternalTag,
+@@ -279,7 +314,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+       const metadata = asRecord(request.payload)?._meta;
+       const claim = protocolVersionClaim(metadata);
+       const requestedVersion = typeof claim.value === "string" ? claim.value : undefined;
+-      const binding = claim.present ? undefined : stateful?.resolve(clientId, headers);
++      // initialize negotiates its own binding.
++      const binding = claim.present || request.tag === "initialize" ? undefined : resolveRequest(clientId, headers);
+       let protocol;
+       if (claim.present) {
+         protocol = registry.protocols.find(protocol => protocol.protocolVersion === requestedVersion) ?? statelessProtocol ?? registry.protocols[0];
+@@ -339,7 +375,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+         requestContext
+       };
+     }),
+-    resolveRequest: (clientId, headers) => stateful?.resolve(clientId, headers),
++    resolveRequest,
+     admitHttp: (request, parsed) => Effect.uninterruptible(Effect.withFiber(fiber => {
+       const headers = request.headers;
+       const reject = (status, error, id = null) => Effect.succeed({
+@@ -354,7 +390,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+           acknowledge,
+           isSubscription
+         };
+-        if (stateful === undefined || maxSessions === Number.POSITIVE_INFINITY) {
++        if (!httpSessions || maxSessions === Number.POSITIVE_INFINITY) {
+           return Effect.succeed(admission);
+         }
+         if (sessionId !== undefined) {
+@@ -396,7 +432,12 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+         if (admission._tag === "Rejected") {
+           return reject(admission.status, admission.error);
+         }
+-        if (isStatelessVersion(headers) || input.some(hasRequestProtocolVersion) || input.some(message => Predicate.hasProperty(message, "method") && message.method === "initialize") || admission.binding?.protocol.runtime.transport.jsonRpc.acceptsBatches !== true) {
++        const unbatchable = isStatelessVersion(headers) || input.some(hasRequestProtocolVersion) || input.some(message => Predicate.hasProperty(message, "method") && message.method === "initialize");
++        if (!unbatchable && statelessHttp && admission.binding === undefined) {
++          // No header and no configured 2025-03-26 adapter, as for a single message.
++          return reject(400, unsupportedProtocolVersion(DEFAULT_HTTP_PROTOCOL_VERSION));
++        }
++        if (unbatchable || admission.binding?.protocol.runtime.transport.jsonRpc.acceptsBatches !== true) {
+           return reject(400, new PublicMcpSchema.InvalidRequest({
+             message: "JSON-RPC batches are not supported; send each message in its own POST request"
+           }));
+@@ -429,8 +470,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+           message: "initialize must not include an MCP-Session-Id header"
+         }), id);
+       }
+-      if (!isInitialize && !hasSession && admission.protocol?.runtime._tag !== "Stateless") {
+-        return reject(400, stateful === undefined ? undefined : new PublicMcpSchema.InvalidRequest({
++      if (!isInitialize && admission.protocol === undefined) {
++        return reject(400, statelessHttp ? unsupportedProtocolVersion(DEFAULT_HTTP_PROTOCOL_VERSION) : stateful === undefined ? undefined : new PublicMcpSchema.InvalidRequest({
+           message: "MCP-Session-Id header is required; send initialize to start a session"
+         }), id);
+       }
+@@ -468,7 +509,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+       sessionTerminationListeners.delete(listener);
+     })),
+     deliveryClientIds: () => stateful?.initializedClientIds() ?? [],
+-    canDeliver: (clientId, headers, notification, fallback, listChangeRevision) => stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true,
++    // Stateless HTTP clients cannot set a log level, so they receive no logs.
++    canDeliver: (clientId, headers, notification, fallback, listChangeRevision) => !(statelessHttp && notification._tag === "LoggingMessage") && (stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true),
+     installHandlers: Effect.fnUntraced(function* (options) {
+       const contextMap = new Map();
+       const installationContext = {
+@@ -507,51 +549,58 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+               const httpRequest = Context.getOrUndefined(fiber.context, HttpServerRequest.HttpServerRequest);
+               const capabilities = {
+                 completions: true,
+-                logging: true,
++                ...(statelessHttp ? {} : {
++                  logging: true
++                }),
+                 ...(presence.tools ? {
+                   tools: {
+-                    listChanged: true
++                    listChanged: !statelessHttp
+                   }
+                 } : {}),
+                 ...(presence.resources ? {
+                   resources: {
+-                    listChanged: true,
++                    listChanged: !statelessHttp,
+                     subscribe: httpRequest === undefined
+                   }
+                 } : {}),
+                 ...(presence.prompts ? {
+                   prompts: {
+-                    listChanged: true
++                    listChanged: !statelessHttp
+                   }
+                 } : {})
+               };
+               const extensions = McpSkills.declareExtension(options.serverInfo.extensions, presence.skills);
+               if (extensions !== undefined) capabilities.extensions = extensions;
+-              const initializePayload = PublicMcpSchema.Initialize.payloadSchema.make({
+-                protocolVersion,
+-                capabilities: profile.clientCapabilities,
+-                clientInfo: profile.clientInfo,
+-                _meta: profile.requestMetadata
+-              });
+-              const registration = {
+-                initializePayload,
+-                negotiatedProfile: profile,
+-                protocol: protocol,
+-                supportsResourceSubscriptions: httpRequest === undefined && capabilities.resources?.subscribe === true,
+-                logLevel: options.defaultLogLevel,
+-                listChangeRevision: options.getListChangeRevision?.() ?? 0
++              const responseHeaders = {
++                [MCP_PROTOCOL_VERSION_HEADER]: protocol.protocolVersion
+               };
++              // Stateless HTTP keeps no record of the client.
++              if (!statelessHttp) {
++                const registration = {
++                  initializePayload: PublicMcpSchema.Initialize.payloadSchema.make({
++                    protocolVersion,
++                    capabilities: profile.clientCapabilities,
++                    clientInfo: profile.clientInfo,
++                    _meta: profile.requestMetadata
++                  }),
++                  negotiatedProfile: profile,
++                  protocol: protocol,
++                  supportsResourceSubscriptions: httpRequest === undefined && capabilities.resources?.subscribe === true,
++                  logLevel: options.defaultLogLevel,
++                  listChangeRevision: options.getListChangeRevision?.() ?? 0
++                };
++                if (httpRequest === undefined) {
++                  stateful.registerConnection(clientId, registration);
++                } else {
++                  const sessionId = SecureRandom.uuidV4Unsafe();
++                  const hold = initializeHolds.get(httpRequest);
++                  stateful.registerHttp(sessionId, registration, hold !== undefined);
++                  if (hold !== undefined) hold.sessionId = sessionId;
++                  responseHeaders[MCP_SESSION_ID_HEADER] = sessionId;
++                }
++              }
+               if (httpRequest !== undefined) {
+-                const sessionId = SecureRandom.uuidV4Unsafe();
+-                const hold = initializeHolds.get(httpRequest);
+-                stateful.registerHttp(sessionId, registration, hold !== undefined);
+-                if (hold !== undefined) hold.sessionId = sessionId;
+-                appendPreResponseHandlerUnsafe(fiber.context, (_request, response) => Effect.succeed(HttpServerResponse.setHeaders(response, {
+-                  [MCP_SESSION_ID_HEADER]: sessionId,
+-                  [MCP_PROTOCOL_VERSION_HEADER]: protocol.protocolVersion
+-                })));
+-              } else {
+-                stateful.registerConnection(clientId, registration);
++                appendPreResponseHandlerUnsafe(fiber.context, (_request, response) => Effect.succeed(HttpServerResponse.setHeaders(response, responseHeaders)));
+               }
+               return Effect.succeed({
+                 capabilities,
+@@ -566,11 +615,15 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+               });
+             });
+           }),
+-          setLogLevel: stateful.setLogLevel,
++          setLogLevel: statelessHttp ? () => Effect.fail(new McpProtocol.ProtocolError({
++            code: PublicMcpSchema.METHOD_NOT_FOUND_ERROR_CODE,
++            message: "Logging is not supported"
++          })) : stateful.setLogLevel,
+           subscribe: stateful.subscribe,
+           unsubscribe: (uri, clientId, headers) => Effect.tap(stateful.unsubscribe(uri, clientId, headers), () => Effect.sync(() => options.onResourceUnsubscribed?.(uri, clientId))),
+           clientNotification: Effect.fnUntraced(function* (notification, clientId) {
+-            if (notification._tag === "Initialized") {
++            // HTTP delivery reads clientStates; stateless HTTP keeps no record of the client.
++            if (notification._tag === "Initialized" && !statelessHttp) {
+               stateful.markInitialized(clientId);
+             }
+           })
+@@ -584,5 +637,5 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols, maxSess
+ /**
+  * @internal
+  */
+-export const layer = (protocols, maxSessions) => Layer.effect(ServerRuntime)(make(protocols, maxSessions));
++export const layer = (protocols, options) => Layer.effect(ServerRuntime)(make(protocols, options));
+ //# sourceMappingURL=mcpRuntime.js.map
+\ No newline at end of file
+diff --git a/src/ai/McpServer.ts b/src/ai/McpServer.ts
+index 4cd06b3d0942ec32637ed1b56fe6c962169bdcd9..ecf238a30800037236ca0872f8ed5486a2b74dcc 100644
+--- a/src/ai/McpServer.ts
++++ b/src/ai/McpServer.ts
+@@ -2152,8 +2152,8 @@ const runWithRuntime = Effect.fnUntraced(function*(
+   })
+ 
+   const clientMiddleware = McpServerClientMiddleware.of((effect, { client, headers, payload, requestId, rpc }) => {
+-    const session = runtime.resolveRequest(client.id, headers)
+     const isInitialize = rpc._tag.endsWith("/initialize")
++    const session = isInitialize ? undefined : runtime.resolveRequest(client.id, headers)
+     if (!isInitialize && !session) {
+       const fiber = Fiber.getCurrent()!
+       appendPreResponseHandlerUnsafe(
+@@ -2382,14 +2382,17 @@ const runWithRuntime = Effect.fnUntraced(function*(
+                       if (session === undefined) {
+                         return
+                       }
+-                      // Each HTTP POST has its own transport ID, but cancellation belongs to the session.
+-                      const owner = Array.from(activeRequests).find(([, requests]) =>
+-                        requests.get(key)?.prepared.binding === session
+-                      )
+-                      if (owner === undefined) {
+-                        return
++                      // Each HTTP POST has its own transport ID, but cancellation belongs to the
++                      // session. Without sessions it only reaches requests in its own POST.
++                      if (runtime.httpSessions) {
++                        const owner = Array.from(activeRequests).find(([, requests]) =>
++                          requests.get(key)?.prepared.binding === session
++                        )
++                        if (owner === undefined) {
++                          return
++                        }
++                        ownerClientId = owner[0]
+                       }
+-                      ownerClientId = owner[0]
+                     }
+                     if (!cancelRequest(ownerClientId, cancellation.requestId)) {
+                       return
+@@ -2478,7 +2481,8 @@ const runWithRuntime = Effect.fnUntraced(function*(
+             const requestId = request._tag === "Exit"
+               ? requestKey(request.requestId)
+               : undefined
+-            const session = isHttp
++            // Only a session ties an HTTP reply to a reverse request sent from another POST.
++            const session = isHttp && runtime.httpSessions
+               ? runtime.resolveRequest(
+                 clientId,
+                 Context.getUnsafe(Fiber.getCurrent()!.context, HttpServerRequest.HttpServerRequest).headers
+@@ -3187,6 +3191,18 @@ const mcpStdioSerialization = (
+  * holding a session id can end that session, so authenticate requests in the
+  * surrounding router.
+  *
++ * Set `sessionMode: "stateless"` to serve legacy protocols without sessions,
++ * so consecutive POSTs may reach different processes. `initialize` returns no
++ * `Mcp-Session-Id` and advertises neither `logging` nor list changes. Later
++ * POSTs use the version in `MCP-Protocol-Version`, or `2025-03-26` when the
++ * header is absent (a `400` if that version is not configured, which affects
++ * `v2024_11_05` clients). Handlers see empty client capabilities and unknown
++ * client info, so legacy reverse requests fail as unsupported. Log and
++ * list-change notifications are not sent, `logging/setLevel` and resource
++ * subscriptions return Method not found, a cancellation only reaches requests
++ * in its own POST, requests carrying `Mcp-Session-Id` get `404`, and DELETE
++ * returns `405`. `v2026_07_28` is unaffected.
++ *
+  * `maxSessions` limits stateful HTTP sessions in memory (default `10_000`;
+  * `"unbounded"` disables eviction). At capacity, `initialize` evicts the least
+  * recently used idle sessions to make room. Requests with evicted ids receive `404`.
+@@ -3247,6 +3263,7 @@ export const layerHttp = <
+   readonly cacheHints?: CacheHints | undefined
+   readonly allowedOrigins?: ReadonlyArray<string> | undefined
+   readonly allowSessionTermination?: boolean | undefined
++  readonly sessionMode?: "stateful" | "stateless" | undefined
+   readonly maxSessions?: number | "unbounded" | undefined
+   readonly allowSubscriptions?: boolean | undefined
+   readonly registrations?: Layer.Layer<RA, RE, RR> | undefined
+@@ -3257,7 +3274,7 @@ export const layerHttp = <
+   | RegistrationServices<RR>
+   | HttpRouter.Request.From<"Requires", RemainingRequestServices<RR, ProvidedServices<Protocols, true>>>
+ > => {
+-  const runtime = McpRuntime.layer(options.protocols, options.maxSessions)
++  const runtime = McpRuntime.layer(options.protocols, options)
+   return layerWithRuntime(options, "http").pipe(
+     Layer.provide(layerMcpProtocolHttp(options)),
+     Layer.provide(runtime),
+@@ -3277,10 +3294,12 @@ export const layerHttp = <
+  *
+  * Each POST runs its own server in the request scope, with no background
+  * fiber, timer, or queue consumer left after the response body completes.
+- * Only sessionless protocols such as `v2026_07_28` are accepted. Tools,
+- * resources, prompts, completions, multi round-trip input requests, and the
+- * request's own progress and log notifications are supported. Legacy reverse
+- * requests through `McpServer.elicit` are not available.
++ * Tools, resources, prompts, completions, multi round-trip input requests, and
++ * the request's own progress notifications are supported, as are its log
++ * notifications for `v2026_07_28`. Legacy protocols are served as with
++ * `layerHttp` and `sessionMode: "stateless"`. Legacy reverse requests through
++ * `McpServer.elicit` typecheck but fail as unsupported, because the client's
++ * capabilities are unknown.
+  *
+  * Discovery advertises `listChanged: false`, `subscriptions/listen` returns
+  * Method not found, and DELETE returns `405`. Request-scoped clients receive
+@@ -3290,8 +3309,6 @@ export const layerHttp = <
+  * subscriptions, or legacy reverse requests.
+  *
+  * HTTP admission, origin checks, and JSON-RPC errors follow `layerHttp`.
+- * Configuring a sessionful protocol through an untyped caller fails layer
+- * construction with `IllegalArgumentError`.
+  *
+  * Registrations passed as `registrations` are built once, before the routes
+  * are added, and shared by every POST. Remaining `McpRequest` markers become
+@@ -3304,9 +3321,7 @@ export const layerHttp = <
+  * @since 4.0.0
+  */
+ export const layerHttpRequestScoped = <
+-  const Protocols extends Arr.NonEmptyReadonlyArray<
+-    McpProtocol.ProtocolAdapter<McpProtocol.ProtocolVersion, McpProtocol.StatelessRuntimeDescriptor>
+-  >,
++  const Protocols extends Arr.NonEmptyReadonlyArray<McpProtocol.ProtocolAdapter>,
+   RA = never,
+   RE = never,
+   RR = never
+@@ -3332,12 +3347,6 @@ export const layerHttpRequestScoped = <
+ > =>
+   Layer.effectDiscard(Effect.gen(function*() {
+     const runtime = yield* McpRuntime.ServerRuntime
+-    const stateful = runtime.protocols.find((protocol) => protocol.runtime._tag === "Stateful")
+-    if (stateful !== undefined) {
+-      return yield* new Cause.IllegalArgumentError(
+-        `McpServer.layerHttpRequestScoped does not support the sessionful MCP protocol ${stateful.protocolVersion}`
+-      )
+-    }
+     const serverOptions = { ...options, cacheHints: yield* normalizeCacheHints(options.cacheHints) }
+     const server = yield* McpServer
+     const { core, notificationDelivery } = serverState(server)
+@@ -3380,7 +3389,8 @@ export const layerHttpRequestScoped = <
+   })).pipe(
+     Layer.provide(options.registrations ?? Layer.empty),
+     Layer.provideMerge(McpServer.layer),
+-    Layer.provide(McpRuntime.layer(options.protocols))
++    // Nothing outlives the request, so legacy protocols are served without sessions.
++    Layer.provide(McpRuntime.layer(options.protocols, { sessionMode: "stateless" }))
+   ) as any
+ 
+ const layerMcpProtocolHttp = (options: {
+@@ -3414,8 +3424,7 @@ const addMcpHttpRoutes = Effect.fnUntraced(function*(
+ ) {
+   const runtime = yield* McpRuntime.ServerRuntime
+   const router = yield* HttpRouter.HttpRouter
+-  const allowSessionTermination = options.allowSessionTermination === true &&
+-    runtime.protocols.some((protocol) => protocol.runtime._tag === "Stateful")
++  const allowSessionTermination = options.allowSessionTermination === true && runtime.httpSessions
+   const unsupportedContentType = Effect.succeed(mcpTransportRejection(415, "Content-Type must be application/json"))
+   const notAcceptable = Effect.succeed(
+     mcpTransportRejection(406, "Accept header must include both application/json and text/event-stream")
+diff --git a/src/ai/internal/mcpProtocol.ts b/src/ai/internal/mcpProtocol.ts
+index e0689eec84f4f94e85d7eabbb07f1555436bb355..75d05ec97a2eba7e74e54df864f60ee813300a75 100644
+--- a/src/ai/internal/mcpProtocol.ts
++++ b/src/ai/internal/mcpProtocol.ts
+@@ -235,7 +235,7 @@ export interface LifecycleRuntime {
+     level: PublicMcpSchema.LoggingLevel,
+     clientId: number,
+     headers: Headers.Headers
+-  ) => Effect.Effect<void>
++  ) => Effect.Effect<void, ProtocolError>
+   readonly subscribe: (uri: string, clientId: number, headers: Headers.Headers) => Effect.Effect<void, ProtocolError>
+   readonly unsubscribe: (uri: string, clientId: number, headers: Headers.Headers) => Effect.Effect<void, ProtocolError>
+   readonly clientNotification: (
+diff --git a/src/ai/internal/mcpRuntime.ts b/src/ai/internal/mcpRuntime.ts
+index e5b70d692676e4a32596e05768f9f22b0885c676..91ea3383f6e6ca51eb0ac82888ad917e86a2960a 100644
+--- a/src/ai/internal/mcpRuntime.ts
++++ b/src/ai/internal/mcpRuntime.ts
+@@ -33,6 +33,8 @@ const MCP_METHOD_HEADER = "mcp-method"
+ const MCP_NAME_HEADER = "mcp-name"
+ const PROTOCOL_VERSION_METADATA_KEY = "io.modelcontextprotocol/protocolVersion"
+ const CLIENT_CAPABILITIES_METADATA_KEY = "io.modelcontextprotocol/clientCapabilities"
++// Streamable HTTP servers assume this revision when MCP-Protocol-Version is absent.
++const DEFAULT_HTTP_PROTOCOL_VERSION = "2025-03-26"
+ 
+ const asRecord = (input: unknown): Record<string, unknown> | undefined =>
+   typeof input === "object" && input !== null ? input as Record<string, unknown> : undefined
+@@ -236,6 +238,11 @@ export const stateful = (
+  */
+ export interface ServerRuntimeShape {
+   readonly protocols: NonEmptyReadonlyArray<PublicMcpProtocol.AnyProtocolAdapter>
++  /**
++   * Whether HTTP `initialize` creates sessions. Without them, legacy POSTs
++   * share one binding per protocol version, so a binding identifies no client.
++   */
++  readonly httpSessions: boolean
+   readonly clientRpcs: McpProtocolRegistry.ProtocolRegistry<PublicMcpProtocol.AnyProtocolAdapter>["clientRpcs"]
+   readonly selectProtocol: (offeredVersion: string) => PublicMcpProtocol.AnyProtocolAdapter
+   readonly protocolForInternalTag: (tag: string) => PublicMcpProtocol.AnyProtocolAdapter
+@@ -299,8 +306,9 @@ export const selectStatefulProtocol = <Protocol extends PublicMcpProtocol.AnyPro
+  */
+ export const make = Effect.fnUntraced(function*(
+   protocols: NonEmptyReadonlyArray<PublicMcpProtocol.AnyProtocolAdapter>,
+-  maxSessionsOption: number | "unbounded" = DEFAULT_MAX_SESSIONS
++  options?: RuntimeOptions
+ ) {
++  const maxSessionsOption = options?.maxSessions ?? DEFAULT_MAX_SESSIONS
+   const maxSessions = maxSessionsOption === "unbounded"
+     ? Number.POSITIVE_INFINITY
+     : Number.isSafeInteger(maxSessionsOption) && maxSessionsOption >= 1
+@@ -326,6 +334,36 @@ export const make = Effect.fnUntraced(function*(
+     statelessProtocol = protocol
+   }
+   const registry = yield* McpProtocolRegistry.make(protocols)
++  // Stateless HTTP serves every legacy POST after initialize from an immutable
++  // binding per protocol version. Legacy POSTs repeat neither client
++  // capabilities nor client info, so the profile is conservative. Nothing is
++  // written per client, because request-scoped POSTs share client IDs.
++  const statelessBindings = new Map<string, RequestBinding>()
++  if (options?.sessionMode === "stateless") {
++    for (const protocol of registry.protocols) {
++      if (protocol.runtime._tag !== "Stateful") continue
++      const initializePayload = PublicMcpSchema.Initialize.payloadSchema.make({
++        protocolVersion: protocol.protocolVersion,
++        capabilities: {},
++        clientInfo: { name: "unknown", version: "unknown" }
++      })
++      statelessBindings.set(protocol.protocolVersion, {
++        initializePayload,
++        negotiatedProfile: {
++          protocolVersion: protocol.protocolVersion as PublicMcpProtocol.StatefulProtocolVersion,
++          clientCapabilities: initializePayload.capabilities,
++          clientInfo: initializePayload.clientInfo
++        },
++        protocol
++      })
++    }
++  }
++  const statelessHttp = statelessBindings.size > 0
++  const httpSessions = stateful !== undefined && !statelessHttp
++  const statelessBinding = (headers: Headers.Headers) =>
++    statelessBindings.get(headers[MCP_PROTOCOL_VERSION_HEADER] ?? DEFAULT_HTTP_PROTOCOL_VERSION)
++  const resolveRequest = (clientId: number, headers: Headers.Headers): RequestBinding | undefined =>
++    statelessHttp ? statelessBinding(headers) : stateful?.resolve(clientId, headers)
+   const sessionTerminationListeners = new Set<(binding: RequestBinding) => Effect.Effect<void>>()
+   const initializeHolds = new WeakMap<HttpServerRequest.HttpServerRequest, { sessionId: string | undefined }>()
+   const unsupportedProtocolVersion = (requested: string) => ({
+@@ -336,7 +374,11 @@ export const make = Effect.fnUntraced(function*(
+   const selectHttpSession = (headers: Headers.Headers, isInitialize: boolean): HttpProtocolSelection => {
+     const protocolVersion = headers[MCP_PROTOCOL_VERSION_HEADER]
+     const sessionId = headers[MCP_SESSION_ID_HEADER]
+-    const binding = sessionId === undefined ? undefined : stateful?.resolveSessionId(sessionId)
++    const binding = sessionId !== undefined
++      ? stateful?.resolveSessionId(sessionId)
++      : isInitialize
++      ? undefined
++      : statelessBinding(headers)
+     if (sessionId !== undefined && binding === undefined) {
+       return {
+         _tag: "Rejected",
+@@ -427,6 +469,7 @@ export const make = Effect.fnUntraced(function*(
+   }
+   return ServerRuntime.of({
+     protocols: registry.protocols,
++    httpSessions,
+     clientRpcs: registry.clientRpcs,
+     selectProtocol: registry.select,
+     protocolForInternalTag: registry.protocolForInternalTag,
+@@ -436,7 +479,8 @@ export const make = Effect.fnUntraced(function*(
+       const metadata = asRecord(request.payload)?._meta
+       const claim = protocolVersionClaim(metadata)
+       const requestedVersion = typeof claim.value === "string" ? claim.value : undefined
+-      const binding = claim.present ? undefined : stateful?.resolve(clientId, headers)
++      // initialize negotiates its own binding.
++      const binding = claim.present || request.tag === "initialize" ? undefined : resolveRequest(clientId, headers)
+       let protocol: PublicMcpProtocol.AnyProtocolAdapter
+       if (claim.present) {
+         protocol = registry.protocols.find((protocol) => protocol.protocolVersion === requestedVersion) ??
+@@ -488,7 +532,7 @@ export const make = Effect.fnUntraced(function*(
+       })
+       return { protocol, profile, requestContext }
+     }),
+-    resolveRequest: (clientId, headers) => stateful?.resolve(clientId, headers),
++    resolveRequest,
+     admitHttp: (request, parsed) =>
+       Effect.uninterruptible(
+         Effect.withFiber((fiber) => {
+@@ -511,7 +555,7 @@ export const make = Effect.fnUntraced(function*(
+             isStatefulInitialize?: boolean | undefined
+           ): Effect.Effect<HttpAdmission> => {
+             const admission: HttpAdmission = { _tag: "Accepted", acknowledge, isSubscription }
+-            if (stateful === undefined || maxSessions === Number.POSITIVE_INFINITY) {
++            if (!httpSessions || maxSessions === Number.POSITIVE_INFINITY) {
+               return Effect.succeed(admission)
+             }
+             if (sessionId !== undefined) {
+@@ -563,12 +607,14 @@ export const make = Effect.fnUntraced(function*(
+             if (admission._tag === "Rejected") {
+               return reject(admission.status, admission.error)
+             }
+-            if (
+-              isStatelessVersion(headers) ||
++            const unbatchable = isStatelessVersion(headers) ||
+               input.some(hasRequestProtocolVersion) ||
+-              input.some((message) => Predicate.hasProperty(message, "method") && message.method === "initialize") ||
+-              admission.binding?.protocol.runtime.transport.jsonRpc.acceptsBatches !== true
+-            ) {
++              input.some((message) => Predicate.hasProperty(message, "method") && message.method === "initialize")
++            if (!unbatchable && statelessHttp && admission.binding === undefined) {
++              // No header and no configured 2025-03-26 adapter, as for a single message.
++              return reject(400, unsupportedProtocolVersion(DEFAULT_HTTP_PROTOCOL_VERSION))
++            }
++            if (unbatchable || admission.binding?.protocol.runtime.transport.jsonRpc.acceptsBatches !== true) {
+               return reject(
+                 400,
+                 new PublicMcpSchema.InvalidRequest({
+@@ -614,12 +660,16 @@ export const make = Effect.fnUntraced(function*(
+               id
+             )
+           }
+-          if (!isInitialize && !hasSession && admission.protocol?.runtime._tag !== "Stateless") {
++          if (!isInitialize && admission.protocol === undefined) {
+             return reject(
+               400,
+-              stateful === undefined ? undefined : new PublicMcpSchema.InvalidRequest({
+-                message: "MCP-Session-Id header is required; send initialize to start a session"
+-              }),
++              statelessHttp
++                ? unsupportedProtocolVersion(DEFAULT_HTTP_PROTOCOL_VERSION)
++                : stateful === undefined
++                ? undefined
++                : new PublicMcpSchema.InvalidRequest({
++                  message: "MCP-Session-Id header is required; send initialize to start a session"
++                }),
+               id
+             )
+           }
+@@ -670,8 +720,10 @@ export const make = Effect.fnUntraced(function*(
+           })
+       ),
+     deliveryClientIds: () => stateful?.initializedClientIds() ?? [],
++    // Stateless HTTP clients cannot set a log level, so they receive no logs.
+     canDeliver: (clientId, headers, notification, fallback, listChangeRevision) =>
+-      stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true,
++      !(statelessHttp && notification._tag === "LoggingMessage") &&
++      (stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true),
+     installHandlers: Effect.fnUntraced(function*(options) {
+       const contextMap = new Map<string, unknown>()
+       const installationContext: McpProtocol.HandlerInstallationContext = {
+@@ -706,45 +758,49 @@ export const make = Effect.fnUntraced(function*(
+               const httpRequest = Context.getOrUndefined(fiber.context, HttpServerRequest.HttpServerRequest)
+               const capabilities: Types.Mutable<McpCore.CanonicalServerCapabilities> = {
+                 completions: true,
+-                logging: true,
+-                ...(presence.tools ? { tools: { listChanged: true } } : {}),
++                ...(statelessHttp ? {} : { logging: true }),
++                ...(presence.tools ? { tools: { listChanged: !statelessHttp } } : {}),
+                 ...(presence.resources
+-                  ? { resources: { listChanged: true, subscribe: httpRequest === undefined } }
++                  ? { resources: { listChanged: !statelessHttp, subscribe: httpRequest === undefined } }
+                   : {}),
+-                ...(presence.prompts ? { prompts: { listChanged: true } } : {})
++                ...(presence.prompts ? { prompts: { listChanged: !statelessHttp } } : {})
+               }
+               const extensions = McpSkills.declareExtension(options.serverInfo.extensions, presence.skills)
+               if (extensions !== undefined) capabilities.extensions = extensions
+-              const initializePayload = PublicMcpSchema.Initialize.payloadSchema.make({
+-                protocolVersion,
+-                capabilities: profile.clientCapabilities,
+-                clientInfo: profile.clientInfo!,
+-                _meta: profile.requestMetadata
+-              })
+-              const registration: McpStatefulRuntime.Registration = {
+-                initializePayload,
+-                negotiatedProfile: profile,
+-                protocol: protocol as PublicMcpProtocol.ProtocolAdapter,
+-                supportsResourceSubscriptions: httpRequest === undefined &&
+-                  capabilities.resources?.subscribe === true,
+-                logLevel: options.defaultLogLevel,
+-                listChangeRevision: options.getListChangeRevision?.() ?? 0
++              const responseHeaders: Record<string, string> = {
++                [MCP_PROTOCOL_VERSION_HEADER]: protocol.protocolVersion
++              }
++              // Stateless HTTP keeps no record of the client.
++              if (!statelessHttp) {
++                const registration: McpStatefulRuntime.Registration = {
++                  initializePayload: PublicMcpSchema.Initialize.payloadSchema.make({
++                    protocolVersion,
++                    capabilities: profile.clientCapabilities,
++                    clientInfo: profile.clientInfo!,
++                    _meta: profile.requestMetadata
++                  }),
++                  negotiatedProfile: profile,
++                  protocol: protocol as PublicMcpProtocol.ProtocolAdapter,
++                  supportsResourceSubscriptions: httpRequest === undefined &&
++                    capabilities.resources?.subscribe === true,
++                  logLevel: options.defaultLogLevel,
++                  listChangeRevision: options.getListChangeRevision?.() ?? 0
++                }
++                if (httpRequest === undefined) {
++                  stateful.registerConnection(clientId, registration)
++                } else {
++                  const sessionId = SecureRandom.uuidV4Unsafe()
++                  const hold = initializeHolds.get(httpRequest)
++                  stateful.registerHttp(sessionId, registration, hold !== undefined)
++                  if (hold !== undefined) hold.sessionId = sessionId
++                  responseHeaders[MCP_SESSION_ID_HEADER] = sessionId
++                }
+               }
+               if (httpRequest !== undefined) {
+-                const sessionId = SecureRandom.uuidV4Unsafe()
+-                const hold = initializeHolds.get(httpRequest)
+-                stateful.registerHttp(sessionId, registration, hold !== undefined)
+-                if (hold !== undefined) hold.sessionId = sessionId
+                 appendPreResponseHandlerUnsafe(
+                   fiber.context,
+-                  (_request, response) =>
+-                    Effect.succeed(HttpServerResponse.setHeaders(response, {
+-                      [MCP_SESSION_ID_HEADER]: sessionId,
+-                      [MCP_PROTOCOL_VERSION_HEADER]: protocol.protocolVersion
+-                    }))
++                  (_request, response) => Effect.succeed(HttpServerResponse.setHeaders(response, responseHeaders))
+                 )
+-              } else {
+-                stateful.registerConnection(clientId, registration)
+               }
+               return Effect.succeed({
+                 capabilities,
+@@ -759,7 +815,15 @@ export const make = Effect.fnUntraced(function*(
+               })
+             })
+           }),
+-          setLogLevel: stateful.setLogLevel,
++          setLogLevel: statelessHttp
++            ? () =>
++              Effect.fail(
++                new McpProtocol.ProtocolError({
++                  code: PublicMcpSchema.METHOD_NOT_FOUND_ERROR_CODE,
++                  message: "Logging is not supported"
++                })
++              )
++            : stateful.setLogLevel,
+           subscribe: stateful.subscribe,
+           unsubscribe: (uri, clientId, headers) =>
+             Effect.tap(
+@@ -767,7 +831,8 @@ export const make = Effect.fnUntraced(function*(
+               () => Effect.sync(() => options.onResourceUnsubscribed?.(uri, clientId))
+             ),
+           clientNotification: Effect.fnUntraced(function*(notification, clientId) {
+-            if (notification._tag === "Initialized") {
++            // HTTP delivery reads clientStates; stateless HTTP keeps no record of the client.
++            if (notification._tag === "Initialized" && !statelessHttp) {
+               stateful.markInitialized(clientId)
+             }
+           })
+@@ -779,10 +844,21 @@ export const make = Effect.fnUntraced(function*(
+   })
+ })
+ 
++/**
++ * @internal
++ */
++export interface RuntimeOptions {
++  readonly maxSessions?: number | "unbounded" | undefined
++  /**
++   * `"stateless"` serves legacy HTTP protocols without sessions.
++   */
++  readonly sessionMode?: "stateful" | "stateless" | undefined
++}
++
+ /**
+  * @internal
+  */
+ export const layer = (
+   protocols: NonEmptyReadonlyArray<PublicMcpProtocol.AnyProtocolAdapter>,
+-  maxSessions?: number | "unbounded"
+-): Layer.Layer<ServerRuntime, Cause.IllegalArgumentError> => Layer.effect(ServerRuntime)(make(protocols, maxSessions))
++  options?: RuntimeOptions
++): Layer.Layer<ServerRuntime, Cause.IllegalArgumentError> => Layer.effect(ServerRuntime)(make(protocols, options))

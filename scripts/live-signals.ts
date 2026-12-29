@@ -10,7 +10,7 @@
  *   kind from a fixed list (an HTTP status, timeout, network, unreadable, the
  *   live test's own oracle, an error tag), never its text;
  * - near-total rows: an area where (nearly) every sampled home has no
- *   schedule, is not found, or has nothing next year. A half-empty area is
+ *   schedule, is not found, has no data, or has nothing next year. A half-empty area is
  *   ordinary (flats with shared containers); five in six is not;
  * - values Kliko leaves out that the "Waste types without a mapping" table
  *   does not list: Amsterdam's reasons for leaving a schedule out
@@ -191,13 +191,15 @@ const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
 
 /**
  * Homes that answered with a schedule: what is left of the sample once failed lookups, homes not found,
- * homes with no kerbside schedule and real addresses the calendar does not list (`NotListed`, which its
- * live test checks against the collector's own answer) are taken out. Only these can show that next year
- * is not published: an area whose every home is one of the others (Terneuzen's units, mostly unlisted or
- * without kerbside days) says nothing about publication. `notListedButShown` is a bug, not taken out.
+ * homes with no kerbside schedule, real addresses the calendar does not list (`NotListed`, which its
+ * live test checks against the collector's own answer) and homes the collector has no data for (`noData`,
+ * Reinis's units: no day and no word, answered "not answering right now") are taken out. Only these can
+ * show that next year is not published: an area whose every home is one of the others (Terneuzen's units,
+ * mostly unlisted or without kerbside days) says nothing about publication. Nearly every home without
+ * data is a signal of its own. `notListedButShown` is a bug, not taken out.
  */
 const withSchedule = (r: Report, tried: number, missed: number, failed: number): number =>
-  tried - failed - missed - num(r, "noSchedule") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
+  tried - failed - missed - num(r, "noSchedule") - num(r, "noData") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
 
 /**
  * A row whose test redrew more homes until one had next year's days (Irado's Capelle aan den IJssel and Vlaardingen,
@@ -235,7 +237,7 @@ const redrawSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyAr
     }]
   })
 
-/** Areas where nearly every sampled home has no schedule, is not found, or has nothing next year. */
+/** Areas where nearly every sampled home has no schedule, is not found or has no data, or where none has days next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const out: Array<Signal & { entry: string }> = []
   for (const r of reports) {
@@ -250,6 +252,9 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
     } else if (nearlyAll(missed, tried)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
+    } else if (nearlyAll(num(r, "noData"), tried)) {
+      // Kliko answers "not answering right now" (`noDays`) for nearly every home: the collector lost or has not published its data.
+      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: no data for ${num(r, "noData")} of ${tried} homes` })
     } else if (next !== undefined && next === 0 && tried >= 5 && withSchedule(r, tried, missed, failed) > 0) {
       out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${withSchedule(r, tried, missed, failed)} homes with a schedule have days next year` })
     }

@@ -316,6 +316,28 @@ describe("MCP server", () => {
       assert.strictEqual(next.next.type, "PAPER", "the next pickup is the next bin, not the truck")
     }).pipe(Effect.scoped))
 
+  it.effect("asked for the grey bin or packaging, finds the one bin that holds both", () =>
+    Effect.gen(function*() {
+      yield* at("2027-01-01T10:00:00Z")
+      const fake = yield* Testing.makeFake({
+        entries: [{
+          address: Arr.headNonEmpty(Testing.sampleEntries).address,
+          schedules: [{ type: PickupType.ResidualAndPackages, dates: [PlainDate.PlainDate.make("2027-01-08")] }]
+        }]
+      })
+      const calendar = Calendar.layerOf(fake).pipe(Layer.provide(ResponseCache.layerNone), Layer.provide(Testing.layerLocator()))
+      const client = yield* connect(yield* serve({ calendar }))
+      const address = { postcode: "0000ZZ", house_number: 1 }
+      for (const type of ["GREY", "PACKAGES"]) {
+        const { next } = (yield* call(client, "get_next_pickup", { ...address, type })).structuredContent as { next: { date: string; type: string } | null }
+        assert.deepStrictEqual([next?.date, next?.type], ["2027-01-08", "GREY_PACKAGES"], type)
+        const { pickups } = (yield* call(client, "get_upcoming_pickups", { ...address, types: [type] })).structuredContent as { pickups: Array<{ type: string }> }
+        assert.deepStrictEqual(pickups.map((p) => p.type), ["GREY_PACKAGES"], type)
+      }
+      const green = (yield* call(client, "get_next_pickup", { ...address, type: "GREEN" })).structuredContent as { next: unknown }
+      assert.isNull(green.next)
+    }).pipe(Effect.scoped))
+
   it.effect("says when a bin may go out tonight, and notes when the collector states no rule", () =>
     Effect.gen(function*() {
       const tomorrow = [PlainDate.PlainDate.make("2026-12-11")]

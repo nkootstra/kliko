@@ -182,7 +182,7 @@ No result page was unreadable (`failed` and `flaky` empty), `emptyInKlikoOnly`, 
 
 Not served yet in Friesland:
 
-- Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar.
+- Schiermonnikoog (0088): Omrin's calendar lists no kerbside collection for sampled homes: all 30 compared homes have no bin stream on Omrin's result page, and Omrin's PDF lists no day for any of them. Kliko cannot answer for the island from Omrin's calendar. The municipality's own pages describe how the island collects instead. Household waste goes into underground containers that open with a tag (https://www.schiermonnikoog.nl/afval-huishoudelijk-afval), and volunteers collect paper once a month (https://www.schiermonnikoog.nl/oud-papier-en-kartonafval). Neither page publishes collection days per address. This rests on the coverage research's summary of one fetch of each page, without an address, on 26 December 2026; the pages were not re-read for the change that added it. The island stays left out. It is rechecked only if Omrin lists collection days for its homes.
 - Terschelling (0093): 2027 is not dated for 7 of 30 homes (pickups in 2026, none in 2027); the rule allows none. Rechecked in January 2027. One drawn unit of 18 had no PDF (within 1 in 5).
 
 ### Admission: Groningen
@@ -228,3 +228,16 @@ Random PDOK addresses drawn by the shared cell sampler (#355), seeded so that a 
 | Municipality | CBS | Seed | Asked | Tried | Next year | This year only | No schedule | Not found | Elsewhere | Same days | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Leeuwarden | 0080 | 2312249 | 35 | 44 | 21 | 0 | 14 | 9 | 0 | 35 of 35 (`samePdfDays`) | Passed |
+
+## December baselines, 27 December 2026
+
+Counted while Omrin still showed 2026, so that January's admission runs have a December reading. Main at `5b32d864`, `KLIKO_LIVE_CANDIDATES=1` with `KLIKO_LIVE_SAMPLES=30`. Counts only; both stay under `excluded`.
+
+| Municipality | CBS | Seed | Tried (units) | Compared | Next year | This year only | No schedule | Not found | Same days as the PDF |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Harderwijk | 0243 | 2712243 | 34 (4) | 30 | 18 | 12 | 0 | 0 + 4 | 29 of 30 |
+| Terschelling | 0093 | 2712093 | 39 (16) | 30 | 17 | 13 | 0 | 2 + 7 | 30 of 30 |
+
+- **An empty home in January may be one of these.** If Omrin drops 2026 before 2027 is dated, homes counted here as "this year only" would have no schedule at all, and the year comparison could no longer see them. A January run therefore has to be read beside these counts: 12 of 30 and 13 of 30 had days in 2026 only.
+- **Harderwijk** has one home with 4 days in Kliko that the PDF doesn't give, all of the stream `Textiel`. Settle that stream before admitting it.
+- **Terschelling** lists `Klein tuinafval` and `Klein tuinafval zomer`, which Kliko leaves as "check with your collector".
