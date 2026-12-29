@@ -99,6 +99,22 @@ describe("a defect in a tool call", () => {
       for (const secret of ["0000ZZ", "Teststraat", "could not encode"]) assert.notInclude(all, secret)
     }).pipe(Effect.scoped))
 
+  it.effect("keeps arbitrary defect tags and constructor names out of the log", () =>
+    Effect.gen(function*() {
+      const fake = yield* Testing.makeFake({ name: "Fake Afval" })
+      for (const defect of [{ _tag: "0000ZZ" }, Object.assign(new Error(), { constructor: { name: "Teststraat" } })]) {
+        const log = capturing()
+        const calendar = calendarOf({ ...fake, findAddresses: () => Effect.die(defect) })
+        const answer = yield* Effect.gen(function*() {
+          const client = yield* connect(yield* serve({ calendar }))
+          return yield* call(client, "lookup_address", { postcode: "0000ZZ", house_number: 1 })
+        }).pipe(Effect.provide(log.layer))
+        assert.include(failureOf(answer).error, "Kliko")
+        assert.isTrue(log.lines.some((line) => line.includes("tool defect")))
+        assert.isFalse(log.lines.some((line) => /0000ZZ|Teststraat/.test(line)))
+      }
+    }).pipe(Effect.scoped))
+
   it.effect("answers a schedule read that dies the same way, through the cache, without its message in any log line", () =>
     Effect.gen(function*() {
       yield* at("2026-12-10T12:00:00Z")
@@ -164,7 +180,7 @@ describe("an address that fails Kliko's check", () => {
       const client = yield* connect(yield* serve())
       const address = { postcode: "0000ZZ", house_number: 1 }
       const cases = [
-        [{ ...address, postcode: "12" }, "postcode", "1234AB"],
+        [{ ...address, postcode: "12" }, "postcode", "0000ZZ"],
         [{ ...address, house_number: "1x" }, "house_number", "12A-2 is house_number 12, house_letter A, addition 2"],
         [{ ...address, house_letter: "AB" }, "house_letter", "12A-2 is house_number 12, house_letter A, addition 2"],
         [{ ...address, addition: "!!!!!" }, "addition", "12A-2 is house_number 12, house_letter A, addition 2"]
