@@ -4,8 +4,10 @@
  * A change to the sources that read the upstream must be a decision: either the same upstream answer can now
  * give another address or schedule (bump `cacheRevision` in the SDK's `src/Client.ts`), or it cannot (record the
  * new hash alone). `cacheRevisions.json` holds both per SDK; this test fails until it matches. A change to
- * errors only (`CollectorUnavailable` and its reason, `AddressNotFound`, retries, timeouts) never needs a bump:
- * errors are never stored.
+ * failures only (`CollectorUnavailable` and its reason, retries, timeouts) never needs a bump: they are never
+ * stored. A "not found" (`AddressNotFound`) is the one failure stored, for an hour and never served stale
+ * (`ResponseCache`'s `notFoundFresh`), so a change to when an SDK answers it needs no bump either: the old
+ * answers end within the hour.
  *
  * Not hashed: what never reaches a stored answer (`Config.ts`, `Retry.ts`, `errors.ts`, `index.ts`,
  * `Coverage.ts`, `Testing.ts`), the registry file, whose data the cache version holds itself, and the
