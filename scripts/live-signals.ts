@@ -10,7 +10,7 @@
  *   kind from a fixed list (an HTTP status, timeout, network, unreadable, the
  *   live test's own oracle, an error tag), never its text;
  * - near-total rows: an area where (nearly) every sampled home has no
- *   schedule, is not found, or has nothing next year. A half-empty area is
+ *   schedule, is not found, has no data, or has nothing next year. A half-empty area is
  *   ordinary (flats with shared containers); five in six is not;
  * - values Kliko leaves out that the "Waste types without a mapping" table
  *   does not list: Amsterdam's reasons for leaving a schedule out
@@ -191,23 +191,28 @@ const failureSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyA
 
 /**
  * Homes that answered with a schedule: what is left of the sample once failed lookups, homes not found,
- * homes with no kerbside schedule and real addresses the calendar does not list (`NotListed`, which its
- * live test checks against the collector's own answer) are taken out. Only these can show that next year
- * is not published: an area whose every home is one of the others (Terneuzen's units, mostly unlisted or
- * without kerbside days) says nothing about publication. `notListedButShown` is a bug, not taken out.
+ * homes with no kerbside schedule, real addresses the calendar does not list (`NotListed`, which its
+ * live test checks against the collector's own answer) and homes the collector has no data for (`noData`,
+ * Reinis's units: no day and no word, answered "not answering right now") are taken out. Only these can
+ * show that next year is not published: an area whose every home is one of the others (Terneuzen's units,
+ * mostly unlisted or without kerbside days) says nothing about publication. Nearly every home without
+ * data is a signal of its own. `notListedButShown` is a bug, not taken out.
  */
 const withSchedule = (r: Report, tried: number, missed: number, failed: number): number =>
-  tried - failed - missed - num(r, "noSchedule") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
+  tried - failed - missed - num(r, "noSchedule") - num(r, "noData") - num(r, "notListed") - num(r, "notListedPlain") - num(r, "notListedSuffix")
 
 /**
  * A row whose test redrew more homes until one had next year's days (Irado's Capelle aan den IJssel and Vlaardingen,
- * `packages/irado/test/redraw.ts`), and found it: its empty homes are said by {@link redrawSignals} instead of "no
- * schedule for N of M". Only when the redraw ran (`redrawn`; `redrawCap` alone is reported every night and says
- * nothing), stopped at a home with next year's days, and no empty home in Kliko has days on the collector's page
- * (`emptyInKlikoOnly`). Every other row, and such a row on any other night, is judged as before.
+ * MijnAfvalwijzer's Katwijk: `Redraw` in `packages/pdok/testing`), and found it: its empty homes are said by
+ * {@link redrawSignals} instead of "no schedule for N of M", and its shares are not set against earlier nights
+ * (`baselineSignals`). Only when the redraw ran (`redrawn`; `redrawCap` alone is reported every night and says
+ * nothing), stopped at a home with next year's days, nothing failed, and no home differs from the collector's page:
+ * no empty home in Kliko has days there (`emptyInKlikoOnly`), and no home has other days or bins (`differentDays`,
+ * `differentTypes`). Every other row, and such a row on any other night, is judged as before.
  */
 const emptyExpected = (r: Report): boolean =>
-  typeof r["redrawn"] === "number" && r["redrawStop"] === "found" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0
+  typeof r["redrawn"] === "number" && r["redrawStop"] === "found" && num(r, "nextYear") > 0 && num(r, "emptyInKlikoOnly") === 0 &&
+  list(r, "differentDays").length === 0 && list(r, "differentTypes").length === 0 && list(r, "failed").length === 0
 
 /** Why a redraw stopped, in fixed words: never the report's own text. */
 const REDRAW_STOPS: Readonly<Record<string, string>> = {
@@ -235,7 +240,7 @@ const redrawSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyAr
     }]
   })
 
-/** Areas where nearly every sampled home has no schedule, is not found, or has nothing next year. */
+/** Areas where nearly every sampled home has no schedule, is not found or has no data, or where none has days next year. */
 const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): ReadonlyArray<Signal> => {
   const out: Array<Signal & { entry: string }> = []
   for (const r of reports) {
@@ -250,6 +255,9 @@ const nearTotalSignals = (reports: ReadonlyArray<Report>, scrub: Scrub): Readonl
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: no schedule for ${num(r, "noSchedule")} of ${tried} homes` })
     } else if (nearlyAll(missed, tried)) {
       out.push({ entry: entryOf(r, scrub), class: "contract change", line: `${area}: not found for ${missed} of ${tried} homes` })
+    } else if (nearlyAll(num(r, "noData"), tried)) {
+      // Kliko answers "not answering right now" (`noDays`) for nearly every home: the collector lost or has not published its data.
+      out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: no data for ${num(r, "noData")} of ${tried} homes` })
     } else if (next !== undefined && next === 0 && tried >= 5 && withSchedule(r, tried, missed, failed) > 0) {
       out.push({ entry: entryOf(r, scrub), class: "publication", line: `${area}: none of ${withSchedule(r, tried, missed, failed)} homes with a schedule have days next year` })
     }
@@ -387,8 +395,15 @@ export const verdictOf = (x: number, n: number, baseCount: number, baseTried: nu
   return tail < 0.001 ? "changed" : tail < 0.01 ? "unusual" : undefined
 }
 
-/** What is new or unusual tonight against the baseline nights. */
-const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts>): ReadonlyArray<Signal> => {
+/**
+ * What is new or unusual tonight against the baseline nights. For an `explained` area (a redraw that found a home with
+ * next year's days, {@link emptyExpected}) the shares without a schedule and without days next year are not compared:
+ * the redraw ran because its first homes had no days, so those shares are improbable by construction, and
+ * {@link redrawSignals} says that night instead. Its other shares (not found, this year only) are compared as any
+ * area's: a home not found is not compared with the collector's page, so the redraw explains none. The area is still
+ * kept in `NightCounts` for later nights.
+ */
+const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts>, explained: ReadonlySet<string> = new Set()): ReadonlyArray<Signal> => {
   if (nights.length < MIN_NIGHTS) return []
   const seenLabels = new Set(nights.flatMap((n) => n.labels))
   const seenKinds = new Set(nights.flatMap((n) => n.kinds))
@@ -418,7 +433,9 @@ const baselineSignals = (tonight: NightCounts, nights: ReadonlyArray<NightCounts
         base: sum((b) => judgedOf(b) - (b.next ?? 0), counted),
         baseJudged: sum(judgedOf, counted)
       }])
-    ] satisfies ReadonlyArray<Measure>).filter((m) => m.baseJudged >= MIN_HOMES)
+    ] satisfies ReadonlyArray<Measure>).filter((m) =>
+      m.baseJudged >= MIN_HOMES && !(explained.has(a.area) && (m.what === "no schedule" || m.what === "without days next year"))
+    )
     // One line per area: the measures that are improbable tonight, the area's verdict the worst of them.
     const fired = measures.flatMap((m) => {
       const verdict = verdictOf(m.x, judged, m.base, m.baseJudged)
@@ -444,7 +461,11 @@ export const contractSignals = (
   ...nearTotalSignals(reports, scrub),
   ...redrawSignals(reports, scrub),
   ...leftOutSignals(reports, scrub),
-  ...baselineSignals(nightCounts(reports, scrub, bar), nights)
+  ...baselineSignals(
+    nightCounts(reports, scrub, bar),
+    nights,
+    new Set(reports.filter((r) => r["recheck"] !== true && !notASample(r) && emptyExpected(r)).map((r) => areaOf(r, scrub)))
+  )
 ]
 
 /** The summary section: one line per signal, led by its likely class; nothing when there is none. */

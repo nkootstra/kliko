@@ -13,6 +13,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Order from "effect/Order"
 import * as Uncarried from "./uncarried.ts"
 import * as Tynaarlo from "./tynaarlo.ts"
+import * as Redraw from "./redraw.ts"
 import { notInTable, pageDays, pageEntries, type PathAnswer, siteVerdict, suffixForms, typesVerdict } from "./oracle.ts"
 import { typedDays, unknownPairs } from "./unknownPairs.ts"
 import { MijnAfvalwijzerConfig, type Registry } from "../src/index.ts"
@@ -170,6 +171,7 @@ const count = (outcomes: ReadonlyArray<Outcome>, outcome: Outcome) => Arr.filter
 /**
  * Asks about `samples` random addresses in a municipality; returns counts only. `progress` gets the counts of the
  * homes judged so far after each one (`LiveSample.judgeEach`), so a first sample cut off still says how far it got.
+ * No redraw: a recheck, and the offline tests of the host's latch.
  */
 export const sample = (
   deployment: Registry.Entry,
@@ -178,6 +180,32 @@ export const sample = (
   progress: (sofar: Tally) => void = () => {},
   /** The host's latch: every home is asked through it. */
   latch: LiveRefusal.Latch = siteLatch
+): Effect.Effect<Tally, SampleError, SampleServices> => sampleWith(deployment, code, samples, progress, latch, false)
+
+/**
+ * The live test's first sample of a night: {@link sample}, and where `Redraw.CAP` applies, when none of the night's
+ * homes has next year's days nor breaks a rule, one more random home at a time, judged like the others and counted in
+ * the same tally, until one has them or the cap is reached (see `redraw.ts`).
+ */
+export const nightSample = (
+  deployment: Registry.Entry,
+  code: string,
+  samples: number,
+  progress: (sofar: Tally) => void = () => {},
+  latch: LiveRefusal.Latch = siteLatch
+): Effect.Effect<Tally & RedrawCounts, SampleError, SampleServices> =>
+  sampleWith(deployment, code, samples, progress, latch, true)
+
+type SampleError = Effect.Error<ReturnType<typeof sampleWith>>
+type SampleServices = Effect.Services<ReturnType<typeof sampleWith>>
+
+const sampleWith = (
+  deployment: Registry.Entry,
+  code: string,
+  samples: number,
+  progress: (sofar: Tally) => void,
+  latch: LiveRefusal.Latch,
+  redraw: boolean
 ) =>
   Effect.gen(function*() {
     const seen: Array<string> = []
@@ -190,7 +218,7 @@ export const sample = (
     const stopped: Array<ReadonlyArray<string>> = []
     const uncarriedShown: Array<ReadonlyArray<string>> = []
     const paper: Array<Tynaarlo.PaperShape> = []
-    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: typeof sampled) => {
+    const tallyOf = (retried: ReadonlyArray<CoreTesting.Retried<Outcome>>, judged: ReadonlyArray<LiveSample.Sampled>): Tally => {
       const outcomes = CoreTesting.outcomesOf(retried)
       // In Tynaarlo only, pages whose heading names no town and which have no calendar are set apart (bounded in `strict`).
       const { failed, noTownPages } = Tynaarlo.splitFailed(code, Arr.filter(outcomes, (o) => o.startsWith("failed:")))
@@ -220,19 +248,46 @@ export const sample = (
         labelsNotTyped: Arr.dedupe(notTyped)
       }
     }
+    const ask = (s: LiveSample.Sampled) => {
+      const classified = latch.ask(classify(deployment, s, seen, fidelity, typeFidelity, notTyped, shortTypes, stopped, uncarriedShown, paper))
+      // No pause once the host is stopped: nothing more is asked of it.
+      return partial ? Effect.tap(classified, () => latch.halted() ? Effect.void : Effect.sleep(PARTIAL_PACE)) : classified
+    }
     // A partial entry asks up to about eight requests per address (the draw, the page, the register, every spelling):
     // one address at a time, with a pause after each, keeps it near one request a second.
-    return yield* LiveSample.judgeEach(
+    const night = yield* LiveSample.judgeEach(
       sampled,
-      (s) => {
-        const classified = latch.ask(classify(deployment, s, seen, fidelity, typeFidelity, notTyped, shortTypes, stopped, uncarriedShown, paper))
-        // No pause once the host is stopped: nothing more is asked of it.
-        return partial ? Effect.tap(classified, () => latch.halted() ? Effect.void : Effect.sleep(PARTIAL_PACE)) : classified
-      },
-      tallyOf,
-      progress,
+      ask,
+      (retried, judged) => ({ retried, judged, tally: tallyOf(retried, judged) }),
+      (sofar) => progress(sofar.tally),
       partial ? 1 : 2
     )
+    const cap = redraw ? Redraw.CAP[code] : undefined
+    if (cap === undefined) return night.tally
+    // Every home so far, the night's own first: a redrawn home joins them, so it is counted and judged like them.
+    const retried = [...night.retried]
+    const judged = [...night.judged]
+    // The night's own homes are judged two at a time, so whether a rule broke is read from their tally as a whole.
+    const keptFirst = Redraw.kept(night.tally, code)
+    const first = Arr.map(night.retried, (r) => ({ outcome: r.outcome, faithful: keptFirst }))
+    const next = Effect.gen(function*() {
+      const drawn = yield* LiveSample.randomAddresses({ code }, 1)
+      const one = yield* Effect.forEach(drawn, ask)
+      retried.push(...one)
+      judged.push(...drawn)
+      const sofar = tallyOf(retried, judged)
+      progress(sofar)
+      // The homes before it kept every rule, so a rule broken now is this home's.
+      return { outcome: one[0]?.outcome ?? "failed:no home drawn", faithful: one.length === 1 && Redraw.kept(sofar, code) }
+    })
+    const redrawn = yield* Redraw.forNight(code, first, next)
+    // Its cap on every night; on a night it ran, the homes it added and why it stopped (`scripts/live-signals.ts`).
+    const all: Tally & RedrawCounts = {
+      ...tallyOf(retried, judged),
+      redrawCap: cap,
+      ...(redrawn === undefined ? {} : { redrawn: redrawn.homes.length, redrawStop: redrawn.stop })
+    }
+    return all
   })
 
 /** One sample's counts (`sample`): counts and lists of tags; never an address. */
@@ -268,5 +323,14 @@ export interface Tally {
   readonly differentTypes: ReadonlyArray<string>
   /** Dated `code|label` pairs the oracle cannot read (the collector's words): their days are compared, their bins not. */
   readonly labelsNotTyped: ReadonlyArray<string>
+}
+
+/** What a night's first sample adds where the redraw applies (`nightSample`, `redraw.ts`). */
+export interface RedrawCounts {
+  /** The redraw's cap of homes in all, reported every night. */
+  readonly redrawCap?: number
+  /** On a night the redraw ran: the homes it added (counted in every `Tally` field too) and why it stopped. */
+  readonly redrawn?: number
+  readonly redrawStop?: Redraw.Stop
 }
 

@@ -13,7 +13,7 @@
   },
   "circulus": {
     "revision": 1,
-    "sources": "66fb53e617a7a7cedab42c938a5ed58a3bbdd9984d75a8f306dff49b3c53b0bb"
+    "sources": "ab939b0c7fef04d2021945ac4fb7ff8a46d150ff80f804439144746927b430f7"
   },
   "deafvalapp": {
     "revision": 2,
@@ -33,7 +33,7 @@
   },
   "mijnafvalhulp": {
     "revision": 1,
-    "sources": "ba73f9462bfafde4acc05142ef93ebc967babd093aaa143f39544aae208a6985"
+    "sources": "a049d1c2cf1ada55eefea3ef9cf0da3ce67e9ee421bf14bc372e63ae18acbc12"
   },
   "mijnafvalwijzer": {
     "revision": 2,
@@ -49,7 +49,7 @@
   },
   "opzet": {
     "revision": 7,
-    "sources": "d3a951faaa8274e246f72f245c76952206193bc5132c4ba65af372af6180741a"
+    "sources": "c209ee701f055267259ddab049dd7d6a64714bbbe2b34b4f5b3f98c51fb00c20"
   },
   "rd4": {
     "revision": 1,
@@ -57,11 +57,11 @@
   },
   "reinis": {
     "revision": 1,
-    "sources": "d9e03e8927c059dadb26a0a85eb74c406bd524ab885d385b1b246d1e8546b0c2"
+    "sources": "da651d2a303f2ac3d7ff3e894414f40c5ad41c39d64ce1d0c014a18a862d4a2d"
   },
   "rova": {
     "revision": 1,
-    "sources": "53582f60e2a7d9294d1323a19c37024f383b19ba52f470201d34cdc85a897702"
+    "sources": "9e52b5cfb1ae971627f85f304922515bef7b2ec3128671a9c4bed65bbb1882c0"
   },
   "straatbeeld": {
     "revision": 2,
@@ -69,6 +69,6 @@
   },
   "ximmio": {
     "revision": 3,
-    "sources": "c781d2cfda36f537709f9a32ed16bfcc1dfbd238796cba2a984ed785eb3d53ae"
+    "sources": "95baf30bf84ee5bb3d106cf1d11941f5b8b98f13cad81e8459e12bea80fa5c9b"
   }
 }

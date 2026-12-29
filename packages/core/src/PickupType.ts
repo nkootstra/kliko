@@ -142,5 +142,14 @@ export const isUnverified = (type: PickupType): boolean => PickupType.guards.Unk
 /** Whether two types are the same kind (unknown types compare by text). */
 export const equals = (a: PickupType, b: PickupType): boolean => key(a) === key(b)
 
+/**
+ * Whether a pickup answers a question about `asked`. One bin for residual waste and packaging answers for each of
+ * them, so "when does the grey bin go?" is not "never" where the two share a bin. Not the other way round: a grey bin
+ * alone is no combined one.
+ */
+export const answers = (pickup: PickupType, asked: PickupType): boolean =>
+  equals(pickup, asked) ||
+  (PickupType.guards.ResidualAndPackages(pickup) && (PickupType.guards.Grey(asked) || PickupType.guards.Packages(asked)))
+
 /** Orders types by key, so pickups on the same day list in a stable order. */
 export const Order: Ord.Order<PickupType> = Ord.mapInput(Ord.String, key)

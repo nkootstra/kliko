@@ -46,9 +46,6 @@ export const PlainDate = Schema.String.check(
 ).pipe(Schema.brand("PlainDate"))
 export type PlainDate = typeof PlainDate.Type
 
-/** A pickup day. Same representation as {@link PlainDate}; named for intent. */
-export type PickupDate = PlainDate
-
 /**
  * Decodes the upstream `2026-12-04T00:00:00` (or a bare `2026-12-04`) into a
  * {@link PlainDate} by taking the date part. Any time part is ignored on
@@ -138,9 +135,8 @@ export const fromDateTime = (dateTime: DateTime.DateTime, zone: DateTime.TimeZon
  * never read a date (`initialize`, `tools/list`) need not pay for it. Effect
  * keeps every zone it makes, so later calls return the same zone.
  *
- * {@link today} and {@link nowLocalTime} resolve the default zone when their
- * Effect runs, not when it is built, so a layer may build one of them without
- * making the zone.
+ * {@link today} resolves the default zone when its Effect runs, not when it is
+ * built, so a layer may build it without making the zone.
  */
 export const amsterdam = (): DateTime.TimeZone => DateTime.zoneMakeNamedUnsafe(AMSTERDAM)
 
@@ -153,10 +149,6 @@ export const localTimeOf = (dateTime: DateTime.DateTime, zone: DateTime.TimeZone
   const parts = DateTime.toParts(DateTime.setZone(dateTime, zone))
   return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`
 }
-
-/** The wall-clock time now in `zone` (Amsterdam by default), as `HH:MM`. */
-export const nowLocalTime = (zone?: DateTime.TimeZone): Effect.Effect<string> =>
-  Effect.map(DateTime.now, (now) => localTimeOf(now, zone ?? amsterdam()))
 
 /**
  * The instant at which the wall clock in `zone` shows `hours:minutes` on `date`.

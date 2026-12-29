@@ -27,8 +27,9 @@
  *
  * Both sites are asked directly, past the registries: Leusden is not in MijnAfvalwijzer's registry, and ROVA's
  * collector refuses it until it is served. About one request a second. Any failure other than "not found" stops the
- * check at once, and a stopped check still reports its counts, marked `incomplete`. Counts only, in one line;
- * addresses stay in memory.
+ * check at once, and a stopped check still reports its counts, marked `incomplete`. Counts only, in one line, with the
+ * names of the streams no rule maps (`streams`); addresses stay in memory. To learn only those names, a run with
+ * `KLIKO_CROSSCHECK_HOMES=10 KLIKO_CROSSCHECK_DRAWS=15` is enough: it reports them and ends as `noBaseline`.
  */
 import { assert, describe, it } from "@effect/vitest"
 import { MijnAfvalwijzer } from "@kliko/mijnafvalwijzer"
@@ -42,7 +43,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Ref from "effect/Ref"
 import { Registry, Rova } from "../src/index.ts"
-import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, reported, Stopped, strictVerdict } from "./crossCheck.ts"
+import { DE_BILT, extra, type Judged, judgeHome, LEUSDEN, type Plan, planFor, reported, Stopped, streamCounts, strictVerdict } from "./crossCheck.ts"
 import { type Home, MAX_DRAWS, MIN_BASELINE, tally, verdict } from "./leusdenCrossCheck.ts"
 
 const http = FetchHttpClient.layer
@@ -99,6 +100,7 @@ const crossCheck = (plan: Plan, draws: number) =>
       verdict: v,
       ...all,
       ...reported(plan, x),
+      streams: streamCounts(judged),
       ...Option.match(stopped, { onNone: () => ({}), onSome: (r) => ({ incomplete: true, stopped: r }) })
     })
     assert.isTrue(Option.isNone(stopped), `stopped: ${Option.getOrElse(stopped, () => "")}`)
