@@ -75,6 +75,19 @@ describe("toToolFailure", () => {
       assert.include(register.hint ?? "", ISSUES_URL)
     }))
 
+  it.effect("a refusal by the address register says it refused, never that Kliko misread it", () =>
+    Effect.sync(() => {
+      const refused = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "refused", detail: "HTTP 403" }))
+      assert.deepStrictEqual(refused, {
+        error: "The Dutch address register (PDOK) refused Kliko's request.",
+        hint: "Trying again will not help; point the user to the collector's own calendar. The user can report it at " +
+          `${ISSUES_URL} (issues are public: name the municipality, never the postcode or house number).`,
+        reason: "refused"
+      })
+      const unreadable = explain(new LocatorUnavailable({ locator: "PDOK", transient: false, reason: "unreadable", detail: "unreadable" }))
+      assert.include(unreadable.error, "does not understand")
+    }))
+
   it.effect("a partial calendar's register check over Kliko's limit is said as that limit", () =>
     Effect.sync(() => {
       // As Collector.confirmUnlisted passes PDOK's refusal on (Rotterdam on MijnAfvalwijzer).

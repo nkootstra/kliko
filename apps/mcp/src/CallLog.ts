@@ -7,8 +7,13 @@
  * requests to upstream, counted by how each ended (`upstream`: retries
  * included, the fetches other requests shared counted once, where made).
  *
+ * A handler that dies answers with a tool error (`Handlers.guarded`) and
+ * marks its call ({@link markDefect}), so the line says `defect`, not
+ * `answered`. A call the guest limit refused says `limited`.
+ *
  * Privacy: never the arguments (they hold the postcode and number), the
- * guest's client key, a cache key, an address id, an error's detail or its issue. The
+ * guest's client key, a cache key, an address id, an error's detail or its
+ * issue, or a defect's message. The
  * tool name is the server's own, never the caller's text. A call to a tool
  * the server lacks never reaches the middleware, so it gets no line; should
  * one ever arrive, `toolName` logs it as "unknown".
@@ -17,16 +22,41 @@ import { CallEvents } from "@kliko/core"
 import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
+import * as Ref from "effect/Ref"
 
-/** How a call ended: answered (a tool error included, which is an answer to the model), failed, or cut off. */
-export type Ending = "answered" | "failed" | "interrupted"
+/**
+ * How a call ended: answered (a tool error included, which is an answer to the model), answered with a tool error
+ * because its handler died (`defect`) or the guest limit refused it (`limited`), failed, or cut off.
+ */
+export type Ending = "answered" | "defect" | "limited" | "failed" | "interrupted"
 
-const endingOf = <A, E>(exit: Exit.Exit<A, E>): Ending =>
-  Exit.isSuccess(exit) ? "answered" : Cause.hasInterruptsOnly(exit.cause) ? "interrupted" : "failed"
+/** A refused call is `limited` however it ended, unless it was cut off: effect may reject its arguments first. */
+const endingOf = <A, E>(exit: Exit.Exit<A, E>, defect: boolean, limited: boolean): Ending =>
+  Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+    ? "interrupted"
+    : limited
+    ? "limited"
+    : Exit.isFailure(exit)
+    ? "failed"
+    : defect
+    ? "defect"
+    : "answered"
+
+/** Whether the current call's handler died; none outside a logged call. */
+const CurrentDefect = Context.Reference<Option.Option<Ref.Ref<boolean>>>("@kliko/mcp/CallLog/CurrentDefect", {
+  defaultValue: () => Option.none()
+})
+
+/** Marks the current call as ended in a defect, for its line; nothing outside a logged call. */
+export const markDefect: Effect.Effect<void> = Effect.flatMap(
+  CurrentDefect,
+  Option.match({ onNone: () => Effect.void, onSome: (defect) => Ref.set(defect, true) })
+)
 
 /** A failed call's error code (JSON-RPC), never its message. */
 const codeOf = <A, E>(exit: Exit.Exit<A, E>): number | null =>
@@ -47,22 +77,27 @@ const isToolError = <A, E>(exit: Exit.Exit<A, E>): boolean =>
  */
 export const logged = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
-  call: { readonly tool: string; readonly caller: "owner" | "guest" }
+  call: { readonly tool: string; readonly caller: "owner" | "guest"; readonly limited?: boolean }
 ): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Clock.currentTimeMillis, (start) =>
-    CallEvents.collect(effect, (events, exit, attempts) =>
-      Effect.flatMap(Clock.currentTimeMillis, (end) =>
-        Effect.logInfo("tool call", {
+  Effect.gen(function*() {
+    const start = yield* Clock.currentTimeMillis
+    const defect = yield* Ref.make(false)
+    return yield* CallEvents.collect(Effect.provideService(effect, CurrentDefect, Option.some(defect)), (events, exit, attempts) =>
+      Effect.gen(function*() {
+        const end = yield* Clock.currentTimeMillis
+        yield* Effect.logInfo("tool call", {
           tool: call.tool,
           caller: call.caller,
-          ending: endingOf(exit),
+          ending: endingOf(exit, yield* Ref.get(defect), call.limited === true),
           toolError: isToolError(exit),
           code: codeOf(exit),
           ms: end - start,
           failures: CallEvents.failures(events),
           lookups: Arr.map(events, (e) => `${e.source} ${e.kind} ${e.outcome}${e.ms === undefined ? "" : ` ${e.ms}ms`}`),
           upstream: { requests: CallEvents.total(attempts), ...attempts }
-        }))))
+        })
+      }))
+  })
 
 /** The tool's name if the server has it, else "unknown": the caller's own text never reaches the log. */
 export const toolName = (target: string, known: ReadonlyArray<string>): string =>

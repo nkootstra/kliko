@@ -5,7 +5,7 @@
 import { FailureReason, PickupType, UnresolvedReason } from "@kliko/core"
 import { Tool, Toolkit } from "effect/ai"
 import * as Schema from "effect/Schema"
-import { CurrentCaller } from "./Caller.ts"
+import { Admission, CurrentCaller } from "./Caller.ts"
 
 const described = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
 
@@ -114,8 +114,8 @@ const Source = Schema.optionalKey(
 
 /**
  * What kind of failure left Kliko without an answer (`FailureReason` in `@kliko/core`): present only where a
- * collector or the address register could not answer. For programs reading the output (Kliko's own smoke test);
- * `message` and `error` stay what to tell the resident.
+ * collector or the address register could not answer, or Kliko's guest limit refused the call (`rateLimited`). For
+ * programs reading the output (Kliko's own smoke test); `message` and `error` stay what to tell the resident.
  */
 const Reason = Schema.optionalKey(described(
   FailureReason,
@@ -187,7 +187,7 @@ export type ResolvedAddress = typeof ResolvedAddress.Type
 export const ToolFailure = Schema.Struct({
   error: Schema.String,
   hint: Schema.optionalKey(Schema.String),
-  /** Only when a collector or the address register could not answer (one kind, if several did). */
+  /** Only when a collector or the address register could not answer (one kind, if several did), or the guest limit refused the call. */
   reason: Reason
 })
 export type ToolFailure = typeof ToolFailure.Type
@@ -195,7 +195,7 @@ export type ToolFailure = typeof ToolFailure.Type
 const common = {
   failure: ToolFailure,
   failureMode: "error" as const,
-  dependencies: [CurrentCaller]
+  dependencies: [CurrentCaller, Admission]
 }
 
 export const LookupAddress = Tool.make("lookup_address", {
