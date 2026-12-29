@@ -216,10 +216,11 @@ export const pendingOf = (start: Start): PendingStart =>
 /**
  * Registry fields left out of {@link cacheVersion}: the `Calendar` reads them above the cache (routing, windows,
  * credit) or they name the collector in errors and notes, which are never stored. Every other field, one added
- * later included, is part of it. One exception is bounded: some SDKs refuse an address outside `served` (Opzet,
- * ROVA, Circulus, BurgerPortaal, whose `starts` count as served too), and that "not found" is stored, but only
- * for an hour and never served stale, so leaving `served` out delays a newly served municipality by at most an
- * hour instead of turning every admission into a cold cache for the whole collector.
+ * later included, is part of it. One exception is bounded: some SDKs answer "not found" for an address outside
+ * `served` (Opzet, ROVA, Circulus, Reinis), and that "not found" is stored, but only for an hour and never served
+ * stale, so leaving `served` out delays a newly served municipality by at most an hour instead of turning every
+ * admission into a cold cache for the whole collector. BurgerPortaal answers such an address `outOfArea`, which
+ * is never stored.
  */
 export const NOT_IN_ANSWERS: ReadonlyArray<string> = [
   "served",

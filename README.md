@@ -11,7 +11,7 @@ It runs on Cloudflare Workers and you can host your own copy in about ten minute
 - **Only proven municipalities**: a municipality is listed only after random addresses there resolved and had next year's pickups. An address only ever goes to the collector that serves its municipality (on a dated switch, the one that serves it on the days asked about).
 - **Polite upstream**: answers come from an encrypted KV cache, so a repeated question doesn't reach the collector's API.
 - **Private by design**: the cache stores no postcode or house number in plain text, and the server logs no addresses.
-- **<!-- count:platforms -->17<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam, Vlaardingen and Capelle aan den IJssel, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->17<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
+- **<!-- count:platforms -->17<!-- /count --> platforms, one answer**: many collectors run their calendar on [Ximmio](https://www.ximmio.com) or on the Opzet calendar platform, many municipalities publish theirs on [MijnAfvalwijzer](https://www.mijnafvalwijzer.nl), [ROVA](https://www.rova.nl) runs its own for <!-- count:ROVA -->21<!-- /count --> municipalities, [Circulus](https://www.circulus.nl) its own for <!-- count:Circulus -->13<!-- /count -->, [Rd4](https://www.rd4.nl) runs one for South Limburg (its ten municipalities, and Maastricht, Meerssen and Valkenburg aan de Geul), [DeAfvalApp](https://www.deafvalapp.nl) carries <!-- count:DeAfvalApp -->4<!-- /count --> municipalities, GSD's Afvalinfolijn carries Bergen (L) and Oosterhout, [Irado](https://www.irado.nl) runs its own for Schiedam, Vlaardingen and Capelle aan den IJssel, [Reinis](https://reinis.nl) its own for Voorne aan Zee, [Omrin](https://www.omrin.nl) its own for <!-- count:Omrin -->18<!-- /count --> in Friesland, Groningen and Gelderland, Afvalhulp carries Terneuzen, 21south's [BurgerPortaal](https://21burgerportaal.mendixcloud.com) carries <!-- count:BurgerPortaal -->18<!-- /count -->, among them RMN's municipalities, Assen, Tilburg and Breda, [Kliko Groep](https://www.klikogroep.nl)'s Container Manager residents' portals carry Maassluis and Oude IJsselstreek, Amsterdam publishes its collection rules as [open data](https://api.data.amsterdam.nl/v1/docs/datasets/afvalwijzer.html), and Borsele and Goes publish their own calendar file per address. Kliko has an SDK for each, picks the right one from the address, and the tools answer the same way whichever it was. Another collector on any of them is one registry entry; another platform is one more SDK.
 - **Open or personal**: an open server by default. An optional owner token gives you a default address and no rate limit.
 
 ## Quick start
@@ -87,7 +87,7 @@ A tool call carries an address (postcode and house number). The `Calendar` asks 
 
 <!-- coverage:start (generated from the provider registries; run `bun run coverage`) -->
 
-Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 46, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 5, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25.
+Kliko answers for 309 municipalities through 118 collectors on 17 platforms (Ximmio: 14, Opzet: 30, MijnAfvalwijzer: 45, ROVA: 1, Circulus: 1, Amsterdam open data: 1, Rd4: 3, DeAfvalApp: 4, Afvalinfolijn: 2, Irado: 3, Reinis: 1, BurgerPortaal: 6, Omrin: 1, Afvalhulp: 1, iCalendar: 2, Straatbeeld: 1, Kliko Groep: 2), last verified on 2026-12-11, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-24, 2026-12-25, 2026-12-27.
 
 ### Find your municipality
 
@@ -100,13 +100,13 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | [Fryslân](#fryslân) | 15 | 18 |
 | [Gelderland](#gelderland) | 42 | 51 |
 | [Groningen](#groningen) | 9 | 10 |
-| [Limburg](#limburg) | 29 | 31 |
+| [Limburg](#limburg) | 28 | 31 |
 | [Noord-Brabant](#noord-brabant) | 54 | 56 |
 | [Noord-Holland](#noord-holland) | 41 | 44 |
 | [Overijssel](#overijssel) | 24 | 25 |
 | [Utrecht](#utrecht) | 19 | 26 |
 | [Zeeland](#zeeland) | 12 | 13 |
-| [Zuid-Holland](#zuid-holland) | 46 | 50 |
+| [Zuid-Holland](#zuid-holland) | 47 | 50 |
 
 ### Drenthe
 
@@ -244,7 +244,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Gennep | From 2027-01-01 | [Dar](https://afvalkalender.dar.nl) (from 2027-01-01; Remondis until then) | Opzet |
 | Gulpen-Wittem | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Heerlen | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
-| Horst aan de Maas | Yes | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
+| Horst aan de Maas | No ([why](#left-out-and-why)) | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Kerkrade | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Landgraaf | Yes | [Rd4](https://www.rd4.nl/afvalkalender) | Rd4 |
 | Leudal | Yes | [Gemeente Leudal](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
@@ -481,7 +481,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Krimpen aan den IJssel | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Krimpenerwaard | Yes | [Cyclus](https://cyclusnv.nl/afvalkalender) | Opzet |
 | Lansingerland | Yes | [REMONDIS](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
-| Leiden | No ([details](docs/INVENTORY.md)) | [official calendar page](https://gemeente.leiden.nl/inwoners-en-ondernemers/afval/huisafval/ophaalschema-afval/) | |
+| Leiden | Yes | [Gemeente Leiden](https://21burgerportaal.mendixcloud.com/p/leiden/landing/) | BurgerPortaal |
 | Leiderdorp | No ([why](#left-out-and-why)) | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | MijnAfvalwijzer |
 | Leidschendam-Voorburg | Yes | [Avalex](https://www.avalex.nl/kalender/) | Ximmio |
 | Lisse | Yes | [Meerlanden](https://meerlanden.nl/afvalkalender) | Ximmio |
@@ -520,7 +520,7 @@ Each province lists all its municipalities, including the ones Kliko does not co
 | Answers from a recorded first day, when a new collector starts (before it: no data) | 6 |
 | Announced move to a collector Kliko serves: not covered until verified | 2 |
 | Paused: proven, but answered as not covered for now | 0 |
-| Left out, with the reason | 22 |
+| Left out, with the reason | 23 |
 
 Only municipalities a registry names are counted here. The inventory's "sdk-not-admitted" also counts those its research places on a platform Kliko reads that no registry lists yet, so it is larger than "left out" (see docs/INVENTORY.md).
 
@@ -530,21 +530,22 @@ Left out, though the collector uses the same system:
 
 | Municipality | Collector | Why |
 | --- | --- | --- |
-| Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
+| Barneveld | [Gemeente Barneveld](https://www.mijnafvalwijzer.nl) | Barneveld has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-21). See https://www.mijnafvalwijzer.nl. |
 | Edam-Volendam | [Gemeente Edam-Volendam](https://www.edam-volendam.nl/afvalkalender) | Edam-Volendam's calendar file shows the current year whatever year is asked for, and its 2027 calendar appears online only on 1 January (checked 2026-12-14). See https://www.edam-volendam.nl/afvalkalender. |
 | Ede | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
 | Groningen | [Gemeente Groningen](https://21burgerportaal.mendixcloud.com/p/groningen/landing/) | 6 of 60 sampled homes list days in 2026 and none in 2027, and 20 of 60 have only chemical-waste or Christmas-tree days |
 | Haaksbergen | [Twente Milieu](https://www.twentemilieu.nl/afvalkalender) | Twente Milieu's API has no dates for Haaksbergen: addresses there have an empty calendar or are not found (checked 2026-12-15). Twente Milieu publishes Haaksbergen's 2027 calendar as one PDF per waste stream, with drawn zones and no street list, so an address cannot be placed in them; the calendar per address is in Mijn Twente Milieu, after registering or logging in. See https://www.twentemilieu.nl/haaksbergen/afval. |
 | Harderwijk | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin collects here, but Kliko's live check has not proven its calendar yet |
+| Horst aan de Maas | [Gemeente Horst aan de Maas](https://www.mijnafvalwijzer.nl) | Horst aan de Maas has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-27). See https://www.mijnafvalwijzer.nl. |
 | Landsmeer | [Gemeente Landsmeer](https://landsmeer.afvalinfolijn.nl) | 2027 not yet published (checked 14 Dec 2026). See https://publieksbalie.landsmeer.nl/producten/afvalkalender. |
-| Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-12). See https://www.mijnafvalwijzer.nl. |
+| Leiderdorp | [Gemeente Leiderdorp](https://www.mijnafvalwijzer.nl) | Leiderdorp has not published next year's calendar on MijnAfvalwijzer for every address yet (checked 2026-12-21). See https://www.mijnafvalwijzer.nl. |
 | Montferland | [Gemeente Montferland](https://montferland.afvalwijzer.net) | Montferland's afvalwijzer lists paper (oud papier) in 2027 only through February for most homes, while 2026 has paper every month (checked 2026-12-17). The municipality says the year's paper overview is not complete for every address yet and expects it complete in the last week of January 2027. Kliko serves a municipality once next year is published in full, and checks again from 1 February 2027. Before it is served, the owner also decides how the real addresses the afvalwijzer refuses (about 1 in 6 sampled homes) are answered: as not listed, confirmed through PDOK, or as not found. See https://montferland.afvalwijzer.net. |
 | Nijkerk | [Gemeente Nijkerk](https://www.nijkerk.eu/afvalkalender) | BurgerPortaal's Nijkerk 2027 data disagreed between runs on 17 and 18 December 2026 (GFT in week 35; 3 of 30 random homes with no days in one run, none in two others); not admitted until it is consistent; rechecked from 21 December 2026 |
 | Nissewaard | [Reinis](https://reinis.nl/kalender) | Reinis has not published 2027 for every Nissewaard address: 7 of 36 sampled homes had only the Christmas-tree round, published through January 2027 (checked 15 Dec 2026), so Kliko cannot answer for all of them. See https://reinis.nl/kalender. |
-| Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). On 22 December the address service worked again, but GRIP rejected one sampled home. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender. |
+| Oost Gelre | [ROVA](https://www.rova.nl/inzamelkalender) | ROVA refused Oost Gelre addresses on 18 December 2026 (adres_niet_in_werkgebied). The address service has worked again since 22 December, but one sampled home's calendar was refused that day, and one address lookup failed on 24 December. Kliko leaves Oost Gelre out until ROVA answers for it again without these errors. Check https://www.rova.nl/inzamelkalender. |
 | Renswoude | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
 | Scherpenzeel | [ACV](https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender) | ACV's calendar has no 2027 pickups yet for some homes here that do have bins (checked 2026-12-23), so Kliko does not answer yet. See https://acv-groep.nl/afval-ophalen-en-wegbrengen/afvalkalender. |
-| Schiermonnikoog | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin's calendar lists no kerbside collection for sampled homes on Schiermonnikoog (30 of 30 on 19 December 2026, and Omrin's printable calendar agrees), so Kliko cannot answer for it. See https://www.omrin.nl/zelf-regelen/afvalkalender. |
+| Schiermonnikoog | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | On Schiermonnikoog, household waste goes into underground containers that open with a tag, and volunteers collect paper once a month. Omrin's calendar listed no collection days for any of 30 sampled homes on 19 December 2026, and Omrin's printable calendar agrees, so Kliko has no calendar to read there. See https://www.schiermonnikoog.nl/afval-huishoudelijk-afval, or ask the Gemeente Schiermonnikoog. |
 | Terschelling | [Omrin](https://www.omrin.nl/zelf-regelen/afvalkalender) | Omrin has not dated 2027 for every Terschelling home yet (7 of 30 sampled homes on 19 December 2026); Kliko leaves it out until it has, and rechecks in January 2027. See https://www.omrin.nl/zelf-regelen/afvalkalender. |
 | Texel | [HVC](https://www.hvcgroep.nl/afval/afvalkalender) | HVC's API knows these addresses but has no pickup calendar for them. Ask the municipality of Texel. |
 | Utrecht | [Gemeente Utrecht](https://21burgerportaal.mendixcloud.com/p/utrecht/landing/) | 3 of 56 sampled homes list days this year only, above the 1 in 30 allowed, and empty calendars would be answered "unavailable"; the owner's decision is pending |
@@ -693,7 +694,7 @@ gh secret set MONTFERLAND_API_KEY                                   # the Montfe
 
 Push to `main`, or re-run the latest workflow on the **Actions** tab. The `CI` workflow:
 
-1. installs dependencies with Bun, then builds, typechecks, lints and tests (`check` job);
+1. runs the checks in three parallel jobs, each of which installs dependencies with Bun and builds: typecheck, lint and bundle size (`static`), the tests (`test`) and the workerd check (`workerd`). The required `check` job passes only when all three pass;
 2. runs `bun run deploy --stage prod`, which uses Alchemy to create or update the Worker, the KV namespace, the rate limiter and (if `KLIKO_DOMAIN` is set) the custom domain (`deploy` job).
 
 The run's summary shows the URL. Check it:
@@ -749,7 +750,7 @@ Prerequisites: [Bun](https://bun.sh) 1.4.4 or later (the version is pinned in `p
 ```bash
 git clone https://github.com/<you>/kliko.git
 cd kliko
-bun install                       # also applies patches/effect@4.2.1.patch
+bun install                       # also applies patches/effect@4.2.2.patch
 cp .env.example .env              # set KLIKO_CACHE_SECRET
 bun run dev
 ```
@@ -923,19 +924,19 @@ The design, with diagrams and the reasons behind it (layers, who learns what, ca
 │   ├── src/schemas/Wire.ts        #   The portal's JSON calendar (days by stream code), read strictly
 │   ├── VERIFICATION.md            #   The owner's decisions (access, unlisted homes), how each municipality was admitted
 │   └── README.md                  #   SDK docs, transport, terms and permission
-├── patches/effect@4.2.1.patch     # Backport of Effect's stateless MCP mode (see below)
+├── patches/effect@4.2.2.patch     # Backport of Effect's stateless MCP mode (see below)
 ├── scripts/oxlint/               # Enforces the code rules in AGENTS.md (an oxlint plugin), and its corpus
 ├── scripts/coverage.ts            # Rewrites the README coverage list from the registries
 └── .github/workflows/             # CI, deploy, PR previews and cleanup
 ```
 
-**Stack.** TypeScript on [Effect](https://effect.website) v4 (`effect@4.2.1`) for everything: schemas, typed errors, HTTP client, MCP server and configuration. Bun workspaces and Turborepo run the tasks; vitest with `@effect/vitest` runs the tests; Alchemy v2 deploys to Cloudflare Workers.
+**Stack.** TypeScript on [Effect](https://effect.website) v4 (`effect@4.2.2`) for everything: schemas, typed errors, HTTP client, MCP server and configuration. Bun workspaces and Turborepo run the tasks; vitest with `@effect/vitest` runs the tests; Alchemy v2 deploys to Cloudflare Workers.
 
 **Request flow.** `worker.ts` turns the Cloudflare request into an Effect HTTP request. The MCP middleware authenticates the caller and rate-limits guests. The tool handler then asks the `Calendar`, which looks up the municipality (cached), and answers from KV or asks the collector that serves the municipality. The result is encoded against the tool's schema.
 
-**Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts`. On Opzet: add a deployment (its host) to `packages/opzet/src/Deployment.ts`. Either way, list only the municipalities the live test proved (see that package's `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage and its registry as coverage entries, and add both to `apps/mcp/src/Collectors.ts` and `scripts/coverage.ts`. The `Calendar` refuses to start if two collectors claim one municipality, unless one hands it over the day before the other starts (a dated switch). `packages/core/README.md` has the details.
+**Adding a collector.** On Ximmio: add a tenant to `packages/ximmio/src/Tenant.ts`. On Opzet: add a deployment (its host) to `packages/opzet/src/Deployment.ts`. Either way, list only the municipalities the live test proved (see that package's `VERIFICATION.md`), and run `bun run coverage`. On another platform: write an SDK package that exports `WasteCollector`s with their coverage and its registry as coverage entries, and add them to `apps/mcp/src/Collectors.ts` and `scripts/registries.ts`. The `Calendar` refuses to start if two collectors claim one municipality, unless one hands it over the day before the other starts (a dated switch). `packages/core/README.md` has the details.
 
-**Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.1.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
+**Stateless MCP.** The server uses `McpServer.layerHttpRequestScoped`: each request runs its own short-lived MCP server, and no session id is issued, so it doesn't matter which Worker instance handles a request. For the older protocol revisions (2025-03-26 to 2025-11-25) this needs Effect's stateless mode, which is merged upstream ([Effect-TS/effect#11748](https://github.com/Effect-TS/effect/pull/11748)) but not yet released. `patches/effect@4.2.2.patch` backports it, and Bun applies it on install. Delete the patch, and the `patchedDependencies` entry in `package.json`, once Effect 4.3 ships. The trade-off is that server-to-client features which need a session (log streaming, list-change notifications, subscriptions, the server asking the client questions) are unavailable. Kliko uses none of them.
 
 **Code rules.** `AGENTS.md` lists them: no `async`/`await`, `try`/`catch`, `throw`, `any`, casts or `new Date()` in application code, and Effect everywhere. `bun run lint` enforces them.
 
@@ -1038,7 +1039,7 @@ bunx vitest run packages/core/test/cache.test.ts
 - **No push yet.** An ICS calendar feed and evening reminders are planned but not built.
 - **Session-based MCP features** (log streaming, subscriptions, server-initiated questions) are unavailable, because the server is stateless.
 - **Approximate rate limit.** It is counted per Cloudflare location.
-- **The Effect patch.** Until Effect 4.3, upgrading `effect` means re-checking or dropping `patches/effect@4.2.1.patch`.
+- **The Effect patch.** Until Effect 4.3, upgrading `effect` means re-checking or dropping `patches/effect@4.2.2.patch`.
 
 ## License
 

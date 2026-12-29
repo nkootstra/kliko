@@ -4,7 +4,7 @@ import { PickupType } from "@kliko/core"
 import * as Option from "effect/Option"
 import { Registry } from "../src/index.ts"
 import * as BurgerportaalPickupType from "../src/schemas/PickupType.ts"
-import { KNOWN_UNMAPPED, ORACLE_LABELS, oracleLabel } from "./labels.ts"
+import { KNOWN_UNMAPPED, knownUnmapped, ORACLE_LABELS, oracleLabel } from "./labels.ts"
 
 const rmn = Registry.entries.find((e) => e.id === "rmn")
 const kliko = (code: string) =>
@@ -108,5 +108,20 @@ describe("codes that change meaning on a day", () => {
     for (const entry of Registry.entries) {
       for (const code of Object.keys(entry.codesFrom?.codes ?? {})) assert.property(entry.codes, code, entry.id)
     }
+  })
+})
+
+describe("the unmapped codes each organisation's run accepts", () => {
+  it("are the shared list for every organisation but Leiden, as before", () => {
+    for (const entry of Registry.entries.filter((e) => e.id !== "gemeente-leiden")) {
+      assert.deepStrictEqual(knownUnmapped(entry.id), KNOWN_UNMAPPED, entry.id)
+    }
+  })
+
+  it("are none for Leiden: every code Leiden dates is mapped, or its run fails", () => {
+    assert.deepStrictEqual(knownUnmapped("gemeente-leiden"), [])
+    // Another organisation's accepted tree code does not pass Leiden's.
+    assert.include(KNOWN_UNMAPPED, "Kerstboom")
+    assert.notInclude(knownUnmapped("gemeente-leiden"), "Kerstboom")
   })
 })

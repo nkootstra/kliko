@@ -264,6 +264,22 @@ describe("near-total rows", () => {
     assert.include(text, "- [publication] mijnafvalwijzer, CBS 9907: none of 3 homes with a schedule have days next year")
   })
 
+  it("says nothing about publication when every home is without a schedule or without data (Reinis's units)", () => {
+    assert.strictEqual(lines([row({ entry: "reinis", stratum: "units with an addition", code: "9908", nextYear: 0, noSchedule: 2, noData: 4 })]), "")
+  })
+
+  it("still names a publication gap when a home without data sits beside one read with nothing next year", () => {
+    const text = lines([row({ entry: "reinis", stratum: "units with an addition", code: "9908", nextYear: 0, noSchedule: 2, noData: 3, thisYearOnly: 1 })])
+    assert.include(text, "- [publication] reinis: units with an addition, CBS 9908: none of 1 homes with a schedule have days next year")
+  })
+
+  it("names an area where nearly every home has no data", () => {
+    const text = lines([row({ entry: "reinis", code: "9908", nextYear: 0, noData: 5, noSchedule: 1 })])
+    assert.include(text, "- [publication] reinis, CBS 9908: no data for 5 of 6 homes")
+    assert.notInclude(text, "with a schedule")
+    assert.include(lines([row({ entry: "reinis", code: "9908", nextYear: 0, noData: 6 })]), "- [publication] reinis, CBS 9908: no data for 6 of 6 homes")
+  })
+
   it("stays quiet on an ordinary night: half the homes without a schedule is flats with containers", () => {
     assert.strictEqual(lines([
       row({ nextYear: 3, noSchedule: 3 }),
@@ -294,7 +310,7 @@ describe("near-total rows", () => {
 })
 
 describe("near-total rows, for any sample with nothing next year", () => {
-  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
+  const OUTCOMES = ["failed", "missed", "missedPlain", "missedSuffix", "noData", "noSchedule", "notListed", "notListedPlain", "notListedSuffix", "scheduled"] as const
   const outcome = Schema.Literals(OUTCOMES)
 
   it.prop(
@@ -316,16 +332,18 @@ describe("near-total rows, for any sample with nothing next year", () => {
         missedPlain: n("missedPlain"),
         missedSuffix: n("missedSuffix"),
         noSchedule: n("noSchedule"),
+        noData: n("noData"),
         notListed: n("notListed"),
         notListedPlain: n("notListedPlain"),
         notListedSuffix: n("notListedSuffix"),
         failed: Array.from({ length: n("failed") }, () => "failed:timeout: calendar: timeout")
       })
-      const publication = contractSignals([report], scrub).some((s) => s.class === "publication")
+      // The gap's own line: nearly every home without data is a publication signal too, but not this one.
+      const publication = contractSignals([report], scrub).some((s) => s.class === "publication" && s.line.includes("with a schedule"))
       if (n("scheduled") === 0) assert.isFalse(publication, JSON.stringify(report))
-      // At most half without a schedule and at most half not found: far from "nearly all", so no earlier rule fires.
+      // At most half without a schedule, not found or without data: far from "nearly all", so no earlier rule fires.
       // Where an earlier rule starts is left to the fixed cases below, so this does not restate it.
-      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
+      else if (n("noSchedule") * 2 <= tried && missed * 2 <= tried && n("noData") * 2 <= tried) assert.isTrue(publication, JSON.stringify(report))
     }
   )
 
@@ -336,10 +354,12 @@ describe("near-total rows, for any sample with nothing next year", () => {
     ["10 of 12 without a schedule", { tried: 12, noSchedule: 10, notListed: 1 }, false],
     ["9 of 12 without a schedule", { tried: 12, noSchedule: 9, notListed: 2 }, true],
     ["5 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 2, notListed: 0 }, false],
-    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true]
+    ["4 of 6 not found", { tried: 6, missed: 1, missedPlain: 2, missedSuffix: 1, notListed: 1 }, true],
+    ["5 of 6 without data", { tried: 6, noData: 5, notListed: 0 }, false],
+    ["4 of 6 without data", { tried: 6, noData: 4, notListed: 1 }, true]
   ] as const)("%s, one home with a schedule: a publication gap is %s", (_, counts, gap) => {
     const report = row({ nextYear: 0, missed: 0, notListedPlain: 0, notListedSuffix: 0, ...counts })
-    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication"), gap, JSON.stringify(report))
+    assert.strictEqual(contractSignals([report], scrub).some((s) => s.class === "publication" && s.line.includes("with a schedule")), gap, JSON.stringify(report))
   })
 })
 
@@ -515,5 +535,67 @@ describe("against the last nights (the baseline)", () => {
     const empty = row({ code: "9901", nextYear: 2, noSchedule: 4 })
     assert.include(summarise({ testResults: [] }, [empty], undefined, 6, ordinary, "twoWeeks").markdown, "Compared with the last 7 nights")
     assert.include(signalsSection(contractSignals([row({ nextYear: 0, noSchedule: 6 })], scrub)).join("\n"), "No baseline tonight")
+  })
+})
+
+/**
+ * MijnAfvalwijzer's Katwijk and its redraw (`packages/mijnafvalwijzer/test/redraw.ts`), against 14 nights shaped like
+ * its nightly runs before 27 December 2026 (6 homes each, 29 of 84 without a schedule, 1 not found).
+ */
+describe("a redraw night against the last nights (Katwijk, 27 December 2026)", () => {
+  const counts: ReadonlyArray<readonly [noSchedule: number, missed: number]> = [
+    [3, 0], [2, 0], [1, 0], [1, 0], [4, 0], [1, 1], [0, 0], [3, 0], [4, 0], [1, 0], [2, 0], [2, 0], [3, 0], [2, 0]
+  ]
+  const nights = counts.map(([noSchedule, missed]) =>
+    nightCounts([row({ entry: "katwijk", code: "0537", redrawCap: 12, noSchedule, missedPlain: missed, nextYear: 6 - noSchedule - missed })], scrub, "december")
+  )
+  const katwijk = { entry: "katwijk", code: "0537", redrawCap: 12, differentDays: [], differentTypes: [] }
+  const katwijkLines = (r: Record<string, unknown>) => lines([row({ ...katwijk, ...r })], nights, "december").split("\n").filter((l) => l.includes("katwijk"))
+
+  it("an explained night (6 without a schedule, then a home with days, every home as the page) reads only as \"redraw needed\"", () => {
+    assert.deepStrictEqual(katwijkLines({ tried: 7, nextYear: 1, noSchedule: 6, redrawn: 1, redrawStop: "found" }), [
+      "- [look at it] katwijk, CBS 0537: redraw needed: none of the first 6 homes had next year's days; 7 homes in all (6 without a schedule, 0 not found), stopped at a home with next year's days"
+    ])
+    // So does one that needed the redraw's whole room but one.
+    assert.lengthOf(katwijkLines({ tried: 12, nextYear: 1, noSchedule: 11, redrawn: 6, redrawStop: "found" }), 1)
+  })
+
+  it("an explained night still compares its homes not found: a home not found is never compared with the page", () => {
+    const text = katwijkLines({ tried: 7, nextYear: 1, noSchedule: 1, missedPlain: 5, redrawn: 1, redrawStop: "found" }).join("\n")
+    assert.include(text, "- [contract change] changed: katwijk, CBS 0537: not found for 5 of 7 judged homes (1 of 84 before), against the last 14 nights")
+    assert.notInclude(text, "no schedule for")
+  })
+
+  it("in the summary: the counts row has every home drawn, and the signals only \"redraw needed\"", () => {
+    const { markdown } = summarise({ testResults: [] }, [row({ ...katwijk, tried: 7, nextYear: 1, noSchedule: 6, redrawn: 1, redrawStop: "found" })], undefined, 6, nights, "december")
+    assert.include(markdown, "| katwijk | 0537 | 7 | 1 | 0 | 6 |")
+    assert.include(markdown, "- [look at it] katwijk, CBS 0537: redraw needed")
+    assert.notInclude(markdown, "[contract change]")
+  })
+
+  it("the same homes without the redraw are improbable against the last nights: the line the explained night leaves out", () => {
+    assert.match(katwijkLines({ tried: 7, nextYear: 1, noSchedule: 6 }).join("\n"), /\[contract change\] (unusual|changed): katwijk, CBS 0537: no schedule for 6 of 7 judged homes/)
+  })
+
+  it("a night at the cap, with no home with days, still reads as a contract change", () => {
+    const text = katwijkLines({ tried: 12, nextYear: 0, noSchedule: 12, redrawn: 6, redrawStop: "cap" }).join("\n")
+    assert.include(text, "- [contract change] katwijk, CBS 0537: no schedule for 12 of 12 homes")
+    assert.include(text, "- [contract change] changed: katwijk, CBS 0537: no schedule for 12 of 12 judged homes")
+    assert.include(text, "reached its cap without one")
+  })
+
+  it("a parser that reads every page as empty, where the page has days, still reads as a contract change: no redraw ran", () => {
+    const text = katwijkLines({ tried: 6, nextYear: 0, noSchedule: 6, differentDays: Array.from({ length: 6 }, () => "differs:9 missing, 0 extra") }).join("\n")
+    assert.include(text, "- [contract change] katwijk, CBS 0537: no schedule for 6 of 6 homes")
+    assert.match(text, /- \[contract change\] (unusual|changed): katwijk, CBS 0537: no schedule for 6 of 6 judged homes/)
+  })
+
+  it("a found redraw whose row shows a home unlike the page, or a failure, is never explained", () => {
+    const found = { tried: 7, nextYear: 1, noSchedule: 6, redrawn: 1, redrawStop: "found" }
+    for (const fault of [{ differentDays: ["differs:9 missing, 0 extra"] }, { differentTypes: ["differs:3 missing, 0 extra"] }, { failed: ["failed:network: page: network"] }]) {
+      const text = katwijkLines({ ...found, ...fault }).join("\n")
+      assert.include(text, "katwijk, CBS 0537: no schedule for 6 of 7 homes", JSON.stringify(fault))
+      assert.match(text, /\[contract change\] (unusual|changed): katwijk/, JSON.stringify(fault))
+    }
   })
 })

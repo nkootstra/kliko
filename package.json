@@ -21,23 +21,25 @@
     "destroy": "alchemy destroy",
     "coverage": "bun scripts/coverage.ts",
     "coverage:github": "turbo run build && bun scripts/github-description.ts --apply",
-    "inventory": "bun scripts/inventory.ts",
+    "inventory": "bun scripts/inventory.ts && bun scripts/home-assistant.ts",
+    "home-assistant": "bun scripts/home-assistant.ts",
     "test:workerd": "turbo run build && bun scripts/workerd-check.ts"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
-    "@effect/platform-bun": "4.2.1",
-    "@effect/platform-node": "4.2.1",
-    "@effect/vitest": "4.2.1",
+    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2",
+    "@types/node": "26.6.12",
     "alchemy": "2.0.0-beta.88",
-    "effect": "4.2.1",
-    "oxlint": "1.98.0",
+    "effect": "4.2.2",
+    "oxlint": "1.99.0",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "workerd": "1.20261217.1"
+    "workerd": "1.20261223.1"
   },
   "patchedDependencies": {
-    "effect@4.2.1": "patches/effect@4.2.1.patch"
+    "effect@4.2.2": "patches/effect@4.2.2.patch"
   }
 }

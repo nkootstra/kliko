@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { sdkPackages } from "./sdkPackages.ts"
 
 const defaults: ReadonlyArray<readonly [string, Duration.Duration]> = [
   ["afvalinfolijn", AfvalinfolijnConfig.DEFAULT_REQUEST_TIMEOUT],
@@ -93,6 +94,11 @@ const settings = [
 ] as const
 
 describe("request timeout settings", () => {
+  it("lists every SDK package, in both lists", () => {
+    assert.deepStrictEqual(defaults.map(([name]) => name).filter((name) => name !== "pdok").sort(), sdkPackages())
+    assert.deepStrictEqual(settings.map(([prefix]) => prefix.toLowerCase()).sort(), sdkPackages())
+  })
+
   it.effect.each(settings)("%s_REQUEST_TIMEOUT outside 1 to 60 seconds fails the layer, and one inside is taken", ([prefix, make]) =>
     Effect.gen(function*() {
       const build = (value: string) => make(`${prefix}_REQUEST_TIMEOUT`, value)

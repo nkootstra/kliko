@@ -10,6 +10,11 @@ describe("MijnAfvalwijzer's live limits", () => {
     assert.deepStrictEqual([Limits.firstLimit(6, false), Limits.firstLimit(6, true), Limits.testTimeout(6)], [180_000, 300_000, 2_110_000])
   })
 
+  it("give Katwijk's first sample room for the redraw's cap of 12 homes (360 s), within the test's unchanged 2,110 s", () => {
+    assert.deepStrictEqual([Limits.firstLimit(6, false, 12), Limits.firstLimit(30, false, 12), Limits.testTimeout(6)], [360_000, 900_000, 2_110_000])
+    assert.isAtMost(Limits.firstLimit(6, false, 12) + Limits.RECHECK_LIMIT, Limits.testTimeout(6))
+  })
+
   it("give 30 homes 900 s, and the test room for it", () => {
     assert.deepStrictEqual([Limits.firstLimit(30, false), Limits.firstLimit(30, true), Limits.testTimeout(30)], [900_000, 300_000, 2_110_000])
   })

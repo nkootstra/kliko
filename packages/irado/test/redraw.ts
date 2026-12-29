@@ -19,7 +19,8 @@
  * A cap of 12 homes in all misses about 1 night in 900 ((38/67)^12 ≈ 0.0011), 3 in 1,000 at 25 of 66: at most 6 homes
  * more, about 36 requests, on the few nights that need them.
  */
-import * as Effect from "effect/Effect"
+import { Redraw } from "@kliko/pdok/testing"
+import type * as Effect from "effect/Effect"
 
 /** The most random homes per night, the night's sample included, where the redraw applies; nowhere else. */
 export const CAP: Readonly<Record<string, number>> = { "0502": 80, "0622": 12 }
@@ -32,13 +33,13 @@ export interface Home {
 }
 
 /** Why the redraw stopped: a home with next year's days, the cap, or a home that fails the night. */
-export type Stop = "found" | "cap" | "unfaithful"
+export type Stop = Redraw.Stop
 
 /** Outcomes that fail the night whatever else is drawn. An outage (`failed:`) is one: never an empty calendar. */
 const FAILING = ["siteFindsKlikoMisses", "elsewhere", "thisYearOnly"]
 
 /** What one home means for the redraw. */
-export const judge = (home: Home): Stop | "again" =>
+export const judge = (home: Home): Exclude<Stop, "cap"> | "again" =>
   !home.faithful || home.outcome.startsWith("failed:") || FAILING.includes(home.outcome)
     ? "unfaithful"
     : home.outcome === "nextYear"
@@ -46,39 +47,26 @@ export const judge = (home: Home): Stop | "again" =>
     : "again"
 
 /** The homes drawn, in order, and why it stopped. */
-export interface Redrawn<H extends Home = Home> {
-  readonly homes: ReadonlyArray<H>
-  readonly stop: Stop
-}
+export type Redrawn<H extends Home = Home> = Redraw.Redrawn<H>
 
 /** Draws with `next`, one home after another, until {@link judge} says stop or `most` homes are drawn. */
-export const untilFound = <H extends Home, E, R>(next: Effect.Effect<H, E, R>, most: number): Effect.Effect<Redrawn<H>, E, R> => {
-  const loop = (homes: ReadonlyArray<H>): Effect.Effect<Redrawn<H>, E, R> =>
-    homes.length >= most
-      ? Effect.succeed({ homes, stop: "cap" as const })
-      : Effect.flatMap(next, (home) => {
-        const verdict = judge(home)
-        return verdict === "again" ? loop([...homes, home]) : Effect.succeed({ homes: [...homes, home], stop: verdict })
-      })
-  return loop([])
-}
+export const untilFound = <H extends Home, E, R>(next: Effect.Effect<H, E, R>, most: number): Effect.Effect<Redrawn<H>, E, R> =>
+  Redraw.untilFound(next, most, judge)
 
 /** Whether the night's own homes call for the redraw: none with next year's days, and none that already fails the night. */
-export const needed = (first: ReadonlyArray<Home>): boolean => first.every((home) => judge(home) === "again")
+export const needed = (first: ReadonlyArray<Home>): boolean => Redraw.needed(first, judge)
 
 /** How many homes the redraw may add after a night's `drawn` homes in `code`: none where it does not apply. */
-export const room = (code: string, drawn: number): number => Math.max(0, (CAP[code] ?? 0) - drawn)
+export const room = (code: string, drawn: number): number => Redraw.room(CAP[code], drawn)
 
 /**
- * The redraw for a night's own homes in `code`, as the live test runs it: none (`undefined`) unless it applies there
- * and is {@link needed}, else {@link untilFound} with the {@link room} left under the cap. A redraw that stops at the
- * cap has found no home with next year's days, so the night stays red.
+ * The redraw for a night's own homes in `code`, as the live test runs it (`Redraw.forNight` in `@kliko/pdok/testing`,
+ * shared with MijnAfvalwijzer): none (`undefined`) unless it applies there and is {@link needed}, else
+ * {@link untilFound} with the {@link room} left under the cap. A redraw that stops at the cap has found no home with
+ * next year's days, so the night stays red.
  */
 export const forNight = <H extends Home, E, R>(
   code: string,
   first: ReadonlyArray<H>,
   next: Effect.Effect<H, E, R>
-): Effect.Effect<Redrawn<H> | undefined, E, R> => {
-  const left = needed(first) ? room(code, first.length) : 0
-  return left === 0 ? Effect.succeed(undefined) : untilFound(next, left)
-}
+): Effect.Effect<Redrawn<H> | undefined, E, R> => Redraw.forNight(CAP[code], first, next, judge)
