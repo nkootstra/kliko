@@ -22,6 +22,21 @@ Only mapped bins count as regular. Christmas trees, branches, textile, drop-off 
 
 `KLIKO_LIVE=1 KLIKO_LIVE_SAMPLES=… KLIKO_LIVE_REPORT=… bun run test` in `packages/mijnafvalwijzer`, through the full stack: the PDOK locator, the `Calendar` and the MijnAfvalwijzer collectors. There were runs of 6, 8, 8 and 30 addresses per municipality, plus re-samples of borderline cases. Excluded municipalities and candidates were sampled with `KLIKO_LIVE_CODES`.
 
+## Candidate surveys on 29 December 2026
+
+Each survey drew 30 homes. The table counts a calendar as reaching 2027 only if it has regular pickups after January. The last column counts calendars where both dates and types matched the independent reading of the page.
+
+| Municipality | Not found or ambiguous | No regular pickups | 2026 only | Reached 2027 | Matched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Roermond | 3 | 0 | 0 | 27 | 27 of 27 |
+| Barneveld | 8 | 0 | 4 | 18 | 22 of 22 |
+| Doetinchem with the local GFT+E rule | 2 | 0 | 5 | 23 | 28 of 28 |
+| Leiderdorp | 1 | 8 | 2 | 19 | 29 of 29 |
+
+No lookup failed or resolved at another collector. In Roermond, two homes without a suffix and one with a suffix did not resolve. The survey confirms publication. Coverage remains unchanged pending an admission decision.
+
+Barneveld, Doetinchem and Leiderdorp still exceed the limit of one missing calendar in 30. In a separate first draw for Doetinchem, the shared rules alone gave the correct dates for all 28 calendars but different types for 18. The repeat used the local `GREEN` rule documented on 22 December. Both draws had 5 of 28 calendars with 2026 pickups only.
+
 ## Served municipalities (34), all runs
 
 | | Count |
