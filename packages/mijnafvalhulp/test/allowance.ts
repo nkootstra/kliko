@@ -29,7 +29,9 @@ export const diagnosable = (error: { readonly _tag: string; readonly detail?: st
 /**
  * Whether a lookup that met an unreadable page counts as a home without a
  * calendar: the SDK's own issue, in a new session at once and again 30
- * seconds later, is Afvalhulp's other page both times.
+ * seconds later, is Afvalhulp's other page both times. Both are lookups
+ * (`findAddresses`), which always ask Afvalhulp and never read a calendar
+ * the SDK kept.
  */
 export const isNoCalendar = (issues: { readonly now: string; readonly later: string }): boolean =>
   issues.now === NOT_A_CALENDAR_PAGE && issues.later === NOT_A_CALENDAR_PAGE
