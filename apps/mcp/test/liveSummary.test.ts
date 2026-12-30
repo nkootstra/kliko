@@ -524,6 +524,40 @@ describe("live summary: a neighbour check that was not refused", () => {
   })
 })
 
+describe("live summary: Amsterdam table draws", () => {
+  const summary = (drawMisses: unknown, tried = 0) =>
+    summarise(results("failed"), [{ entry: "amsterdam", code: "9999", tried, failed: ["lookup"], drawMisses }]).markdown
+
+  it("appends fixed draw counts only to an empty sample's Failures cell without changing the issue key", () => {
+    const markdown = summary({ zeroMatches: 6 })
+    assert.include(markdown, "| lookup, zeroMatches 6 |")
+    assert.strictEqual(changeKey(markdown), changeKey(summary(undefined)))
+    assert.strictEqual(summary({ zeroMatches: 5 }, 1), summary(undefined, 1))
+    assert.include(summary({ httpServer: 2, httpClient: 1 }), "| lookup, httpClient 1, httpServer 2 |")
+  })
+
+  it("shows other HTTP failures when no address was drawn", () => {
+    assert.include(summary({ http: 2 }), "| lookup, http 2 |")
+  })
+
+  it("keeps other HTTP failures alongside zero matches", () => {
+    assert.include(summary({ http: 2, zeroMatches: 4 }), "| lookup, zeroMatches 4, http 2 |")
+  })
+
+  it("ignores private keys, invalid counts and non-records", () => {
+    const privateText = "https://example.invalid/private"
+    const mixed = {
+      [privateText]: 1, Teststraat: 2, missingCount: -1, emptyPage: 0.5, unusableRow: "0000ZZ",
+      decode: { error: privateText }, transport: Number.MAX_SAFE_INTEGER + 1, httpClient: "6", zeroMatches: 0
+    }
+    assert.include(summary(mixed), "| lookup, zeroMatches 0 |")
+    assert.strictEqual(summary(mixed), summary({ zeroMatches: 0 }))
+    for (const value of [null, privateText, Object.assign([], { zeroMatches: 1 }), Object.assign(new Error(privateText), { zeroMatches: 1 }), Object.create({ zeroMatches: 1 })]) {
+      assert.strictEqual(summary(value), summary(undefined))
+    }
+  })
+})
+
 describe("live summary: an upstream's HTTP status survives the scrub", () => {
   const failures = (failed: ReadonlyArray<string>) => {
     const { markdown } = summarise(results("failed"), [{ entry: "test", code: "9999", tried: 4, nextYear: 1, failed }])

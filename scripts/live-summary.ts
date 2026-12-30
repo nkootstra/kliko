@@ -183,6 +183,17 @@ export const neighbourWord = (verdict: unknown): string =>
     ? verdict
     : "other"
 
+const drawMissCounts = (value: unknown): ReadonlyArray<string> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return []
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return []
+  const labels = ["zeroMatches", "missingCount", "emptyPage", "unusableRow", "decode", "httpClient", "httpServer", "http", "transport"]
+  return labels.flatMap((label) => {
+    const count: unknown = Object.getOwnPropertyDescriptor(value, label)?.value
+    return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? [`${label} ${count}`] : []
+  })
+}
+
 /** A neighbour check's slowest lookup (its `ms`, whole milliseconds), as fixed words; nothing when `ms` holds no such number. */
 const slowest = (ms: unknown): ReadonlyArray<string> => {
   const taken = (Array.isArray(ms) ? ms : []).filter((n): n is number => Number.isInteger(n) && n >= 0)
@@ -386,7 +397,8 @@ export const summarise = (
       // slowest lookup, so a timeout and a found address read apart.
       const failures = [
         ...["failed", "flaky", "differentDays"].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []).map((f) => scrub(String(f)))),
-        ...(Array.isArray(r["verdicts"]) && r["verdicts"].length > 0 ? [...r["verdicts"].map(neighbourWord), ...slowest(r["ms"])] : [])
+        ...(Array.isArray(r["verdicts"]) && r["verdicts"].length > 0 ? [...r["verdicts"].map(neighbourWord), ...slowest(r["ms"])] : []),
+        ...(r["tried"] === 0 ? drawMissCounts(r["drawMisses"]) : [])
       ].join(", ")
       // A tolerant municipality whose nightly sample broke 1 in 30 was asked again about fresh homes
       // and judged on those alone (LiveSample.nextYearVerdict): its own row, after the first.

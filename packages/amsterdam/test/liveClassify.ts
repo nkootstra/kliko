@@ -13,6 +13,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Order from "effect/Order"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { Amsterdam, Rule } from "../src/index.ts"
 import * as TreeNotice from "./treeNotice.ts"
@@ -31,10 +32,110 @@ export const raw = Effect.map(Effect.service(HttpClient.HttpClient), (client) =>
   )
 })
 
+type DrawMiss = "zeroMatches" | "missingCount" | "emptyPage" | "unusableRow" | "decode" | "httpClient" | "httpServer" | "http" | "transport"
+type RecordMiss = (reason: DrawMiss) => void
+
+const exhausted = (error: unknown): DrawMiss => {
+  if (!HttpClientError.isHttpClientError(error)) return "decode"
+  if (error.reason._tag === "StatusCodeError") {
+    const status = error.reason.response.status
+    if (status >= 400 && status < 500) return "httpClient"
+    if (status >= 500 && status < 600) return "httpServer"
+    return "http"
+  }
+  return error.response === undefined ? "transport" : "decode"
+}
+
+/** A row of Amsterdam's own table as a sampled address (its empty fields are null). */
+const toSampled = (doc: { postcode?: string | null; huisnummer?: number | null; huisletter?: string | null; huisnummertoevoeging?: string | null }) =>
+  doc.postcode == null || doc.huisnummer == null
+    ? Option.none<LiveSample.Sampled>()
+    : Option.some({
+      input: { postCode: doc.postcode, houseNumber: doc.huisnummer, houseLetter: doc.huisletter ?? "", addition: doc.huisnummertoevoeging ?? "" },
+      hasSuffix: (doc.huisletter ?? "") !== "" || (doc.huisnummertoevoeging ?? "") !== ""
+    })
+
+const AddressPage = Schema.Struct({
+  _embedded: Schema.Struct({
+    afvalwijzer: Schema.Array(Schema.Struct({
+      postcode: Schema.NullOr(Schema.String),
+      huisnummer: Schema.NullOr(Schema.Number),
+      huisletter: Schema.NullOr(Schema.String),
+      huisnummertoevoeging: Schema.NullOr(Schema.String)
+    }))
+  }),
+  page: Schema.Struct({ totalElements: Schema.optionalKey(Schema.Number) })
+})
+
+/**
+ * One random address from Amsterdam's own table, among the rows that match
+ * `filter`: how the rarer rules get sampled at all. Amsterdam refuses pages
+ * past 100, so the page size is set to reach (most of) the matches.
+ */
+const fromTable = (filter: Record<string, string>, record: RecordMiss) =>
+  Effect.gen(function*() {
+    const miss = (reason: DrawMiss) => {
+      record(reason)
+      return Option.none<LiveSample.Sampled>()
+    }
+    const client = yield* raw
+    const read = (params: Record<string, string>) =>
+      Effect.flatMap(client.get(TABLE, { urlParams: { ...filter, _fields: "postcode,huisnummer,huisletter,huisnummertoevoeging", ...params } }), HttpClientResponse.schemaBodyJson(AddressPage))
+    const total = (yield* read({ _pageSize: "1", _count: "true" })).page.totalElements
+    if (total === undefined) return miss("missingCount")
+    if (total === 0) return miss("zeroMatches")
+    const size = Math.min(1000, Math.ceil(total / 100))
+    // Each filter has its own sequence of draws, so strata never move one another's homes.
+    const key = `amsterdam|${Object.entries(filter).map(([k, v]) => `${k}=${v}`).join("&")}`
+    const page = yield* LiveSample.draws.nextInt(`${key}|page`, 1, Math.min(100, Math.ceil(total / size)) + 1)
+    const rows = (yield* read({ _pageSize: String(size), page: String(page) }))._embedded.afvalwijzer
+    if (rows.length === 0) return miss("emptyPage")
+    const row = rows[yield* LiveSample.draws.nextInt(`${key}|row`, 0, rows.length)]
+    return row === undefined ? miss("unusableRow") : Option.orElse(toSampled(row), () => miss("unusableRow"))
+  })
+
+/** Amsterdam's status when it refused a table draw (403, 429): our rule stops there too, never drawing around it. */
+const tableRefusal = (error: unknown): number | undefined =>
+  HttpClientError.isHttpClientError(error) && error.response !== undefined && LiveSample.REFUSED_STATUSES.includes(error.response.status)
+    ? error.response.status
+    : undefined
+
+/** Amsterdam refused a table draw: its status alone. Every later table draw in this file fails with it, unasked. */
+class TableRefused extends Schema.TaggedError<TableRefused>()("TableRefused", { status: Schema.Number }) {}
+
+export const makeTableSample = () => {
+  /** The first status Amsterdam refused a table draw with, in this test file: the remaining table strata ask nothing. */
+  const tableRefused: Ref.Ref<Option.Option<number>> = Effect.runSync(Ref.make(Option.none<number>()))
+
+  /**
+   * `samples` addresses from Amsterdam's own table, one draw at a time: a failed draw is tried twice more, an empty one
+   * (no row, or a row without a postcode or number) is skipped. A refusal (403, 429) ends the sample at once and fails
+   * it, and every table stratum after it fails at once with the same status (`tableRefused`).
+   */
+  return (filter: Record<string, string>) => (samples: number, record: RecordMiss) =>
+    Effect.map(
+      Effect.forEach(Arr.makeBy(samples, () => fromTable(filter, record)), (one) =>
+        Effect.flatMap(Ref.get(tableRefused), Option.match({
+          onSome: (status) => Effect.fail(new TableRefused({ status })),
+          onNone: () =>
+            one.pipe(
+              Effect.retry({ times: 2, while: (error) => tableRefusal(error) === undefined }),
+              Effect.catchIf((error) => tableRefusal(error) === undefined, (error) => {
+                record(exhausted(error))
+                return Effect.succeed(Option.none<LiveSample.Sampled>())
+              }),
+              Effect.mapError((error) => new TableRefused({ status: tableRefusal(error) ?? 0 })),
+              Effect.tapError((refused) => Ref.set(tableRefused, Option.some(refused.status)))
+            )
+        }))),
+      Arr.getSomes
+    )
+}
+
 export interface Stratum {
   readonly name: string
   /** The stratum's sample of `samples` addresses. */
-  readonly sample: (samples: number) => Effect.Effect<ReadonlyArray<LiveSample.Sampled>, unknown, HttpClient.HttpClient>
+  readonly sample: (samples: number, record: RecordMiss) => Effect.Effect<ReadonlyArray<LiveSample.Sampled>, unknown, HttpClient.HttpClient>
   /** Samples relative to KLIKO_LIVE_SAMPLES. */
   readonly weight: number
 }
@@ -433,12 +534,16 @@ export const sample = (stratum: Stratum, samples: number, stop: Stop = hostStop)
   Effect.gen(function*() {
     const tally: Tally = { fidelity: [], reasons: [], undatable: [], differentTypes: [], otherUnit: [], treeNotices: [] }
     const unasked = stop.halted()
-    const sampled = unasked ? [] : yield* stratum.sample(samples)
+    const drawMisses: Partial<Record<DrawMiss, number>> = {}
+    const sampled = unasked ? [] : yield* stratum.sample(samples, (reason) => {
+      drawMisses[reason] = (drawMisses[reason] ?? 0) + 1
+    })
     const retried = unasked
       ? Arr.makeBy(samples, (): CoreTesting.Retried<Outcome> => ({ outcome: stop.stopped(), flaky: Option.none() }))
       : yield* Effect.forEach(sampled, (s) => stop.ask(classify(s, tally)), { concurrency: 2 })
     const outcomes = CoreTesting.outcomesOf(retried)
     return {
+      drawMisses,
       tried: outcomes.length,
       withSuffix: sampled.filter((s) => s.hasSuffix).length,
       dated: count(outcomes, "dated"),
