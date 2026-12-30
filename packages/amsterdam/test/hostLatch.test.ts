@@ -289,7 +289,8 @@ describe("Amsterdam table draws", () => {
     emptyPage: [page(1), page(1)],
     unusableRow: [page(1), page(1, [unusable])],
     decode: Array(3).fill({ detail: "private" }),
-    http: [500, 500, 500],
+    httpClient: [400, 400, 400],
+    httpServer: [500, 500, 500],
     transport: ["down", "down", "down"]
   })) {
     it.effect(`counts only the final outcome of each draw: ${reason}`, () =>
@@ -298,7 +299,7 @@ describe("Amsterdam table draws", () => {
         const http = HttpClient.make((request) => {
           const reply = responses[calls++ % responses.length]
           if (reply === "down") return Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, description: "private" }) }))
-          return Effect.succeed(json(request, reply === 500 ? 500 : 200, reply))
+          return Effect.succeed(json(request, typeof reply === "number" ? reply : 200, reply))
         })
         const tally = yield* sample({ name: "test", weight: 1, sample: makeTableSample()(filter) }, 2, fresh()).pipe(Effect.provide(layer(http)))
         assert.strictEqual(tally.tried, 0)

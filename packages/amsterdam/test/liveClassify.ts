@@ -32,12 +32,17 @@ export const raw = Effect.map(Effect.service(HttpClient.HttpClient), (client) =>
   )
 })
 
-type DrawMiss = "zeroMatches" | "missingCount" | "emptyPage" | "unusableRow" | "decode" | "http" | "transport"
+type DrawMiss = "zeroMatches" | "missingCount" | "emptyPage" | "unusableRow" | "decode" | "httpClient" | "httpServer" | "http" | "transport"
 type RecordMiss = (reason: DrawMiss) => void
 
 const exhausted = (error: unknown): DrawMiss => {
   if (!HttpClientError.isHttpClientError(error)) return "decode"
-  if (error.reason._tag === "StatusCodeError") return "http"
+  if (error.reason._tag === "StatusCodeError") {
+    const status = error.reason.response.status
+    if (status >= 400 && status < 500) return "httpClient"
+    if (status >= 500 && status < 600) return "httpServer"
+    return "http"
+  }
   return error.response === undefined ? "transport" : "decode"
 }
 
