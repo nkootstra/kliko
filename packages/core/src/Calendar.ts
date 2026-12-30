@@ -272,8 +272,11 @@ export class Calendar extends Context.Service<Calendar, {
   /**
    * One question about a range, answered as far as it can be: a collector
    * that holds some of its days but is down (the next one, or one that starts
-   * later) leaves an `Unavailable` gap instead of failing the question. The
-   * located collector's own outage still fails it.
+   * later) leaves an `Unavailable` gap instead of failing the question. An
+   * outage of the located collector fails a question that holds any of its
+   * days. A question wholly on the next collector's days is still answered:
+   * the outage is logged and the located collector's unresolved schedules
+   * are left out.
    */
   readonly answer: (at: Located, range: DateRange) => Effect.Effect<Answer, CalendarError>
   /**
