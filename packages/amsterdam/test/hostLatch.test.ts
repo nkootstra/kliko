@@ -25,7 +25,7 @@ import { TestClock } from "effect/testing"
 import { readFileSync } from "node:fs"
 import { classOfKind, failureKind } from "../../../scripts/live-signals.ts"
 import { Amsterdam, Registry, Testing, toCollector } from "../src/index.ts"
-import { HostStopped, hostStop, KEY_STOPPED, makeStop, ownAnswer, sample, type Stratum, watched } from "./liveClassify.ts"
+import { HostStopped, hostStop, KEY_STOPPED, makeStop, makeTableSample, ownAnswer, sample, type Stratum, watched } from "./liveClassify.ts"
 
 // The shared sampler's draws: a fixed seed, so no test prints a random one.
 process.env["KLIKO_LIVE_SEED"] ??= "1"
@@ -276,4 +276,70 @@ describe("the live test asks Amsterdam through the file's stop", () => {
     assert.include(classify, "yield* Effect.forEach(sampled, (s) => stop.ask(classify(s, tally)), { concurrency: 2 })")
     assert.include(classify, "yield* LiveOutcome.oracle(Effect.flatMap(client.get(TABLE, { urlParams: params }), HttpClientResponse.schemaBodyJson(RawPage)))")
   })
+})
+
+describe("Amsterdam table draws", () => {
+  const filter = { afvalwijzerAfvalkalenderFrequentie: "om de 4 weken" }
+  const page = (totalElements?: number, afvalwijzer: unknown[] = []) => ({ page: { totalElements }, _embedded: { afvalwijzer } })
+
+  const unusable = { postcode: null, huisnummer: null, huisletter: null, huisnummertoevoeging: null }
+  for (const [reason, responses] of Object.entries({
+    zeroMatches: [page(0)],
+    missingCount: [page()],
+    emptyPage: [page(1), page(1)],
+    unusableRow: [page(1), page(1, [unusable])],
+    decode: Array(3).fill({ detail: "private" }),
+    http: [500, 500, 500],
+    transport: ["down", "down", "down"]
+  })) {
+    it.effect(`counts only the final outcome of each draw: ${reason}`, () =>
+      Effect.gen(function*() {
+        let calls = 0
+        const http = HttpClient.make((request) => {
+          const reply = responses[calls++ % responses.length]
+          if (reply === "down") return Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, description: "private" }) }))
+          return Effect.succeed(json(request, reply === 500 ? 500 : 200, reply))
+        })
+        const tally = yield* sample({ name: "test", weight: 1, sample: makeTableSample()(filter) }, 2, fresh()).pipe(Effect.provide(layer(http)))
+        assert.strictEqual(tally.tried, 0)
+        assert.strictEqual(calls, 2 * responses.length)
+        assert.deepStrictEqual(tally.drawMisses, { [reason]: 2 })
+      }))
+  }
+
+  it.effect("keeps a recovered draw in a partial sample and resets counts for the next stratum", () =>
+    Effect.gen(function*() {
+      const row = { ...unusable, postcode: "0000ZZ", huisnummer: 1 }
+      const replies = [page(0), 503, page(1), page(1, [row]), page()]
+      const upstream = at("up")
+      const http = HttpClient.make((request, url) => {
+        if (!url.searchParams.has("afvalwijzerAfvalkalenderFrequentie")) return upstream.http.execute(request)
+        const reply = replies.shift()
+        return Effect.succeed(json(request, reply === 503 ? 503 : 200, reply))
+      })
+      const draw = makeTableSample()
+      const run = (n: number) => sample({ name: "test", weight: 1, sample: draw(filter) }, n, fresh()).pipe(Effect.provide(layer(http)))
+      const partial = yield* run(2)
+      assert.strictEqual(partial.tried, 1)
+      assert.deepStrictEqual(partial.drawMisses, { zeroMatches: 1 })
+      assert.deepStrictEqual((yield* run(1)).drawMisses, { missingCount: 1 })
+      assert.deepStrictEqual(replies, [])
+    }))
+
+  for (const status of [403, 429]) {
+    it.effect(`stops on HTTP ${status} across strata`, () =>
+      Effect.gen(function*() {
+        let calls = 0
+        const http = HttpClient.make((request) => {
+          calls++
+          return Effect.succeed(json(request, status, {}))
+        })
+        const draw = makeTableSample()
+        for (const query of [filter, { afvalwijzerPerXWeken: "4" }]) {
+          const error = yield* Effect.flip(draw(query)(2, () => {}).pipe(Effect.provideService(HttpClient.HttpClient, http)))
+          assert.strictEqual(error.status, status)
+        }
+        assert.strictEqual(calls, 1)
+      }))
+  }
 })
