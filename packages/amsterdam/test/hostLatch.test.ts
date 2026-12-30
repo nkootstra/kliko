@@ -291,6 +291,7 @@ describe("Amsterdam table draws", () => {
     decode: Array(3).fill({ detail: "private" }),
     httpClient: [400, 400, 400],
     httpServer: [500, 500, 500],
+    http: [300, 300, 300],
     transport: ["down", "down", "down"]
   })) {
     it.effect(`counts only the final outcome of each draw: ${reason}`, () =>

@@ -536,6 +536,14 @@ describe("live summary: Amsterdam table draws", () => {
     assert.include(summary({ httpServer: 2, httpClient: 1 }), "| lookup, httpClient 1, httpServer 2 |")
   })
 
+  it("shows other HTTP failures when no address was drawn", () => {
+    assert.include(summary({ http: 2 }), "| lookup, http 2 |")
+  })
+
+  it("keeps other HTTP failures alongside zero matches", () => {
+    assert.include(summary({ http: 2, zeroMatches: 4 }), "| lookup, zeroMatches 4, http 2 |")
+  })
+
   it("ignores private keys, invalid counts and non-records", () => {
     const privateText = "https://example.invalid/private"
     const mixed = {

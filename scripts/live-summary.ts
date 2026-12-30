@@ -187,7 +187,7 @@ const drawMissCounts = (value: unknown): ReadonlyArray<string> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return []
   const prototype = Object.getPrototypeOf(value)
   if (prototype !== Object.prototype && prototype !== null) return []
-  const labels = ["zeroMatches", "missingCount", "emptyPage", "unusableRow", "decode", "httpClient", "httpServer", "transport"]
+  const labels = ["zeroMatches", "missingCount", "emptyPage", "unusableRow", "decode", "httpClient", "httpServer", "http", "transport"]
   return labels.flatMap((label) => {
     const count: unknown = Object.getOwnPropertyDescriptor(value, label)?.value
     return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? [`${label} ${count}`] : []
